@@ -89,20 +89,24 @@ adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command 
 
 capture() {
   local apk="$1" label="$2"
-  adb -s emulator-5554 install -r "$apk" >/dev/null
+  # 全新安装，不带上一版的进程和数据状态
+  adb -s emulator-5554 uninstall com.wenwen.wardrobe >/dev/null 2>&1 || true
+  adb -s emulator-5554 install "$apk" >/dev/null
   for mode in light dark; do
     if [ "$mode" = dark ]; then
       adb -s emulator-5554 shell cmd uimode night yes >/dev/null
     else
       adb -s emulator-5554 shell cmd uimode night no >/dev/null
     fi
+    # 启动偶发卡死时重试一次，第二次还不行才判失败
+    found=0
+    for attempt in 1 2; do
     adb -s emulator-5554 shell am force-stop com.wenwen.wardrobe
     adb -s emulator-5554 logcat -c || true
     adb -s emulator-5554 shell am start -W -n com.wenwen.wardrobe/.MainActivity >/dev/null
     # 等今日页真正画出来再截。先等界面树里出现今日页标题；
     # 模拟器偶发 SystemUI 卡顿会让界面树导出一直失败，这时退到
     # 系统日志的 Displayed 记录（首帧已画完）再等画面稳定。
-    found=0
     for _ in $(seq 1 30); do
       adb -s emulator-5554 shell rm -f /sdcard/window_dump.xml
       adb -s emulator-5554 shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
@@ -116,6 +120,9 @@ capture() {
         break
       fi
       sleep 2
+    done
+    if [ "$found" = 1 ]; then break; fi
+    echo "$label-$mode 第 $attempt 次启动没画出来，重试"
     done
     if [ "$found" != 1 ]; then
       echo "今日页没画出来，放弃截图"
