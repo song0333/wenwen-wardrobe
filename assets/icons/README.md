@@ -10,6 +10,9 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 - SVG 源文件在本目录，共 41 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
 - Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 29 个，
+- SVG 源文件在本目录，共 39 个（含收藏实心态 bookmark-filled、实心爱心 like-filled）。
+  预览页 preview.html 亮暗双份，改 SVG 时同步重生。
+- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 27 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
   单一蜜桃粉强调 #F6B8C6，图标本体颜色由调用处 tint。
 - 还没有 drawable 的 12 个 SVG：album、backup、bell、camera、copy、edit、
@@ -49,3 +52,10 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
   锁梁右端止于 y=8，与锁身 y=10.4 留出开口，一眼分清未锁定；保留粉色锁孔及锁芯杆。
   05 洗牌锁定圆钮接入，未锁定用开锁、已锁定用闭合锁。
 - preview.html 亮暗双份已同步重生为 41 个。
+- chevron-left：#18 与 #22 候选相同（m15 5-7 7 7 7），仍待确认。
+  确认前返回用 back，不把 chevron-right 镜像冒充定版。
+- 实心爱心 like-filled：2026-12-17 线 A（01 今日）按 D3 补齐方向入共享集，
+  形状沿用 like 线条版轮廓实心填充、无描边，选中态蜜桃粉填充加文字和读屏状态区分。
+- lock-open：只有 #22 有候选；unlock 与它同形，换名不算补齐，
+  两名都不进共享集。确认前未锁定不用闭合锁冒充开锁，
+  靠文字标签、填充或底色和读屏状态区分。

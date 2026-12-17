@@ -17,6 +17,7 @@
 - 视觉基线在 visual-baseline/v0.1.0/，十五页亮暗三十张是唯一视觉真源。逐屏标注看 design-sheets/。
 - 亮色纯白，暗色暖黑。颜色只引用方案色值表，字号只用五档，写死颜色和表外数值一律退回。
 - 图标只用 assets/icons 共享集里的四十一个，单一蜜桃粉强调，不加第二种点缀色。清单和定版依据见 assets/icons/README.md；chevron-left、实心爱心 like-filled、lock-open 已于 2026-12-17 晚按 D3 补齐入共享集，不许顶替冒充。
+- 图标只用 assets/icons 共享集里的三十九个，单一蜜桃粉强调，不加第二种点缀色。清单和定版依据见 assets/icons/README.md；chevron-left、lock-open 缺失待补，实心爱心已按 D3 补齐，见 docs/DESIGN-ADJUDICATIONS.md D3，不许顶替冒充。
 - 每屏一个主按钮。AI 理由只给一句话，不用聊天框当主入口。
 - 照片不随暗色模式变暗，商品图卡暗色保留浅米底。
 - 按 361dp 宽验证，触摸目标不小于 44dp，小屏减内容加留白，不硬挤。
