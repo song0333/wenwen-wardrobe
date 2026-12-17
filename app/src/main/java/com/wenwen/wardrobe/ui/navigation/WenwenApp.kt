@@ -143,7 +143,7 @@ fun WenwenApp(
                     navigator.navigate(it)
                     version++
                 },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
             )
         } else PlaceholderScreen(
             route = route,
