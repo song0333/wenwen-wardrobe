@@ -1,0 +1,190 @@
+package com.wenwen.wardrobe.ui.navigation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.OutfitCard
+import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.components.WenwenChip
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
+import com.wenwen.wardrobe.ui.components.WenwenTitleBar
+import com.wenwen.wardrobe.ui.components.sampleOutfitItems
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+
+/** 每个页面能去的二级页入口。占位阶段先保证入口出口无死路，后续逐页替换成真页面。 */
+private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
+    WenwenRoute.Today -> listOf(
+        WenwenRoute.WeekPlan, WenwenRoute.TryOn, WenwenRoute.Shuffle,
+        WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share, WenwenRoute.Likes,
+    )
+    WenwenRoute.Wardrobe -> listOf(
+        WenwenRoute.Import, WenwenRoute.Settings, WenwenRoute.ItemDetail,
+        WenwenRoute.Style, WenwenRoute.Stats,
+    )
+    WenwenRoute.Match -> listOf(
+        WenwenRoute.TryOn, WenwenRoute.Shuffle, WenwenRoute.Share,
+    )
+    WenwenRoute.TryOn -> listOf(
+        WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share, WenwenRoute.ItemDetail,
+    )
+    WenwenRoute.Shuffle -> listOf(WenwenRoute.Likes, WenwenRoute.ItemDetail)
+    WenwenRoute.Import -> listOf(WenwenRoute.Wardrobe)
+    WenwenRoute.WeekPlan -> listOf(WenwenRoute.TryOn)
+    WenwenRoute.ItemDetail -> listOf(WenwenRoute.Match, WenwenRoute.Share)
+    WenwenRoute.Settings -> emptyList()
+    WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn)
+    WenwenRoute.SizeAdvice -> emptyList()
+    WenwenRoute.Share -> emptyList()
+    WenwenRoute.Style -> emptyList()
+    WenwenRoute.Stats -> listOf(WenwenRoute.ItemDetail)
+    WenwenRoute.Likes -> listOf(WenwenRoute.TryOn)
+}
+
+/**
+ * 导航宿主。三 Tab 和二级页进出、返回规则、底栏显隐都在这里接线。
+ * 页面内容先占位，后续批次逐页替换，路由和底栏规则不变。
+ */
+@Composable
+fun WenwenApp() {
+    val navigator = remember { WenwenNavigator() }
+    var version by remember { mutableIntStateOf(0) }
+    // 读一次 version，让返回栈变化触发重组
+    @Suppress("UNUSED_EXPRESSION")
+    version
+    val route = navigator.current
+    val colors = LocalWenwenColors.current
+
+    BackHandler(enabled = navigator.canGoBack) {
+        navigator.goBack()
+        version++
+    }
+
+    Scaffold(
+        containerColor = colors.pageBackground,
+        bottomBar = {
+            if (route.showsBottomBar) {
+                WenwenBottomBar(
+                    selectedTab = navigator.currentTab,
+                    onSelectTab = {
+                        navigator.selectTab(it)
+                        version++
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        PlaceholderScreen(
+            route = route,
+            canGoBack = navigator.canGoBack,
+            onBack = {
+                navigator.goBack()
+                version++
+            },
+            onNavigate = {
+                navigator.navigate(it)
+                version++
+            },
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(
+    route: WenwenRoute,
+    canGoBack: Boolean,
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.pageBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            .padding(
+                top = WenwenTokens.Spacing.pageMargin,
+                bottom = if (route.showsBottomBar) {
+                    WenwenTokens.BottomBar.contentBottomPadding
+                } else {
+                    WenwenTokens.Spacing.sectionGap
+                },
+            ),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+    ) {
+        WenwenTitleBar(
+            title = route.title,
+            subtitle = "页面占位，后续按基准图逐屏实现",
+            onBack = if (canGoBack) onBack else null,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
+            DemoBadge()
+            Text(
+                if (route.showsBottomBar) "本页带底栏" else "本页无底栏",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+        }
+        OutfitCard(
+            title = "今日通勤搭配",
+            reason = "羊绒大衣配直筒裤，保暖又利落。",
+            items = sampleOutfitItems,
+            isDemo = true,
+            onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
+        )
+        val entries = entriesOf(route)
+        if (entries.isNotEmpty()) {
+            Text(
+                "去看看",
+                style = WenwenTokens.Typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            entries.chunked(3).forEach { rowEntries ->
+                Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.gridColumnGap)) {
+                    rowEntries.forEach { entry ->
+                        WenwenChip(
+                            label = entry.title,
+                            selected = false,
+                            onClick = { onNavigate(entry) },
+                        )
+                    }
+                }
+            }
+        }
+        WenwenPrimaryButton(text = "就穿这套", onClick = {})
+        WenwenSecondaryButton(text = "换一套", onClick = {})
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun WenwenAppLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) { WenwenApp() }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun WenwenAppDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) { WenwenApp() }
+}
