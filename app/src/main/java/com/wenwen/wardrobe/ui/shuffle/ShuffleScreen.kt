@@ -21,15 +21,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,7 +48,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
@@ -111,9 +106,10 @@ fun ShuffleScreen(
             .fillMaxSize()
             .background(colors.pageBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
+            .padding(horizontal = 16.dp)
             .padding(
-                top = WenwenTokens.Spacing.pageMargin,
+                top = 8.dp,
                 bottom = WenwenTokens.BottomBar.contentBottomPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
@@ -151,10 +147,11 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
                     role = Role.Button
                     contentDescription = "返回"
                 },
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
         ) {
+            // 图标集 back.svg（设计图是 chevron，图标集无 chevron-left，待确认）
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                painterResource(R.drawable.ic_back),
                 contentDescription = null,
                 tint = colors.textPrimary,
                 modifier = Modifier.size(WenwenTokens.Size.iconGrid),
@@ -166,18 +163,19 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
         ) {
             Text(
                 "洗牌搭配",
-                // 二级页标题对齐设计图：小标题档衬线，不用页面大标题档
-                style = WenwenTokens.Typography.titleSmall.copy(
+                // 设计图标题字形高约 14，取正文档 15 衬线，行高 18
+                style = WenwenTokens.Typography.body.copy(
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.SemiBold,
+                    lineHeight = 18.sp,
                 ),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
             Text(
                 "滑动发现新组合",
-                // 副题对齐设计图 13sp，用 caption 档，不用 11sp 角标档
-                style = WenwenTokens.Typography.caption,
+                // 设计图副题字形高约 8，五档里取最小的 11 档，行高 14
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -390,32 +388,42 @@ private fun ShuffleDeck(
             verticalAlignment = Alignment.Top,
         ) {
             ShuffleActionButton(
-                icon = Icons.Filled.Close,
+                icon = { tint ->
+                    Icon(painterResource(R.drawable.ic_skip), null, tint = tint,
+                        modifier = Modifier.size(22.dp))
+                },
                 label = "跳过",
                 description = "跳过这套",
-                diameter = 48,
+                diameter = 42,
                 container = colors.iconBackground,
                 content = colors.textPrimary,
                 onClick = { advance(SwipeDecision.SKIP) },
             )
             ShuffleActionButton(
-                icon = Icons.Filled.Favorite,
+                // 图标集无实心爱心变体，暂保留原图标，待确认后再换
+                icon = { tint ->
+                    Icon(Icons.Filled.Favorite, null, tint = tint,
+                        modifier = Modifier.size(22.dp))
+                },
                 label = "喜欢",
                 description = "喜欢这套搭配，存下来并看下一套",
-                diameter = 60,
+                diameter = 48,
                 container = colors.primaryButton,
                 content = colors.onPrimaryButton,
                 onClick = { advance(SwipeDecision.LIKE) },
             )
             ShuffleActionButton(
-                icon = if (selectedLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                icon = { tint ->
+                    Icon(painterResource(R.drawable.ic_lock), null, tint = tint,
+                        modifier = Modifier.size(22.dp))
+                },
                 label = if (selectedLocked) "已锁定" else "锁定单品",
                 description = if (selectedLocked) {
                     "已锁定${selectedItem.name}，点按取消"
                 } else {
                     "锁定这件单品：${selectedItem.name}"
                 },
-                diameter = 48,
+                diameter = 42,
                 container = if (selectedLocked) colors.primaryButton else colors.pageBackground,
                 content = if (selectedLocked) colors.onPrimaryButton else colors.textPrimary,
                 bordered = !selectedLocked,
@@ -433,7 +441,7 @@ private fun ShuffleDeck(
         }
         Text(
             notice ?: "左滑跳过 · 右滑喜欢",
-            style = WenwenTokens.Typography.label,
+            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
             color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -553,22 +561,22 @@ private fun ShuffleHeroPhoto(
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(12.dp)
+                .padding(8.dp)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface.copy(alpha = 0.92f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Icon(
-                Icons.Filled.AutoAwesome,
+                painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(14.dp),
+                tint = Color.Unspecified,
+                modifier = Modifier.size(12.dp),
             )
             Text(
                 "AI 试穿效果",
-                style = WenwenTokens.Typography.label,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
@@ -576,7 +584,6 @@ private fun ShuffleHeroPhoto(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
                 .size(48.dp)
                 .clickable { onLikeClick() }
                 .semantics {
@@ -593,18 +600,28 @@ private fun ShuffleHeroPhoto(
             // 收藏圆形托底对齐设计图，亮色白托、暗色深托
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = 0.92f))
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = null,
-                    tint = if (liked) colors.accentPink else colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+                if (liked) {
+                    // 图标集无实心爱心变体，暂保留原图标，待确认后再换
+                    Icon(
+                        Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = colors.accentPink,
+                        modifier = Modifier.size(16.dp),
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_like),
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -850,7 +867,7 @@ private fun ShuffleItemStrip(
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items.forEachIndexed { slot, item ->
             val locked = slot in lockedSlots
@@ -868,19 +885,19 @@ private fun ShuffleItemStrip(
                         }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(70.dp)
                         .shadow(
                             elevation = 3.dp,
-                            shape = WenwenTokens.Radius.cardSmall,
+                            shape = RoundedCornerShape(12.dp),
                             ambientColor = colors.accentCamel.copy(alpha = 0.22f),
                             spotColor = colors.accentCamel.copy(alpha = 0.22f),
                         )
-                        .clip(WenwenTokens.Radius.cardSmall)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -894,7 +911,7 @@ private fun ShuffleItemStrip(
                                 Modifier.border(
                                     1.dp,
                                     colors.textPrimary,
-                                    WenwenTokens.Radius.cardSmall,
+                                    RoundedCornerShape(12.dp),
                                 )
                             } else {
                                 Modifier
@@ -935,7 +952,7 @@ private fun ShuffleItemStrip(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.Lock,
+                                painterResource(R.drawable.ic_lock),
                                 contentDescription = null,
                                 tint = colors.onPrimaryButton,
                                 modifier = Modifier.size(11.dp),
@@ -945,7 +962,9 @@ private fun ShuffleItemStrip(
                 }
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption.copy(
+                    // 设计图单品名字形高约 8.5，取 11 档，行高 14
+                    style = WenwenTokens.Typography.label.copy(
+                        lineHeight = 14.sp,
                         fontWeight = if (slot == selectedSlot) {
                             FontWeight.SemiBold
                         } else {
@@ -959,7 +978,7 @@ private fun ShuffleItemStrip(
                 )
                 Text(
                     if (locked) "已锁定" else item.detail,
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -970,9 +989,14 @@ private fun ShuffleItemStrip(
     }
 }
 
+/**
+ * 操作圆钮。视觉直径按设计图量测：跳过和锁定 42、喜欢 48，
+ * 图标 22。跳过和锁定的可点区用透明外框补到 48，
+ * 三个圆底边对齐，标签在同一行高上，和设计图一致。
+ */
 @Composable
 private fun ShuffleActionButton(
-    icon: ImageVector,
+    icon: @Composable (Color) -> Unit,
     label: String,
     description: String,
     diameter: Int,
@@ -985,38 +1009,50 @@ private fun ShuffleActionButton(
     val colors = LocalWenwenColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(diameter.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(container)
-                .then(
-                    if (bordered) {
-                        Modifier.border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                    } else {
-                        Modifier
-                    },
-                )
-                .clickable { onClick() }
-                .semantics {
-                    role = Role.Button
-                    this.selected = selected
-                    contentDescription = description
-                },
-            contentAlignment = Alignment.Center,
+            modifier = Modifier.height(48.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(if (diameter >= 60) 28.dp else 24.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable { onClick() }
+                    .semantics {
+                        role = Role.Button
+                        this.selected = selected
+                        contentDescription = description
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(diameter.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(container)
+                        .then(
+                            if (bordered) {
+                                Modifier.border(
+                                    1.dp,
+                                    colors.iconBackground,
+                                    WenwenTokens.Radius.capsule,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    icon(content)
+                }
+            }
         }
         Text(
             label,
-            style = WenwenTokens.Typography.caption.copy(
+            // 设计图标签字形高约 9，取 11 档，行高 14
+            style = WenwenTokens.Typography.label.copy(
+                lineHeight = 14.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = colors.textPrimary,
@@ -1110,9 +1146,9 @@ private fun ShuffleFinishedCard(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.AutoAwesome,
+                painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
-                tint = colors.textPrimary,
+                tint = Color.Unspecified,
                 modifier = Modifier.size(28.dp),
             )
         }
