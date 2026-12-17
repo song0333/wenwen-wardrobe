@@ -77,7 +77,7 @@ adb -s emulator-5554 shell settings put global animator_duration_scale 0
 # 固定字体缩放 1.0、时区、手势导航，和整屏基准定义一致
 adb -s emulator-5554 shell settings put system font_scale 1.0
 adb -s emulator-5554 shell settings put global time_zone Asia/Shanghai
-adb -s emulator-5554 shell setprop persist.sys.timezone Asia/Shanghai
+adb -s emulator-5554 shell setprop persist.sys.timezone Asia/Shanghai || true
 adb -s emulator-5554 shell cmd overlay enable com.android.internal.systemui.navbar.gestural >/dev/null 2>&1 || true
 adb -s emulator-5554 shell settings put secure navigation_mode 2
 adb -s emulator-5554 shell settings put global sysui_demo_allowed 1
