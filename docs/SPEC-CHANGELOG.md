@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-17 仓库公开、分支保护和应用内升级渠道定版
+
+- 改了什么：仓库 `song0333/wenwen-wardrobe` 由私有改为公开；`main` 开启分支保护，必须走 PR、分支与最新 main 同步、Detect changes/Lint/Test/Screenshot tests/Build 五项必需检查、评审对话解决、管理员受约束、禁止强推和删除。CI 的 pull_request 触发取消 paths-ignore，Detect changes 新增 code 分类，纯文档等轻改动条件跳过 Lint/Test/Build，保证必需检查每个 PR 都上报。AGENTS、README、ci-spec、versioning、ENGINEERING-SPECS、PROJECT-CONTROL、IMPLEMENTATION-PLAN-DETAILED 同步公开口径。versioning 新增应用内升级渠道：公开 Releases 为唯一渠道，不上应用商店，不另建更新仓库，test/stable 双渠道，签名清单、哈希和证书校验、拒绝错包降级、停推机制和双机验证门禁。
+- 为什么改：私有仓库让 PR 证据、协作上下文和应用内升级下载都麻烦，朋友升级还要转发 APK。公开前已审计全部提交历史，密钥和令牌无命中；唯一隐私项是提交作者邮箱，用户先选保持私有，后于 2026-12-17 改定原话：「开放吧，不影响」，明确接受邮箱公开。用户同时定下不上应用商店，首次安装后在应用内升级，不强求完全无感。
+- 影响页面：无界面改动。影响仓库可见性、main 合并门禁、所有 PR 的 CI 触发方式和后续发版升级路径；现有开放 PR 合入前须同步最新 main 并通过五项必需检查。
+- 确认：用户确认（开放仓库，接受邮箱公开，不上应用商店）
+- 关联 PR：本 PR
+
 ## 2026-12-17 底栏图标令牌 24 改 22，跟设计稿对齐
 
 - 改了什么：设计令牌 `BottomBar.iconSize` 由 24dp 改为 22dp，app 内 DesignTokens.kt 与 docs/DesignTokens.kt 副本同步；DESIGN-TOKENS.md 底栏定版句补图标本体 22；ELEMENT-CONTRACT-361x800.md 底栏单验契约值和十五页底栏行图标列由 24 改 22，已开页面 PR 的实现值备注改为已与令牌对齐；ENGINEERING-SPECS.md、TEST-PLAN.md、AGENTS.md 底栏单验口径图标 24 改 22；design-spec.md 尺寸行区分图标网格 24 与底栏图标本体 22；TokenTest 新增断言锁定 22。图标绘制网格 `Size.iconGrid` 24dp、`Size.tabIconSize` 24dp 不变。

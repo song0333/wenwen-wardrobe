@@ -1,7 +1,7 @@
 # 文文衣橱 CI 规范
 
 日期：2026-12-17
-适用：私有仓库 wenwen-wardrobe，朋友自用，单人加 AI 协作，Material 3 Expressive。
+适用：公开仓库 song0333/wenwen-wardrobe，朋友自用，单人加 AI 协作，Material 3 Expressive。仓库公开只为协作和应用内升级下载，不上应用商店。
 配套文件：版本号规范、视觉基线规范、repo-ready/ENGINEERING-SPECS.md（工程规范）、repo-ready/COMMIT-CONVENTION.md（提交和 PR 规范）、repo-ready/../.github/pull_request_template.md（PR 描述模板）。分支、PR、提交的细则只认后三份，本文只规定流水线和门禁，不重复抄。冲突时以 SPEC-CHANGELOG.md 最新条目为准。
 
 ## 结论先行
@@ -45,7 +45,7 @@
 
 门禁纪律：
 
-- 必需检查红了不能合。私有仓免费版没有分支保护，靠纪律加 CI 门禁执行：CI 红的 PR 不合并，合并前人工确认检查全绿。升级 GitHub Pro 后开启分支保护，锁定必需检查，管理员也不绕过。
+- 必需检查红了不能合。2026-12-17 仓库公开后，`main` 分支保护已开启并锁定 Detect changes、Lint、Test、Screenshot tests、Build 五项必需检查；PR 分支必须与最新 `main` 同步，评审对话必须解决，管理员也受约束，禁止强推和删除。必需检查的 workflow 不许用 paths-ignore 或分支过滤跳过，纯文档等轻改动只能在 Detect changes 分类后条件跳过 Lint/Test/Build，确保每个 PR 都上报必需检查。
 - 新增门禁先以非必需跑一周，稳定后转必需，防止第一天全红。
 - 门禁误报要修门禁配置并记录，不许在 PR 里临时禁用。
 
@@ -92,7 +92,7 @@ AI 提交额外要求：
 - tag 格式 `v主.次.修订`，测试版 `v0.1.0-test.2`，与版本名严格一致，CI 从 tag 推导版本号，代码不写死。
 - 发版前：CHANGELOG 写条目（版本号、日期、用户能看懂的改动），main 全绿，真机冒烟过。
 - Release 说明：正文放人写条目，自动生成 PR 列表附后。
-- 朋友升级路径：自己从 Release 下载 APK 转发，朋友覆盖安装数据保留，提前告知未知来源安装提示。
+- 朋友升级路径：公开仓库的 GitHub Releases 是唯一升级渠道，不上应用商店，不另建更新仓库，App 内不放 GitHub 令牌。首次手动安装带升级功能的版本并授权安装应用；后续 App 通过 HTTPS 读取签名更新清单，后台下载 APK，校验包名、渠道、versionCode、文件大小、SHA-256 和签名证书后，在应用内提示一键升级。系统允许且条件满足时才免确认安装，不承诺所有品牌都完全静默，也不模拟点击绕过系统。清单、停推和双渠道细则见 docs/versioning.md 应用内升级渠道节。
 - 回滚办法：Android 不能降级覆盖。发错版不删 tag 不删 Release，立即修好递增修订号发新版，Release 说明标注旧版有问题。数据结构变更必须向前兼容，旧数据新版能读。
 - 发版节奏：功能攒一批发次版本，bug 修完发修订版，不为单个小改动频繁打扰朋友。
 
@@ -114,7 +114,7 @@ Secrets 清单（只此四项，多了要说明）：
 
 ## 7. 成本控制
 
-- 预算：私有仓 Free 每月 2000 分钟 Linux 额度，目标用量不超六成。不绑支付方式，额度用完自动停，零意外账单。
+- 预算：仓库已公开，标准 GitHub-hosted runner 不受私有仓每月 2000 分钟额度限制。仍只用 Linux 标准 runner 并给每个 job 写超时，避免挂死和无意义占用；不使用付费大规格 runner。
 - 超时：CI 30 分钟，夜间 10 分钟，挂死自动杀。
 - 并发取消：同分支旧运行自动取消，tag 发版除外。
 - 缓存：Gradle 缓存 main 写 PR 只读，缓存不超 3 GB，artifact 保留 14 天，存储不超 500 MB 包含量。
@@ -131,7 +131,7 @@ Secrets 清单（只此四项，多了要说明）：
 | Release 发错 | 不删 tag 不删 Release，说明里标注问题，修好递增修订号发新版通知朋友装新版 |
 | 朋友装不上 | 依次查：versionCode 是否递增、签名是否同一把、APK 是否完整、系统版本是否够 minSdk |
 | 密钥疑似泄漏 | 立即吊销可吊销的，签名钥匙走 lineage 轮换，查泄漏路径，清仓库历史，记录事件 |
-| 额度耗尽 | 当月停 CI 或等重置，查用量异常来源，不临时绑卡开闸 |
+| Actions 异常或排队过久 | 查 GitHub 状态和 workflow 配置，环境故障可重跑一次并记录；不改门禁绕过，不临时绑卡开闸 |
 
 ## 9. 测试流程（严格）
 
@@ -250,10 +250,10 @@ AI 改代码检查清单：
 
 ## 附：一次性搭建清单
 
-- [ ] 私有仓库，.gitignore 挡 keystore 和本地配置
+- [x] 公开仓库，.gitignore 挡 keystore 和本地配置；公开前已审计提交历史密钥和隐私，用户确认接受作者邮箱公开
 - [ ] 正式 keystore 生成、双备份、指纹记录、四项 Secrets
 - [ ] ci.yml、release.yml、夜间巡检，actions 钉 SHA，权限只读，超时齐全
-- [ ] 分支保护：私有仓免费版做不到，先靠纪律加 CI 门禁；升级 GitHub Pro 后开启，锁定必需检查，禁止绕过
+- [x] 分支保护：2026-12-17 已开启，`main` 必须走 PR、与最新 main 同步、五项必需 CI 全绿、评审对话解决，管理员受约束，禁止强推和删除
 - [ ] Dependabot 分组升级，大版本人工合
 - [ ] PR 模板（repo-ready/../.github/pull_request_template.md）、AGENTS.md、本规范、版本号和视觉基线规范入仓
 - [ ] 种子测试数据、八屏亮暗十五页基准图 v0.1.0 入仓
