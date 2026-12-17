@@ -3,7 +3,7 @@
 ## 格式
 
 版本名（versionName）用语义化版本：`主版本.次版本.修订号`，如 `1.2.3`。
-构建号（versionCode）从版本名推导：`主*10000 + 次*100 + 修订`，如 `1.2.3 → 10203`。
+构建号（versionCode）从版本名推导。基础值是 `主*10000 + 次*100 + 修订`，稳定版构建号是 `基础值*1000 + 999`，如 `1.2.3 → 10203999`。
 
 ## 递增规则
 
@@ -16,7 +16,7 @@
 测试版加后缀：`0.1.0-test.1`、`0.1.0-test.2`。
 - 0.x 阶段：功能未定型，随意递增次版本。
 - 1.0.0：朋友正式日常使用的第一版。
-- 预发布构建号：`主*10000 + 次*100 + 修订` 后再乘 10 加测试序号，如 `0.1.0-test.2 → 1002`。正式版构建号必须大于同版本所有测试版。
+- 预发布构建号：`基础值*1000 + 测试序号*10 + 小序号`，如 `0.1.0-test.5 → 100050`、`0.1.0-test.4.2 → 100042`。正式版构建号是 `基础值*1000 + 999`，必须大于同版本所有测试版。旧版 `0.1.0-test.4.1` 实际构建号为 100，后续构建号从 100042 起递增。
 
 ## Tag 规则
 
@@ -41,7 +41,7 @@
 
 ## 应用内升级渠道（2026-12-17 定版）
 
-- 唯一渠道：公开仓库 `song0333/wenwen-wardrobe` 的 GitHub Releases。不上应用商店，不另建公开更新仓库。App 内不放 GitHub 令牌，只通过 HTTPS 读取公开 Release 和资产。
+- 渠道：源码仓库 `song0333/wenwen-wardrobe` 已公开，Release 作发版记录；应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK。不上应用商店。App 内不放 GitHub 令牌，只通过 HTTPS 读取公开清单和资产。细则见 docs/UPDATE-CHANNEL.md。
 - 双渠道：`test` 渠道先给开发验收机，`stable` 渠道再给朋友使用机。同一 APK 晋升渠道时不重打、不改 versionCode，只更新签名清单的渠道状态；朋友机默认只看 `stable`。
 - 每个 Release 必须同时挂正式签名 APK、`update-manifest.json` 和清单分离签名。清单至少写 schemaVersion、channel、packageName、versionName、versionCode、minSdk、publishedAt、apkFileName、apkUrl、apkSize、apkSha256、changelog、mandatory、status。清单签名私钥只进发版环境，客户端只内置公钥。
 - App 检查顺序固定：HTTPS 读取清单，验证清单签名，核对包名 `com.wenwen.wardrobe`、渠道、最低系统和 versionCode 大于当前版本；下载后核对文件大小和 SHA-256，再核对 APK 签名证书与当前 App 一致。错包、降级、哈希不符、签名不符一律拒绝安装并保留当前版本。

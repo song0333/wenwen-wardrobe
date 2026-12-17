@@ -24,10 +24,16 @@ jobs:
           VERSION_NAME="${TAG#v}"
           BASE="${VERSION_NAME%%-*}"
           IFS=. read -r MAJOR MINOR PATCH <<< "$BASE"
-          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
-          if [[ "$VERSION_NAME" == *-test.* ]]; then
-            N="${VERSION_NAME##*-test.}"
-            CODE=$((CODE * 10 + N))
+          BASE_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            CODE=$((BASE_CODE * 1000 + 999))
+          elif [[ "$VERSION_NAME" =~ -test\.([0-9]+)$ ]]; then
+            CODE=$((BASE_CODE * 1000 + BASH_REMATCH[1] * 10))
+          elif [[ "$VERSION_NAME" =~ -test\.([0-9]+)\.([0-9])$ ]]; then
+            CODE=$((BASE_CODE * 1000 + BASH_REMATCH[1] * 10 + BASH_REMATCH[2]))
+          else
+            echo "Unsupported version format: $VERSION_NAME" >&2
+            exit 1
           fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
@@ -43,15 +49,51 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon && cp app/build/outputs/apk/release/*.apk "wenwen-wardrobe-v${VERSION_NAME}.apk"
+      - name: Generate signed update manifest
+        env:
+          UPDATE_MANIFEST_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
+        run: |
+          APK="wenwen-wardrobe-v${VERSION_NAME}.apk"
+          if [[ "$VERSION_NAME" == *-test.* ]]; then CHANNEL=test; else CHANNEL=stable; fi
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          SIZE="$(stat -c%s "$APK")"
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          CHANNEL="$CHANNEL" SHA256="$SHA256" SIZE="$SIZE" PUBLISHED_AT="$PUBLISHED_AT" python3 - <<'PYEOF'
+          import json, os
+          version = os.environ["VERSION_NAME"]
+          manifest = {
+              "schemaVersion": 1,
+              "packageName": "com.wenwen.wardrobe",
+              "channel": os.environ["CHANNEL"],
+              "versionName": version,
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "minSdk": 33,
+              "apkUrl": "https://github.com/song0333/wenwen-wardrobe-updates/releases/download/"
+                        f"v{version}/wenwen-wardrobe-v{version}.apk",
+              "apkSize": int(os.environ["SIZE"]),
+              "sha256": os.environ["SHA256"],
+              "releaseNotes": f"文文衣橱 {version}",
+              "publishedAt": os.environ["PUBLISHED_AT"],
+              "mandatory": False,
+          }
+          with open("manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PYEOF
+          printf '%s' "$UPDATE_MANIFEST_PRIVATE_KEY" > update-manifest-private.pem
+          openssl pkeyutl -sign -inkey update-manifest-private.pem -rawin -in manifest.json -out manifest.sig.bin
+          base64 -w0 manifest.sig.bin > manifest.json.sig
+          printf '\n' >> manifest.json.sig
+          rm -f update-manifest-private.pem manifest.sig.bin
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" \
+          gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig \
             --title "$TAG" \
             --notes "Version $VERSION_NAME，build $VERSION_CODE。更新说明见 CHANGELOG.md。" \
             --verify-tag
       - name: Clean up keystore
         if: always()
-        run: rm -f release.jks
+        run: rm -f release.jks update-manifest-private.pem manifest.sig.bin

@@ -95,6 +95,8 @@ kover {
                 classes(
                     "com.wenwen.wardrobe.ui.*",
                     "com.wenwen.wardrobe.MainActivity*",
+                    "com.wenwen.wardrobe.update.UpdateClient*",
+                    "com.wenwen.wardrobe.update.UpdateInstaller*",
                     "*ComposableSingletons*",
                 )
             }

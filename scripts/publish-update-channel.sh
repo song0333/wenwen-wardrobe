@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 把源码仓库已发布的 APK 和签名清单同步到公开更新渠道。
+# 用法：scripts/publish-update-channel.sh v0.1.0-test.5
+TAG="${1:?用法: scripts/publish-update-channel.sh <tag>}"
+VERSION="${TAG#v}"
+APK="wenwen-wardrobe-v${VERSION}.apk"
+SOURCE_REPO="song0333/wenwen-wardrobe"
+UPDATE_REPO="song0333/wenwen-wardrobe-updates"
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+gh release download "$TAG" --repo "$SOURCE_REPO" --dir "$WORK_DIR" \
+  --pattern "$APK" --pattern manifest.json --pattern manifest.json.sig
+
+CHANNEL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channel"])' "$WORK_DIR/manifest.json")"
+case "$CHANNEL" in
+  stable|test) ;;
+  *) echo "未知更新渠道: $CHANNEL" >&2; exit 1 ;;
+esac
+
+if gh release view "$TAG" --repo "$UPDATE_REPO" >/dev/null 2>&1; then
+  gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+    "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+else
+  gh release create "$TAG" --repo "$UPDATE_REPO" \
+    --title "$TAG" \
+    --notes "文文衣橱 $VERSION。安装包和更新清单已签名校验。" \
+    "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+fi
+
+git clone --depth 1 "https://github.com/${UPDATE_REPO}.git" "$WORK_DIR/channel"
+mkdir -p "$WORK_DIR/channel/channels/$CHANNEL"
+cp "$WORK_DIR/manifest.json" "$WORK_DIR/channel/channels/$CHANNEL/manifest.json"
+cp "$WORK_DIR/manifest.json.sig" "$WORK_DIR/channel/channels/$CHANNEL/manifest.json.sig"
+cd "$WORK_DIR/channel"
+git config user.name song0333
+git config user.email 241665633+song0333@users.noreply.github.com
+git add "channels/$CHANNEL/manifest.json" "channels/$CHANNEL/manifest.json.sig"
+if git diff --cached --quiet; then
+  echo "公开更新渠道已是 $TAG，无需重复提交"
+else
+  git commit -m "chore(update): publish $TAG to $CHANNEL channel"
+  git push origin main
+fi
+
+echo "已发布 $TAG 到公开更新渠道 $CHANNEL"
