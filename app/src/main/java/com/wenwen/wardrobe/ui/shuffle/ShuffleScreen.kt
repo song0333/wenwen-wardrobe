@@ -432,7 +432,7 @@ private fun ShuffleHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.9f)
+            .aspectRatio(0.8f)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(colors.productCardBackground)
             .semantics {
