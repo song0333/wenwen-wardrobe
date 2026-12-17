@@ -269,7 +269,7 @@ private fun TodayOutfitSection(
     Column {
         if (showHeader) {
             TodayHeader(subtitle = subtitle, swapEnabled = swapEnabled, onSwapClick = onSwap)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
         }
         TryOnHero(
             outfit = outfit,
@@ -283,7 +283,7 @@ private fun TodayOutfitSection(
                 version++
             },
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +327,7 @@ private fun TodayOutfitSection(
             items = outfit.items,
             onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
         )
-        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        Spacer(Modifier.height(8.dp))
         // 就穿这套：整宽黑按钮（暗色奶油），高 48，设计图约 38，
         // 触摸目标不小于 44，取 48 保首屏四入口全露。
         Box(
@@ -459,7 +459,7 @@ private fun SecondaryEntry(
     val colors = LocalWenwenColors.current
     Column(
         modifier = modifier
-            .height(46.dp)
+            .height(44.dp)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
@@ -565,7 +565,7 @@ private fun TryOnHero(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
-            alignment = BiasAlignment(0f, 0.55f),
+            alignment = BiasAlignment(0f, 0.35f),
             modifier = Modifier.fillMaxSize(),
         )
         Row(
