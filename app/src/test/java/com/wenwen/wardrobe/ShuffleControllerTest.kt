@@ -82,6 +82,40 @@ class ShuffleControllerTest {
         assertTrue(controller.finished)
     }
 
+    @Test fun lockHintHiddenWhenItemAlreadyLocked() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.toggleLockSelected()
+        repeat(5) { controller.skip() }
+        assertEquals(5, controller.consecutiveSkips)
+        assertFalse(controller.finished)
+        // 已经锁定了单品，不再提示"可以锁定一件"
+        assertFalse(controller.showLockHint)
+    }
+
+    @Test fun savingCurrentResetsConsecutiveSkips() {
+        val deck = demoShuffleOutfits + demoShuffleOutfits.map { it.copy(id = it.id + "-b") }
+        val controller = ShuffleController(deck)
+        repeat(4) { controller.skip() }
+        assertTrue(controller.toggleSaveCurrent())
+        assertEquals(0, controller.consecutiveSkips)
+        controller.skip()
+        assertEquals(1, controller.consecutiveSkips)
+        assertFalse(controller.showLockHint)
+    }
+
+    @Test fun unsavingCurrentDoesNotResetConsecutiveSkips() {
+        val deck = demoShuffleOutfits + demoShuffleOutfits.map { it.copy(id = it.id + "-b") }
+        val controller = ShuffleController(deck)
+        // 先存下第一套，跳过四套后回到同组合的第二轮第一套取消存下
+        assertTrue(controller.toggleSaveCurrent())
+        repeat(6) { controller.skip() }
+        assertTrue(controller.currentLiked)
+        assertEquals(6, controller.consecutiveSkips)
+        assertFalse(controller.toggleSaveCurrent())
+        // 取消存下不是喜欢信号，连续跳过计数保留
+        assertEquals(6, controller.consecutiveSkips)
+    }
+
     @Test fun restartKeepsLikedAndClearsLocks() {
         val controller = ShuffleController(demoShuffleOutfits)
         controller.toggleLockSelected()

@@ -74,8 +74,9 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     val lockedSlots: Set<Int> get() = lockedItems.keys.toSet()
     val pageLabel: String get() = "${currentIndex + 1} / ${outfits.size}"
 
-    /** 连续跳过五套后提示锁定一件再洗。 */
-    val showLockHint: Boolean get() = consecutiveSkips >= 5 && !finished
+    /** 连续跳过五套后提示锁定一件再洗；已经锁了单品就不再提示。 */
+    val showLockHint: Boolean
+        get() = consecutiveSkips >= 5 && !finished && lockedItems.isEmpty()
 
     /** 当前套：锁定位置保留锁定单品，其余位置用本套单品。 */
     val current: TodayOutfit
@@ -129,6 +130,8 @@ class ShuffleController(outfits: List<TodayOutfit>) {
             false
         } else {
             liked.add(snapshot)
+            // 存下是喜欢信号，打断连续跳过；取消存下不重置
+            consecutiveSkips = 0
             true
         }
     }
