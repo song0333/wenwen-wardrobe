@@ -36,6 +36,7 @@ import com.wenwen.wardrobe.ui.components.WenwenTitleBar
 import com.wenwen.wardrobe.ui.components.sampleOutfitItems
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.today.TodayScreen
+import com.wenwen.wardrobe.ui.update.UpdateCard
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
@@ -176,6 +177,9 @@ private fun PlaceholderScreen(
             subtitle = "页面占位，后续按基准图逐屏实现",
             onBack = if (canGoBack) onBack else null,
         )
+        if (route == WenwenRoute.Settings) {
+            UpdateCard()
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
             DemoBadge()
             Text(

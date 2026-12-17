@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-17 源码保持私有，公开更新渠道和应用内一键升级
+
+- 改了什么：新增公开更新仓库 `song0333/wenwen-wardrobe-updates`，只放稳定/测试渠道签名清单和正式 APK；私有源码仓库 Release workflow 生成 Ed25519 签名清单；新增 `scripts/publish-update-channel.sh` 一键同步；设置页新增应用更新卡片，支持稳定/测试渠道切换、检查、应用内下载、哈希和签名校验、系统安装确认。新增 docs/UPDATE-CHANNEL.md 并登记索引。版本代码推导改为基础值乘 1000 的单调方案，修复 `test.N.M` 旧公式失效问题。
+- 为什么改：用户确认保持源码私有、只公开更新渠道，个人邮箱不公开；不上应用商店，安装后可以直接应用内升级，不要求完全无感。旧版 `0.1.0-test.4.1` 实际 versionCode 为 100，后续必须用更高构建号避免降级。
+- 影响页面：09 设置页新增应用更新卡片；其余十四页无界面改动。发版流程新增签名清单和公开渠道同步一步。
+- 确认：用户确认（保持私有，只公开更新渠道；不上应用商店；应用内安装；不一定要无感）
+- 关联 PR：本 PR
+
 ## 2026-12-17 底栏图标令牌 24 改 22，跟设计稿对齐
 
 - 改了什么：设计令牌 `BottomBar.iconSize` 由 24dp 改为 22dp，app 内 DesignTokens.kt 与 docs/DesignTokens.kt 副本同步；DESIGN-TOKENS.md 底栏定版句补图标本体 22；ELEMENT-CONTRACT-361x800.md 底栏单验契约值和十五页底栏行图标列由 24 改 22，已开页面 PR 的实现值备注改为已与令牌对齐；ENGINEERING-SPECS.md、TEST-PLAN.md、AGENTS.md 底栏单验口径图标 24 改 22；design-spec.md 尺寸行区分图标网格 24 与底栏图标本体 22；TokenTest 新增断言锁定 22。图标绘制网格 `Size.iconGrid` 24dp、`Size.tabIconSize` 24dp 不变。

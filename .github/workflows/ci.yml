@@ -98,7 +98,7 @@ jobs:
           restore-keys: gradle-
       - name: Unit tests and coverage gate
         # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
