@@ -4,7 +4,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,9 +28,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 截图测试：361dp 宽、亮暗双份。
- * scaffold 是今日页完整页面加底栏，components 是共享组件展示。
- * 今日页内容态截全页高度，空、加载、失败三状态分开截，全部 361dp 宽亮暗双份。
+ * 截图测试：所有页面固定 361x800 视口（w361dp-h800dp），亮暗双份。
+ * scaffold 是今日页完整页面加底栏，components 是共享组件展示，同样包满 361x800。
+ * 今日页内容、空、加载、失败四状态分开截，全部同一视口，不截全页长图。
+ * 基准图尺寸必须为 361x800，规范见 docs/ENGINEERING-SPECS.md 固定视口节。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,14 +60,22 @@ class ScreenshotTest {
 
     @Test fun componentsLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { SharedComponentsShowcase() }
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                ) { SharedComponentsShowcase() }
+            }
         }
         capture("src/test/screenshots/components-light.png")
     }
 
     @Test fun componentsDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { SharedComponentsShowcase() }
+            WenwenWardrobeTheme(darkTheme = true) {
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                ) { SharedComponentsShowcase() }
+            }
         }
         capture("src/test/screenshots/components-dark.png")
     }
@@ -76,7 +89,6 @@ class ScreenshotTest {
         }
     }
 
-    @Config(sdk = [34], qualifiers = "w361dp-h1080dp")
     @Test fun todayContentLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -86,7 +98,6 @@ class ScreenshotTest {
         capture("src/test/screenshots/today-content-light.png")
     }
 
-    @Config(sdk = [34], qualifiers = "w361dp-h1080dp")
     @Test fun todayContentDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
@@ -132,7 +143,6 @@ class ScreenshotTest {
         capture("src/test/screenshots/today-loading-dark.png")
     }
 
-    @Config(sdk = [34], qualifiers = "w361dp-h1080dp")
     @Test fun todayErrorLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -147,7 +157,6 @@ class ScreenshotTest {
         capture("src/test/screenshots/today-error-light.png")
     }
 
-    @Config(sdk = [34], qualifiers = "w361dp-h1080dp")
     @Test fun todayErrorDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
