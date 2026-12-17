@@ -166,8 +166,6 @@ object WenwenTokens {
         val sideMargin: Dp = 16.dp      // 左右内缩
         val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
         val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
-        val indicatorWidth: Dp = 18.dp  // 蜜桃粉短线宽
-        val indicatorHeight: Dp = 3.dp  // 蜜桃粉短线高
         val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
     }
 
