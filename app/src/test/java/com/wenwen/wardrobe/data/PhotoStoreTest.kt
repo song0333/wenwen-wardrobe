@@ -171,9 +171,9 @@ class PhotoStoreTest {
             result.files.getValue(PhotoTier.MAIN),
             store().resolve(result.photoHash, PhotoTier.MAIN),
         )
-        assertEquals(4, store().deletePhoto(result.photoHash, result.cutoutHash))
+        assertEquals(4, store().deletePhoto(result.photoHash, result.cutoutHash, emptySet()))
         assertFalse(store().isStored(result.photoHash))
-        assertEquals(0, store().deletePhoto(result.photoHash, result.cutoutHash))
+        assertEquals(0, store().deletePhoto(result.photoHash, result.cutoutHash, emptySet()))
         assertEquals(0, root.listFiles()!!.size)
     }
 
@@ -183,7 +183,7 @@ class PhotoStoreTest {
             store().resolve("../../etc/passwd", PhotoTier.MAIN)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            store().deletePhoto("../outside")
+            store().deletePhoto("../outside", referencedHashes = emptySet())
         }
     }
 
@@ -220,5 +220,15 @@ class PhotoStoreTest {
         threads.forEach { it.start() }
         threads.forEach { it.join() }
         assertTrue(store().isStored(PhotoHash.of(source)))
+    }
+
+    @Test
+    fun `共享照片删除时仍被引用的文件不删`() {
+        val source = "shared-photo".toByteArray()
+        val result = store().importPhoto(source)
+        assertEquals(0, store().deletePhoto(result.photoHash, null, setOf(result.photoHash)))
+        assertTrue(store().isStored(result.photoHash))
+        assertEquals(3, store().deletePhoto(result.photoHash, null, emptySet()))
+        assertFalse(store().isStored(result.photoHash))
     }
 }

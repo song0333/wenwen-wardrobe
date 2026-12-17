@@ -10,6 +10,7 @@ import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 /**
  * Android 真实现：降采样解码、按拍摄方向转正、精确缩到档位尺寸、压 WebP。
@@ -87,7 +88,15 @@ fun PhotoStore.importFromUri(
     uri: Uri,
     cutoutSource: ByteArray? = null,
 ): ImportedPhoto {
-    val bytes = resolver.openInputStream(uri)?.use { PhotoStore.readSourceBytes(it) }
-        ?: throw PhotoImportException.Undecodable()
+    val bytes = try {
+        resolver.openInputStream(uri)?.use { PhotoStore.readSourceBytes(it) }
+            ?: throw PhotoImportException.Undecodable()
+    } catch (e: SecurityException) {
+        throw PhotoImportException.IoFailed(e)
+    } catch (e: IOException) {
+        throw PhotoImportException.IoFailed(e)
+    } catch (e: IllegalArgumentException) {
+        throw PhotoImportException.Undecodable(e)
+    }
     return importPhoto(bytes, cutoutSource)
 }

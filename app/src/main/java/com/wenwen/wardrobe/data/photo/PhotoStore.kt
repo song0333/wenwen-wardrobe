@@ -97,11 +97,21 @@ class PhotoStore(
     fun isStored(hash: String): Boolean =
         PhotoTier.REQUIRED.all { isComplete(resolve(hash, it)) }
 
-    /** 删掉这张图的三档和抠图，返回实际删掉的文件数。单品彻底删除时调用。 */
-    fun deletePhoto(hash: String, cutoutHash: String? = null): Int {
+    /**
+     * 删掉这张图的三档和抠图，返回实际删掉的文件数。单品彻底删除时调用。
+     * referencedHashes 是删除后仍被其他单品引用的全部哈希，共享文件不删。
+     * 调用方须串行化引用更新与删除，避免集合过期。
+     */
+    fun deletePhoto(
+        hash: String,
+        cutoutHash: String? = null,
+        referencedHashes: Set<String>,
+    ): Int = synchronized(importLock) {
         val targets = PhotoTier.REQUIRED.map { resolve(hash, it) } +
             listOfNotNull(cutoutHash?.let { resolve(it, PhotoTier.CUTOUT) })
-        return targets.count { it.isFile && it.delete() }
+        targets.count {
+            it.name.substringBefore('-') !in referencedHashes && it.isFile && it.delete()
+        }
     }
 
     private fun hashOf(bytes: ByteArray): String {

@@ -79,7 +79,7 @@ object PhotoHash {
 object PhotoSizing {
     /**
      * BitmapFactory 的 inSampleSize，只取 2 的幂。
-     * 取最大的倍数，让降采样后的图仍不小于目标尺寸，后面再精确缩到目标。
+     * 按长边取最大的倍数，短边由解码器保底，后面再精确缩到目标。极端细长图也不会全尺寸解码。
      * 大图不整张解进内存，逐张处理时内存峰值可控。
      */
     fun sampleSize(srcWidth: Int, srcHeight: Int, targetWidth: Int, targetHeight: Int): Int {
@@ -87,8 +87,8 @@ object PhotoSizing {
             "图片尺寸必须为正数"
         }
         var sample = 1
-        while (srcWidth / (sample * 2) >= targetWidth &&
-            srcHeight / (sample * 2) >= targetHeight
+        while (sample <= Int.MAX_VALUE / 2 &&
+            max(srcWidth, srcHeight) / (sample * 2) >= max(targetWidth, targetHeight)
         ) {
             sample *= 2
         }

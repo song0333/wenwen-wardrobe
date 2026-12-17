@@ -100,6 +100,7 @@ class PhotoTierTest {
         assertEquals(16, PhotoSizing.sampleSize(4000, 2000, 200, 100))
         assertEquals(1, PhotoSizing.sampleSize(800, 600, 800, 600))
         assertEquals(1, PhotoSizing.sampleSize(1600, 800, 1600, 800))
+        assertTrue(PhotoSizing.sampleSize(100000, 1, 1600, 1) > 1)
     }
 
     @Test
