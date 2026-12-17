@@ -463,7 +463,7 @@ private fun ShuffleHero(
                     colors = listOf(
                         colors.productCardBackground,
                         colors.productCardBackground,
-                        colors.iconBackground.copy(alpha = 0.55f),
+                        WenwenTokens.lightColors.iconBackground.copy(alpha = 0.55f),
                     ),
                 ),
             )
@@ -579,7 +579,7 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
         radius = w * 0.46f,
         center = Offset(cx, h * 0.42f),
     )
-    listOf(0.30f to 0.05f, 0.24f to 0.07f, 0.17f to 0.09f).forEach { (rx, alpha) ->
+    listOf(0.24f to 0.03f, 0.19f to 0.045f, 0.14f to 0.06f).forEach { (rx, alpha) ->
         drawOval(
             soft(photo.textPrimary, alpha),
             topLeft = Offset(cx - w * rx, h * 0.905f),
@@ -590,23 +590,29 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
     // 长发：圆润轮廓垂到肩下
     drawPath(
         Path().apply {
-            moveTo(cx - w * 0.085f, h * 0.075f)
-            quadraticBezierTo(cx, h * 0.025f, cx + w * 0.085f, h * 0.075f)
-            quadraticBezierTo(cx + w * 0.105f, h * 0.22f, cx + w * 0.09f, h * 0.34f)
-            lineTo(cx - w * 0.09f, h * 0.34f)
-            quadraticBezierTo(cx - w * 0.105f, h * 0.22f, cx - w * 0.085f, h * 0.075f)
+            moveTo(cx - w * 0.078f, h * 0.09f)
+            quadraticBezierTo(cx - w * 0.07f, h * 0.03f, cx, h * 0.03f)
+            quadraticBezierTo(cx + w * 0.07f, h * 0.03f, cx + w * 0.078f, h * 0.09f)
+            quadraticBezierTo(cx + w * 0.10f, h * 0.22f, cx + w * 0.082f, h * 0.345f)
+            quadraticBezierTo(cx, h * 0.325f, cx - w * 0.082f, h * 0.345f)
+            quadraticBezierTo(cx - w * 0.10f, h * 0.22f, cx - w * 0.078f, h * 0.09f)
             close()
         },
         soft(photo.textPrimary, 0.88f),
     )
     // 脸和脖子：浅肤色图示，不画五官
     drawOval(
-        soft(photo.accentPink, 0.42f),
+        photo.onPrimaryButton,
+        topLeft = Offset(cx - w * 0.052f, h * 0.085f),
+        size = Size(w * 0.104f, h * 0.115f),
+    )
+    drawOval(
+        soft(photo.accentPink, 0.38f),
         topLeft = Offset(cx - w * 0.052f, h * 0.085f),
         size = Size(w * 0.104f, h * 0.115f),
     )
     drawRect(
-        soft(photo.accentPink, 0.42f),
+        soft(photo.accentPink, 0.38f),
         topLeft = Offset(cx - w * 0.02f, h * 0.185f),
         size = Size(w * 0.04f, h * 0.045f),
     )
@@ -712,7 +718,7 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
                 lineTo(cx + side * w * 0.055f, h * 0.38f)
                 close()
             },
-            soft(coat, 0.45f),
+            soft(coat, 0.28f),
         )
     }
     // 手提包：弧形提手加梯形包身
@@ -800,7 +806,7 @@ private fun ShuffleItemStrip(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     colors.productCardBackground,
-                                    colors.iconBackground.copy(alpha = 0.45f),
+                                    WenwenTokens.lightColors.iconBackground.copy(alpha = 0.45f),
                                 ),
                             ),
                         )
