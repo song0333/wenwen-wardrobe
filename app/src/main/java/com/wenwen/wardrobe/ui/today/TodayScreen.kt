@@ -535,8 +535,8 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
 
 /**
  * 真人试穿大图。演示素材照片不随暗色变暗，亮暗共用同一张。
- * 高 384：设计图约 422，整屏状态栏和底栏占用下，
- * 压到 384 才能让四入口首屏全露、不被底栏遮挡，差值登记超差。
+ * 高 356：设计图约 422，整屏状态栏和底栏占用下，
+ * 压到 356 才能让四入口首屏全露、不被底栏遮挡，差值登记超差。
  */
 @Composable
 private fun TryOnHero(
@@ -553,7 +553,7 @@ private fun TryOnHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(384.dp)
+            .height(356.dp)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.productCardBackground)
             .semantics {
