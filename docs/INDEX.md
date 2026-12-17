@@ -18,6 +18,7 @@
 - EMULATOR-SCREENSHOT-SPEC.md：本地手动整屏截图规范，含状态栏导航栏、亮暗对比、固定配置；不进 CI
 - PROJECT-CONTROL.md：整体把控，进度、功能状态、发版和风险
 - versioning.md：版本号规范
+- RELEASE-UPGRADE-RUNBOOK.md：发版与应用内升级手册，打 tag、渠道发布、清单签名、首次安装、真机验证、停推和修复的照做步骤
 - UPDATE-CHANNEL.md：公开更新渠道、签名清单和应用内一键升级流程
 - visual-baseline.md：视觉基线流程
 - REPO-STRUCTURE.md：仓库目录结构

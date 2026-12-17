@@ -54,4 +54,4 @@ CI 全绿才合并：静态分析、单元测试、截图测试、构建。覆�
 
 使用说明见 docs 使用文档（随十五页完整版补真实截图）。
 
-语义化版本，测试版加 `-test.N`。打 tag 自动正式签名发 Release，标题只用版本号，APK 名 `wenwen-wardrobe-v版本号.apk`。仓库公开但不上应用商店；应用内升级走专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 的签名清单和正式 APK，朋友首次手动安装并授权后，后续在 App 内检查、下载、校验并一键升级。里程碑：测试版看质感，十五页完整版，1.0.0 朋友正式使用。版本和升级规则见[版本规范](docs/versioning.md)。
+语义化版本，测试版加 `-test.N`。打 tag 自动正式签名发 Release，标题只用版本号，APK 名 `wenwen-wardrobe-v版本号.apk`。仓库公开但不上应用商店；应用内升级走专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 的签名清单和正式 APK，朋友首次手动安装并授权后，后续在 App 内检查、下载、校验并一键升级。里程碑：测试版看质感，十五页完整版，1.0.0 朋友正式使用。版本和升级规则见[版本规范](docs/versioning.md)，每次发版照[发版与应用内升级手册](docs/RELEASE-UPGRADE-RUNBOOK.md)执行。

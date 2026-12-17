@@ -36,7 +36,7 @@
 - 基准图更新单独提 PR，附改前改后对比，人工确认。修订版视觉零差异。
 - 新功能同 PR 带测试，修 bug 先写复现测试。失败不许靠重跑变绿。
 - 发版打 tag，版本号按 docs 规范推导，只增不减。签名永远不变，密钥只进 Secrets，绝不进仓库。
-- 仓库 `song0333/wenwen-wardrobe` 已公开（2026-12-17 用户确认，接受提交历史作者邮箱公开），不上应用商店。应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK，源码仓库 Release 作发版记录。App 内不放 GitHub 令牌。升级清单、校验和停推细则见 docs/UPDATE-CHANNEL.md 和 docs/versioning.md 应用内升级渠道节。
+- 仓库 `song0333/wenwen-wardrobe` 已公开（2026-12-17 用户确认，接受提交历史作者邮箱公开），不上应用商店。应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK，源码仓库 Release 作发版记录。App 内不放 GitHub 令牌。每次发版先读 docs/RELEASE-UPGRADE-RUNBOOK.md 并照步骤执行；升级清单、校验和停推细则见 docs/UPDATE-CHANNEL.md 和 docs/versioning.md 应用内升级渠道节。
 - `main` 已开启分支保护：必须走 PR，分支须与最新 `main` 同步，Detect changes、Lint、Test、Screenshot tests、Build 五项为必需检查，管理员也受约束，禁止强推和删除，评审对话须解决。PR workflow 不许用 paths-ignore 跳过必需检查，轻改动只在 job 内分类跳过。
 - 真机验收用荣耀 Magic6 和一加 Ace 2 Pro 两台抽检。
 - 整屏截图不进 CI。提交前用 scripts/local-emulator-screenshots.sh 在本地模拟器或真机手动截含状态栏和导航栏的整屏图，规范见 docs/EMULATOR-SCREENSHOT-SPEC.md。本地整屏图不替代发版前真机抽检，清单见 docs/DEVICE-SELF-CHECK.md。
