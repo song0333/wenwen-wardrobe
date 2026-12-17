@@ -463,7 +463,7 @@ private fun ShuffleHero(
                     colors = listOf(
                         colors.productCardBackground,
                         colors.productCardBackground,
-                        WenwenTokens.lightColors.iconBackground.copy(alpha = 0.55f),
+                        WenwenTokens.lightColors.iconBackground,
                     ),
                 ),
             )
@@ -610,6 +610,11 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
         soft(photo.accentPink, 0.38f),
         topLeft = Offset(cx - w * 0.052f, h * 0.085f),
         size = Size(w * 0.104f, h * 0.115f),
+    )
+    drawRect(
+        photo.onPrimaryButton,
+        topLeft = Offset(cx - w * 0.02f, h * 0.185f),
+        size = Size(w * 0.04f, h * 0.045f),
     )
     drawRect(
         soft(photo.accentPink, 0.38f),
@@ -806,7 +811,7 @@ private fun ShuffleItemStrip(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     colors.productCardBackground,
-                                    WenwenTokens.lightColors.iconBackground.copy(alpha = 0.45f),
+                                    WenwenTokens.lightColors.iconBackground,
                                 ),
                             ),
                         )
