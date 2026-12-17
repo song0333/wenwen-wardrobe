@@ -97,20 +97,32 @@ capture() {
       adb -s emulator-5554 shell cmd uimode night no >/dev/null
     fi
     adb -s emulator-5554 shell am force-stop com.wenwen.wardrobe
-    adb -s emulator-5554 shell am start -n com.wenwen.wardrobe/.MainActivity >/dev/null
-    # 等今日页关键文字真正画出来再截，不靠固定 sleep 凑时间
-    for _ in $(seq 1 30); do
+    adb -s emulator-5554 shell am start -W -n com.wenwen.wardrobe/.MainActivity >/dev/null
+    # 等今日页关键文字真正画出来再截，不靠固定 sleep 凑时间。
+    # 每轮先删旧的界面树文件，启动屏阶段 dump 失败时不能拿上一张的残留蒙混。
+    found=0
+    for _ in $(seq 1 45); do
+      adb -s emulator-5554 shell rm -f /sdcard/window_dump.xml
       adb -s emulator-5554 shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
       if adb -s emulator-5554 shell cat /sdcard/window_dump.xml 2>/dev/null | grep -q "今日搭配"; then
+        found=1
         break
       fi
       sleep 2
     done
-    adb -s emulator-5554 shell cat /sdcard/window_dump.xml 2>/dev/null | grep -q "今日搭配" || {
-      echo "今日页没画出来，放弃截图"; exit 1;
-    }
+    if [ "$found" != 1 ]; then
+      echo "今日页没画出来，放弃截图"
+      adb -s emulator-5554 logcat -d > "$OUT_DIR/logcat-$label-$mode.txt" || true
+      exit 1
+    fi
     adb -s emulator-5554 shell pidof com.wenwen.wardrobe >/dev/null
-    sleep 2
+    # 确认前台真是本 App，不是桌面或启动屏
+    adb -s emulator-5554 shell dumpsys window windows 2>/dev/null | grep -q "mCurrentFocus=.*com.wenwen.wardrobe" || {
+      echo "前台不是文文衣橱，放弃截图"
+      adb -s emulator-5554 logcat -d > "$OUT_DIR/logcat-$label-$mode.txt" || true
+      exit 1
+    }
+    sleep 3
     adb -s emulator-5554 exec-out screencap -p > "$OUT_DIR/$label-$mode.png"
     echo "captured $label-$mode.png"
   done
