@@ -1,0 +1,33 @@
+name: PR link check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  issue-link:
+    name: Issue link
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR body links issue and project
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          body = re.sub(r"<!--.*?-->", "", os.environ.get("PR_BODY") or "", flags=re.S)
+          missing = []
+          if not re.search(r"(closes|fixes|resolves|refs|references)\s+#\d+", body, re.I):
+              missing.append("Issue 关联（Closes #编号 合入自动关闭，或 Refs #编号 只关联）")
+          if "关联 Issue 和 Project" not in body:
+              missing.append("「关联 Issue 和 Project」段标题")
+          if "users/song0333/projects/1" not in body and "文文衣橱计划" not in body:
+              missing.append("Project「文文衣橱计划」链接或名称")
+          if missing:
+              print("::error::PR 描述门禁失败，缺少：" + "；".join(missing) + "。请按 PR 模板补齐，并把 PR 加入 Project 设 In Progress。")
+              sys.exit(1)
+          print("PR body links issue and project.")
+          PY

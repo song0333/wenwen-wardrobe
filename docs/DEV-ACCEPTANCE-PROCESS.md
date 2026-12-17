@@ -112,3 +112,11 @@
 **【必须】**模拟器361×800dp用于设计精度验收；真机用于安全区适配、可读性、触控、滚动和动画体验验收，不能要求不同尺寸真机逐像素匹配361×800设计稿。
 
 **【可选】**增加第二种屏幕尺寸或目标系统版本的真机抽检；若项目明确支持这些设备，则升级为必须项。
+
+## 八、PR 关联 Issue 与 Project
+
+**【必须】**每个 PR 按模板填写「关联 Issue 和 Project」段。模板不会自动填编号，编号必须作者自己写：做完对应条目写 `Closes #编号`，合入 main 后 GitHub 自动关闭该 Issue，Project 状态随之变 Done；只推进一部分、批次还没做完写 `Refs #编号`，只关联不关闭。批次 Issue #53-#61，页面 Issue #64-#78，里程碑 #62-#63。
+
+**【必须】**开 PR 后把 PR 加入 Project「文文衣橱计划」（https://github.com/users/song0333/projects/1）并设 In Progress，合入后改 Done。关联 Issue 已关闭但批次 Issue 未关时，手动同步批次状态，不许漏更。
+
+**【必须】**自动关联是合入门禁：PR 描述必须同时含 `Closes #编号` 或 `Refs #编号`、「关联 Issue 和 Project」段和 Project 链接或名称，缺任一项 pr-link-check workflow 判失败，不许合入。门禁只验关联存在，不代替作者判断关哪条、Project 状态是否同步。
