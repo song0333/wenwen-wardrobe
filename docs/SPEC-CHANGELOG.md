@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-17 五项系统性差异裁决确认，药丸取代短线落地
+
+- 改了什么：D1 小字 11sp 下限、D2 入口行滚动可见、D3 补齐 chevron-left/实心爱心/lock-open、D4 字形按配置判逐条登记、D5 只留滑动药丸，五项按 DESIGN-ADJUDICATIONS.md 建议口径标用户 2026-12-17 确认。D5 同 PR 落地：移除底栏蜜桃粉短线绘制、BottomBar.indicatorWidth/indicatorHeight 令牌（app 与 docs 副本同步），design-spec、DESIGN-TOKENS、ELEMENT-CONTRACT、设计包 README 同步只留药丸口径，本地截图与基准更新为无短线版。D3 三件图标补齐入共享集为后续落地，补齐前仍登记缺失。
+- 为什么改：五项示例图对比后用户确认按建议口径写入方案；药丸加短线信息重复，只留药丸。
+- 影响页面：D1/D4 十五页小字与量测；D2 02 衣橱入口行；D3 03 搭配、05 洗牌等锁定与喜欢态；D5 带底栏页选中态，亮暗双份。
+- 确认：用户 2026-12-17 确认。
+- 关联 PR：本 PR
+
 ## 2026-12-17 共享基线：图标集定版、CI ui 判定收窄、量测步进对比-only、页面测试进名单
 
 - 改了什么：图标集从 PR #18 和 PR #22 两套抽共享定版，assets/icons SVG 三十一个变三十八个，新增 app/src/main/res/drawable/ic_*.xml 二十六个，preview.html 亮暗双份重生，清单和七个不一致文件的定版依据写进 assets/icons/README.md。filter 定两条滑杆，settings 定齿轮形，plus 线宽统一 1.8。chevron-left、实心爱心、lock-open 不进共享集，D3 登记扩为三件，unlock 同形换名不算补齐。CI ui 判定排除 data/domain 纯数据层，截图指纹同步排除，这两层单独变更不用本地截图也不用刷 manifest。元素量测步移植进对比-only 截图 job，量 docs/pr-evidence/*-elements-*.json，超 1dp 判失败，无清单明说跳过；measure-elements.py 同步 #18 的 check_fields。Test 名单补 AppearanceModeTest，页面测试按 *ControllerTest 和 *ScreenTest 命名自动进名单，新增 SettingsScreenTest 作锚点。AGENTS.md 和 design-spec.md 图标计数同步三十八个。

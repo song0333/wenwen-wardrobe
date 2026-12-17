@@ -30,7 +30,7 @@
 - 栏高 64dp、底距 12dp、总占用 76dp、左右内缩 16dp、圆角 28dp、图标本体 22dp、内容底部留白 92dp。
 - 数值真源是令牌 BottomBar 和 bottomBarPill、bottomBarPillPressed；三态图见 design-sheets/bottom-bar-pill-states.png。
 - 标注图页脚和逐项说明里写的「蜜桃粉短线 18x3dp、选中无托底」是药丸定版前的旧口径，不作依据。设计图里底栏的平底形态、选中样式同样不作依据，底栏只按令牌单验，不计入页面元素差。
-- 药丸是否取代现有蜜桃粉短线，见 docs/DESIGN-ADJUDICATIONS.md 的 D5。D5 未经用户确认前，现有实现保留短线，不宣称已移除；确认后另开 PR 改代码、令牌、契约和基准。
+- 药丸取代蜜桃粉短线已由用户 2026-12-17 确认（docs/DESIGN-ADJUDICATIONS.md D5），短线绘制、令牌和契约条目已移除，只留滑动药丸。
 
 只有 01 今日、02 衣橱、03 搭配带底栏，其余十二页无底栏。
 

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,7 +74,7 @@ private fun tabLabel(route: WenwenRoute): String = when (route) {
  * 选中态滑动药丸托底（2026-12-17 用户定，借鉴 Bettbox 思路自研实现）：
  * 药丸在三 Tab 间滑动 160ms，按下缩放 0.95、选中放大 1.04，无 ripple，
  * 切换轻震动。药丸颜色亮驼棕 12%/按下 18%，暗蜜桃 20%/按下 26%。
- * 图标文字加深加粗加蜜桃粉短线保留，不只靠药丸区分选中。
+ * 图标文字加深加粗保留，不只靠药丸区分选中。蜜桃粉短线已移除（D5，用户 2026-12-17 确认药丸取代短线）。
  */
 @Composable
 fun WenwenBottomBar(
@@ -199,20 +198,6 @@ fun WenwenBottomBar(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             ),
                             color = if (isSelected) colors.textPrimary else colors.bottomBarUnselected,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(WenwenTokens.BottomBar.indicatorWidth)
-                                .height(WenwenTokens.BottomBar.indicatorHeight)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (isSelected) {
-                                        colors.accentPink
-                                    } else {
-                                        colors.bottomBarGlass.copy(alpha = 0f)
-                                    },
-                                ),
                         )
                     }
                 }
