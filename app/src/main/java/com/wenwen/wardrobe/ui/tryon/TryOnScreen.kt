@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,7 +114,7 @@ fun TryOnScreen(
                 top = WenwenTokens.Spacing.pageMargin,
                 bottom = WenwenTokens.Spacing.sectionGap,
             ),
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         TryOnHeader(onBack = onBack, onNavigate = onNavigate)
         when (val state = initialState) {
@@ -154,7 +155,7 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
                 // 设计图量测（361dp 换算）：标题字高约 13.8dp、行高 17dp
                 style = WenwenTokens.Typography.titleSmall.copy(
                     fontSize = 14.5.sp,
-                    lineHeight = 17.sp,
+                    lineHeight = 19.sp,
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -256,7 +257,7 @@ private fun TryOnContent(
     val outfit = controller.current
     val generation = controller.generation
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (!immersive) {
             TryOnSegmented(
                 mode = controller.mode,
@@ -301,8 +302,10 @@ private fun TryOnContent(
             )
         }
         if (!immersive) {
+            // 设计图本套搭配行与卡片间距量测对齐：行视觉高 28，上下间距补足
+            Spacer(modifier = Modifier.height(13.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -327,6 +330,7 @@ private fun TryOnContent(
                 Row(
                     modifier = Modifier
                         .height(WenwenTokens.Spacing.minTouchTarget)
+                        .offset(y = (-8).dp)
                         .clickable { onNavigate(WenwenRoute.ItemDetail) }
                         .semantics {
                             role = Role.Button
@@ -350,11 +354,13 @@ private fun TryOnContent(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(1.dp))
             TryOnItemStrip(
                 items = outfit.items,
                 useDemoPhoto = isDemo && outfit.id == "demo-1",
                 onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
             )
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
@@ -613,7 +619,7 @@ private fun TryOnHero(
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(12.dp),
+                .padding(start = 7.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
@@ -668,7 +674,7 @@ private fun TryOnHero(
             }
         }
         if (mode == TryOnViewMode.ON_BODY) Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 8.dp),
             verticalArrangement = Arrangement.spacedBy((-9).dp),
         ) {
             CircleIconButton(
@@ -1062,7 +1068,7 @@ private fun TryOnItemStrip(
                         contentDescription = "${item.name}，${item.detail}，可穿"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -1125,7 +1131,7 @@ private fun TryOnItemStrip(
                     item.name,
                     style = WenwenTokens.Typography.caption.copy(
                         fontSize = 10.sp,
-                        lineHeight = 13.sp,
+                        lineHeight = 11.sp,
                     ),
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -1317,9 +1323,10 @@ private fun SecondaryEntry(
             .semantics {
                 role = Role.Button
                 contentDescription = description
-            },
+            }
+            .padding(top = 4.dp),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         Icon(
             icon,
