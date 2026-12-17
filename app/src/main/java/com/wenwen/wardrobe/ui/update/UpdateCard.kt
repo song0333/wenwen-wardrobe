@@ -25,7 +25,9 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.update.UpdateChannel
 import com.wenwen.wardrobe.update.UpdateClient
 import com.wenwen.wardrobe.update.UpdateInstaller
+import com.wenwen.wardrobe.update.CachedUpdateNotes
 import com.wenwen.wardrobe.update.UpdateManifest
+import com.wenwen.wardrobe.update.UpdateNotes
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,11 +36,11 @@ import kotlinx.coroutines.withContext
 private sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
-    data object UpToDate : UpdateState
+    data class UpToDate(val manifest: UpdateManifest) : UpdateState
     data class Available(val manifest: UpdateManifest) : UpdateState
     data class Downloading(val manifest: UpdateManifest, val progress: Float) : UpdateState
     data class Ready(val manifest: UpdateManifest, val apk: File) : UpdateState
-    data class Failed(val message: String) : UpdateState
+    data class Failed(val message: String, val cached: CachedUpdateNotes?) : UpdateState
 }
 
 /** 设置页应用内更新。检查和下载在 App 内完成，最后一步由系统确认安装。 */
@@ -64,12 +66,23 @@ fun UpdateCard(modifier: Modifier = Modifier) {
                 val manifest = withContext(Dispatchers.IO) {
                     UpdateClient().fetchManifest(channel, Build.VERSION.SDK_INT)
                 }
+                preferences.edit()
+                    .putString("notes-${channel.id}", CachedUpdateNotes.fromManifest(manifest).encode())
+                    .apply()
                 if (manifest.isNewerThan(currentVersion.second)) {
                     UpdateState.Available(manifest)
                 } else {
-                    UpdateState.UpToDate
+                    UpdateState.UpToDate(manifest)
                 }
-            }.getOrElse { UpdateState.Failed(it.message ?: "检查更新失败") }
+            }.getOrElse {
+                UpdateState.Failed(
+                    it.message ?: "检查更新失败",
+                    CachedUpdateNotes.decode(
+                        preferences.getString("notes-${channel.id}", null),
+                        channel,
+                    ),
+                )
+            }
         }
     }
 
@@ -94,7 +107,12 @@ fun UpdateCard(modifier: Modifier = Modifier) {
                     }.also { UpdateInstaller.verifyArchive(context, it, manifest) }
                 }
                 UpdateState.Ready(manifest, apk)
-            }.getOrElse { UpdateState.Failed(it.message ?: "下载更新失败") }
+            }.getOrElse {
+                UpdateState.Failed(
+                    it.message ?: "下载更新失败",
+                    CachedUpdateNotes.fromManifest(manifest),
+                )
+            }
         }
     }
 
@@ -136,24 +154,27 @@ fun UpdateCard(modifier: Modifier = Modifier) {
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
                 )
-                UpdateState.UpToDate -> Text(
-                    "已经是最新版本",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                )
+                is UpdateState.UpToDate -> {
+                    Text(
+                        "已经是最新版本",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                    )
+                    ReleaseNotesSection(
+                        versionName = current.manifest.versionName,
+                        notes = current.manifest.releaseNotes,
+                    )
+                }
                 is UpdateState.Available -> {
                     Text(
                         "发现新版 ${current.manifest.versionName}",
                         style = WenwenTokens.Typography.body,
                         color = colors.textPrimary,
                     )
-                    if (current.manifest.releaseNotes.isNotBlank()) {
-                        Text(
-                            current.manifest.releaseNotes,
-                            style = WenwenTokens.Typography.caption,
-                            color = colors.textSecondary,
-                        )
-                    }
+                    ReleaseNotesSection(
+                        versionName = current.manifest.versionName,
+                        notes = current.manifest.releaseNotes,
+                    )
                     WenwenPrimaryButton(
                         text = "下载并更新",
                         onClick = { download(current.manifest) },
@@ -178,11 +199,30 @@ fun UpdateCard(modifier: Modifier = Modifier) {
                         onClick = { UpdateInstaller.launchInstall(context, current.apk) },
                     )
                 }
-                is UpdateState.Failed -> Text(
-                    current.message,
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                )
+                is UpdateState.Failed -> {
+                    Text(
+                        current.message,
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                    )
+                    if (current.cached != null) {
+                        Text(
+                            "先显示上次看到的更新日志",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                        ReleaseNotesSection(
+                            versionName = current.cached.versionName,
+                            notes = current.cached.releaseNotes,
+                        )
+                    } else {
+                        Text(
+                            "更新日志暂时为空，联网后点重新检查",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
             }
             if (state !is UpdateState.Available &&
                 state !is UpdateState.Downloading &&
@@ -195,5 +235,36 @@ fun UpdateCard(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ReleaseNotesSection(versionName: String, notes: String) {
+    val colors = LocalWenwenColors.current
+    var expanded by remember(versionName, notes) { mutableStateOf(false) }
+    Text(
+        "更新日志 · $versionName",
+        style = WenwenTokens.Typography.body,
+        color = colors.textPrimary,
+    )
+    if (notes.isBlank()) {
+        Text(
+            "这一版没有写更新说明",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        return
+    }
+    Text(
+        if (expanded) notes.trim() else UpdateNotes.summary(notes),
+        style = WenwenTokens.Typography.caption,
+        color = colors.textSecondary,
+    )
+    if (UpdateNotes.hasMore(notes)) {
+        WenwenChip(
+            label = if (expanded) "收起" else "展开全部",
+            selected = expanded,
+            onClick = { expanded = !expanded },
+        )
     }
 }
