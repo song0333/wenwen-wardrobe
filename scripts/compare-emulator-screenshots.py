@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """模拟器整屏截图对比和系统栏断言。
 
-对比：改后图和入仓基准逐像素比，状态栏左右图标区和底部手势条区遮罩
-（时钟、电量、手势条每次运行都可能变），其余区域差异比例超阈值判失败。
+对比：改后图和入仓基准逐像素比。今日页按规范零容忍，状态栏靠演示模式
+固定，不单独放宽或遮罩；有可见差异就判失败，人工过目。
 断言：状态栏中部和屏幕底部两角的颜色必须等于页面底色，证明沉浸铺满、
 底栏下方没有异色轨道；状态栏图标亮色下要有深色像素、暗色下要有浅色像素。
 基准缺失直接失败，不许现录现过；先从 CI 产物下载改后图，人工确认后入仓。
@@ -15,7 +15,7 @@ from PIL import Image
 
 PAGE_BG = {"light": (255, 255, 255), "dark": (0x10, 0x0E, 0x0C)}
 TOLERANCE = {"light": 10, "dark": 16}
-DIFF_RATIO_LIMIT = 0.002  # 遮罩外差异像素占比上限 0.2%
+DIFF_RATIO_LIMIT = 0.0  # 今日页零容忍，见 EMULATOR-SCREENSHOT-SPEC 第五节
 CHANNEL_DELTA = 12
 
 
@@ -62,13 +62,7 @@ def check_mode(mode, baseline_path, actual_path, diff_path):
         if count < 50:
             errors.append(f"{mode}: 状态栏左区浅色像素只有 {count}，暗色下图标应为浅色")
 
-    # 基准对比，遮罩易变区
-    def masked(x, y):
-        if y < 32 * dp and (x < 90 * dp or x > w - 90 * dp):
-            return True
-        if y > h - 24 * dp and abs(x - w / 2) < 60 * dp:
-            return True
-        return False
+    # 基准对比：整屏逐像素，状态栏靠演示模式固定，不遮罩不放宽
 
     base_px, actual_px = base.load(), actual.load()
     diff = Image.new("RGB", (w, h), (0, 0, 0))
@@ -76,8 +70,6 @@ def check_mode(mode, baseline_path, actual_path, diff_path):
     total = changed = 0
     for y in range(h):
         for x in range(w):
-            if masked(x, y):
-                continue
             total += 1
             if any(abs(base_px[x, y][c] - actual_px[x, y][c]) > CHANNEL_DELTA for c in range(3)):
                 changed += 1
@@ -101,7 +93,7 @@ def main():
     for mode in ("light", "dark"):
         errors += check_mode(
             mode,
-            Path(args.baseline_dir) / f"scaffold-{mode}.png",
+            Path(args.baseline_dir) / f"today-{mode}-full.png",
             Path(args.actual_dir) / f"after-{mode}.png",
             Path(args.diff_dir) / f"diff-{mode}.png",
         )

@@ -17,11 +17,12 @@ export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 
-SYSTEM_IMAGE="system-images;android-34;google_apis;x86_64"
+# 规范定版 API 33，和 Ace 2 Pro 一致，最低版本先过
+SYSTEM_IMAGE="system-images;android-33;google_apis;x86_64"
 AVD_NAME="wenwen-ci"
 
-# 装系统镜像（已装则跳过）。设备尺寸对齐 Magic6：1264x2800、453dpi、361dp 宽。
-if [ ! -d "$SDK_ROOT/system-images/android-34/google_apis/x86_64" ]; then
+# 装系统镜像（已装则跳过）。设备尺寸对齐 Magic6：1264x2800、density 560、361dp 宽。
+if [ ! -d "$SDK_ROOT/system-images/android-33/google_apis/x86_64" ]; then
   yes | sdkmanager --licenses >/dev/null || true
   sdkmanager "$SYSTEM_IMAGE" "platform-tools" "emulator"
 fi
@@ -34,7 +35,7 @@ if ! avdmanager list avd | grep -q "Name: $AVD_NAME"; then
   {
     echo "hw.lcd.width=1264"
     echo "hw.lcd.height=2800"
-    echo "hw.lcd.density=453"
+    echo "hw.lcd.density=560"
     echo "hw.ramSize=2048"
     echo "disk.dataPartition.size=2G"
     echo "hw.gpu.enabled=yes"
@@ -69,6 +70,12 @@ done
 adb -s emulator-5554 shell settings put global window_animation_scale 0
 adb -s emulator-5554 shell settings put global transition_animation_scale 0
 adb -s emulator-5554 shell settings put global animator_duration_scale 0
+# 固定字体缩放 1.0、时区、手势导航，和整屏基准定义一致
+adb -s emulator-5554 shell settings put system font_scale 1.0
+adb -s emulator-5554 shell settings put global time_zone Asia/Shanghai
+adb -s emulator-5554 shell setprop persist.sys.timezone Asia/Shanghai
+adb -s emulator-5554 shell cmd overlay enable com.android.internal.systemui.navbar.gestural >/dev/null 2>&1 || true
+adb -s emulator-5554 shell settings put secure navigation_mode 2
 adb -s emulator-5554 shell settings put global sysui_demo_allowed 1
 adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
 adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 >/dev/null
@@ -87,8 +94,19 @@ capture() {
     fi
     adb -s emulator-5554 shell am force-stop com.wenwen.wardrobe
     adb -s emulator-5554 shell am start -n com.wenwen.wardrobe/.MainActivity >/dev/null
-    sleep 6
+    # 等今日页关键文字真正画出来再截，不靠固定 sleep 凑时间
+    for _ in $(seq 1 30); do
+      adb -s emulator-5554 shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+      if adb -s emulator-5554 shell cat /sdcard/window_dump.xml 2>/dev/null | grep -q "今日搭配"; then
+        break
+      fi
+      sleep 2
+    done
+    adb -s emulator-5554 shell cat /sdcard/window_dump.xml 2>/dev/null | grep -q "今日搭配" || {
+      echo "今日页没画出来，放弃截图"; exit 1;
+    }
     adb -s emulator-5554 shell pidof com.wenwen.wardrobe >/dev/null
+    sleep 2
     adb -s emulator-5554 exec-out screencap -p > "$OUT_DIR/$label-$mode.png"
     echo "captured $label-$mode.png"
   done

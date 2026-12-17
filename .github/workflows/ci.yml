@@ -189,7 +189,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
   emulator-screenshots:
-    name: Emulator screenshots
+    name: Full-screen screenshot tests
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-24.04
@@ -243,6 +243,6 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 scripts/compare-emulator-screenshots.py \
-            --baseline-dir app/src/test/screenshots/emulator \
+            --baseline-dir app/src/androidTest/screenshots/fullscreen \
             --actual-dir emulator-screenshots \
             --diff-dir emulator-screenshots/diff
