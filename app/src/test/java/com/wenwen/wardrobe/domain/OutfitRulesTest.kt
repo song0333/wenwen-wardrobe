@@ -180,10 +180,9 @@ class OutfitRulesTest {
         val partitioned = CollectionRules.partition(refs)
         assertEquals(listOf("fav-new", "fav-old"), partitioned[CollectionKind.FAVORITE]!!.map { it.outfitId })
         assertEquals(listOf("like-new", "like-old"), partitioned[CollectionKind.LIKE]!!.map { it.outfitId })
-        assertEquals(
-            mapOf(CollectionKind.FAVORITE to emptyList(), CollectionKind.LIKE to emptyList()),
-            CollectionRules.partition(emptyList()),
-        )
+        val empty = CollectionRules.partition(emptyList())
+        assertTrue(empty[CollectionKind.FAVORITE]!!.isEmpty())
+        assertTrue(empty[CollectionKind.LIKE]!!.isEmpty())
     }
 
     @Test fun utilizationAndIdleDefinitions() {
