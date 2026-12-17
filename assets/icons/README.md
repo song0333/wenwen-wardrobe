@@ -10,9 +10,6 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 - SVG 源文件在本目录，共 41 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
 - Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 29 个，
-- SVG 源文件在本目录，共 39 个（含收藏实心态 bookmark-filled、实心爱心 like-filled）。
-  预览页 preview.html 亮暗双份，改 SVG 时同步重生。
-- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 27 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
   单一蜜桃粉强调 #F6B8C6，图标本体颜色由调用处 tint。
 - 还没有 drawable 的 12 个 SVG：album、backup、bell、camera、copy、edit、
