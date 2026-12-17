@@ -46,11 +46,11 @@
 
 间距：pageMargin 20、cardGap 12、sectionGap 24、gridColumnGap 10、minTouchTarget 44，主操作 48，单位 dp。
 
-圆角：cardLarge 24、cardSmall 16、entryCard 20、searchField 设计实测 12（代码旧值 22，PR #18 改齐）、capsule 全圆（高度一半）、底栏 28、药丸 26，单位 dp。验收逐项核圆角数值和图标形状，只量坐标宽高不算通过。
+圆角：cardLarge 24、cardSmall 16、entryCard 20、searchField 12（设计实测，PR #18 已改齐）、capsule 全圆（高度一半）、底栏 28、药丸 26，单位 dp。验收逐项核圆角数值和图标形状，只量坐标宽高不算通过。
 
 ## 组件尺寸
 
-primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconStrokeWidth 1.8 圆头，单位 dp。searchFieldHeight/searchField 代码旧值 44/22，设计图实测 33/12，PR #18 改齐。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。
+primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconStrokeWidth 1.8 圆头，单位 dp。searchFieldHeight/searchField 33/12，设计图实测，PR #18 已改齐。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。
 
 底栏 D2 定版：栏高 64、底距 12、总占用 76 不压缩，左右内缩 16，圆角 28，底栏图标本体 22，内容底部留白 92，单位 dp。选中态滑动药丸 76x52、圆角 26、滑动 160ms、按下缩放 0.95、选中放大 1.04、无 ripple、切换轻震动；只留药丸，蜜桃粉短线已移除（D5）。阴影用手工均匀阴影层，不用 Modifier.shadow（阴影透过半透明玻璃会留亮白横带，test.12 实测）。只有 01 今日、02 衣橱、03 搭配带底栏。
 

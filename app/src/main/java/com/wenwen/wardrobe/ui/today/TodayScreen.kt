@@ -25,18 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
@@ -188,7 +183,8 @@ private fun TodayHeader(subtitle: String, isDemo: Boolean, onCalendarClick: () -
 /** 圆形图标按钮：视觉直径 36，可点区域补到 48。 */
 @Composable
 private fun CircleIconButton(
-    icon: ImageVector,
+    icon: ImageVector? = null,
+    iconRes: Int? = null,
     description: String,
     onClick: () -> Unit,
     tint: Color? = null,
@@ -210,16 +206,28 @@ private fun CircleIconButton(
             modifier = Modifier
                 .size(36.dp)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.surface.copy(alpha = 0.92f))
+                .background(
+                    if (filled) colors.accentPink.copy(alpha = 0.35f)
+                    else colors.surface.copy(alpha = 0.92f),
+                )
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = tint ?: colors.textPrimary,
-                modifier = Modifier.size(20.dp),
-            )
+            if (iconRes != null) {
+                Icon(
+                    painterResource(iconRes),
+                    contentDescription = null,
+                    tint = tint ?: colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = tint ?: colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -407,21 +415,21 @@ private fun SecondaryEntries(
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {
         SecondaryEntry(
-            icon = if (favorited) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+            iconRes = if (favorited) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
             label = if (favorited) "已收藏" else "收藏搭配",
             description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
             onClick = onFavoriteClick,
             modifier = Modifier.weight(1f),
         )
         SecondaryEntry(
-            icon = Icons.Filled.Straighten,
+            iconRes = R.drawable.ic_ruler,
             label = "尺码建议",
             description = "查看尺码建议",
             onClick = { onNavigate(WenwenRoute.SizeAdvice) },
             modifier = Modifier.weight(1f),
         )
         SecondaryEntry(
-            icon = Icons.Filled.IosShare,
+            iconRes = R.drawable.ic_share,
             label = "分享",
             description = "分享这套搭配",
             onClick = { onNavigate(WenwenRoute.Share) },
@@ -432,7 +440,7 @@ private fun SecondaryEntries(
 
 @Composable
 private fun SecondaryEntry(
-    icon: ImageVector,
+    iconRes: Int,
     label: String,
     description: String,
     onClick: () -> Unit,
@@ -451,7 +459,7 @@ private fun SecondaryEntry(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            icon,
+            painterResource(iconRes),
             contentDescription = null,
             tint = colors.textPrimary,
             modifier = Modifier.size(18.dp),
@@ -562,12 +570,12 @@ private fun TryOnHero(
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
         ) {
             CircleIconButton(
-                icon = Icons.Filled.Fullscreen,
+                iconRes = R.drawable.ic_expand,
                 description = "全屏看试穿效果",
                 onClick = onFullscreenClick,
             )
             CircleIconButton(
-                icon = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like, // D3 已补齐实心爱心
                 description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
                 onClick = onLikeClick,
                 tint = if (liked) colors.accentPink else null,

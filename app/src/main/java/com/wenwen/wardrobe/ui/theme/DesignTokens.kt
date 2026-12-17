@@ -146,7 +146,7 @@ object WenwenTokens {
         val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
         val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
         val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
-        val searchField = RoundedCornerShape(22.dp) // 搜索框，高 44 取一半
+        val searchField = RoundedCornerShape(12.dp) // 搜索框，基准图实测圆角约 12，不是胶囊全圆
         val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
     }
 
@@ -156,7 +156,7 @@ object WenwenTokens {
         val primaryButtonHeight: Dp = 56.dp
         val secondaryButtonHeight: Dp = 48.dp
         val capsuleHeight: Dp = 36.dp
-        val searchFieldHeight: Dp = 44.dp
+        val searchFieldHeight: Dp = 33.dp // 基准图实测高 32.6，触摸区另按 44
         val segmentedHeight: Dp = 40.dp
         val tabIconSize: Dp = 24.dp
         val tabCapsuleWidth: Dp = 64.dp

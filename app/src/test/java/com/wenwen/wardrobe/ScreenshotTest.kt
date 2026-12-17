@@ -1,7 +1,9 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.foundation.background
@@ -18,6 +20,9 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
+import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
@@ -37,9 +42,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 截图测试：所有页面固定 361x800 视口（w361dp-h800dp），亮暗双份。
+ * 截图测试：所有页面固定 361x800 视口（w361dp-h800dp），亮暗双份，不截全页长图。
  * scaffold 是今日页完整页面加底栏，components 是共享组件展示，同样包满 361x800。
- * 今日页内容、空、加载、失败四状态分开截，全部同一视口，不截全页长图。
+ * 今日页和衣橱页的内容、空、加载、失败状态分开截，全部同一视口。
+ * 衣橱页内容态从 App 点衣橱 Tab 截，搜索无结果单独截。
  * 基准图尺寸必须为 361x800，规范见 docs/ENGINEERING-SPECS.md 固定视口节。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -83,6 +89,123 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/settings-dark.png")
+    }
+
+    // 衣橱页内容态：从 App 启动点衣橱 Tab，和改前占位图同一定义截。
+
+    @Test fun wardrobeContentLight() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        capture("src/test/screenshots/wardrobe-content-light.png")
+    }
+
+    @Test fun wardrobeContentDark() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        capture("src/test/screenshots/wardrobe-content-dark.png")
+    }
+
+    @Composable
+    private fun WardrobeWithBottomBar(
+        state: WardrobeUiState,
+        initialQuery: String = "",
+    ) {
+        Scaffold(
+            bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Wardrobe, onSelectTab = {}) },
+        ) { padding ->
+            WardrobeScreen(
+                onNavigate = {},
+                initialState = state,
+                initialQuery = initialQuery,
+                modifier = Modifier.padding(padding),
+            )
+        }
+    }
+
+    @Test fun wardrobeEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(WardrobeUiState.Empty)
+            }
+        }
+        capture("src/test/screenshots/wardrobe-empty-light.png")
+    }
+
+    @Test fun wardrobeEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(WardrobeUiState.Empty)
+            }
+        }
+        capture("src/test/screenshots/wardrobe-empty-dark.png")
+    }
+
+    @Test fun wardrobeLoadingLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(WardrobeUiState.Loading)
+            }
+        }
+        capture("src/test/screenshots/wardrobe-loading-light.png")
+    }
+
+    @Test fun wardrobeLoadingDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(WardrobeUiState.Loading)
+            }
+        }
+        capture("src/test/screenshots/wardrobe-loading-dark.png")
+    }
+
+    @Test fun wardrobeErrorLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Error("衣服还在手机里，先重新读取一次。"),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-error-light.png")
+    }
+
+    @Test fun wardrobeErrorDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Error("衣服还在手机里，先重新读取一次。"),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-error-dark.png")
+    }
+
+    @Test fun wardrobeNoResultLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(
+                        demoWardrobeEntries,
+                    ),
+                    initialQuery = "不存在的词",
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-noresult-light.png")
+    }
+
+    @Test fun wardrobeNoResultDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(
+                        demoWardrobeEntries,
+                    ),
+                    initialQuery = "不存在的词",
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-noresult-dark.png")
     }
 
     @Test fun componentsLight() {
