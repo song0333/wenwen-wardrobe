@@ -14,10 +14,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * 系统栏回归测试（test.4、test.10 真机反馈）：
- * 顶部状态栏不能有灰条，底栏胶囊外不能有异色轨道条。
- * 手动亮暗与系统不一致时，窗口底色和系统栏颜色必须跟手动模式走，
- * 不能只切 Compose 颜色、把 values / values-night 的底色留在胶囊外。
+ * 系统栏回归测试（test.4、test.10、test.11 真机反馈）：
+ * 顶部状态栏不能有灰条，底栏胶囊外不能有轨道条和白色遮罩。
+ * 手动亮暗与系统不一致时，窗口底色必须跟手动模式走，
+ * 不能只切 Compose 颜色、把 values / values-night 的底色留在胶囊外；
+ * 系统栏本身必须透明，设成不透明页面底色时亮色下白色栏就是白色轨道。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -29,11 +30,11 @@ class SystemBarsTest {
             .edit().putString("appearance", value).commit()
     }
 
-    @Test fun lightThemeBarsMatchPageBackgroundWithDarkIcons() {
+    @Test fun lightThemeTransparentBarsWithDarkIcons() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val window = activity.window
-        assertEquals(Color.WHITE, window.statusBarColor)
-        assertEquals(Color.WHITE, window.navigationBarColor)
+        assertEquals(Color.TRANSPARENT, window.statusBarColor)
+        assertEquals(Color.TRANSPARENT, window.navigationBarColor)
         assertFalse(window.isStatusBarContrastEnforced)
         assertFalse(window.isNavigationBarContrastEnforced)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -41,12 +42,12 @@ class SystemBarsTest {
         assertTrue("亮色要用深色导航栏图标", controller.isAppearanceLightNavigationBars)
     }
 
-    @Test fun darkThemeBarsMatchPageBackgroundWithLightIcons() {
+    @Test fun darkThemeTransparentBarsWithLightIcons() {
         RuntimeEnvironment.setQualifiers("+night")
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val window = activity.window
-        assertEquals(0xFF100E0C.toInt(), window.statusBarColor)
-        assertEquals(0xFF100E0C.toInt(), window.navigationBarColor)
+        assertEquals(Color.TRANSPARENT, window.statusBarColor)
+        assertEquals(Color.TRANSPARENT, window.navigationBarColor)
         assertFalse(window.isStatusBarContrastEnforced)
         assertFalse(window.isNavigationBarContrastEnforced)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -58,8 +59,8 @@ class SystemBarsTest {
         setAppearance("dark")
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val window = activity.window
-        assertEquals("手动暗色时导航栏不能留亮色轨道", 0xFF100E0C.toInt(), window.navigationBarColor)
-        assertEquals(0xFF100E0C.toInt(), window.statusBarColor)
+        assertEquals("手动暗色时导航栏必须透明，不能留亮色轨道", Color.TRANSPARENT, window.navigationBarColor)
+        assertEquals(Color.TRANSPARENT, window.statusBarColor)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         assertFalse(controller.isAppearanceLightNavigationBars)
     }
@@ -69,8 +70,8 @@ class SystemBarsTest {
         setAppearance("light")
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val window = activity.window
-        assertEquals("手动亮色时导航栏不能留暗色轨道", Color.WHITE, window.navigationBarColor)
-        assertEquals(Color.WHITE, window.statusBarColor)
+        assertEquals("手动亮色时导航栏必须透明，不能留白色轨道", Color.TRANSPARENT, window.navigationBarColor)
+        assertEquals(Color.TRANSPARENT, window.statusBarColor)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         assertTrue(controller.isAppearanceLightNavigationBars)
     }
