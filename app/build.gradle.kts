@@ -3,7 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.github.takahirom.roborazzi")
+    id("com.google.devtools.ksp")
 }
+
+// Room schema 导出入仓，迁移时对照旧结构
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 android {
     namespace = "com.wenwen.wardrobe"
@@ -31,6 +35,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 单元测试覆盖率报告（JaCoCo），只影响 debug 构建
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = false
             if (!System.getenv("KEYSTORE").isNullOrBlank()) {
@@ -58,6 +66,10 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
