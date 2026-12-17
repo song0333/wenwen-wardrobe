@@ -11,6 +11,7 @@ wenwen-wardrobe/
 ├── .gitignore
 ├── .github/workflows/         CI 和发版流水线
 ├── app/                       Android 应用源码（Compose）
+├── tools/                     真机冒烟等开发脚本，不进安装包
 ├── docs/                      方案和规范文档
 ├── visual-baseline/           视觉基准图，按版本归档
 │   └── v0.1.0/                初版十五页三十张加汇总图
@@ -27,6 +28,10 @@ wenwen-wardrobe/
 ### app/
 放：Compose 源码、资源文件、单元测试、截图测试。
 不放：设计原图、基准图、任何密钥文件。界面用到的图标从 assets/icons 转成矢量资源后放进 app，源文件仍留 assets。
+
+### tools/
+放：真机性能冒烟脚本和它的自测。脚本在电脑上跑，不进安装包。
+不放：密钥、设备序列号、真机自检流水账记录。记录贴 PR 或发版记录。
 
 ### docs/
 放：详细设计方案、CI 规范、版本号规范、视觉基线规范、FluxDO 参考记录。

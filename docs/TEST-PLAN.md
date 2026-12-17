@@ -87,6 +87,7 @@
 - Baseline Profile 覆盖启动和核心旅程，发版前生成并验证入包。
 - 兼容矩阵：Magic6 Android 14 以上、Ace 2 Pro Android 13，亮暗跟随系统加手动三档，字体缩放，361dp 宽。
 - 照片三档体积：300 件约 120 到 200MB，500 件约 200 到 330MB，存储占用页数值核对。
+- 日常冒烟用 tools/device-smoke.sh，清单和判读规则见 DEVICE-SELF-CHECK.md。冒烟不替代 Macrobenchmark 和 Baseline Profile。
 
 ## 六、真机矩阵
 

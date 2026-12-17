@@ -13,6 +13,7 @@
 - ci-spec.md：CI 流水线、门禁、测试和视觉基线流程
 - IMPLEMENTATION-PLAN-DETAILED.md：实施计划，批次和逐 PR 目标依赖验收
 - TEST-PLAN.md：测试计划，三层面门禁和覆盖率阈值
+- DEVICE-SELF-CHECK.md：真机自检清单和性能冒烟，双机分工、TalkBack、字体放大、毛玻璃降级、记录模板。脚本在 tools/device-smoke.sh
 - PROJECT-CONTROL.md：整体把控，进度、功能状态、发版和风险
 - versioning.md：版本号规范
 - visual-baseline.md：视觉基线流程
