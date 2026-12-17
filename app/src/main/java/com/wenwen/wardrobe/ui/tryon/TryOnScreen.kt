@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.tryon
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,12 +63,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -144,7 +149,11 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
         ) {
             Text(
                 "虚拟试穿",
-                style = WenwenTokens.Typography.titleLarge,
+                // 顶部栏标题对齐设计图约 17sp，不用页面大标题档
+                style = WenwenTokens.Typography.titleSmall.copy(
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -214,7 +223,7 @@ private fun HeaderIconButton(icon: ImageVector, description: String, onClick: ()
             icon,
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(WenwenTokens.Size.iconGrid),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -238,7 +247,7 @@ private fun TryOnContent(
     val outfit = controller.current
     val generation = controller.generation
 
-    Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!immersive) {
             TryOnSegmented(
                 mode = controller.mode,
@@ -256,6 +265,8 @@ private fun TryOnContent(
             liked = controller.liked,
             immersive = immersive,
             isDemo = isDemo,
+            hasPersonalPhoto = state.hasPersonalPhoto,
+            useDemoPhoto = isDemo && outfit.id == "demo-1",
             onFullscreenClick = { immersive = !immersive },
             onLikeClick = {
                 controller.toggleLike()
@@ -266,26 +277,6 @@ private fun TryOnContent(
                 version++
             },
         )
-        if (!state.hasPersonalPhoto && !immersive) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    "默认模特图，可上传本人照片（可选）",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
         if (generation is TryOnGenerationState.Failed && !immersive) {
             GenerationFailedBanner(
                 message = generation.message,
@@ -307,7 +298,9 @@ private fun TryOnContent(
             ) {
                 Text(
                     "本套搭配",
-                    style = WenwenTokens.Typography.titleSmall,
+                    style = WenwenTokens.Typography.body.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     color = colors.textPrimary,
                 )
                 Text(
@@ -341,10 +334,11 @@ private fun TryOnContent(
             }
             TryOnItemStrip(
                 items = outfit.items,
+                useDemoPhoto = isDemo && outfit.id == "demo-1",
                 onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -491,6 +485,8 @@ private fun TryOnHero(
     liked: Boolean,
     immersive: Boolean,
     isDemo: Boolean,
+    hasPersonalPhoto: Boolean,
+    useDemoPhoto: Boolean,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
     onCancelGeneration: () -> Unit,
@@ -501,34 +497,89 @@ private fun TryOnHero(
         TryOnViewMode.EXPLODED -> "单品分解平铺"
         TryOnViewMode.LAYERS -> "穿搭图层"
     }
+    val photo = WenwenTokens.lightColors
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(if (immersive) 0.62f else 0.75f)
+            .aspectRatio(if (immersive) 0.60f else 0.70f)
+            .shadow(
+                elevation = 6.dp,
+                shape = WenwenTokens.Radius.cardLarge,
+                ambientColor = photo.accentCamel.copy(alpha = 0.35f),
+                spotColor = photo.accentCamel.copy(alpha = 0.35f),
+            )
             .clip(WenwenTokens.Radius.cardLarge)
+            // 占位素材用柔和渐变托底，不冒充真人照片；照片区不随暗色变暗。
+            // 先铺不透明底色再叠渐变，暗色下半透明色不会透出页面深底
             .background(colors.productCardBackground)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        photo.pageBackground.copy(alpha = 0.55f),
+                        Color.Transparent,
+                        photo.accentCamel.copy(alpha = 0.14f),
+                    ),
+                ),
+            )
             .semantics {
-                contentDescription = "$modeDescription，共 ${outfit.items.size} 件单品"
+                contentDescription = if (hasPersonalPhoto) {
+                    "$modeDescription，共 ${outfit.items.size} 件单品"
+                } else {
+                    "$modeDescription，共 ${outfit.items.size} 件单品。" +
+                        "默认模特图，可上传本人照片，可选"
+                }
             },
     ) {
+        // 人物脚下柔和投影，压住占位图示的硬边；真人演示图不用
+        if (!useDemoPhoto) Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp)
+                .size(width = 150.dp, height = 20.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            photo.textPrimary.copy(alpha = 0.16f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
         when (mode) {
-            TryOnViewMode.ON_BODY -> Canvas(modifier = Modifier.fillMaxSize()) {
-                drawTryOnFigure(outfit)
+            TryOnViewMode.ON_BODY -> if (useDemoPhoto) {
+                // 演示真人试穿图，AI 生成，只对应 demo-1 这一套，带演示标签
+                Image(
+                    painter = painterResource(R.drawable.demo_tryon_hero),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawTryOnFigure(outfit)
+                }
             }
-            TryOnViewMode.EXPLODED -> ExplodedView(items = outfit.items)
-            TryOnViewMode.LAYERS -> LayersView(items = outfit.items)
+            TryOnViewMode.EXPLODED -> ExplodedView(
+                items = outfit.items,
+                useDemoPhoto = useDemoPhoto,
+            )
+            TryOnViewMode.LAYERS -> LayersView(
+                items = outfit.items,
+                useDemoPhoto = useDemoPhoto,
+            )
         }
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 modifier = Modifier
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = 0.92f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -536,7 +587,7 @@ private fun TryOnHero(
                     Icons.Filled.AutoAwesome,
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(12.dp),
                 )
                 Text(
                     when (mode) {
@@ -550,13 +601,20 @@ private fun TryOnHero(
                 )
             }
             if (isDemo) {
+                // 演示标签保留但更小更淡，不抢 AI 角标
                 Box(
                     modifier = Modifier
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface.copy(alpha = 0.92f))
-                        .padding(2.dp),
+                        .background(photo.accentPink.copy(alpha = 0.40f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .semantics { contentDescription = "演示数据" },
                 ) {
-                    DemoBadge()
+                    Text(
+                        "演示",
+                        style = WenwenTokens.Typography.label,
+                        color = photo.textSecondary,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -625,7 +683,7 @@ private fun TryOnHero(
 
 /** 分解视图：5 件单品平铺，大衣占左大格，其余四件分格，带单品名。 */
 @Composable
-private fun ExplodedView(items: List<TodayItem>) {
+private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -636,36 +694,58 @@ private fun ExplodedView(items: List<TodayItem>) {
             modifier = Modifier.weight(1.6f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExplodedCell(item = items[0], modifier = Modifier.weight(1.1f).fillMaxHeight())
+            ExplodedCell(item = items[0], index = 0, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1.1f).fillMaxHeight())
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ExplodedCell(item = items[1], modifier = Modifier.weight(1f).fillMaxWidth())
-                ExplodedCell(item = items[2], modifier = Modifier.weight(1f).fillMaxWidth())
+                ExplodedCell(item = items[1], index = 1, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
+                ExplodedCell(item = items[2], index = 2, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
             }
         }
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExplodedCell(item = items[3], modifier = Modifier.weight(1f).fillMaxHeight())
-            ExplodedCell(item = items[4], modifier = Modifier.weight(1f).fillMaxHeight())
+            ExplodedCell(item = items[3], index = 3, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
+            ExplodedCell(item = items[4], index = 4, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
 @Composable
-private fun ExplodedCell(item: TodayItem, modifier: Modifier = Modifier) {
+private fun ExplodedCell(
+    item: TodayItem,
+    index: Int,
+    useDemoPhoto: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalWenwenColors.current
     Box(
         modifier = modifier
+            .shadow(2.dp, WenwenTokens.Radius.cardSmall)
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(WenwenTokens.lightColors.pageBackground.copy(alpha = 0.72f))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        WenwenTokens.lightColors.pageBackground.copy(alpha = 0.92f),
+                        WenwenTokens.lightColors.productCardBackground.copy(alpha = 0.85f),
+                    ),
+                ),
+            )
             .semantics { contentDescription = "${item.name}，${item.detail}" },
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 22.dp)) {
-            drawGarment(item.kind, garmentColor(item.colorTier))
+        if (useDemoPhoto) {
+            Image(
+                painter = painterResource(demoItemRes(index)),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(bottom = 22.dp),
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 22.dp)) {
+                drawGarment(item.kind, garmentColor(item.colorTier))
+            }
         }
         Text(
             item.name,
@@ -684,7 +764,7 @@ private fun ExplodedCell(item: TodayItem, modifier: Modifier = Modifier) {
 
 /** 图层视图：从外到内逐层排开，层名加单品名，看清穿搭层次。 */
 @Composable
-private fun LayersView(items: List<TodayItem>) {
+private fun LayersView(items: List<TodayItem>, useDemoPhoto: Boolean) {
     val layerNames = listOf("外层", "内搭", "下装", "鞋履", "配饰")
     Column(
         modifier = Modifier
@@ -696,6 +776,8 @@ private fun LayersView(items: List<TodayItem>) {
             LayerRow(
                 layerName = layerNames.getOrElse(index) { "单品" },
                 item = item,
+                index = index,
+                useDemoPhoto = useDemoPhoto,
                 offsetDp = if (index % 2 == 0) 0 else 18,
                 modifier = Modifier.weight(1f),
             )
@@ -707,6 +789,8 @@ private fun LayersView(items: List<TodayItem>) {
 private fun LayerRow(
     layerName: String,
     item: TodayItem,
+    index: Int,
+    useDemoPhoto: Boolean,
     offsetDp: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -736,15 +820,32 @@ private fun LayerRow(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .shadow(2.dp, WenwenTokens.Radius.cardSmall)
                 .clip(WenwenTokens.Radius.cardSmall)
-                .background(WenwenTokens.lightColors.pageBackground.copy(alpha = 0.72f))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            WenwenTokens.lightColors.pageBackground.copy(alpha = 0.92f),
+                            WenwenTokens.lightColors.productCardBackground.copy(alpha = 0.85f),
+                        ),
+                    ),
+                )
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .semantics { contentDescription = "$layerName，${item.name}，${item.detail}" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Canvas(modifier = Modifier.size(44.dp)) {
-                drawGarment(item.kind, garmentColor(item.colorTier))
+            if (useDemoPhoto) {
+                Image(
+                    painter = painterResource(demoItemRes(index)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(WenwenTokens.Radius.cardSmall),
+                )
+            } else {
+                Canvas(modifier = Modifier.size(44.dp)) {
+                    drawGarment(item.kind, garmentColor(item.colorTier))
+                }
             }
             Column {
                 Text(
@@ -831,6 +932,7 @@ private fun CircleIconButton(
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .shadow(3.dp, WenwenTokens.Radius.capsule)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface.copy(alpha = 0.92f))
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
@@ -852,8 +954,8 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(photo.textPrimary.copy(alpha = 0.48f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .background(photo.textPrimary.copy(alpha = 0.42f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text,
@@ -866,7 +968,11 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
 
 /** 单品横条，和今日页同规格：5 件均分，图高 72，第一件带选中描边和对勾。 */
 @Composable
-private fun TryOnItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> Unit) {
+private fun TryOnItemStrip(
+    items: List<TodayItem>,
+    useDemoPhoto: Boolean,
+    onItemClick: (TodayItem) -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -888,22 +994,39 @@ private fun TryOnItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)
+                        .shadow(2.dp, WenwenTokens.Radius.cardSmall)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.productCardBackground)
-                        .then(
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    WenwenTokens.lightColors.pageBackground
+                                        .copy(alpha = 0.5f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        )
+                        .border(
+                            1.dp,
                             if (index == 0) {
-                                Modifier.border(
-                                    1.dp,
-                                    colors.textPrimary,
-                                    WenwenTokens.Radius.cardSmall,
-                                )
+                                colors.textPrimary
                             } else {
-                                Modifier
+                                colors.iconBackground
                             },
+                            WenwenTokens.Radius.cardSmall,
                         ),
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawGarment(item.kind, garmentColor(item.colorTier))
+                    if (useDemoPhoto) {
+                        Image(
+                            painter = painterResource(demoItemRes(index)),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                            drawGarment(item.kind, garmentColor(item.colorTier))
+                        }
                     }
                     if (index == 0) {
                         Box(
@@ -945,6 +1068,15 @@ private fun TryOnItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
     }
 }
 
+/** 演示单品图，只对应 demo-1 五件，顺序和单品横条一致。 */
+private fun demoItemRes(index: Int): Int = when (index) {
+    0 -> R.drawable.demo_item_coat
+    1 -> R.drawable.demo_item_top
+    2 -> R.drawable.demo_item_bottom
+    3 -> R.drawable.demo_item_shoes
+    else -> R.drawable.demo_item_bag
+}
+
 /** 就穿这套主按钮。双按钮高 52，主按钮占约六成宽，确认后变已确认。 */
 @Composable
 private fun ConfirmButton(
@@ -957,6 +1089,7 @@ private fun ConfirmButton(
     Box(
         modifier = modifier
             .height(52.dp)
+            .shadow(4.dp, WenwenTokens.Radius.capsule)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.primaryButton.copy(alpha = if (enabled || confirmed) 1f else 0.4f))
             .clickable(enabled = enabled) { onClick() }
@@ -1007,7 +1140,7 @@ private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
             .height(52.dp)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .border(1.dp, colors.textSecondary.copy(alpha = 0.35f), WenwenTokens.Radius.capsule)
             .clickable(enabled = enabled) { onClick() }
             .semantics {
                 role = Role.Button
@@ -1077,7 +1210,7 @@ private fun SecondaryEntry(
     val colors = LocalWenwenColors.current
     Row(
         modifier = modifier
-            .height(WenwenTokens.Size.secondaryButtonHeight)
+            .height(WenwenTokens.Spacing.minTouchTarget)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
