@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.github.takahirom.roborazzi")
     id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 // Room schema 导出入仓，迁移时对照旧结构
@@ -83,4 +84,32 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// 覆盖率门禁（TEST-PLAN 代码层）：行 80、分支 70，只涨不降，降阈值不许。
+// 界面层不追行覆盖，靠截图测试和交互测试把关，所以排除 ui 包和入口。
+kover {
+    reports {
+        filters {
+            excludes {
+                classes(
+                    "com.wenwen.wardrobe.ui.*",
+                    "com.wenwen.wardrobe.MainActivity*",
+                    "*ComposableSingletons*",
+                )
+            }
+        }
+        verify {
+            rule {
+                bound {
+                    minValue = 80
+                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
+                }
+                bound {
+                    minValue = 70
+                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH
+                }
+            }
+        }
+    }
 }
