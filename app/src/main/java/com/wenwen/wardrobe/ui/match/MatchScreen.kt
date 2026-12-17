@@ -96,7 +96,7 @@ fun MatchScreen(
             .fillMaxSize()
             .background(colors.pageBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 21.dp)
+            .padding(horizontal = 17.dp)
             .padding(
                 top = 3.dp,
                 bottom = WenwenTokens.BottomBar.contentBottomPadding,
@@ -278,7 +278,7 @@ private fun MatchBuilderSection(
                 Spacer(Modifier.height(4.dp))
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(12.dp))
         AiCompleteButton(
             completing = completing,
             onClick = {
@@ -377,7 +377,7 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
             ) {
                 Text(
                     "当前搭配",
-                    style = WenwenTokens.Typography.titleSmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                    style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                     color = colors.textPrimary,
                     maxLines = 1,
                 )
@@ -398,7 +398,7 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
             Spacer(Modifier.height(20.dp))
             Text(
                 MatchSlot.entries.joinToString(" · ") { it.label },
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -435,7 +435,7 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
             Spacer(Modifier.height(12.dp))
             Text(
                 "搭配完成度 ${controller.completionPercent}%",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
@@ -456,7 +456,7 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
                     } else {
                         "还没有锁定，点锁头留住喜欢的"
                     },
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -609,7 +609,7 @@ private fun SlotRow(
         Column(modifier = Modifier.width(24.dp)) {
             Text(
                 slot.label,
-                style = WenwenTokens.Typography.body.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                style = WenwenTokens.Typography.body.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
@@ -643,14 +643,14 @@ private fun SlotRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 item?.name ?: "未选择",
-                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                 color = if (item == null) colors.textSecondary else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 item?.detail ?: "去挑选，或用 AI 补全",
-                style = WenwenTokens.Typography.caption.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                style = WenwenTokens.Typography.micro.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -801,7 +801,7 @@ private fun AiCompleteButton(completing: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(53.dp)
+            .height(41.dp)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.primaryButton.copy(alpha = if (completing) 0.4f else 1f))
             .clickable(enabled = !completing) { onClick() }
