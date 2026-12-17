@@ -463,7 +463,7 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
                             .then(
                                 if (selected) {
                                     Modifier.background(
-                                        if (isDark) colors.primaryButton else colors.accentPink,
+                                        if (isDark) colors.primaryButton else colors.accentPink.copy(alpha = 0.55f),
                                     )
                                 } else {
                                     Modifier
@@ -982,7 +982,7 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(photo.textPrimary.copy(alpha = 0.42f))
+            .background(photo.textPrimary.copy(alpha = 0.28f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(
