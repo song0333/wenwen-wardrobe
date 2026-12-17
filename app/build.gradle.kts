@@ -41,7 +41,15 @@ android {
             enableUnitTestCoverage = true
         }
         release {
-            isMinifyEnabled = false
+            // R8 裁剪未用代码（material-icons-extended 只用约 14 个图标，
+            // 未裁剪时整包图标进 dex，APK 约 42MB、下载和安装都慢），
+            // 并同步裁剪未用资源。debug 不开，截图与单测口径不变。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (!System.getenv("KEYSTORE").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
