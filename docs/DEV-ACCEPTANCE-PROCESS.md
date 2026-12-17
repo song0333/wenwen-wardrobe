@@ -120,3 +120,17 @@
 **【必须】**开 PR 后把 PR 加入 Project「文文衣橱计划」（https://github.com/users/song0333/projects/1）并设 In Progress，合入后改 Done。关联 Issue 已关闭但批次 Issue 未关时，手动同步批次状态，不许漏更。
 
 **【必须】**自动关联是合入门禁：PR 描述必须同时含 `Closes #编号` 或 `Refs #编号`、「关联 Issue 和 Project」段和 Project 链接或名称，缺任一项 pr-link-check workflow 判失败，不许合入。门禁只验关联存在，不代替作者判断关哪条、Project 状态是否同步。
+
+## 九、PR 实际开发流程（九步，2026-12-18 定版）
+
+**【必须】**每个 PR 按下面九步走，顺序不许跳。前面各节是每一步的细则，本节是总流程；冲突时先登记修正，不许自行选一边。
+
+1. **Issue 定范围**：开工前先有对应 Issue（批次 #53-#61、页面 #64-#78、里程碑 #62-#63），范围、设计图、验收标准、受影响面写在 Issue 里。没有 Issue 先建 Issue，不许先写代码再补范围。
+2. **变基分支**：从最新 main 切分支；在途分支在共享基线更新后变基到最新 main 并重新验证，不沿用变基前的通过结果（见第五节并行开发规则）。
+3. **codex 出方案、Marley 应用**：codex 当脑子，串行单请求、流式、给完整上下文出方案或 diff；Marley 当手，应用、验证、截图、推送。codex 报错或 429 立即停，不重试不换模型，等下一个窗口；方案未经 Marley 核对不许直接落地，relay 模型不给执行环境和写权限。
+4. **模拟器截图同屏对比量测**：361x800 模拟器截亮暗整屏，左设计图右实现同屏对比，逐元素量测字体（按设计图多少就是多少，最小字体没有限制）、图标、高度、间距，差值不超过 1dp；超差如实登记期望值、实际值、偏差和结论，不写通过。细则见第三、四节和 docs/ENGINEERING-SPECS.md。
+5. **PR 关联 Issue 和 Project**：PR 描述按模板写 `Closes #编号` 或 `Refs #编号`、关联段和 Project 链接，开 PR 后加入 Project「文文衣橱计划」设 In Progress。细则见第八节，缺关联 pr-link-check 门禁判失败。
+6. **CI 门禁全绿**：Detect changes、Lint、Test、Screenshot tests、Build 五项必需检查加 Issue link 检查全绿才许合入；失败先修，不许靠重跑变绿，截图证据过期须重录。
+7. **codex 加 Marley 双评审**：codex 评审方案和受影响面（令牌、共享组件、导航、数据、测试、基准、文档、Project、发版、真机，逐项不遗漏），Marley 核 diff、CI 和证据；两个条件都满足才许合入。任一评审未过或未做，如实标注，不写严格对齐通过。
+8. **squash 合入，自动关 Issue**：满足门禁后 squash 合入 main；`Closes #编号` 自动关闭 Issue 并同步 Project Done，批次 Issue 未关时手动同步批次状态（见第八节）。
+9. **发版真机验**：合入不等于发布。发版按 docs/RELEASE-UPGRADE-RUNBOOK.md 打 tag、发 test 渠道，版本号只增不减；真机荣耀 Magic6 和一加 Ace 2 Pro 抽检（频率见第七节），批次真机未通过不标记最终验收完成。
