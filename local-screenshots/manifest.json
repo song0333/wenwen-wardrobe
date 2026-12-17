@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "input_fingerprint": "7fc6bf47e4d409a3b45a489ebbfde529a06702b5d0343a51f588fb87e38ee295",
+  "size": [
+    1264,
+    2800
+  ],
+  "density_dpi": 560,
+  "captured_at": "2026-12-17T14:08:24.620432+00:00",
+  "images": {
+    "light": {
+      "file": "after-light.png",
+      "sha256": "b4a76874d5ee97e18d42e4226484069d7e6e3d85ee7e96ad910ca1cb7b812e2b"
+    },
+    "dark": {
+      "file": "after-dark.png",
+      "sha256": "bed04fd992cd9d6a39bbcb4d6ca0a133a7acfc1a4610cf0600b59a92c3c713d4"
+    }
+  }
+}
