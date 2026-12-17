@@ -37,6 +37,7 @@ import com.wenwen.wardrobe.ui.components.sampleOutfitItems
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.today.TodayScreen
+import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -113,6 +114,18 @@ fun WenwenApp(
             )
         } else if (route == WenwenRoute.Today) {
             TodayScreen(
+                onNavigate = {
+                    navigator.navigate(it)
+                    version++
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (route == WenwenRoute.TryOn) {
+            TryOnScreen(
+                onBack = {
+                    navigator.goBack()
+                    version++
+                },
                 onNavigate = {
                     navigator.navigate(it)
                     version++
