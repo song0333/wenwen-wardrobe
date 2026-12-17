@@ -36,7 +36,8 @@ if ! avdmanager list avd | grep -q "Name: $AVD_NAME"; then
     echo "hw.lcd.width=1264"
     echo "hw.lcd.height=2800"
     echo "hw.lcd.density=560"
-    echo "hw.ramSize=2048"
+    echo "hw.ramSize=4096"
+    echo "hw.cpu.ncore=4"
     echo "disk.dataPartition.size=2G"
     echo "hw.gpu.enabled=yes"
     echo "hw.gpu.mode=swiftshader_indirect"
@@ -44,8 +45,11 @@ if ! avdmanager list avd | grep -q "Name: $AVD_NAME"; then
   } >> "$CONFIG"
 fi
 
+ls -l /dev/kvm || echo "没有 /dev/kvm，模拟器只能软件模拟"
+emulator -accel-check || true
 emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
   -gpu swiftshader_indirect -no-snapshot -wipe-data -port 5554 \
+  -cores 4 -memory 4096 -accel on \
   > "$OUT_DIR/emulator.log" 2>&1 &
 EMULATOR_PID=$!
 trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill $EMULATOR_PID >/dev/null 2>&1 || true' EXIT
@@ -53,7 +57,7 @@ trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill $EMULATOR_PID >/dev/
 timeout 120 adb -s emulator-5554 wait-for-device || {
   echo "模拟器设备没上线"; tail -n 50 "$OUT_DIR/emulator.log"; exit 1;
 }
-for _ in $(seq 1 90); do
+for _ in $(seq 1 180); do
   kill -0 "$EMULATOR_PID" 2>/dev/null || {
     echo "模拟器进程已退出"; tail -n 50 "$OUT_DIR/emulator.log"; exit 1;
   }
