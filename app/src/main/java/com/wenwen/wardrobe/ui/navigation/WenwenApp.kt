@@ -37,11 +37,12 @@ import com.wenwen.wardrobe.ui.components.sampleOutfitItems
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
-import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.TodayScreen
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 
 /** 每个页面能去的二级页入口。占位阶段先保证入口出口无死路，后续逐页替换成真页面。 */
 private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
@@ -127,6 +128,10 @@ fun WenwenApp(
                     navigator.goBack()
                     version++
                 },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (route == WenwenRoute.Wardrobe) {
+            WardrobeScreen(
                 onNavigate = {
                     navigator.navigate(it)
                     version++
