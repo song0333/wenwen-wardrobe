@@ -64,6 +64,13 @@ class TryOnController(
     var generation: TryOnGenerationState = initialGeneration
         private set
 
+    /**
+     * 当前套有没有试穿图。Ready 只表示没在生成，不等于有图：
+     * 换套后回到 Ready 但新套还没生成，手动切到上身段定版也不能跳过生成。
+     * 初始 Ready 表示初始套已有图；生成成功才置真，取消和失败不改变它。
+     */
+    private var hasTryOnImage: Boolean = initialGeneration is TryOnGenerationState.Ready
+
     /** 真正发起生成的次数。分段切换和换一套都不该让它增加。 */
     var generationCount: Int = 0
         private set
@@ -94,6 +101,7 @@ class TryOnController(
         if (swapped) {
             mode = TryOnViewMode.EXPLODED
             generation = TryOnGenerationState.Ready
+            hasTryOnImage = false
         }
         return swapped
     }
@@ -105,7 +113,7 @@ class TryOnController(
     fun confirm() {
         val wasConfirmed = today.confirmed
         today.confirm()
-        if (!wasConfirmed && mode != TryOnViewMode.ON_BODY) {
+        if (!wasConfirmed && !hasTryOnImage) {
             startGeneration()
         }
     }
@@ -139,6 +147,7 @@ class TryOnController(
     /** 生成完成。回到上身段看真人效果。 */
     fun completeGeneration() {
         if (!isGenerating) return
+        hasTryOnImage = true
         generation = TryOnGenerationState.Ready
         mode = TryOnViewMode.ON_BODY
     }

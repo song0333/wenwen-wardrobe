@@ -67,6 +67,42 @@ class TryOnControllerTest {
         assertEquals(TryOnGenerationState.Ready, controller.generation)
     }
 
+    @Test fun swapSelectOnBodyConfirmStillStartsGeneration() {
+        val controller = TryOnController(demoTodayOutfits)
+        assertTrue(controller.swap())
+        // 换套后手动切回上身段，新套还没有试穿图，定版不能跳过生成
+        controller.selectMode(TryOnViewMode.ON_BODY)
+        controller.confirm()
+        assertTrue(controller.confirmed)
+        assertEquals(1, controller.generationCount)
+        assertTrue(controller.isGenerating)
+    }
+
+    @Test fun cancelSelectOnBodyConfirmStartsGenerationAgain() {
+        val controller = TryOnController(demoTodayOutfits)
+        assertTrue(controller.swap())
+        controller.startGeneration()
+        controller.cancelGeneration()
+        assertEquals(TryOnGenerationState.Ready, controller.generation)
+        // 取消后仍无图，切上身定版要重新生成，不能被 Ready 骗过去
+        controller.selectMode(TryOnViewMode.ON_BODY)
+        controller.confirm()
+        assertEquals(2, controller.generationCount)
+        assertTrue(controller.isGenerating)
+    }
+
+    @Test fun completedImageConfirmDoesNotRegenerate() {
+        val controller = TryOnController(demoTodayOutfits)
+        assertTrue(controller.swap())
+        controller.startGeneration()
+        controller.completeGeneration()
+        controller.selectMode(TryOnViewMode.ON_BODY)
+        controller.confirm()
+        assertTrue(controller.confirmed)
+        assertEquals(1, controller.generationCount)
+        assertEquals(TryOnGenerationState.Ready, controller.generation)
+    }
+
     @Test fun slowHintAtThirtySecondsAndTimeoutAtSixtyKeepsExploded() {
         val controller = TryOnController(demoTodayOutfits)
         controller.startGeneration()
