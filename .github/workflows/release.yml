@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   release:
+    name: Release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -16,7 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: 从 tag 推导版本号
+      - name: Derive version from tag
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -30,27 +31,27 @@ jobs:
           fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
-          echo "版本 $VERSION_NAME 构建号 $CODE"
-      - name: 解码签名密钥
+          echo "Version $VERSION_NAME build $CODE"
+      - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-      - name: 构建正式签名 APK
+      - name: Build signed release APK
         env:
           KEYSTORE: release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon && cp app/build/outputs/apk/release/*.apk "wenwen-wardrobe-v${VERSION_NAME}.apk"
-      - name: 发布 Release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" \
             --title "文文衣橱 $TAG" \
-            --notes "版本 $VERSION_NAME，构建号 $VERSION_CODE。更新说明见 CHANGELOG.md。" \
+            --notes "Version $VERSION_NAME，build $VERSION_CODE。更新说明见 CHANGELOG.md。" \
             --verify-tag
-      - name: 清理密钥
+      - name: Clean up keystore
         if: always()
         run: rm -f release.jks

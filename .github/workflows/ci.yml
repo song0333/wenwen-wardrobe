@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    name: Build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -19,7 +20,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: 缓存 Gradle
+      - name: Cache Gradle
         uses: actions/cache@v4
         with:
           path: |
@@ -27,23 +28,23 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
-      - name: 静态分析
+      - name: Static analysis
         run: ./gradlew :app:lintDebug --no-daemon
-      - name: 单元测试
+      - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --no-daemon
-      - name: 截图测试
+      - name: Screenshot tests
         run: |
           if ls app/src/test/screenshots/*.png >/dev/null 2>&1; then
             ./gradlew :app:verifyRoborazziDebug --no-daemon
           else
-            echo "尚无截图基准，先记录骨架截图"
+            echo "No screenshot baselines yet, recording scaffold screenshots"
             ./gradlew :app:recordRoborazziDebug --no-daemon
           fi
         # 失败时打印测试报告细节
-      - name: 打印截图测试失败细节
+      - name: Print screenshot test failures
         if: failure()
         run: cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -200
-      - name: 构建 debug 包
+      - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
