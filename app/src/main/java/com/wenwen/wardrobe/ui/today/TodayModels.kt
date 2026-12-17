@@ -115,7 +115,7 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
             TodayItem("针织打底", "奶白 · M", GarmentKind.TOP, colorTier = 1),
             TodayItem("直筒西裤", "浅灰 · M", GarmentKind.BOTTOM, colorTier = 2),
             TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("托特包", "燕麦棕 · 小号", GarmentKind.BAG, colorTier = 0),
+            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
         ),
     ),
     TodayOutfit(

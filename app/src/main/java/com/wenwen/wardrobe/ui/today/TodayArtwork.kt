@@ -29,7 +29,6 @@ internal fun DrawScope.drawTryOnFigure(outfit: TodayOutfit) {
     val photo = WenwenTokens.lightColors
     val w = size.width
     val h = size.height
-    // 影棚地面
     drawRect(photo.iconBackground, topLeft = Offset(0f, h * 0.84f), size = Size(w, h * 0.16f))
     val coat = garmentColor(outfit.items[0].colorTier)
     val top = garmentColor(outfit.items[1].colorTier)
@@ -37,105 +36,143 @@ internal fun DrawScope.drawTryOnFigure(outfit: TodayOutfit) {
     val shoes = garmentColor(outfit.items[3].colorTier)
     val bag = garmentColor(outfit.items[4].colorTier)
     val cx = w * 0.5f
-    // 长发
+    // 长发：两侧垂到肩下，中间留出脸
     drawRoundRect(
         photo.textPrimary,
-        topLeft = Offset(cx - w * 0.13f, h * 0.07f),
-        size = Size(w * 0.26f, h * 0.34f),
-        cornerRadius = CornerRadius(w * 0.13f, w * 0.13f),
+        topLeft = Offset(cx - w * 0.105f, h * 0.06f),
+        size = Size(w * 0.21f, h * 0.30f),
+        cornerRadius = CornerRadius(w * 0.105f, w * 0.105f),
     )
-    // 脸
-    drawCircle(photo.accentPink.copy(alpha = 0.55f), radius = w * 0.075f, center = Offset(cx, h * 0.16f))
+    // 脸和脖子
+    drawCircle(photo.onPrimaryButton, radius = w * 0.062f, center = Offset(cx, h * 0.145f))
+    drawCircle(
+        photo.accentPink.copy(alpha = 0.38f),
+        radius = w * 0.062f,
+        center = Offset(cx, h * 0.145f),
+    )
+    drawRect(
+        photo.accentPink.copy(alpha = 0.38f),
+        topLeft = Offset(cx - w * 0.022f, h * 0.19f),
+        size = Size(w * 0.044f, h * 0.05f),
+    )
     // 内搭
     drawPath(
         Path().apply {
-            moveTo(cx - w * 0.10f, h * 0.26f)
-            lineTo(cx + w * 0.10f, h * 0.26f)
-            lineTo(cx + w * 0.09f, h * 0.47f)
-            lineTo(cx - w * 0.09f, h * 0.47f)
+            moveTo(cx - w * 0.085f, h * 0.235f)
+            lineTo(cx + w * 0.085f, h * 0.235f)
+            lineTo(cx + w * 0.075f, h * 0.46f)
+            lineTo(cx - w * 0.075f, h * 0.46f)
             close()
         },
         top,
     )
-    // 裤装两腿
+    // 裤装两腿，裤脚略收
     drawPath(
         Path().apply {
-            moveTo(cx - w * 0.11f, h * 0.46f)
-            lineTo(cx - w * 0.01f, h * 0.46f)
-            lineTo(cx - w * 0.02f, h * 0.90f)
-            lineTo(cx - w * 0.12f, h * 0.90f)
+            moveTo(cx - w * 0.095f, h * 0.45f)
+            lineTo(cx - w * 0.008f, h * 0.45f)
+            lineTo(cx - w * 0.018f, h * 0.895f)
+            lineTo(cx - w * 0.10f, h * 0.895f)
             close()
         },
         bottom,
     )
     drawPath(
         Path().apply {
-            moveTo(cx + w * 0.01f, h * 0.46f)
-            lineTo(cx + w * 0.11f, h * 0.46f)
-            lineTo(cx + w * 0.13f, h * 0.90f)
-            lineTo(cx + w * 0.03f, h * 0.90f)
+            moveTo(cx + w * 0.008f, h * 0.45f)
+            lineTo(cx + w * 0.095f, h * 0.45f)
+            lineTo(cx + w * 0.11f, h * 0.895f)
+            lineTo(cx + w * 0.028f, h * 0.895f)
             close()
         },
         bottom.copy(alpha = 0.88f),
     )
-    // 大衣左右两片和袖子
+    // 大衣左右两片，衣摆到小腿
     drawPath(
         Path().apply {
-            moveTo(cx - w * 0.09f, h * 0.25f)
-            lineTo(cx - w * 0.20f, h * 0.30f)
-            lineTo(cx - w * 0.17f, h * 0.74f)
-            lineTo(cx - w * 0.06f, h * 0.74f)
-            lineTo(cx - w * 0.07f, h * 0.40f)
+            moveTo(cx - w * 0.075f, h * 0.23f)
+            lineTo(cx - w * 0.17f, h * 0.27f)
+            lineTo(cx - w * 0.155f, h * 0.73f)
+            lineTo(cx - w * 0.055f, h * 0.73f)
+            lineTo(cx - w * 0.06f, h * 0.38f)
             close()
         },
         coat,
     )
     drawPath(
         Path().apply {
-            moveTo(cx + w * 0.09f, h * 0.25f)
-            lineTo(cx + w * 0.20f, h * 0.30f)
-            lineTo(cx + w * 0.17f, h * 0.74f)
-            lineTo(cx + w * 0.06f, h * 0.74f)
-            lineTo(cx + w * 0.07f, h * 0.40f)
+            moveTo(cx + w * 0.075f, h * 0.23f)
+            lineTo(cx + w * 0.17f, h * 0.27f)
+            lineTo(cx + w * 0.155f, h * 0.73f)
+            lineTo(cx + w * 0.055f, h * 0.73f)
+            lineTo(cx + w * 0.06f, h * 0.38f)
             close()
         },
         coat.copy(alpha = 0.92f),
     )
-    drawRoundRect(
-        coat,
-        topLeft = Offset(cx - w * 0.24f, h * 0.30f),
-        size = Size(w * 0.07f, h * 0.30f),
-        cornerRadius = CornerRadius(w * 0.035f, w * 0.035f),
+    // 翻领
+    drawPath(
+        Path().apply {
+            moveTo(cx - w * 0.075f, h * 0.23f)
+            lineTo(cx - w * 0.02f, h * 0.30f)
+            lineTo(cx - w * 0.065f, h * 0.38f)
+            close()
+        },
+        coat.copy(alpha = 0.78f),
     )
-    drawRoundRect(
+    drawPath(
+        Path().apply {
+            moveTo(cx + w * 0.075f, h * 0.23f)
+            lineTo(cx + w * 0.02f, h * 0.30f)
+            lineTo(cx + w * 0.065f, h * 0.38f)
+            close()
+        },
+        coat.copy(alpha = 0.7f),
+    )
+    // 袖子，略向内收
+    drawPath(
+        Path().apply {
+            moveTo(cx - w * 0.17f, h * 0.27f)
+            lineTo(cx - w * 0.115f, h * 0.27f)
+            lineTo(cx - w * 0.13f, h * 0.58f)
+            lineTo(cx - w * 0.185f, h * 0.58f)
+            close()
+        },
+        coat,
+    )
+    drawPath(
+        Path().apply {
+            moveTo(cx + w * 0.115f, h * 0.27f)
+            lineTo(cx + w * 0.17f, h * 0.27f)
+            lineTo(cx + w * 0.185f, h * 0.58f)
+            lineTo(cx + w * 0.13f, h * 0.58f)
+            close()
+        },
         coat.copy(alpha = 0.92f),
-        topLeft = Offset(cx + w * 0.17f, h * 0.30f),
-        size = Size(w * 0.07f, h * 0.30f),
-        cornerRadius = CornerRadius(w * 0.035f, w * 0.035f),
     )
     // 手提包
     drawLine(
         bag,
-        Offset(cx - w * 0.205f, h * 0.58f),
-        Offset(cx - w * 0.205f, h * 0.66f),
-        strokeWidth = w * 0.012f,
+        Offset(cx - w * 0.17f, h * 0.57f),
+        Offset(cx - w * 0.17f, h * 0.65f),
+        strokeWidth = w * 0.01f,
     )
     drawRoundRect(
         bag,
-        topLeft = Offset(cx - w * 0.27f, h * 0.65f),
-        size = Size(w * 0.13f, h * 0.11f),
-        cornerRadius = CornerRadius(w * 0.02f, w * 0.02f),
+        topLeft = Offset(cx - w * 0.225f, h * 0.64f),
+        size = Size(w * 0.11f, h * 0.10f),
+        cornerRadius = CornerRadius(w * 0.018f, w * 0.018f),
     )
     // 鞋
     drawOval(
         shoes,
-        topLeft = Offset(cx - w * 0.14f, h * 0.90f),
-        size = Size(w * 0.13f, h * 0.035f),
+        topLeft = Offset(cx - w * 0.125f, h * 0.895f),
+        size = Size(w * 0.115f, h * 0.03f),
     )
     drawOval(
         shoes,
-        topLeft = Offset(cx + w * 0.02f, h * 0.90f),
-        size = Size(w * 0.13f, h * 0.035f),
+        topLeft = Offset(cx + w * 0.015f, h * 0.895f),
+        size = Size(w * 0.115f, h * 0.03f),
     )
 }
 
@@ -150,19 +187,40 @@ internal fun DrawScope.drawGarment(kind: GarmentKind, color: Color) {
         drawPath(path, outline, style = Stroke(width = 1.5f))
     }
     when (kind) {
-        GarmentKind.COAT, GarmentKind.TOP -> fill(
-            Path().apply {
-                moveTo(w * 0.38f, h * 0.14f)
-                lineTo(w * 0.62f, h * 0.14f)
-                lineTo(w * 0.82f, h * 0.30f)
-                lineTo(w * 0.72f, h * 0.42f)
-                lineTo(w * 0.70f, h * 0.88f)
-                lineTo(w * 0.30f, h * 0.88f)
-                lineTo(w * 0.28f, h * 0.42f)
-                lineTo(w * 0.18f, h * 0.30f)
-                close()
-            },
-        )
+        GarmentKind.COAT, GarmentKind.TOP -> {
+            fill(
+                Path().apply {
+                    moveTo(w * 0.40f, h * 0.12f)
+                    lineTo(w * 0.60f, h * 0.12f)
+                    lineTo(w * 0.78f, h * 0.24f)
+                    lineTo(w * 0.70f, h * 0.52f)
+                    lineTo(w * 0.68f, h * 0.90f)
+                    lineTo(w * 0.32f, h * 0.90f)
+                    lineTo(w * 0.30f, h * 0.52f)
+                    lineTo(w * 0.22f, h * 0.24f)
+                    close()
+                },
+            )
+            // 领口和门襟线
+            drawLine(
+                outline,
+                Offset(w * 0.50f, h * 0.20f),
+                Offset(w * 0.50f, h * 0.88f),
+                strokeWidth = 1.5f,
+            )
+            drawLine(
+                outline,
+                Offset(w * 0.42f, h * 0.13f),
+                Offset(w * 0.50f, h * 0.22f),
+                strokeWidth = 1.5f,
+            )
+            drawLine(
+                outline,
+                Offset(w * 0.58f, h * 0.13f),
+                Offset(w * 0.50f, h * 0.22f),
+                strokeWidth = 1.5f,
+            )
+        }
         GarmentKind.BOTTOM -> fill(
             Path().apply {
                 moveTo(w * 0.30f, h * 0.12f)
@@ -187,12 +245,24 @@ internal fun DrawScope.drawGarment(kind: GarmentKind, color: Color) {
             },
         )
         GarmentKind.SHOES -> {
-            drawOval(color, topLeft = Offset(w * 0.14f, h * 0.52f), size = Size(w * 0.42f, h * 0.24f))
-            drawOval(
-                color.copy(alpha = 0.85f),
-                topLeft = Offset(w * 0.44f, h * 0.38f),
-                size = Size(w * 0.42f, h * 0.24f),
-            )
+            // 两只鞋的侧面轮廓，鞋头朝右
+            listOf(0.30f to 0.85f, 0.52f to 1f).forEach { (topY, alpha) ->
+                fill(
+                    Path().apply {
+                        moveTo(w * 0.18f, h * topY)
+                        lineTo(w * 0.38f, h * topY)
+                        quadraticBezierTo(w * 0.62f, h * (topY + 0.10f), w * 0.84f, h * (topY + 0.16f))
+                        lineTo(w * 0.84f, h * (topY + 0.24f))
+                        lineTo(w * 0.18f, h * (topY + 0.24f))
+                        close()
+                    },
+                )
+                drawRect(
+                    color.copy(alpha = alpha),
+                    topLeft = Offset(w * 0.18f, h * (topY + 0.24f)),
+                    size = Size(w * 0.66f, h * 0.035f),
+                )
+            }
         }
         GarmentKind.BAG -> {
             drawArc(

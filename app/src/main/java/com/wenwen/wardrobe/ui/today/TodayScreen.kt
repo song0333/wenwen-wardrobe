@@ -142,26 +142,25 @@ private fun TodayHeader(subtitle: String, isDemo: Boolean, onCalendarClick: () -
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "今日搭配",
-                style = WenwenTokens.Typography.titleLarge,
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    subtitle,
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
+                    "今日搭配",
+                    style = WenwenTokens.Typography.titleLarge,
+                    color = colors.textPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isDemo) DemoBadge()
             }
+            Text(
+                subtitle,
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         CircleIconButton(
             icon = Icons.Filled.CalendarMonth,
@@ -458,7 +457,8 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.surface)
+            .background(colors.pageBackground)
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -702,7 +702,20 @@ private fun TodayLoadingCard() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        CircularProgressIndicator(color = colors.textPrimary)
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(colors.iconBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(WenwenTokens.Size.iconGrid),
+            )
+        }
         Text(
             "正在为你搭配今天的衣服…",
             style = WenwenTokens.Typography.titleSmall,
