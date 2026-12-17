@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# CI 模拟器整屏截图：含状态栏和导航栏，亮暗各一张。
+# 用法：emulator-screenshots.sh <改前APK> <改后APK> <输出目录>
+# 改前改后装在同一台模拟器上先后截，同定义：同一设备、同一页面、同一演示数据。
+set -euo pipefail
+
+BEFORE_APK="$1"
+AFTER_APK="$2"
+OUT_DIR="$3"
+mkdir -p "$OUT_DIR"
+
+SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+export ANDROID_SDK_ROOT="$SDK_ROOT" ANDROID_HOME="$SDK_ROOT"
+export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+
+SYSTEM_IMAGE="system-images;android-34;google_apis;x86_64"
+AVD_NAME="wenwen-ci"
+
+# 装系统镜像（已装则跳过）。设备尺寸对齐 Magic6：1264x2800、453dpi、361dp 宽。
+if [ ! -d "$SDK_ROOT/system-images/android-34/google_apis/x86_64" ]; then
+  yes | sdkmanager --licenses >/dev/null || true
+  sdkmanager "$SYSTEM_IMAGE" "platform-tools" "emulator"
+fi
+
+if ! avdmanager list avd | grep -q "Name: $AVD_NAME"; then
+  echo no | avdmanager create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel_6 --force
+  CONFIG="$HOME/.android/avd/$AVD_NAME.avd/config.ini"
+  {
+    echo "hw.lcd.width=1264"
+    echo "hw.lcd.height=2800"
+    echo "hw.lcd.density=453"
+    echo "hw.ramSize=2048"
+    echo "disk.dataPartition.size=2G"
+    echo "hw.gpu.enabled=yes"
+    echo "hw.gpu.mode=swiftshader_indirect"
+    echo "hw.keyboard=yes"
+  } >> "$CONFIG"
+fi
+
+emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
+  -gpu swiftshader_indirect -no-snapshot -wipe-data -port 5554 \
+  > "$OUT_DIR/emulator.log" 2>&1 &
+EMULATOR_PID=$!
+trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill $EMULATOR_PID >/dev/null 2>&1 || true' EXIT
+
+adb -s emulator-5554 wait-for-device
+for _ in $(seq 1 90); do
+  if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+    break
+  fi
+  sleep 5
+done
+[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ] || {
+  echo "模拟器启动超时"; tail -n 50 "$OUT_DIR/emulator.log"; exit 1;
+}
+
+# 关动画，状态栏进演示模式固定时钟和图标，截图才可比。
+adb -s emulator-5554 shell settings put global window_animation_scale 0
+adb -s emulator-5554 shell settings put global transition_animation_scale 0
+adb -s emulator-5554 shell settings put global animator_duration_scale 0
+adb -s emulator-5554 shell settings put global sysui_demo_allowed 1
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 >/dev/null
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true >/dev/null
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+
+capture() {
+  local apk="$1" label="$2"
+  adb -s emulator-5554 install -r "$apk" >/dev/null
+  for mode in light dark; do
+    if [ "$mode" = dark ]; then
+      adb -s emulator-5554 shell cmd uimode night yes >/dev/null
+    else
+      adb -s emulator-5554 shell cmd uimode night no >/dev/null
+    fi
+    adb -s emulator-5554 shell am force-stop com.wenwen.wardrobe
+    adb -s emulator-5554 shell am start -n com.wenwen.wardrobe/.MainActivity >/dev/null
+    sleep 6
+    adb -s emulator-5554 shell pidof com.wenwen.wardrobe >/dev/null
+    adb -s emulator-5554 exec-out screencap -p > "$OUT_DIR/$label-$mode.png"
+    echo "captured $label-$mode.png"
+  done
+}
+
+capture "$BEFORE_APK" before
+capture "$AFTER_APK" after
+
+adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command exit >/dev/null || true
+ls -la "$OUT_DIR"
