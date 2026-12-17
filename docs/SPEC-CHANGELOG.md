@@ -29,7 +29,7 @@
 
 - 改了什么：设计令牌 `BottomBar.iconSize` 由 24dp 改为 22dp，app 内 DesignTokens.kt 与 docs/DesignTokens.kt 副本同步；DESIGN-TOKENS.md 底栏定版句补图标本体 22；ELEMENT-CONTRACT-361x800.md 底栏单验契约值和十五页底栏行图标列由 24 改 22，已开页面 PR 的实现值备注改为已与令牌对齐；ENGINEERING-SPECS.md、TEST-PLAN.md、AGENTS.md 底栏单验口径图标 24 改 22；design-spec.md 尺寸行区分图标网格 24 与底栏图标本体 22；TokenTest 新增断言锁定 22。图标绘制网格 `Size.iconGrid` 24dp、`Size.tabIconSize` 24dp 不变。
 - 为什么改：令牌写 24dp，已开页面 PR（#18 衣橱、#21 洗牌、#22 搭配）实现和设计稿量测是 22dp，契约与实现冲突，底栏单验无法判通过。用户 2026-12-17 拍板原话：「改令牌吧，跟设计稿对齐。」改令牌不改实现，四页分支合入时底栏图标不再有差。
-- 影响页面：带底栏的 01 今日、02 衣橱、03 搭配底栏图标由 24dp 变 22dp；主线截图基准中含底栏的 scaffold 与 components 亮暗图随之变化，本 PR 重录并附改前改后同屏对比亮暗双份。栏高 64、底距 12、总占用 76、触摸目标不小于 44dp 均不变。
+- 影响页面：带底栏的 01 今日、02 衣橱、03 搭配底栏图标由 24dp 变 22dp；主线截图基准中含底栏的 scaffold 亮暗图随之重录（CI 产物回填），components 亮暗回填后与原基准逐像素相同、无变化；本 PR 附改前改后同屏对比亮暗双份。栏高 64、底距 12、总占用 76、触摸目标不小于 44dp 均不变。
 - 确认：用户确认（改令牌跟设计稿对齐）
 - 关联 PR：本 PR
 
