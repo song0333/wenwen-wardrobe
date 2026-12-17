@@ -12,16 +12,10 @@ on:
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/pull_request_template.md'
+  # PR 不用 paths-ignore：main 已把五项 CI 设为必需检查，workflow 被路径过滤时检查不会上报，PR 会卡死。
+  # 纯文档等轻改动在 Detect changes 里分类，Lint/Test/Build 条件跳过，跳过的必需检查按成功上报。
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'assets/**'
-      - 'visual-baseline/**'
-      - 'design-sheets/**'
-      - '**/*.md'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
 permissions:
   contents: read
 concurrency:
@@ -35,6 +29,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       screenshot: ${{ steps.detect.outputs.screenshot }}
+      code: ${{ steps.detect.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +40,7 @@ jobs:
           # screenshot 宽一档，workflow 变更也跑内容截图验证流水线本身
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
@@ -56,8 +52,15 @@ jobs:
           else
             echo "screenshot=false" >> "$GITHUB_OUTPUT"
           fi
+          if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)|\.md$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
   lint:
     name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -80,6 +83,8 @@ jobs:
         run: ./gradlew :app:lintDebug --no-daemon
   test:
     name: Test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -149,6 +154,8 @@ jobs:
           if-no-files-found: ignore
   build:
     name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 把私有源码仓库已发布的 APK 和签名清单同步到公开更新渠道。
+# 把源码仓库已发布的 APK 和签名清单同步到公开更新渠道。
 # 用法：scripts/publish-update-channel.sh v0.1.0-test.5
 TAG="${1:?用法: scripts/publish-update-channel.sh <tag>}"
 VERSION="${TAG#v}"

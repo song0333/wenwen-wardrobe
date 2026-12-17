@@ -1,4 +1,4 @@
-# AI 衣柜 App 版本号规范
+# 文文衣橱版本号与升级规范
 
 ## 格式
 
@@ -38,3 +38,13 @@
 2. 同一 versionCode 只对应一个 APK，构建后不重打同号包。
 3. 签名密钥不变，换签名等于换 App，朋友数据全丢。
 4. 版本号在 tag 里定，代码里不写死，CI 注入。
+
+## 应用内升级渠道（2026-12-17 定版）
+
+- 渠道：源码仓库 `song0333/wenwen-wardrobe` 已公开，Release 作发版记录；应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK。不上应用商店。App 内不放 GitHub 令牌，只通过 HTTPS 读取公开清单和资产。细则见 docs/UPDATE-CHANNEL.md。
+- 双渠道：`test` 渠道先给开发验收机，`stable` 渠道再给朋友使用机。同一 APK 晋升渠道时不重打、不改 versionCode，只更新签名清单的渠道状态；朋友机默认只看 `stable`。
+- 每个 Release 必须同时挂正式签名 APK、`update-manifest.json` 和清单分离签名。清单至少写 schemaVersion、channel、packageName、versionName、versionCode、minSdk、publishedAt、apkFileName、apkUrl、apkSize、apkSha256、changelog、mandatory、status。清单签名私钥只进发版环境，客户端只内置公钥。
+- App 检查顺序固定：HTTPS 读取清单，验证清单签名，核对包名 `com.wenwen.wardrobe`、渠道、最低系统和 versionCode 大于当前版本；下载后核对文件大小和 SHA-256，再核对 APK 签名证书与当前 App 一致。错包、降级、哈希不符、签名不符一律拒绝安装并保留当前版本。
+- 体验口径：首次手动安装带升级功能的版本，并由用户授权安装应用。后续启动时和 WorkManager 周期任务在后台检查下载，下载完成后在应用内提示一键升级。系统允许且满足免确认条件时可以免确认；不把完全静默写成保证，不模拟点击，不绕过系统确认。
+- 停推机制：清单 `status` 可标 `withdrawn`，客户端跳过已撤回版本。发错版不删 tag、不删 Release、不覆盖同名 APK；立即停推问题版本，递增版本号发修复版。数据结构变更必须向前兼容，旧数据新版能读。
+- 验证门禁：升级功能合入前至少验荣耀 Magic6 和一加 Ace 2 Pro 旧版升新版、数据保留、断网续传或重试、取消安装、空间不足、错包拒绝、降级拒绝、test/stable 渠道隔离。安全或数据项失败就阻断发布。

@@ -74,7 +74,7 @@ data class UpdateManifest(
 object UpdateChannelConfig {
     const val PACKAGE_NAME = "com.wenwen.wardrobe"
 
-    // Ed25519 公钥的 X.509 编码。私钥只存放在私有源码仓库的 Actions Secrets。
+    // Ed25519 公钥的 X.509 编码。私钥只存放在源码仓库的 Actions Secrets。
     const val MANIFEST_PUBLIC_KEY_SPKI_BASE64 =
         "MCowBQYDK2VwAyEAGrHNlE2NrN8aFoOODv+CV4stZEXJse6GN+0zwjTDXF8="
 

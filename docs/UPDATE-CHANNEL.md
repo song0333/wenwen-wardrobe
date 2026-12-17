@@ -1,8 +1,8 @@
 # 文文衣橱公开更新渠道
 
-源码仓库保持私有。公开更新渠道只放签名清单和正式 APK，不放源码，不上应用商店。
+源码仓库 `song0333/wenwen-wardrobe` 已于 2026-12-17 公开。更新渠道保留专用公开仓库，只放签名清单和正式 APK，不上应用商店。保留专用渠道的原因是清单固定地址已写进客户端且首版签名已验证，避免源码公开后再改地址重验整条链路；源码仓库 Release 作发版记录，更新仓库只承担渠道分发。
 
-- 私有源码仓库：`song0333/wenwen-wardrobe`
+- 公开源码仓库：`song0333/wenwen-wardrobe`
 - 公开更新仓库：`song0333/wenwen-wardrobe-updates`
 - 稳定渠道清单：`channels/stable/manifest.json`
 - 测试渠道清单：`channels/test/manifest.json`
@@ -20,20 +20,20 @@
 App 按下面顺序校验，任一步失败都不安装：
 
 1. 清单必须来自公开更新仓库的 HTTPS 地址。
-2. 清单 Ed25519 签名必须通过。私钥只存放在私有源码仓库的 `UPDATE_MANIFEST_PRIVATE_KEY` Actions Secret，客户端只内置公钥。
+2. 清单 Ed25519 签名必须通过。私钥只存放在源码仓库的 `UPDATE_MANIFEST_PRIVATE_KEY` Actions Secret，客户端只内置公钥。
 3. 包名必须是 `com.wenwen.wardrobe`，渠道必须和用户所选渠道一致。
 4. 新版 versionCode 必须大于当前版本，拒绝降级和同号覆盖。
 5. APK 地址必须指向公开更新仓库 Releases。
 6. 下载大小和 SHA-256 必须与签名清单一致。
 7. APK 内部包名、versionCode 和签名证书必须与当前 App 一致。
 
-公开仓库提交统一使用 GitHub noreply 邮箱。个人邮箱不进入公开更新渠道。
+更新仓库提交统一使用 GitHub noreply 邮箱。
 
 ## 发版流程
 
-1. 在私有源码仓库打 tag。测试版用 `v0.1.0-test.N` 或 `v0.1.0-test.N.M`，稳定版用 `v0.1.0` 这类正式版本。
-2. 私有仓库 Release workflow 构建正式签名 APK，生成 `manifest.json`，用 Ed25519 私钥签名，三个文件一起发布到私有仓库 Release。
-3. 检查私有 Release 的 APK、清单和签名。
+1. 在源码仓库打 tag。测试版用 `v0.1.0-test.N` 或 `v0.1.0-test.N.M`，稳定版用 `v0.1.0` 这类正式版本。
+2. 源码仓库 Release workflow 构建正式签名 APK，生成 `manifest.json`，用 Ed25519 私钥签名，三个文件一起发布到源码仓库 Release。
+3. 检查源码仓库 Release 的 APK、清单和签名。
 4. 运行一键同步脚本，把同一组文件发布到公开更新仓库，并更新对应渠道清单：
 
 ```bash
