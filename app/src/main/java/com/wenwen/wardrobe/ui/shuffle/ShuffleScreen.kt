@@ -141,6 +141,7 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
     ) {
         Box(
             modifier = Modifier
+                .offset(y = (-3).dp)
                 .size(48.dp)
                 .clickable { onBack() }
                 .semantics {
@@ -298,7 +299,7 @@ private fun ShuffleDeck(
     }
 
     val outfit = controller.current
-    Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (controller.next != null) {
                 // 下一张预加载露出下沿，滑走当前张时从下方补上
@@ -493,8 +494,8 @@ private fun ShuffleCard(
                 colors.iconBackground.copy(alpha = 0.7f),
                 WenwenTokens.Radius.cardLarge,
             )
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ShuffleHeroPhoto(
             outfit = outfit,
@@ -529,7 +530,7 @@ private fun ShuffleHeroPhoto(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.685f)
+            .aspectRatio(0.675f)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(
                 Brush.verticalGradient(
@@ -562,12 +563,12 @@ private fun ShuffleHeroPhoto(
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
+                .padding(5.dp)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface.copy(alpha = 0.92f))
-                .padding(horizontal = 7.dp, vertical = 2.dp),
+                .padding(horizontal = 5.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(
                 painterResource(R.drawable.ic_ai_sparkle),
@@ -585,7 +586,7 @@ private fun ShuffleHeroPhoto(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 4.dp)
+                .offset(x = 4.dp, y = (-2).dp)
                 .size(48.dp)
                 .clickable { onLikeClick() }
                 .semantics {
@@ -887,7 +888,7 @@ private fun ShuffleItemStrip(
                         }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -908,17 +909,7 @@ private fun ShuffleItemStrip(
                                 ),
                             ),
                         )
-                        .then(
-                            if (slot == selectedSlot) {
-                                Modifier.border(
-                                    1.dp,
-                                    colors.textPrimary,
-                                    RoundedCornerShape(12.dp),
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        // 设计图单品无选中边框，选中靠名称加粗和读屏状态
                 ) {
                     val demoImage = if (isDemo) demoItemImage(item.name) else null
                     if (demoImage != null) {
@@ -966,7 +957,7 @@ private fun ShuffleItemStrip(
                     item.name,
                     // 设计图单品名字形高约 8.5，取 11 档，行高 14
                     style = WenwenTokens.Typography.label.copy(
-                        lineHeight = 14.sp,
+                        lineHeight = 13.sp,
                         fontWeight = if (slot == selectedSlot) {
                             FontWeight.SemiBold
                         } else {
