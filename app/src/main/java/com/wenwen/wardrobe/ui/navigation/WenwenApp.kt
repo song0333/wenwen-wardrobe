@@ -92,17 +92,10 @@ fun WenwenApp(
         version++
     }
 
-    // 不用 Scaffold 的 bottomBar 槽位：槽位会在胶囊外预留一整条区域，
-    // 亮色下就是底栏下方那条白色轨道。改成悬浮叠加：页面底色铺满整屏，
-    // 胶囊外层透明浮在底色上。内容区底部仍预留胶囊总占用加导航栏高度，
-    // 页面按钮不会被胶囊压住，最后一行不被手势条遮。
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val contentBottomReserve = navigationBarBottom + if (route.showsBottomBar) {
-        WenwenTokens.BottomBar.height + WenwenTokens.BottomBar.bottomMargin
-    } else {
-        WenwenTokens.Spacing.sectionGap
-    }
+    // 不用 Scaffold 的 bottomBar 槽位，也不给内容区外层预留底部高度：
+    // 预留会把滚动内容截断在胶囊上方，胶囊周围只剩页面底色，
+    // 毛玻璃透不出内容，看起来就是白色遮罩。页面铺满整屏滚到胶囊后面，
+    // 最后一行靠各页面滚动内容内部的底部留白滚出胶囊上方。
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -116,7 +109,7 @@ fun WenwenApp(
                     navigator.goBack()
                     version++
                 },
-                modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
+                modifier = Modifier.fillMaxSize(),
             )
         } else if (route == WenwenRoute.Today) {
             TodayScreen(
@@ -124,7 +117,7 @@ fun WenwenApp(
                     navigator.navigate(it)
                     version++
                 },
-                modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
+                modifier = Modifier.fillMaxSize(),
             )
         } else PlaceholderScreen(
             route = route,
@@ -137,7 +130,7 @@ fun WenwenApp(
                 navigator.navigate(it)
                 version++
             },
-            modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
+            modifier = Modifier.fillMaxSize(),
         )
         if (route.showsBottomBar) {
             WenwenBottomBar(

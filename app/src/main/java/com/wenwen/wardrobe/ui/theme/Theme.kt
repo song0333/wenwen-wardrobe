@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +58,11 @@ fun WenwenWardrobeTheme(
         bodySmall = WenwenTokens.Typography.caption,
         labelSmall = WenwenTokens.Typography.label,
     )
-    // 系统栏跟随当前主题，不只跟系统深浅色：手动亮暗与系统不一致时，
-    // 窗口底色和系统栏颜色必须一起切到页面底色。只切 Compose 颜色的话，
-    // values / values-night 的窗口底色会留在胶囊外，亮色下就是一条轨道，
-    // 暗色下就是一条亮色轨道（test.10 真机反馈）。
+    // 窗口底色跟随当前主题，不只跟系统深浅色：手动亮暗与系统不一致时，
+    // 只切 Compose 颜色的话，values / values-night 的窗口底色会留在胶囊外，
+    // 形成异色轨道（test.10 真机反馈）。系统栏必须保持透明，让页面内容
+    // 铺到胶囊和系统栏后面；#43 把系统栏设成不透明页面底色，只解决了
+    // 异色问题，亮色下白色不透明栏本身就是白色轨道和白色遮罩（test.11 反馈）。
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -68,8 +70,8 @@ fun WenwenWardrobeTheme(
             val pageBackground = tokens.pageBackground.toArgb()
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.setBackgroundDrawable(ColorDrawable(pageBackground))
-            window.statusBarColor = pageBackground
-            window.navigationBarColor = pageBackground
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
             WindowCompat.getInsetsController(window, view).apply {

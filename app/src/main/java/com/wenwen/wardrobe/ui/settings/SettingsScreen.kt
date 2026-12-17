@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,12 +59,14 @@ fun SettingsScreen(
     var reminder by remember { mutableStateOf(prefs.getBoolean("reminder", true)) }
     val version = remember { UpdateInstaller.currentVersion(context).first }
 
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(vertical = WenwenTokens.Spacing.pageMargin),
+            .padding(top = WenwenTokens.Spacing.pageMargin, bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         WenwenTitleBar(title = "设置", onBack = onBack)

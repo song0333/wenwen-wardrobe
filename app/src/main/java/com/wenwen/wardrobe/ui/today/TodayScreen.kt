@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -95,6 +97,8 @@ fun TodayScreen(
         else -> null
     }
 
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -109,7 +113,7 @@ fun TodayScreen(
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(
                 top = WenwenTokens.Spacing.pageMargin,
-                bottom = WenwenTokens.BottomBar.contentBottomPadding,
+                bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
