@@ -507,6 +507,9 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/shuffle-empty-dark.png")
+    }
+
+    @Composable
     private fun MatchWithBottomBar(
         state: MatchUiState,
         emptySlot: MatchSlot? = null,
