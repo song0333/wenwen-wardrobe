@@ -55,7 +55,10 @@ class PhotoStore(
     private val encoder: TierEncoder,
     private val availableBytes: () -> Long = { rootDir.usableSpace },
 ) {
-    fun importPhoto(source: ByteArray, cutoutSource: ByteArray? = null): ImportedPhoto {
+    fun importPhoto(source: ByteArray, cutoutSource: ByteArray? = null): ImportedPhoto =
+        synchronized(importLock) { importPhotoLocked(source, cutoutSource) }
+
+    private fun importPhotoLocked(source: ByteArray, cutoutSource: ByteArray? = null): ImportedPhoto {
         val photoHash = hashOf(source)
         val cutoutHash = cutoutSource?.let { hashOf(it) }
         val wanted = PhotoTier.REQUIRED.map { it to photoHash } +
@@ -153,6 +156,9 @@ class PhotoStore(
         files.values.sumOf { if (it.isFile) it.length() else 0L }
 
     companion object {
+        /** 导入事务串行锁：查缺档、写入、回滚必须整体串行，防并发同图回滚误删。 */
+        private val importLock = Any()
+
         /** 单张原图上限。手机原图几 MB，64MB 足够，挡住误选的超大文件撑爆内存。 */
         const val MAX_SOURCE_BYTES: Long = 64L * 1024 * 1024
 

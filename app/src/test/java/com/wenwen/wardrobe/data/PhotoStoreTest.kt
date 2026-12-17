@@ -206,4 +206,19 @@ class PhotoStoreTest {
             PhotoStore.readSourceBytes(oversized)
         }
     }
+
+    @Test
+    fun `并发导入同一张图三档完整不被回滚误删`() {
+        val source = "same-photo".toByteArray()
+        val slowEncoder = TierEncoder { bytes, tier ->
+            Thread.sleep(20)
+            "webp-${tier.suffix}-${bytes.size}".toByteArray()
+        }
+        val threads = (1..4).map {
+            Thread { store(slowEncoder).importPhoto(source) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertTrue(store().isStored(PhotoHash.of(source)))
+    }
 }
