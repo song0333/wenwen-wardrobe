@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.WenwenTitleBar
+import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.update.UpdateCard
@@ -42,11 +43,15 @@ import com.wenwen.wardrobe.update.UpdateInstaller
 
 /** 09 设置页。只做界面和本机偏好，更新复用现有 UpdateCard。 */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    appearance: AppearanceMode = AppearanceMode.System,
+    onAppearanceChange: (AppearanceMode) -> Unit = {},
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val colors = LocalWenwenColors.current
     val prefs = remember { context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE) }
-    var appearance by remember { mutableStateOf(prefs.getString("appearance", "跟随系统") ?: "跟随系统") }
     var reduceMotion by remember { mutableStateOf(prefs.getBoolean("reduce-motion", false)) }
     var reminder by remember { mutableStateOf(prefs.getBoolean("reminder", true)) }
     val version = remember { UpdateInstaller.currentVersion(context).first }
@@ -72,18 +77,15 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Modifier.clip(WenwenTokens.Radius.capsule).background(colors.iconBackground).padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    listOf("跟随系统", "亮色", "暗色").forEach { item ->
+                    AppearanceMode.entries.forEach { item ->
                         val selected = appearance == item
                         Box(
                             Modifier.clip(WenwenTokens.Radius.capsule)
                                 .background(if (selected) colors.primaryButton else colors.iconBackground)
-                                .clickable {
-                                    appearance = item
-                                    prefs.edit().putString("appearance", item).apply()
-                                }.padding(horizontal = 10.dp, vertical = 7.dp),
+                                .clickable { onAppearanceChange(item) }.padding(horizontal = 10.dp, vertical = 7.dp),
                         ) {
                             Text(
-                                item,
+                                item.label,
                                 style = WenwenTokens.Typography.caption.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
