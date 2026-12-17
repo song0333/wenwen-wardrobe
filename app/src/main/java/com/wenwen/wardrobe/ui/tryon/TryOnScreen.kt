@@ -305,7 +305,7 @@ private fun TryOnContent(
             // 设计图本套搭配行与卡片间距量测对齐：行视觉高 28，上下间距补足
             Spacer(modifier = Modifier.height(13.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(24.dp),
+                modifier = Modifier.fillMaxWidth().height(24.dp).offset(y = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -359,7 +359,6 @@ private fun TryOnContent(
                 useDemoPhoto = isDemo && outfit.id == "demo-1",
                 onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
             )
-            Spacer(modifier = Modifier.height(5.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
