@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.match.MatchScreen
+import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
@@ -502,5 +507,94 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/shuffle-empty-dark.png")
+    }
+
+    @Composable
+    private fun MatchWithBottomBar(
+        state: MatchUiState,
+        emptySlot: MatchSlot? = null,
+    ) {
+        // 与 WenwenApp 一致：页面铺满整屏，底栏悬浮叠加，不用 Scaffold 预留高度。
+        Box(Modifier.fillMaxSize()) {
+            MatchScreen(
+                onNavigate = {},
+                initialState = state,
+                initialController = demoMatchController(emptySlot = emptySlot),
+                modifier = Modifier.fillMaxSize(),
+            )
+            WenwenBottomBar(
+                selectedTab = WenwenRoute.Match,
+                onSelectTab = {},
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+
+    @Test fun matchContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { MatchWithBottomBar(MatchUiState.Content) }
+        }
+        capture("src/test/screenshots/match-content-light.png")
+    }
+
+    @Test fun matchContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { MatchWithBottomBar(MatchUiState.Content) }
+        }
+        capture("src/test/screenshots/match-content-dark.png")
+    }
+
+    @Test fun matchEmptySlotLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchWithBottomBar(MatchUiState.Content, emptySlot = MatchSlot.OUTERWEAR)
+            }
+        }
+        capture("src/test/screenshots/match-empty-light.png")
+    }
+
+    @Test fun matchEmptySlotDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                MatchWithBottomBar(MatchUiState.Content, emptySlot = MatchSlot.OUTERWEAR)
+            }
+        }
+        capture("src/test/screenshots/match-empty-dark.png")
+    }
+
+    @Test fun matchLoadingLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { MatchWithBottomBar(MatchUiState.Loading) }
+        }
+        capture("src/test/screenshots/match-loading-light.png")
+    }
+
+    @Test fun matchLoadingDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { MatchWithBottomBar(MatchUiState.Loading) }
+        }
+        capture("src/test/screenshots/match-loading-dark.png")
+    }
+
+    @Test fun matchErrorLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchWithBottomBar(
+                    MatchUiState.Error("已选单品都保留着，网络好了再重试。"),
+                )
+            }
+        }
+        capture("src/test/screenshots/match-error-light.png")
+    }
+
+    @Test fun matchErrorDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                MatchWithBottomBar(
+                    MatchUiState.Error("已选单品都保留着，网络好了再重试。"),
+                )
+            }
+        }
+        capture("src/test/screenshots/match-error-dark.png")
     }
 }

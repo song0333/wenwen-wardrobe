@@ -1,0 +1,1008 @@
+package com.wenwen.wardrobe.ui.match
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.R
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.WenwenChip
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.drawGarment
+import com.wenwen.wardrobe.ui.today.garmentColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色保留浅米商品图卡底。 */
+@Composable
+private fun garmentBoxColor() =
+    if (LocalWenwenColors.current.surface == WenwenTokens.darkColors.surface) {
+        LocalWenwenColors.current.productCardBackground
+    } else {
+        LocalWenwenColors.current.pageBackground
+    }
+
+/**
+ * 03 搭配页。对齐设计包 v20261217 03 搭配亮暗设计图（361x800）：
+ * 顶部栏、当前搭配预览卡、上衣下装外套鞋配饰五行、AI 补全主按钮，
+ * 保存搭配随机换一件查看预览次级入口滚动可见。数据先演示并带演示标签。
+ * 锁定保留控制感：锁定的单品在 AI 补全和随机替换时不动，未锁定用开锁图标区分。
+ * 日常换单品先用平铺预览，真人试穿只在定版时生成。
+ */
+@Composable
+fun MatchScreen(
+    onNavigate: (WenwenRoute) -> Unit,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = { onNavigate(WenwenRoute.Today) },
+    initialState: MatchUiState = MatchUiState.Content,
+    initialController: MatchController? = null,
+    isDemo: Boolean = true,
+) {
+    val colors = LocalWenwenColors.current
+    var uiState by remember(initialState) { mutableStateOf(initialState) }
+    val controller = remember { initialController ?: demoMatchController() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.pageBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 17.dp)
+            .padding(
+                top = 3.dp,
+                bottom = WenwenTokens.BottomBar.contentBottomPadding,
+            ),
+    ) {
+        MatchHeader(
+            isDemo = isDemo,
+            onBack = onBack,
+            onShareClick = { onNavigate(WenwenRoute.Share) },
+        )
+        Spacer(Modifier.height(18.dp))
+        when (val state = uiState) {
+            MatchUiState.Loading -> MatchLoadingCard()
+            MatchUiState.EmptyWardrobe -> MatchEmptyWardrobeGuide(
+                onImportClick = { onNavigate(WenwenRoute.Import) },
+            )
+            is MatchUiState.Error -> {
+                MatchErrorBanner(
+                    message = state.message,
+                    onRetry = { uiState = MatchUiState.Content },
+                )
+                MatchBuilderSection(controller = controller, onNavigate = onNavigate)
+            }
+            MatchUiState.Content -> MatchBuilderSection(
+                controller = controller,
+                onNavigate = onNavigate,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MatchHeader(isDemo: Boolean, onBack: () -> Unit, onShareClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    var moreNotice by remember { mutableStateOf(false) }
+    Column {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+        ) {
+            HeaderIconButton(
+                iconRes = R.drawable.ic_chevron_left,
+                description = "返回",
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart).offset(x = (-12).dp),
+            )
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "搭配",
+                    style = WenwenTokens.Typography.titleLarge.copy(fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+                if (isDemo) DemoBadge()
+            }
+            Row(modifier = Modifier.align(Alignment.CenterEnd)) {
+                HeaderIconButton(
+                    iconSize = 21.dp,
+                    iconRes = R.drawable.ic_share,
+                    description = "分享这套搭配",
+                    onClick = onShareClick,
+                    modifier = Modifier.offset(x = 12.dp),
+                )
+                HeaderIconButton(
+                    iconSize = 19.dp,
+                    iconRes = R.drawable.ic_more,
+                    description = "更多操作",
+                    onClick = { moreNotice = !moreNotice },
+                    modifier = Modifier.offset(x = 8.dp),
+                )
+            }
+        }
+        if (moreNotice) {
+            Text(
+                "更多操作后续接入，先用下面的保存和随机换一件。",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeaderIconButton(iconRes: Int, description: String, onClick: () -> Unit, iconSize: androidx.compose.ui.unit.Dp = 22.dp, modifier: Modifier = Modifier) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = modifier.size(44.dp).clickable { onClick() }
+            .semantics { role = Role.Button; contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(iconRes), contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(iconSize))
+    }
+}
+
+
+@Composable
+private fun MatchBuilderSection(
+    controller: MatchController,
+    onNavigate: (WenwenRoute) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var version by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var completing by remember { mutableStateOf(false) }
+    var pickerSlot by remember { mutableStateOf<MatchSlot?>(null) }
+    val scope = rememberCoroutineScope()
+    @Suppress("UNUSED_EXPRESSION")
+    version
+
+    Column {
+        PreviewCard(controller = controller, onPreviewClick = { onNavigate(WenwenRoute.TryOn) })
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "选择单品",
+                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${MatchSlot.entries.size} 个部位",
+                style = WenwenTokens.Typography.label,
+                color = colors.textSecondary,
+            )
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        MatchSlot.entries.forEachIndexed { index, slot ->
+            SlotRow(
+                slot = slot,
+                item = controller.itemOf(slot),
+                locked = controller.isLocked(slot),
+                onRowClick = {
+                    if (controller.isLocked(slot)) {
+                        notice = "${slot.label}已锁定，先取消锁定再换。"
+                    } else {
+                        pickerSlot = if (pickerSlot == slot) null else slot
+                    }
+                },
+                onLockClick = {
+                    if (controller.toggleLock(slot)) {
+                        notice = if (controller.isLocked(slot)) {
+                            "已锁定${slot.label}，补全和随机替换都不会动它。"
+                        } else {
+                            "已取消锁定${slot.label}。"
+                        }
+                        version++
+                    }
+                },
+            )
+            if (pickerSlot == slot) {
+                Spacer(Modifier.height(4.dp))
+                SlotPicker(
+                    slot = slot,
+                    options = controller.optionsOf(slot),
+                    currentId = controller.itemOf(slot)?.id,
+                    onPick = { item ->
+                        if (controller.replace(slot, item)) {
+                            notice = "${slot.label}已换成${item.name}。"
+                            pickerSlot = null
+                            version++
+                        }
+                    },
+                )
+            }
+            if (index < MatchSlot.entries.lastIndex) {
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        AiCompleteButton(
+            completing = completing,
+            onClick = {
+                completing = true
+                scope.launch {
+                    delay(WenwenTokens.Motion.durationSwap.toLong())
+                    val changed = controller.aiComplete()
+                    completing = false
+                    notice = if (changed) {
+                        "已补全，未锁定的单品优化了一轮，锁定的没动。"
+                    } else {
+                        "搭配没调整：部位都锁定了，或没有可换的单品。"
+                    }
+                    version++
+                }
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "AI 将根据已选单品，优化搭配细节",
+            style = WenwenTokens.Typography.label,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            SecondaryEntry(
+                iconRes = if (controller.saved) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                label = if (controller.saved) "已保存" else "保存搭配",
+                description = if (controller.saved) "搭配已保存" else "保存这套搭配",
+                onClick = {
+                    notice = if (controller.save()) {
+                        "已保存，可在今日页和周计划里选用。"
+                    } else {
+                        "还差 ${MatchSlot.entries.size - controller.selectedCount} 个部位，选齐再保存。"
+                    }
+                    version++
+                },
+                modifier = Modifier.weight(1f),
+            )
+            SecondaryEntry(
+                iconRes = R.drawable.ic_replace,
+                label = "随机换一件",
+                description = "随机换一件未锁定的单品",
+                onClick = {
+                    notice = if (controller.randomReplaceOne()) {
+                        "已随机换一件，锁定的没动。"
+                    } else {
+                        "没有可换的单品，先取消一件的锁定。"
+                    }
+                    version++
+                },
+                modifier = Modifier.weight(1f),
+            )
+            SecondaryEntry(
+                iconRes = R.drawable.ic_layers,
+                label = "查看预览",
+                description = "查看试穿预览",
+                onClick = { onNavigate(WenwenRoute.TryOn) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (notice != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                notice.orEmpty(),
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(186.dp)
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        FlatLayPreview(controller = controller)
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "当前搭配",
+                    style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.accentPink.copy(alpha = 0.45f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        "共 ${controller.selectedCount} 件",
+                        style = WenwenTokens.Typography.label,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                MatchSlot.entries.joinToString(" · ") { it.label },
+                style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(9.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.iconBackground)
+                    .semantics {
+                        contentDescription = "搭配完成度 ${controller.completionPercent}%"
+                    },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(controller.completionPercent / 100f)
+                        .height(3.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.accentPink),
+                )
+                if (controller.completionPercent == 100) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(6.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.accentPink)
+                            .border(1.dp, colors.pageBackground, WenwenTokens.Radius.capsule),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "搭配完成度 ${controller.completionPercent}%",
+                style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_ai_sparkle),
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    if (controller.lockedCount > 0) {
+                        "已锁定 ${controller.lockedCount} 件，可继续调整"
+                    } else {
+                        "还没有锁定，点锁头留住喜欢的"
+                    },
+                    style = WenwenTokens.Typography.micro.copy(lineHeight = 13.sp),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .align(Alignment.End)
+                    .clickable { onPreviewClick() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "放大看预览效果"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.pageBackground),
+                    contentAlignment = Alignment.Center,
+                ) {
+                Icon(
+                    painterResource(R.drawable.ic_expand),
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                }
+            }
+        }
+    }
+}
+
+/** 平铺预览：初始五件用真人演示图，换单品后五部位平铺同步。真人试穿定版时再生成。 */
+@Composable
+private fun FlatLayPreview(controller: MatchController) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = Modifier
+            .width(128.dp)
+            .height(166.dp)
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(garmentBoxColor())
+            .semantics {
+                contentDescription = "当前搭配平铺预览，共 ${controller.selectedCount} 件"
+            },
+    ) {
+        val initialIds = setOf("top-knit", "bottom-trousers", "outer-coat", "shoes-loafers", "bag-tote")
+        val selectedIds = MatchSlot.entries.mapNotNull { controller.itemOf(it)?.id }.toSet()
+        if (selectedIds == initialIds) {
+            Image(
+                painter = painterResource(R.drawable.demo_match_hero),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                MatchSlot.entries.chunked(2).forEach { rowSlots ->
+                    Row(modifier = Modifier.weight(1f)) {
+                        rowSlots.forEach { slot ->
+                            val item = controller.itemOf(slot)
+                            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                if (item?.imageRes != null) {
+                                    Image(painterResource(item.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                } else if (item != null) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) { drawGarment(item.kind, garmentColor(item.colorTier)) }
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_plus), contentDescription = null, tint = WenwenTokens.lightColors.textSecondary, modifier = Modifier.align(Alignment.Center).size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(WenwenTokens.lightColors.textPrimary.copy(alpha = 0.82f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_ai_sparkle),
+                contentDescription = null,
+                tint = WenwenTokens.lightColors.onPrimaryButton,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                "预览效果",
+                style = WenwenTokens.Typography.label,
+                color = WenwenTokens.lightColors.onPrimaryButton,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(WenwenTokens.lightColors.textPrimary.copy(alpha = 0.48f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(
+                "1 / 1",
+                style = WenwenTokens.Typography.label,
+                color = WenwenTokens.lightColors.onPrimaryButton,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SlotRow(
+    slot: MatchSlot,
+    item: MatchItem?,
+    locked: Boolean,
+    onRowClick: () -> Unit,
+    onLockClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(75.dp)
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.surface)
+            .clickable { onRowClick() }
+            .padding(start = 10.dp, end = 10.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (item == null) {
+                    "${slot.label}未选择，点按去挑选"
+                } else {
+                    "${slot.label} ${item.name}，${item.detail}" +
+                        if (locked) "，已锁定" else "，点按替换"
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.width(24.dp)) {
+            Text(
+                slot.label,
+                style = WenwenTokens.Typography.body.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 9.dp)
+                    .size(6.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(if (item == null) colors.iconBackground else colors.accentCamel),
+            )
+        }
+        Spacer(Modifier.width(9.dp))
+        Box(
+            modifier = Modifier
+                .size(width = 60.dp, height = 61.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(garmentBoxColor()),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (item?.imageRes != null) {
+                Image(painterResource(item.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else if (item != null) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                    drawGarment(item.kind, garmentColor(item.colorTier))
+                }
+            } else {
+                Icon(painterResource(R.drawable.ic_plus), contentDescription = null, tint = WenwenTokens.lightColors.textSecondary, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                item?.name ?: "未选择",
+                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                color = if (item == null) colors.textSecondary else colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item?.detail ?: "去挑选，或用 AI 补全",
+                style = WenwenTokens.Typography.micro.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (item != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clickable { onLockClick() }
+                    .semantics {
+                        role = Role.Button
+                        selected = locked
+                        contentDescription = if (locked) {
+                            "取消锁定${slot.label}"
+                        } else {
+                            "锁定${slot.label}"
+                        }
+                    },
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.pageBackground)
+                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open),
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+/** 部位选择列表，只列可穿单品，当前件带已选标记。 */
+@Composable
+private fun SlotPicker(
+    slot: MatchSlot,
+    options: List<MatchItem>,
+    currentId: String?,
+    onPick: (MatchItem) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "选${slot.label}，只列可穿的",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { option ->
+                val isCurrent = option.id == currentId
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onPick(option) }
+                        .semantics {
+                            role = Role.Button
+                            selected = isCurrent
+                            contentDescription = "${option.name}，${option.detail}" +
+                                if (isCurrent) "，当前已选" else ""
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .clip(WenwenTokens.Radius.cardSmall)
+                            .background(garmentBoxColor())
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.border(
+                                        1.dp,
+                                        colors.textPrimary,
+                                        WenwenTokens.Radius.cardSmall,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        if (option.imageRes != null) {
+                            Image(painterResource(option.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                                drawGarment(option.kind, garmentColor(option.colorTier))
+                            }
+                        }
+                        if (isCurrent) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(16.dp)
+                                    .clip(WenwenTokens.Radius.capsule)
+                                    .background(colors.primaryButton),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = colors.onPrimaryButton,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        option.name,
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiCompleteButton(completing: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(41.dp)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(colors.primaryButton.copy(alpha = if (completing) 0.4f else 1f))
+            .clickable(enabled = !completing) { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = if (completing) "AI 补全，正在处理" else "AI 补全"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (completing) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    color = colors.onPrimaryButton,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    "正在补全…",
+                    style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onPrimaryButton,
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_ai_sparkle),
+                    contentDescription = null,
+                    tint = colors.onPrimaryButton,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    "AI 补全",
+                    style = WenwenTokens.Typography.body.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                    color = colors.onPrimaryButton,
+                )
+                Icon(
+                    painterResource(R.drawable.ic_arrow_right),
+                    contentDescription = null,
+                    tint = colors.onPrimaryButton,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryEntry(
+    iconRes: Int,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .clickable { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(iconRes), contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(17.dp))
+        Text(
+            " $label",
+            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            color = colors.textPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MatchLoadingCard() {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .padding(WenwenTokens.Spacing.sectionGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(colors.iconBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_ai_sparkle),
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(WenwenTokens.Size.iconGrid),
+            )
+        }
+        Text(
+            "正在准备你的衣橱…",
+            style = WenwenTokens.Typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Text(
+            "可穿的单品马上列好。",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun MatchEmptyWardrobeGuide(onImportClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .padding(WenwenTokens.Spacing.pageMargin),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+    ) {
+        Text(
+            "还没有可穿的单品",
+            style = WenwenTokens.Typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Text(
+            "先把洗衣中的改回可穿，或者录入几件常穿的，就能开始搭配。",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        WenwenPrimaryButton(text = "去录入衣服", onClick = onImportClick)
+    }
+}
+
+@Composable
+private fun MatchErrorBanner(message: String, onRetry: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_info),
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "AI 补全没成功",
+                style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
+            Text(
+                message,
+                style = WenwenTokens.Typography.label,
+                color = colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        WenwenChip(label = "重试", selected = false, onClick = onRetry)
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun MatchLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) { MatchScreen(onNavigate = {}) }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun MatchDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) { MatchScreen(onNavigate = {}) }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun MatchEmptySlotPreview() {
+    WenwenWardrobeTheme(darkTheme = false) {
+        MatchScreen(
+            onNavigate = {},
+            initialController = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
+        )
+    }
+}

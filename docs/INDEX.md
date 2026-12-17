@@ -5,7 +5,7 @@
 ## 产品与设计
 - design-spec.md：详细设计方案，总览、十五页、图标、logo、强约束、目标设备、定版决策
 - ../design-package/v20261217/README.md：定版设计包 v20261217，三十张设计图加三十张标注图 WebP 和 manifest，底栏药丸口径优先于旧图底栏
-- DESIGN-ADJUDICATIONS.md：系统性差异裁决登记，D1 小字 11sp 最小档、D2 折叠入口、D3 chevron-left、实心爱心、lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，用户 2026-12-17 已确认
+- DESIGN-ADJUDICATIONS.md：系统性差异裁决登记，D1 字体按设计图无最小限制（2026-12-18 推翻）、D2 折叠入口、D3 chevron-left、实心爱心、lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，用户 2026-12-17 已确认
 - DESIGN-SPEC-AUDIT-20261217.md：设计方案预览逐节审计与统一方案，十五屏缺陷、令牌口径、待裁决清单（底栏、图标、搜索口径已按 #48/#49/#50 与 #18 实测更新）
 - DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用

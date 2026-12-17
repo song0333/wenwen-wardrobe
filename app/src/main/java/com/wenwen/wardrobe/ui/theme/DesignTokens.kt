@@ -108,9 +108,9 @@ object WenwenTokens {
         settingsSwitchThumb = Color(0xFFF0E6D6),
     )
 
-    // ---------- 字号五档 ----------
+    // ---------- 字号 ----------
 
-    // 全 App 只用五档。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
+    // 字号按设计图逐页取值，最小字号没有限制（2026-12-18 用户推翻 D1 11sp 下限）。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
     object Typography {
         val titleLarge = TextStyle(     // 页面标题，例如今日搭配、我的衣橱
             fontSize = 28.sp,
@@ -134,6 +134,16 @@ object WenwenTokens {
         )
         val label = TextStyle(          // 角标、图片内标注、Tab 标签
             fontSize = 11.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
+            fontSize = 9.5.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val nano = TextStyle(           // 设计图更小字档
+            fontSize = 9.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
