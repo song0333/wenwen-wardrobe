@@ -471,7 +471,14 @@ private fun ShuffleCard(
                 spotColor = colors.accentCamel.copy(alpha = 0.28f),
             )
             .clip(WenwenTokens.Radius.cardLarge)
-            .background(colors.surface)
+            // 卡面照基准图：亮色纯白靠阴影分层，暗色用暖黑表面托住照片
+            .background(
+                if (colors == WenwenTokens.darkColors) {
+                    colors.surface
+                } else {
+                    colors.pageBackground
+                },
+            )
             .border(
                 1.dp,
                 colors.iconBackground.copy(alpha = 0.7f),
@@ -513,7 +520,7 @@ private fun ShuffleHeroPhoto(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.75f)
+            .aspectRatio(0.70f)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(
                 Brush.verticalGradient(
