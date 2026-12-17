@@ -1,0 +1,35 @@
+# 文文衣橱规范文件总索引
+
+入仓前全部定版文件。冲突时优先级：SPEC-CHANGELOG 最新条目 > 各定版规范 > 调研参考。
+
+## 产品与设计
+- design-spec.md：详细设计方案，总览、十五页、图标、logo、强约束、目标设备、定版决策
+- DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
+- UI-SPECS.md：加载失败空状态、动效清单、无障碍
+- SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
+
+## 工程
+- ENGINEERING-SPECS.md：提交 PR、分支、权限、性能预算
+- ci-spec.md：CI 流水线、门禁、测试和视觉基线流程
+- versioning.md：版本号规范
+- visual-baseline.md：视觉基线流程
+- REPO-STRUCTURE.md：仓库目录结构
+- AGENTS.md：仓内协作约定，入仓放根目录
+
+## 协作流程
+- ../.github/pull_request_template.md：PR 描述模板，界面 PR 附改前改后截图
+- COMMIT-CONVENTION.md：提交和 PR 标题规范
+- ../.github/ISSUE_TEMPLATE/：问题模板
+- labels.md：标签清单
+- SPEC-CHANGELOG.md：规范变更记录，每次修改登记
+- CHANGELOG.md：版本更新记录，说人话
+- SECRETS-CHECK.md：入仓前密钥扫描结果
+- AUDIT-20261217.md：决策落文档审计报告，逐条核对结果
+- OPTIMIZE-AUDIT.md：规范优化审计，重复、冲突、缺失、过严分级和 CI 可执行性
+
+## 调研参考（不入仓或进 docs 参考区）
+- fluxdo-reference.md：FluxDO 架构规范参考
+- github-android-ci-20261217.md、github-android-best-practice-20261217.md：GitHub Android CI 调研
+
+## 资源（在 wardrobe-ui-set 目录）
+十五页基准图、二十八张设计图、图标 SVG 三十一个、logo 三层加通知图标、空状态八张、占位图两张、方案预览页。

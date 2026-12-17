@@ -1,0 +1,174 @@
+package com.wenwen.wardrobe.ui.theme
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * 文文衣橱设计令牌，初版定版 2026-12-17。
+ *
+ * 全 App 的色值、字号、间距、圆角、动效时长和曲线只许定义在这里。
+ * 界面代码只引用令牌，不许写死数值，不许自创档位。
+ *
+ * 修改本文件任何数值算大改版，流程固定：
+ * 1. 先在 SPEC-CHANGELOG.md 新增一条记录，写清改了什么、为什么改、影响哪些页面、谁确认。
+ * 2. 经用户确认后单独提 PR，不和页面改动混。
+ * 3. PR 附涉及页面改前改后同屏截图，亮暗双份，361dp 宽。
+ * 没有登记记录的令牌改动，评审直接退回。
+ *
+ * 数值来源：详细设计方案全局规范和动效规范，UI-SPECS.md 曲线数值定版。
+ */
+object WenwenTokens {
+
+    // ---------- 颜色 ----------
+
+    data class ColorTokens(
+        val pageBackground: Color,      // 页面底
+        val surface: Color,             // 卡片表面
+        val iconBackground: Color,      // 图标底
+        val textPrimary: Color,         // 主文字
+        val textSecondary: Color,       // 次级文字
+        val primaryButton: Color,       // 主按钮底
+        val onPrimaryButton: Color,     // 主按钮文字
+        val accentCamel: Color,         // 强调色驼色
+        val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
+        val productCardBackground: Color, // 商品图卡底，托住白色衣服
+        val tabSelectedCapsule: Color,  // 底部导航选中胶囊
+        val chipSelected: Color,        // 分类胶囊选中底
+        val onChipSelected: Color,      // 分类胶囊选中文字
+        val stateSelected: Color,       // 单品状态胶囊选中底
+        val onStateSelected: Color,     // 单品状态胶囊选中文字
+    )
+
+    val lightColors = ColorTokens(
+        pageBackground = Color(0xFFFFFFFF),
+        surface = Color(0xFFF5F5F5),
+        iconBackground = Color(0xFFF0F0F0),
+        textPrimary = Color(0xFF111111),
+        textSecondary = Color(0xFF6E6E6E),
+        primaryButton = Color(0xFF000000),
+        onPrimaryButton = Color(0xFFFFFFFF),
+        accentCamel = Color(0xFFB98A5E),
+        accentPink = Color(0xFFF6B8C6),
+        productCardBackground = Color(0xFFF5F5F5),
+        tabSelectedCapsule = Color(0xFFF0F0F0),
+        chipSelected = Color(0xFF000000),
+        onChipSelected = Color(0xFFFFFFFF),
+        stateSelected = Color(0xFF000000),
+        onStateSelected = Color(0xFFFFFFFF),
+    )
+
+    val darkColors = ColorTokens(
+        pageBackground = Color(0xFF100E0C),
+        surface = Color(0xFF1E1A16),
+        iconBackground = Color(0xFF2A241E),
+        textPrimary = Color(0xFFF3EDE4),
+        textSecondary = Color(0xFFA89C8D),
+        primaryButton = Color(0xFFF0E6D6),
+        onPrimaryButton = Color(0xFF100E0C),
+        accentCamel = Color(0xFFB98A5E),
+        accentPink = Color(0xFFF2A7B8),
+        productCardBackground = Color(0xFFEFE7DA),
+        tabSelectedCapsule = Color(0xFFB98A5E),
+        chipSelected = Color(0xFFF0E6D6),
+        onChipSelected = Color(0xFF100E0C),
+        stateSelected = Color(0xFFB98A5E),
+        onStateSelected = Color(0xFF100E0C),
+    )
+
+    // ---------- 字号五档 ----------
+
+    // 全 App 只用五档。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
+    object Typography {
+        val titleLarge = TextStyle(     // 页面标题，例如今日搭配、我的衣橱
+            fontSize = 28.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val titleSmall = TextStyle(     // 卡片标题、单品名
+            fontSize = 17.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+        )
+        val body = TextStyle(           // 按钮文字、列表主信息
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val caption = TextStyle(        // 颜色尺码、状态说明
+            fontSize = 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val label = TextStyle(          // 角标、图片内标注、Tab 标签
+            fontSize = 11.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    // ---------- 间距 ----------
+
+    object Spacing {
+        val pageMargin: Dp = 20.dp      // 页面左右边距，曲面边缘不放关键内容
+        val cardGap: Dp = 12.dp         // 卡片间距
+        val sectionGap: Dp = 24.dp      // 区块间距
+        val gridColumnGap: Dp = 10.dp   // 衣橱三列网格列间距
+        val minTouchTarget: Dp = 44.dp  // 触摸目标下限，图标可小，可点区不小
+    }
+
+    // ---------- 圆角 ----------
+
+    object Radius {
+        val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
+        val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
+        val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
+        val searchField = RoundedCornerShape(22.dp) // 搜索框，高 44 取一半
+        val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
+    }
+
+    // ---------- 组件尺寸 ----------
+
+    object Size {
+        val primaryButtonHeight: Dp = 56.dp
+        val secondaryButtonHeight: Dp = 48.dp
+        val capsuleHeight: Dp = 36.dp
+        val searchFieldHeight: Dp = 44.dp
+        val segmentedHeight: Dp = 40.dp
+        val tabIconSize: Dp = 24.dp
+        val tabCapsuleWidth: Dp = 64.dp
+        val tabCapsuleHeight: Dp = 36.dp
+        val iconGrid: Dp = 24.dp        // 图标绘制网格
+        const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
+    }
+
+    // ---------- 动效 ----------
+
+    object Motion {
+        // 时长只用五档，循环动效单独定。新动效先选档位，不许写表外时长。
+        const val durationFast: Int = 200       // 锁定反馈
+        const val durationFeedback: Int = 240   // 喜欢反馈、洗牌飞出
+        const val durationStandard: Int = 280   // 页面切换、卡片入场单张
+        const val durationSwap: Int = 320       // 换一套过渡
+        const val durationProgress: Int = 480   // 进度条填充
+        const val cardStagger: Int = 40         // 卡片入场每张错开
+        const val splashLoop: Int = 3000        // 启动动图循环
+        const val sparkleLoop: Int = 2400       // 星光呼吸循环
+
+        // 曲线只用三条，页面不许自创。
+        val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        val easingSine: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+        val springFeedback: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 0.7f,
+            stiffness = 400f,
+        )
+    }
+}
