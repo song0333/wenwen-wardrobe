@@ -88,8 +88,16 @@ fun WenwenApp() {
     }
 
     // 不用 Scaffold 的 bottomBar 槽位：槽位会在胶囊外预留一整条区域，
-    // 亮色下就是底栏下方那条白色轨道。改成悬浮叠加后，外层完全透明，
-    // 只剩毛玻璃胶囊，滚动内容能从胶囊和四周透出来。
+    // 亮色下就是底栏下方那条白色轨道。改成悬浮叠加：页面底色铺满整屏，
+    // 胶囊外层透明浮在底色上。内容区底部仍预留胶囊总占用加导航栏高度，
+    // 页面按钮不会被胶囊压住，最后一行不被手势条遮。
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentBottomReserve = navigationBarBottom + if (route.showsBottomBar) {
+        WenwenTokens.BottomBar.height + WenwenTokens.BottomBar.bottomMargin
+    } else {
+        WenwenTokens.Spacing.sectionGap
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -101,7 +109,7 @@ fun WenwenApp() {
                     navigator.navigate(it)
                     version++
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
             )
         } else PlaceholderScreen(
             route = route,
@@ -114,7 +122,7 @@ fun WenwenApp() {
                 navigator.navigate(it)
                 version++
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
         )
         if (route.showsBottomBar) {
             WenwenBottomBar(
