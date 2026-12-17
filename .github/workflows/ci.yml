@@ -30,6 +30,8 @@ jobs:
     outputs:
       screenshot: ${{ steps.detect.outputs.screenshot }}
       code: ${{ steps.detect.outputs.code }}
+      ui: ${{ steps.detect.outputs.ui }}
+      build_debug: ${{ steps.detect.outputs.build_debug }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +43,8 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+            echo "build_debug=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
@@ -51,6 +55,18 @@ jobs:
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
           else
             echo "screenshot=false" >> "$GITHUB_OUTPUT"
+          fi
+          # ui 只认真正影响截图的输入，workflow/scripts 变更不要求本地截图
+          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$)'; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          fi
+          # 高风险构建输入变更时 PR 也跑 assembleDebug，其余只跑 release
+          if echo "$CHANGED" | grep -qE '(\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$|AndroidManifest\.xml$|gradle/wrapper/)'; then
+            echo "build_debug=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_debug=false" >> "$GITHUB_OUTPUT"
           fi
           if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)|\.md$'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -77,7 +93,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
       - name: Static analysis
         run: ./gradlew :app:lintDebug --no-daemon
@@ -99,7 +115,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
       - name: Unit tests and coverage gate
         # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据
@@ -118,38 +134,29 @@ jobs:
     needs: changes
     if: needs.changes.outputs.screenshot == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: '17'
-      - name: Cache Gradle
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
-          restore-keys: gradle-
+          fetch-depth: 0
+      # 对比-only：远程不渲染截图。本地模拟器/真机截图提交进 PR，
+      # 这里只校验尺寸、manifest 输入指纹、图片哈希并与基准逐像素对比。
+      - name: Install Pillow
+        run: pip install --quiet pillow
       - name: Check screenshot baseline size
-        # 所有基准图固定 361x800 视口，尺寸不符判失败
         run: python3 scripts/check-screenshot-size.py
-      - name: Screenshot tests
-        # 缺基准图直接判失败，不许在 CI 里现录现过
-        # 截图步实测 33-47 秒，分片多一份准备和缓存恢复约 40 秒，现在不划算；十五页齐了超 2 分钟再分片
-        run: ./gradlew :app:verifyRoborazziDebug --no-daemon
-      - name: Print screenshot test failures
-        if: failure()
-        run: cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -200
+      - name: Compare local screenshots with baseline
+        run: >-
+          python3 scripts/ci-screenshot-compare.py
+          --ui-changed "${{ needs.changes.outputs.ui }}"
+          --base-sha "${{ github.event.pull_request.base.sha }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screenshots
           path: |
-            app/src/test/screenshots/
-            app/build/outputs/roborazzi/
+            local-screenshots/
+            emulator-screenshots/diff/
           retention-days: 14
           if-no-files-found: ignore
   build:
@@ -170,12 +177,18 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
-      - name: Build release (R8) and debug APK
+      - name: Build release (R8) APK
         # assembleRelease 真跑 R8 裁剪和资源裁剪，防正式包到打 tag 时才发现
         # 混淆问题；无签名环境出未签名包，只验构建不发布。
-        run: ./gradlew :app:assembleRelease :app:assembleDebug --no-daemon
+        # PR 默认只跑 release；高风险构建输入变更或 main push 追加 debug。
+        run: |
+          if [ "${{ needs.changes.outputs.build_debug }}" = "true" ]; then
+            ./gradlew :app:assembleRelease :app:assembleDebug --no-daemon
+          else
+            ./gradlew :app:assembleRelease --no-daemon
+          fi
       - name: Report release APK size
         run: ls -lh app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -183,3 +196,4 @@ jobs:
           name: ci-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+          if-no-files-found: ignore
