@@ -97,14 +97,21 @@ capture() {
       adb -s emulator-5554 shell cmd uimode night no >/dev/null
     fi
     adb -s emulator-5554 shell am force-stop com.wenwen.wardrobe
+    adb -s emulator-5554 logcat -c || true
     adb -s emulator-5554 shell am start -W -n com.wenwen.wardrobe/.MainActivity >/dev/null
-    # 等今日页关键文字真正画出来再截，不靠固定 sleep 凑时间。
-    # 每轮先删旧的界面树文件，启动屏阶段 dump 失败时不能拿上一张的残留蒙混。
+    # 等今日页真正画出来再截。先等界面树里出现今日页标题；
+    # 模拟器偶发 SystemUI 卡顿会让界面树导出一直失败，这时退到
+    # 系统日志的 Displayed 记录（首帧已画完）再等画面稳定。
     found=0
-    for _ in $(seq 1 45); do
+    for _ in $(seq 1 30); do
       adb -s emulator-5554 shell rm -f /sdcard/window_dump.xml
       adb -s emulator-5554 shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
       if adb -s emulator-5554 shell cat /sdcard/window_dump.xml 2>/dev/null | grep -q "今日搭配"; then
+        found=1
+        break
+      fi
+      if adb -s emulator-5554 logcat -d 2>/dev/null | grep -q "Displayed com.wenwen.wardrobe/.MainActivity"; then
+        sleep 8
         found=1
         break
       fi
