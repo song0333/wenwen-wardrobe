@@ -19,6 +19,10 @@ import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
+import com.wenwen.wardrobe.ui.tryon.TryOnScreen
+import com.wenwen.wardrobe.ui.tryon.TryOnUiState
+import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -189,5 +193,132 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/today-error-dark.png")
+    }
+
+    @Composable
+    private fun TryOn(state: TryOnUiState) {
+        TryOnScreen(onBack = {}, onNavigate = {}, initialState = state)
+    }
+
+    @Test fun tryOnContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Content(demoTodayOutfits)) }
+        }
+        capture("src/test/screenshots/tryon-content-light.png")
+    }
+
+    @Test fun tryOnContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Content(demoTodayOutfits)) }
+        }
+        capture("src/test/screenshots/tryon-content-dark.png")
+    }
+
+    @Test fun tryOnExplodedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.EXPLODED))
+            }
+        }
+        capture("src/test/screenshots/tryon-exploded-light.png")
+    }
+
+    @Test fun tryOnExplodedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.EXPLODED))
+            }
+        }
+        capture("src/test/screenshots/tryon-exploded-dark.png")
+    }
+
+    @Test fun tryOnLayersLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.LAYERS))
+            }
+        }
+        capture("src/test/screenshots/tryon-layers-light.png")
+    }
+
+    @Test fun tryOnLayersDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.LAYERS))
+            }
+        }
+        capture("src/test/screenshots/tryon-layers-dark.png")
+    }
+
+    @Test fun tryOnGeneratingLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TryOn(
+                    TryOnUiState.Content(
+                        demoTodayOutfits,
+                        initialGeneration = TryOnGenerationState.Generating(elapsedSeconds = 35),
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/tryon-generating-light.png")
+    }
+
+    @Test fun tryOnGeneratingDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOn(
+                    TryOnUiState.Content(
+                        demoTodayOutfits,
+                        initialGeneration = TryOnGenerationState.Generating(elapsedSeconds = 35),
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/tryon-generating-dark.png")
+    }
+
+    @Test fun tryOnFailedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TryOn(
+                    TryOnUiState.Content(
+                        demoTodayOutfits,
+                        initialMode = TryOnViewMode.EXPLODED,
+                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。"),
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/tryon-failed-light.png")
+    }
+
+    @Test fun tryOnFailedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOn(
+                    TryOnUiState.Content(
+                        demoTodayOutfits,
+                        initialMode = TryOnViewMode.EXPLODED,
+                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。"),
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/tryon-failed-dark.png")
+    }
+
+    @Test fun tryOnEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Empty) }
+        }
+        capture("src/test/screenshots/tryon-empty-light.png")
+    }
+
+    @Test fun tryOnEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Empty) }
+        }
+        capture("src/test/screenshots/tryon-empty-dark.png")
     }
 }

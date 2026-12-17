@@ -1,0 +1,9 @@
+<!-- Source: assets/icons/lock-open.svg, 24 grid, stroke 1.8; keyhole stem 2.2. Tint applied by Icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7.6,10.4h8.8a2.6,2.6 0,0 1,2.6 2.6v4.4a2.6,2.6 0,0 1,-2.6 2.6H7.6A2.6,2.6 0,0 1,5 17.4V13a2.6,2.6 0,0 1,2.6 -2.6Z" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M8.2,10.4V8a3.8,3.8 0,0 1,7.6 0" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M12,12.7a1.7,1.7 0,1 0,0.01 0Z" android:fillColor="#FFF6B8C6"/>
+    <path android:pathData="M12,15.8v1.6" android:strokeColor="#FFF6B8C6" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

@@ -7,9 +7,9 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 
 ## 口径
 
-- SVG 源文件在本目录，共 38 个（含收藏实心态 bookmark-filled）。
+- SVG 源文件在本目录，共 41 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
-- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 26 个，
+- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 29 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
   单一蜜桃粉强调 #F6B8C6，图标本体颜色由调用处 tint。
 - 还没有 drawable 的 12 个 SVG：album、backup、bell、camera、copy、edit、
@@ -31,22 +31,21 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 
 另外两处一并统一：
 
-- ic_ruler 只有 #18 有，收入共享集。ic_lock_open 只有 #22 有，不收入，见 D3。
+- ic_ruler 只有 #18 有，收入共享集。ic_lock_open 当时只有 #22 有未收入，2026-12-17 晚 D3 补齐时收入，见文末补齐记录。
 - plus 两套都是线宽 1.5，和定版线宽 1.8 不一致，drawable 注释还写着 1.8。
   统一改 1.8。#18 变基后衣橱页加号会略粗，截图基准在 #18 内刷新。
 - settings 两套一致改齿轮形，收入共享集，旧主线放射形 SVG 作废。
 
-## 缺失登记（D3，不冒充）
+## D3 补齐记录（2026-12-17 晚，PR #20）
 
-以下三件主线没有，用户确认形状前不进共享集，不用近似图标顶替，
-验收结论写「缺失待补，依据 D3」，不判图标通过。细则见
-docs/DESIGN-ADJUDICATIONS.md D3。
+原缺失登记为历史裁决；用户 2026-12-17 确认补齐方向后，本次新增共享资产，
+不用近似 Material 图标、运行时镜像或 unlock 别名冒充。
 
-- chevron-left：#18 与 #22 候选相同（m15 5-7 7 7 7），仍待确认。
-  确认前返回用 back，不把 chevron-right 镜像冒充定版。
-- 实心爱心 like-filled：SVG 候选两套相同，drawable 差描边，待确认。
-  确认前喜欢选中态靠文字和读屏状态区分，不只靠颜色，
-  不宣称已有实心爱心定版。
-- lock-open：只有 #22 有候选；unlock 与它同形，换名不算补齐，
-  两名都不进共享集。确认前未锁定不用闭合锁冒充开锁，
-  靠文字标签、填充或底色和读屏状态区分。
+- chevron-left：采用已登记候选 m15 5-7 7 7 7，24 网格、线宽 1.8、圆角线端；
+  新增 SVG 与 ic_chevron_left，04 试穿返回与查看详情方向已接入。
+- like-filled：复用 like.svg 外轮廓，实心无描边（与 bookmark-filled 同口径，
+  状态切换轮廓不跳动）；新增 SVG 与 ic_like_filled，喜欢选中态粉色实心加读屏 selected。
+- lock-open：新增独立 SVG 与 ic_lock_open，无 unlock 别名。锁身与 lock.svg 一致，
+  锁梁右端止于 y=8，与锁身 y=10.4 留出开口，一眼分清未锁定；保留粉色锁孔及锁芯杆。
+  05 洗牌锁定圆钮接入，未锁定用开锁、已锁定用闭合锁。
+- preview.html 亮暗双份已同步重生为 41 个。
