@@ -556,7 +556,7 @@ private fun TryOnHero(
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.productCardBackground)
             .semantics {
-                contentDescription = "试穿效果，共 ${outfit.items.size} 件单品"
+                contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
             },
     ) {
         Image(
@@ -585,7 +585,7 @@ private fun TryOnHero(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                if (isDemo) "试穿效果 · 演示" else "试穿效果",
+                "试穿效果",
                 style = WenwenTokens.Typography.label,
                 color = colors.textPrimary,
                 maxLines = 1,
