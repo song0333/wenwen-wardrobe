@@ -169,6 +169,9 @@ class PhotoStore(
         /** 导入事务串行锁：查缺档、写入、回滚必须整体串行，防并发同图回滚误删。 */
         private val importLock = Any()
 
+        /** URI 读取也走同一把锁，防并发大图读取同时驻留内存。 */
+        internal fun <T> withImportLock(block: () -> T): T = synchronized(importLock, block)
+
         /** 单张原图上限。手机原图几 MB，64MB 足够，挡住误选的超大文件撑爆内存。 */
         const val MAX_SOURCE_BYTES: Long = 64L * 1024 * 1024
 

@@ -88,15 +88,17 @@ fun PhotoStore.importFromUri(
     uri: Uri,
     cutoutSource: ByteArray? = null,
 ): ImportedPhoto {
-    val bytes = try {
-        resolver.openInputStream(uri)?.use { PhotoStore.readSourceBytes(it) }
-            ?: throw PhotoImportException.Undecodable()
-    } catch (e: SecurityException) {
-        throw PhotoImportException.IoFailed(e)
-    } catch (e: IOException) {
-        throw PhotoImportException.IoFailed(e)
-    } catch (e: IllegalArgumentException) {
-        throw PhotoImportException.Undecodable(e)
+    return PhotoStore.withImportLock {
+        val bytes = try {
+            resolver.openInputStream(uri)?.use { PhotoStore.readSourceBytes(it) }
+                ?: throw PhotoImportException.Undecodable()
+        } catch (e: SecurityException) {
+            throw PhotoImportException.IoFailed(e)
+        } catch (e: IOException) {
+            throw PhotoImportException.IoFailed(e)
+        } catch (e: IllegalArgumentException) {
+            throw PhotoImportException.Undecodable(e)
+        }
+        importPhoto(bytes, cutoutSource)
     }
-    return importPhoto(bytes, cutoutSource)
 }
