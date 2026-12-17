@@ -1,0 +1,246 @@
+package com.wenwen.wardrobe.ui.shuffle
+
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
+
+/** 洗牌页四种状态互斥，判定在数据层，界面只负责显示。 */
+sealed interface ShuffleUiState {
+    data object Loading : ShuffleUiState
+
+    /** 可穿单品太少凑不出一套时提示录入或改状态，不硬凑。 */
+    data class Empty(val wearableCount: Int) : ShuffleUiState
+
+    data class Content(val outfits: List<TodayOutfit>) : ShuffleUiState
+}
+
+/** 滑动判定结果。左滑跳过、右滑喜欢，未过阈值弹回。 */
+enum class SwipeDecision { SKIP, LIKE, NONE }
+
+/**
+ * 滑动阈值判定，纯逻辑方便单元测试。
+ * 规则（UI-SPECS 动效清单）：滑过屏幕宽度三成算确认，未过阈值弹回；
+ * 跟手旋转不超过 8 度。
+ */
+fun swipeDecision(offsetPx: Float, widthPx: Float): SwipeDecision {
+    if (widthPx <= 0f) return SwipeDecision.NONE
+    val ratio = offsetPx / widthPx
+    return when {
+        ratio <= -0.3f -> SwipeDecision.SKIP
+        ratio >= 0.3f -> SwipeDecision.LIKE
+        else -> SwipeDecision.NONE
+    }
+}
+
+/** 跟手旋转角度，滑满一屏宽时到 8 度上限，超出不再转。 */
+fun swipeRotationDegrees(offsetPx: Float, widthPx: Float): Float {
+    if (widthPx <= 0f) return 0f
+    return (offsetPx / widthPx * 8f).coerceIn(-8f, 8f)
+}
+
+/**
+ * 洗牌页交互状态。纯逻辑不依赖界面，方便单元测试。
+ * 规则：
+ * - 跳过和喜欢都进下一张，喜欢同时把这套存下来，刷完进入完成态，可重新洗；
+ * - 锁定的是单品位置，锁定的单品在后续洗牌里原位保留，其余位置继续换；
+ * - 连续跳过五套提示可以锁定一件再洗，不强推；
+ * - 重新洗牌回到第一套并清掉锁定，已喜欢的保留。
+ */
+class ShuffleController(outfits: List<TodayOutfit>) {
+    init {
+        require(outfits.isNotEmpty()) { "洗牌搭配至少要有一套" }
+        require(outfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+    }
+
+    private val outfits = outfits.toList()
+    private val lockedItems = mutableMapOf<Int, TodayItem>()
+    private val liked = mutableListOf<TodayOutfit>()
+
+    var currentIndex: Int = 0
+        private set
+    var skippedCount: Int = 0
+        private set
+    var consecutiveSkips: Int = 0
+        private set
+    var finished: Boolean = false
+        private set
+
+    /** 当前选中的单品位置，锁定按钮作用在它身上。 */
+    var selectedSlot: Int = 0
+        private set
+
+    val outfitCount: Int get() = outfits.size
+    val likedOutfits: List<TodayOutfit> get() = liked.toList()
+    val lockedSlots: Set<Int> get() = lockedItems.keys.toSet()
+    val pageLabel: String get() = "${currentIndex + 1} / ${outfits.size}"
+
+    /** 连续跳过五套后提示锁定一件再洗。 */
+    val showLockHint: Boolean get() = consecutiveSkips >= 5 && !finished
+
+    /** 当前套：锁定位置保留锁定单品，其余位置用本套单品。 */
+    val current: TodayOutfit
+        get() {
+            val base = outfits[currentIndex]
+            if (lockedItems.isEmpty()) return base
+            return base.copy(
+                items = base.items.mapIndexed { slot, item -> lockedItems[slot] ?: item },
+            )
+        }
+
+    val next: TodayOutfit?
+        get() = outfits.getOrNull(currentIndex + 1)?.let { base ->
+            if (lockedItems.isEmpty()) {
+                base
+            } else {
+                base.copy(
+                    items = base.items.mapIndexed { slot, item -> lockedItems[slot] ?: item },
+                )
+            }
+        }
+
+    fun isLocked(slot: Int): Boolean = slot in lockedItems
+
+    fun selectSlot(slot: Int) {
+        require(slot in 0..4) { "单品位置只能是 0 到 4" }
+        selectedSlot = slot
+    }
+
+    /** 锁定或取消锁定选中单品。返回锁定后的状态，true 表示已锁定。 */
+    fun toggleLockSelected(): Boolean {
+        val slot = selectedSlot
+        return if (slot in lockedItems) {
+            lockedItems.remove(slot)
+            false
+        } else {
+            lockedItems[slot] = current.items[slot]
+            true
+        }
+    }
+
+    /** 当前套是否已存到喜欢。按单品组合判重，锁定混搭也算一套。 */
+    val currentLiked: Boolean get() = liked.any { it.items == current.items }
+
+    /** 卡片右上角爱心：存下或取消存下当前套，不进下一张。返回存下后的状态。 */
+    fun toggleSaveCurrent(): Boolean {
+        val snapshot = current
+        val existing = liked.indexOfFirst { it.items == snapshot.items }
+        return if (existing >= 0) {
+            liked.removeAt(existing)
+            false
+        } else {
+            liked.add(snapshot)
+            true
+        }
+    }
+
+    /** 跳过当前套。成功进下一张返回 true；刷完进入完成态返回 false。 */
+    fun skip(): Boolean {
+        if (finished) return false
+        skippedCount++
+        consecutiveSkips++
+        return advance()
+    }
+
+    /** 喜欢当前套：存下来并进下一张。刷完进入完成态返回 false。 */
+    fun like(): Boolean {
+        if (finished) return false
+        if (!currentLiked) liked.add(current)
+        consecutiveSkips = 0
+        return advance()
+    }
+
+    private fun advance(): Boolean {
+        if (currentIndex >= outfits.lastIndex) {
+            finished = true
+            return false
+        }
+        currentIndex++
+        return true
+    }
+
+    /** 重新洗牌：回到第一套，清掉锁定和跳过计数，已喜欢的保留。 */
+    fun restart() {
+        currentIndex = 0
+        skippedCount = 0
+        consecutiveSkips = 0
+        finished = false
+        selectedSlot = 0
+        lockedItems.clear()
+    }
+}
+
+/** 演示数据，带演示标签使用。第一套对齐洗牌页基准图，真数据接线后删除。 */
+val demoShuffleOutfits: List<TodayOutfit> = listOf(
+    TodayOutfit(
+        id = "shuffle-demo-1",
+        weatherLine = "滑动发现新组合",
+        reason = "奶油开衫配百褶长裙，温柔又利落。",
+        items = listOf(
+            TodayItem("奶油开衫", "米白 · M", GarmentKind.COAT, colorTier = 1),
+            TodayItem("白衬衫", "白色 · M", GarmentKind.TOP, colorTier = 1),
+            TodayItem("百褶长裙", "黑色 · M", GarmentKind.DRESS, colorTier = 3),
+            TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+    TodayOutfit(
+        id = "shuffle-demo-2",
+        weatherLine = "滑动发现新组合",
+        reason = "驼色大衣压住浅色内搭，气场刚好。",
+        items = listOf(
+            TodayItem("羊绒大衣", "驼色 · M", GarmentKind.COAT, colorTier = 0),
+            TodayItem("针织打底", "奶白 · M", GarmentKind.TOP, colorTier = 1),
+            TodayItem("直筒西裤", "浅灰 · M", GarmentKind.BOTTOM, colorTier = 2),
+            TodayItem("短靴", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3),
+        ),
+    ),
+    TodayOutfit(
+        id = "shuffle-demo-3",
+        weatherLine = "滑动发现新组合",
+        reason = "这件蜜桃针织很久没穿了，配浅色裤正好。",
+        items = listOf(
+            TodayItem("短款外套", "奶白 · M", GarmentKind.COAT, colorTier = 1),
+            TodayItem("蜜桃针织", "蜜桃粉 · M", GarmentKind.TOP, colorTier = 4),
+            TodayItem("浅色西裤", "米白 · M", GarmentKind.BOTTOM, colorTier = 1),
+            TodayItem("玛丽珍鞋", "驼色 · 37", GarmentKind.SHOES, colorTier = 0),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+    TodayOutfit(
+        id = "shuffle-demo-4",
+        weatherLine = "滑动发现新组合",
+        reason = "米色风衣配牛仔裤，轻便又精神。",
+        items = listOf(
+            TodayItem("米色风衣", "米色 · M", GarmentKind.COAT, colorTier = 1),
+            TodayItem("条纹衬衫", "蓝白 · S", GarmentKind.TOP, colorTier = 2),
+            TodayItem("直筒牛仔裤", "深蓝 · 27", GarmentKind.BOTTOM, colorTier = 3),
+            TodayItem("小白鞋", "白色 · 37", GarmentKind.SHOES, colorTier = 1),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1),
+        ),
+    ),
+    TodayOutfit(
+        id = "shuffle-demo-5",
+        weatherLine = "滑动发现新组合",
+        reason = "深灰大衣配针织裙，温柔里带一点利落。",
+        items = listOf(
+            TodayItem("深灰大衣", "深灰 · M", GarmentKind.COAT, colorTier = 3),
+            TodayItem("高领针织", "燕麦 · M", GarmentKind.TOP, colorTier = 0),
+            TodayItem("针织半裙", "奶白 · M", GarmentKind.DRESS, colorTier = 1),
+            TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+    TodayOutfit(
+        id = "shuffle-demo-6",
+        weatherLine = "滑动发现新组合",
+        reason = "灰色西装配白衬衫，通勤不出错。",
+        items = listOf(
+            TodayItem("灰色西装", "浅灰 · M", GarmentKind.COAT, colorTier = 2),
+            TodayItem("白衬衫", "白色 · M", GarmentKind.TOP, colorTier = 1),
+            TodayItem("黑色西裤", "黑色 · M", GarmentKind.BOTTOM, colorTier = 3),
+            TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+)
