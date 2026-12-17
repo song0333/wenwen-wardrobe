@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -19,9 +25,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,44 +68,65 @@ fun WenwenApp() {
     Scaffold(
         containerColor = colors.pageBackground,
         bottomBar = {
-            NavigationBar(
-                containerColor = colors.surface,
+            // D2 毛玻璃悬浮胶囊定版：栏高 64dp、底距 12dp、总占用 76dp。
+            // 半透明底透出滚动内容；Android 13 起可用原生模糊，低性能场景降级为半透明实色，视觉一致。
+            Row(
                 modifier = Modifier
-                    .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 12.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .height(64.dp),
+                    .navigationBarsPadding()
+                    .padding(
+                        start = WenwenTokens.BottomBar.sideMargin,
+                        end = WenwenTokens.BottomBar.sideMargin,
+                        bottom = WenwenTokens.BottomBar.bottomMargin,
+                    )
+                    .fillMaxWidth()
+                    .height(WenwenTokens.BottomBar.height)
+                    .shadow(12.dp, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
+                    .clip(RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
+                    .background(colors.bottomBarGlass)
+                    .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius)),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, tab ->
-                    NavigationBarItem(
-                        selected = selected == index,
-                        onClick = { selected = index },
-                        icon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = WenwenTokens.Size.tabCapsuleWidth, height = WenwenTokens.Size.tabCapsuleHeight)
-                                    .clip(WenwenTokens.Radius.capsule)
-                                    .background(if (selected == index) colors.tabSelectedCapsule else colors.surface),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(WenwenTokens.Size.tabIconSize))
-                            }
-                        },
-                        label = { Text(tab.label, style = WenwenTokens.Typography.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = colors.textPrimary,
-                            unselectedIconColor = colors.textSecondary,
-                            selectedTextColor = colors.textPrimary,
-                            unselectedTextColor = colors.textSecondary,
-                            indicatorColor = colors.surface,
-                        ),
-                    )
+                    val isSelected = selected == index
+                    Column(
+                        modifier = Modifier
+                            .width(88.dp)
+                            .height(WenwenTokens.BottomBar.height)
+                            .clickable { selected = index }
+                            .semantics { contentDescription = tab.label },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            tab.icon,
+                            contentDescription = null,
+                            tint = if (isSelected) colors.textPrimary else colors.bottomBarUnselected,
+                            modifier = Modifier.size(WenwenTokens.BottomBar.iconSize),
+                        )
+                        Text(
+                            tab.label,
+                            style = WenwenTokens.Typography.label.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            color = if (isSelected) colors.textPrimary else colors.bottomBarUnselected,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(WenwenTokens.BottomBar.indicatorWidth)
+                                .height(WenwenTokens.BottomBar.indicatorHeight)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isSelected) colors.accentPink else colors.bottomBarGlass.copy(alpha = 0f)),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         val tab = tabs[selected]
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(WenwenTokens.Spacing.pageMargin),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = WenwenTokens.Spacing.pageMargin).padding(top = WenwenTokens.Spacing.pageMargin, bottom = WenwenTokens.BottomBar.contentBottomPadding),
             verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.sectionGap),
         ) {
             Text(tab.headline, style = WenwenTokens.Typography.titleLarge, color = colors.textPrimary)

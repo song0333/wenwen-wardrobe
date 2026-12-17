@@ -41,7 +41,10 @@ object WenwenTokens {
         val accentCamel: Color,         // 强调色驼色
         val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
         val productCardBackground: Color, // 商品图卡底，托住白色衣服
-        val tabSelectedCapsule: Color,  // 底部导航选中胶囊
+        val tabSelectedCapsule: Color,  // 旧底部导航选中胶囊，底栏定版后保留兼容
+        val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
+        val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
+        val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
         val stateSelected: Color,       // 单品状态胶囊选中底
@@ -60,6 +63,9 @@ object WenwenTokens {
         accentPink = Color(0xFFF6B8C6),
         productCardBackground = Color(0xFFF5F5F5),
         tabSelectedCapsule = Color(0xFFF0F0F0),
+        bottomBarGlass = Color(0xCCFFFFFF),
+        bottomBarBorder = Color(0x1A111111),
+        bottomBarUnselected = Color(0xFF6E6E6E),
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
@@ -78,6 +84,9 @@ object WenwenTokens {
         accentPink = Color(0xFFF2A7B8),
         productCardBackground = Color(0xFFEFE7DA),
         tabSelectedCapsule = Color(0xFFB98A5E),
+        bottomBarGlass = Color(0xCC3A3129),
+        bottomBarBorder = Color(0x33F3EDE4),
+        bottomBarUnselected = Color(0xFFD3C2AC),
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
@@ -148,6 +157,18 @@ object WenwenTokens {
         val tabCapsuleHeight: Dp = 36.dp
         val iconGrid: Dp = 24.dp        // 图标绘制网格
         const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
+    }
+
+    // 底栏定版 2026-12-17：D2 毛玻璃悬浮胶囊现版，总占用 76dp 不压缩。
+    object BottomBar {
+        val height: Dp = 64.dp          // 栏高
+        val bottomMargin: Dp = 12.dp    // 底距，总占用 76dp
+        val sideMargin: Dp = 16.dp      // 左右内缩
+        val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
+        val iconSize: Dp = 24.dp        // 图标加粗造型，选中未选同造型
+        val indicatorWidth: Dp = 18.dp  // 蜜桃粉短线宽
+        val indicatorHeight: Dp = 3.dp  // 蜜桃粉短线高
+        val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
     }
 
     // ---------- 动效 ----------
