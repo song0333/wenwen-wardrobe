@@ -109,10 +109,10 @@ fun ShuffleScreen(
             // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
             .padding(horizontal = 16.dp)
             .padding(
-                top = 8.dp,
+                top = 2.dp,
                 bottom = WenwenTokens.BottomBar.contentBottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ShuffleHeader(onBack = onBack, isDemo = isDemo)
         when (val state = initialState) {
@@ -383,7 +383,8 @@ private fun ShuffleDeck(
         val selectedItem = outfit.items[controller.selectedSlot]
         val selectedLocked = controller.isLocked(controller.selectedSlot)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // 内缩后三圆中心对齐设计图 98/180/261
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top,
         ) {
@@ -528,7 +529,7 @@ private fun ShuffleHeroPhoto(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.70f)
+            .aspectRatio(0.685f)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(
                 Brush.verticalGradient(
@@ -584,6 +585,7 @@ private fun ShuffleHeroPhoto(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .offset(x = 4.dp)
                 .size(48.dp)
                 .clickable { onLikeClick() }
                 .semantics {
