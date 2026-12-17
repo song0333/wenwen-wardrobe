@@ -1,0 +1,1177 @@
+{
+  "package": "wenwen-wardrobe design package",
+  "version": "v20261217",
+  "date": "2026-12-17",
+  "viewport_dp": [
+    361,
+    800
+  ],
+  "design_px": [
+    722,
+    1600
+  ],
+  "design_scale": 2,
+  "annotated_px": [
+    1860,
+    1600
+  ],
+  "counts": {
+    "design": 30,
+    "annotated": 30,
+    "pages": 15,
+    "modes": [
+      "亮色",
+      "暗色"
+    ]
+  },
+  "total_webp_bytes": 7967924,
+  "priority_note": "Bottom-bar selected state follows the sliding pill tokens and design-sheets/bottom-bar-pill-states.png, not the bottom bar drawn in these sheets or the older design-sheets. See README.md and docs/DESIGN-ADJUDICATIONS.md D5.",
+  "token_refs": [
+    "docs/DESIGN-TOKENS.md",
+    "docs/DesignTokens.kt",
+    "app/src/main/java/com/wenwen/wardrobe/ui/theme/DesignTokens.kt",
+    "docs/ELEMENT-CONTRACT-361x800.md"
+  ],
+  "files": [
+    {
+      "kind": "design",
+      "page": "01",
+      "mode": "亮色",
+      "path": "design/01-今日-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 81526,
+      "sha256": "c6de60cc1bcf94fd794bbd95e236d3e1557f45c093f86a23e2f13f8d69e4c181",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/01-今日-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 618978,
+        "sha256": "7cdd4a21a79b0b2010e5a25c1b928c0761e6c6dc26a75538955c157576daf8d3",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "01",
+      "mode": "暗色",
+      "path": "design/01-今日-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 87172,
+      "sha256": "e735a478995daf9100ff6913cf8bf6975d161580782e13a35bb07015e370860a",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/01-今日-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 669587,
+        "sha256": "f8258a5d47dfacc9e3431e29f6b74f8ce0c5ad197bdfb13e7cfad8ec14ae2375",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "02",
+      "mode": "亮色",
+      "path": "design/02-衣橱-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 75198,
+      "sha256": "38c0ae33006e01204e7de273b58c5ced6e3626dfef16ca50332ff3c23b6a6747",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/02-衣橱-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 516684,
+        "sha256": "6ab9833b5146fac7878023c3c6f351a1d1eb1b6bd9385830c9ce7cc110ab343f",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "02",
+      "mode": "暗色",
+      "path": "design/02-衣橱-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 85838,
+      "sha256": "ad0b528fd7d107bec3a922118fb226e62434a7b2dc8c99400a0c32eb296ec386",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/02-衣橱-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 589029,
+        "sha256": "eacf42cb3318ff71194f93b5b89ccee853e3e8b708a7928744de46ed91b44e85",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "03",
+      "mode": "亮色",
+      "path": "design/03-搭配-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 61872,
+      "sha256": "05c58cfea642d9fa4d41ebec3401c9a4aa648fdffd468e7d035d8d634f76d8a8",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/03-搭配-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 396048,
+        "sha256": "3d1afd02fe5687fbd6b21b52053b25a9eaeebb0e71596b7f7f69666ea416ad79",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "03",
+      "mode": "暗色",
+      "path": "design/03-搭配-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 69382,
+      "sha256": "68f25128f426cd27b7de4b24eeefd40645c9d1a26afd9d738befb0e852ccbae0",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/03-搭配-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 466572,
+        "sha256": "c54f9d42bc2cc2caf4d0094175347bce4c30dcf575989eac93cdc9a0a6f01acb",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "04",
+      "mode": "亮色",
+      "path": "design/04-试穿-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 87632,
+      "sha256": "fb5d6dd16ca976e2cdc38b5e17c9bbb0a65aee6adf6d7610e602dc85401e8bf2",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/04-试穿-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 620203,
+        "sha256": "e65d09eb1d0c4bc25eab083288468a69becfaa2deb8c464ae674fd96d46b1f57",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "04",
+      "mode": "暗色",
+      "path": "design/04-试穿-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 99578,
+      "sha256": "968150130a8c3874bd63569525b0b66a87bff261714afa195368f308851c3c4f",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/04-试穿-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 746679,
+        "sha256": "92b516e96d487a20ecc7a483f34889296e710140a4758d0ced486193dc41d5ee",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "05",
+      "mode": "亮色",
+      "path": "design/05-洗牌-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 68510,
+      "sha256": "9d576ecc0f2ff26ac17d98a1ed690e73211396c7c11ccb0581b3c93aecf7dec4",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/05-洗牌-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 472803,
+        "sha256": "8816403230c45443cff2e609941f7b73da5b5578843b65b949c9f8064109f070",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "05",
+      "mode": "暗色",
+      "path": "design/05-洗牌-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 71676,
+      "sha256": "5ce95795a8ea763ae92226011e0e9eefb3a07522e7c85dabf62076f1b0b67244",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/05-洗牌-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 551289,
+        "sha256": "0787189c6f5239d3572046ddbc5706cfaae38cccca45858d46dbf53c56fcd681",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "06",
+      "mode": "亮色",
+      "path": "design/06-录入-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 60850,
+      "sha256": "0862f90f538f8f9002f527834e45a467d9ca1c2f997d05c7b4e53ac26b53230c",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/06-录入-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 368345,
+        "sha256": "5c38196ed8f0c7b5711a97daf7eb89f1255f1eec9ab374ef15e0ec56a863154e",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "06",
+      "mode": "暗色",
+      "path": "design/06-录入-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 70204,
+      "sha256": "10e9e48b606733655b1b30894f40d7f56830984440e8ab23835d5531a817b1e1",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/06-录入-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 470238,
+        "sha256": "2ca79c576871180cf973697263a771951b4552cf7bee5d288729a910acdff56b",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "07",
+      "mode": "亮色",
+      "path": "design/07-周计划-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 59886,
+      "sha256": "166a72275cd207a9c1a230bf9618d4dad921b7866a737732faeb37dc28a71cbf",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/07-周计划-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 379031,
+        "sha256": "bd73c1aa2f1ee40e239f2ad9a563d0e1ce54fbef9df1c708f6e324cd3bd66cb4",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "07",
+      "mode": "暗色",
+      "path": "design/07-周计划-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 67602,
+      "sha256": "39d33c9ba0074605397349385f3dc040814928828edd9578dd8e5a195d34179a",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/07-周计划-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 479788,
+        "sha256": "ed73065d0dc33ff035301e8f1d3387752abbec8d7768e8b5ac6e1c26ffc6fd47",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "08",
+      "mode": "亮色",
+      "path": "design/08-单品详情-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 69120,
+      "sha256": "bb2e2187660fb4d9dd139732bb877bf9c21dff65851657a8ad0183535ca96ed5",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/08-单品详情-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 456109,
+        "sha256": "db114e3c4c3eafecdf8bf69143551dbef0896fefd54731c84b07347ad1b087e3",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "08",
+      "mode": "暗色",
+      "path": "design/08-单品详情-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 75918,
+      "sha256": "c4f2895f214c9fbcafe77760fabc914ee834163e78e130005cc510e773f80bb3",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/08-单品详情-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 531318,
+        "sha256": "97dcce33c095ec70affb39bfd92c6fdc867ecc1f6ff570380d3fee80846a3744",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "09",
+      "mode": "亮色",
+      "path": "design/09-设置-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 46456,
+      "sha256": "7ddf505fd032e888bade1b04d5052a7155b8f13e58cc6dd50bf78cb2551b1c75",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/09-设置-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 275006,
+        "sha256": "352ee23851f6a6c45a6a39b76f50c0b0ba34e1d8a05e1933e270bde0c8be0639",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "09",
+      "mode": "暗色",
+      "path": "design/09-设置-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 52492,
+      "sha256": "64ed50d08e89869b4840bde9035d1eadc126a1852155a234befc1cbb3ad30ee9",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/09-设置-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 347635,
+        "sha256": "ed264723663b13bf69c24c507fea1b4f0300adfa975b36d28745ca0c20bb1739",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "10",
+      "mode": "亮色",
+      "path": "design/10-收藏-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 85246,
+      "sha256": "d41af1f8b6cbf69a5d8f30aaa6d0f3a837d04d6467ded8c1cd78d040d91a5978",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/10-收藏-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 563952,
+        "sha256": "7d4e09cbd37e8926f41ae8ff9fbaeb1dc6268c09621e43bd7d6226b54ef01726",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "10",
+      "mode": "暗色",
+      "path": "design/10-收藏-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 95464,
+      "sha256": "265b91a5f98d0cfe22b8477d447e2c84ea6ccd8f2abf13e00889727888a12f2e",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/10-收藏-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 651160,
+        "sha256": "ccde2e5c03a5dc9f4539794165d6166effedbec6ea6b7aeb0bf5361d8526b695",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "11",
+      "mode": "亮色",
+      "path": "design/11-尺码建议-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 65782,
+      "sha256": "d4b69210d78038a7d0b2e9c232b13a2ed970f9f507641a0eb4bc99c80d990de1",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/11-尺码建议-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 410975,
+        "sha256": "ad911579548b08227b050352adad5e2e628fddcc26c1a6cb71ad2be63fed7f43",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "11",
+      "mode": "暗色",
+      "path": "design/11-尺码建议-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 78798,
+      "sha256": "0282f1eb527542b58ac3c8ec6c75f5dbf961755b10ec6cb4794c376b6b77a220",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/11-尺码建议-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 561207,
+        "sha256": "10b29029e81dfc34dee0fb88c3bfe7f55d97b518e5ad0acfe70eec6846c8f8d0",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "12",
+      "mode": "亮色",
+      "path": "design/12-分享-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 74232,
+      "sha256": "91fd086ef7e9e2901aa377294d4c5bb00cbf01940160fc955a63108211245b92",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/12-分享-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 529946,
+        "sha256": "9fbe8e32929556cf60d3669078951c241b60d4887a800211df9e8424ee7a081e",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "12",
+      "mode": "暗色",
+      "path": "design/12-分享-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 83146,
+      "sha256": "2123bba77aeff25cbd2c43a75f1b4ea13a19da4b1dd2d931be687b86590b048f",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/12-分享-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 631512,
+        "sha256": "d2647aa278bf70f9057728fd4eda391b92d029d707795688a95a10c79ab1f3ea",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "13",
+      "mode": "亮色",
+      "path": "design/13-我的风格-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 48184,
+      "sha256": "c35fafb37e5c1c00dd9647c70822e33e77b24687a0ad1ef4836a536f69bf3618",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/13-我的风格-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 276499,
+        "sha256": "751223e500de699136eedbe52112f536709f489886888232117a014b3c5adcb8",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "13",
+      "mode": "暗色",
+      "path": "design/13-我的风格-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 63786,
+      "sha256": "08b28170d03dd48d89c283333f80d9588d9d984ba72d9686f6a0eb1f6bf736a0",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/13-我的风格-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 381445,
+        "sha256": "444df7312c2b79f86a0e1805325a7c88fd9e0235a293e4c9e2a4bfd4d6ed9ab7",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "14",
+      "mode": "亮色",
+      "path": "design/14-穿着统计-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 44054,
+      "sha256": "6c41cb1cc370fb23b3b619fd81d3b41dd54eedb0b02e49f1c85691db384ec97d",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/14-穿着统计-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 243904,
+        "sha256": "a13f092d213bf5e666795e467525c672376dc2a4636ddae236953fddc800420c",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "14",
+      "mode": "暗色",
+      "path": "design/14-穿着统计-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 52918,
+      "sha256": "51726bcdc905e4afd59ca682ee884e45d26b7e558304a4c2329aa658b42950a7",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/14-穿着统计-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 309556,
+        "sha256": "5b705dd1ba4fa2ecaed2afed533fdd68a47f7c93b44ced48514e81b92dfb649d",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "15",
+      "mode": "亮色",
+      "path": "design/15-喜欢-亮色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 93934,
+      "sha256": "128357f232faf62013bddc49a256ea9fca4d270a77d611e0038c16fc81b62080",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/15-喜欢-亮色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 609862,
+        "sha256": "d77a7fef41babb46628653c96eb5f8790e3c147735c5c149be4a26aa1b9b3bf8",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "design",
+      "page": "15",
+      "mode": "暗色",
+      "path": "design/15-喜欢-暗色.webp",
+      "width": 722,
+      "height": 1600,
+      "bytes": 96998,
+      "sha256": "c6bd358add2001c2766504ede30a582016dc46811fa1aaf366716c07b8a660f2",
+      "source": {
+        "path": "your_files/wardrobe-app/design-361x800-20261217/15-喜欢-暗色.png",
+        "format": "PNG",
+        "width": 722,
+        "height": 1600,
+        "bytes": 691583,
+        "sha256": "cc55677bb9539b4182f76d1f328ee55f114b4e3c3a9b59f2a31357a85f58f3ee",
+        "conversion": "WebP quality=90 method=6, no resize"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "01",
+      "mode": "亮色",
+      "path": "annotated/01-今日-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 216778,
+      "sha256": "de2e6f90a6bf5e3f4a6b44face8dda29cf2d93563e02f521c059cb8f39051c2b",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/01-今日-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 216778,
+        "sha256": "de2e6f90a6bf5e3f4a6b44face8dda29cf2d93563e02f521c059cb8f39051c2b",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "01",
+      "mode": "暗色",
+      "path": "annotated/01-今日-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 222904,
+      "sha256": "142ddc45af494562a6695bb7b8e79a1d0b6e08b668bdf0a28cba8e7e1c6d4898",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/01-今日-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 222904,
+        "sha256": "142ddc45af494562a6695bb7b8e79a1d0b6e08b668bdf0a28cba8e7e1c6d4898",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "02",
+      "mode": "亮色",
+      "path": "annotated/02-衣橱-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 216930,
+      "sha256": "543496b58ca3bb58d855be57df38eea98b44ef3d5f7d8fb68193daa4a4931698",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/02-衣橱-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 216930,
+        "sha256": "543496b58ca3bb58d855be57df38eea98b44ef3d5f7d8fb68193daa4a4931698",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "02",
+      "mode": "暗色",
+      "path": "annotated/02-衣橱-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 227676,
+      "sha256": "631482cd6e6415d8712a74c840bdd17ea6232eb30d9482ae13a54a44d75c4326",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/02-衣橱-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 227676,
+        "sha256": "631482cd6e6415d8712a74c840bdd17ea6232eb30d9482ae13a54a44d75c4326",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "03",
+      "mode": "亮色",
+      "path": "annotated/03-搭配-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 184908,
+      "sha256": "9cbe0af5252aaa5c1a673a093fae4a189e12f04b7a622662294e0daa54bcba68",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/03-搭配-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 184908,
+        "sha256": "9cbe0af5252aaa5c1a673a093fae4a189e12f04b7a622662294e0daa54bcba68",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "03",
+      "mode": "暗色",
+      "path": "annotated/03-搭配-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 192880,
+      "sha256": "4d3f15b2b90ed7d20d75cb5b10390f53c27cf4659225957e11ad16af39fe0da1",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/03-搭配-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 192880,
+        "sha256": "4d3f15b2b90ed7d20d75cb5b10390f53c27cf4659225957e11ad16af39fe0da1",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "04",
+      "mode": "亮色",
+      "path": "annotated/04-试穿-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 217988,
+      "sha256": "3b9980a93d8ecb3fca6635f716d7cca6d9e02d5574fdbdb1fbb4c0da65ac2ac7",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/04-试穿-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 217988,
+        "sha256": "3b9980a93d8ecb3fca6635f716d7cca6d9e02d5574fdbdb1fbb4c0da65ac2ac7",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "04",
+      "mode": "暗色",
+      "path": "annotated/04-试穿-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 228938,
+      "sha256": "b5184faad50cdd03edbf27c47311422c7b312f3d9732d518ed16751c567b818f",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/04-试穿-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 228938,
+        "sha256": "b5184faad50cdd03edbf27c47311422c7b312f3d9732d518ed16751c567b818f",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "05",
+      "mode": "亮色",
+      "path": "annotated/05-洗牌-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 182812,
+      "sha256": "74c455d3f41e7f336538fa74d0829702e396bb1a72eb5ffd182e0558910f3068",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/05-洗牌-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 182812,
+        "sha256": "74c455d3f41e7f336538fa74d0829702e396bb1a72eb5ffd182e0558910f3068",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "05",
+      "mode": "暗色",
+      "path": "annotated/05-洗牌-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 190566,
+      "sha256": "abd3f1e62e8f76057a16be2f1168f0ddc6d1690da9fded32f46b7462d20c61bc",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/05-洗牌-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 190566,
+        "sha256": "abd3f1e62e8f76057a16be2f1168f0ddc6d1690da9fded32f46b7462d20c61bc",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "06",
+      "mode": "亮色",
+      "path": "annotated/06-录入-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 171502,
+      "sha256": "b5a58a773937a0cf1a0fdf9563ed7ffd439cfc58683f33ce819a8807a68aab69",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/06-录入-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 171502,
+        "sha256": "b5a58a773937a0cf1a0fdf9563ed7ffd439cfc58683f33ce819a8807a68aab69",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "06",
+      "mode": "暗色",
+      "path": "annotated/06-录入-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 180918,
+      "sha256": "a356c463c9f630d79dea8d822f61c8dc52abe87da04b0758421b2304dd92ee7d",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/06-录入-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 180918,
+        "sha256": "a356c463c9f630d79dea8d822f61c8dc52abe87da04b0758421b2304dd92ee7d",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "07",
+      "mode": "亮色",
+      "path": "annotated/07-周计划-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 174602,
+      "sha256": "3da44cc2cbe73986d5af1a08fb0108ae86fbb6d53b93aeefe29414ad867ed183",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/07-周计划-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 174602,
+        "sha256": "3da44cc2cbe73986d5af1a08fb0108ae86fbb6d53b93aeefe29414ad867ed183",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "07",
+      "mode": "暗色",
+      "path": "annotated/07-周计划-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 182312,
+      "sha256": "a5ccd6401b40f11f325908771201912a2db1513ad3c6353c8ee0eadc29bc0db0",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/07-周计划-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 182312,
+        "sha256": "a5ccd6401b40f11f325908771201912a2db1513ad3c6353c8ee0eadc29bc0db0",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "08",
+      "mode": "亮色",
+      "path": "annotated/08-单品详情-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 190458,
+      "sha256": "78cdb18b1948159f96794b883a5e3c7e1e72c3f90f237564e8c81f13c1bfa68f",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/08-单品详情-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 190458,
+        "sha256": "78cdb18b1948159f96794b883a5e3c7e1e72c3f90f237564e8c81f13c1bfa68f",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "08",
+      "mode": "暗色",
+      "path": "annotated/08-单品详情-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 199706,
+      "sha256": "10e682a80dd26374ad116b47efa29c84709c383ea2d627eeba467d3ad35f7f6c",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/08-单品详情-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 199706,
+        "sha256": "10e682a80dd26374ad116b47efa29c84709c383ea2d627eeba467d3ad35f7f6c",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "09",
+      "mode": "亮色",
+      "path": "annotated/09-设置-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 174484,
+      "sha256": "e00f90e6236f92b3b35b772e3b3af29e6f679b6b4fedada2bf73c0c784a456f9",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/09-设置-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 174484,
+        "sha256": "e00f90e6236f92b3b35b772e3b3af29e6f679b6b4fedada2bf73c0c784a456f9",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "09",
+      "mode": "暗色",
+      "path": "annotated/09-设置-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 181218,
+      "sha256": "4294e4c17a2614c4a30d38ceaa56b75f45fe9e7c44ba1182dacfe9e89cbe4bde",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/09-设置-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 181218,
+        "sha256": "4294e4c17a2614c4a30d38ceaa56b75f45fe9e7c44ba1182dacfe9e89cbe4bde",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "10",
+      "mode": "亮色",
+      "path": "annotated/10-收藏-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 207934,
+      "sha256": "39150e06c25ed70c640322361f926ba78d9638ee053a6a5842e1cb1bee901287",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/10-收藏-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 207934,
+        "sha256": "39150e06c25ed70c640322361f926ba78d9638ee053a6a5842e1cb1bee901287",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "10",
+      "mode": "暗色",
+      "path": "annotated/10-收藏-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 216944,
+      "sha256": "bcf4aee5a3c431641e3d8e1cecedf2c92df7dcae4958edc37975c7330ab057b7",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/10-收藏-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 216944,
+        "sha256": "bcf4aee5a3c431641e3d8e1cecedf2c92df7dcae4958edc37975c7330ab057b7",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "11",
+      "mode": "亮色",
+      "path": "annotated/11-尺码建议-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 177494,
+      "sha256": "dca9c8ec752102c8dd8ab86a2aca6dd47539f4e0f08e11465377c162de961610",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/11-尺码建议-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 177494,
+        "sha256": "dca9c8ec752102c8dd8ab86a2aca6dd47539f4e0f08e11465377c162de961610",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "11",
+      "mode": "暗色",
+      "path": "annotated/11-尺码建议-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 189516,
+      "sha256": "4501de871fd6a69767d56a9c84e247917c874f722e6704f6ecfaebc816c517a6",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/11-尺码建议-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 189516,
+        "sha256": "4501de871fd6a69767d56a9c84e247917c874f722e6704f6ecfaebc816c517a6",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "12",
+      "mode": "亮色",
+      "path": "annotated/12-分享-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 182868,
+      "sha256": "05c3f80c3f2ea807b64bbfb7c7a5d7931ffd1d7ba9c7dd32f065a25b8d850fea",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/12-分享-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 182868,
+        "sha256": "05c3f80c3f2ea807b64bbfb7c7a5d7931ffd1d7ba9c7dd32f065a25b8d850fea",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "12",
+      "mode": "暗色",
+      "path": "annotated/12-分享-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 190522,
+      "sha256": "c417d06e865fcc3990ce229045356a954046eff8b9c5a696434df8e85f0599a8",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/12-分享-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 190522,
+        "sha256": "c417d06e865fcc3990ce229045356a954046eff8b9c5a696434df8e85f0599a8",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "13",
+      "mode": "亮色",
+      "path": "annotated/13-我的风格-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 174434,
+      "sha256": "c1a78996cded347e885c24bdbc0c3fbb6dca305ff4395819c9eb87d1ece59466",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/13-我的风格-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 174434,
+        "sha256": "c1a78996cded347e885c24bdbc0c3fbb6dca305ff4395819c9eb87d1ece59466",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "13",
+      "mode": "暗色",
+      "path": "annotated/13-我的风格-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 186988,
+      "sha256": "da20f89d0ba3a6169f1eb3ee1d51452852e03ae40970b69eaadf3b24fbcae024",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/13-我的风格-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 186988,
+        "sha256": "da20f89d0ba3a6169f1eb3ee1d51452852e03ae40970b69eaadf3b24fbcae024",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "14",
+      "mode": "亮色",
+      "path": "annotated/14-穿着统计-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 162188,
+      "sha256": "954d8f484f04fa27e63369ebc68a4240b00bbefda95fce63260229cf40486836",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/14-穿着统计-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 162188,
+        "sha256": "954d8f484f04fa27e63369ebc68a4240b00bbefda95fce63260229cf40486836",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "14",
+      "mode": "暗色",
+      "path": "annotated/14-穿着统计-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 170120,
+      "sha256": "6557868cd0f9129a170de4122da184c948a82360c408b19afa6cbc31bff6d088",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/14-穿着统计-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 170120,
+        "sha256": "6557868cd0f9129a170de4122da184c948a82360c408b19afa6cbc31bff6d088",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "15",
+      "mode": "亮色",
+      "path": "annotated/15-喜欢-亮色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 195224,
+      "sha256": "b8f5603eb43471b70522138e13c4411485460852b14514feb2e0989e0590bf4a",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/15-喜欢-亮色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 195224,
+        "sha256": "b8f5603eb43471b70522138e13c4411485460852b14514feb2e0989e0590bf4a",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    },
+    {
+      "kind": "annotated",
+      "page": "15",
+      "mode": "暗色",
+      "path": "annotated/15-喜欢-暗色标注版-361x800.webp",
+      "width": 1860,
+      "height": 1600,
+      "bytes": 202658,
+      "sha256": "d02b7bafc8529f776f3862a07bbdc49c4f69bee4f5d989d49b7ea09c5359da0c",
+      "source": {
+        "path": "your_files/wardrobe-app/design-annotated-361x800-20261217/15-喜欢-暗色标注版-361x800.webp",
+        "format": "WebP",
+        "width": 1860,
+        "height": 1600,
+        "bytes": 202658,
+        "sha256": "d02b7bafc8529f776f3862a07bbdc49c4f69bee4f5d989d49b7ea09c5359da0c",
+        "conversion": "copied unchanged; PNG original retained outside repo"
+      }
+    }
+  ]
+}
