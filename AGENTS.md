@@ -36,7 +36,7 @@
 - 新功能同 PR 带测试，修 bug 先写复现测试。失败不许靠重跑变绿。
 - 发版打 tag，版本号按 docs 规范推导，只增不减。签名永远不变，密钥只进 Secrets，绝不进仓库。
 - 真机验收用荣耀 Magic6 和一加 Ace 2 Pro 两台抽检。
-- CI 模拟器整屏截图含状态栏和导航栏，亮暗基准对比，规范见 docs/EMULATOR-SCREENSHOT-SPEC.md。模拟器绿不替代发版前真机抽检，清单见 docs/DEVICE-SELF-CHECK.md。
+- 整屏截图不进 CI。提交前用 scripts/local-emulator-screenshots.sh 在本地模拟器或真机手动截含状态栏和导航栏的整屏图，规范见 docs/EMULATOR-SCREENSHOT-SPEC.md。本地整屏图不替代发版前真机抽检，清单见 docs/DEVICE-SELF-CHECK.md。
 
 ## 文档约定
 

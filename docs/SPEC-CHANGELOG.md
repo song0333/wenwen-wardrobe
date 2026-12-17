@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-17 移除整屏模拟器 CI
+
+- 改了什么：整屏真机模拟器截图不再进 CI，删除 CI 的 emulator 手动勾选项和 ui 门控输出；保留 scripts/local-emulator-screenshots.sh，提交前在本地模拟器或真机手动截整屏，图进 PR 描述。EMULATOR-SCREENSHOT-SPEC、ci-spec、TEST-PLAN、DEVICE-SELF-CHECK、INDEX、AGENTS 同步改为本地手动口径。
+- 为什么改：整屏模拟器 job 启动和排队太久，卡住 PR。内容截图继续每 PR 在 CI 跑，整屏关系靠本地手动截图和发版前真机抽检。
+- 影响页面：无界面影响，影响所有 PR 的 CI 等待和整屏截图流程。
+- 确认：用户确认
+- 关联 PR：本 PR
+
 ## 2026-12-17 CI 并行和模拟器触发收窄
 
 - 改了什么：CI 拆 Lint、Test、Screenshot tests、Build 四 job 并行，Gradle 合并调用加构建缓存；模拟器整屏截图只在界面变更 PR 或手动触发时跑，push 到 main 和非界面 PR 跳过；新增提交前本地整屏截图脚本 scripts/local-emulator-screenshots.sh。
