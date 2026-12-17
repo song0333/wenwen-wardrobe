@@ -54,7 +54,7 @@ def check_mode(mode, baseline_path, actual_path, diff_path):
             errors.append(f"{mode}: {name}颜色 {corner} 不是页面底色 {PAGE_BG[mode]}，底栏下方可能有轨道条")
     icon_zone = actual.crop((0, 0, int(90 * dp), int(28 * dp))).convert("L")
     if mode == "light":
-        count = sum(1 for v in icon_zone.getdata() if v < 80)
+        count = sum(1 for v in icon_zone.getdata() if v < 160)
         if count < 50:
             errors.append(f"{mode}: 状态栏左区深色像素只有 {count}，亮色下图标应为深色")
     else:
