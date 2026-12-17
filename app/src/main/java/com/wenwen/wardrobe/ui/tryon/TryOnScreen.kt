@@ -518,12 +518,11 @@ private fun TryOnHero(
             TryOnViewMode.EXPLODED -> ExplodedView(items = outfit.items)
             TryOnViewMode.LAYERS -> LayersView(items = outfit.items)
         }
-        Row(
+        Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -561,7 +560,7 @@ private fun TryOnHero(
                 }
             }
         }
-        Column(
+        if (mode == TryOnViewMode.ON_BODY) Column(
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
         ) {
             CircleIconButton(
@@ -583,10 +582,12 @@ private fun TryOnHero(
                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
             )
         }
-        HeroPill(
-            text = pageLabel,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-        )
+        if (mode == TryOnViewMode.ON_BODY) {
+            HeroPill(
+                text = pageLabel,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            )
+        }
         if (generation is TryOnGenerationState.Generating) {
             Column(
                 modifier = Modifier.align(Alignment.Center),

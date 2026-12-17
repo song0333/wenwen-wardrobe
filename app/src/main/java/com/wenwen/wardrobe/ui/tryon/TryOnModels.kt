@@ -130,7 +130,7 @@ class TryOnController(
         val elapsed = current.elapsedSeconds + seconds
         generation = if (elapsed >= TryOnGenerationState.TIMEOUT_SECONDS) {
             mode = TryOnViewMode.EXPLODED
-            TryOnGenerationState.Failed("试穿图生成超时，先看分解图，稍后再重试。")
+            TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。")
         } else {
             TryOnGenerationState.Generating(elapsedSeconds = elapsed)
         }
