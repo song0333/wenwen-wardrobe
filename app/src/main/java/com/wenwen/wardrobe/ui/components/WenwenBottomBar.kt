@@ -74,7 +74,6 @@ fun WenwenBottomBar(
             )
             .fillMaxWidth()
             .height(WenwenTokens.BottomBar.height)
-            .shadow(12.dp, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
             .clip(RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
             .background(colors.bottomBarGlass)
             .border(
