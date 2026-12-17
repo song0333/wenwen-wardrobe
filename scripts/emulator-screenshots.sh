@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI 模拟器整屏截图：含状态栏和导航栏，亮暗各一张。
+# 本地手动整屏截图：含状态栏和导航栏，亮暗各一张。
 # 用法：emulator-screenshots.sh <改前APK> <改后APK> <输出目录>
 # 改前改后装在同一台模拟器上先后截，同定义：同一设备、同一页面、同一演示数据。
 set -euo pipefail
