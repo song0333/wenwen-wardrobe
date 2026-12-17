@@ -172,9 +172,12 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
           restore-keys: gradle-
-      - name: Compile release and build debug APK
-        # 一次调用跑完，正式包编译防回归和调试包一起出
-        run: ./gradlew :app:compileReleaseKotlin :app:assembleDebug --no-daemon
+      - name: Build release (R8) and debug APK
+        # assembleRelease 真跑 R8 裁剪和资源裁剪，防正式包到打 tag 时才发现
+        # 混淆问题；无签名环境出未签名包，只验构建不发布。
+        run: ./gradlew :app:assembleRelease :app:assembleDebug --no-daemon
+      - name: Report release APK size
+        run: ls -lh app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-debug-apk
