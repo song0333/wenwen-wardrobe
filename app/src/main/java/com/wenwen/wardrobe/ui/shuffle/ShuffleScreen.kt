@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,8 +55,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -84,9 +88,12 @@ import kotlinx.coroutines.launch
 
 /**
  * 05 洗牌页。对齐 visual-baseline/v0.1.0 洗牌页亮暗基准图：
- * 居中标题、真人卡、卡下独立的 5 件单品横条、跳过喜欢锁定三个圆形按钮、底栏。
+ * 居中标题、真人卡含卡内下方 5 件单品、跳过喜欢锁定三个圆形按钮、悬浮底栏。
  * 左滑跳过、右滑喜欢，跟手旋转不超 8 度，滑过三成确认，下一张在下方预加载露出。
  * 锁定单品在后续洗牌里保留，其余继续换。数据先演示并带演示标签。
+ * 第一套演示搭配有生成素材：真人图和五件单品图入仓在 drawable-nodpi，
+ * 文件名带 demo 前缀，只在演示模式显示。其余五套暂无素材，保留图示占位。
+ * 真数据接线后删演示素材和本页映射，照片走数据层三档 WebP。
  * 减少动效时关掉拖动位移，改按钮切换。所有滑动都有按钮替代。
  */
 @Composable
@@ -122,6 +129,7 @@ fun ShuffleScreen(
             is ShuffleUiState.Content -> ShuffleDeck(
                 outfits = state.outfits,
                 initialFinished = initialFinished,
+                isDemo = isDemo,
                 onNavigate = onNavigate,
             )
         }
@@ -168,7 +176,8 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
             )
             Text(
                 "滑动发现新组合",
-                style = WenwenTokens.Typography.label,
+                // 副题对齐设计图 13sp，用 caption 档，不用 11sp 角标档
+                style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -181,7 +190,7 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
                 // 演示标签小而淡，不和标题抢视觉；文字仍在，不只靠颜色
                 Box(
                     modifier = Modifier
-                        .alpha(0.65f)
+                        .alpha(0.55f)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink.copy(alpha = 0.22f))
                         .padding(horizontal = 6.dp, vertical = 1.dp)
@@ -203,6 +212,7 @@ private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean) {
 private fun ShuffleDeck(
     outfits: List<TodayOutfit>,
     initialFinished: Boolean,
+    isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -350,9 +360,15 @@ private fun ShuffleDeck(
                         }
                     },
             ) {
-                ShuffleHero(
+                ShuffleCard(
                     outfit = outfit,
-                    pageLabel = controller.pageLabel,
+                    isDemo = isDemo,
+                    selectedSlot = controller.selectedSlot,
+                    lockedSlots = controller.lockedSlots,
+                    onItemClick = { slot ->
+                        controller.selectSlot(slot)
+                        version++
+                    },
                     liked = controller.currentLiked,
                     onLikeClick = {
                         val saved = controller.toggleSaveCurrent()
@@ -366,16 +382,6 @@ private fun ShuffleDeck(
                 )
             }
         }
-        // 单品区在主卡下方独立成行，和设计图一致，不再塞进主卡
-        ShuffleItemStrip(
-            items = outfit.items,
-            selectedSlot = controller.selectedSlot,
-            lockedSlots = controller.lockedSlots,
-            onItemClick = { slot ->
-                controller.selectSlot(slot)
-                version++
-            },
-        )
         val selectedItem = outfit.items[controller.selectedSlot]
         val selectedLocked = controller.isLocked(controller.selectedSlot)
         Row(
@@ -387,7 +393,7 @@ private fun ShuffleDeck(
                 icon = Icons.Filled.Close,
                 label = "跳过",
                 description = "跳过这套",
-                diameter = 52,
+                diameter = 48,
                 container = colors.iconBackground,
                 content = colors.textPrimary,
                 onClick = { advance(SwipeDecision.SKIP) },
@@ -396,7 +402,7 @@ private fun ShuffleDeck(
                 icon = Icons.Filled.Favorite,
                 label = "喜欢",
                 description = "喜欢这套搭配，存下来并看下一套",
-                diameter = 64,
+                diameter = 60,
                 container = colors.primaryButton,
                 content = colors.onPrimaryButton,
                 onClick = { advance(SwipeDecision.LIKE) },
@@ -409,7 +415,7 @@ private fun ShuffleDeck(
                 } else {
                     "锁定这件单品：${selectedItem.name}"
                 },
-                diameter = 52,
+                diameter = 48,
                 container = if (selectedLocked) colors.primaryButton else colors.pageBackground,
                 content = if (selectedLocked) colors.onPrimaryButton else colors.textPrimary,
                 bordered = !selectedLocked,
@@ -439,24 +445,75 @@ private fun ShuffleDeck(
     }
 }
 
+/**
+ * 洗牌主卡，对齐基准图 05：真人照片内嵌卡片上部，
+ * 五件单品在卡内下方成行，名称和颜色尺码在图下。
+ * 第一套演示搭配显示生成素材，其余套保留图示占位。
+ */
 @Composable
-private fun ShuffleHero(
+private fun ShuffleCard(
     outfit: TodayOutfit,
-    pageLabel: String,
+    isDemo: Boolean,
+    selectedSlot: Int,
+    lockedSlots: Set<Int>,
+    onItemClick: (Int) -> Unit,
     liked: Boolean,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.78f)
             .shadow(
                 elevation = 10.dp,
                 shape = WenwenTokens.Radius.cardLarge,
                 ambientColor = colors.accentCamel.copy(alpha = 0.28f),
                 spotColor = colors.accentCamel.copy(alpha = 0.28f),
             )
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .border(
+                1.dp,
+                colors.iconBackground.copy(alpha = 0.7f),
+                WenwenTokens.Radius.cardLarge,
+            )
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ShuffleHeroPhoto(
+            outfit = outfit,
+            isDemo = isDemo,
+            liked = liked,
+            onLikeClick = onLikeClick,
+        )
+        ShuffleItemStrip(
+            items = outfit.items,
+            isDemo = isDemo,
+            selectedSlot = selectedSlot,
+            lockedSlots = lockedSlots,
+            onItemClick = onItemClick,
+        )
+    }
+}
+
+@Composable
+private fun ShuffleHeroPhoto(
+    outfit: TodayOutfit,
+    isDemo: Boolean,
+    liked: Boolean,
+    onLikeClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    // 演示素材只对应第一套的五件单品组合，锁定换件后不再冒充整套效果
+    val demoHero = if (isDemo && outfit.items == demoShuffleOutfits.first().items) {
+        R.drawable.demo_shuffle_hero
+    } else {
+        null
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.75f)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(
                 Brush.verticalGradient(
@@ -467,16 +524,25 @@ private fun ShuffleHero(
                     ),
                 ),
             )
-            .border(
-                1.dp,
-                colors.iconBackground.copy(alpha = 0.7f),
-                WenwenTokens.Radius.cardLarge,
-            )
             .semantics {
-                contentDescription = "AI 生成试穿效果图示，共 ${outfit.items.size} 件单品"
+                contentDescription = if (demoHero != null) {
+                    "AI 试穿效果演示图，共 ${outfit.items.size} 件单品"
+                } else {
+                    "AI 生成试穿效果图示，共 ${outfit.items.size} 件单品"
+                }
             },
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) { drawShufflePlaceholder(outfit) }
+        if (demoHero != null) {
+            // 照片不随暗色模式变暗，亮暗共用同一张演示图
+            Image(
+                painter = painterResource(demoHero),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) { drawShufflePlaceholder(outfit) }
+        }
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -517,9 +583,10 @@ private fun ShuffleHero(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            // 收藏圆形托底对齐设计图，亮色白托、暗色深托
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(32.dp)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = 0.92f))
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
@@ -529,26 +596,25 @@ private fun ShuffleHero(
                     if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = null,
                     tint = if (liked) colors.accentPink else colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(WenwenTokens.lightColors.textPrimary.copy(alpha = 0.48f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            Text(
-                pageLabel,
-                style = WenwenTokens.Typography.label,
-                color = WenwenTokens.lightColors.onPrimaryButton,
-                maxLines = 1,
-            )
-        }
     }
+}
+
+/**
+ * 演示单品图映射。只认演示数据里的五件单品名，
+ * 同名单品在后续演示套里出现时显示同一张图，保持单品身份一致。
+ * 非演示模式不显示，避免真数据同名衣服误用演示照片。
+ */
+private fun demoItemImage(itemName: String): Int? = when (itemName) {
+    "奶油开衫" -> R.drawable.demo_shuffle_item_cardigan
+    "白衬衫" -> R.drawable.demo_shuffle_item_shirt
+    "百褶长裙" -> R.drawable.demo_shuffle_item_skirt
+    "乐福鞋" -> R.drawable.demo_shuffle_item_loafers
+    "托特包" -> R.drawable.demo_shuffle_item_tote
+    else -> null
 }
 
 /**
@@ -769,6 +835,7 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
 @Composable
 private fun ShuffleItemStrip(
     items: List<TodayItem>,
+    isDemo: Boolean,
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
@@ -799,7 +866,7 @@ private fun ShuffleItemStrip(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
+                        .height(64.dp)
                         .shadow(
                             elevation = 3.dp,
                             shape = WenwenTokens.Radius.cardSmall,
@@ -827,17 +894,28 @@ private fun ShuffleItemStrip(
                             },
                         ),
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // 单品下方柔和投影，图卡不再是平贴色块
-                        drawOval(
-                            WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
-                            topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
-                            size = Size(size.width * 0.56f, size.height * 0.07f),
+                    val demoImage = if (isDemo) demoItemImage(item.name) else null
+                    if (demoImage != null) {
+                        // 演示商品图浅灰底，暗色下不压暗，和设计图一致
+                        Image(
+                            painter = painterResource(demoImage),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
-                        drawGarment(
-                            item.kind,
-                            garmentColor(item.colorTier).copy(alpha = 0.88f),
-                        )
+                    } else {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            // 单品下方柔和投影，图卡不再是平贴色块
+                            drawOval(
+                                WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+                                topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
+                                size = Size(size.width * 0.56f, size.height * 0.07f),
+                            )
+                            drawGarment(
+                                item.kind,
+                                garmentColor(item.colorTier).copy(alpha = 0.88f),
+                            )
+                        }
                     }
                     if (locked) {
                         Box(
@@ -926,7 +1004,7 @@ private fun ShuffleActionButton(
                 icon,
                 contentDescription = null,
                 tint = content,
-                modifier = Modifier.size(if (diameter >= 64) 28.dp else 24.dp),
+                modifier = Modifier.size(if (diameter >= 60) 28.dp else 24.dp),
             )
         }
         Text(
