@@ -1,6 +1,46 @@
+# 构建产物
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+build/
+app/build/
+out/
+captures/
+
+# Gradle 和本地配置
+.gradle/
+local.properties
+gradle.properties.local
+*.iml
+.idea/
+.cxx/
+.externalNativeBuild/
+
+# 签名和密钥，绝不入仓
 *.jks
 *.keystore
 key.properties
-build/
-*.apk
-local.properties
+release.jks
+*.pem
+*.key
+.env
+.env.*
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# 生成过程中间文件
+media-generation-*.json
+media-generation-*.webp
+*-对比.webp
+*-纯黑*.webp
+preview-*.html
+
+# 截图测试差异图，CI 附件留存即可
+**/screenshots/diff/
+*.diff.png

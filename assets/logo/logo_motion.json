@@ -1,0 +1,94 @@
+{
+  "_comment": "启动描线动效单一真源，参考 FluxDO logo_motion.json 的结构。改时序改本文件，再生成 Android AVD 与 App 内 SVG。",
+  "durationMs": 1000,
+  "logoSizeDp": 108,
+  "strokeWidthDp": 2.5,
+  "curves": {
+    "stroke": [
+      0.645,
+      0.045,
+      0.355,
+      1.0
+    ],
+    "fill": [
+      0.42,
+      0.0,
+      0.58,
+      1.0
+    ],
+    "strokeFade": [
+      0.0,
+      0.0,
+      0.58,
+      1.0
+    ]
+  },
+  "strokeFade": [
+    0.84,
+    1.0
+  ],
+  "colors": {
+    "background": {
+      "light": "#FFF6EE",
+      "dark": "#17110E"
+    },
+    "stroke": {
+      "light": "#B98A5E",
+      "dark": "#E8C9A0"
+    }
+  },
+  "shapes": [
+    {
+      "id": "skirt",
+      "fill": {
+        "light": "#F6B8C6",
+        "dark": "#F2A7B8"
+      },
+      "stroke": [
+        0.0,
+        0.45
+      ],
+      "fillIn": [
+        0.45,
+        0.66
+      ]
+    },
+    {
+      "id": "bow",
+      "fill": {
+        "light": "#C79A6B",
+        "dark": "#C79A6B"
+      },
+      "stroke": [
+        0.2,
+        0.5
+      ],
+      "fillIn": [
+        0.56,
+        0.76
+      ]
+    },
+    {
+      "id": "sparkle",
+      "fill": {
+        "light": "#F28BA8",
+        "dark": "#F28BA8"
+      },
+      "stroke": [
+        0.32,
+        0.54
+      ],
+      "fillIn": [
+        0.62,
+        0.82
+      ]
+    }
+  ],
+  "icon": {
+    "source": "icon-1024.png",
+    "adaptiveForeground": "adaptive-foreground.png",
+    "adaptiveBackground": "#FFF6EE",
+    "monochrome": "adaptive-monochrome.png",
+    "inAppMotion": "整图轻摇摆浮动加星光闪烁，不拆元素"
+  }
+}

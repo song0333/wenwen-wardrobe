@@ -26,7 +26,7 @@
 
 ## APK 命名
 
-`ai-wardrobe-v1.2.3.apk`，测试版 `ai-wardrobe-v0.1.0-test.2.apk`。文件名带版本，永不覆盖同名文件。
+`wenwen-wardrobe-v1.2.3.apk`，测试版 `wenwen-wardrobe-v0.1.0-test.2.apk`。文件名带版本，永不覆盖同名文件。
 
 ## 变更记录
 
