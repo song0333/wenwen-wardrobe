@@ -10,6 +10,7 @@
 
 ## 工程
 - ENGINEERING-SPECS.md：提交 PR、分支、权限、性能预算
+- ELEMENT-CONTRACT-361x800.md：十五页元素契约，361x800 长期唯一坐标系，过渡期共同窗口和 812 换算方法
 - ci-spec.md：CI 流水线、门禁、测试和视觉基线流程
 - IMPLEMENTATION-PLAN-DETAILED.md：实施计划，批次和逐 PR 目标依赖验收
 - TEST-PLAN.md：测试计划，三层面门禁和覆盖率阈值
