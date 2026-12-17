@@ -575,7 +575,7 @@ private fun TryOnHero(
                 onClick = onFullscreenClick,
             )
             CircleIconButton(
-                iconRes = R.drawable.ic_like, // 实心爱心缺失待补，依据 D3，选中靠底色加读屏状态区分
+                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like, // D3 已补齐实心爱心
                 description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
                 onClick = onLikeClick,
                 tint = if (liked) colors.accentPink else null,

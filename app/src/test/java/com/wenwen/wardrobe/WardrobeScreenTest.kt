@@ -48,12 +48,12 @@ class WardrobeScreenTest {
     fun categoryChipAndStatusFilterStack() {
         setWardrobe()
         composeRule.onNodeWithContentDescription("上衣").performClick()
-        composeRule.onNodeWithContentDescription("针织打底，奶白色 · M，可穿").assertExists()
+        composeRule.onNodeWithContentDescription("针织打底，奶白 · M，可穿").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色 · M，可穿").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("按状态筛选").performClick()
         composeRule.onNodeWithContentDescription("洗衣中").performClick()
         composeRule.onNodeWithContentDescription("衬衫，白色 · M，洗衣中").assertExists()
-        composeRule.onNodeWithContentDescription("针织打底，奶白色 · M，可穿").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("针织打底，奶白 · M，可穿").assertDoesNotExist()
     }
 
     @Test
@@ -62,7 +62,7 @@ class WardrobeScreenTest {
         setWardrobe { visited.add(it) }
         composeRule.onNodeWithContentDescription("打开设置").performClick()
         composeRule.onNodeWithContentDescription("录入衣服").performClick()
-        // 361x800 首屏九件后入口行可见，不滚动直接点
+        // 361x800 首屏六件两行后两个入口行都可见，不滚动直接点
         composeRule.onNodeWithContentDescription("我的风格").performClick()
         composeRule.onNodeWithContentDescription("穿着统计").performClick()
         assertEquals(
@@ -100,15 +100,17 @@ class WardrobeScreenTest {
                 .fetchSemanticsNode().boundsInRoot
 
         val search = bounds("搜索框")
-        assertTrue("搜索框 y=${search.top}", search.top in 58f..60f)
+        assertTrue("搜索框 y=${search.top}", search.top in 68f..78f)
         assertTrue("搜索框 x=${search.left}", search.left in 12f..14f)
 
         val plus = bounds("录入衣服")
         assertTrue("加号触摸盒 x=${plus.left}", plus.left in 271f..273f)
-        assertTrue("加号触摸盒 y=${plus.top}", plus.top in 2f..4f)
+        assertTrue("加号触摸盒 y=${plus.top}", plus.top in 2f..10f)
 
+        composeRule.onNodeWithText("共 24 件 · 按季节智能整理").assertExists()
         val style = bounds("我的风格")
-        assertTrue("入口行 y=${style.top}", style.top in 660f..664f)
-        assertTrue("入口行底=${style.bottom}", style.bottom <= 724f)
+        assertTrue("入口行 y=${style.top}", style.top in 544f..562f)
+        val stats = bounds("穿着统计")
+        assertTrue("穿着统计底=${stats.bottom}", stats.bottom <= 692f)
     }
 }

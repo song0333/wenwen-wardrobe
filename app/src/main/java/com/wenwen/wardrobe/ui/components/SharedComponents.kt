@@ -62,7 +62,7 @@ fun WenwenTitleBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_back), // chevron-left 缺失待补，依据 D3，确认前返回用 back
+                    painterResource(R.drawable.ic_chevron_left), // D3 已补齐 chevron-left，返回用细线尖角
                     contentDescription = null,
                     tint = colors.textPrimary,
                     modifier = Modifier.size(WenwenTokens.Size.iconGrid),

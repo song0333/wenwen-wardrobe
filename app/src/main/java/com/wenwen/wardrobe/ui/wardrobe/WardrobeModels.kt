@@ -161,7 +161,7 @@ class WardrobeController(entries: List<WardrobeEntry>) {
     }
 }
 
-/** 演示数据，带演示标签使用。名称颜色尺码对基准图，真数据接线后删除。 */
+/** 演示数据共 24 件，带演示标签使用。首屏六件名称颜色尺码对设计包 02，其余复用演示图补齐件数，真数据接线后删除。 */
 val demoWardrobeEntries: List<WardrobeEntry> = listOf(
     WardrobeEntry(
         id = "demo-coat", imageRes = R.drawable.demo_item_coat, name = "羊绒大衣", colorName = "驼色", sizeLabel = "M",
@@ -169,7 +169,7 @@ val demoWardrobeEntries: List<WardrobeEntry> = listOf(
         kind = GarmentKind.COAT, colorTier = 0,
     ),
     WardrobeEntry(
-        id = "demo-knit", imageRes = R.drawable.demo_item_knit, name = "针织打底", colorName = "奶白色", sizeLabel = "M",
+        id = "demo-knit", imageRes = R.drawable.demo_item_knit, name = "针织打底", colorName = "奶白", sizeLabel = "M",
         category = Category.TOP, tags = listOf("打底", "柔软"),
         kind = GarmentKind.TOP, colorTier = 1,
     ),
@@ -222,5 +222,65 @@ val demoWardrobeEntries: List<WardrobeEntry> = listOf(
         id = "demo-jeans", imageRes = R.drawable.demo_item_jeans, name = "直筒牛仔裤", colorName = "深蓝", sizeLabel = "27",
         category = Category.BOTTOM, tags = listOf("休闲"),
         kind = GarmentKind.BOTTOM, colorTier = 3,
+    ),
+    WardrobeEntry(
+        id = "demo-cream-coat", imageRes = R.drawable.demo_item_coat, name = "米色长外套", colorName = "米色", sizeLabel = "M",
+        category = Category.OUTERWEAR, tags = listOf("通勤"),
+        kind = GarmentKind.COAT, colorTier = 1,
+    ),
+    WardrobeEntry(
+        id = "demo-rib-knit", imageRes = R.drawable.demo_item_knit, name = "罗纹针织衫", colorName = "燕麦色", sizeLabel = "M",
+        category = Category.TOP, tags = listOf("打底"),
+        kind = GarmentKind.TOP, colorTier = 0,
+    ),
+    WardrobeEntry(
+        id = "demo-wool-trousers", imageRes = R.drawable.demo_item_trousers, name = "羊毛西裤", colorName = "深灰", sizeLabel = "M",
+        category = Category.BOTTOM, tags = listOf("通勤"),
+        kind = GarmentKind.BOTTOM, colorTier = 3,
+    ),
+    WardrobeEntry(
+        id = "demo-blue-shirt", imageRes = R.drawable.demo_item_shirt, name = "蓝条纹衬衫", colorName = "浅蓝", sizeLabel = "M",
+        category = Category.TOP, tags = listOf("通勤"),
+        kind = GarmentKind.TOP, colorTier = 2,
+    ),
+    WardrobeEntry(
+        id = "demo-pleat-skirt", imageRes = R.drawable.demo_item_skirt, name = "百褶长裙", colorName = "驼色", sizeLabel = "M",
+        category = Category.DRESS, tags = listOf("约会"),
+        kind = GarmentKind.DRESS, colorTier = 0,
+    ),
+    WardrobeEntry(
+        id = "demo-brown-loafers", imageRes = R.drawable.demo_item_loafers, name = "棕色乐福鞋", colorName = "棕色", sizeLabel = "37",
+        category = Category.SHOES, tags = listOf("通勤"),
+        kind = GarmentKind.SHOES, colorTier = 0,
+    ),
+    WardrobeEntry(
+        id = "demo-canvas-tote", imageRes = R.drawable.demo_item_tote, name = "帆布托特包", colorName = "奶白色",
+        category = Category.BAG, tags = listOf("休闲"),
+        kind = GarmentKind.BAG, colorTier = 1,
+    ),
+    WardrobeEntry(
+        id = "demo-pink-cardigan", imageRes = R.drawable.demo_item_cardigan, name = "粉色开衫", colorName = "蜜桃粉", sizeLabel = "M",
+        category = Category.TOP, status = ItemStatus.STORED, tags = listOf("春秋"),
+        kind = GarmentKind.TOP, colorTier = 4,
+    ),
+    WardrobeEntry(
+        id = "demo-running-sneakers", imageRes = R.drawable.demo_item_sneakers, name = "运动鞋", colorName = "浅灰", sizeLabel = "37",
+        category = Category.SHOES, tags = listOf("休闲"),
+        kind = GarmentKind.SHOES, colorTier = 2,
+    ),
+    WardrobeEntry(
+        id = "demo-plaid-scarf", imageRes = R.drawable.demo_item_scarf, name = "格纹围巾", colorName = "驼色",
+        category = Category.ACCESSORY, tags = listOf("保暖"),
+        kind = GarmentKind.BAG, colorTier = 0,
+    ),
+    WardrobeEntry(
+        id = "demo-gray-blazer", imageRes = R.drawable.demo_item_blazer, name = "灰色西装", colorName = "浅灰", sizeLabel = "M",
+        category = Category.OUTERWEAR, tags = listOf("通勤"),
+        kind = GarmentKind.COAT, colorTier = 2,
+    ),
+    WardrobeEntry(
+        id = "demo-white-jeans", imageRes = R.drawable.demo_item_jeans, name = "白色牛仔裤", colorName = "白色", sizeLabel = "27",
+        category = Category.BOTTOM, tags = listOf("休闲"),
+        kind = GarmentKind.BOTTOM, colorTier = 1,
     ),
 )

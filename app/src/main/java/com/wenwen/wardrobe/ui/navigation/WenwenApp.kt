@@ -128,6 +128,10 @@ fun WenwenApp(
                     navigator.goBack()
                     version++
                 },
+                onNavigate = {
+                    navigator.navigate(it)
+                    version++
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (route == WenwenRoute.Wardrobe) {

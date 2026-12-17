@@ -25,7 +25,10 @@ class WardrobeControllerTest {
         controller.setQuery("大衣")
         assertEquals(listOf("羊绒大衣"), controller.visibleEntries.map { it.name })
         controller.setQuery("驼色")
-        assertEquals(listOf("羊绒大衣"), controller.visibleEntries.map { it.name })
+        assertEquals(
+            listOf("羊绒大衣", "百褶长裙", "格纹围巾"),
+            controller.visibleEntries.map { it.name },
+        )
         controller.setQuery("通勤")
         assertTrue(controller.visibleEntries.size >= 4)
         assertTrue(controller.visibleEntries.all { "通勤" in it.tags })

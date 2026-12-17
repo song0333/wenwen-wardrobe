@@ -143,12 +143,12 @@ fun WardrobeScreen(
             contentPadding = PaddingValues(
                 start = 13.dp,
                 end = 13.dp,
-                top = 3.dp,
+                top = 9.dp,
                 bottom = WenwenTokens.BottomBar.contentBottomPadding +
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WardrobeHeader(
@@ -265,9 +265,10 @@ fun WardrobeScreen(
                             )
                         }
                     } else {
-                        // 入口行排在首屏九件之后：保留十二件演示数据，
-                        // 361x800 下第一行入口仍在底栏上方可见，其余单品继续向下排。
-                        items(visibleEntries.take(9), key = { it.id }) { entry ->
+                        // 入口行排在首屏六件（两行）之后，对设计包 02 首屏：
+                        // 两行单品加两个入口行首屏全露，入口与底栏之间留白，
+                        // 其余单品在入口行之后继续向下排，滚动可见（D2）。
+                        items(visibleEntries.take(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
                                 onClick = { onNavigate(WenwenRoute.ItemDetail) },
@@ -287,7 +288,7 @@ fun WardrobeScreen(
                                 onStatsClick = { onNavigate(WenwenRoute.Stats) },
                             )
                         }
-                        items(visibleEntries.drop(9), key = { it.id }) { entry ->
+                        items(visibleEntries.drop(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
                                 onClick = { onNavigate(WenwenRoute.ItemDetail) },
@@ -378,6 +379,7 @@ private fun HeaderCircleButtons(onImportClick: () -> Unit, onSettingsClick: () -
             modifier = Modifier.align(Alignment.TopStart).offset(x = 4.dp),
             visualAlignment = Alignment.TopStart,
             visualOffsetX = 12.dp,
+            iconSize = 17.dp,
         )
         CircleIconButton(
             iconRes = R.drawable.ic_settings,
@@ -385,6 +387,7 @@ private fun HeaderCircleButtons(onImportClick: () -> Unit, onSettingsClick: () -
             onClick = onSettingsClick,
             modifier = Modifier.align(Alignment.TopEnd),
             visualAlignment = Alignment.TopEnd,
+            iconSize = 18.dp,
         )
     }
 }
@@ -397,6 +400,7 @@ private fun CircleIconButton(
     modifier: Modifier = Modifier,
     visualAlignment: Alignment = Alignment.Center,
     visualOffsetX: androidx.compose.ui.unit.Dp = 0.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
 ) {
     val colors = LocalWenwenColors.current
     Box(
@@ -410,7 +414,7 @@ private fun CircleIconButton(
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(iconRes), contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            Icon(painterResource(iconRes), contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(iconSize))
         }
     }
 }
@@ -431,7 +435,7 @@ private fun WardrobeSearchAndFilters(
     val colors = LocalWenwenColors.current
     Column(
         modifier = Modifier.padding(bottom = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
             modifier = Modifier
@@ -454,7 +458,7 @@ private fun WardrobeSearchAndFilters(
                 if (query.isEmpty()) {
                     Text(
                         "搜索单品、颜色、标签",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                        style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
                         color = colors.textSecondary,
                         maxLines = 1,
                     )
@@ -601,7 +605,7 @@ private fun WardrobeChip(
         ) {
             Text(
                 label,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
                 color = foreground,
                 maxLines = 1,
             )
@@ -633,11 +637,11 @@ private fun WardrobeItemCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Box(modifier = Modifier.padding(bottom = 3.dp)) {
+        Box(modifier = Modifier.padding(bottom = 5.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.865f)
+                    .aspectRatio(0.81f)
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
@@ -657,7 +661,7 @@ private fun WardrobeItemCell(
                         }
                     }
                 }
-                if (entry.status != ItemStatus.WEARABLE) {
+                if (entry.status == ItemStatus.WASHING || entry.status == ItemStatus.NEEDS_REPAIR) { // 已收纳不加角标，对设计图只标洗衣中
                     // 角标底用表面色加细边框：次级文字对比度亮暗都过 4.5
                     Box(
                         modifier = Modifier
@@ -768,7 +772,7 @@ private fun WardrobeSkeletonCell() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.865f)
+                .aspectRatio(0.81f)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface),
         )
@@ -877,7 +881,7 @@ private data class Quad(
 @Composable
 private fun WardrobeEntryCards(onStyleClick: () -> Unit, onStatsClick: () -> Unit) {
     val colors = LocalWenwenColors.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
         WardrobeEntryRow(
             iconRes = R.drawable.ic_dress,
             title = "我的风格",
@@ -887,7 +891,7 @@ private fun WardrobeEntryCards(onStyleClick: () -> Unit, onStatsClick: () -> Uni
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 48.dp)
+                .padding(start = 54.dp)
                 .height(1.dp)
                 .background(colors.iconBackground),
         )
@@ -897,6 +901,9 @@ private fun WardrobeEntryCards(onStyleClick: () -> Unit, onStatsClick: () -> Uni
             subtitle = "只看利用率和闲置",
             onClick = onStatsClick,
         )
+        // 入口行后留白，对设计首屏入口与底栏之间的空白，
+        // 后续单品滚动后才露出，不挤进首屏留白。
+        Spacer(Modifier.height(52.dp))
     }
 }
 
@@ -911,7 +918,7 @@ private fun WardrobeEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(57.dp)
+            .height(67.dp)
             .clickable { onClick() }
             .padding(horizontal = 0.dp)
             .semantics {
@@ -923,8 +930,8 @@ private fun WardrobeEntryRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(colors.iconBackground),
             contentAlignment = Alignment.Center,
         ) {
@@ -938,7 +945,7 @@ private fun WardrobeEntryRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                style = WenwenTokens.Typography.body.copy(fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
+                style = WenwenTokens.Typography.body.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
