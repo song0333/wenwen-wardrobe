@@ -72,7 +72,8 @@ demo mode 的具体命令在实现 PR 里定死并写进脚本。实现时先在
 
 ## 六、CI 触发和成本
 
-- 触发：改界面的 PR、push 到 main、tag 发版跑整屏截图。纯文档和非界面 PR 跳过，job 内判断跳过，不用 paths-ignore 卡必需检查。
+- 触发：CI 模拟器只在改界面的 PR 或手动触发（workflow_dispatch 勾选 emulator）时跑整屏截图，缩短等待。纯文档、非界面 PR 和 push 到 main 跳过，job 内判断跳过，不用 paths-ignore 卡必需检查。tag 发版照常跑。
+- 本地先行：提交 PR 前用 scripts/local-emulator-screenshots.sh 在本地模拟器或真机截改前改后亮暗整屏，先看先改，图直接进 PR 描述。CI 模拟器是复核，不是第一发现现场。
 - 独立 job，名称英文，例如 Full-screen screenshot tests。job 写 timeout-minutes，模拟器启动和截图分开计时，挂死不烧额度。
 - 模拟器镜像和 AVD 快照走缓存，缓存 key 含镜像版本。actions 钉完整 commit SHA，和现有 CI 同一条纪律。
 - 新增门禁先以非必需跑一周，稳定后转必需。转必需的决定登记 SPEC-CHANGELOG。试点期红了也要看，不许无视。
