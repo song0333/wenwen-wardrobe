@@ -1,0 +1,24 @@
+name: PR link check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  issue-link:
+    name: Issue link
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR body links an issue
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s' "$PR_BODY" | grep -Eiq '(closes|fixes|resolves|refs|references)[[:space:]]+#[0-9]+'; then
+            echo "PR body links an issue."
+          else
+            echo "::error::PR 描述缺少 Issue 关联。请按模板填写 Closes #编号（合入自动关闭）或 Refs #编号（只关联），并把 PR 加入 Project 文文衣橱计划。"
+            exit 1
+          fi

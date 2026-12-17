@@ -1,3 +1,18 @@
+## 关联 Issue 和 Project
+
+<!-- 必填，删掉本注释和不用的行。模板不会自动填编号，编号必须自己写。
+合入 main 后自动关闭对应 Issue：Closes #编号（一个 PR 关多个就逐行写）
+只关联不关闭（批次还没做完、只推进一部分）：Refs #编号
+批次 Issue #53-#61，页面 Issue #64-#78，里程碑 #62-#63。
+Project：文文衣橱计划 https://github.com/users/song0333/projects/1
+开 PR 后把本 PR 加进 Project 并改 In Progress，合入后改 Done；
+关联的 Issue 关闭后 Project 状态自动变 Done，批次 Issue 未关时手动同步。 -->
+
+Closes #<编号>
+Refs #<批次或页面编号>
+
+- [ ] 本 PR 已加入 Project「文文衣橱计划」并设为 In Progress，合入后改 Done
+
 ## 改了什么
 <!-- 一句话说清改动和为什么。标题英文，描述中文 -->
 
