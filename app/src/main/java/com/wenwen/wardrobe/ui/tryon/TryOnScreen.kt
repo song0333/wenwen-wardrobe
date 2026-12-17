@@ -305,7 +305,7 @@ private fun TryOnContent(
             // 设计图本套搭配行与卡片间距量测对齐：行视觉高 28，上下间距补足
             Spacer(modifier = Modifier.height(13.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(28.dp),
+                modifier = Modifier.fillMaxWidth().height(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -354,13 +354,12 @@ private fun TryOnContent(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(1.dp))
             TryOnItemStrip(
                 items = outfit.items,
                 useDemoPhoto = isDemo && outfit.id == "demo-1",
                 onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
@@ -1068,7 +1067,7 @@ private fun TryOnItemStrip(
                         contentDescription = "${item.name}，${item.detail}，可穿"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Box(
                     modifier = Modifier
