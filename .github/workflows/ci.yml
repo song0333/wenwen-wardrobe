@@ -1,12 +1,7 @@
 name: CI
 on:
-  # 手动触发：需要模拟器整屏截图时勾选，平时不跑，缩短等待
+  # 手动触发只跑常规 CI；整屏截图用本地脚本手动跑，不进 CI
   workflow_dispatch:
-    inputs:
-      emulator:
-        description: 'Run emulator full-screen screenshots'
-        type: boolean
-        default: true
   push:
     branches: [main]
     paths-ignore:
@@ -39,7 +34,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      ui: ${{ steps.detect.outputs.ui }}
       screenshot: ${{ steps.detect.outputs.screenshot }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,15 +42,8 @@ jobs:
       - name: Detect UI changes
         id: detect
         run: |
-          # ui 只认界面路径，模拟器整屏截图按它门控：界面变更或手动触发才跑
           # screenshot 宽一档，workflow 变更也跑内容截图验证流水线本身
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "ui=${{ inputs.emulator }}" >> "$GITHUB_OUTPUT"
-            echo "screenshot=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "ui=false" >> "$GITHUB_OUTPUT"
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -64,11 +51,6 @@ jobs:
           HEAD="${{ github.event.pull_request.head.sha }}"
           CHANGED="$(git diff --name-only "$BASE...$HEAD")"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|visual-baseline/|design-sheets/|assets/)'; then
-            echo "ui=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ui=false" >> "$GITHUB_OUTPUT"
-          fi
           if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|\.github/workflows/|scripts/)'; then
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
           else

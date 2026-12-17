@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 提交 PR 前本地截模拟器整屏图：含状态栏和导航栏，亮暗各一张。
-# 本地先截、先看，CI 模拟器只在界面变更或手动触发时跑，不用每轮等 CI。
+# 本地手动截、先看。整屏截图不进 CI，不用等模拟器 job。
 #
 # 用法：
 #   scripts/local-emulator-screenshots.sh                  # 构建当前代码，截改后图
