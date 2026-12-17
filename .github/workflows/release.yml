@@ -41,14 +41,14 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: bash build.sh
+        run: ./gradlew :app:assembleRelease --no-daemon && cp app/build/outputs/apk/release/*.apk "wenwen-wardrobe-v${VERSION_NAME}.apk"
       - name: 发布 Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" "ai-wardrobe-v${VERSION_NAME}.apk" \
-            --title "AI 衣柜 $TAG" \
+          gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" \
+            --title "文文衣橱 $TAG" \
             --notes "版本 $VERSION_NAME，构建号 $VERSION_CODE。更新说明见 CHANGELOG.md。" \
             --verify-tag
       - name: 清理密钥
