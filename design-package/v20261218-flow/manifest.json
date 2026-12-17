@@ -40,23 +40,23 @@
     },
     {
       "file": "design/17-待确认表单-亮色.webp",
-      "bytes": 40264,
-      "sha256": "36fffd30007b16aa5c81a8e855d557124df57b8a3cf5804d1f7f79c88895865f"
+      "bytes": 41058,
+      "sha256": "215c38bcc960c62802f296f601dc5b80a57e6bbdb2d1a26b2c785be672b6bc9d"
     },
     {
       "file": "annotated/17-待确认表单-亮色标注版-361x800.webp",
-      "bytes": 77874,
-      "sha256": "f31f63236b12483fb663ad35a1d46e5e32d9e7c3a7282c3835e7b76991f73f91"
+      "bytes": 78612,
+      "sha256": "4dc022f932e073430ef2786ade78c82b1709bc050f20bb146f535111c19eb3dd"
     },
     {
       "file": "design/17-待确认表单-暗色.webp",
-      "bytes": 43132,
-      "sha256": "4236c61a2ba88df745cac5a031ad99514c6d7dec4bee9e2cb07cc27cac54b7a6"
+      "bytes": 43868,
+      "sha256": "23db06baeb4121ddfb4ab96ae4e4dc9a8a3475057aadac906e57cbb6de57c394"
     },
     {
       "file": "annotated/17-待确认表单-暗色标注版-361x800.webp",
-      "bytes": 82844,
-      "sha256": "763859031ad9651233cff3d91ca5329d3491f3f397a935b4a36a51f8a9ef5f86"
+      "bytes": 83584,
+      "sha256": "eb37f1368849eea4077b60c7b7a071cc23aa9ad785e936a7a6d92ec4f02174a4"
     },
     {
       "file": "design/18-单品选择器-亮色.webp",
@@ -100,23 +100,23 @@
     },
     {
       "file": "design/20-编辑与身体信息-亮色.webp",
-      "bytes": 35992,
-      "sha256": "716afb45c2aeed829254a9776999de4ad15495f4d11bc311f9fd7a93a9742d1b"
+      "bytes": 35778,
+      "sha256": "baa865acb2a70881f59718326c97c2cb5f0eb574e2f5e4ba8cb2af80e809ba15"
     },
     {
       "file": "annotated/20-编辑与身体信息-亮色标注版-361x800.webp",
-      "bytes": 72444,
-      "sha256": "4e26a880783a47052471cf776497d7cd8272372009e4a57a1da84326cf119fe9"
+      "bytes": 72290,
+      "sha256": "e901cd0c62dae50e483141ed94f0e035e2cd34211a09b72adb6039d4d3e23265"
     },
     {
       "file": "design/20-编辑与身体信息-暗色.webp",
-      "bytes": 38268,
-      "sha256": "83f8eb8d63729f50c745511537205efe46d12652f143acb0ccf26eee35926701"
+      "bytes": 37980,
+      "sha256": "4701cbb0fecf3212b3e9df49fdeadc2b80067e9bcf9314a7c8c6ed7b305b08d5"
     },
     {
       "file": "annotated/20-编辑与身体信息-暗色标注版-361x800.webp",
-      "bytes": 76830,
-      "sha256": "bf683fda29c0468cc0125fe01bd29409a0aadb80837892e728432ceac9951110"
+      "bytes": 76610,
+      "sha256": "31b630d3a08631efe39dd04a4ae9cdec2481d7f69c45e8047c41c029c948110b"
     },
     {
       "file": "design/21-定版确认-亮色.webp",
@@ -140,23 +140,23 @@
     },
     {
       "file": "design/22-失效搭配处理-亮色.webp",
-      "bytes": 43358,
-      "sha256": "aaf4a424d0eab9de2fe5373b81c7e20a601b7f6aba71b1266c2da514877e60f7"
+      "bytes": 43806,
+      "sha256": "71ff41365a4d184e4fe47b5b2737f80880d00a3e07b15157a853ef87a643f242"
     },
     {
       "file": "annotated/22-失效搭配处理-亮色标注版-361x800.webp",
-      "bytes": 78038,
-      "sha256": "8d5c9f94342faa4df65ce614443312ceaa562fa1481eef446799c7c435282d08"
+      "bytes": 78460,
+      "sha256": "f8cb61f5b32b828a286c247dbf8f88b62b716a8f33128e77d270c4d83523a7b3"
     },
     {
       "file": "design/22-失效搭配处理-暗色.webp",
-      "bytes": 45096,
-      "sha256": "7c2de5a18b7b7903c3faad827e7f6d2e1a35c61f2f7c352c80161b346a99d69c"
+      "bytes": 45628,
+      "sha256": "2ca2278c5f5555e122b40fe9122868a588245d26f154df44af7c3b2624d1e047"
     },
     {
       "file": "annotated/22-失效搭配处理-暗色标注版-361x800.webp",
-      "bytes": 81922,
-      "sha256": "e8d497e23d7fe4fa4a9cbf598d2424294824b071287bb61cf88d7a742b007422"
+      "bytes": 82272,
+      "sha256": "51a4bd4a9415446d1f109a8823596ba04e1af4709543a8384c3cae5cce9da2e5"
     },
     {
       "file": "design/23-提醒-亮色.webp",
