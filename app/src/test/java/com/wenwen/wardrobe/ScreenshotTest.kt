@@ -23,6 +23,9 @@ import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
+import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
+import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
+import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -320,5 +323,60 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Empty) }
         }
         capture("src/test/screenshots/tryon-empty-dark.png")
+    }
+
+    @Composable
+    private fun Shuffle(
+        state: ShuffleUiState = ShuffleUiState.Content(demoShuffleOutfits),
+        finished: Boolean = false,
+    ) {
+        // 设计图 05 无底栏，三圆标签和滑动提示首屏全露
+        ShuffleScreen(onBack = {}, onNavigate = {}, initialState = state, initialFinished = finished)
+    }
+
+    @Test fun shuffleContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { Shuffle() }
+        }
+        capture("src/test/screenshots/shuffle-content-light.png")
+    }
+
+    @Test fun shuffleContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { Shuffle() }
+        }
+        capture("src/test/screenshots/shuffle-content-dark.png")
+    }
+
+    @Test fun shuffleFinishedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { Shuffle(finished = true) }
+        }
+        capture("src/test/screenshots/shuffle-finished-light.png")
+    }
+
+    @Test fun shuffleFinishedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { Shuffle(finished = true) }
+        }
+        capture("src/test/screenshots/shuffle-finished-dark.png")
+    }
+
+    @Test fun shuffleEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Shuffle(state = ShuffleUiState.Empty(wearableCount = 3))
+            }
+        }
+        capture("src/test/screenshots/shuffle-empty-light.png")
+    }
+
+    @Test fun shuffleEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                Shuffle(state = ShuffleUiState.Empty(wearableCount = 3))
+            }
+        }
+        capture("src/test/screenshots/shuffle-empty-dark.png")
     }
 }

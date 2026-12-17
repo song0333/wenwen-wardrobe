@@ -1,0 +1,148 @@
+package com.wenwen.wardrobe
+
+import com.wenwen.wardrobe.ui.shuffle.ShuffleController
+import com.wenwen.wardrobe.ui.shuffle.SwipeDecision
+import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
+import com.wenwen.wardrobe.ui.shuffle.swipeDecision
+import com.wenwen.wardrobe.ui.shuffle.swipeRotationDegrees
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShuffleControllerTest {
+
+    @Test fun demoOutfitsMatchBaselineFirstSetAndOneLineReason() {
+        assertEquals(6, demoShuffleOutfits.size)
+        demoShuffleOutfits.forEach { outfit ->
+            assertEquals(5, outfit.items.size)
+            assertTrue(outfit.reason.length <= 30)
+        }
+        assertEquals(
+            listOf("奶油开衫", "白衬衫", "百褶长裙", "乐福鞋", "托特包"),
+            demoShuffleOutfits.first().items.map { it.name },
+        )
+    }
+
+    @Test fun skipAdvancesAndFinishesAtLast() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        assertEquals("1 / 6", controller.pageLabel)
+        repeat(5) { assertTrue(controller.skip()) }
+        assertEquals("6 / 6", controller.pageLabel)
+        assertFalse(controller.finished)
+        // 最后一套再跳过进入完成态，不循环
+        assertFalse(controller.skip())
+        assertTrue(controller.finished)
+        assertEquals(6, controller.skippedCount)
+        assertFalse(controller.skip())
+    }
+
+    @Test fun likeSavesOutfitAndAdvances() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        assertTrue(controller.like())
+        assertEquals(1, controller.likedOutfits.size)
+        assertEquals("shuffle-demo-1", controller.likedOutfits.first().id)
+        assertEquals("2 / 6", controller.pageLabel)
+        assertEquals(0, controller.consecutiveSkips)
+    }
+
+    @Test fun toggleSaveCurrentDoesNotAdvance() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        assertTrue(controller.toggleSaveCurrent())
+        assertTrue(controller.currentLiked)
+        assertEquals("1 / 6", controller.pageLabel)
+        assertFalse(controller.toggleSaveCurrent())
+        assertFalse(controller.currentLiked)
+        assertTrue(controller.likedOutfits.isEmpty())
+    }
+
+    @Test fun lockedItemStaysWhileOthersChange() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.selectSlot(2)
+        assertTrue(controller.toggleLockSelected())
+        assertTrue(controller.isLocked(2))
+        assertTrue(controller.skip())
+        // 锁定位置保留百褶长裙，其余位置换成第二套
+        assertEquals("百褶长裙", controller.current.items[2].name)
+        assertEquals("羊绒大衣", controller.current.items[0].name)
+        assertEquals("百褶长裙", controller.next?.items?.get(2)?.name)
+        // 取消锁定后恢复本套单品
+        assertFalse(controller.toggleLockSelected())
+        assertEquals("直筒西裤", controller.current.items[2].name)
+    }
+
+    @Test fun consecutiveSkipsShowLockHintAndLikeResets() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        repeat(4) { controller.skip() }
+        assertFalse(controller.showLockHint)
+        controller.skip()
+        assertTrue(controller.showLockHint)
+        controller.like()
+        assertFalse(controller.showLockHint)
+        assertTrue(controller.finished)
+    }
+
+    @Test fun lockHintHiddenWhenItemAlreadyLocked() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.toggleLockSelected()
+        repeat(5) { controller.skip() }
+        assertEquals(5, controller.consecutiveSkips)
+        assertFalse(controller.finished)
+        // 已经锁定了单品，不再提示"可以锁定一件"
+        assertFalse(controller.showLockHint)
+    }
+
+    @Test fun savingCurrentResetsConsecutiveSkips() {
+        val deck = demoShuffleOutfits + demoShuffleOutfits.map { it.copy(id = it.id + "-b") }
+        val controller = ShuffleController(deck)
+        repeat(4) { controller.skip() }
+        assertTrue(controller.toggleSaveCurrent())
+        assertEquals(0, controller.consecutiveSkips)
+        controller.skip()
+        assertEquals(1, controller.consecutiveSkips)
+        assertFalse(controller.showLockHint)
+    }
+
+    @Test fun unsavingCurrentDoesNotResetConsecutiveSkips() {
+        val deck = demoShuffleOutfits + demoShuffleOutfits.map { it.copy(id = it.id + "-b") }
+        val controller = ShuffleController(deck)
+        // 先存下第一套，跳过四套后回到同组合的第二轮第一套取消存下
+        assertTrue(controller.toggleSaveCurrent())
+        repeat(6) { controller.skip() }
+        assertTrue(controller.currentLiked)
+        assertEquals(6, controller.consecutiveSkips)
+        assertFalse(controller.toggleSaveCurrent())
+        // 取消存下不是喜欢信号，连续跳过计数保留
+        assertEquals(6, controller.consecutiveSkips)
+    }
+
+    @Test fun restartKeepsLikedAndClearsLocks() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.toggleLockSelected()
+        controller.like()
+        while (!controller.finished) controller.skip()
+        controller.restart()
+        assertFalse(controller.finished)
+        assertEquals("1 / 6", controller.pageLabel)
+        assertEquals(1, controller.likedOutfits.size)
+        assertTrue(controller.lockedSlots.isEmpty())
+        assertEquals(0, controller.skippedCount)
+    }
+
+    @Test fun swipeThresholdIsThirtyPercentOfWidth() {
+        assertEquals(SwipeDecision.NONE, swipeDecision(0f, 300f))
+        assertEquals(SwipeDecision.NONE, swipeDecision(89f, 300f))
+        assertEquals(SwipeDecision.LIKE, swipeDecision(90f, 300f))
+        assertEquals(SwipeDecision.NONE, swipeDecision(-89f, 300f))
+        assertEquals(SwipeDecision.SKIP, swipeDecision(-90f, 300f))
+        assertEquals(SwipeDecision.NONE, swipeDecision(200f, 0f))
+    }
+
+    @Test fun swipeRotationCapsAtEightDegrees() {
+        assertEquals(0f, swipeRotationDegrees(0f, 300f), 0.001f)
+        assertEquals(4f, swipeRotationDegrees(150f, 300f), 0.001f)
+        assertEquals(8f, swipeRotationDegrees(600f, 300f), 0.001f)
+        assertEquals(-8f, swipeRotationDegrees(-600f, 300f), 0.001f)
+        assertEquals(0f, swipeRotationDegrees(100f, 0f), 0.001f)
+    }
+}

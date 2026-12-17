@@ -14,7 +14,7 @@ enum class WenwenRoute(
     Wardrobe("我的衣橱", isTab = true, showsBottomBar = true),
     Match("搭配", isTab = true, showsBottomBar = true),
     TryOn("试穿", isTab = false, showsBottomBar = false),
-    Shuffle("洗牌搭配", isTab = false, showsBottomBar = true),
+    Shuffle("洗牌搭配", isTab = false, showsBottomBar = false),
     Import("录入衣服", isTab = false, showsBottomBar = true),
     WeekPlan("本周计划", isTab = false, showsBottomBar = true),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
