@@ -823,13 +823,13 @@ private fun TodayErrorBanner(message: String, onRetry: () -> Unit) {
     }
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun TodayLightPreview() {
     WenwenWardrobeTheme(darkTheme = false) { TodayScreen(onNavigate = {}) }
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun TodayDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) { TodayScreen(onNavigate = {}) }

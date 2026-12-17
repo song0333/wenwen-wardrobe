@@ -128,6 +128,9 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
           restore-keys: gradle-
+      - name: Check screenshot baseline size
+        # 所有基准图固定 361x800 视口，尺寸不符判失败
+        run: python3 scripts/check-screenshot-size.py
       - name: Screenshot tests
         # 缺基准图直接判失败，不许在 CI 里现录现过
         # 截图步实测 33-47 秒，分片多一份准备和缓存恢复约 40 秒，现在不划算；十五页齐了超 2 分钟再分片
