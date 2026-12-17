@@ -25,7 +25,7 @@ fi
 if ! avdmanager list avd | grep -q "Name: $AVD_NAME"; then
   echo no | avdmanager create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel_6 --force
   # 新版工具把 AVD 放在 ~/.config/.android/avd，旧版在 ~/.android/avd，两处都找
-  CONFIG="$(find "$HOME/.android/avd" "$HOME/.config/.android/avd" -path "*/$AVD_NAME.avd/config.ini" 2>/dev/null | head -n 1)"
+  CONFIG="$(find "$HOME/.android/avd" "$HOME/.config/.android/avd" -path "*/$AVD_NAME.avd/config.ini" 2>/dev/null | head -n 1 || true)"
   [ -n "$CONFIG" ] || { echo "找不到 AVD config.ini"; avdmanager list avd; exit 1; }
   {
     echo "hw.lcd.width=1264"
