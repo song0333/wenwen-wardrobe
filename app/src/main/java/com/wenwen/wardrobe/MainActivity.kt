@@ -4,8 +4,15 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.AppearancePrefs
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 class MainActivity : ComponentActivity() {
@@ -21,6 +28,17 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.TRANSPARENT
         window.isStatusBarContrastEnforced = false
         window.isNavigationBarContrastEnforced = false
-        setContent { WenwenWardrobeTheme { WenwenApp() } }
+        setContent {
+            var appearance by remember { mutableStateOf(AppearancePrefs.load(this)) }
+            WenwenWardrobeTheme(darkTheme = appearance.isDark(isSystemInDarkTheme())) {
+                WenwenApp(
+                    appearance = appearance,
+                    onAppearanceChange = { mode: AppearanceMode ->
+                        appearance = mode
+                        AppearancePrefs.save(this, mode)
+                    },
+                )
+            }
+        }
     }
 }

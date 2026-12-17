@@ -34,6 +34,7 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.components.WenwenTitleBar
 import com.wenwen.wardrobe.ui.components.sampleOutfitItems
+import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
@@ -74,7 +75,10 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
  * 页面内容先占位，后续批次逐页替换，路由和底栏规则不变。
  */
 @Composable
-fun WenwenApp() {
+fun WenwenApp(
+    appearance: AppearanceMode = AppearanceMode.System,
+    onAppearanceChange: (AppearanceMode) -> Unit = {},
+) {
     val navigator = remember { WenwenNavigator() }
     var version by remember { mutableIntStateOf(0) }
     // 读一次 version，让返回栈变化触发重组
@@ -106,6 +110,8 @@ fun WenwenApp() {
     ) {
         if (route == WenwenRoute.Settings) {
             SettingsScreen(
+                appearance = appearance,
+                onAppearanceChange = onAppearanceChange,
                 onBack = {
                     navigator.goBack()
                     version++

@@ -58,7 +58,8 @@ jobs:
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           SIZE="$(stat -c%s "$APK")"
           PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          CHANNEL="$CHANNEL" SHA256="$SHA256" SIZE="$SIZE" PUBLISHED_AT="$PUBLISHED_AT" python3 - <<'PYEOF'
+          RELEASE_NOTES="$(python3 scripts/release-notes.py "$VERSION_NAME")"
+          CHANNEL="$CHANNEL" SHA256="$SHA256" SIZE="$SIZE" PUBLISHED_AT="$PUBLISHED_AT" RELEASE_NOTES="$RELEASE_NOTES" python3 - <<'PYEOF'
           import json, os
           version = os.environ["VERSION_NAME"]
           manifest = {
@@ -72,7 +73,7 @@ jobs:
                         f"v{version}/wenwen-wardrobe-v{version}.apk",
               "apkSize": int(os.environ["SIZE"]),
               "sha256": os.environ["SHA256"],
-              "releaseNotes": f"文文衣橱 {version}",
+              "releaseNotes": os.environ["RELEASE_NOTES"],
               "publishedAt": os.environ["PUBLISHED_AT"],
               "mandatory": False,
           }
@@ -92,7 +93,7 @@ jobs:
         run: |
           gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig \
             --title "$TAG" \
-            --notes "Version $VERSION_NAME，build $VERSION_CODE。更新说明见 CHANGELOG.md。" \
+            --notes-file <(python3 scripts/release-notes.py "$VERSION_NAME") \
             --verify-tag
       - name: Clean up keystore
         if: always()

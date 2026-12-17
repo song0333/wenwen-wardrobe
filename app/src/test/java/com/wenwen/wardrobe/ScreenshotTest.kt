@@ -19,6 +19,8 @@ import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.settings.SettingsScreen
+import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +58,24 @@ class ScreenshotTest {
     @Test fun scaffoldDark() {
         composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp() } }
         capture("src/test/screenshots/scaffold-dark.png")
+    }
+
+    @Test fun settingsLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                SettingsScreen(appearance = AppearanceMode.Light, onBack = {}, showUpdateCard = false)
+            }
+        }
+        capture("src/test/screenshots/settings-light.png")
+    }
+
+    @Test fun settingsDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                SettingsScreen(appearance = AppearanceMode.Dark, onBack = {}, showUpdateCard = false)
+            }
+        }
+        capture("src/test/screenshots/settings-dark.png")
     }
 
     @Test fun componentsLight() {
