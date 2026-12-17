@@ -11,7 +11,9 @@ Project：文文衣橱计划 https://github.com/users/song0333/projects/1
 Closes #<编号>
 Refs #<批次或页面编号>
 
-- [ ] 本 PR 已加入 Project「文文衣橱计划」并设为 In Progress，合入后改 Done
+Project：[文文衣橱计划](https://github.com/users/song0333/projects/1)
+
+- [ ] 本 PR 已加入 Project 并设为 In Progress，合入后改 Done
 
 ## 改了什么
 <!-- 一句话说清改动和为什么。标题英文，描述中文 -->

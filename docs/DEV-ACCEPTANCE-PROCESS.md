@@ -119,4 +119,4 @@
 
 **【必须】**开 PR 后把 PR 加入 Project「文文衣橱计划」（https://github.com/users/song0333/projects/1）并设 In Progress，合入后改 Done。关联 Issue 已关闭但批次 Issue 未关时，手动同步批次状态，不许漏更。
 
-**【必须】**PR 描述没有 `Closes #编号` 或 `Refs #编号` 时，pr-link-check workflow 报错，不许合入。自动检查只验关联存在，不代替作者判断关哪条、Project 状态是否同步。
+**【必须】**自动关联是合入门禁：PR 描述必须同时含 `Closes #编号` 或 `Refs #编号`、「关联 Issue 和 Project」段和 Project 链接或名称，缺任一项 pr-link-check workflow 判失败，不许合入。门禁只验关联存在，不代替作者判断关哪条、Project 状态是否同步。

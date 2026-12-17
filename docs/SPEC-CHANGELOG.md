@@ -27,10 +27,10 @@
 
 ## 2026-12-18 PR 模板加 Issue/Project 关联段和自动检查
 
-- 改了什么：PR 模板新增关联 Issue 和 Project 必填段，写明 Closes 合入自动关闭、Refs 只关联、批次和页面编号范围和 Project 链接；新增 pr-link-check workflow，PR 描述没有 Closes/Refs 编号就报错；写入 docs/DEV-ACCEPTANCE-PROCESS.md 第八节和 AGENTS.md 流程硬约束。
+- 改了什么：PR 模板新增关联 Issue 和 Project 必填段，写明 Closes 合入自动关闭、Refs 只关联、批次和页面编号范围和 Project 链接；新增 pr-link-check 门禁 workflow，PR 描述缺 Closes/Refs 编号、关联段或 Project 链接任一项判失败；写入 docs/DEV-ACCEPTANCE-PROCESS.md 第八节和 AGENTS.md 流程硬约束。
 - 为什么改：模板原来没有关联段，PR 不会自动关联 Issue/Project，靠手动容易漏更状态。
 - 影响页面：无界面影响，影响全部后续 PR 流程。
-- 确认：用户 2026-12-18 问 PR 模板会自动关联吗，要求没有就补上，并要求写入规范。
+- 确认：用户 2026-12-18 问 PR 模板会自动关联吗，要求没有就补上，并要求写入规范、写入门禁。
 - 关联 PR：本 PR。
 
 ## 2026-12-18 字体按设计图，推翻 D1 11sp 下限
