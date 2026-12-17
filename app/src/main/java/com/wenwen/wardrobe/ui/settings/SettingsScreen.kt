@@ -135,13 +135,16 @@ fun SettingsScreen(
             ) {
                 Text("外观模式", style = WenwenTokens.Typography.body, color = colors.textPrimary)
                 Spacer(Modifier.weight(1f))
-                Row(
-                    Modifier.clip(WenwenTokens.Radius.capsule)
-                        .background(colors.settingsSegmentTrack)
-                        .padding(2.dp)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().height(28.dp).align(Alignment.Center)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.settingsSegmentTrack),
+                    )
+                    Row(
+                        Modifier.height(44.dp).padding(horizontal = 2.dp).selectableGroup(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     AppearanceMode.entries.forEach { item ->
                         val selected = appearance == item
                         Box(
@@ -159,7 +162,7 @@ fun SettingsScreen(
                                         if (selected) colors.chipSelected
                                         else colors.settingsSegmentTrack,
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    .padding(horizontal = 12.dp, vertical = 3.dp),
                             ) {
                                 Text(
                                     item.label,
@@ -170,6 +173,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
