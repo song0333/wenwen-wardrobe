@@ -39,6 +39,10 @@ jobs:
             echo "尚无截图基准，先记录骨架截图"
             ./gradlew :app:recordRoborazziDebug --no-daemon
           fi
+        # 失败时打印测试报告细节
+      - name: 打印截图测试失败细节
+        if: failure()
+        run: cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -200
       - name: 构建 debug 包
         run: ./gradlew :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

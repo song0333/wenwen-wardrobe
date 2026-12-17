@@ -69,4 +69,5 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.32.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
