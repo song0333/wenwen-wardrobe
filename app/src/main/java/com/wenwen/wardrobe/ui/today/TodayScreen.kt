@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -563,6 +564,8 @@ private fun TryOnHero(
             painterResource(R.drawable.today_hero_demo),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
+            alignment = BiasAlignment(0f, 0.55f),
             modifier = Modifier.fillMaxSize(),
         )
         Row(
