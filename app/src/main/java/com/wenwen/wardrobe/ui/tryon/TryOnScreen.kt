@@ -360,7 +360,7 @@ private fun TryOnContent(
                 onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
