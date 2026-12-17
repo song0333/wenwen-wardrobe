@@ -1,0 +1,157 @@
+package com.wenwen.wardrobe.ui.today
+
+/** 单品图示种类。真照片接线后换成照片，种类只决定演示图示画法。 */
+enum class GarmentKind { COAT, TOP, BOTTOM, SHOES, BAG, DRESS }
+
+/** 今日页单品展示模型。数据先模拟，接口形状按 B2 仓库预留。 */
+data class TodayItem(
+    val name: String,
+    val detail: String,
+    val kind: GarmentKind,
+    /** 图示配色档位，0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉，只引用令牌色。 */
+    val colorTier: Int = 0,
+)
+
+/** 一套今日搭配。理由只给一句话，天气一句带穿衣提示。 */
+data class TodayOutfit(
+    val id: String,
+    val weatherLine: String,
+    val reason: String,
+    val items: List<TodayItem>,
+    val sizeHint: String = "165cm / 48kg · 推荐 M 码",
+)
+
+/** 今日页四种状态互斥，判定在数据层，界面只负责显示。 */
+sealed interface TodayUiState {
+    data object Loading : TodayUiState
+
+    /** 常穿不足 30 件时引导录入，不硬凑推荐。 */
+    data class Empty(val commonCount: Int, val targetCount: Int = 30) : TodayUiState
+
+    /** 推荐失败保留上一套，没有上一套时只显示失败卡。 */
+    data class Error(val message: String, val retainedOutfit: TodayOutfit? = null) : TodayUiState
+
+    data class Content(val outfits: List<TodayOutfit>) : TodayUiState
+}
+
+/**
+ * 今日页交互状态。纯逻辑不依赖界面，方便单元测试。
+ * 规则：换一套换到最后一套为止，换完提示就这几套并保留当前套；
+ * 点就穿这套后进入已确认，不再重复推荐，换一套同时停用；
+ * 昨天穿什么同屏一键确认，确认后只显示记录结果。
+ */
+class TodayController(outfits: List<TodayOutfit>) {
+    init {
+        require(outfits.isNotEmpty()) { "今日搭配至少要有一套" }
+        require(outfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+    }
+
+    private val outfits = outfits.toList()
+
+    var currentIndex: Int = 0
+        private set
+    var confirmed: Boolean = false
+        private set
+    var liked: Boolean = false
+        private set
+    var favorited: Boolean = false
+        private set
+    var swapExhausted: Boolean = false
+        private set
+
+    /** 昨天是否穿了那套，null 表示还没确认。 */
+    var yesterdayWore: Boolean? = null
+        private set
+
+    val current: TodayOutfit get() = outfits[currentIndex]
+    val outfitCount: Int get() = outfits.size
+    val pageLabel: String get() = "${currentIndex + 1} / ${outfits.size}"
+    val canSwap: Boolean get() = !confirmed
+
+    /** 换下一套。成功返回 true；已确认或换完返回 false 并保留当前套。 */
+    fun swap(): Boolean {
+        if (confirmed) return false
+        if (currentIndex >= outfits.lastIndex) {
+            swapExhausted = true
+            return false
+        }
+        currentIndex++
+        liked = false
+        favorited = false
+        if (currentIndex >= outfits.lastIndex) swapExhausted = true
+        return true
+    }
+
+    /** 就穿这套。确认后不再重复推荐，重复点击不改变状态。 */
+    fun confirm() {
+        confirmed = true
+    }
+
+    fun toggleLike() {
+        liked = !liked
+    }
+
+    fun toggleFavorite() {
+        favorited = !favorited
+    }
+
+    fun confirmYesterday(wore: Boolean) {
+        if (yesterdayWore == null) yesterdayWore = wore
+    }
+}
+
+/** 天气拿不到时只显示日期，不显示假天气。 */
+fun todaySubtitle(weatherLine: String?, dateLine: String): String =
+    weatherLine?.takeIf { it.isNotBlank() } ?: dateLine
+
+/** 演示数据，带演示标签使用。真数据接线后删除，界面零改动。 */
+val demoTodayOutfits: List<TodayOutfit> = listOf(
+    TodayOutfit(
+        id = "demo-1",
+        weatherLine = "今天 12°C 多云 · 微风，适合穿羊绒大衣",
+        reason = "羊绒大衣配直筒西裤，保暖又利落。",
+        items = listOf(
+            TodayItem("羊绒大衣", "驼色 · M", GarmentKind.COAT, colorTier = 0),
+            TodayItem("针织打底", "奶白 · M", GarmentKind.TOP, colorTier = 1),
+            TodayItem("直筒西裤", "浅灰 · M", GarmentKind.BOTTOM, colorTier = 2),
+            TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("托特包", "燕麦棕 · 小号", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-2",
+        weatherLine = "今天 12°C 多云 · 微风，风衣正合适",
+        reason = "米色风衣配牛仔裤，轻便又精神。",
+        items = listOf(
+            TodayItem("米色风衣", "米色 · M", GarmentKind.COAT, colorTier = 1),
+            TodayItem("条纹衬衫", "蓝白 · S", GarmentKind.TOP, colorTier = 2),
+            TodayItem("直筒牛仔裤", "深蓝 · 27", GarmentKind.BOTTOM, colorTier = 3),
+            TodayItem("小白鞋", "白色 · 37", GarmentKind.SHOES, colorTier = 1),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-3",
+        weatherLine = "今天 12°C 多云 · 微风，深色大衣压得住",
+        reason = "深灰大衣配针织裙，温柔里带一点利落。",
+        items = listOf(
+            TodayItem("深灰大衣", "深灰 · M", GarmentKind.COAT, colorTier = 3),
+            TodayItem("高领针织", "燕麦 · M", GarmentKind.TOP, colorTier = 0),
+            TodayItem("针织半裙", "奶白 · M", GarmentKind.DRESS, colorTier = 1),
+            TodayItem("短靴", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-4",
+        weatherLine = "今天 12°C 多云 · 微风，针织裙加外套刚好",
+        reason = "蜜桃针织配浅色西裤，气色看起来更好。",
+        items = listOf(
+            TodayItem("短款外套", "奶白 · M", GarmentKind.COAT, colorTier = 1),
+            TodayItem("蜜桃针织", "蜜桃粉 · M", GarmentKind.TOP, colorTier = 4),
+            TodayItem("浅色西裤", "米白 · M", GarmentKind.BOTTOM, colorTier = 1),
+            TodayItem("玛丽珍鞋", "驼色 · 37", GarmentKind.SHOES, colorTier = 0),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
+        ),
+    ),
+)

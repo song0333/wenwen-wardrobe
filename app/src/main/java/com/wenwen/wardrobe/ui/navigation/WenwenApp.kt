@@ -27,6 +27,7 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.components.WenwenTitleBar
 import com.wenwen.wardrobe.ui.components.sampleOutfitItems
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
@@ -92,7 +93,15 @@ fun WenwenApp() {
             }
         },
     ) { padding ->
-        PlaceholderScreen(
+        if (route == WenwenRoute.Today) {
+            TodayScreen(
+                onNavigate = {
+                    navigator.navigate(it)
+                    version++
+                },
+                modifier = Modifier.padding(padding),
+            )
+        } else PlaceholderScreen(
             route = route,
             canGoBack = navigator.canGoBack,
             onBack = {
