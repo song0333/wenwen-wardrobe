@@ -49,7 +49,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" \
-            --title "文文衣橱 $TAG" \
+            --title "$TAG" \
             --notes "Version $VERSION_NAME，build $VERSION_CODE。更新说明见 CHANGELOG.md。" \
             --verify-tag
       - name: Clean up keystore
