@@ -41,10 +41,10 @@
 
 ## 应用内升级渠道（2026-12-17 定版）
 
-- 渠道：源码仓库 `song0333/wenwen-wardrobe` 已公开，Release 作发版记录；应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK。不上应用商店。App 内不放 GitHub 令牌，只通过 HTTPS 读取公开清单和资产。细则见 docs/UPDATE-CHANNEL.md。
-- 双渠道：`test` 渠道先给开发验收机，`stable` 渠道再给朋友使用机。同一 APK 晋升渠道时不重打、不改 versionCode，只更新签名清单的渠道状态；朋友机默认只看 `stable`。
-- 每个 Release 必须同时挂正式签名 APK、`update-manifest.json` 和清单分离签名。清单至少写 schemaVersion、channel、packageName、versionName、versionCode、minSdk、publishedAt、apkFileName、apkUrl、apkSize、apkSha256、changelog、mandatory、status。清单签名私钥只进发版环境，客户端只内置公钥。
-- App 检查顺序固定：HTTPS 读取清单，验证清单签名，核对包名 `com.wenwen.wardrobe`、渠道、最低系统和 versionCode 大于当前版本；下载后核对文件大小和 SHA-256，再核对 APK 签名证书与当前 App 一致。错包、降级、哈希不符、签名不符一律拒绝安装并保留当前版本。
-- 体验口径：首次手动安装带升级功能的版本，并由用户授权安装应用。后续启动时和 WorkManager 周期任务在后台检查下载，下载完成后在应用内提示一键升级。系统允许且满足免确认条件时可以免确认；不把完全静默写成保证，不模拟点击，不绕过系统确认。
-- 停推机制：清单 `status` 可标 `withdrawn`，客户端跳过已撤回版本。发错版不删 tag、不删 Release、不覆盖同名 APK；立即停推问题版本，递增版本号发修复版。数据结构变更必须向前兼容，旧数据新版能读。
-- 验证门禁：升级功能合入前至少验荣耀 Magic6 和一加 Ace 2 Pro 旧版升新版、数据保留、断网续传或重试、取消安装、空间不足、错包拒绝、降级拒绝、test/stable 渠道隔离。安全或数据项失败就阻断发布。
+- 渠道：源码仓库 `song0333/wenwen-wardrobe` 已公开，Release 作发版记录；应用内升级保留专用公开更新仓库 `song0333/wenwen-wardrobe-updates` 分发签名清单和正式 APK。不上应用商店。App 内不放 GitHub 令牌，只通过 HTTPS 读取公开清单和资产。每次发版照 docs/RELEASE-UPGRADE-RUNBOOK.md 执行，渠道细则见 docs/UPDATE-CHANNEL.md。
+- 双渠道：`test` 渠道先给开发验收机，`stable` 渠道再给朋友使用机。朋友机默认只看 `stable`。当前实现按版本名决定渠道，带 `-test.` 的版本进测试渠道，正式版本进稳定渠道；同一测试 APK 还不能直接改成稳定清单，因为渠道字段参与签名。稳定版打正式版本 tag 重新构建和签名。以后实现同包晋升时，先补清单重签流程和验证。
+- 每个 Release 必须同时挂正式签名 APK、`manifest.json` 和 `manifest.json.sig`。清单写 schemaVersion、packageName、channel、versionName、versionCode、minSdk、apkUrl、apkSize、sha256、releaseNotes、publishedAt、mandatory。清单签名私钥只进发版环境，客户端只内置公钥。当前客户端解析 mandatory，但还没有强制升级行为。
+- App 检查顺序固定：HTTPS 读取清单，验证清单签名，核对包名 `com.wenwen.wardrobe`、渠道、最低系统和 versionCode 大于当前版本；下载后核对文件大小和 SHA-256，再核对 APK 内部包名、versionCode 和签名证书。错包、降级、哈希不符、签名不符一律拒绝安装并保留当前版本。
+- 体验口径：首次手动安装带升级功能的版本，并由用户授权安装应用。当前实现进入设置页时检查更新，用户点下载并更新后在应用内下载校验，再打开系统安装确认页。后台周期检查和下载还没有实现。不把完全静默写成保证，不模拟点击，不绕过系统确认。
+- 停推机制：还没有同步到更新渠道时不要运行同步脚本；已经同步时，把对应渠道的 `manifest.json` 和 `manifest.json.sig` 成对退回上一版签名文件。当前没有已经生效的 `status: withdrawn` 撤回字段。发错版不删 tag、不删 Release、不覆盖同名 APK；立即停推问题版本，递增版本号发修复版。已经升级的用户不能降级，只能升级到更高修复版。数据结构变更必须向前兼容，旧数据新版能读。
+- 验证门禁：正式稳定版发布前至少验荣耀 Magic6 和一加 Ace 2 Pro 旧版升新版、数据保留、断网重试、取消安装、空间不足、错包拒绝、降级拒绝、test/stable 渠道隔离。安全或数据项失败就阻断发布。2026-12-17 荣耀 Magic6 已完成 test.5 升 test.6，一加 Ace 2 Pro 尚未验证。
