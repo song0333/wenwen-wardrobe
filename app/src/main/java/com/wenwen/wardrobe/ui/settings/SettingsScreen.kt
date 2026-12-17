@@ -137,12 +137,12 @@ fun SettingsScreen(
                 Spacer(Modifier.weight(1f))
                 Box(contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.width(176.dp).height(28.dp).align(Alignment.Center)
+                        Modifier.width(190.dp).height(28.dp).align(Alignment.Center)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(colors.settingsSegmentTrack),
                     )
                     Row(
-                        Modifier.width(176.dp).height(44.dp).padding(horizontal = 2.dp).selectableGroup(),
+                        Modifier.width(190.dp).height(44.dp).padding(horizontal = 2.dp).selectableGroup(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                     AppearanceMode.entries.forEach { item ->
