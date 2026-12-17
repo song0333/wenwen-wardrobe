@@ -1,5 +1,12 @@
 name: CI
 on:
+  # 手动触发：需要模拟器整屏截图时勾选，平时不跑，缩短等待
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: 'Run emulator full-screen screenshots'
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths-ignore:
@@ -26,10 +33,51 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
-    name: Build
+  # 只给截图 job 做门控，其他 job 不等它，避免串行等待
+  changes:
+    name: Detect changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      ui: ${{ steps.detect.outputs.ui }}
+      screenshot: ${{ steps.detect.outputs.screenshot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect UI changes
+        id: detect
+        run: |
+          # ui 只认界面路径，模拟器整屏截图按它门控：界面变更或手动触发才跑
+          # screenshot 宽一档，workflow 变更也跑内容截图验证流水线本身
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "ui=${{ inputs.emulator }}" >> "$GITHUB_OUTPUT"
+            echo "screenshot=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+            echo "screenshot=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          CHANGED="$(git diff --name-only "$BASE...$HEAD")"
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|visual-baseline/|design-sheets/|assets/)'; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|\.github/workflows/|scripts/)'; then
+            echo "screenshot=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "screenshot=false" >> "$GITHUB_OUTPUT"
+          fi
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Device smoke script tests
@@ -44,14 +92,31 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
           restore-keys: gradle-
       - name: Static analysis
         run: ./gradlew :app:lintDebug --no-daemon
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --no-daemon
-      - name: Coverage gate
-        run: ./gradlew :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: gradle-
+      - name: Unit tests and coverage gate
+        # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -61,22 +126,33 @@ jobs:
             app/schemas/
           retention-days: 14
           if-no-files-found: ignore
+  screenshot:
+    name: Screenshot tests
+    needs: changes
+    if: needs.changes.outputs.screenshot == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: gradle-
       - name: Screenshot tests
         # 缺基准图直接判失败，不许在 CI 里现录现过
+        # 截图步实测 33-47 秒，分片多一份准备和缓存恢复约 40 秒，现在不划算；十五页齐了超 2 分钟再分片
         run: ./gradlew :app:verifyRoborazziDebug --no-daemon
-        # 失败时打印测试报告细节
       - name: Print screenshot test failures
         if: failure()
         run: cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -200
-      - name: Compile release
-        run: ./gradlew :app:compileReleaseKotlin --no-daemon
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -86,3 +162,29 @@ jobs:
             app/build/outputs/roborazzi/
           retention-days: 14
           if-no-files-found: ignore
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: gradle-
+      - name: Compile release and build debug APK
+        # 一次调用跑完，正式包编译防回归和调试包一起出
+        run: ./gradlew :app:compileReleaseKotlin :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
