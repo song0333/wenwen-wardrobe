@@ -48,6 +48,7 @@ fun SettingsScreen(
     onAppearanceChange: (AppearanceMode) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showUpdateCard: Boolean = true,
 ) {
     val context = LocalContext.current
     val colors = LocalWenwenColors.current
@@ -126,7 +127,7 @@ fun SettingsScreen(
             Divider()
             ValueRow("关于文文衣橱", "", chevron = true)
         }
-        UpdateCard()
+        if (showUpdateCard) UpdateCard()
     }
 }
 
