@@ -5,8 +5,10 @@
 ## 产品与设计
 - design-spec.md：详细设计方案，总览、十五页、图标、logo、强约束、目标设备、定版决策
 - ../design-package/v20261217/README.md：定版设计包 v20261217，三十张设计图加三十张标注图 WebP 和 manifest，底栏药丸口径优先于旧图底栏
-- DESIGN-ADJUDICATIONS.md：系统性差异裁决登记，D1 小字 11sp 最小档、D2 折叠入口、D3 chevron-left、实心爱心、lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，含适用范围和待用户确认项
+- DESIGN-ADJUDICATIONS.md：系统性差异裁决登记，D1 小字 11sp 最小档、D2 折叠入口、D3 chevron-left、实心爱心、lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，用户 2026-12-17 已确认
+- DESIGN-SPEC-AUDIT-20261217.md：设计方案预览逐节审计与统一方案，十五屏缺陷、令牌口径、待裁决清单（底栏、图标、搜索口径已按 #48/#49/#50 与 #18 实测更新）
 - DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
+- BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - UI-SPECS.md：加载失败空状态、动效清单、无障碍
 - SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
 
@@ -43,4 +45,4 @@
 - github-android-ci-20261217.md、github-android-best-practice-20261217.md：GitHub Android CI 调研
 
 ## 资源（在 wardrobe-ui-set 目录）
-十五页基准图、二十八张设计图、图标 SVG 三十一个、logo 三层加通知图标、空状态八张、占位图两张、方案预览页。
+十五页亮暗三十张 361x800 设计图为当前视觉真源；旧 visual-baseline 与 design-sheets 为旧视口证据。图标 SVG 三十八个共享集定版（#49），chevron-left、实心爱心、lock-open 缺失待补（D3）。logo 蝴蝶结裙优化版未定版未入仓。方案预览页与仓库规范每阶段同步。
