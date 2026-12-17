@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
@@ -106,7 +107,8 @@ fun TryOnScreen(
             .fillMaxSize()
             .background(colors.pageBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            // 本页按设计图量测：361dp 宽内容区约 335dp，左右边距 13dp（全局令牌 20dp 不动）
+            .padding(horizontal = 13.dp)
             .padding(
                 top = WenwenTokens.Spacing.pageMargin,
                 bottom = WenwenTokens.Spacing.sectionGap,
@@ -149,8 +151,10 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
         ) {
             Text(
                 "虚拟试穿",
-                // 顶部栏标题对齐设计图约 17sp，不用页面大标题档
+                // 设计图量测（361dp 换算）：标题字高约 13.8dp、行高 17dp
                 style = WenwenTokens.Typography.titleSmall.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 17.sp,
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -160,7 +164,11 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
             )
             Text(
                 "AI 智能搭配 · 真实上身效果",
-                style = WenwenTokens.Typography.caption,
+                // 设计图副题字高约 8.1dp、行高 12dp
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                ),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -223,7 +231,8 @@ private fun HeaderIconButton(icon: ImageVector, description: String, onClick: ()
             icon,
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(20.dp),
+            // 设计图顶栏图标字形高约 13.4-14.2dp，18dp 图标盒的字形与之接近
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -247,7 +256,7 @@ private fun TryOnContent(
     val outfit = controller.current
     val generation = controller.generation
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!immersive) {
             TryOnSegmented(
                 mode = controller.mode,
@@ -298,14 +307,20 @@ private fun TryOnContent(
             ) {
                 Text(
                     "本套搭配",
+                    // 设计图本套搭配字高约 11.4dp
                     style = WenwenTokens.Typography.body.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.textPrimary,
                 )
                 Text(
                     "  共 ${outfit.items.size} 件",
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                    ),
                     color = colors.textSecondary,
                     modifier = Modifier.weight(1f),
                 )
@@ -321,14 +336,17 @@ private fun TryOnContent(
                 ) {
                     Text(
                         "查看详情",
-                        style = WenwenTokens.Typography.caption,
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                        ),
                         color = colors.textSecondary,
                     )
                     Icon(
                         Icons.Filled.ChevronRight,
                         contentDescription = null,
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -356,7 +374,7 @@ private fun TryOnContent(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1.5f),
+                    modifier = Modifier.weight(1f),
                 )
                 SwapButton(
                     enabled = controller.canSwap && !swapping &&
@@ -391,7 +409,10 @@ private fun TryOnContent(
             if (notice != null) {
                 Text(
                     notice,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                    ),
                     color = colors.textSecondary,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
@@ -412,64 +433,84 @@ private fun TryOnContent(
 private fun TryOnController.currentIndexIsLast(): Boolean =
     pageLabel.substringBefore(" /").toInt() >= outfitCount
 
-/** 分段控件三段：上身、分解、图层。高 40，可点区补足，选中带底色加粗。 */
+/** 分段控件三段：上身、分解、图层。设计图量测外框高约 32dp、选中胶囊约 26dp、字高约 11.4dp；触摸区透明扩到 44dp。 */
 @Composable
 private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Unit) {
     val colors = LocalWenwenColors.current
     val isDark = colors == WenwenTokens.darkColors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Box(
+        modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
+        contentAlignment = Alignment.Center,
     ) {
-        TryOnViewMode.entries.forEach { entry ->
-            val selected = entry == mode
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(WenwenTokens.Size.segmentedHeight)
-                    .then(
-                        if (selected && !isDark) {
-                            Modifier.shadow(2.dp, WenwenTokens.Radius.capsule)
-                        } else {
-                            Modifier
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(colors.surface)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TryOnViewMode.entries.forEach { entry ->
+                val selected = entry == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable { onSelect(entry) }
+                        .semantics {
+                            role = Role.Button
+                            this.selected = selected
+                            contentDescription = if (selected) {
+                                "${entry.label}，已选中"
+                            } else {
+                                entry.label
+                            }
                         },
-                    )
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(
-                        when {
-                            !selected -> Color.Transparent
-                            isDark -> colors.primaryButton
-                            else -> colors.pageBackground
-                        },
-                    )
-                    .clickable { onSelect(entry) }
-                    .semantics {
-                        role = Role.Button
-                        this.selected = selected
-                        contentDescription = if (selected) {
-                            "${entry.label}，已选中"
-                        } else {
-                            entry.label
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    entry.label,
-                    style = WenwenTokens.Typography.body.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    color = when {
-                        selected && isDark -> colors.onPrimaryButton
-                        selected -> colors.textPrimary
-                        else -> colors.textSecondary
-                    },
-                    maxLines = 1,
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .then(
+                                if (selected && !isDark) {
+                                    Modifier.shadow(2.dp, WenwenTokens.Radius.capsule)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(
+                                when {
+                                    !selected -> Color.Transparent
+                                    isDark -> colors.primaryButton
+                                    else -> colors.pageBackground
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            entry.label,
+                            style = WenwenTokens.Typography.body.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = if (selected) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                            ),
+                            color = when {
+                                selected && isDark -> colors.onPrimaryButton
+                                selected -> colors.textPrimary
+                                else -> colors.textSecondary
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
@@ -501,7 +542,7 @@ private fun TryOnHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(if (immersive) 0.60f else 0.70f)
+            .aspectRatio(if (immersive) 0.62f else 0.73f)
             .shadow(
                 elevation = 6.dp,
                 shape = WenwenTokens.Radius.cardLarge,
@@ -577,9 +618,11 @@ private fun TryOnHero(
         ) {
             Row(
                 modifier = Modifier
+                    // 设计图 AI 徽章高约 20dp、字高约 8.5dp、图标约 9.4dp
+                    .height(20.dp)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = 0.92f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -587,7 +630,7 @@ private fun TryOnHero(
                     Icons.Filled.AutoAwesome,
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(12.dp),
+                    modifier = Modifier.size(10.dp),
                 )
                 Text(
                     when (mode) {
@@ -595,7 +638,10 @@ private fun TryOnHero(
                         TryOnViewMode.EXPLODED -> "单品分解"
                         TryOnViewMode.LAYERS -> "穿搭图层"
                     },
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                    ),
                     color = colors.textPrimary,
                     maxLines = 1,
                 )
@@ -611,7 +657,10 @@ private fun TryOnHero(
                 ) {
                     Text(
                         "演示",
-                        style = WenwenTokens.Typography.label,
+                        style = WenwenTokens.Typography.label.copy(
+                            fontSize = 8.5.sp,
+                            lineHeight = 11.sp,
+                        ),
                         color = photo.textSecondary,
                         maxLines = 1,
                     )
@@ -619,7 +668,8 @@ private fun TryOnHero(
             }
         }
         if (mode == TryOnViewMode.ON_BODY) Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp),
+            verticalArrangement = Arrangement.spacedBy((-9).dp),
         ) {
             CircleIconButton(
                 icon = if (immersive) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -671,7 +721,10 @@ private fun TryOnHero(
                         } else {
                             "正在生成上身效果…"
                         },
-                        style = WenwenTokens.Typography.caption,
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                        ),
                         color = colors.textPrimary,
                     )
                 }
@@ -749,7 +802,10 @@ private fun ExplodedCell(
         }
         Text(
             item.name,
-            style = WenwenTokens.Typography.label,
+            style = WenwenTokens.Typography.label.copy(
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+            ),
             color = WenwenTokens.lightColors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -811,7 +867,10 @@ private fun LayerRow(
         ) {
             Text(
                 layerName,
-                style = WenwenTokens.Typography.label,
+                style = WenwenTokens.Typography.label.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                ),
                 color = colors.onPrimaryButton,
                 maxLines = 1,
             )
@@ -851,6 +910,8 @@ private fun LayerRow(
                 Text(
                     item.name,
                     style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = WenwenTokens.lightColors.textPrimary,
@@ -859,7 +920,10 @@ private fun LayerRow(
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label.copy(
+                        fontSize = 8.5.sp,
+                        lineHeight = 11.sp,
+                    ),
                     color = WenwenTokens.lightColors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -891,13 +955,20 @@ private fun GenerationFailedBanner(message: String, onRetry: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "试穿图没生成成功",
-                style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
             Text(
                 message,
-                style = WenwenTokens.Typography.label,
+                style = WenwenTokens.Typography.label.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                ),
                 color = colors.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -908,7 +979,7 @@ private fun GenerationFailedBanner(message: String, onRetry: () -> Unit) {
     }
 }
 
-/** 圆形图标按钮：视觉直径 36，可点区域补到 48。 */
+/** 圆形图标按钮：设计图量测视觉直径约 26dp、图标字形约 12.6dp；可点区域透明扩到 44dp。 */
 @Composable
 private fun CircleIconButton(
     icon: ImageVector,
@@ -920,7 +991,7 @@ private fun CircleIconButton(
     val colors = LocalWenwenColors.current
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(WenwenTokens.Spacing.minTouchTarget)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
@@ -931,7 +1002,7 @@ private fun CircleIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(26.dp)
                 .shadow(3.dp, WenwenTokens.Radius.capsule)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface.copy(alpha = 0.92f))
@@ -942,7 +1013,7 @@ private fun CircleIconButton(
                 icon,
                 contentDescription = null,
                 tint = tint ?: colors.textPrimary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -955,18 +1026,21 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
             .background(photo.textPrimary.copy(alpha = 0.42f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.label,
+            style = WenwenTokens.Typography.label.copy(
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+            ),
             color = photo.onPrimaryButton,
             maxLines = 1,
         )
     }
 }
 
-/** 单品横条，和今日页同规格：5 件均分，图高 72，第一件带选中描边和对勾。 */
+/** 单品横条：设计图量测卡高约 76dp、卡宽约 63dp、间距约 7dp，单品名字高约 8.9dp、详情约 7.7dp。第一件带选中描边和对勾。 */
 @Composable
 private fun TryOnItemStrip(
     items: List<TodayItem>,
@@ -976,7 +1050,7 @@ private fun TryOnItemStrip(
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items.forEachIndexed { index, item ->
             Column(
@@ -988,12 +1062,12 @@ private fun TryOnItemStrip(
                         contentDescription = "${item.name}，${item.detail}，可穿"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
+                        .height(76.dp)
                         .shadow(2.dp, WenwenTokens.Radius.cardSmall)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.productCardBackground)
@@ -1033,7 +1107,7 @@ private fun TryOnItemStrip(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .size(16.dp)
+                                .size(14.dp)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.primaryButton),
                             contentAlignment = Alignment.Center,
@@ -1042,14 +1116,17 @@ private fun TryOnItemStrip(
                                 Icons.Filled.Check,
                                 contentDescription = null,
                                 tint = colors.onPrimaryButton,
-                                modifier = Modifier.size(11.dp),
+                                modifier = Modifier.size(10.dp),
                             )
                         }
                     }
                 }
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                    ),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1057,7 +1134,10 @@ private fun TryOnItemStrip(
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label.copy(
+                        fontSize = 8.5.sp,
+                        lineHeight = 11.sp,
+                    ),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1077,7 +1157,7 @@ private fun demoItemRes(index: Int): Int = when (index) {
     else -> R.drawable.demo_item_bag
 }
 
-/** 就穿这套主按钮。双按钮高 52，主按钮占约六成宽，确认后变已确认。 */
+/** 就穿这套主按钮。设计图量测双按钮视觉高约 38dp、等宽、字高约 11.4dp；触摸区透明扩到 44dp。确认后变已确认。 */
 @Composable
 private fun ConfirmButton(
     confirmed: Boolean,
@@ -1087,8 +1167,13 @@ private fun ConfirmButton(
 ) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier
-            .height(52.dp)
+        modifier = modifier.height(WenwenTokens.Spacing.minTouchTarget),
+        contentAlignment = Alignment.Center,
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp)
             .shadow(4.dp, WenwenTokens.Radius.capsule)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.primaryButton.copy(alpha = if (enabled || confirmed) 1f else 0.4f))
@@ -1109,12 +1194,16 @@ private fun ConfirmButton(
                     Icons.Filled.Check,
                     contentDescription = null,
                     tint = colors.onPrimaryButton,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
             Text(
                 if (confirmed) "已确认，就穿这套" else "就穿这套",
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.body.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = colors.onPrimaryButton,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1122,22 +1211,31 @@ private fun ConfirmButton(
             if (!confirmed) {
                 Text(
                     "→",
-                    style = WenwenTokens.Typography.body,
+                    style = WenwenTokens.Typography.body.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    ),
                     color = colors.onPrimaryButton,
                     maxLines = 1,
                 )
             }
         }
     }
+    }
 }
 
-/** 换一套次按钮。双按钮高 52，占约四成宽。 */
+/** 换一套次按钮。与主按钮等宽，视觉高约 38dp，触摸区透明扩到 44dp。 */
 @Composable
 private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier
-            .height(52.dp)
+        modifier = modifier.height(WenwenTokens.Spacing.minTouchTarget),
+        contentAlignment = Alignment.Center,
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.surface)
             .border(1.dp, colors.textSecondary.copy(alpha = 0.35f), WenwenTokens.Radius.capsule)
@@ -1156,15 +1254,19 @@ private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
                 Icons.Filled.Refresh,
                 contentDescription = null,
                 tint = if (enabled) colors.textPrimary else colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 "换一套",
-                style = WenwenTokens.Typography.body,
+                style = WenwenTokens.Typography.body.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                ),
                 color = if (enabled) colors.textPrimary else colors.textSecondary,
                 maxLines = 1,
             )
         }
+    }
     }
 }
 
@@ -1223,11 +1325,15 @@ private fun SecondaryEntry(
             icon,
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(18.dp),
+            // 设计图次级入口图标高约 11dp、字高约 8.5dp
+            modifier = Modifier.size(16.dp),
         )
         Text(
             " $label",
-            style = WenwenTokens.Typography.caption,
+            style = WenwenTokens.Typography.caption.copy(
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+            ),
             color = colors.textPrimary,
             maxLines = 1,
         )
