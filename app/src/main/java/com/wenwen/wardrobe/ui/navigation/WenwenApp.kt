@@ -3,19 +3,27 @@ package com.wenwen.wardrobe.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.components.DemoBadge
@@ -79,27 +87,29 @@ fun WenwenApp() {
         version++
     }
 
-    Scaffold(
-        containerColor = colors.pageBackground,
-        bottomBar = {
-            if (route.showsBottomBar) {
-                WenwenBottomBar(
-                    selectedTab = navigator.currentTab,
-                    onSelectTab = {
-                        navigator.selectTab(it)
-                        version++
-                    },
-                )
-            }
-        },
-    ) { padding ->
+    // 不用 Scaffold 的 bottomBar 槽位：槽位会在胶囊外预留一整条区域，
+    // 亮色下就是底栏下方那条白色轨道。改成悬浮叠加：页面底色铺满整屏，
+    // 胶囊外层透明浮在底色上。内容区底部仍预留胶囊总占用加导航栏高度，
+    // 页面按钮不会被胶囊压住，最后一行不被手势条遮。
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentBottomReserve = navigationBarBottom + if (route.showsBottomBar) {
+        WenwenTokens.BottomBar.height + WenwenTokens.BottomBar.bottomMargin
+    } else {
+        WenwenTokens.Spacing.sectionGap
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.pageBackground),
+    ) {
         if (route == WenwenRoute.Today) {
             TodayScreen(
                 onNavigate = {
                     navigator.navigate(it)
                     version++
                 },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
             )
         } else PlaceholderScreen(
             route = route,
@@ -112,8 +122,18 @@ fun WenwenApp() {
                 navigator.navigate(it)
                 version++
             },
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.fillMaxSize().padding(bottom = contentBottomReserve),
         )
+        if (route.showsBottomBar) {
+            WenwenBottomBar(
+                selectedTab = navigator.currentTab,
+                onSelectTab = {
+                    navigator.selectTab(it)
+                    version++
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 
@@ -126,15 +146,24 @@ private fun PlaceholderScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    // 沉浸铺满后内容自己避让：顶部避开状态栏和挖孔，底部留白再加导航栏高度，
+    // 最后一行不被胶囊和手势条遮住。页面底色在避让区后面照常铺满。
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.pageBackground)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                ),
+            )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(
                 top = WenwenTokens.Spacing.pageMargin,
-                bottom = if (route.showsBottomBar) {
+                bottom = navigationBarBottom + if (route.showsBottomBar) {
                     WenwenTokens.BottomBar.contentBottomPadding
                 } else {
                     WenwenTokens.Spacing.sectionGap
