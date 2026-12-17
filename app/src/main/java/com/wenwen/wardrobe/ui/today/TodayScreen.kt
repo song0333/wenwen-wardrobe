@@ -1,6 +1,6 @@
 package com.wenwen.wardrobe.ui.today
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,28 +8,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,8 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -58,8 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
-import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -70,10 +67,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 01 今日页。对齐 visual-baseline/v0.1.0 今日页亮暗基准图：
- * 标题和天气一句、真人试穿大图、5 件单品横条、就穿这套和换一套、
- * 收藏尺码分享次级入口、昨天穿什么同屏确认。数据先演示并带演示标签。
+ * 01 今日页。按设计包 v20261217 的 01 今日亮暗图实现：
+ * 今日穿搭标题和天气小字、右上换一套胶囊、真人试穿大图、
+ * 本套搭配五件横条、就穿这套黑按钮、周计划收藏尺码分享四入口，
+ * 首屏全露、不被底栏遮挡。大图和单品图是设计包演示素材，
+ * 来源见 assets/demo-today/README.md，真实照片接线后替换。
  * 四种状态互斥：加载、空、失败、有内容，天气失败只显示日期。
+ * 昨天穿什么在四入口下方，滚动可见。
  */
 @Composable
 fun TodayScreen(
@@ -91,6 +91,7 @@ fun TodayScreen(
         is TodayUiState.Error -> state.retainedOutfit?.weatherLine
         else -> null
     }
+    val subtitle = todaySubtitle(if (weatherAvailable) weatherLine else null, dateLine)
 
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -107,125 +108,126 @@ fun TodayScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(
-                top = WenwenTokens.Spacing.pageMargin,
+                top = 6.dp,
                 bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        TodayHeader(
-            subtitle = todaySubtitle(if (weatherAvailable) weatherLine else null, dateLine),
-            isDemo = isDemo,
-            onCalendarClick = { onNavigate(WenwenRoute.WeekPlan) },
-        )
         when (val state = uiState) {
-            TodayUiState.Loading -> TodayLoadingCard()
-            is TodayUiState.Empty -> TodayEmptyGuide(
-                state = state,
-                onImportClick = { onNavigate(WenwenRoute.Import) },
-            )
+            TodayUiState.Loading -> {
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                TodayLoadingCard()
+            }
+            is TodayUiState.Empty -> {
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                TodayEmptyGuide(
+                    state = state,
+                    onImportClick = { onNavigate(WenwenRoute.Import) },
+                )
+            }
             is TodayUiState.Error -> {
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
                     onRetry = { uiState = TodayUiState.Content(demoTodayOutfits) },
                 )
                 if (state.retainedOutfit != null) {
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     TodayOutfitSection(
                         outfits = listOf(state.retainedOutfit),
+                        subtitle = subtitle,
+                        isDemo = isDemo,
+                        showHeader = false,
                         onNavigate = onNavigate,
                     )
                 }
             }
             is TodayUiState.Content -> TodayOutfitSection(
                 outfits = state.outfits,
+                subtitle = subtitle,
+                isDemo = isDemo,
+                showHeader = true,
                 onNavigate = onNavigate,
             )
         }
     }
 }
 
+/** 标题行：今日穿搭加天气小字，右上换一套胶囊。无内容状态胶囊停用。 */
 @Composable
-private fun TodayHeader(subtitle: String, isDemo: Boolean, onCalendarClick: () -> Unit) {
+private fun TodayHeader(
+    subtitle: String,
+    swapEnabled: Boolean,
+    onSwapClick: (() -> Unit)?,
+) {
     val colors = LocalWenwenColors.current
+    val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "今日穿搭",
+                style = WenwenTokens.Typography.titleLarge.copy(lineHeight = 32.sp),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text(
-                    "今日搭配",
-                    style = WenwenTokens.Typography.titleLarge,
-                    color = colors.textPrimary,
-                    maxLines = 1,
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.accentPink),
                 )
-                if (isDemo) DemoBadge()
+                Text(
+                    subtitle,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                subtitle,
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
-        CircleIconButton(
-            icon = Icons.Filled.CalendarMonth,
-            description = "查看周计划",
-            onClick = onCalendarClick,
-        )
-    }
-}
-
-/** 圆形图标按钮：视觉直径 36，可点区域补到 48。 */
-@Composable
-private fun CircleIconButton(
-    icon: ImageVector? = null,
-    iconRes: Int? = null,
-    description: String,
-    onClick: () -> Unit,
-    tint: Color? = null,
-    filled: Boolean = false,
-) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clickable { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-                if (filled) selected = true
-            },
-        contentAlignment = Alignment.Center,
-    ) {
+        // 换一套胶囊：视觉高 36，可点区补到 44。亮色蜜桃粉底，暗色暖棕底。
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    if (filled) colors.accentPink.copy(alpha = 0.35f)
-                    else colors.surface.copy(alpha = 0.92f),
-                )
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+                .height(WenwenTokens.Spacing.minTouchTarget)
+                .clickable(enabled = swapEnabled && onSwapClick != null) { onSwapClick?.invoke() }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "换一套搭配"
+                },
             contentAlignment = Alignment.Center,
         ) {
-            if (iconRes != null) {
+            Row(
+                modifier = Modifier
+                    .height(WenwenTokens.Size.capsuleHeight)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(
+                        if (dark) colors.iconBackground
+                        else colors.accentPink.copy(alpha = 0.38f),
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 Icon(
-                    painterResource(iconRes),
+                    painterResource(R.drawable.ic_replace),
                     contentDescription = null,
-                    tint = tint ?: colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
+                    tint = if (swapEnabled) colors.textPrimary else colors.textSecondary,
+                    modifier = Modifier.size(17.dp),
                 )
-            } else if (icon != null) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = tint ?: colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
+                Text(
+                    "换一套",
+                    style = WenwenTokens.Typography.caption,
+                    color = if (swapEnabled) colors.textPrimary else colors.textSecondary,
+                    maxLines = 1,
                 )
             }
         }
@@ -235,6 +237,9 @@ private fun CircleIconButton(
 @Composable
 private fun TodayOutfitSection(
     outfits: List<TodayOutfit>,
+    subtitle: String,
+    isDemo: Boolean,
+    showHeader: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -245,38 +250,52 @@ private fun TodayOutfitSection(
     @Suppress("UNUSED_EXPRESSION")
     version
     val outfit = controller.current
+    val swapEnabled = controller.canSwap && !swapping && controller.outfitCount > 1
+    val onSwap: () -> Unit = {
+        if (controller.currentIndex >= controller.outfitCount - 1) {
+            controller.swap()
+            version++
+        } else {
+            swapping = true
+            scope.launch {
+                delay(WenwenTokens.Motion.durationSwap.toLong())
+                controller.swap()
+                swapping = false
+                version++
+            }
+        }
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
+    Column {
+        if (showHeader) {
+            TodayHeader(subtitle = subtitle, swapEnabled = swapEnabled, onSwapClick = onSwap)
+            Spacer(Modifier.height(6.dp))
+        }
         TryOnHero(
             outfit = outfit,
             pageLabel = controller.pageLabel,
             liked = controller.liked,
             swapping = swapping,
+            isDemo = isDemo,
             onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
             onLikeClick = {
                 controller.toggleLike()
                 version++
             },
         )
-        Text(
-            outfit.reason,
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Spacer(Modifier.height(6.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "本套搭配",
-                style = WenwenTokens.Typography.titleSmall,
+                style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
             )
             Text(
-                "  共 ${outfit.items.size} 件",
-                style = WenwenTokens.Typography.caption,
+                "  ${outfit.items.size} 件",
+                style = WenwenTokens.Typography.label,
                 color = colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
@@ -292,60 +311,83 @@ private fun TodayOutfitSection(
             ) {
                 Text(
                     "查看详情",
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.label,
                     color = colors.textSecondary,
                 )
                 Icon(
-                    Icons.Filled.ChevronRight,
+                    painterResource(R.drawable.ic_chevron_right),
                     contentDescription = null,
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
+        Spacer(Modifier.height(6.dp))
         TodayItemStrip(
             items = outfit.items,
             onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WenwenPrimaryButton(
-                text = if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套",
-                onClick = {
+        Spacer(Modifier.height(8.dp))
+        // 就穿这套：整宽黑按钮（暗色奶油），高 48，设计图约 38，
+        // 触摸目标不小于 44，取 48 保首屏四入口全露。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WenwenTokens.Size.secondaryButtonHeight)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(
+                    colors.primaryButton.copy(
+                        alpha = if (!controller.confirmed && !swapping) 1f else 0.45f,
+                    ),
+                )
+                .clickable(enabled = !controller.confirmed && !swapping) {
                     controller.confirm()
                     version++
+                }
+                .semantics {
+                    role = Role.Button
+                    contentDescription =
+                        if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套"
                 },
-                enabled = !controller.confirmed && !swapping,
-                modifier = Modifier.weight(1.7f),
-            )
-            SwapButton(
-                enabled = controller.canSwap && !swapping && controller.outfitCount > 1,
-                onClick = {
-                    if (controller.currentIndex >= controller.outfitCount - 1) {
-                        controller.swap()
-                        version++
-                    } else {
-                        swapping = true
-                        scope.launch {
-                            delay(WenwenTokens.Motion.durationSwap.toLong())
-                            controller.swap()
-                            swapping = false
-                            version++
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f),
-            )
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套",
+                    style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onPrimaryButton,
+                    maxLines = 1,
+                )
+                if (!controller.confirmed) {
+                    Icon(
+                        painterResource(R.drawable.ic_arrow_right),
+                        contentDescription = null,
+                        tint = colors.onPrimaryButton,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
+        Spacer(Modifier.height(6.dp))
+        SecondaryEntries(
+            favorited = controller.favorited,
+            onWeekPlanClick = { onNavigate(WenwenRoute.WeekPlan) },
+            onFavoriteClick = {
+                controller.toggleFavorite()
+                version++
+            },
+            onNavigate = onNavigate,
+        )
         val notice = when {
             controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
             controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
             else -> null
         }
         if (notice != null) {
+            Spacer(Modifier.height(4.dp))
             Text(
                 notice,
                 style = WenwenTokens.Typography.caption,
@@ -353,14 +395,7 @@ private fun TodayOutfitSection(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        SecondaryEntries(
-            favorited = controller.favorited,
-            onFavoriteClick = {
-                controller.toggleFavorite()
-                version++
-            },
-            onNavigate = onNavigate,
-        )
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         YesterdayCard(
             wore = controller.yesterdayWore,
             onConfirm = {
@@ -371,59 +406,33 @@ private fun TodayOutfitSection(
     }
 }
 
-@Composable
-private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = modifier
-            .height(WenwenTokens.Size.primaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = "换一套搭配"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                Icons.Filled.Refresh,
-                contentDescription = null,
-                tint = if (enabled) colors.textPrimary else colors.textSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                "换一套",
-                style = WenwenTokens.Typography.body,
-                color = if (enabled) colors.textPrimary else colors.textSecondary,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
+/** 四入口行：周计划、收藏、尺码、分享，细线图标在上、小字在下。 */
 @Composable
 private fun SecondaryEntries(
     favorited: Boolean,
+    onWeekPlanClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {
         SecondaryEntry(
-            iconRes = if (favorited) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-            label = if (favorited) "已收藏" else "收藏搭配",
+            iconRes = R.drawable.ic_today,
+            label = "周计划",
+            description = "查看周计划",
+            onClick = onWeekPlanClick,
+            modifier = Modifier.weight(1f),
+        )
+        SecondaryEntry(
+            iconRes = if (favorited) R.drawable.ic_like_filled else R.drawable.ic_like,
+            label = if (favorited) "已收藏" else "收藏",
             description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
             onClick = onFavoriteClick,
+            tintPink = favorited,
             modifier = Modifier.weight(1f),
         )
         SecondaryEntry(
             iconRes = R.drawable.ic_ruler,
-            label = "尺码建议",
+            label = "尺码",
             description = "查看尺码建议",
             onClick = { onNavigate(WenwenRoute.SizeAdvice) },
             modifier = Modifier.weight(1f),
@@ -445,29 +454,31 @@ private fun SecondaryEntry(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tintPink: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
-    Row(
+    Column(
         modifier = modifier
-            .height(WenwenTokens.Size.secondaryButtonHeight)
+            .height(44.dp)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
                 contentDescription = description
             },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             painterResource(iconRes),
             contentDescription = null,
-            tint = colors.textPrimary,
-            modifier = Modifier.size(18.dp),
+            tint = if (tintPink) colors.accentPink else colors.textPrimary,
+            modifier = Modifier.size(20.dp),
         )
+        Spacer(Modifier.height(3.dp))
         Text(
-            " $label",
-            style = WenwenTokens.Typography.caption,
-            color = colors.textPrimary,
+            label,
+            style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
+            color = colors.textSecondary,
             maxLines = 1,
         )
     }
@@ -506,7 +517,7 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
             WenwenChip(label = "没穿", selected = false, onClick = { onConfirm(false) })
         } else {
             Icon(
-                Icons.Filled.Check,
+                painterResource(R.drawable.ic_check),
                 contentDescription = null,
                 tint = colors.textPrimary,
                 modifier = Modifier.size(18.dp),
@@ -522,45 +533,62 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
     }
 }
 
+/**
+ * 真人试穿大图。演示素材照片不随暗色变暗，亮暗共用同一张。
+ * 高 356：设计图约 422，整屏状态栏和底栏占用下，
+ * 压到 356 才能让四入口首屏全露、不被底栏遮挡，差值登记超差。
+ */
 @Composable
 private fun TryOnHero(
     outfit: TodayOutfit,
     pageLabel: String,
     liked: Boolean,
     swapping: Boolean,
+    isDemo: Boolean,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
+    val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.75f)
-            .clip(WenwenTokens.Radius.cardLarge)
+            .height(356.dp)
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.productCardBackground)
             .semantics {
-                contentDescription = "AI 生成试穿效果，共 ${outfit.items.size} 件单品"
+                contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
             },
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) { drawTryOnFigure(outfit) }
+        Image(
+            painterResource(R.drawable.today_hero_demo),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
+            alignment = BiasAlignment(0f, 0.35f),
+            modifier = Modifier.fillMaxSize(),
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(12.dp)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.surface.copy(alpha = 0.92f))
+                .background(
+                    if (dark) colors.iconBackground.copy(alpha = 0.88f)
+                    else colors.pageBackground.copy(alpha = 0.88f),
+                )
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(
-                Icons.Filled.AutoAwesome,
+                painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
                 tint = colors.textPrimary,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(13.dp),
             )
             Text(
-                "AI 生成试穿效果",
+                "试穿效果",
                 style = WenwenTokens.Typography.label,
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -569,27 +597,50 @@ private fun TryOnHero(
         Column(
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
         ) {
-            CircleIconButton(
+            HeroCircleButton(
                 iconRes = R.drawable.ic_expand,
                 description = "全屏看试穿效果",
+                dark = dark,
                 onClick = onFullscreenClick,
             )
-            CircleIconButton(
-                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like, // D3 已补齐实心爱心
+            HeroCircleButton(
+                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
                 description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
-                onClick = onLikeClick,
-                tint = if (liked) colors.accentPink else null,
+                dark = dark,
+                tintPink = liked,
                 filled = liked,
+                onClick = onLikeClick,
             )
         }
-        HeroPill(
-            text = outfit.sizeHint,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+        // 身高体重半透明小字，不带实底胶囊；加轻影保证照片上可读。
+        Text(
+            outfit.sizeHint,
+            style = WenwenTokens.Typography.label.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.35f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 3f,
+                ),
+            ),
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp),
         )
-        HeroPill(
-            text = pageLabel,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 8.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(Color.Black.copy(alpha = 0.32f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(
+                pageLabel,
+                style = WenwenTokens.Typography.label,
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+            )
+        }
         if (swapping) {
             Row(
                 modifier = Modifier
@@ -615,22 +666,55 @@ private fun TryOnHero(
     }
 }
 
+/** 大图右上圆钮：视觉直径 34，可点区域补到 44。 */
 @Composable
-private fun HeroPill(text: String, modifier: Modifier = Modifier) {
-    val photo = WenwenTokens.lightColors
+private fun HeroCircleButton(
+    iconRes: Int,
+    description: String,
+    dark: Boolean,
+    onClick: () -> Unit,
+    tintPink: Boolean = false,
+    filled: Boolean = false,
+) {
+    val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier
-            .clip(WenwenTokens.Radius.capsule)
-            .background(photo.textPrimary.copy(alpha = 0.48f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier
+            .size(WenwenTokens.Spacing.minTouchTarget)
+            .clickable { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+                if (filled) selected = true
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = WenwenTokens.Typography.label,
-            color = photo.onPrimaryButton,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(
+                    if (dark) colors.iconBackground.copy(alpha = 0.92f)
+                    else colors.pageBackground.copy(alpha = 0.92f),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = if (tintPink) colors.accentPink else colors.textPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
+}
+
+private fun itemImageRes(kind: GarmentKind): Int = when (kind) {
+    GarmentKind.COAT -> R.drawable.today_item_coat_demo
+    GarmentKind.TOP -> R.drawable.today_item_top_demo
+    GarmentKind.BOTTOM -> R.drawable.today_item_bottom_demo
+    GarmentKind.SHOES -> R.drawable.today_item_shoes_demo
+    GarmentKind.BAG -> R.drawable.today_item_bag_demo
+    GarmentKind.DRESS -> R.drawable.today_item_bottom_demo
 }
 
 @Composable
@@ -650,51 +734,57 @@ private fun TodayItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
                         contentDescription = "${item.name}，${item.detail}，可穿"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
-                        .clip(WenwenTokens.Radius.cardSmall)
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.productCardBackground)
                         .then(
                             if (index == 0) {
                                 Modifier.border(
                                     1.dp,
                                     colors.textPrimary,
-                                    WenwenTokens.Radius.cardSmall,
+                                    RoundedCornerShape(12.dp),
                                 )
                             } else {
                                 Modifier
                             },
                         ),
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawGarment(item.kind, garmentColor(item.colorTier))
-                    }
+                    Image(
+                        painterResource(itemImageRes(item.kind)),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     if (index == 0) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .size(16.dp)
+                                .size(15.dp)
                                 .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.primaryButton),
+                                .background(colors.accentPink),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.Check,
+                                painterResource(R.drawable.ic_check),
                                 contentDescription = null,
-                                tint = colors.onPrimaryButton,
-                                modifier = Modifier.size(11.dp),
+                                tint = WenwenTokens.lightColors.textPrimary,
+                                modifier = Modifier.size(10.dp),
                             )
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.label.copy(
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 13.sp,
+                    ),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -702,7 +792,7 @@ private fun TodayItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -733,7 +823,7 @@ private fun TodayLoadingCard() {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.AutoAwesome,
+                painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
                 tint = colors.textPrimary,
                 modifier = Modifier.size(WenwenTokens.Size.iconGrid),
@@ -811,7 +901,7 @@ private fun TodayErrorBanner(message: String, onRetry: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
-            Icons.Filled.Info,
+            painterResource(R.drawable.ic_info),
             contentDescription = null,
             tint = colors.textPrimary,
             modifier = Modifier.size(20.dp),

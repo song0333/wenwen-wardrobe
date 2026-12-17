@@ -108,19 +108,19 @@ fun todaySubtitle(weatherLine: String?, dateLine: String): String =
 val demoTodayOutfits: List<TodayOutfit> = listOf(
     TodayOutfit(
         id = "demo-1",
-        weatherLine = "今天 12°C 多云 · 微风，适合穿羊绒大衣",
+        weatherLine = "今天 12°C 多云 · 微风",
         reason = "羊绒大衣配直筒西裤，保暖又利落。",
         items = listOf(
             TodayItem("羊绒大衣", "驼色 · M", GarmentKind.COAT, colorTier = 0),
             TodayItem("针织打底", "奶白 · M", GarmentKind.TOP, colorTier = 1),
             TodayItem("直筒西裤", "浅灰 · M", GarmentKind.BOTTOM, colorTier = 2),
             TodayItem("乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
         ),
     ),
     TodayOutfit(
         id = "demo-2",
-        weatherLine = "今天 12°C 多云 · 微风，风衣正合适",
+        weatherLine = "今天 12°C 多云 · 微风",
         reason = "米色风衣配牛仔裤，轻便又精神。",
         items = listOf(
             TodayItem("米色风衣", "米色 · M", GarmentKind.COAT, colorTier = 1),
@@ -132,7 +132,7 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
     ),
     TodayOutfit(
         id = "demo-3",
-        weatherLine = "今天 12°C 多云 · 微风，深色大衣压得住",
+        weatherLine = "今天 12°C 多云 · 微风",
         reason = "深灰大衣配针织裙，温柔里带一点利落。",
         items = listOf(
             TodayItem("深灰大衣", "深灰 · M", GarmentKind.COAT, colorTier = 3),
@@ -144,7 +144,7 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
     ),
     TodayOutfit(
         id = "demo-4",
-        weatherLine = "今天 12°C 多云 · 微风，针织裙加外套刚好",
+        weatherLine = "今天 12°C 多云 · 微风",
         reason = "蜜桃针织配浅色西裤，气色看起来更好。",
         items = listOf(
             TodayItem("短款外套", "奶白 · M", GarmentKind.COAT, colorTier = 1),

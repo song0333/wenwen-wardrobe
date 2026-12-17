@@ -22,10 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +33,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -51,10 +47,11 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
-private fun tabIcon(route: WenwenRoute): ImageVector = when (route) {
-    WenwenRoute.Today -> Icons.Filled.CalendarMonth
-    WenwenRoute.Wardrobe -> Icons.Filled.Checkroom
-    else -> Icons.Filled.AutoAwesome
+/** 底栏细线图标用共享图标集（assets/icons），不用 Material 实心图标。 */
+private fun tabIconRes(route: WenwenRoute): Int = when (route) {
+    WenwenRoute.Today -> com.wenwen.wardrobe.R.drawable.ic_today
+    WenwenRoute.Wardrobe -> com.wenwen.wardrobe.R.drawable.ic_wardrobe
+    else -> com.wenwen.wardrobe.R.drawable.ic_match
 }
 
 private fun tabLabel(route: WenwenRoute): String = when (route) {
@@ -187,7 +184,7 @@ fun WenwenBottomBar(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
-                            tabIcon(tab),
+                            painterResource(tabIconRes(tab)),
                             contentDescription = null,
                             tint = if (isSelected) colors.textPrimary else colors.bottomBarUnselected,
                             modifier = Modifier.size(WenwenTokens.BottomBar.iconSize),
