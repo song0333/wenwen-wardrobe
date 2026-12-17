@@ -18,14 +18,14 @@ class NavigationTest {
     }
 
     @Test fun bottomBarRules() {
-        // 三 Tab 和周计划、洗牌、录入带底栏
+        // 三 Tab 和周计划、录入带底栏；洗牌设计图无底栏，三圆和滑动提示不被遮挡
         listOf(
             WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match,
-            WenwenRoute.WeekPlan, WenwenRoute.Shuffle, WenwenRoute.Import,
+            WenwenRoute.WeekPlan, WenwenRoute.Import,
         ).forEach { assertTrue("$it 应带底栏", it.showsBottomBar) }
         // 单品详情和设置无底栏，其余二级页同样无底栏
         listOf(
-            WenwenRoute.ItemDetail, WenwenRoute.Settings, WenwenRoute.TryOn,
+            WenwenRoute.ItemDetail, WenwenRoute.Settings, WenwenRoute.TryOn, WenwenRoute.Shuffle,
             WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share,
             WenwenRoute.Style, WenwenRoute.Stats, WenwenRoute.Likes,
         ).forEach { assertFalse("$it 不应带底栏", it.showsBottomBar) }
