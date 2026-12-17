@@ -104,6 +104,8 @@
 | 圆角 | 28dp | 令牌 `BottomBar.cornerRadius` |
 | 图标本体 | 22dp | 令牌 `BottomBar.iconSize` |
 | 蜜桃粉短线 | 18x3dp | 令牌 `BottomBar.indicatorWidth`、`indicatorHeight`，颜色令牌 `accentPink` |
+| 滑动药丸 | 76x52dp，圆角 26dp，中心对齐选中 Tab 列中心，y 居中栏高 | 令牌 `BottomBar.pillWidth`、`pillHeight`、`pillCornerRadius`；滑动 160ms，按下缩放 0.95，选中放大 1.04，无 ripple |
+| 药丸颜色 | 亮驼棕 12%/按下 18%，暗蜜桃 20%/按下 26% | 令牌 `bottomBarPill`、`bottomBarPillPressed` |
 | 内容底部留白 | 92dp | 令牌 `BottomBar.contentBottomPadding`，内容安全底边 y 不超过 708 |
 | 颜色令牌 | `bottomBarGlass`、`bottomBarBorder`、`bottomBarUnselected`、`accentPink` | 亮暗各一份令牌值，表里只写令牌名 |
 

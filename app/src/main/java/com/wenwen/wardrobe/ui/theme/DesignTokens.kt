@@ -45,6 +45,8 @@ object WenwenTokens {
         val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
         val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
+        val bottomBarPill: Color,       // 底栏滑动药丸，亮驼棕暗蜜桃半透明
+        val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
         val stateSelected: Color,       // 单品状态胶囊选中底
@@ -66,6 +68,8 @@ object WenwenTokens {
         bottomBarGlass = Color(0xCCFFFFFF),
         bottomBarBorder = Color(0x1A111111),
         bottomBarUnselected = Color(0xFF6E6E6E),
+        bottomBarPill = Color(0x1FB98A5E),        // 驼棕 12%
+        bottomBarPillPressed = Color(0x2EB98A5E), // 驼棕 18%
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
@@ -87,6 +91,8 @@ object WenwenTokens {
         bottomBarGlass = Color(0xCC3A3129),
         bottomBarBorder = Color(0x33F3EDE4),
         bottomBarUnselected = Color(0xFFD3C2AC),
+        bottomBarPill = Color(0x33F2A7B8),        // 蜜桃 20%
+        bottomBarPillPressed = Color(0x42F2A7B8), // 蜜桃 26%
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
@@ -169,6 +175,12 @@ object WenwenTokens {
         val indicatorWidth: Dp = 18.dp  // 蜜桃粉短线宽
         val indicatorHeight: Dp = 3.dp  // 蜜桃粉短线高
         val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
+        val pillWidth: Dp = 76.dp       // 滑动药丸宽，罩住图标文字
+        val pillHeight: Dp = 52.dp      // 滑动药丸高
+        val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
+        const val pillSlideMs: Int = 160 // 药丸滑动时长，140-180 档内
+        const val pressScale: Float = 0.95f    // 按下缩放
+        const val selectedScale: Float = 1.04f // 选中放大
     }
 
     // ---------- 动效 ----------
