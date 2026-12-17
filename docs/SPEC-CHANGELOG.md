@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-18 PR 实际开发流程九步写入规范
+
+- 改了什么：docs/DEV-ACCEPTANCE-PROCESS.md 新增第九节「PR 实际开发流程（九步）」，把散落在各节的规则串成总流程：Issue 定范围、变基分支、codex 出方案 Marley 应用、模拟器截图同屏对比量测、PR 关联 Issue/Project、CI 门禁全绿、codex 加 Marley 双评审、squash 合入自动关 Issue、发版真机验；AGENTS.md 流程硬约束加一条指向第九节；本地 custom skill wenwen_wardrobe_pr_flow 同步九步。
+- 为什么改：用户 2026-12-18 问 PR 实际开发流程写入仓库规范或者 skill 了吗。核查发现规范只有分节细则、没有统一九步总流程，现有 pr_submission_gate skill 是 TinyRobot 的，文文衣橱没有专用 skill，执行者容易跳步或漏双评审。
+- 影响页面：无界面影响，影响全部后续 PR 流程。
+- 确认：用户 2026-12-18 要求没有就补齐写入规范并做 custom skill。
+- 关联 PR：本 PR。
+
 ## 2026-12-18 PR 模板加 Issue/Project 关联段和自动检查
 
 - 改了什么：PR 模板新增关联 Issue 和 Project 必填段，写明 Closes 合入自动关闭、Refs 只关联、批次和页面编号范围和 Project 链接；新增 pr-link-check 门禁 workflow，PR 描述缺 Closes/Refs 编号、关联段或 Project 链接任一项判失败；写入 docs/DEV-ACCEPTANCE-PROCESS.md 第八节和 AGENTS.md 流程硬约束。
