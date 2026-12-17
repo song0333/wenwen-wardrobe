@@ -8,6 +8,7 @@
 - DESIGN-ADJUDICATIONS.md：系统性差异裁决登记，D1 字体按设计图无最小限制（2026-12-18 推翻）、D2 折叠入口、D3 chevron-left、实心爱心、lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，用户 2026-12-17 已确认
 - DESIGN-SPEC-AUDIT-20261217.md：设计方案预览逐节审计与统一方案，十五屏缺陷、令牌口径、待裁决清单（底栏、图标、搜索口径已按 #48/#49/#50 与 #18 实测更新）
 - DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
+- FLOW-DESIGN-SPEC.md：二级流程设计规范 P0/P1/P2 全量，16–29 页设计包 design-package/v20261218-flow/，设置二级菜单全量
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - UI-SPECS.md：加载失败空状态、动效清单、无障碍
 - SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
