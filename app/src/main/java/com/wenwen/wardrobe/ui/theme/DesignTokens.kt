@@ -51,6 +51,9 @@ object WenwenTokens {
         val onChipSelected: Color,      // 分类胶囊选中文字
         val stateSelected: Color,       // 单品状态胶囊选中底
         val onStateSelected: Color,     // 单品状态胶囊选中文字
+        val settingsCardSurface: Color, // 设置页卡面，亮白卡暗暖棕
+        val settingsSegmentTrack: Color,// 设置页分段轨，亮米底暗暖棕
+        val settingsSwitchThumb: Color, // 设置页开关钮，亮白暗奶油
     )
 
     val lightColors = ColorTokens(
@@ -74,6 +77,9 @@ object WenwenTokens {
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
         onStateSelected = Color(0xFFFFFFFF),
+        settingsCardSurface = Color(0xFFFFFFFF),
+        settingsSegmentTrack = Color(0xFFF3EEE6),
+        settingsSwitchThumb = Color(0xFFFFFFFF),
     )
 
     val darkColors = ColorTokens(
@@ -97,6 +103,9 @@ object WenwenTokens {
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
         onStateSelected = Color(0xFF100E0C),
+        settingsCardSurface = Color(0xFF2A211B),
+        settingsSegmentTrack = Color(0xFF3A3129),
+        settingsSwitchThumb = Color(0xFFF0E6D6),
     )
 
     // ---------- 字号五档 ----------

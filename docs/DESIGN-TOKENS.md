@@ -11,6 +11,9 @@
 | pageBackground | 页面底 | #FFFFFF | #100E0C | 页面背景，系统栏后延伸 |
 | surface | 表面 | #F5F5F5 | #1E1A16 | 卡片、搜索框 |
 | iconBackground | 图标底 | #F0F0F0 | #2A241E | 图标托底 |
+| settingsCardSurface | 设置卡面 | #FFFFFF | #2A211B | 09 设置白卡/暖棕卡 |
+| settingsSegmentTrack | 设置分段轨 | #F3EEE6 | #3A3129 | 09 外观分段米底 |
+| settingsSwitchThumb | 设置开关钮 | #FFFFFF | #F0E6D6 | 09 蜜桃小开关钮 |
 | textPrimary | 主文字 | #111111 | #F3EDE4 | 标题正文 |
 | textSecondary | 次文字 | #6E6E6E | #A89C8D | 说明小字 |
 | primaryButton / onPrimaryButton | 主按钮底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 主按钮 |

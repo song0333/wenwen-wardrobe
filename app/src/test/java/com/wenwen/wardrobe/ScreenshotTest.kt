@@ -32,6 +32,7 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
+import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
@@ -76,7 +77,7 @@ class ScreenshotTest {
     @Test fun settingsLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                SettingsScreen(appearance = AppearanceMode.Light, onBack = {}, showUpdateCard = false)
+                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, showUpdateCard = false, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-light.png")
@@ -85,7 +86,7 @@ class ScreenshotTest {
     @Test fun settingsDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                SettingsScreen(appearance = AppearanceMode.Dark, onBack = {}, showUpdateCard = false)
+                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, showUpdateCard = false, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-dark.png")
