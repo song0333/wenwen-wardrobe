@@ -15,7 +15,9 @@
 design 是已换算到 361x812 的 dp 值；也可给 design_px（设计图内屏 px 值），
 脚本按 dp = px * 361 / 876 自动换算。impl 是 361x800 视口内 dp 值。
 coordinate_system 可覆盖 design/impl/source_px_width，缺省即定版值。
-差值 = 实现 - 设计。任一页面元素任一差值绝对值超过容差（默认 1dp）标超差，
+差值 = 实现 - 设计。元素可写 check_fields 只判定列出的字段，其余字段
+只展示作参考（例如字形宽高与字号不是同一个量，位置 x/y 仍判定）。
+任一页面元素任一判定差值绝对值超过容差（默认 1dp）标超差，
 退出码 1；全过退出码 0；输入不合法退出码 2。
 规范见 docs/ENGINEERING-SPECS.md 固定视口节。
 """
@@ -71,6 +73,9 @@ def load(path):
                 not isinstance(v.get(k), (int, float)) for k in FIELDS
             ):
                 raise ValueError(f"元素 {el['name']} 的 {side} 必须是含 x/y/w/h 数值的对象")
+        check = el.get("check_fields", list(FIELDS))
+        if not isinstance(check, list) or not check or any(k not in FIELDS for k in check):
+            raise ValueError(f"元素 {el['name']} 的 check_fields 必须是 x/y/w/h 的非空子集")
     return coord, elements
 
 
@@ -80,7 +85,8 @@ def print_table(elements, tolerance, bottom_bar=False):
     failed = 0
     for el in elements:
         diffs = [el["impl"][k] - el["design"][k] for k in FIELDS]
-        over = any(abs(d) > tolerance for d in diffs)
+        check = el.get("check_fields", list(FIELDS))
+        over = any(abs(el["impl"][k] - el["design"][k]) > tolerance for k in check)
         if bottom_bar:
             verdict = "底栏单验，不计入页面差"
         else:

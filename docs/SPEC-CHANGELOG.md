@@ -25,6 +25,14 @@
 
 ## 记录
 
+## 2026-12-17 共享基线：图标集定版、CI ui 判定收窄、量测步进对比-only、页面测试进名单
+
+- 改了什么：图标集从 PR #18 和 PR #22 两套抽共享定版，assets/icons SVG 三十一个变三十八个，新增 app/src/main/res/drawable/ic_*.xml 二十六个，preview.html 亮暗双份重生，清单和七个不一致文件的定版依据写进 assets/icons/README.md。filter 定两条滑杆，settings 定齿轮形，plus 线宽统一 1.8。chevron-left、实心爱心、lock-open 不进共享集，D3 登记扩为三件，unlock 同形换名不算补齐。CI ui 判定排除 data/domain 纯数据层，截图指纹同步排除，这两层单独变更不用本地截图也不用刷 manifest。元素量测步移植进对比-only 截图 job，量 docs/pr-evidence/*-elements-*.json，超 1dp 判失败，无清单明说跳过；measure-elements.py 同步 #18 的 check_fields。Test 名单补 AppearanceModeTest，页面测试按 *ControllerTest 和 *ScreenTest 命名自动进名单，新增 SettingsScreenTest 作锚点。AGENTS.md 和 design-spec.md 图标计数同步三十八个。
+- 为什么改：#18 与 #22 两套图标有七个文件不一致，页面 PR 各带一套，变基时必然冲突或悄悄分叉，先抽共享定版。#19 数据层变更被 ui 判定当界面改动，刷了一次 manifest 指纹，纯数据层不该付这个成本。量测步只在 #18 的旧 CI 里，#45 改对比-only 后主线没有，页面变基会丢门禁。页面测试此前只有 #18 手工加进名单，TodayControllerTest 和 AppearanceModeTest 在主线却没进 CI，名单靠手工维护必然漏。
+- 影响页面：图标影响后续全部页面接入，主线现有界面不引用新 drawable，今日页截图内容不变，manifest 只刷指纹不换图，captured_at 保留。filter 两条滑杆影响 02 衣橱，plus 线宽影响 02 衣橱加号，页面 PR 变基后在各自 PR 刷新截图基准。CI 判定和名单影响全部 PR。令牌数值不变，截图基准不变。
+- 确认：共享基线任务定版；chevron-left、实心爱心、lock-open 三件形状仍待用户逐件确认，确认前不进共享集。单件图标形状用户可推翻，推翻时新增记录。
+- 关联 PR：本 PR
+
 ## 2026-12-17 定版设计包 v20261217 入仓，系统性差异裁决登记
 
 - 改了什么：新增 design-package/v20261217/，十五页亮暗三十张设计图由 PNG 转 WebP 入仓，三十张标注图采用已有 WebP 入仓，附 manifest.json 登记版本、尺寸、字节数、sha256 和来源，附 README 写明冲突优先级、底栏药丸口径优先于旧图底栏和令牌引用。新增 docs/DESIGN-ADJUDICATIONS.md 登记五条系统性差异裁决：D1 小字 11sp 最小档、D2 折叠入口首屏外、D3 lock-open 缺失、D4 字形保留差异、D5 底栏药丸取代短线，每条写裁决、适用范围、验收写法和待用户确认项。docs/INDEX.md 增加两个入口。不改代码、不改令牌数值、不改截图基准。

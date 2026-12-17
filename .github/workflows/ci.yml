@@ -51,13 +51,16 @@ jobs:
           HEAD="${{ github.event.pull_request.head.sha }}"
           CHANGED="$(git diff --name-only "$BASE...$HEAD")"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|\.github/workflows/|scripts/)'; then
+          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|docs/pr-evidence/[^/]*-elements-[^/]*\.json$|\.github/workflows/|scripts/)'; then
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
           else
             echo "screenshot=false" >> "$GITHUB_OUTPUT"
           fi
-          # ui 只认真正影响截图的输入，workflow/scripts 变更不要求本地截图
-          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$)'; then
+          # ui 只认真正影响截图的输入，workflow/scripts 变更不要求本地截图。
+          # data/domain 是纯数据层，界面不引用，单独变更不要求本地截图，
+          # 也不用刷 manifest 指纹（指纹同样排除这两层）。
+          # 这两层若开始放渲染用的演示或种子内容，必须回头收紧本条。
+          if echo "$CHANGED" | grep -vE '^app/src/main/java/com/wenwen/wardrobe/(data|domain)/' | grep -qE '^(app/src/main/|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$)'; then
             echo "ui=true" >> "$GITHUB_OUTPUT"
           else
             echo "ui=false" >> "$GITHUB_OUTPUT"
@@ -118,8 +121,11 @@ jobs:
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
       - name: Unit tests and coverage gate
-        # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
+        # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据。
+        # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
+        # 新页面测试照此命名，不再每个页面 PR 改 ci.yml 名单。
+        # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -145,6 +151,21 @@ jobs:
         run: pip install --quiet pillow
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
+      - name: Measure page elements
+        # 元素契约数值门禁：量 docs/pr-evidence/*-elements-*.json 清单，
+        # 任一判定差值超 1dp 退出码 1 判失败。清单是页面 PR 提交的量测
+        # 记录，本步校验记录自洽，不从代码实时量测。无清单时跳过并明说。
+        run: |
+          shopt -s nullglob
+          files=(docs/pr-evidence/*-elements-*.json)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "无元素量测清单 docs/pr-evidence/*-elements-*.json，跳过量测步"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            echo "== $f"
+            python3 scripts/measure-elements.py "$f"
+          done
       - name: Compare local screenshots with baseline
         run: >-
           python3 scripts/ci-screenshot-compare.py
