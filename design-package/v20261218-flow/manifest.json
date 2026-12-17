@@ -240,23 +240,23 @@
     },
     {
       "file": "design/27-主题外观-亮色.webp",
-      "bytes": 21660,
-      "sha256": "370f9d0a9d8ce53594d97680dc2d4fc26042105d54c590eac4c6313b001baf74"
+      "bytes": 25588,
+      "sha256": "816dc751c77ad3ce6eb135b811044c9f9f463bf3bee4ec81e863fc6057d85c69"
     },
     {
       "file": "annotated/27-主题外观-亮色标注版-361x800.webp",
-      "bytes": 54212,
-      "sha256": "1a1d57b46f9f837880eca7f40d268eebd64f90f04c47d8af1da748124310d919"
+      "bytes": 57808,
+      "sha256": "778541db150216505062f5cf22697de2e4a77819af3a37d16bfa2fbed6b47144"
     },
     {
       "file": "design/27-主题外观-暗色.webp",
-      "bytes": 22132,
-      "sha256": "678dbb484c391c28966390efc7a41def308a300d2fb55605e4d506310896b48c"
+      "bytes": 26062,
+      "sha256": "e7cbe19eb0146d0852206981fd1b08849874f566f9eb9f0647f973ae09498d19"
     },
     {
       "file": "annotated/27-主题外观-暗色标注版-361x800.webp",
-      "bytes": 56418,
-      "sha256": "0201f52152aebaa9d1d3d3f0d2c22dc4aa4595798ea83c4d3ad93f8903eb411a"
+      "bytes": 59898,
+      "sha256": "68ff5a15a7821a3fa932d1a7b8bd48f3231baac56d275651ddb33f008ca48a64"
     },
     {
       "file": "design/28-通知-亮色.webp",
