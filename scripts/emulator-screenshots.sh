@@ -12,6 +12,10 @@ mkdir -p "$OUT_DIR"
 SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
 export ANDROID_SDK_ROOT="$SDK_ROOT" ANDROID_HOME="$SDK_ROOT"
 export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+# avdmanager 新版默认把 AVD 放 ~/.config/.android/avd，emulator 只找 ~/.android/avd，
+# 两边对不上会报 Unknown AVD name。统一指定目录，创建和启动都用同一处。
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 
 SYSTEM_IMAGE="system-images;android-34;google_apis;x86_64"
 AVD_NAME="wenwen-ci"
@@ -45,8 +49,13 @@ emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
 EMULATOR_PID=$!
 trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill $EMULATOR_PID >/dev/null 2>&1 || true' EXIT
 
-adb -s emulator-5554 wait-for-device
+timeout 120 adb -s emulator-5554 wait-for-device || {
+  echo "模拟器设备没上线"; tail -n 50 "$OUT_DIR/emulator.log"; exit 1;
+}
 for _ in $(seq 1 90); do
+  kill -0 "$EMULATOR_PID" 2>/dev/null || {
+    echo "模拟器进程已退出"; tail -n 50 "$OUT_DIR/emulator.log"; exit 1;
+  }
   if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
     break
   fi
