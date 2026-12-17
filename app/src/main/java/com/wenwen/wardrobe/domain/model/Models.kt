@@ -1,0 +1,139 @@
+package com.wenwen.wardrobe.domain.model
+
+import java.util.UUID
+
+/** 单品分类，固定八类，不许自由填写。 */
+enum class Category { TOP, BOTTOM, DRESS, OUTERWEAR, SHOES, BAG, ACCESSORY, OTHER }
+
+/** 单品四态。洗衣中和已收纳不进推荐、周计划和洗牌，过滤规则在 B2。 */
+enum class ItemStatus { WEARABLE, WASHING, STORED, NEEDS_REPAIR }
+
+enum class Season { SPRING, SUMMER, AUTUMN, WINTER, ALL_SEASON }
+
+/** 同步状态。第一版全本地，恒为 SYNCED，字段先留好。 */
+enum class SyncState { SYNCED, PENDING_UPLOAD, CONFLICT }
+
+enum class WearSource { MANUAL, PLAN_AUTO }
+
+enum class PlanStatus { PLANNED, WORN, SKIPPED }
+
+/**
+ * 单品。字段按 docs/SPECS-DRAFT.md 单品表。
+ * color 按规范「存颜色名加色值」拆成 colorName 和 colorHex 两列。
+ * 时间都是毫秒时间戳，deletedAt 非空表示已删除，界面查询一律过滤。
+ */
+data class WardrobeItem(
+    val id: String = "",
+    val name: String,
+    val category: Category,
+    val colorName: String? = null,
+    val colorHex: String? = null,
+    val seasons: List<Season> = emptyList(),
+    val status: ItemStatus = ItemStatus.WEARABLE,
+    val photoHash: String,
+    val cutoutHash: String? = null,
+    val tags: List<String> = emptyList(),
+    val wearCount: Int = 0,
+    val lastWornAt: Long? = null,
+    val storageLocation: String? = null,
+    val note: String? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val syncState: SyncState = SyncState.SYNCED,
+)
+
+/** 搭配。lockedItemIds 是 itemIds 的子集，锁定单品在补全和洗牌时不动。 */
+data class Outfit(
+    val id: String = "",
+    val name: String,
+    val itemIds: List<String>,
+    val lockedItemIds: List<String> = emptyList(),
+    val aiReason: String? = null,
+    val tryOnPhotoHash: String? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val syncState: SyncState = SyncState.SYNCED,
+)
+
+/** 穿着记录。wornDate 是 LocalDate.toEpochDay()，不带时区。 */
+data class WearRecord(
+    val id: String = "",
+    val itemId: String,
+    val outfitId: String? = null,
+    val wornDate: Long,
+    val source: WearSource = WearSource.MANUAL,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val syncState: SyncState = SyncState.SYNCED,
+)
+
+/** 周计划一条。planDate 是 LocalDate.toEpochDay()，同一天只许一条未删除计划。 */
+data class WeekPlanEntry(
+    val id: String = "",
+    val planDate: Long,
+    val outfitId: String,
+    val status: PlanStatus = PlanStatus.PLANNED,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val syncState: SyncState = SyncState.SYNCED,
+)
+
+/** 随机唯一 id，不用自增数字，以后多设备同步不会撞号。 */
+object IdGenerator {
+    fun newId(): String = UUID.randomUUID().toString()
+}
+
+/**
+ * 字段约束。界面先拦一道，仓库入库前再拦一道，双重拦截。
+ * 不合规抛 IllegalArgumentException，调用方转成用户能看懂的提示。
+ */
+object WardrobeValidation {
+    const val MAX_NAME_LENGTH = 30
+    const val MAX_TAGS = 3
+    const val MAX_STORAGE_LOCATION_LENGTH = 20
+    const val MAX_NOTE_LENGTH = 100
+    const val MAX_AI_REASON_LENGTH = 30
+
+    fun validateItem(item: WardrobeItem) {
+        require(item.name.isNotBlank()) { "单品名称不能为空" }
+        require(item.name.length <= MAX_NAME_LENGTH) { "单品名称最长 $MAX_NAME_LENGTH 字" }
+        require(item.photoHash.isNotBlank()) { "单品必须有主图" }
+        require(item.tags.size <= MAX_TAGS) { "标签最多 $MAX_TAGS 个" }
+        require(item.tags.all { it.isNotBlank() && !it.contains(',') }) { "标签不能为空或含逗号" }
+        require(item.tags.distinct().size == item.tags.size) { "标签不能重复" }
+        require(item.wearCount >= 0) { "穿着次数不能为负" }
+        require((item.storageLocation?.length ?: 0) <= MAX_STORAGE_LOCATION_LENGTH) {
+            "存放位置最长 $MAX_STORAGE_LOCATION_LENGTH 字"
+        }
+        require((item.note?.length ?: 0) <= MAX_NOTE_LENGTH) { "备注最长 $MAX_NOTE_LENGTH 字" }
+        item.colorHex?.let {
+            require(it.matches(Regex("#[0-9A-Fa-f]{6}"))) { "颜色色值格式应为 #RRGGBB" }
+        }
+    }
+
+    fun validateOutfit(outfit: Outfit) {
+        require(outfit.name.isNotBlank()) { "搭配名称不能为空" }
+        require(outfit.name.length <= MAX_NAME_LENGTH) { "搭配名称最长 $MAX_NAME_LENGTH 字" }
+        require(outfit.itemIds.isNotEmpty()) { "搭配至少要有一件单品" }
+        require(outfit.itemIds.all { it.isNotBlank() }) { "搭配单品 id 不能为空" }
+        require(outfit.itemIds.distinct().size == outfit.itemIds.size) { "搭配单品不能重复" }
+        require(outfit.lockedItemIds.all { it in outfit.itemIds }) { "锁定单品必须在搭配内" }
+        require((outfit.aiReason?.length ?: 0) <= MAX_AI_REASON_LENGTH) {
+            "AI 理由只给一句话，最长 $MAX_AI_REASON_LENGTH 字"
+        }
+    }
+
+    fun validateWearRecord(record: WearRecord) {
+        require(record.itemId.isNotBlank()) { "穿着记录必须关联单品" }
+        require(record.wornDate > 0) { "穿着日期不合法" }
+    }
+
+    fun validateWeekPlanEntry(entry: WeekPlanEntry) {
+        require(entry.outfitId.isNotBlank()) { "周计划必须关联搭配" }
+        require(entry.planDate > 0) { "计划日期不合法" }
+    }
+}
