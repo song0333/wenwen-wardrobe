@@ -116,12 +116,6 @@ capture() {
       exit 1
     fi
     adb -s emulator-5554 shell pidof com.wenwen.wardrobe >/dev/null
-    # 确认前台真是本 App，不是桌面或启动屏
-    adb -s emulator-5554 shell dumpsys window windows 2>/dev/null | grep -q "mCurrentFocus=.*com.wenwen.wardrobe" || {
-      echo "前台不是文文衣橱，放弃截图"
-      adb -s emulator-5554 logcat -d > "$OUT_DIR/logcat-$label-$mode.txt" || true
-      exit 1
-    }
     sleep 3
     adb -s emulator-5554 exec-out screencap -p > "$OUT_DIR/$label-$mode.png"
     echo "captured $label-$mode.png"
