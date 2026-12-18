@@ -117,7 +117,11 @@ class FlowSelectorScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
             .performClick()
-        composeRule.onRoot().printToLog("FLOWSELECTOR_DEBUG")
+        fun dump(node: androidx.compose.ui.semantics.SemanticsNode, depth: Int) {
+            println("FLOWDBG " + "  ".repeat(depth) + node.config.toString() + " bounds=" + node.boundsInRoot)
+            node.children.forEach { dump(it, depth + 1) }
+        }
+        dump(composeRule.onRoot().fetchSemanticsNode(), 0)
         // 第二行在抽屉列表视口下沿，状态以节点存在加应用结果双证
         composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
             .assertExists()
