@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.flowedit.BodyInfo
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.weekplan.WeekPlanScreen
 import com.wenwen.wardrobe.ui.weekplan.demoAiCandidates
@@ -114,14 +115,14 @@ class ScreenshotTest {
 
     @Test fun sizeadviceLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { SizeAdviceScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { SizeAdviceScreen(onBack = {}, onNavigate = {}, initialBodyInfo = BodyInfo(165, 48)) }
         }
         capture("src/test/screenshots/size-advice-light.png")
     }
 
     @Test fun sizeadviceDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { SizeAdviceScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { SizeAdviceScreen(onBack = {}, onNavigate = {}, initialBodyInfo = BodyInfo(165, 48)) }
         }
         capture("src/test/screenshots/size-advice-dark.png")
     }

@@ -7,22 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,16 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import com.wenwen.wardrobe.ui.components.DemoBadge
-import com.wenwen.wardrobe.ui.components.OutfitCard
-import com.wenwen.wardrobe.ui.components.WenwenChip
-import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
-import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
-import com.wenwen.wardrobe.ui.components.WenwenTitleBar
-import com.wenwen.wardrobe.ui.components.sampleOutfitItems
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
-import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.size.SharedPrefsBodyInfoStore
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.weekplan.WeekPlanScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
@@ -105,63 +83,8 @@ import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.flowedit.InvalidOutfitScreen
 import com.wenwen.wardrobe.ui.flowedit.InvalidUiState
 import com.wenwen.wardrobe.ui.style.StyleScreen
-import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
-
-/** 每个页面能去的二级页入口。占位阶段先保证入口出口无死路，后续逐页替换成真页面。 */
-private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
-    WenwenRoute.Today -> listOf(
-        WenwenRoute.WeekPlan, WenwenRoute.TryOn, WenwenRoute.Shuffle,
-        WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share, WenwenRoute.Likes,
-    )
-    WenwenRoute.Wardrobe -> listOf(
-        WenwenRoute.Import, WenwenRoute.Settings, WenwenRoute.ItemDetail,
-        WenwenRoute.Style, WenwenRoute.Stats,
-    )
-    WenwenRoute.Match -> listOf(
-        WenwenRoute.TryOn, WenwenRoute.Shuffle, WenwenRoute.Share, WenwenRoute.ItemSelector,
-    )
-    WenwenRoute.TryOn -> listOf(
-        WenwenRoute.Finalize, WenwenRoute.Favorites, WenwenRoute.SizeAdvice,
-        WenwenRoute.Share, WenwenRoute.ItemDetail,
-    )
-    WenwenRoute.Shuffle -> listOf(WenwenRoute.Likes, WenwenRoute.ItemDetail, WenwenRoute.LockDrawer)
-    WenwenRoute.Import -> listOf(
-        WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm, WenwenRoute.Wardrobe,
-    )
-    WenwenRoute.CaptureFlow -> listOf(WenwenRoute.PendingConfirm)
-    WenwenRoute.PendingConfirm -> emptyList()
-    WenwenRoute.ItemSelector -> listOf(WenwenRoute.Wardrobe)
-    WenwenRoute.LockDrawer -> emptyList()
-    WenwenRoute.WeekPlan -> listOf(
-        WenwenRoute.Match, WenwenRoute.TryOn, WenwenRoute.InvalidOutfit,
-    )
-    WenwenRoute.ItemDetail -> listOf(
-        WenwenRoute.EditItem, WenwenRoute.Match, WenwenRoute.Share,
-    )
-    WenwenRoute.EditItem -> emptyList()
-    WenwenRoute.Finalize -> listOf(WenwenRoute.Match)
-    WenwenRoute.InvalidOutfit -> listOf(WenwenRoute.Favorites, WenwenRoute.WeekPlan)
-    WenwenRoute.Settings -> listOf(
-        WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings, WenwenRoute.AboutSettings,
-        WenwenRoute.BackupSettings, WenwenRoute.ThemeSettings,
-        WenwenRoute.NotificationSettings, WenwenRoute.PrivacySettings,
-    )
-    WenwenRoute.ReminderSettings -> emptyList()
-    WenwenRoute.UpdateSettings -> emptyList()
-    WenwenRoute.AboutSettings -> emptyList()
-    WenwenRoute.BackupSettings -> emptyList()
-    WenwenRoute.ThemeSettings -> emptyList()
-    WenwenRoute.NotificationSettings -> emptyList()
-    WenwenRoute.PrivacySettings -> listOf(WenwenRoute.BackupSettings)
-    WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn, WenwenRoute.InvalidOutfit)
-    WenwenRoute.SizeAdvice -> emptyList()
-    WenwenRoute.Share -> emptyList()
-    WenwenRoute.Style -> emptyList()
-    WenwenRoute.Stats -> listOf(WenwenRoute.ItemDetail)
-    WenwenRoute.Likes -> listOf(WenwenRoute.TryOn)
-}
 
 /**
  * 导航宿主。三 Tab 和二级页进出、返回规则、底栏显隐都在这里接线。
@@ -198,6 +121,11 @@ fun WenwenApp(
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 11 尺码页身体信息（Issue #126 线C）：宿主读一次注入，页面变更回调落盘；
+    // 键名在 BodyInfoStore 定版供 20 编辑页接线共用（20 宿主接线归线A，
+    // 当前仅 11 读写）；不预置演示身高体重。
+    val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
+    var bodyInfo by remember { mutableStateOf(bodyInfoStore.load()) }
     val settingsPrefs = remember {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
     }
@@ -572,6 +500,11 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    initialBodyInfo = bodyInfo,
+                    onBodyInfoChange = { next ->
+                        bodyInfo = next
+                        bodyInfoStore.save(next)
+                    },
                 )
             } else if (route == WenwenRoute.WeekPlan) {
                 WeekPlanScreen(
@@ -905,98 +838,8 @@ fun WenwenApp(
                         version++
                     },
                 )
-            } else PlaceholderScreen(
-                route = route,
-                canGoBack = navigator.canGoBack,
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            } else error("未接线路由：$route")
         }
-    }
-}
-
-@Composable
-private fun PlaceholderScreen(
-    route: WenwenRoute,
-    canGoBack: Boolean,
-    onBack: () -> Unit,
-    onNavigate: (WenwenRoute) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalWenwenColors.current
-    // 沉浸铺满后内容自己避让：顶部避开状态栏和挖孔，底部留白再加导航栏高度，
-    // 最后一行不被胶囊和手势条遮住。页面底色在避让区后面照常铺满。
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.pageBackground)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                ),
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(
-                top = WenwenTokens.Spacing.pageMargin,
-                bottom = navigationBarBottom + if (route.showsBottomBar) {
-                    WenwenTokens.BottomBar.contentBottomPadding
-                } else {
-                    WenwenTokens.Spacing.sectionGap
-                },
-            ),
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-    ) {
-        WenwenTitleBar(
-            title = route.title,
-            subtitle = "页面占位，后续按基准图逐屏实现",
-            onBack = if (canGoBack) onBack else null,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
-            DemoBadge()
-            Text(
-                if (route.showsBottomBar) "本页带底栏" else "本页无底栏",
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-            )
-        }
-        OutfitCard(
-            title = "今日通勤搭配",
-            reason = "羊绒大衣配直筒裤，保暖又利落。",
-            items = sampleOutfitItems,
-            isDemo = true,
-            onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
-        )
-        val entries = entriesOf(route)
-        if (entries.isNotEmpty()) {
-            Text(
-                "去看看",
-                style = WenwenTokens.Typography.titleSmall,
-                color = colors.textPrimary,
-            )
-            entries.chunked(3).forEach { rowEntries ->
-                Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.gridColumnGap)) {
-                    rowEntries.forEach { entry ->
-                        WenwenChip(
-                            label = entry.title,
-                            selected = false,
-                            onClick = { onNavigate(entry) },
-                        )
-                    }
-                }
-            }
-        }
-        WenwenPrimaryButton(text = "就穿这套", onClick = {})
-        WenwenSecondaryButton(text = "换一套", onClick = {})
     }
 }
 

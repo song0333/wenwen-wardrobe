@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.ui.share
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,20 +24,22 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -46,16 +50,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 12 分享。今日搭配卡、单品列、保存图片与复制文案双按钮。 */
+/**
+ * 12 分享。今日搭配卡、单品列、保存图片与复制文案双按钮。
+ * 右上「更多」菜单只有独有动作「分享到其他应用」（系统分享图片，
+ * Issue #126 线C 接通原空点击）；保存与复制已是页面按钮，不在菜单重复。
+ */
 @Composable
 fun ShareScreen(
     onBack: () -> Unit,
@@ -63,6 +74,8 @@ fun ShareScreen(
     modifier: Modifier = Modifier,
     // 测试注入用；为空走真保存：渲染分享卡并写入系统相册
     saveShareImage: (suspend () -> Boolean)? = null,
+    // 测试注入用；为空走真系统分享：渲染分享卡写缓存后经 FileProvider 发出
+    shareToOtherApp: (suspend () -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val clipboard = LocalClipboardManager.current
@@ -70,6 +83,93 @@ fun ShareScreen(
     val scope = rememberCoroutineScope()
     var feedback by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+
+    // 保存与系统分享共用同一套渲染，不复制第二套画卡逻辑。
+    fun renderCardBitmap(): android.graphics.Bitmap = ShareImageSaver.renderCard(
+        context.applicationContext,
+        colors.surface.toArgb(),
+        colors.iconBackground.toArgb(),
+        colors.textPrimary.toArgb(),
+        colors.textSecondary.toArgb(),
+        colors.accentPink.toArgb(),
+        colors.productCardBackground.toArgb(),
+    )
+
+    fun saveImage() {
+        if (saving) return
+        saving = true
+        feedback = ""
+        scope.launch {
+            val ok = try {
+                saveShareImage?.invoke() ?: withContext(Dispatchers.IO) {
+                    val bitmap = renderCardBitmap()
+                    try {
+                        ShareImageSaver.saveToAlbum(context.applicationContext, bitmap) != null
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            } finally {
+                saving = false
+            }
+            feedback = if (ok) "已保存到相册" else "保存失败，请重试"
+        }
+    }
+
+    fun shareImage() {
+        if (saving) return
+        saving = true
+        feedback = ""
+        scope.launch {
+            val result = try {
+                if (shareToOtherApp != null) {
+                    if (shareToOtherApp.invoke()) "已打开分享" else "分享失败，请重试"
+                } else {
+                    // 缓存文件固定一名、每次覆盖；chooser 目标异步读取，
+                    // 发出后不删文件，下次分享覆盖同一文件即完成清理。
+                    val uri = withContext(Dispatchers.IO) {
+                        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                        val file = File(dir, "wenwen-wardrobe-today.png")
+                        val bitmap = renderCardBitmap()
+                        try {
+                            FileOutputStream(file).use { out ->
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                            }
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file,
+                        )
+                    }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, "今日搭配：驼色大衣配奶白针织，温柔又利落。")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(send, "分享今日搭配"))
+                    "已打开分享"
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: ActivityNotFoundException) {
+                "没有可用的分享应用"
+            } catch (e: Exception) {
+                "分享失败，请重试"
+            } finally {
+                saving = false
+            }
+            feedback = result
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -82,8 +182,23 @@ fun ShareScreen(
                 modifier = Modifier.align(Alignment.CenterStart).size(44.dp).clickable { onBack() }.padding(10.dp))
             Text("分享", style = WenwenTokens.Typography.titleSmall.copy(fontSize = 17.sp),
                 color = colors.textPrimary, modifier = Modifier.align(Alignment.Center))
-            Icon(painterResource(R.drawable.ic_more), "更多", tint = colors.textPrimary,
-                modifier = Modifier.align(Alignment.CenterEnd).size(44.dp).clickable { }.padding(11.dp))
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                Icon(painterResource(R.drawable.ic_more), "更多", tint = colors.textPrimary,
+                    modifier = Modifier.size(44.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showMore = true }
+                        .padding(11.dp)
+                        .semantics { contentDescription = "更多" })
+                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                    DropdownMenuItem(
+                        text = { Text("分享到其他应用") },
+                        onClick = {
+                            showMore = false
+                            shareImage()
+                        },
+                        modifier = Modifier.semantics { contentDescription = "分享到其他应用" },
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         Column(
@@ -132,38 +247,7 @@ fun ShareScreen(
             Box(
                 Modifier.weight(1f).height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule).background(colors.primaryButton)
-                    .clickable(enabled = !saving) {
-                        saving = true
-                        feedback = ""
-                        val surface = colors.surface.toArgb()
-                        val divider = colors.iconBackground.toArgb()
-                        val primary = colors.textPrimary.toArgb()
-                        val secondary = colors.textSecondary.toArgb()
-                        val pink = colors.accentPink.toArgb()
-                        val productBg = colors.productCardBackground.toArgb()
-                        scope.launch {
-                            val ok = try {
-                                saveShareImage?.invoke() ?: withContext(Dispatchers.IO) {
-                                    val appContext = context.applicationContext
-                                    val bitmap = ShareImageSaver.renderCard(
-                                        appContext, surface, divider, primary, secondary, pink, productBg,
-                                    )
-                                    try {
-                                        ShareImageSaver.saveToAlbum(appContext, bitmap) != null
-                                    } finally {
-                                        bitmap.recycle()
-                                    }
-                                }
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                false
-                            } finally {
-                                saving = false
-                            }
-                            feedback = if (ok) "已保存到相册" else "保存失败，请重试"
-                        }
-                    }
+                    .clickable(enabled = !saving) { saveImage() }
                     .semantics { contentDescription = if (saving) "正在保存图片" else "保存图片" },
                 contentAlignment = Alignment.Center,
             ) {
