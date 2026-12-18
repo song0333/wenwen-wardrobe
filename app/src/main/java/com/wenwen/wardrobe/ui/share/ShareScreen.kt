@@ -164,7 +164,7 @@ fun ShareScreen(
                             feedback = if (ok) "已保存到相册" else "保存失败，请重试"
                         }
                     }
-                    .semantics { contentDescription = "保存图片" },
+                    .semantics { contentDescription = if (saving) "正在保存图片" else "保存图片" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(if (saving) "保存中…" else "保存图片",
