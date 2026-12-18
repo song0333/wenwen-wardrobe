@@ -53,6 +53,10 @@ class RoomItemRepository(
     override suspend fun deleteItem(id: String) {
         dao.softDelete(id, clock())
     }
+
+    override suspend fun restoreItem(id: String) {
+        dao.restore(id, clock())
+    }
 }
 
 class RoomOutfitRepository(

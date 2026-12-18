@@ -53,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -70,6 +71,18 @@ fun ItemDetailScreen(
     onNavigate: (WenwenRoute) -> Unit = {},
     modifier: Modifier = Modifier,
     initialState: ItemDetailUiState = ItemDetailUiState.Content(ItemDetailData()),
+    /** 编辑信息进 20，带当前单品快照，宿主按 id 解析真实或演示数据。 */
+    onEdit: (ItemDetailData) -> Unit = { onNavigate(WenwenRoute.EditItem) },
+    /** 改状态、喜欢后回调，宿主回写本地库或演示会话。 */
+    onDataChanged: (ItemDetailData) -> Unit = {},
+    /** 记录穿着后回调，宿主写穿着记录或演示会话。 */
+    onRecordWear: (ItemDetailData) -> Unit = onDataChanged,
+    /** 更多菜单删除后回调，宿主回写删除标记。 */
+    onDeleted: () -> Unit = {},
+    /** 演示会话数据带演示徽标，真实单品不带。 */
+    isDemo: Boolean = false,
+    /** 宿主回写失败提示，覆盖页面状态文案，不假报已保存。 */
+    externalMessage: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -155,14 +168,20 @@ fun ItemDetailScreen(
                                     color = colors.textPrimary,
                                 )
                             }
+                            if (isDemo) {
+                                DemoBadge(
+                                    Modifier.align(Alignment.TopStart)
+                                        .padding(start = 12.dp, top = 52.dp),
+                                )
+                            }
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(8.dp)
                                     .size(WenwenTokens.Spacing.minTouchTarget)
                                     .toggleable(value = data.liked, role = Role.Switch) {
                                         statusText = if (controller.toggleLiked()) {
-                                            version++; "已喜欢"
+                                            version++; onDataChanged(controller.data); "已喜欢"
                                         } else {
-                                            version++; "已取消喜欢"
+                                            version++; onDataChanged(controller.data); "已取消喜欢"
                                         }
                                     }
                                     .semantics {
@@ -229,6 +248,7 @@ fun ItemDetailScreen(
                                         .height(WenwenTokens.Spacing.minTouchTarget)
                                         .clickable(role = Role.RadioButton) {
                                             statusText = controller.setStatus(status)
+                                            onDataChanged(controller.data)
                                             version++
                                         }
                                         .semantics {
@@ -333,11 +353,12 @@ fun ItemDetailScreen(
                         Row(Modifier.fillMaxWidth()) {
                             SecondaryAction(
                                 R.drawable.ic_edit, "编辑信息", Modifier.weight(1f),
-                            ) { onNavigate(WenwenRoute.EditItem) }
+                            ) { onEdit(controller.data) }
                             SecondaryAction(
                                 R.drawable.ic_plus, "记录穿着", Modifier.weight(1f),
                             ) {
                                 statusText = controller.recordWear()
+                                onRecordWear(controller.data)
                                 version++
                             }
                         }
@@ -345,7 +366,7 @@ fun ItemDetailScreen(
                 }
             }
         }
-        statusText?.let { text ->
+        (externalMessage ?: statusText)?.let { text ->
             Text(
                 text,
                 style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
@@ -376,6 +397,7 @@ fun ItemDetailScreen(
                     modifier = Modifier.clickable(role = Role.Button) {
                         showMore = false
                         deleted = true
+                        onDeleted()
                     }.padding(horizontal = 20.dp, vertical = 12.dp)
                         .semantics { contentDescription = "删除单品" },
                 )

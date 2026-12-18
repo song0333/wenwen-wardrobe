@@ -54,6 +54,7 @@ fun WenwenShell(
 fun TodayRouteContent(
     onNavigate: (WenwenRoute) -> Unit,
     onSelectTab: (WenwenRoute) -> Unit,
+    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -64,6 +65,7 @@ fun TodayRouteContent(
     ) {
         TodayScreen(
             onNavigate = onNavigate,
+            onOpenItem = onOpenItem,
             modifier = Modifier.fillMaxSize(),
         )
     }

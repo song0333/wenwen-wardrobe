@@ -25,6 +25,9 @@ interface ItemDao {
 
     @Query("UPDATE items SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL")
     suspend fun softDelete(id: String, now: Long): Int
+
+    @Query("UPDATE items SET deleted_at = NULL, updated_at = :now WHERE id = :id AND deleted_at IS NOT NULL")
+    suspend fun restore(id: String, now: Long): Int
 }
 
 @Dao

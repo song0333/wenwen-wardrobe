@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
@@ -62,6 +63,10 @@ fun EditItemScreen(
     /** 每次即时改动（含撤销/删除/清空）后回调，父层据此落本机存储。 */
     onItemChanged: (EditableItem, BodyInfo, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
+    /** 演示会话数据带演示徽标，真实单品不带。 */
+    isDemo: Boolean = false,
+    /** 宿主回写失败提示，覆盖页面状态文案，不假报已保存。 */
+    externalMessage: String? = null,
 ) {
     Box(modifier) {
         when (val state = initialState) {
@@ -93,6 +98,12 @@ fun EditItemScreen(
                 onReplacePhoto = onReplacePhoto,
                 onDone = onDone,
                 onItemChanged = onItemChanged,
+                externalMessage = externalMessage,
+            )
+        }
+        if (isDemo) {
+            DemoBadge(
+                Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 20.dp),
             )
         }
     }
@@ -105,6 +116,7 @@ private fun EditItemContent(
     onReplacePhoto: () -> String?,
     onDone: () -> Unit,
     onItemChanged: (EditableItem, BodyInfo, Boolean) -> Unit,
+    externalMessage: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state.item.id) {
@@ -341,7 +353,7 @@ private fun EditItemContent(
             color = colors.textSecondary,
         )
         Spacer(Modifier.height(16.dp))
-        FlowStatusText(text = controller.message)
+        FlowStatusText(text = externalMessage ?: controller.message)
         if (controller.canUndo) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)

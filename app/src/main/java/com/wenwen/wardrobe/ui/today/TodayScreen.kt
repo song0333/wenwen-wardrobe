@@ -78,6 +78,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun TodayScreen(
     onNavigate: (WenwenRoute) -> Unit,
+    /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
+    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
     initialState: TodayUiState = TodayUiState.Content(demoTodayOutfits),
     dateLine: String = "12月17日 星期四",
@@ -141,6 +143,7 @@ fun TodayScreen(
                         isDemo = isDemo,
                         showHeader = false,
                         onNavigate = onNavigate,
+                        onOpenItem = onOpenItem,
                     )
                 }
             }
@@ -150,6 +153,7 @@ fun TodayScreen(
                 isDemo = isDemo,
                 showHeader = true,
                 onNavigate = onNavigate,
+                onOpenItem = onOpenItem,
             )
         }
     }
@@ -241,6 +245,7 @@ private fun TodayOutfitSection(
     isDemo: Boolean,
     showHeader: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
+    onOpenItem: (String) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(outfits) { TodayController(outfits) }
@@ -325,7 +330,7 @@ private fun TodayOutfitSection(
         Spacer(Modifier.height(6.dp))
         TodayItemStrip(
             items = outfit.items,
-            onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
+            onItemClick = { item -> onOpenItem(item.id) },
         )
         Spacer(Modifier.height(8.dp))
         // 就穿这套：整宽黑按钮（暗色奶油），高 48，设计图约 38，

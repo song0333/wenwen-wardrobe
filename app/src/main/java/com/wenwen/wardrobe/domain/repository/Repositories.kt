@@ -18,6 +18,9 @@ interface ItemRepository {
     /** 新增或更新。wearCount 和 lastWornAt 由穿着记录汇总，传入值会被忽略。 */
     suspend fun upsertItem(item: WardrobeItem): WardrobeItem
     suspend fun deleteItem(id: String)
+
+    /** 撤销删除：只清删除标记。普通更新不许复活已删除单品，恢复走这里。 */
+    suspend fun restoreItem(id: String)
 }
 
 interface OutfitRepository {

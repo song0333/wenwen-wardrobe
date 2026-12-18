@@ -14,13 +14,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.domain.model.Outfit
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
+import com.wenwen.wardrobe.domain.model.WearSource
+import com.wenwen.wardrobe.domain.repository.ItemRepository
+import com.wenwen.wardrobe.domain.repository.OutfitRepository
+import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.size.SharedPrefsBodyInfoStore
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.weekplan.WeekPlanScreen
@@ -66,6 +77,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 import kotlinx.coroutines.withContext
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
@@ -77,7 +91,9 @@ import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
-import com.wenwen.wardrobe.ui.flowedit.FinalizeHostScreen
+import com.wenwen.wardrobe.ui.flowedit.BodyInfo
+import com.wenwen.wardrobe.ui.flowedit.EditableItem
+import com.wenwen.wardrobe.ui.flowedit.FinalizeScreen
 import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
 import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.flowedit.DEMO_FAVORITE_OUTFIT_IDS
@@ -111,10 +127,14 @@ private sealed interface SelectorContext {
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
-    /** 21 定版穿着记录写入器。生产由 MainActivity 注入 Room 仓储。 */
-    finalizeRecorder: FinalizeWearRecorder? = null,
+    /** 20/21 本地库仓储。生产由 MainActivity 同一数据库注入；为空时只走演示会话。 */
+    itemRepository: ItemRepository? = null,
+    outfitRepository: OutfitRepository? = null,
+    wearRecordRepository: WearRecordRepository? = null,
+    /** 起始路由，测试与预览用；生产默认今日页。 */
+    initialEntry: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today),
 ) {
-    val navigator = remember { WenwenNavigator() }
+    val navigator = remember { WenwenNavigator(initialEntry) }
     var version by remember { mutableIntStateOf(0) }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
     // 生产导航不预置演示数据：录入页空队列进入，待确认直达为空队列，
@@ -140,23 +160,47 @@ fun WenwenApp(
     }
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
     val shuffleController = remember { ShuffleController(demoShuffleOutfits) }
-    // 20/21 共享宿主状态（Issue #87）：真实数据层接线前生产不塞演示数据，
-    // 编辑页为单品缺失态、定版页为空态，均可返回来源；
-    // 21 的确认/纠正回调已接真实穿着记录仓储（finalizeRecorder），
-    // 有真实搭配清单注入后即走同一写入/撤销路径。
-    // 22 状态由上面的 outfitStore 按 invalidOutfitId 解析（Issue #126 线 B）。
-    val editState by remember { mutableStateOf<EditUiState>(EditUiState.Missing) }
-    val finalizeState by remember { mutableStateOf<FinalizeUiState>(FinalizeUiState.Empty) }
+    // 20 编辑与 21 定版宿主接线（Issue #126 线 A）：路由带单品或搭配 id，
+    // 宿主按 id 解析数据。本地库有真实数据读本地库并回写本地库；
+    // 本地库没有且是已知演示 id 读演示会话（带演示徽标，只改内存，
+    // 不写生产本地库）；都不是就明示缺失或空状态，不造假成功。
+    // 22 失效搭配由上面的 outfitStore 按 invalidOutfitId 解析（线 B）。
+    val demoStore = remember { DemoSessionStore() }
+    var demoVersion by remember { mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION")
+    demoVersion
+    var roomItems by remember {
+        mutableStateOf<List<WardrobeItem>?>(if (itemRepository == null) emptyList() else null)
+    }
+    var roomOutfits by remember {
+        mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
+    }
+    LaunchedEffect(itemRepository) {
+        itemRepository?.observeItems()?.collect { roomItems = it }
+    }
+    LaunchedEffect(outfitRepository) {
+        outfitRepository?.observeOutfits()?.collect { roomOutfits = it }
+    }
+    var bodyInfo by remember { mutableStateOf(BodyInfo()) }
+    var editExternalMessage by remember { mutableStateOf<String?>(null) }
+    var detailExternalMessage by remember { mutableStateOf<String?>(null) }
+    var finalizeSessionSeq by remember { mutableIntStateOf(0) }
+    var likedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 编辑会话来源与快照：删除后单品从本地库观察列表消失、演示会话也查不到，
+    // 靠快照保留撤销删除入口，不被缺失态顶掉。
+    val editDemoById = remember { mutableMapOf<String, Boolean>() }
+    val editSnapshotById = remember { mutableMapOf<String, EditUiState.Content>() }
+    val editWasDeletedById = remember { mutableMapOf<String, Boolean>() }
+    val editMutex = remember { Mutex() }
     // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 11 尺码页身体信息（Issue #126 线C）：宿主读一次注入，页面变更回调落盘；
-    // 键名在 BodyInfoStore 定版供 20 编辑页接线共用（20 宿主接线归线A，
-    // 当前仅 11 读写）；不预置演示身高体重。
+    // 身体信息（线 C BodyInfoStore 定版）：11 尺码页与 20 编辑页共用同一
+    // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
     val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
-    var bodyInfo by remember { mutableStateOf(bodyInfoStore.load()) }
+    LaunchedEffect(bodyInfoStore) { bodyInfo = bodyInfoStore.load() }
     val settingsPrefs = remember {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
     }
@@ -378,6 +422,126 @@ fun WenwenApp(
             changelogCachedLabel = null,
         )
     }
+
+    // ---- 20/21 接线辅助（Issue #126 线 A） ----
+    fun openItem(itemId: String) {
+        detailExternalMessage = null
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = itemId)
+        version++
+    }
+    fun openEdit(data: ItemDetailData) {
+        editExternalMessage = null
+        navigator.navigate(WenwenRoute.EditItem, itemId = data.id)
+        version++
+    }
+    fun applyDetailChange(data: ItemDetailData, deleted: Boolean = false) {
+        likedIds = if (data.liked) likedIds + data.id else likedIds - data.id
+        val persisted = roomItems?.firstOrNull { it.id == data.id }
+        if (persisted != null && itemRepository != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        if (deleted) {
+                            itemRepository.deleteItem(data.id)
+                        } else {
+                            itemRepository.upsertItem(
+                                persisted.copy(
+                                    name = data.name,
+                                    status = data.status.toDomainStatus(),
+                                    storageLocation = data.storageLocation
+                                        .takeIf { it != "未标注" },
+                                ),
+                            )
+                        }
+                    }
+                }
+                detailExternalMessage = result.exceptionOrNull()?.let {
+                    "保存到本机失败，已保留当前修改，可重试"
+                }
+            }
+        } else {
+            demoStore.applyDetail(data, deleted)
+            demoVersion++
+        }
+    }
+    fun applyDetailRecordWear(data: ItemDetailData) {
+        val persisted = roomItems?.any { it.id == data.id } == true
+        if (persisted && wearRecordRepository != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        wearRecordRepository.addWearRecord(
+                            WearRecord(
+                                itemId = data.id,
+                                wornDate = LocalDate.now().toEpochDay(),
+                                source = WearSource.MANUAL,
+                            ),
+                        )
+                    }
+                }
+                detailExternalMessage = result.exceptionOrNull()?.let {
+                    "记录穿着失败，可重试"
+                }
+            }
+        } else {
+            demoStore.applyDetail(data, deleted = false)
+            demoVersion++
+        }
+    }
+    fun applyEditChange(editable: EditableItem, nextBodyInfo: BodyInfo, deleted: Boolean) {
+        bodyInfo = nextBodyInfo
+        bodyInfoStore.save(nextBodyInfo)
+        editSnapshotById[editable.id] = EditUiState.Content(editable, nextBodyInfo)
+        val wasDeleted = editWasDeletedById[editable.id] == true
+        editWasDeletedById[editable.id] = deleted
+        val persistedItem = roomItems?.firstOrNull { it.id == editable.id }
+        val persisted = persistedItem != null || editDemoById[editable.id] == false
+        if (persisted && itemRepository != null) {
+            editDemoById[editable.id] = false
+            scope.launch {
+                editMutex.withLock {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            when {
+                                deleted -> itemRepository.deleteItem(editable.id)
+                                wasDeleted -> {
+                                    itemRepository.restoreItem(editable.id)
+                                    val restored = itemRepository.getItem(editable.id)
+                                    if (restored != null) {
+                                        itemRepository.upsertItem(
+                                            restored.copy(
+                                                name = editable.name,
+                                                status = editable.status,
+                                            ),
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    val current = itemRepository.getItem(editable.id)
+                                        ?: persistedItem
+                                    if (current != null) {
+                                        itemRepository.upsertItem(
+                                            current.copy(
+                                                name = editable.name,
+                                                status = editable.status,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    editExternalMessage = result.exceptionOrNull()?.let {
+                        "保存到本机失败，已保留当前修改，可重试"
+                    }
+                }
+            }
+        } else {
+            editDemoById[editable.id] = true
+            demoStore.applyEdit(editable, deleted)
+            demoVersion++
+        }
+    }
     // 读一次 version，让返回栈变化触发重组
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -410,6 +574,7 @@ fun WenwenApp(
                 navigator.navigate(it)
                 version++
             },
+            onOpenItem = ::openItem,
             onSelectTab = {
                 navigator.selectTab(it)
                 version++
@@ -461,6 +626,13 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
+                    onFinalize = { outfit ->
+                        demoStore.rememberOutfit(outfit)
+                        finalizeSessionSeq++
+                        navigator.navigate(WenwenRoute.Finalize, outfitId = outfit.id)
+                        version++
+                    },
+                    onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Wardrobe) {
@@ -469,6 +641,7 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
+                    onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Shuffle) {
@@ -523,6 +696,21 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ItemDetail) {
+                val itemId = navigator.currentEntry.itemId
+                val resolution = resolveItem(itemId, roomItems, demoStore)
+                val detailState = when (resolution) {
+                    ItemResolution.Loading -> ItemDetailUiState.Loading
+                    ItemResolution.Missing -> ItemDetailUiState.Error(
+                        "这件单品已经不在衣橱里了，返回上一页看看。",
+                    )
+                    is ItemResolution.Persisted -> ItemDetailUiState.Content(
+                        resolution.item.toDetailData()
+                            .copy(liked = resolution.item.id in likedIds),
+                    )
+                    is ItemResolution.Demo -> ItemDetailUiState.Content(
+                        resolution.item.toDetailData(),
+                    )
+                }
                 ItemDetailScreen(
                     onBack = {
                         navigator.goBack()
@@ -533,6 +721,16 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    initialState = detailState,
+                    onEdit = ::openEdit,
+                    onDataChanged = { applyDetailChange(it) },
+                    onRecordWear = ::applyDetailRecordWear,
+                    onDeleted = {
+                        val data = (detailState as? ItemDetailUiState.Content)?.data
+                        if (data != null) applyDetailChange(data, deleted = true)
+                    },
+                    isDemo = resolution is ItemResolution.Demo,
+                    externalMessage = detailExternalMessage,
                 )
             } else if (route == WenwenRoute.SizeAdvice) {
                 SizeAdviceScreen(
@@ -607,6 +805,7 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    onOpenItem = ::openItem,
                 )
             } else if (route == WenwenRoute.Share) {
                 ShareScreen(
@@ -844,16 +1043,71 @@ fun WenwenApp(
                     isDemo = true,
                 )
             } else if (route == WenwenRoute.EditItem) {
+                val itemId = navigator.currentEntry.itemId
+                val resolution = resolveItem(itemId, roomItems, demoStore)
+                val resolvedState = when (resolution) {
+                    ItemResolution.Loading -> EditUiState.Loading
+                    ItemResolution.Missing -> null
+                    is ItemResolution.Persisted -> EditUiState.Content(
+                        resolution.item.toEditableItem(), bodyInfo,
+                    )
+                    is ItemResolution.Demo -> EditUiState.Content(
+                        resolution.item.toEditableItem(), bodyInfo,
+                    )
+                }
+                // 快照与来源登记放副作用里，不在组合期写普通 Map。
+                LaunchedEffect(itemId, resolvedState) {
+                    if (resolvedState is EditUiState.Content && itemId != null) {
+                        editSnapshotById[itemId] = resolvedState
+                        editDemoById[itemId] = resolution is ItemResolution.Demo
+                    }
+                }
+                // 删除后解析不到单品时用会话快照保留撤销入口，不顶成缺失态。
+                val editState = resolvedState
+                    ?: itemId?.let { editSnapshotById[it] }
+                    ?: EditUiState.Missing
                 EditItemScreen(
                     onBack = {
                         navigator.goBack()
                         version++
                     },
                     initialState = editState,
+                    onItemChanged = ::applyEditChange,
                     modifier = Modifier.fillMaxSize(),
+                    isDemo = resolution is ItemResolution.Demo ||
+                        (resolution is ItemResolution.Missing &&
+                            itemId?.let { editDemoById[it] } == true),
+                    externalMessage = editExternalMessage,
                 )
             } else if (route == WenwenRoute.Finalize) {
-                FinalizeHostScreen(
+                val outfitId = navigator.currentEntry.outfitId
+                val resolution = resolveOutfit(outfitId, roomOutfits, roomItems, demoStore)
+                val finalizeState = when (resolution) {
+                    OutfitResolution.Loading -> FinalizeUiState.Loading
+                    OutfitResolution.Empty -> FinalizeUiState.Empty
+                    is OutfitResolution.Incomplete -> FinalizeUiState.Error(resolution.message)
+                    is OutfitResolution.Persisted -> FinalizeUiState.Content(
+                        slots = persistedFinalizeSlots(resolution.items),
+                        aiReason = (resolution.outfit.aiReason ?: "就穿这一套").take(30),
+                    )
+                    is OutfitResolution.Demo -> FinalizeUiState.Content(
+                        slots = demoFinalizeSlots(resolution.outfit),
+                        aiReason = resolution.outfit.reason.take(30),
+                    )
+                }
+                val isDemoFinalize = resolution is OutfitResolution.Demo
+                // 记录器按定版会话创建并稳定持有：确认与纠正用同一实例，
+                // 换一套重新进定版是新会话，不被上一套的已确认状态挡住。
+                val recorder = remember(finalizeSessionSeq, outfitId, isDemoFinalize) {
+                    if (!isDemoFinalize && wearRecordRepository != null) {
+                        FinalizeWearRecorder(wearRecordRepository)
+                    } else {
+                        FinalizeWearRecorder(DemoWearRecordRepository(demoStore))
+                    }
+                }
+                val slots = (finalizeState as? FinalizeUiState.Content)?.slots.orEmpty()
+                key(outfitId, finalizeSessionSeq) {
+                FinalizeScreen(
                     onBack = {
                         navigator.goBack()
                         version++
@@ -863,9 +1117,20 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.Match)
                         version++
                     },
-                    recorder = finalizeRecorder,
+                    onConfirmed = {
+                        val ok = recorder.confirm(slots)
+                        if (ok) demoVersion++
+                        ok
+                    },
+                    onConfirmationCorrected = {
+                        val ok = recorder.correct()
+                        if (ok) demoVersion++
+                        ok
+                    },
                     modifier = Modifier.fillMaxSize(),
+                    isDemo = isDemoFinalize,
                 )
+                }
             } else if (route == WenwenRoute.InvalidOutfit) {
                 val outfitId = invalidOutfitId
                 InvalidOutfitScreen(
