@@ -34,16 +34,23 @@ PATTERNS = [
     "gradle.properties",
     "gradle/wrapper/gradle-wrapper.properties",
 ]
+# 仓库目前没有版本目录，依赖版本直接写在 app/build.gradle.kts（已在清单内）。
+# 将来若引入版本目录，它影响渲染依赖版本，存在时自动进指纹。
+OPTIONAL_PATTERNS = [
+    "gradle/libs.versions.toml",
+]
 
 
 def fingerprint(root=ROOT):
     files = []
-    for pat in PATTERNS:
+    for pat in PATTERNS + OPTIONAL_PATTERNS:
         p = root / pat
         if p.is_dir():
             files += [f for f in p.rglob("*") if f.is_file()]
         elif p.is_file():
             files.append(p)
+        elif pat in OPTIONAL_PATTERNS:
+            continue
         else:
             raise FileNotFoundError(f"指纹输入缺失：{pat}，清单与仓库结构脱节，先修清单")
     h = hashlib.sha256()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 
 /**
@@ -42,4 +43,17 @@ fun WenwenShell(
             )
         }
     }
+}
+
+/**
+ * 今日页组装入口：今日路由渲染什么、传什么参数都在这里，
+ * 与脚手架同文件进截图指纹。WenwenApp 只分发到这里，
+ * 改今日页组装必触发今日页重截，改其他页面接线不触发。
+ */
+@Composable
+fun TodayRouteContent(onNavigate: (WenwenRoute) -> Unit) {
+    TodayScreen(
+        onNavigate = onNavigate,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
