@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.navigation
 
+import android.content.Context
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -382,6 +383,8 @@ fun WardrobeItem.toDetailData(nowMillis: Long = System.currentTimeMillis()): Ite
         },
         storageLocation = storageLocation ?: "未标注",
         status = status.toDetailStatus(),
+        // 真实单品不带演示图：照片文件渲染未接线前详情显示占位文案。
+        imageRes = null,
         combos = emptyList(),
     )
 
@@ -415,3 +418,26 @@ fun demoFinalizeSlots(outfit: TodayOutfit): List<FinalizeSlot> =
             itemId = item.id,
         )
     }
+
+/**
+ * 真实单品喜欢状态的本机偏好。数据模型没有喜欢字段，先存本机偏好，
+ * 重启后仍在；演示单品的喜欢只进演示会话，不写这里。
+ */
+object LikedPrefs {
+    private const val PREFS_NAME = "liked-items"
+    private const val KEY_IDS = "liked-ids"
+
+    fun load(context: Context): Set<String> =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_IDS, emptySet())
+            ?.toSet() ?: emptySet()
+
+    fun save(context: Context, ids: Set<String>) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_IDS, ids)
+            .apply()
+    }
+}

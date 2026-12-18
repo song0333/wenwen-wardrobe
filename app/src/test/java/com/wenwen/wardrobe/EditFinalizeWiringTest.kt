@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
+import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
+import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
@@ -30,6 +33,7 @@ import com.wenwen.wardrobe.ui.navigation.resolveItem
 import com.wenwen.wardrobe.ui.navigation.resolveOutfit
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,5 +277,109 @@ class EditFinalizeWiringTest {
             .performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("就穿这套").assertExists()
+    }
+
+    @Test fun hostPersistedDetailEditWritesBackToRoom() {
+        val db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            WardrobeDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        try {
+            val items = RoomItemRepository(db)
+            runBlocking { items.upsertItem(persistedItem("real-coat")) }
+            composeRule.setContent {
+                WenwenWardrobeTheme(darkTheme = false) {
+                    WenwenApp(
+                        itemRepository = items,
+                        initialEntry = WenwenNavEntry(
+                            WenwenRoute.ItemDetail, itemId = "real-coat",
+                        ),
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("真实大衣").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("编辑信息").performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("编辑单品").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("单品名称")
+                .performTextReplacement("真实改名大衣")
+            composeRule.onNodeWithText("完成").performClick()
+            // 回写落 Room 后详情显示新名，仓储里也是新名。
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("真实改名大衣").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("真实改名大衣", runBlocking { items.getItem("real-coat") }!!.name)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun hostPersistedFinalizeConfirmAndCorrectRoom() {
+        val db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            WardrobeDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        try {
+            val items = RoomItemRepository(db)
+            val outfits = RoomOutfitRepository(db)
+            val wears = RoomWearRecordRepository(db)
+            runBlocking {
+                items.upsertItem(persistedItem("real-coat"))
+                items.upsertItem(
+                    persistedItem("real-top", "真实针织").copy(category = Category.TOP),
+                )
+                outfits.upsertOutfit(
+                    Outfit(
+                        id = "real-1",
+                        name = "真实套",
+                        itemIds = listOf("real-coat", "real-top"),
+                        aiReason = "真实套理由",
+                    ),
+                )
+            }
+            composeRule.setContent {
+                WenwenWardrobeTheme(darkTheme = false) {
+                    WenwenApp(
+                        itemRepository = items,
+                        outfitRepository = outfits,
+                        wearRecordRepository = wears,
+                        initialEntry = WenwenNavEntry(
+                            WenwenRoute.Finalize, outfitId = "real-1",
+                        ),
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("真实大衣").fetchSemanticsNodes().isNotEmpty()
+            }
+            listOf("外套 真实大衣，未核对", "上衣 真实针织，未核对").forEach { description ->
+                composeRule.onNodeWithContentDescription(description)
+                    .performScrollTo().performClick()
+            }
+            composeRule.onNodeWithText("就穿这套").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("已记入记录").fetchSemanticsNodes().isNotEmpty()
+            }
+            runBlocking {
+                assertEquals(1, wears.observeWearRecords("real-coat").first().size)
+                assertEquals(1, wears.observeWearRecords("real-top").first().size)
+                assertEquals(1, items.getItem("real-coat")!!.wearCount)
+            }
+            composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
+                .performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("就穿这套").fetchSemanticsNodes().isNotEmpty()
+            }
+            runBlocking {
+                assertTrue(wears.observeWearRecords("real-coat").first().isEmpty())
+                assertTrue(wears.observeWearRecords("real-top").first().isEmpty())
+                assertEquals(0, items.getItem("real-coat")!!.wearCount)
+            }
+        } finally {
+            db.close()
+        }
     }
 }

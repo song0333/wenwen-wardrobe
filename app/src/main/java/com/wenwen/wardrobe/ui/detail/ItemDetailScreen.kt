@@ -141,13 +141,23 @@ fun ItemDetailScreen(
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(colors.productCardBackground),
                         ) {
-                            Image(
-                                painter = painterResource(data.imageRes),
-                                contentDescription = data.name,
-                                // 用户裁决 2026-12-18：大图完整显示，不裁下摆
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            if (data.imageRes != null) {
+                                Image(
+                                    painter = painterResource(data.imageRes),
+                                    contentDescription = data.name,
+                                    // 用户裁决 2026-12-18：大图完整显示，不裁下摆
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                // 真实单品照片文件渲染未接线：明示占位，不显示演示图。
+                                Text(
+                                    "照片已录入本机",
+                                    style = WenwenTokens.Typography.caption,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+                            }
                             Row(
                                 Modifier.align(Alignment.TopStart).padding(12.dp)
                                     .clip(WenwenTokens.Radius.capsule)

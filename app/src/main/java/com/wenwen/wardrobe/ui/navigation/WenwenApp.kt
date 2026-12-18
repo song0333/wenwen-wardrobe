@@ -199,8 +199,12 @@ fun WenwenApp(
     val scope = rememberCoroutineScope()
     // 身体信息（线 C BodyInfoStore 定版）：11 尺码页与 20 编辑页共用同一
     // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
+    // 真实单品喜欢状态读本机偏好，重启后仍在。
     val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
-    LaunchedEffect(bodyInfoStore) { bodyInfo = bodyInfoStore.load() }
+    LaunchedEffect(bodyInfoStore, context) {
+        bodyInfo = bodyInfoStore.load()
+        likedIds = LikedPrefs.load(context)
+    }
     val settingsPrefs = remember {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
     }
@@ -435,8 +439,12 @@ fun WenwenApp(
         version++
     }
     fun applyDetailChange(data: ItemDetailData, deleted: Boolean = false) {
-        likedIds = if (data.liked) likedIds + data.id else likedIds - data.id
         val persisted = roomItems?.firstOrNull { it.id == data.id }
+        if (persisted != null) {
+            // 真实单品喜欢状态存本机偏好，重启后仍在；演示喜欢只进会话。
+            likedIds = if (data.liked) likedIds + data.id else likedIds - data.id
+            LikedPrefs.save(context, likedIds)
+        }
         if (persisted != null && itemRepository != null) {
             scope.launch {
                 val result = runCatching {
@@ -1098,11 +1106,15 @@ fun WenwenApp(
                 val isDemoFinalize = resolution is OutfitResolution.Demo
                 // 记录器按定版会话创建并稳定持有：确认与纠正用同一实例，
                 // 换一套重新进定版是新会话，不被上一套的已确认状态挡住。
+                // 真实搭配缺穿着记录仓储时确认明确失败，不回退演示仓储，
+                // 避免 id 相撞时把真实记录写进演示会话。
                 val recorder = remember(finalizeSessionSeq, outfitId, isDemoFinalize) {
-                    if (!isDemoFinalize && wearRecordRepository != null) {
-                        FinalizeWearRecorder(wearRecordRepository)
-                    } else {
-                        FinalizeWearRecorder(DemoWearRecordRepository(demoStore))
+                    when {
+                        isDemoFinalize ->
+                            FinalizeWearRecorder(DemoWearRecordRepository(demoStore))
+                        wearRecordRepository != null ->
+                            FinalizeWearRecorder(wearRecordRepository)
+                        else -> null
                     }
                 }
                 val slots = (finalizeState as? FinalizeUiState.Content)?.slots.orEmpty()
@@ -1118,12 +1130,12 @@ fun WenwenApp(
                         version++
                     },
                     onConfirmed = {
-                        val ok = recorder.confirm(slots)
+                        val ok = recorder?.confirm(slots) ?: false
                         if (ok) demoVersion++
                         ok
                     },
                     onConfirmationCorrected = {
-                        val ok = recorder.correct()
+                        val ok = recorder?.correct() ?: false
                         if (ok) demoVersion++
                         ok
                     },
