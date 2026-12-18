@@ -80,11 +80,28 @@ import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.FinalizeHostScreen
 import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
 import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
+import com.wenwen.wardrobe.ui.flowedit.DEMO_FAVORITE_OUTFIT_IDS
+import com.wenwen.wardrobe.ui.flowedit.DEMO_LIKE_OUTFIT_IDS
 import com.wenwen.wardrobe.ui.flowedit.InvalidOutfitScreen
 import com.wenwen.wardrobe.ui.flowedit.InvalidUiState
+import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
+import com.wenwen.wardrobe.ui.flowedit.flowLabel
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
+
+/**
+ * 18 选择器的进入上下文，互斥：03 搭配换部位，或 22 失效换一件。
+ * 提交按上下文分流回写，成功/取消都清理，不残留上一次上下文。
+ */
+private sealed interface SelectorContext {
+    data class MatchEdit(val slot: MatchSlot) : SelectorContext
+    data class InvalidOutfitReplace(
+        val outfitId: String,
+        val oldItemId: String,
+        val targetLabel: String,
+    ) : SelectorContext
+}
 
 /**
  * 导航宿主。三 Tab 和二级页进出、返回规则、底栏显隐都在这里接线。
@@ -106,16 +123,30 @@ fun WenwenApp(
     // 03 搭配与 18 选择器共享同一会话（Issue #86）：控制器上提到宿主，
     // 进选择器再回来已选、锁定不重置。数据先演示并带演示标签，真数据接线后换池。
     val matchController = remember { demoMatchController() }
-    var selectorSlot by remember { mutableStateOf<MatchSlot?>(null) }
+    var selectorContext by remember { mutableStateOf<SelectorContext?>(null) }
+    // 22 失效搭配会话真源（Issue #126 线 B）：收藏、喜欢、周计划与 22
+    // 共用同一 outfitId，换一件/AI 补回写后三处重新解析同一结果。
+    // 演示会话带徽标、只在内存回写，不宣称已持久化；生产周计划仍为空，
+    // 不造计划卡，有计划数据注入且搭配失效时同一入口进 22。
+    val outfitStore = remember { demoOutfitSessionStore() }
+    var invalidOutfitId by remember { mutableStateOf<String?>(null) }
+    var invalidNotice by remember { mutableStateOf<String?>(null) }
+    var weekSelectedDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    fun openInvalidOutfit(outfitId: String) {
+        invalidOutfitId = outfitId
+        invalidNotice = null
+        navigator.navigate(WenwenRoute.InvalidOutfit)
+        version++
+    }
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
     val shuffleController = remember { ShuffleController(demoShuffleOutfits) }
-    // 20/21/22 共享宿主状态（Issue #87）：真实数据层接线前生产不塞演示数据，
-    // 编辑页为单品缺失态、定版页为空态、失效页为搭配缺失态，均可返回来源；
+    // 20/21 共享宿主状态（Issue #87）：真实数据层接线前生产不塞演示数据，
+    // 编辑页为单品缺失态、定版页为空态，均可返回来源；
     // 21 的确认/纠正回调已接真实穿着记录仓储（finalizeRecorder），
     // 有真实搭配清单注入后即走同一写入/撤销路径。
+    // 22 状态由上面的 outfitStore 按 invalidOutfitId 解析（Issue #126 线 B）。
     val editState by remember { mutableStateOf<EditUiState>(EditUiState.Missing) }
     val finalizeState by remember { mutableStateOf<FinalizeUiState>(FinalizeUiState.Empty) }
-    val invalidState by remember { mutableStateOf<InvalidUiState>(InvalidUiState.OutfitMissing) }
     // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
@@ -353,6 +384,20 @@ fun WenwenApp(
     val route = navigator.current
 
     BackHandler(enabled = navigator.canGoBack) {
+        // 系统返回与页面返回同一清理口径：选择器取消不改搭配并回 22 提示，
+        // 离开 22 清掉 outfitId，不残留上一次失效上下文。
+        when {
+            route == WenwenRoute.ItemSelector &&
+                selectorContext is SelectorContext.InvalidOutfitReplace -> {
+                invalidNotice = "还没选新的，原搭配保留不改"
+                selectorContext = null
+            }
+            route == WenwenRoute.ItemSelector -> selectorContext = null
+            route == WenwenRoute.InvalidOutfit -> {
+                invalidOutfitId = null
+                invalidNotice = null
+            }
+        }
         navigator.goBack()
         version++
     }
@@ -463,7 +508,7 @@ fun WenwenApp(
                     },
                     initialController = matchController,
                     onOpenSelector = { slot ->
-                        selectorSlot = slot
+                        selectorContext = SelectorContext.MatchEdit(slot)
                         navigator.navigate(WenwenRoute.ItemSelector)
                         version++
                     },
@@ -516,7 +561,10 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
+                    onOpenInvalidOutfit = ::openInvalidOutfit,
                     modifier = Modifier.fillMaxSize(),
+                    selectedDate = weekSelectedDate,
+                    onSelectedDateChange = { weekSelectedDate = it },
                 )
             } else if (route == WenwenRoute.Likes) {
                 LikesScreen(
@@ -528,6 +576,9 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
+                    invalidOutfitIds =
+                        outfitStore.needsAdjustmentIds(DEMO_LIKE_OUTFIT_IDS),
+                    onOpenInvalidOutfit = ::openInvalidOutfit,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Favorites) {
@@ -540,6 +591,9 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
+                    invalidOutfitIds =
+                        outfitStore.needsAdjustmentIds(DEMO_FAVORITE_OUTFIT_IDS),
+                    onOpenInvalidOutfit = ::openInvalidOutfit,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Stats) {
@@ -605,71 +659,141 @@ fun WenwenApp(
                     initialState = pendingState,
                 )
             } else if (route == WenwenRoute.ItemSelector) {
-                val slot = selectorSlot
-                if (slot == null) {
-                    // 缺上下文不造演示请求，空状态加安全返回
-                    ItemSelectorScreen(
-                        onBack = {
-                            navigator.goBack()
-                            version++
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    ItemSelectorScreen(
-                        onBack = {
-                            navigator.goBack()
-                            version++
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        initialState = SelectorUiState.Content(
-                            demoMatchPool.map { item ->
-                                SelectorItem(
-                                    id = item.id,
-                                    name = item.name,
-                                    slotLabel = item.slot.label,
-                                    category = item.slot.category,
-                                    categoryLabel = item.slot.label,
-                                    season = Season.ALL_SEASON,
-                                    seasonLabel = "四季",
-                                    colorName = item.detail.substringBefore(" ·"),
-                                    status = item.status,
-                                )
-                            },
-                        ),
-                        targetSlotLabel = slot.label,
-                        lockedItemIds = MatchSlot.entries
-                            .filter { matchController.isLocked(it) }
-                            .mapNotNull { matchController.itemOf(it)?.id }
-                            .toSet(),
-                        initialSelectedId = matchController.itemOf(slot)?.id,
-                        targetLocked = matchController.isLocked(slot),
-                        filters = listOf(
-                            SelectorFilter("全部"),
-                            SelectorFilter(slot.label, categoryLabel = slot.label),
-                            SelectorFilter("四季", season = Season.ALL_SEASON),
-                        ),
-                        isDemo = true,
-                        onSubmit = { result ->
-                            // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示
-                            val lockedNow = MatchSlot.entries
-                                .filter { matchController.isLocked(it) }
-                                .mapNotNull { matchController.itemOf(it)?.id }
-                                .toSet()
-                            val item = demoMatchPool.firstOrNull { it.id == result.selectedId }
-                            val ok = result.lockedItemIds == lockedNow && item != null &&
-                                matchController.replace(slot, item)
-                            if (ok) {
+                when (val selector = selectorContext) {
+                    null -> {
+                        // 缺上下文不造演示请求，空状态加安全返回
+                        ItemSelectorScreen(
+                            onBack = {
                                 navigator.goBack()
                                 version++
-                            }
-                            ok
-                        },
-                        onGoWardrobe = {
-                            navigator.navigate(WenwenRoute.Wardrobe)
-                            version++
-                        },
-                    )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    is SelectorContext.MatchEdit -> {
+                        val slot = selector.slot
+                        ItemSelectorScreen(
+                            onBack = {
+                                selectorContext = null
+                                navigator.goBack()
+                                version++
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            initialState = SelectorUiState.Content(
+                                demoMatchPool.map { item ->
+                                    SelectorItem(
+                                        id = item.id,
+                                        name = item.name,
+                                        slotLabel = item.slot.label,
+                                        category = item.slot.category,
+                                        categoryLabel = item.slot.label,
+                                        season = Season.ALL_SEASON,
+                                        seasonLabel = "四季",
+                                        colorName = item.detail.substringBefore(" ·"),
+                                        status = item.status,
+                                    )
+                                },
+                            ),
+                            targetSlotLabel = slot.label,
+                            lockedItemIds = MatchSlot.entries
+                                .filter { matchController.isLocked(it) }
+                                .mapNotNull { matchController.itemOf(it)?.id }
+                                .toSet(),
+                            initialSelectedId = matchController.itemOf(slot)?.id,
+                            targetLocked = matchController.isLocked(slot),
+                            filters = listOf(
+                                SelectorFilter("全部"),
+                                SelectorFilter(slot.label, categoryLabel = slot.label),
+                                SelectorFilter("四季", season = Season.ALL_SEASON),
+                            ),
+                            isDemo = true,
+                            onSubmit = { result ->
+                                // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示
+                                val lockedNow = MatchSlot.entries
+                                    .filter { matchController.isLocked(it) }
+                                    .mapNotNull { matchController.itemOf(it)?.id }
+                                    .toSet()
+                                val item = demoMatchPool.firstOrNull {
+                                    it.id == result.selectedId
+                                }
+                                val ok = result.lockedItemIds == lockedNow &&
+                                    item != null &&
+                                    matchController.replace(slot, item)
+                                if (ok) {
+                                    selectorContext = null
+                                    navigator.goBack()
+                                    version++
+                                }
+                                ok
+                            },
+                            onGoWardrobe = {
+                                navigator.navigate(WenwenRoute.Wardrobe)
+                                version++
+                            },
+                        )
+                    }
+                    is SelectorContext.InvalidOutfitReplace -> {
+                        // 22 换一件：候选只列同品类可穿、未删除、不在搭配内；
+                        // 提交由 outfitStore 校验回写，成功回原 22 显示已修复，
+                        // 取消回 22 提示未改。失效件即使锁定也允许修复，
+                        // 锁定集合由 store 同步换成新单品。
+                        ItemSelectorScreen(
+                            onBack = {
+                                invalidNotice = "还没选新的，原搭配保留不改"
+                                selectorContext = null
+                                navigator.goBack()
+                                version++
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            initialState = SelectorUiState.Content(
+                                outfitStore.candidatesFor(
+                                    selector.outfitId, selector.oldItemId,
+                                ).map { item ->
+                                    SelectorItem(
+                                        id = item.id,
+                                        name = item.name,
+                                        slotLabel = selector.targetLabel,
+                                        category = item.category,
+                                        categoryLabel = selector.targetLabel,
+                                        season = Season.ALL_SEASON,
+                                        seasonLabel = "四季",
+                                        status = item.status,
+                                    )
+                                },
+                            ),
+                            targetSlotLabel = selector.targetLabel,
+                            lockedItemIds = emptySet(),
+                            initialSelectedId = null,
+                            targetLocked = false,
+                            filters = listOf(
+                                SelectorFilter("全部"),
+                                SelectorFilter(
+                                    selector.targetLabel,
+                                    categoryLabel = selector.targetLabel,
+                                ),
+                                SelectorFilter("四季", season = Season.ALL_SEASON),
+                            ),
+                            isDemo = true,
+                            onSubmit = { result ->
+                                val ok = outfitStore.replaceItem(
+                                    selector.outfitId,
+                                    selector.oldItemId,
+                                    result.selectedId,
+                                )
+                                if (ok) {
+                                    invalidNotice = null
+                                    selectorContext = null
+                                    navigator.goBack()
+                                    version++
+                                }
+                                ok
+                            },
+                            onGoWardrobe = {
+                                navigator.navigate(WenwenRoute.Wardrobe)
+                                version++
+                            },
+                        )
+                    }
                 }
             } else if (route == WenwenRoute.LockDrawer) {
                 val outfit = shuffleController.current
@@ -743,12 +867,49 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.InvalidOutfit) {
+                val outfitId = invalidOutfitId
                 InvalidOutfitScreen(
                     onBack = {
+                        invalidOutfitId = null
+                        invalidNotice = null
                         navigator.goBack()
                         version++
                     },
-                    initialState = invalidState,
+                    initialState = outfitId?.let {
+                        outfitStore.resolveState(it, invalidNotice)
+                    } ?: InvalidUiState.OutfitMissing,
+                    onReplaceItem = { item ->
+                        val category = item.category
+                        if (outfitId == null || category == null) {
+                            // 查不到的单品没有品类，不猜目标部位，明确提示。
+                            invalidNotice =
+                                "这件单品已经查不到，先保留这套或撤销删除后再处理"
+                            version++
+                        } else {
+                            selectorContext = SelectorContext.InvalidOutfitReplace(
+                                outfitId = outfitId,
+                                oldItemId = item.id,
+                                targetLabel = category.flowLabel(),
+                            )
+                            invalidNotice = null
+                            navigator.navigate(WenwenRoute.ItemSelector)
+                            version++
+                        }
+                    },
+                    onAiFill = {
+                        val filled = outfitId?.let { outfitStore.aiFill(it) }
+                        invalidNotice = if (filled == null) {
+                            "AI 没找到相近的，已保留原搭配，可重试或自己换一件"
+                        } else {
+                            null
+                        }
+                        version++
+                    },
+                    onKeepWaiting = {
+                        outfitId?.let { outfitStore.keepWaiting(it) }
+                        version++
+                    },
+                    isDemo = true,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ReminderSettings) {

@@ -68,12 +68,18 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  */
 @Composable
 fun WeekPlanScreen(
-    onBack: () -> Unit = {},
-    onNavigate: (WenwenRoute) -> Unit = {},
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    /** 失效日卡带 outfitId 进 22。必填，不用默认空实现掩盖未接线。 */
+    onOpenInvalidOutfit: (String) -> Unit,
     modifier: Modifier = Modifier,
     // 生产入口默认真实日期本周空计划；演示数据由 Preview、截图基准与测试显式注入。
+    // 空计划不造失效卡；有计划数据且搭配失效时才出现需要调整入口。
     initialState: WeekPlanUiState = emptyWeekPlanState(),
     aiCandidates: List<DayPlan> = emptyList(),
+    /** 宿主保留的选中日期，进 22 再返回仍停在原日期。 */
+    selectedDate: java.time.LocalDate? = null,
+    onSelectedDateChange: ((java.time.LocalDate) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -99,8 +105,11 @@ fun WeekPlanScreen(
                 @Suppress("UNUSED_EXPRESSION")
                 version
                 val days = controller.plans
-                var selectedIndex by remember {
-                    mutableIntStateOf(days.indexOfFirst { it.date == state.today }.coerceAtLeast(0))
+                var selectedIndex by remember(state, selectedDate) {
+                    mutableIntStateOf(
+                        days.indexOfFirst { it.date == (selectedDate ?: state.today) }
+                            .coerceAtLeast(0),
+                    )
                 }
                 // 平日和周末共用同一点击规则：过去只读、今天先确认、
                 // 未安排去搭配页排一套、未来已排去试穿。周末不绕过。
@@ -116,6 +125,8 @@ fun WeekPlanScreen(
                             statusText = "过去的日期只看记录，不改计划"
                         WeekDayAction.GO_MATCH -> onNavigate(WenwenRoute.Match)
                         WeekDayAction.GO_TRY_ON -> onNavigate(WenwenRoute.TryOn)
+                        WeekDayAction.GO_INVALID ->
+                            day.outfitId?.let { onOpenInvalidOutfit(it) }
                     }
                 }
 
@@ -169,6 +180,7 @@ fun WeekPlanScreen(
                             Modifier.weight(1f).fillMaxHeight()
                                 .clickable(role = Role.Tab, onClickLabel = day.weekdayLabel) {
                                     selectedIndex = index
+                                    onSelectedDateChange?.invoke(day.date)
                                 }
                                 .semantics {
                                     selected = isSelected
@@ -309,7 +321,8 @@ private fun PlanCard(day: DayPlan, isToday: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 10.dp)
             .semantics {
                 contentDescription = "${day.weekdayLabel}${if (isToday) "，今天" else ""}，" +
-                    "${day.outfitName ?: ""}，${day.state.label}"
+                    "${day.outfitName ?: ""}，" +
+                    if (day.outfitInvalid) "需要调整，点按处理" else day.state.label
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -348,13 +361,23 @@ private fun PlanCard(day: DayPlan, isToday: Boolean, onClick: () -> Unit) {
         val isAction = day.state == DayPlanState.TODAY
         Box(
             Modifier.clip(WenwenTokens.Radius.capsule)
-                .background(if (isAction) colors.chipSelected else colors.iconBackground)
+                .background(
+                    when {
+                        day.outfitInvalid -> colors.accentPink.copy(alpha = 0.35f)
+                        isAction -> colors.chipSelected
+                        else -> colors.iconBackground
+                    },
+                )
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
             Text(
-                day.state.label,
+                if (day.outfitInvalid) "需要调整" else day.state.label,
                 style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
-                color = if (isAction) colors.onChipSelected else colors.textSecondary,
+                color = when {
+                    day.outfitInvalid -> colors.textPrimary
+                    isAction -> colors.onChipSelected
+                    else -> colors.textSecondary
+                },
                 maxLines = 1,
             )
         }
@@ -442,7 +465,7 @@ private fun MessageCard(message: String) {
 @Composable
 private fun WeekPlanLightPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        WeekPlanScreen(initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
+        WeekPlanScreen(onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {}, initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
     }
 }
 
@@ -450,6 +473,6 @@ private fun WeekPlanLightPreview() {
 @Composable
 private fun WeekPlanDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {
-        WeekPlanScreen(initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
+        WeekPlanScreen(onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {}, initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
     }
 }

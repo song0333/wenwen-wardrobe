@@ -28,6 +28,10 @@ data class DayPlan(
     val itemIds: List<String> = emptyList(),
     /** 与 itemIds 一一对应的单品状态，AI 排满可穿过滤用。缺状态视为未证可穿。 */
     val itemStatuses: List<ItemStatus> = emptyList(),
+    /** 本日计划引用的搭配 id。失效卡带它进 22，不靠名称或单品反推。 */
+    val outfitId: String? = null,
+    /** 本日搭配已失效（宿主会话真源判定）。失效优先于过去只读与试穿。 */
+    val outfitInvalid: Boolean = false,
 ) {
     /** 全套单品都有状态记录且全部可穿，才算可穿搭配。 */
     val isAllWearable: Boolean
@@ -47,7 +51,7 @@ data class DayPlan(
 }
 
 /** 点周计划某一天的去向，平日周末共用。 */
-enum class WeekDayAction { CONFIRM_TODAY, READ_ONLY_PAST, GO_MATCH, GO_TRY_ON }
+enum class WeekDayAction { CONFIRM_TODAY, READ_ONLY_PAST, GO_MATCH, GO_TRY_ON, GO_INVALID }
 
 sealed interface WeekPlanUiState {
     data object Loading : WeekPlanUiState
@@ -78,6 +82,9 @@ class WeekPlanController(
      * 未来已排去试穿看上身。
      */
     fun actionFor(day: DayPlan): WeekDayAction = when {
+        // 失效优先：过去日期也进 22 修复全局搭配，计划本身仍只读，
+        // 不静默隐藏失效提示（codex high 方案定版）。
+        day.outfitInvalid && day.outfitId != null -> WeekDayAction.GO_INVALID
         isPast(day) -> WeekDayAction.READ_ONLY_PAST
         day.date == today && day.state == DayPlanState.TODAY ->
             WeekDayAction.CONFIRM_TODAY
@@ -120,6 +127,8 @@ class WeekPlanController(
                 imageResB = pick.imageResB,
                 itemIds = pick.itemIds,
                 itemStatuses = pick.itemStatuses,
+                outfitId = pick.outfitId,
+                outfitInvalid = pick.outfitInvalid,
             )
         }
         return filled

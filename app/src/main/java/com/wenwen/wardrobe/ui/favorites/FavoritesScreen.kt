@@ -47,16 +47,26 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
-private data class FavOutfit(val img: Int, val name: String, val date: String, val reason: String, val scene: String)
+private data class FavOutfit(val outfitId: String, val img: Int, val name: String, val date: String, val reason: String, val scene: String)
 private val outfits = listOf(
-    FavOutfit(R.drawable.demo_item_coat, "驼色大衣通勤", "12月15日收藏", "AI：驼色配浅灰，干练显气色", "通勤"),
-    FavOutfit(R.drawable.demo_item_top, "奶白针织日常", "12月12日收藏", "AI：奶白配牛仔蓝，清爽柔软", "日常"),
-    FavOutfit(R.drawable.demo_item_blazer, "藏青西装通勤", "12月8日收藏", "AI：藏青配黑裤，利落显精神", "通勤"),
+    FavOutfit("outfit-coat-commute", R.drawable.demo_item_coat, "驼色大衣通勤", "12月15日收藏", "AI：驼色配浅灰，干练显气色", "通勤"),
+    FavOutfit("outfit-knit-daily", R.drawable.demo_item_top, "奶白针织日常", "12月12日收藏", "AI：奶白配牛仔蓝，清爽柔软", "日常"),
+    FavOutfit("outfit-blazer-commute", R.drawable.demo_item_blazer, "藏青西装通勤", "12月8日收藏", "AI：藏青配黑裤，利落显精神", "通勤"),
 )
 
-/** 10 收藏。共6套演示，收藏喜欢切换，全部日常通勤约会筛选，AI理由一句。 */
+/**
+ * 10 收藏。共6套演示，收藏喜欢切换，全部日常通勤约会筛选，AI理由一句。
+ * 失效套（宿主会话真源判定）卡上标需要调整，点击带 outfitId 进 22；
+ * 正常套保持进试穿。回调必填，不用默认空实现掩盖未接线。
+ */
 @Composable
-fun FavoritesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier: Modifier = Modifier) {
+fun FavoritesScreen(
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    invalidOutfitIds: Set<String>,
+    onOpenInvalidOutfit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalWenwenColors.current
     var scene by rememberSaveable { mutableStateOf("全部") }
     val shown = outfits.filter { scene == "全部" || it.scene == scene }
@@ -102,10 +112,26 @@ fun FavoritesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modif
                 modifier = Modifier.padding(vertical = 32.dp))
         }
         shown.forEach { outfit ->
+            val needsAdjustment = outfit.outfitId in invalidOutfitIds
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
-                    .background(colors.pageBackground).clickable { onNavigate(WenwenRoute.TryOn) }.padding(10.dp),
+                    .background(colors.pageBackground)
+                    .clickable {
+                        if (needsAdjustment) {
+                            onOpenInvalidOutfit(outfit.outfitId)
+                        } else {
+                            onNavigate(WenwenRoute.TryOn)
+                        }
+                    }
+                    .semantics {
+                        contentDescription = if (needsAdjustment) {
+                            "${outfit.name}，需要调整，点按处理"
+                        } else {
+                            outfit.name
+                        }
+                    }
+                    .padding(10.dp),
             ) {
                 Image(painterResource(outfit.img), outfit.name, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(width = 104.dp, height = 168.dp)
@@ -121,6 +147,13 @@ fun FavoritesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modif
                         modifier = Modifier.padding(top = 5.dp))
                     Text(outfit.reason, style = WenwenTokens.Typography.caption, color = colors.accentCamel,
                         modifier = Modifier.padding(top = 5.dp))
+                    if (needsAdjustment) {
+                        Box(Modifier.padding(top = 8.dp).clip(WenwenTokens.Radius.capsule)
+                            .background(colors.accentPink.copy(alpha = 0.35f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text("需要调整", style = WenwenTokens.Typography.label, color = colors.textPrimary)
+                        }
+                    }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(R.drawable.demo_item_coat, R.drawable.demo_item_top, R.drawable.demo_item_trousers, R.drawable.demo_item_loafers)
                             .forEach { res ->
@@ -137,6 +170,6 @@ fun FavoritesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modif
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
-@Composable private fun FavLightPreview() { WenwenWardrobeTheme(false) { FavoritesScreen({}, {}) } }
+@Composable private fun FavLightPreview() { WenwenWardrobeTheme(false) { FavoritesScreen({}, {}, emptySet(), {}) } }
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
-@Composable private fun FavDarkPreview() { WenwenWardrobeTheme(true) { FavoritesScreen({}, {}) } }
+@Composable private fun FavDarkPreview() { WenwenWardrobeTheme(true) { FavoritesScreen({}, {}, emptySet(), {}) } }

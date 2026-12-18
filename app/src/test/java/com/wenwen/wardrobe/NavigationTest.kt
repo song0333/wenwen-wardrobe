@@ -108,11 +108,8 @@ class NavigationTest {
     // 规则，不许靠豁免绕过；真实可达性靠页面交互测试与真机抽检补。
     // ------------------------------------------------------------------
 
-    /** 临时豁免：路由 -> 理由。豁免项必须确实零入边，入边接通后本测试变红逼删豁免。 */
-    private val pendingInboundExemptions: Map<WenwenRoute, String> = mapOf(
-        // 22 失效搭配入口由线B修复（Issue #126），合入后删本行启用全量门禁。
-        WenwenRoute.InvalidOutfit to "线B待合入：22 失效搭配真实入口（Issue #126）",
-    )
+    /** 临时豁免：路由 -> 理由。豁免项必须确实零入边，入边接通后本测试变红逼删豁免。当前无豁免，全量门禁生效（22 入口已由线B接通）。 */
+    private val pendingInboundExemptions: Map<WenwenRoute, String> = emptyMap()
 
     /**
      * 空点击白名单：相对路径 -> (理由, 允许数量)。

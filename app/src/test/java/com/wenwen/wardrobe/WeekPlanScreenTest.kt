@@ -36,6 +36,7 @@ class WeekPlanScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 WeekPlanScreen(
+                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
                     initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
                 )
             }
@@ -54,6 +55,7 @@ class WeekPlanScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 WeekPlanScreen(
+                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
                     initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
                 )
             }
@@ -67,7 +69,8 @@ class WeekPlanScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 WeekPlanScreen(
-                    onNavigate = { navigated = it },
+                    onBack = {}, onNavigate = { navigated = it },
+                    onOpenInvalidOutfit = {},
                     initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
                 )
             }
@@ -91,7 +94,7 @@ class WeekPlanScreenTest {
         )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WeekPlanScreen(onNavigate = { navigated = it }, initialState = state)
+                WeekPlanScreen(onBack = {}, onNavigate = { navigated = it }, onOpenInvalidOutfit = {}, initialState = state)
             }
         }
         composeRule.onNodeWithContentDescription("周六，今天，针织开衫 + 乐福鞋，就穿这套")
@@ -103,7 +106,7 @@ class WeekPlanScreenTest {
     @Test fun aiFillZeroDoesNotClaimWeekFull() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WeekPlanScreen(initialState = demoWeekPlanState, aiCandidates = emptyList())
+                WeekPlanScreen(onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {}, initialState = demoWeekPlanState, aiCandidates = emptyList())
             }
         }
         composeRule.onNodeWithText("AI 排满本周").performClick()
@@ -116,9 +119,41 @@ class WeekPlanScreenTest {
         val range = "${week.first().monthValue}月${week.first().dayOfMonth}日 - " +
             "${week.last().monthValue}月${week.last().dayOfMonth}日"
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { WeekPlanScreen() }
+            WenwenWardrobeTheme(darkTheme = false) { WeekPlanScreen(onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {}) }
         }
         composeRule.onNodeWithText(range).assertIsDisplayed()
         composeRule.onNodeWithText("这一周还没安排，排好后每天早上直接确认。").assertIsDisplayed()
+    }
+
+    @Test fun invalidDayCardOpensInvalidEvenWhenPast() {
+        var opened: String? = null
+        val today = LocalDate.of(2025, 12, 17)
+        val monday = LocalDate.of(2025, 12, 15)
+        val state = WeekPlanUiState.Content(
+            today = today,
+            days = WeekPlanController.weekDates(today).map { date ->
+                if (date == monday) {
+                    DayPlan(
+                        date, "驼色大衣 + 白衬衫", DayPlanState.WORN,
+                        outfitId = "outfit-coat-commute", outfitInvalid = true,
+                    )
+                } else {
+                    DayPlan(date, null, DayPlanState.UNPLANNED)
+                }
+            },
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WeekPlanScreen(
+                    onBack = {}, onNavigate = {},
+                    onOpenInvalidOutfit = { opened = it },
+                    initialState = state,
+                )
+            }
+        }
+        composeRule.onNodeWithText("需要调整").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("周一，驼色大衣 + 白衬衫，需要调整，点按处理")
+            .performClick()
+        assertEquals("outfit-coat-commute", opened)
     }
 }
