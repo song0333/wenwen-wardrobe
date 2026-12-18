@@ -41,10 +41,11 @@ sealed interface TodayUiState {
 
 /**
  * 今日页交互状态。纯逻辑不依赖界面，方便单元测试。
- * 规则：换一套换到最后一套为止，换完提示就这几套并保留当前套；
- * 大卡左滑下一套、右滑上一套（Issue #137），首尾停住不循环，
- * 与换一套按钮共用同一状态；点就穿这套后进入已确认，不再重复
- * 推荐，换一套与左右滑同时停用；
+ * 规则（Issue #137，用户 2026-12-19 裁决）：今日只留一个穿搭卡，
+ * 每日推荐 10 套；大卡左滑跳过、右滑喜欢，两者都收集喜好信号
+ * 并进下一套，刷完进入完成态保留最后一套，不循环；
+ * 「换一套」按钮与左滑同义（跳过）；点就穿这套后进入已确认，
+ * 不再重复推荐，换一套与左右滑同时停用；
  * 昨天穿什么同屏一键确认，确认后只显示记录结果。
  */
 class TodayController(outfits: List<TodayOutfit>) {
@@ -66,6 +67,22 @@ class TodayController(outfits: List<TodayOutfit>) {
     var swapExhausted: Boolean = false
         private set
 
+    /** 今日 10 套是否已刷完（最后一套也滑过）。刷完保留最后一套展示。 */
+    var finished: Boolean = false
+        private set
+
+    /** 本轮右滑喜欢的套数，喜好收集的可见反馈。 */
+    var likedCount: Int = 0
+        private set
+
+    /** 本轮左滑跳过的套数。 */
+    var skippedCount: Int = 0
+        private set
+
+    /** 最近一次滑动的喜好，null 表示还没滑过；界面据此给反馈文案。 */
+    var lastSwipeLiked: Boolean? = null
+        private set
+
     /** 昨天是否穿了那套，null 表示还没确认。 */
     var yesterdayWore: Boolean? = null
         private set
@@ -73,11 +90,39 @@ class TodayController(outfits: List<TodayOutfit>) {
     val current: TodayOutfit get() = outfits[currentIndex]
     val outfitCount: Int get() = outfits.size
     val pageLabel: String get() = "${currentIndex + 1} / ${outfits.size}"
-    val canSwap: Boolean get() = !confirmed
+    val canSwap: Boolean get() = !confirmed && !finished
 
-    /** 换下一套。成功返回 true；已确认或换完返回 false 并保留当前套。 */
-    fun swap(): Boolean {
-        if (confirmed) return false
+    /**
+     * 滑动收集喜好：右滑喜欢、左滑跳过，都进下一套；
+     * 最后一套滑过后进入完成态。成功记录返回被滑的套，
+     * 界面拿它持久化喜好信号；已确认或已刷完返回 null 不记录。
+     */
+    fun swipePreference(liked: Boolean): TodayOutfit? {
+        if (confirmed || finished) return null
+        val swiped = current
+        if (liked) likedCount++ else skippedCount++
+        lastSwipeLiked = liked
+        if (currentIndex >= outfits.lastIndex) {
+            finished = true
+            swapExhausted = true
+        } else {
+            currentIndex++
+            this.liked = false
+            favorited = false
+            if (currentIndex >= outfits.lastIndex) swapExhausted = true
+        }
+        return swiped
+    }
+
+    /** 换一套按钮与左滑同义：跳过当前套并收集不喜欢信号。 */
+    fun swap(): Boolean = swipePreference(liked = false) != null
+
+    /**
+     * 中性进下一套，不收集喜好（试穿页换一套用）：
+     * 已确认、已刷完或已是最后一套返回 false 并保留当前套。
+     */
+    fun advance(): Boolean {
+        if (confirmed || finished) return false
         if (currentIndex >= outfits.lastIndex) {
             swapExhausted = true
             return false
@@ -86,17 +131,6 @@ class TodayController(outfits: List<TodayOutfit>) {
         liked = false
         favorited = false
         if (currentIndex >= outfits.lastIndex) swapExhausted = true
-        return true
-    }
-
-    /** 回上一套（大卡右滑）。成功返回 true；已确认或已是第一套返回 false。 */
-    fun previous(): Boolean {
-        if (confirmed) return false
-        if (currentIndex <= 0) return false
-        currentIndex--
-        liked = false
-        favorited = false
-        swapExhausted = currentIndex >= outfits.lastIndex
         return true
     }
 
@@ -118,8 +152,8 @@ class TodayController(outfits: List<TodayOutfit>) {
     }
 }
 
-/** 今日大卡滑动判定结果。左滑下一套、右滑上一套，未过阈值不切换。 */
-enum class TodaySwipe { NEXT, PREVIOUS, NONE }
+/** 今日大卡滑动判定结果。左滑跳过、右滑喜欢，未过阈值不切换。 */
+enum class TodaySwipe { SKIP, LIKE, NONE }
 
 /**
  * 按水平拖拽总位移判定切换方向。阈值由界面按 dp 换算传入，
@@ -128,8 +162,8 @@ enum class TodaySwipe { NEXT, PREVIOUS, NONE }
 fun todaySwipeDecision(totalDragPx: Float, thresholdPx: Float): TodaySwipe {
     if (thresholdPx <= 0f) return TodaySwipe.NONE
     return when {
-        totalDragPx <= -thresholdPx -> TodaySwipe.NEXT
-        totalDragPx >= thresholdPx -> TodaySwipe.PREVIOUS
+        totalDragPx <= -thresholdPx -> TodaySwipe.SKIP
+        totalDragPx >= thresholdPx -> TodaySwipe.LIKE
         else -> TodaySwipe.NONE
     }
 }
@@ -189,3 +223,87 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
         ),
     ),
 )
+
+/**
+ * 每日推荐演示套 10 套（Issue #137）：前四套与设计初始套一致，
+ * 后六套复用演示池已有单品 id 组合，详情与定版按 id 可解析。
+ * 真实衣橱凑不齐五部位时今日页回退本组并标演示；
+ * 真实推荐由宿主管线按每日 10 套产出，组合不足时如实少于 10 套。
+ */
+val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
+    TodayOutfit(
+        id = "demo-5",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "深灰西装配条纹衬衫，通勤利落不出错。",
+        items = listOf(
+            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer"),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe"),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers"),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers"),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote"),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-6",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "奶白开衫配针织半裙，温柔又轻便。",
+        items = listOf(
+            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan"),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing"),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane"),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas"),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-7",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "羊绒大衣配牛仔裤，保暖里带休闲。",
+        items = listOf(
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat"),
+            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, id = "top-peach"),
+            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, id = "bottom-jeans"),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white"),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas"),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-8",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "深灰西装配针织半裙，柔和又有型。",
+        items = listOf(
+            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer"),
+            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, id = "top-knit"),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers"),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm"),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-9",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "奶白开衫配西裤，干净清爽。",
+        items = listOf(
+            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan"),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe"),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers"),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white"),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote"),
+        ),
+    ),
+    TodayOutfit(
+        id = "demo-10",
+        weatherLine = "今天 12°C 多云 · 微风",
+        reason = "羊绒大衣配针织半裙，暖和又显气质。",
+        items = listOf(
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat"),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing"),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane"),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm"),
+        ),
+    ),
+)
+
+/** 每日推荐套数（Issue #137 用户裁决）：今日页每天推 10 套左右滑。 */
+const val DAILY_RECOMMENDATION_COUNT = 10

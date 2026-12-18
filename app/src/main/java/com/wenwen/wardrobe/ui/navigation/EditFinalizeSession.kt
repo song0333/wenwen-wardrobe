@@ -15,7 +15,7 @@ import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
 import com.wenwen.wardrobe.ui.match.demoMatchPool
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayOutfit
-import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,7 +108,7 @@ class DemoSessionStore {
                 ),
             )
         }
-        demoTodayOutfits.forEach { outfit ->
+        demoDailyOutfits.forEach { outfit ->
             outfits[outfit.id] = outfit
             outfit.items.forEach { item ->
                 if (item.id.isNotBlank()) {

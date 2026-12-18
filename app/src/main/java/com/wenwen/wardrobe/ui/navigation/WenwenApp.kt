@@ -145,8 +145,9 @@ import com.wenwen.wardrobe.ui.flowedit.DEMO_LIKE_OUTFIT_IDS
 import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayUiState
-import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 
 /**
@@ -215,9 +216,14 @@ fun WenwenApp(
     // 穿着记录发射后按后台信号重排；真实单品不足时回退演示套
     // 显示穿搭卡（Issue #137），不整卡消失。
     var todayState by remember {
-        mutableStateOf<TodayUiState>(TodayUiState.Content(demoTodayOutfits))
+        mutableStateOf<TodayUiState>(TodayUiState.Content(demoDailyOutfits))
     }
     var todayIsDemo by remember { mutableStateOf(true) }
+    // 左右滑喜好分启动时读一次喂推荐排序（Issue #137）；
+    // 本轮滑动只落盘不重排今日牌组，下次打开生效。
+    val todayPreferenceScores = remember {
+        TodayPreferenceStore.load(context).itemScores
+    }
     var demoVersion by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     demoVersion
@@ -1068,6 +1074,7 @@ fun WenwenApp(
             candidateItems = { candidates },
             isDemo = { isDemo },
             season = seasonOfMonth(LocalDate.now().monthValue),
+            preferenceScores = { todayPreferenceScores },
         ) { host ->
             matchController.wearSignals = host.request.wearSignals
             val display = todayDisplayFor(host, isDemo)
@@ -1812,6 +1819,9 @@ fun WenwenApp(
             onSelectTab = {
                 navigator.selectTab(it)
                 version++
+            },
+            onPreference = { outfit, liked ->
+                TodayPreferenceStore.record(context, outfit, liked)
             },
         )
     } else {

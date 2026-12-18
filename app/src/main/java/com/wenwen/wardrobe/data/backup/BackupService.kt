@@ -569,6 +569,9 @@ class BackupService(
         likedPrefs.edit().clear().commit()
         appContext.getSharedPreferences(OUTFIT_LISTS_PREFS, Context.MODE_PRIVATE)
             .edit().clear().commit()
+        // 今日左右滑喜好信号一并清掉（Issue #137），不留存。
+        appContext.getSharedPreferences(TODAY_PREFERENCE_PREFS, Context.MODE_PRIVATE)
+            .edit().clear().commit()
         clearLegacyBodyInfoPrefs(appContext)
         metaPrefs.edit().remove(KEY_LAST_BACKUP_AT).commit()
         if (leftover > 0) {
@@ -632,6 +635,9 @@ class BackupService(
 
         /** 收藏/喜欢移除记录偏好，与宿主 RemovedOutfitPrefs 同名，改名须同步。 */
         const val OUTFIT_LISTS_PREFS = "outfit-lists"
+
+        /** 今日左右滑喜好偏好，与 TodayPreferenceStore 同名，改名须同步。 */
+        const val TODAY_PREFERENCE_PREFS = "today-preference"
 
         /** 退役的旧版身高体重偏好（11 尺码建议已删，Issue #132），只清不写。 */
         const val LEGACY_BODY_PREFS = "body-info"

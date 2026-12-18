@@ -85,10 +85,12 @@ fun TodayScreen(
     /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
-    initialState: TodayUiState = TodayUiState.Content(demoTodayOutfits),
+    initialState: TodayUiState = TodayUiState.Content(demoDailyOutfits),
     dateLine: String = "12月17日 星期四",
     weatherAvailable: Boolean = true,
     isDemo: Boolean = true,
+    /** 左右滑喜好回调：左滑跳过 liked=false，右滑喜欢 liked=true，宿主持久化。 */
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -137,7 +139,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
-                    onRetry = { uiState = TodayUiState.Content(demoTodayOutfits) },
+                    onRetry = { uiState = TodayUiState.Content(demoDailyOutfits) },
                 )
                 if (state.retainedOutfit != null) {
                     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
@@ -148,6 +150,7 @@ fun TodayScreen(
                         showHeader = false,
                         onNavigate = onNavigate,
                         onOpenItem = onOpenItem,
+                        onPreference = onPreference,
                     )
                 }
             }
@@ -158,6 +161,7 @@ fun TodayScreen(
                 showHeader = true,
                 onNavigate = onNavigate,
                 onOpenItem = onOpenItem,
+                onPreference = onPreference,
             )
         }
     }
@@ -250,6 +254,7 @@ private fun TodayOutfitSection(
     showHeader: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit,
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(outfits) { TodayController(outfits) }
@@ -259,16 +264,21 @@ private fun TodayOutfitSection(
     @Suppress("UNUSED_EXPRESSION")
     version
     val outfit = controller.current
-    val swapEnabled = controller.canSwap && !swapping && controller.outfitCount > 1
+    val swapEnabled = controller.canSwap && !swapping
+    // 左右滑收集喜好（Issue #137）：记录成功才回调宿主持久化，
+    // 已确认或刷完不重复记录。换一套按钮与左滑同义。
+    val recordSwipe: (Boolean) -> Unit = { liked ->
+        controller.swipePreference(liked)?.let { swiped ->
+            onPreference(swiped, liked)
+        }
+        version++
+    }
     val onSwap: () -> Unit = {
-        if (controller.currentIndex >= controller.outfitCount - 1) {
-            controller.swap()
-            version++
-        } else {
+        if (swapEnabled) {
             swapping = true
             scope.launch {
                 delay(WenwenTokens.Motion.durationSwap.toLong())
-                controller.swap()
+                recordSwipe(false)
                 swapping = false
                 version++
             }
@@ -286,23 +296,21 @@ private fun TodayOutfitSection(
             liked = controller.liked,
             swapping = swapping,
             isDemo = isDemo,
-            // 大卡左右滑（Issue #137）：左滑下一套走换一套同一路径，
-            // 右滑上一套；已确认或换套动画中停用，首尾停住不循环。
+            // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
+            // 都进下一套；已确认、刷完或换套动画中停用。
             onSwipe = { swipe ->
                 if (swapEnabled) {
                     when (swipe) {
-                        TodaySwipe.NEXT -> onSwap()
-                        TodaySwipe.PREVIOUS -> {
-                            if (controller.previous()) version++
-                        }
+                        TodaySwipe.SKIP -> recordSwipe(false)
+                        TodaySwipe.LIKE -> recordSwipe(true)
                         TodaySwipe.NONE -> Unit
                     }
                 }
             },
             onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
             onLikeClick = {
-                controller.toggleLike()
-                version++
+                // 爱心与右滑同义：喜欢这套并进下一套，喜好一并收集。
+                if (swapEnabled) recordSwipe(true)
             },
         )
         Spacer(Modifier.height(6.dp))
@@ -403,7 +411,11 @@ private fun TodayOutfitSection(
         )
         val notice = when {
             controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
-            controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
+            controller.finished ->
+                "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
+            controller.lastSwipeLiked == true ->
+                "已记下喜欢，共喜欢 ${controller.likedCount} 套，继续滑。"
+            controller.lastSwipeLiked == false -> "已跳过，继续滑。"
             else -> null
         }
         if (notice != null) {
@@ -628,6 +640,24 @@ private fun TryOnHero(
                 tintPink = liked,
                 filled = liked,
                 onClick = onLikeClick,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 8.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(Color.Black.copy(alpha = 0.32f))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .semantics {
+                    contentDescription = "左滑跳过，右滑喜欢，每天推荐十套"
+                },
+        ) {
+            Text(
+                "左滑跳过 · 右滑喜欢",
+                style = WenwenTokens.Typography.label,
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
             )
         }
         Box(

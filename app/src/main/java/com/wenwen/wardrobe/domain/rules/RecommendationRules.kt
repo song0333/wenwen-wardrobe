@@ -57,6 +57,11 @@ data class RecommendationRequest(
     val count: Int = 1,
     val season: Season? = null,
     val wearSignals: Map<String, WearSignal> = emptyMap(),
+    /**
+     * 今日左右滑收集的单品喜好分（Issue #137）：右滑喜欢加分、
+     * 左滑跳过减分，只喂排序不在界面展示。缺省零分。
+     */
+    val preferenceScores: Map<String, Int> = emptyMap(),
 )
 
 data class RecommendedOutfit(
@@ -94,7 +99,7 @@ object LocalRuleRecommender {
         var variant = 0
         // 轮换次数有上限，候选太少凑不出新套时停下，不死循环
         while (results.size < request.count && variant < request.count + eligible.size + 1) {
-            val outfit = buildOne(eligible, locked, request.season, request.wearSignals, variant)
+            val outfit = buildOne(eligible, locked, request.season, request.wearSignals, request.preferenceScores, variant)
             variant++
             if (outfit == null) break
             if (outfit.key in seen) continue
@@ -109,6 +114,7 @@ object LocalRuleRecommender {
         locked: List<WardrobeItem>,
         season: Season?,
         wearSignals: Map<String, WearSignal>,
+        preferenceScores: Map<String, Int>,
         variant: Int,
     ): RecommendedOutfit? {
         val chosen = locked.toMutableList()
@@ -121,7 +127,7 @@ object LocalRuleRecommender {
             if (category in lockedCategories) return null
             val options = eligible
                 .filter { it.category == category && it.id !in chosen.map { c -> c.id } }
-                .sortedWith(rankComparator(season, wearSignals, poolOrder))
+                .sortedWith(rankComparator(season, wearSignals, preferenceScores, poolOrder))
             if (options.isEmpty()) return null
             return options[variant % options.size]
         }
@@ -159,15 +165,20 @@ object LocalRuleRecommender {
         )
     }
 
-    /** 季节匹配排前面，其次穿得少、久未穿的，再按候选池顺序保证结果稳定。 */
+    /**
+     * 季节匹配排前面，其次左右滑喜好分高的，再穿得少、久未穿的，
+     * 最后按候选池顺序保证结果稳定。喜好分只排序不展示。
+     */
     private fun rankComparator(
         season: Season?,
         wearSignals: Map<String, WearSignal>,
+        preferenceScores: Map<String, Int>,
         poolOrder: Map<String, Int>,
     ): Comparator<WardrobeItem> =
         compareBy<WardrobeItem> { item ->
             if (season == null || season in item.seasons || Season.ALL_SEASON in item.seasons) 0 else 1
-        }.then(wearSignalComparator(wearSignals) { it.id })
+        }.thenByDescending { preferenceScores[it.id] ?: 0 }
+            .then(wearSignalComparator(wearSignals) { it.id })
             .thenBy { poolOrder[it.id] ?: Int.MAX_VALUE }
 }
 
