@@ -166,7 +166,7 @@ private fun StyleContent(profile: StyleProfile) {
     @Suppress("UNUSED_EXPRESSION")
     version
 
-    Spacer(Modifier.height(35.dp))
+    Spacer(Modifier.height(28.dp))
     SectionTitle("风格偏好")
     Spacer(Modifier.height(14.dp))
     // 设计图两行排布：第一行三枚，第二行三枚，行距 9
@@ -186,7 +186,7 @@ private fun StyleContent(profile: StyleProfile) {
         }
     }
 
-    Spacer(Modifier.height(41.dp))
+    Spacer(Modifier.height(33.dp))
     SectionTitle("常穿颜色")
     Spacer(Modifier.height(20.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -210,15 +210,15 @@ private fun StyleContent(profile: StyleProfile) {
         }
     }
 
-    Spacer(Modifier.height(42.dp))
+    Spacer(Modifier.height(33.dp))
     SectionTitle("常穿品类")
     Spacer(Modifier.height(24.dp))
     profile.categories.forEachIndexed { index, category ->
-        if (index > 0) Spacer(Modifier.height(27.dp))
+        if (index > 0) Spacer(Modifier.height(24.dp))
         CategoryRow(category)
     }
 
-    Spacer(Modifier.height(56.dp))
+    Spacer(Modifier.height(38.dp))
     SummaryCard(profile.summary)
 }
 
@@ -339,7 +339,7 @@ private fun SummaryCard(summary: String) {
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardLarge)
             .background(if (dark) colors.settingsCardSurface else colors.settingsSegmentTrack)
-            .padding(horizontal = 17.dp, vertical = 24.dp),
+            .padding(horizontal = 17.dp, vertical = 20.dp),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_ai_sparkle),
@@ -359,12 +359,12 @@ private fun SummaryCard(summary: String) {
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(13.dp))
             Text(
                 summary,
                 style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
                 ),
                 color = colors.textPrimary,
             )
