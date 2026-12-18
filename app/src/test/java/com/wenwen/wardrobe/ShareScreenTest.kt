@@ -65,7 +65,9 @@ class ShareScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("保存图片").performClick()
-        composeRule.onNodeWithText("保存中…").assertExists()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("保存中…").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithContentDescription("保存图片").performClick()
         gate.complete(true)
         composeRule.waitUntil(5_000) {
