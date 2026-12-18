@@ -1,5 +1,11 @@
 package com.wenwen.wardrobe.ui.navigation
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.OutfitCard
@@ -58,6 +67,28 @@ import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.NotificationPermission
+import com.wenwen.wardrobe.ui.settingsdetail.NotificationSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.ReminderSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
+import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
+import com.wenwen.wardrobe.update.CachedUpdateNotes
+import com.wenwen.wardrobe.update.UpdateChannel
+import com.wenwen.wardrobe.update.UpdateClient
+import com.wenwen.wardrobe.update.UpdateInstaller
+import com.wenwen.wardrobe.update.UpdateManifest
+import com.wenwen.wardrobe.update.UpdateNotes
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
@@ -112,7 +143,18 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
     WenwenRoute.EditItem -> emptyList()
     WenwenRoute.Finalize -> listOf(WenwenRoute.Match)
     WenwenRoute.InvalidOutfit -> listOf(WenwenRoute.Favorites, WenwenRoute.WeekPlan)
-    WenwenRoute.Settings -> emptyList()
+    WenwenRoute.Settings -> listOf(
+        WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings, WenwenRoute.AboutSettings,
+        WenwenRoute.BackupSettings, WenwenRoute.ThemeSettings,
+        WenwenRoute.NotificationSettings, WenwenRoute.PrivacySettings,
+    )
+    WenwenRoute.ReminderSettings -> emptyList()
+    WenwenRoute.UpdateSettings -> emptyList()
+    WenwenRoute.AboutSettings -> emptyList()
+    WenwenRoute.BackupSettings -> emptyList()
+    WenwenRoute.ThemeSettings -> emptyList()
+    WenwenRoute.NotificationSettings -> emptyList()
+    WenwenRoute.PrivacySettings -> listOf(WenwenRoute.BackupSettings)
     WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn, WenwenRoute.InvalidOutfit)
     WenwenRoute.SizeAdvice -> emptyList()
     WenwenRoute.Share -> emptyList()
@@ -151,6 +193,232 @@ fun WenwenApp(
     val editState by remember { mutableStateOf<EditUiState>(EditUiState.Missing) }
     val finalizeState by remember { mutableStateOf<FinalizeUiState>(FinalizeUiState.Empty) }
     val invalidState by remember { mutableStateOf<InvalidUiState>(InvalidUiState.OutfitMissing) }
+    // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
+    // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
+    // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settingsPrefs = remember {
+        context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+    }
+    val updatePrefs = remember {
+        context.getSharedPreferences("update-channel", Context.MODE_PRIVATE)
+    }
+    var updateChannel by remember {
+        mutableStateOf(
+            UpdateChannel.fromId(updatePrefs.getString("channel", "stable") ?: "stable"),
+        )
+    }
+    fun notificationPermission(): NotificationPermission =
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            NotificationPermission.GRANTED
+        } else {
+            // 未授权分不清从未询问与被拒，不谎称已被系统关闭。
+            NotificationPermission.UNKNOWN
+        }
+    fun cachedNotes(channel: UpdateChannel): CachedUpdateNotes? =
+        CachedUpdateNotes.decode(updatePrefs.getString("notes-${channel.id}", null), channel)
+    var settingsDetailState by remember {
+        mutableStateOf(
+            SettingsDetailState(
+                dailyReminder = settingsPrefs.getBoolean("reminder", true),
+                reminderHour = settingsPrefs.getInt("reminder-hour", 7),
+                reminderMinute = settingsPrefs.getInt("reminder-minute", 30),
+                backupReminderInApp = settingsPrefs.getBoolean("backup-reminder-in-app", true),
+                notificationPermission = notificationPermission(),
+                notifyUpdateAvailable = settingsPrefs.getBoolean("notify-update", true),
+                notifyBackup = settingsPrefs.getBoolean("notify-backup", false),
+                versionName = UpdateInstaller.currentVersion(context).first,
+                channelLabel = "${updateChannel.label} · 点按切换",
+                changelogSummary = cachedNotes(updateChannel)?.let {
+                    UpdateNotes.summary(it.releaseNotes)
+                },
+                reduceMotionManual = settingsPrefs.getBoolean("reduce-motion", false),
+                reduceMotionSystem = Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) == 0f,
+                appearance = appearance,
+            ),
+        )
+    }
+    var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
+    var updateApk by remember { mutableStateOf<File?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
+    // 请求代次：取消/重下/切渠道后，旧任务迟到回填一律丢弃（codex 评审 P1）。
+    var checkGeneration by remember { mutableIntStateOf(0) }
+    var downloadGeneration by remember { mutableIntStateOf(0) }
+    fun applySettingsDetail(next: SettingsDetailState) {
+        settingsDetailState = next
+        settingsPrefs.edit()
+            .putBoolean("reminder", next.dailyReminder)
+            .putInt("reminder-hour", next.reminderHour)
+            .putInt("reminder-minute", next.reminderMinute)
+            .putBoolean("backup-reminder-in-app", next.backupReminderInApp)
+            .putBoolean("notify-update", next.notifyUpdateAvailable)
+            .putBoolean("notify-backup", next.notifyBackup)
+            .putBoolean("reduce-motion", next.reduceMotionManual)
+            .apply()
+        if (next.appearance != appearance) onAppearanceChange(next.appearance)
+    }
+    // 09 分段改外观后，27 的选中态跟随同一真源。
+    LaunchedEffect(appearance) {
+        if (settingsDetailState.appearance != appearance) {
+            settingsDetailState = settingsDetailState.copy(appearance = appearance)
+        }
+    }
+    fun openSystemNotificationSettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+    fun checkUpdate() {
+        val channel = updateChannel
+        val generation = ++checkGeneration
+        checkJob?.cancel()
+        checkJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    UpdateClient().fetchManifest(channel, Build.VERSION.SDK_INT)
+                }
+            }.onSuccess { manifest ->
+                if (generation != checkGeneration || channel != updateChannel) return@onSuccess
+                updateManifest = manifest
+                updatePrefs.edit()
+                    .putString(
+                        "notes-${channel.id}",
+                        CachedUpdateNotes.fromManifest(manifest).encode(),
+                    )
+                    .apply()
+                val newer = manifest.isNewerThan(
+                    UpdateInstaller.currentVersion(context).second,
+                )
+                settingsDetailState = settingsDetailState.copy(
+                    updatePhase = if (newer) {
+                        UpdatePhase.Available(manifest.versionName, "刚刚")
+                    } else {
+                        UpdatePhase.UpToDate("刚刚")
+                    },
+                    changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
+                    changelogCachedLabel = "刚刚",
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (generation != checkGeneration || channel != updateChannel) return@onFailure
+                settingsDetailState = settingsDetailState.copy(
+                    updatePhase = UpdatePhase.Failed(
+                        error.message ?: "检查更新失败，可重试",
+                    ),
+                )
+            }
+        }
+    }
+    fun downloadUpdate() {
+        val manifest = updateManifest
+        if (manifest == null) {
+            settingsDetailState = settingsDetailState.copy(
+                updatePhase = UpdatePhase.Failed("请先检查更新"),
+            )
+            return
+        }
+        val generation = ++downloadGeneration
+        downloadJob?.cancel()
+        downloadJob = scope.launch {
+            try {
+                // 每代次独立文件，取消后重下不与旧任务同文件并发写。
+                val destination = File(
+                    File(context.cacheDir, "updates"),
+                    "wenwen-wardrobe-v${manifest.versionName}-$generation.apk",
+                )
+                val apk = withContext(Dispatchers.IO) {
+                    UpdateClient().downloadApk(manifest, destination) { downloaded, total ->
+                        scope.launch {
+                            val phase = settingsDetailState.updatePhase
+                            if (generation == downloadGeneration &&
+                                phase is UpdatePhase.Downloading &&
+                                phase.newVersion == manifest.versionName
+                            ) {
+                                settingsDetailState = settingsDetailState.copy(
+                                    updatePhase = phase.copy(
+                                        progress = if (total > 0) {
+                                            downloaded.toFloat() / total
+                                        } else {
+                                            0f
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (generation != downloadGeneration) return@launch
+                settingsDetailState = settingsDetailState.copy(
+                    updatePhase = UpdatePhase.Verifying(manifest.versionName),
+                )
+                withContext(Dispatchers.IO) {
+                    UpdateInstaller.verifyArchive(context, apk, manifest)
+                }
+                if (generation != downloadGeneration) return@launch
+                updateApk = apk
+                settingsDetailState = settingsDetailState.copy(
+                    updatePhase = UpdatePhase.InstallPendingAuth(manifest.versionName),
+                )
+            } catch (error: CancellationException) {
+                // 取消已由页面回到有新版，迟到结果不覆盖。
+                throw error
+            } catch (error: Exception) {
+                if (generation != downloadGeneration) return@launch
+                val phase = settingsDetailState.updatePhase
+                settingsDetailState = settingsDetailState.copy(
+                    updatePhase = if (phase is UpdatePhase.Verifying) {
+                        UpdatePhase.VerifyFailed(
+                            manifest.versionName,
+                            error.message ?: "校验失败，旧版保留，可重试",
+                        )
+                    } else {
+                        UpdatePhase.Failed(error.message ?: "下载更新失败，可重试")
+                    },
+                )
+            }
+        }
+    }
+    fun cancelDownload() {
+        downloadGeneration++
+        downloadJob?.cancel()
+    }
+    fun toggleUpdateChannel() {
+        val phase = settingsDetailState.updatePhase
+        if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
+            phase is UpdatePhase.Verifying
+        ) {
+            return
+        }
+        val next = if (updateChannel == UpdateChannel.Stable) {
+            UpdateChannel.Test
+        } else {
+            UpdateChannel.Stable
+        }
+        checkGeneration++
+        downloadGeneration++
+        checkJob?.cancel()
+        downloadJob?.cancel()
+        updateChannel = next
+        updatePrefs.edit().putString("channel", next.id).apply()
+        updateManifest = null
+        updateApk = null
+        settingsDetailState = settingsDetailState.copy(
+            channelLabel = "${next.label} · 点按切换",
+            updatePhase = UpdatePhase.NotChecked(),
+            changelogSummary = cachedNotes(next)?.let { UpdateNotes.summary(it.releaseNotes) },
+            changelogCachedLabel = null,
+        )
+    }
     // 读一次 version，让返回栈变化触发重组
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -192,6 +460,23 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    sharedReminder = settingsDetailState.dailyReminder,
+                    onReminderChange = {
+                        applySettingsDetail(settingsDetailState.copy(dailyReminder = it))
+                    },
+                    sharedReduceMotion = settingsDetailState.reduceMotionManual,
+                    onReduceMotionChange = {
+                        applySettingsDetail(
+                            settingsDetailState.copy(reduceMotionManual = it),
+                        )
+                    },
+                    reminderTimeLabel = (if (settingsDetailState.reminderHour < 12) "早上 " else "下午 ") +
+                        "${settingsDetailState.reminderHour}:" +
+                        "%02d".format(settingsDetailState.reminderMinute),
                 )
             } else if (route == WenwenRoute.TryOn) {
                 TryOnScreen(
@@ -532,6 +817,93 @@ fun WenwenApp(
                     },
                     initialState = invalidState,
                     modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.ReminderSettings) {
+                ReminderSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState.copy(
+                        notificationPermission = notificationPermission(),
+                    ),
+                    onStateChange = ::applySettingsDetail,
+                    onOpenSystemNotificationSettings = ::openSystemNotificationSettings,
+                )
+            } else if (route == WenwenRoute.UpdateSettings) {
+                UpdateSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState,
+                    onStateChange = ::applySettingsDetail,
+                    onCheckUpdate = ::checkUpdate,
+                    onDownloadUpdate = ::downloadUpdate,
+                    onCancelDownload = ::cancelDownload,
+                    onInstallUpdate = {
+                        val apk = updateApk
+                        if (apk != null) {
+                            UpdateInstaller.launchInstall(context, apk)
+                        } else {
+                            settingsDetailState = settingsDetailState.copy(
+                                updatePhase = UpdatePhase.Failed("安装包不在，请重新下载"),
+                            )
+                        }
+                    },
+                    onChannelChange = ::toggleUpdateChannel,
+                )
+            } else if (route == WenwenRoute.AboutSettings) {
+                AboutSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState,
+                    onStateChange = ::applySettingsDetail,
+                )
+            } else if (route == WenwenRoute.BackupSettings) {
+                BackupSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState,
+                    onStateChange = ::applySettingsDetail,
+                )
+            } else if (route == WenwenRoute.ThemeSettings) {
+                ThemeSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState,
+                    onStateChange = ::applySettingsDetail,
+                )
+            } else if (route == WenwenRoute.NotificationSettings) {
+                NotificationSettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState.copy(
+                        notificationPermission = notificationPermission(),
+                    ),
+                    onStateChange = ::applySettingsDetail,
+                    onOpenSystemNotificationSettings = ::openSystemNotificationSettings,
+                )
+            } else if (route == WenwenRoute.PrivacySettings) {
+                PrivacySettingsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = settingsDetailState,
+                    onStateChange = ::applySettingsDetail,
+                    onBackupFirst = {
+                        navigator.navigate(WenwenRoute.BackupSettings)
+                        version++
+                    },
                 )
             } else PlaceholderScreen(
                 route = route,

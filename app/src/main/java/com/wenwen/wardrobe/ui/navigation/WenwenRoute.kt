@@ -5,7 +5,7 @@ package com.wenwen.wardrobe.ui.navigation
  * 今日、衣橱、搭配是底部三 Tab；其余二级页（录入、周计划、洗牌、试穿、
  * 单品详情、设置、收藏、尺码建议、分享、我的风格、穿着统计、喜欢）和二级流程页
  * （连拍录入、待确认 Issue #85；单品选择器、锁定抽屉 Issue #86；
- * 编辑、定版确认、失效搭配 Issue #87）无底栏。
+ * 编辑、定版确认、失效搭配 Issue #87；设置二级七页 Issue #88）无底栏。
  */
 enum class WenwenRoute(
     val title: String,
@@ -34,6 +34,13 @@ enum class WenwenRoute(
     EditItem("编辑单品", isTab = false, showsBottomBar = false),
     Finalize("定版确认", isTab = false, showsBottomBar = false),
     InvalidOutfit("搭配需要调整", isTab = false, showsBottomBar = false),
+    ReminderSettings("提醒", isTab = false, showsBottomBar = false),
+    UpdateSettings("应用更新", isTab = false, showsBottomBar = false),
+    AboutSettings("关于", isTab = false, showsBottomBar = false),
+    BackupSettings("备份与存储", isTab = false, showsBottomBar = false),
+    ThemeSettings("主题外观", isTab = false, showsBottomBar = false),
+    NotificationSettings("通知", isTab = false, showsBottomBar = false),
+    PrivacySettings("隐私与数据", isTab = false, showsBottomBar = false),
     ;
 
     companion object {

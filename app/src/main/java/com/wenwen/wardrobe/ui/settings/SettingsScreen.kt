@@ -50,7 +50,7 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
-import com.wenwen.wardrobe.ui.update.UpdateCard
+import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.update.UpdateInstaller
 
 /**
@@ -78,15 +78,22 @@ fun SettingsScreen(
     onAppearanceChange: (AppearanceMode) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    showUpdateCard: Boolean = true,
     screenshotFixture: SettingsScreenshotFixture? = null,
+    onNavigate: (WenwenRoute) -> Unit = {},
+    /** 宿主共享状态（与 23/27/28 同一真源）；为空时读本机偏好，截图与独立预览用。 */
+    sharedReminder: Boolean? = null,
+    onReminderChange: ((Boolean) -> Unit)? = null,
+    sharedReduceMotion: Boolean? = null,
+    onReduceMotionChange: ((Boolean) -> Unit)? = null,
+    reminderTimeLabel: String = "早上 7:30",
 ) {
     val context = LocalContext.current
     val colors = LocalWenwenColors.current
     val prefs = remember { context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE) }
-    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("reduce-motion", false)) }
-    var reminder by remember { mutableStateOf(prefs.getBoolean("reminder", true)) }
-    var updateExpanded by remember { mutableStateOf(false) }
+    var localReduceMotion by remember { mutableStateOf(prefs.getBoolean("reduce-motion", false)) }
+    var localReminder by remember { mutableStateOf(prefs.getBoolean("reminder", true)) }
+    val reduceMotion = sharedReduceMotion ?: localReduceMotion
+    val reminder = sharedReminder ?: localReminder
     val version = screenshotFixture?.versionName
         ?: remember { UpdateInstaller.currentVersion(context).first }
     val navigationBarBottom =
@@ -179,19 +186,32 @@ fun SettingsScreen(
             }
             Divider()
             SwitchRow("减少动效", reduceMotion) {
-                reduceMotion = it
-                prefs.edit().putBoolean("reduce-motion", it).apply()
+                if (onReduceMotionChange != null) {
+                    onReduceMotionChange(it)
+                } else {
+                    localReduceMotion = it
+                    prefs.edit().putBoolean("reduce-motion", it).apply()
+                }
             }
         }
         Spacer(Modifier.height(22.dp))
 
         Group("提醒") {
             SwitchRow("每日搭配提醒", reminder) {
-                reminder = it
-                prefs.edit().putBoolean("reminder", it).apply()
+                if (onReminderChange != null) {
+                    onReminderChange(it)
+                } else {
+                    localReminder = it
+                    prefs.edit().putBoolean("reminder", it).apply()
+                }
             }
             Divider()
-            ValueRow("提醒时间", "早上 7:30", chevron = true)
+            ValueRow(
+                "提醒时间",
+                reminderTimeLabel,
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.ReminderSettings) },
+            )
         }
         Spacer(Modifier.height(22.dp))
 
@@ -201,33 +221,77 @@ fun SettingsScreen(
                 screenshotFixture?.backupSummary ?: "暂无备份",
                 chevron = true,
                 demoValue = screenshotFixture != null,
+                onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
             Divider()
-            ValueRow("从备份恢复", "", chevron = true)
+            ValueRow(
+                "从备份恢复",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.BackupSettings) },
+            )
             Divider()
             ValueRow(
                 "存储占用",
                 screenshotFixture?.storageSummary ?: "暂无统计",
                 demoValue = screenshotFixture != null,
+                onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
             Divider()
-            ValueRow("回收站", "", chevron = true)
+            ValueRow(
+                "回收站",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.BackupSettings) },
+            )
         }
         Spacer(Modifier.height(22.dp))
 
         Group("应用更新") {
             ValueRow("当前版本", version, demoValue = screenshotFixture != null)
             Divider()
-            ValueRow("检查更新", "", chevron = true, onClick = { updateExpanded = !updateExpanded })
-        }
-        if (showUpdateCard && updateExpanded) {
-            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-            UpdateCard()
+            // 24 是唯一检查更新入口：09 只进二级页，不再内嵌第二套更新状态。
+            ValueRow(
+                "检查更新",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.UpdateSettings) },
+            )
         }
         Spacer(Modifier.height(22.dp))
 
         Group("关于") {
-            ValueRow("关于文文衣橱", "", chevron = true)
+            ValueRow(
+                "关于文文衣橱",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.AboutSettings) },
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+
+        // 27/28/29 在 09 设计图没有对应行，滚动底部补入口，首屏不变。
+        Group("更多设置") {
+            ValueRow(
+                "主题外观",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.ThemeSettings) },
+            )
+            Divider()
+            ValueRow(
+                "通知",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.NotificationSettings) },
+            )
+            Divider()
+            ValueRow(
+                "隐私与数据",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.PrivacySettings) },
+            )
         }
     }
 }

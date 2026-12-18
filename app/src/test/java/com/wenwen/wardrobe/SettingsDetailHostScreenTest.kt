@@ -1,0 +1,94 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 设置二级入口宿主集成实证（Issue #88）：衣橱进 09 设置，
+ * 七个入口逐一到达 23–29、无底栏、返回 09。
+ * 24 只进页面不点检查，避免测试联网。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class SettingsDetailHostScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private fun launchToSettings() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+    }
+
+    private fun openAndBack(entry: String, marker: String, scroll: Boolean = false) {
+        val node = composeRule.onNodeWithText(entry)
+        if (scroll) node.performScrollTo()
+        node.performClick()
+        composeRule.onNodeWithText(marker).assertIsDisplayed()
+        // 二级页无底栏：底栏衣橱 Tab 不在语义树里
+        assertTrue(
+            composeRule.onAllNodesWithContentDescription("衣橱")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+    }
+
+    @Test fun dailyReminderSharedAcross23And28AndPersisted() {
+        launchToSettings()
+        // 28 关每日搭配
+        composeRule.onNodeWithText("通知").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条").performClick()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        // 23 同一开关已关，提醒时间行禁用文案仍在
+        composeRule.onNodeWithText("提醒时间").performClick()
+        composeRule.onNodeWithText("已关闭").assertIsDisplayed()
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+        assertTrue(!prefs.getBoolean("reminder", true))
+    }
+
+    @Test fun channelTogglePersists() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("update-channel", Context.MODE_PRIVATE)
+        val before = prefs.getString("channel", "stable")
+        launchToSettings()
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        composeRule.onNodeWithText("更新渠道").performClick()
+        val after = prefs.getString("channel", "stable")
+        assertTrue("渠道应切换并落盘：$before -> $after", before != after)
+        // 返回再进 24，渠道标签从偏好恢复
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        val label = if (after == "test") "测试版 · 点按切换" else "稳定版 · 点按切换"
+        composeRule.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    @Test fun allSevenSettingsEntriesOpenAndReturn() {
+        launchToSettings()
+        openAndBack("提醒时间", "每天最多一条，不催不愧疚")
+        openAndBack("备份衣橱", "照片和记录都在本机", scroll = true)
+        openAndBack("检查更新", "更新渠道", scroll = true)
+        openAndBack("关于文文衣橱", "设计与规范", scroll = true)
+        openAndBack("主题外观", "底栏形态", scroll = true)
+        openAndBack("通知", "更新可用", scroll = true)
+        openAndBack("隐私与数据", "导出我的数据", scroll = true)
+    }
+}

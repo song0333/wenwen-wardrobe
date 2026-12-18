@@ -214,7 +214,7 @@ class ScreenshotTest {
     @Test fun settingsLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, showUpdateCard = false, screenshotFixture = SettingsScreenshotFixture.Design09)
+                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-light.png")
@@ -223,7 +223,7 @@ class ScreenshotTest {
     @Test fun settingsDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, showUpdateCard = false, screenshotFixture = SettingsScreenshotFixture.Design09)
+                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-dark.png")

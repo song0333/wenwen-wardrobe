@@ -35,7 +35,7 @@ class SettingsScreenTest {
                     appearance = AppearanceMode.System,
                     onAppearanceChange = { picked.add(it) },
                     onBack = {},
-                    showUpdateCard = false,
+
                 )
             }
         }
