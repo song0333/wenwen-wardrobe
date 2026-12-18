@@ -20,7 +20,8 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # 只取消 PR 的旧 run；main 连合时取消会丢主干验证信号（历史 cancelled run）
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # 只给截图 job 做门控，其他 job 不等它，避免串行等待
   changes:
@@ -67,13 +68,15 @@ jobs:
           else
             echo "ui=false" >> "$GITHUB_OUTPUT"
           fi
+          # workflow/scripts 纯变更不触发 Android 全量：screenshot 判定已含这两类，
+          # 流水线自检靠截图 job；改 gradle 构建输入仍走 code=true 全量。
           # 高风险构建输入变更时 PR 也跑 assembleDebug，其余只跑 release
           if echo "$CHANGED" | grep -qE '(\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$|AndroidManifest\.xml$|gradle/wrapper/)'; then
             echo "build_debug=true" >> "$GITHUB_OUTPUT"
           else
             echo "build_debug=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)|\.md$'; then
+          if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/|\.coderabbit\.yaml$|scripts/)|\.md$'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -92,8 +95,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Cache Gradle
-        uses: actions/cache@v6
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.gradle/caches
@@ -194,9 +197,9 @@ jobs:
         # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
         # 新页面测试照此命名，不再每个页面 PR 改 ci.yml 名单。
         # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug :app:koverHtmlReportDebug --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: failure()
         with:
           name: coverage-and-schema
           path: |
@@ -216,8 +219,14 @@ jobs:
           fetch-depth: 0
       # 对比-only：远程不渲染截图。本地模拟器/真机截图提交进 PR，
       # 这里只校验尺寸、manifest 输入指纹、图片哈希并与基准逐像素对比。
+      - name: Check scripts syntax
+        # scripts 纯变更跳过 Android 全量，靠本步给脚本独立验证：
+        # Python 编译检查 + shell 语法检查，覆盖 release-notes 等发版脚本
+        run: |
+          python3 -m py_compile scripts/*.py
+          for f in scripts/*.sh; do bash -n "$f"; done
       - name: Install Pillow
-        run: pip install --quiet pillow
+        run: pip install --quiet 'pillow>=11,<13'
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
       - name: Test screenshot fingerprint scope
@@ -243,7 +252,7 @@ jobs:
           --ui-changed "${{ needs.changes.outputs.ui }}"
           --base-sha "${{ github.event.pull_request.base.sha }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: failure()
         with:
           name: screenshots
           path: |
@@ -263,8 +272,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Cache Gradle
-        uses: actions/cache@v6
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.gradle/caches
