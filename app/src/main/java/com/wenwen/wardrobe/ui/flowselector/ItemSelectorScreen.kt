@@ -74,7 +74,8 @@ fun ItemSelectorScreen(
     freshItems: () -> List<SelectorItem> = {
         (initialState as? SelectorUiState.Content)?.items ?: emptyList()
     },
-    onSubmit: (SelectorSubmitResult) -> Unit = {},
+    /** 返回是否回写成功；失败留在本屏保留选择并提示，不静默。 */
+    onSubmit: (SelectorSubmitResult) -> Boolean = { true },
     onGoWardrobe: () -> Unit = {},
     /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空，不制造假成功。 */
     onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
@@ -106,6 +107,7 @@ fun ItemSelectorScreen(
         )
     }
     @Suppress("UNUSED_EXPRESSION") snapshot
+    var submitError by remember(itemIdsKey) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -220,14 +222,17 @@ fun ItemSelectorScreen(
                 }
             }
         }
-        SelectorStatusText(controller.statusMessage)
+        SelectorStatusText(submitError ?: controller.statusMessage)
         SelectorPrimaryButton(
             text = "就换这件",
-            enabled = controller.selectedId != null,
+            // 加载/失败状态不许提交旧选择，候选池须来自当前成功加载的数据
+            enabled = state is SelectorUiState.Content && controller.selectedId != null,
             onClick = {
                 val result = controller.submit(freshItems())
                 bump()
-                if (result != null) onSubmit(result)
+                if (result != null) {
+                    submitError = if (onSubmit(result)) null else "没换成，搭配没变，再试一次"
+                }
             },
         )
         Spacer(Modifier.height(48.dp))

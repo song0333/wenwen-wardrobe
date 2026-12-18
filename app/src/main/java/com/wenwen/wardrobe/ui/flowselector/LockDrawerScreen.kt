@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -192,8 +193,10 @@ fun LockDrawerScreen(
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
             var dragTotal by remember { mutableStateOf(0f) }
+            // 视觉把手 4dp 在 20dp 区内居中；拖拽/关闭热区扩到 44dp 覆盖标题上方空白，
+            // 几何不变。TalkBack 可直接执行关闭，不只靠拖拽。
             Box(
-                Modifier.fillMaxWidth().height(20.dp)
+                Modifier.fillMaxWidth().height(44.dp)
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta -> dragTotal += delta },
@@ -202,15 +205,19 @@ fun LockDrawerScreen(
                             dragTotal = 0f
                         },
                     )
-                    .semantics { contentDescription = "抽屉把手，下滑关闭" },
-                contentAlignment = Alignment.Center,
+                    .semantics {
+                        contentDescription = "抽屉把手，下滑关闭"
+                        onClick(label = "关闭抽屉") { onDismiss(); true }
+                    },
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
-                    Modifier.size(width = 36.dp, height = 4.dp)
+                    Modifier.padding(top = 8.dp).size(width = 36.dp, height = 4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(colors.textSecondary),
                 )
             }
+            Spacer(Modifier.height((-24).dp))
             Text(
                 "锁定喜欢的单品",
                 style = WenwenTokens.Typography.titleSmall.copy(

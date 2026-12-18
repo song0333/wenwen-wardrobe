@@ -433,11 +433,19 @@ fun WenwenApp(
                         ),
                         isDemo = true,
                         onSubmit = { result ->
+                            // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示
+                            val lockedNow = MatchSlot.entries
+                                .filter { matchController.isLocked(it) }
+                                .mapNotNull { matchController.itemOf(it)?.id }
+                                .toSet()
                             val item = demoMatchPool.firstOrNull { it.id == result.selectedId }
-                            if (item != null && matchController.replace(slot, item)) {
+                            val ok = result.lockedItemIds == lockedNow && item != null &&
+                                matchController.replace(slot, item)
+                            if (ok) {
                                 navigator.goBack()
                                 version++
                             }
+                            ok
                         },
                         onGoWardrobe = {
                             navigator.navigate(WenwenRoute.Wardrobe)
@@ -485,6 +493,11 @@ fun WenwenApp(
                         if (liked != shuffleController.currentLiked) {
                             shuffleController.toggleSaveCurrent()
                         }
+                    },
+                    onUndoLike = {
+                        // 撤销喜欢回原卡：关抽屉回洗牌当前卡
+                        navigator.goBack()
+                        version++
                     },
                     isDemo = true,
                 )

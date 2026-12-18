@@ -45,7 +45,7 @@ class FlowSelectorScreenTest {
                     lockedItemIds = DemoLockedIds,
                     initialSelectedId = "top-knit-cream",
                     isDemo = true,
-                    onSubmit = { submitted = it.selectedId },
+                    onSubmit = { submitted = it.selectedId; true },
                 )
             }
         }
