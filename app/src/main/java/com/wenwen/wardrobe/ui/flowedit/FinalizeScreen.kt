@@ -31,6 +31,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
@@ -115,18 +119,18 @@ private fun FinalizeContent(
     val generating = controller.tryOn is TryOnState.Generating
     LaunchedEffect(generating) {
         if (!generating) return@LaunchedEffect
-        kotlinx.coroutines.coroutineScope {
-            val ticker = kotlinx.coroutines.launch {
+        coroutineScope {
+            val ticker = launch {
                 var elapsed = 0
                 while (controller.tryOn is TryOnState.Generating) {
-                    kotlinx.coroutines.delay(1000)
+                    delay(1000)
                     elapsed++
                     controller.tickTryOn(elapsed)
                     refresh()
                 }
             }
             if (tryOnGenerator != null) {
-                val ok = kotlinx.coroutines.withTimeoutOrNull(
+                val ok = withTimeoutOrNull(
                     TryOnState.TIMEOUT_SEC * 1000L,
                 ) {
                     runCatching { tryOnGenerator() }.getOrDefault(false)
