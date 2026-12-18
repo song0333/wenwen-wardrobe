@@ -1,5 +1,11 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -29,6 +35,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +51,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -70,7 +80,11 @@ import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.today.drawGarment
 import com.wenwen.wardrobe.ui.today.drawTryOnFigure
 import com.wenwen.wardrobe.ui.today.garmentColor
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -91,8 +105,117 @@ fun TryOnScreen(
     modifier: Modifier = Modifier,
     initialState: TryOnUiState = TryOnUiState.Content(demoTodayOutfits),
     isDemo: Boolean = true,
+    /**
+     * 手动试穿队列（Issue #134）。宿主注入真控制器；Preview 和截图测试
+     * 不注入，菜单不显示队列两项，页面几何和基准图不变。
+     */
+    manualQueue: TryOnManualQueueController? = null,
 ) {
     val colors = LocalWenwenColors.current
+    val context = LocalContext.current
+    val queueScope = rememberCoroutineScope()
+    var queueRequests by remember(manualQueue) { mutableStateOf<List<TryOnRequest>>(emptyList()) }
+    var queueNotice by remember(manualQueue) { mutableStateOf<String?>(null) }
+    var currentOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
+    LaunchedEffect(manualQueue) {
+        if (manualQueue != null) {
+            queueRequests = withContext(Dispatchers.IO) { manualQueue.requests() }
+        }
+    }
+    fun reloadQueue() {
+        val queue = manualQueue ?: return
+        queueScope.launch {
+            queueRequests = withContext(Dispatchers.IO) { queue.requests() }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        val queue = manualQueue
+        if (uri == null || queue == null) return@rememberLauncherForActivityResult
+        queueScope.launch {
+            val (outcome, frequency) = withContext(Dispatchers.IO) {
+                val displayName = queryDisplayName(context, uri)
+                val extension = context.contentResolver.getType(uri)
+                    ?.substringAfterLast('/')
+                    ?.replace("jpeg", "jpg")
+                val result = queue.importResult(displayName, extension) {
+                    context.contentResolver.openInputStream(uri)
+                }
+                result to queue.frequency(System.currentTimeMillis())
+            }
+            queueNotice = when (outcome) {
+                is TryOnManualQueueController.ImportOutcome.Done -> {
+                    val how = if (outcome.viaFileNameId) {
+                        "已按文件名编号对上号"
+                    } else {
+                        "文件名没有请求编号，已挂到最近一条排队请求"
+                    }
+                    "已导入试穿结果 ${outcome.request.id}，$how，状态已完成。" +
+                        frequency.summaryText()
+                }
+                is TryOnManualQueueController.ImportOutcome.Rejected -> outcome.message
+            }
+            reloadQueue()
+        }
+    }
+    fun shareManualQueueRequest() {
+        val queue = manualQueue ?: return
+        val outfit = currentOutfit
+        if (outfit == null) {
+            queueNotice = "先选一套搭配，再发给 Marley 生成。"
+            return
+        }
+        queueScope.launch {
+            val (request, frequency) = withContext(Dispatchers.IO) {
+                val created = queue.createRequest(
+                    outfitId = outfit.id,
+                    itemNames = outfit.items.map { it.name },
+                    nowMillis = System.currentTimeMillis(),
+                )
+                created to queue.frequency(System.currentTimeMillis())
+            }
+            // 当前搭配没有真实照片文件，只分享指令文本，文本里明示演示数据
+            // 并请附人物照和衣服照。有真实照片文件时把路径传进来带图分享，
+            // 传之前先在 res/xml/file_paths.xml 登记照片所在目录。
+            val payload = TryOnManualQueue.sharePayload(
+                request = request,
+                isDemo = isDemo,
+                photoPaths = emptyList(),
+            )
+            val send = if (payload.hasPhotos) {
+                val uris = payload.photoPaths.map { path ->
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        File(path),
+                    )
+                }
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "image/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                    putExtra(Intent.EXTRA_TEXT, payload.text)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            } else {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, payload.text)
+                }
+            }
+            try {
+                context.startActivity(Intent.createChooser(send, "发给 Marley 生成"))
+                queueNotice = "已建试穿请求 ${request.id}，状态排队中。" +
+                    "请在分享面板把指令发出去，再转发进 Marley 旁聊；" +
+                    "Marley 不在线时请求停在排队中。" +
+                    frequency.summaryText()
+            } catch (e: Exception) {
+                queueNotice = "已建试穿请求 ${request.id}，状态排队中，但没有可用的分享应用。" +
+                    "换个应用再试，或稍后再发。"
+            }
+            reloadQueue()
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -104,7 +227,17 @@ fun TryOnScreen(
             // +横条116+间距10+双按钮48+间距2+次级44+底留白4=800，次级入口首屏全露
             .padding(bottom = 4.dp),
     ) {
-        TryOnHeader(onBack = onBack, onNavigate = onNavigate)
+        TryOnHeader(
+            onBack = onBack,
+            onNavigate = onNavigate,
+            manualQueueEnabled = manualQueue != null,
+            frequencyLabel = manualQueue?.let {
+                TryOnManualQueue.frequency(queueRequests, System.currentTimeMillis())
+                    .summaryText()
+            },
+            onShareManualQueue = { shareManualQueueRequest() },
+            onImportManualQueue = { importLauncher.launch("image/*") },
+        )
         when (val state = initialState) {
             TryOnUiState.Empty -> WenwenEmptyState(
                 title = "还没有可以试穿的搭配",
@@ -118,13 +251,31 @@ fun TryOnScreen(
                 onNavigate = onNavigate,
                 onFinalize = onFinalize,
                 onOpenItem = onOpenItem,
+                onOutfitChanged = { currentOutfit = it },
+                queueNotice = queueNotice,
+                importedResult = manualQueue?.let { queue ->
+                    queueRequests
+                        .filter {
+                            it.outfitId == currentOutfit?.id &&
+                                it.status == TryOnRequestStatus.DONE
+                        }
+                        .maxByOrNull { it.createdAtMillis }
+                        ?.let { request -> queue.resultFile(request)?.let { request to it } }
+                },
             )
         }
     }
 }
 
 @Composable
-private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
+private fun TryOnHeader(
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    manualQueueEnabled: Boolean = false,
+    frequencyLabel: String? = null,
+    onShareManualQueue: () -> Unit = {},
+    onImportManualQueue: () -> Unit = {},
+) {
     val colors = LocalWenwenColors.current
     var menuOpen by remember { mutableStateOf(false) }
     Box(
@@ -181,6 +332,30 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
                             onNavigate(WenwenRoute.Favorites)
                         },
                     )
+                    if (manualQueueEnabled) {
+                        DropdownMenuItem(
+                            text = { Text("发给 Marley 生成") },
+                            onClick = {
+                                menuOpen = false
+                                onShareManualQueue()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导入试穿结果") },
+                            onClick = {
+                                menuOpen = false
+                                onImportManualQueue()
+                            },
+                        )
+                        if (frequencyLabel != null) {
+                            DropdownMenuItem(
+                                text = { Text(frequencyLabel) },
+                                // 频率行只展示，点按关菜单；enabled=false 时不会触发。
+                                onClick = { menuOpen = false },
+                                enabled = false,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -223,6 +398,9 @@ private fun TryOnContent(
     onNavigate: (WenwenRoute) -> Unit,
     onFinalize: (TodayOutfit) -> Unit,
     onOpenItem: (String) -> Unit,
+    onOutfitChanged: (TodayOutfit) -> Unit = {},
+    queueNotice: String? = null,
+    importedResult: Pair<TryOnRequest, File>? = null,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state) {
@@ -236,6 +414,7 @@ private fun TryOnContent(
     version
     val outfit = controller.current
     val generation = controller.generation
+    SideEffect { onOutfitChanged(outfit) }
 
     Column {
         if (!immersive) {
@@ -390,6 +569,21 @@ private fun TryOnContent(
                     color = colors.textSecondary,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
+            }
+            // 手动队列提示排在次级入口之后，和上面的提示同一口径：
+            // 默认态不出现，不改 361x800 首屏几何和截图基准。
+            if (queueNotice != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    queueNotice,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = colors.textSecondary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (importedResult != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ImportedResultRow(request = importedResult.first, file = importedResult.second)
             }
         }
     }
@@ -1235,6 +1429,69 @@ private fun SecondaryEntry(
         )
     }
 }
+
+/** 已导入结果图一行：缩略图加请求编号和状态，只在导入完成后出现。 */
+@Composable
+private fun ImportedResultRow(request: TryOnRequest, file: File) {
+    val colors = LocalWenwenColors.current
+    val bitmap = remember(file.absolutePath, file.lastModified()) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 256) sample *= 2
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+        }.getOrNull()
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "已导入的试穿结果图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(10.dp)),
+            )
+        }
+        Column {
+            Text(
+                "已导入试穿结果",
+                style = WenwenTokens.Typography.body.copy(
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+            )
+            Text(
+                "${request.id} · ${request.status.label}",
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+/** 选图后取显示文件名，导入匹配靠文件名里的请求编号对号。 */
+private fun queryDisplayName(context: android.content.Context, uri: Uri): String? =
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else {
+                    null
+                }
+            }
+    }.getOrNull()
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable

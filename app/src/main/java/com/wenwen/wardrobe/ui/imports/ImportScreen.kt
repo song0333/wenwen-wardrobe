@@ -67,6 +67,13 @@ fun ImportScreen(
     onNavigate: (WenwenRoute) -> Unit = {},
     modifier: Modifier = Modifier,
     initialState: ImportUiState = demoImportState,
+    /**
+     * 真数据模式（Refs #57 线 C）：宿主按入口分流来源并启动相机/相册，
+     * 件数由宿主传 Room 真实值。为空保持演示导航行为，截图基准不变。
+     */
+    onEntrySelected: ((ImportEntry) -> Unit)? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    onAlbumImport: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -142,7 +149,14 @@ fun ImportScreen(
             ImportUiState.CameraDenied -> MessageCard(
                 "相机用来拍衣服录入，不开相机也能从相册批量导入。",
                 "从相册批量导入",
-            ) { statusText = "已切换到相册批量" }
+            ) {
+                if (onAlbumImport != null) {
+                    onAlbumImport()
+                    statusText = "从相册选多张，一次导入多件"
+                } else {
+                    statusText = "已切换到相册批量"
+                }
+            }
             else -> {
                 val content = when (state) {
                     ImportUiState.Empty -> ImportUiState.Content(0, 0)
@@ -158,8 +172,10 @@ fun ImportScreen(
                     pendingCount = controller.pendingCount,
                     onEntry = { entry ->
                         // 二级流程接线（Issue #85）：连拍/相册/拍今日穿搭进 16，
-                        // 待确认进 17。真实相机与相册选择在 16 页内回调占位。
-                        when (entry) {
+                        // 待确认进 17。真数据模式宿主按入口设来源并拉起相机/相册。
+                        if (onEntrySelected != null) {
+                            onEntrySelected(entry)
+                        } else when (entry) {
                             ImportEntry.BURST, ImportEntry.ALBUM,
                             ImportEntry.OUTFIT_PHOTO ->
                                 onNavigate(WenwenRoute.CaptureFlow)
@@ -172,7 +188,9 @@ fun ImportScreen(
                 PrimaryAction(
                     text = if (controller.isComplete) "去看今日搭配" else "开始连拍",
                     onClick = {
-                        if (controller.isComplete) {
+                        if (onPrimaryAction != null && !controller.isComplete) {
+                            onPrimaryAction()
+                        } else if (controller.isComplete) {
                             onNavigate(WenwenRoute.Today)
                         } else {
                             onNavigate(WenwenRoute.CaptureFlow)

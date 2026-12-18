@@ -7,7 +7,7 @@ import com.wenwen.wardrobe.domain.model.Season
  * 16 录入过程 + 17 待确认表单的状态与纯逻辑（Issue #85）。
  *
  * 规则来源 docs/FLOW-DESIGN-SPEC.md 16/17 节与通用规则：
- * 高置信直入库、低置信进待确认；必填不超过 3（品类、季节、状态）；
+ * 高置信直入库、低置信进待确认；必填两项（品类、季节，状态已随减法删除，Issue #132）；
  * 不确定处标出；跳过保留队列；部分失败分列成功与失败，不整批回滚，
  * 只重试失败件；照片复制失败/空间不足不显示已入库；
  * 录入未完成退出存草稿，再进恢复；直入库可从汇总查看并修改纠正。
@@ -26,7 +26,27 @@ data class CapturedShot(
     val status: ShotStatus = ShotStatus.RECOGNIZING,
     val confidence: Float? = null,
     val failureReason: String? = null,
+    /** 照片三档已复制进应用目录后的内容哈希；为空表示照片还没落盘。 */
+    val photoHash: String? = null,
+    /** 缩略图档文件路径，16 页缩略图显示真实照片。 */
+    val thumbPath: String? = null,
+    /** 汇总直入库成功后对应的衣橱单品 id。 */
+    val itemId: String? = null,
+    /** 识别预填结果，汇总分流和待确认表单共用同一份。 */
+    val recognition: PendingItem? = null,
+    /**
+     * 原图恢复引用：相机缓存文件或相册来源的 Uri 文本，照片复制进应用
+     * 目录拿到哈希之前持久化在草稿里。相机缓存是应用自己的文件，复制
+     * 失败后进程重启仍能重试同一张；相册 Uri 授权可能随重启失效，
+     * 不是可靠恢复源，失效时明示移除后重新选图。哈希落盘确认或
+     * 移除这一件落盘确认后才清理，不留全尺寸副本引用。
+     */
+    val sourceUri: String? = null,
 ) {
+    /** 还没拿到哈希时可凭来源引用重试复制；哈希已有就只凭哈希恢复。 */
+    val retrySourceUri: String?
+        get() = if (photoHash == null) sourceUri else null
+
     /** 高置信才直入库；识别中、失败、低置信都不算直入库。 */
     val isDirectImport: Boolean
         get() = status == ShotStatus.READY &&
@@ -84,6 +104,12 @@ class FlowImportController(
     fun capture(shot: CapturedShot) {
         require(_shots.none { it.id == shot.id }) { "同一件不许重复入队" }
         _shots += shot.copy(status = ShotStatus.RECOGNIZING, confidence = null, failureReason = null)
+    }
+
+    /** 外部真数据模式同步宿主队列：宿主是真源，页面只镜像显示。 */
+    fun syncExternal(shots: List<CapturedShot>) {
+        _shots.clear()
+        _shots += shots
     }
 
     fun recognitionSucceeded(id: String, confidence: Float) {
@@ -158,6 +184,20 @@ data class PendingItem(
     val category: Category? = null,
     val seasons: Set<Season> = emptySet(),
     val uncertainFields: Set<PendingField> = emptySet(),
+    /** 照片三档内容哈希，确认入库时写进单品；为空不许入库。 */
+    val photoHash: String? = null,
+    /** 列表图档文件路径，17 页显示真实照片。 */
+    val photoPath: String? = null,
+    /** 低置信度进待确认的原因，界面明示，不只标颜色。 */
+    val lowConfidenceReason: String? = null,
+    /** 模拟识别结果带演示标签，真 AI 接线后为 false。 */
+    val isDemoRecognition: Boolean = false,
+    /** 直入库纠正时对应的已入库单品 id，确认时同 id 更新。 */
+    val itemId: String? = null,
+    val colorName: String? = null,
+    val colorHex: String? = null,
+    /** 可选标签，不进必填校验，最多 3 个。 */
+    val tags: List<String> = emptyList(),
 ) {
     /** 必填两项齐了才许确认入库。更多标签可跳过，不进校验。 */
     val canConfirm: Boolean
@@ -219,6 +259,14 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
      * 确认入库，下一件。必填没齐返回 false，当前件留在队列，
      * 确认前不参与推荐和洗牌。
      */
+    /** 按提交件 id 出队：确认期间队列顺序变化也不能移除另一件。 */
+    fun confirmById(id: String): Boolean {
+        val index = _queue.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        _confirmed += _queue.removeAt(index)
+        return true
+    }
+
     fun confirmCurrent(): Boolean {
         val item = current ?: return false
         if (!item.canConfirm) return false
