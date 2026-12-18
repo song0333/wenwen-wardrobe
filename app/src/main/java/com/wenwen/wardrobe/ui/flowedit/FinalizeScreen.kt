@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,11 @@ fun FinalizeScreen(
     initialState: FinalizeUiState = FinalizeUiState.Loading,
     onReshuffle: () -> Unit = onBack,
     onConfirmed: () -> Unit = {},
+    /**
+     * 试穿生成服务。返回 true 生成成功、false 失败；
+     * 未接服务时为 null，生成只走计时，60 秒超时保留平铺。
+     */
+    tryOnGenerator: (suspend () -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
@@ -80,6 +86,7 @@ fun FinalizeScreen(
                 onBack = onBack,
                 onReshuffle = onReshuffle,
                 onConfirmed = onConfirmed,
+                tryOnGenerator = tryOnGenerator,
             )
         }
     }
@@ -91,6 +98,7 @@ private fun FinalizeContent(
     onBack: () -> Unit,
     onReshuffle: () -> Unit,
     onConfirmed: () -> Unit,
+    tryOnGenerator: (suspend () -> Boolean)?,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state.slots, state.aiReason) {
@@ -99,6 +107,26 @@ private fun FinalizeContent(
     var version by remember { mutableStateOf(0) }
     fun refresh() { version++ }
     @Suppress("UNUSED_EXPRESSION") version
+
+    // 生成计时：每秒推进，30 秒慢提示、60 秒超时（控制器判定）；
+    // 服务返回后落成功/失败，迟到结果由控制器忽略。离开页面取消计时。
+    val generating = controller.tryOn is TryOnState.Generating
+    LaunchedEffect(generating) {
+        if (!generating) return@LaunchedEffect
+        if (tryOnGenerator != null) {
+            val ok = runCatching { tryOnGenerator() }.getOrDefault(false)
+            if (ok) controller.tryOnReady() else controller.tryOnFailed("生成服务无响应")
+            refresh()
+            return@LaunchedEffect
+        }
+        var elapsed = 0
+        while (controller.tryOn is TryOnState.Generating) {
+            kotlinx.coroutines.delay(1000)
+            elapsed++
+            controller.tickTryOn(elapsed)
+            refresh()
+        }
+    }
 
     FlowEditScaffold(
         title = "定版确认",

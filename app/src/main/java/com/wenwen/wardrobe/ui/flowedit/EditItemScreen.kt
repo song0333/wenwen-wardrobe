@@ -59,6 +59,8 @@ fun EditItemScreen(
     initialState: EditUiState = EditUiState.Loading,
     onReplacePhoto: () -> String? = { null },
     onDone: () -> Unit = onBack,
+    /** 每次即时改动（含撤销/删除/清空）后回调，父层据此落本机存储。 */
+    onItemChanged: (EditableItem, BodyInfo, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
@@ -90,6 +92,7 @@ fun EditItemScreen(
                 onBack = onBack,
                 onReplacePhoto = onReplacePhoto,
                 onDone = onDone,
+                onItemChanged = onItemChanged,
             )
         }
     }
@@ -101,13 +104,17 @@ private fun EditItemContent(
     onBack: () -> Unit,
     onReplacePhoto: () -> String?,
     onDone: () -> Unit,
+    onItemChanged: (EditableItem, BodyInfo, Boolean) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state.item.id) {
         EditItemController(state.item, state.bodyInfo)
     }
     var version by remember { mutableStateOf(0) }
-    fun refresh() { version++ }
+    fun refresh() {
+        version++
+        onItemChanged(controller.item, controller.bodyInfo, controller.deleted)
+    }
     @Suppress("UNUSED_EXPRESSION") version
 
     var nameDraft by remember(state.item.id) { mutableStateOf(state.item.name) }
@@ -147,7 +154,7 @@ private fun EditItemContent(
         // 照片 + 名称/分类/换图删除，照片 y92 h130 与设计图一致。
         Row(Modifier.fillMaxWidth().height(130.dp)) {
             FlowPhotoPlaceholder(
-                label = "换图",
+                label = controller.item.photoLabel.ifBlank { "换图" },
                 modifier = Modifier.width(100.dp).height(130.dp)
                     .clickable(role = Role.Button) {
                         val picked = onReplacePhoto()

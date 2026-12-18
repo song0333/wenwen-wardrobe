@@ -252,11 +252,11 @@ class EditItemController(
 
 // ---------------------------------------------------------------- 21 定版
 
-/** 定版部位清单一行。checked 表示逐件核对过。 */
+/** 定版部位清单一行。默认未核对，逐件点过才算核对，不许跳过。 */
 data class FinalizeSlot(
     val partLabel: String,
     val itemName: String,
-    val checked: Boolean = true,
+    val checked: Boolean = false,
 )
 
 /** 试穿生成状态。失败保留平铺，定版确认不受试穿失败拖累。 */

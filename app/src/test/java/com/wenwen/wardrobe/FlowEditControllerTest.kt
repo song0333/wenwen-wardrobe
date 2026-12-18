@@ -104,14 +104,25 @@ class FlowEditControllerTest {
 
     private fun finalize(tryOn: TryOnState = TryOnState.FlatLay) = FinalizeController(
         initialSlots = listOf(
-            FinalizeSlot("外套", "驼色大衣"),
-            FinalizeSlot("上衣", "米白针织"),
-            FinalizeSlot("下装", "直筒牛仔裤"),
-            FinalizeSlot("鞋", "白色运动鞋"),
+            FinalizeSlot("外套", "驼色大衣", checked = true),
+            FinalizeSlot("上衣", "米白针织", checked = true),
+            FinalizeSlot("下装", "直筒牛仔裤", checked = true),
+            FinalizeSlot("鞋", "白色运动鞋", checked = true),
         ),
         aiReason = "驼色大衣配米白针织，温柔利落。",
         initialTryOn = tryOn,
     )
+
+    @Test fun slotsDefaultUncheckedCannotConfirm() {
+        val controller = FinalizeController(
+            initialSlots = listOf(FinalizeSlot("上衣", "米白针织")),
+            aiReason = "一句话理由。",
+        )
+        assertFalse(controller.allChecked)
+        assertFalse(controller.confirm())
+        controller.toggleSlot(0)
+        assertTrue(controller.confirm())
+    }
 
     @Test fun confirmRequiresAllSlotsChecked() {
         val controller = finalize()

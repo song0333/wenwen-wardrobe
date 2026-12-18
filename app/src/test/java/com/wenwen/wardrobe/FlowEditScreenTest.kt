@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -57,10 +59,10 @@ class FlowEditScreenTest {
 
     private fun finalizeState(tryOn: TryOnState = TryOnState.Ready) = FinalizeUiState.Content(
         slots = listOf(
-            FinalizeSlot("外套", "驼色大衣"),
-            FinalizeSlot("上衣", "米白针织"),
-            FinalizeSlot("下装", "直筒牛仔裤"),
-            FinalizeSlot("鞋", "白色运动鞋"),
+            FinalizeSlot("外套", "驼色大衣", checked = true),
+            FinalizeSlot("上衣", "米白针织", checked = true),
+            FinalizeSlot("下装", "直筒牛仔裤", checked = true),
+            FinalizeSlot("鞋", "白色运动鞋", checked = true),
         ),
         aiReason = "驼色大衣配米白针织，温柔利落。",
         tryOn = tryOn,
@@ -123,7 +125,9 @@ class FlowEditScreenTest {
         }
         composeRule.onNodeWithContentDescription("删除").performClick()
         composeRule.onNodeWithText("删除「米白针织开衫」？").assertIsDisplayed()
-        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().let {
+            composeRule.onAllNodesWithText("删除")[it.lastIndex].performClick()
+        }
         composeRule.onNodeWithText("撤销删除").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("上衣 · 春秋 · 可穿").assertIsDisplayed()
     }
@@ -137,9 +141,9 @@ class FlowEditScreenTest {
         composeRule.onNodeWithContentDescription("身高体重，165 cm · 52 kg，点按编辑")
             .performClick()
         composeRule.onNodeWithContentDescription("身高 cm").performTextReplacement("1")
-        composeRule.onNodeWithContentDescription("保存身体信息").performClick()
+        composeRule.onNodeWithContentDescription("保存身体信息").performScrollTo().performClick()
         composeRule.onNodeWithText("身高应在 80–250 cm 之间，请检查单位", substring = true)
-            .assertIsDisplayed()
+            .performScrollTo().assertIsDisplayed()
         // 输入保留，不清空。
         composeRule.onNodeWithContentDescription("身高 cm").assertIsDisplayed()
     }
@@ -173,7 +177,7 @@ class FlowEditScreenTest {
         composeRule.onNodeWithText("就穿这套").performClick()
         assert(confirmed)
         composeRule.onNodeWithText("已记入记录").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录").performClick()
+        composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录").performScrollTo().performClick()
         composeRule.onNodeWithText("就穿这套").assertIsDisplayed()
     }
 
@@ -286,6 +290,18 @@ class FlowEditScreenTest {
         val aiFill = composeRule.onNodeWithContentDescription("AI 补一件相近的")
             .fetchSemanticsNode().boundsInRoot
         assert(aiFill.height >= 44f) { "主按钮热区高 ${aiFill.height} < 44" }
+    }
+
+    @Test fun finalizeChecklistHotZoneAtLeast44dp() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                FinalizeScreen(onBack = {}, initialState = finalizeState())
+            }
+        }
+        val bounds = composeRule.onNodeWithContentDescription("上衣 米白针织，已核对")
+            .fetchSemanticsNode().boundsInRoot
+        assert(bounds.height >= 44f) { "清单核对热区高 ${bounds.height} < 44" }
+        assert(bounds.width >= 44f) { "清单核对热区宽 ${bounds.width} < 44" }
     }
 
     @Test fun largeFontKeepsPrimaryButtonVisible() {

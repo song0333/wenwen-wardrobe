@@ -51,6 +51,8 @@ fun InvalidOutfitScreen(
     initialState: InvalidUiState = InvalidUiState.Loading,
     onReplaceItem: (InvalidOutfitItem) -> String? = { null },
     onAiFill: () -> String? = { null },
+    /** 修复或保留后回调当前搭配件，父层据此落本机存储。 */
+    onOutfitChanged: (List<InvalidOutfitItem>, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
@@ -79,6 +81,7 @@ fun InvalidOutfitScreen(
                 onBack = onBack,
                 onReplaceItem = onReplaceItem,
                 onAiFill = onAiFill,
+                onOutfitChanged = onOutfitChanged,
             )
         }
     }
@@ -90,13 +93,17 @@ private fun InvalidOutfitContent(
     onBack: () -> Unit,
     onReplaceItem: (InvalidOutfitItem) -> String?,
     onAiFill: () -> String?,
+    onOutfitChanged: (List<InvalidOutfitItem>, Boolean) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state.items, state.affectedLabels) {
         InvalidOutfitController(state.items, state.affectedLabels)
     }
     var version by remember { mutableStateOf(0) }
-    fun refresh() { version++ }
+    fun refresh() {
+        version++
+        onOutfitChanged(controller.items, controller.keptWaiting)
+    }
     @Suppress("UNUSED_EXPRESSION") version
 
     val firstBroken = controller.brokenItems.firstOrNull()
