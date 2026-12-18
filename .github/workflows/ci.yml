@@ -217,6 +217,12 @@ jobs:
           fetch-depth: 0
       # 对比-only：远程不渲染截图。本地模拟器/真机截图提交进 PR，
       # 这里只校验尺寸、manifest 输入指纹、图片哈希并与基准逐像素对比。
+      - name: Check scripts syntax
+        # scripts 纯变更跳过 Android 全量，靠本步给脚本独立验证：
+        # Python 编译检查 + shell 语法检查，覆盖 release-notes 等发版脚本
+        run: |
+          python3 -m py_compile scripts/*.py
+          for f in scripts/*.sh; do bash -n "$f"; done
       - name: Install Pillow
         run: pip install --quiet 'pillow>=11,<13'
       - name: Check screenshot baseline size
