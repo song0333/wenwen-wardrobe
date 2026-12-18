@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.DemoBadge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -72,6 +73,8 @@ fun FinalizeScreen(
      */
     tryOnGenerator: (suspend () -> Boolean)? = null,
     modifier: Modifier = Modifier,
+    /** 演示会话搭配带演示徽标，真实搭配不带。 */
+    isDemo: Boolean = false,
 ) {
     Box(modifier) {
         when (val state = initialState) {
@@ -101,6 +104,11 @@ fun FinalizeScreen(
                 onConfirmed = onConfirmed,
                 onConfirmationCorrected = onConfirmationCorrected,
                 tryOnGenerator = tryOnGenerator,
+            )
+        }
+        if (isDemo) {
+            DemoBadge(
+                Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 20.dp),
             )
         }
     }

@@ -25,7 +25,8 @@ data class ItemDetailData(
     val id: String = "coat",
     val name: String = "羊绒大衣",
     val meta: String = "驼色 · M码 · 外套",
-    @DrawableRes val imageRes: Int = R.drawable.demo_item_coat,
+    /** 演示图资源。真实单品为 null：照片文件渲染未接线前显示占位文案，不拿演示图冒充。 */
+    @DrawableRes val imageRes: Int? = R.drawable.demo_item_coat,
     val wearCount: Int = 12,
     val lastWornDaysAgo: Int? = 3,
     val storageLocation: String = "主卧衣柜",

@@ -11,8 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.repository.RoomItemRepository
+import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
 import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
-import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.AppearancePrefs
@@ -34,12 +35,12 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         setContent {
             var appearance by remember { mutableStateOf(AppearancePrefs.load(this)) }
-            // 21 定版确认的穿着记录走本机 Room 仓储，误确认纠正撤销同一批记录。
-            val finalizeRecorder = remember {
-                FinalizeWearRecorder(
-                    RoomWearRecordRepository(WardrobeDatabase.create(this)),
-                )
-            }
+            // 20 编辑与 21 定版读本机 Room：同一数据库实例注入单品、搭配、
+            // 穿着记录三仓储，定版记录器由宿主按会话创建，纠正撤销同一批记录。
+            val database = remember { WardrobeDatabase.create(this) }
+            val itemRepository = remember { RoomItemRepository(database) }
+            val outfitRepository = remember { RoomOutfitRepository(database) }
+            val wearRecordRepository = remember { RoomWearRecordRepository(database) }
             WenwenWardrobeTheme(darkTheme = appearance.isDark(isSystemInDarkTheme())) {
                 WenwenApp(
                     appearance = appearance,
@@ -47,7 +48,9 @@ class MainActivity : ComponentActivity() {
                         appearance = mode
                         AppearancePrefs.save(this, mode)
                     },
-                    finalizeRecorder = finalizeRecorder,
+                    itemRepository = itemRepository,
+                    outfitRepository = outfitRepository,
+                    wearRecordRepository = wearRecordRepository,
                 )
             }
         }

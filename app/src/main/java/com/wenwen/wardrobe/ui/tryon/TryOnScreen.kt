@@ -83,6 +83,10 @@ import kotlinx.coroutines.launch
 fun TryOnScreen(
     onBack: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit,
+    /** 就穿这套进 21 定版，带当前套（换套后是当前套，不是初始套）。 */
+    onFinalize: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.Finalize) },
+    /** 点单品进详情，带单品 id。 */
+    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
     initialState: TryOnUiState = TryOnUiState.Content(demoTodayOutfits),
     isDemo: Boolean = true,
@@ -111,6 +115,8 @@ fun TryOnScreen(
                 state = state,
                 isDemo = isDemo,
                 onNavigate = onNavigate,
+                onFinalize = onFinalize,
+                onOpenItem = onOpenItem,
             )
         }
     }
@@ -233,6 +239,8 @@ private fun TryOnContent(
     state: TryOnUiState.Content,
     isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
+    onFinalize: (TodayOutfit) -> Unit,
+    onOpenItem: (String) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state) {
@@ -314,7 +322,7 @@ private fun TryOnContent(
                 Row(
                     modifier = Modifier
                         .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable { onNavigate(WenwenRoute.ItemDetail) }
+                        .clickable { outfit.items.firstOrNull()?.let { onOpenItem(it.id) } }
                         .semantics {
                             role = Role.Button
                             contentDescription = "查看搭配详情"
@@ -338,7 +346,7 @@ private fun TryOnContent(
             TryOnItemStrip(
                 items = outfit.items,
                 useDemoPhoto = isDemo && outfit.id == "demo-1",
-                onItemClick = { onNavigate(WenwenRoute.ItemDetail) },
+                onItemClick = { item -> onOpenItem(item.id) },
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -350,7 +358,7 @@ private fun TryOnContent(
                     enabled = !controller.confirmed && !swapping && !controller.isGenerating,
                     // 定版确认走 21 页逐件核对后记入穿着记录（Issue #87），
                     // 本页不再原地假记已确认。
-                    onClick = { onNavigate(WenwenRoute.Finalize) },
+                    onClick = { onFinalize(controller.current) },
                     modifier = Modifier.weight(1f),
                 )
                 SwapButton(

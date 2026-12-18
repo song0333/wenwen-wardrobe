@@ -93,6 +93,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun WardrobeScreen(
     onNavigate: (WenwenRoute) -> Unit,
+    /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
+    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
     initialState: WardrobeUiState = WardrobeUiState.Content(demoWardrobeEntries),
     initialQuery: String = "",
@@ -271,7 +273,7 @@ fun WardrobeScreen(
                         items(visibleEntries.take(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
-                                onClick = { onNavigate(WenwenRoute.ItemDetail) },
+                                onClick = { onOpenItem(entry.id) },
                                 onChangeStatus = { status ->
                                     controller.changeStatus(entry.id, status)
                                     version++
@@ -291,7 +293,7 @@ fun WardrobeScreen(
                         items(visibleEntries.drop(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
-                                onClick = { onNavigate(WenwenRoute.ItemDetail) },
+                                onClick = { onOpenItem(entry.id) },
                                 onChangeStatus = { status ->
                                     controller.changeStatus(entry.id, status)
                                     version++

@@ -50,31 +50,59 @@ enum class WenwenRoute(
 }
 
 /**
+ * 一次导航的路由与参数（Issue #126 线 A）。单品页（详情、编辑）带 itemId，
+ * 定版页带 outfitId，其余页面不带参数。参数种类对不上直接拒绝构造，
+ * 不产生不可解析的页面；参数缺失时宿主显示缺失或空状态，不造演示数据冒充。
+ */
+data class WenwenNavEntry(
+    val route: WenwenRoute,
+    val itemId: String? = null,
+    val outfitId: String? = null,
+) {
+    init {
+        require(itemId == null || route == WenwenRoute.ItemDetail || route == WenwenRoute.EditItem) {
+            "只有单品详情和编辑单品带 itemId"
+        }
+        require(outfitId == null || route == WenwenRoute.Finalize) {
+            "只有定版确认带 outfitId"
+        }
+        require(itemId == null || itemId.isNotBlank()) { "itemId 不能为空" }
+        require(outfitId == null || outfitId.isNotBlank()) { "outfitId 不能为空" }
+    }
+}
+
+/**
  * 返回栈。纯逻辑，不依赖界面，方便单元测试。
  * 规则：点 Tab 回到该 Tab 根页并清空二级页；二级页压栈；
- * 返回先退二级页，根页返回交给系统退出；重复打开当前页不重复压栈。
+ * 返回先退二级页，根页返回交给系统退出；栈顶同路由同参数不重复压栈，
+ * 同路由不同单品或搭配视为新页压栈。
  */
-class WenwenNavigator(start: WenwenRoute = WenwenRoute.Today) {
+class WenwenNavigator(start: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today)) {
     private val stack = mutableListOf(start)
 
-    val current: WenwenRoute get() = stack.last()
+    val currentEntry: WenwenNavEntry get() = stack.last()
+    val current: WenwenRoute get() = currentEntry.route
     val canGoBack: Boolean get() = stack.size > 1
 
     /** 当前所在的 Tab 根页，底栏选中态用它判断。 */
-    val currentTab: WenwenRoute get() = stack.first()
+    val currentTab: WenwenRoute get() = stack.first().route
 
-    fun navigate(route: WenwenRoute) {
+    /** 栈的只读副本，测试与审计用。 */
+    val entries: List<WenwenNavEntry> get() = stack.toList()
+
+    fun navigate(route: WenwenRoute, itemId: String? = null, outfitId: String? = null) {
         if (route.isTab) {
             selectTab(route)
             return
         }
-        if (route != current) stack.add(route)
+        val entry = WenwenNavEntry(route, itemId, outfitId)
+        if (entry != currentEntry) stack.add(entry)
     }
 
     fun selectTab(route: WenwenRoute) {
         require(route.isTab) { "selectTab 只接受 Tab 页" }
         stack.clear()
-        stack.add(route)
+        stack.add(WenwenNavEntry(route))
     }
 
     /** 返回 true 表示已退回上一页；false 表示已在根页，交给系统处理。 */

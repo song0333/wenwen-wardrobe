@@ -43,7 +43,13 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /** 14 穿着统计。共24件，利用率75%穿18，闲置6，闲置最久三件，不用愧疚话术。 */
 @Composable
-fun StatsScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier: Modifier = Modifier) {
+fun StatsScreen(
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    modifier: Modifier = Modifier,
+    /** 点闲置单品进详情，带单品 id（Issue #126 线 A）。 */
+    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
+) {
     val colors = LocalWenwenColors.current
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -97,12 +103,13 @@ fun StatsScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier:
         Text("闲置最久", style = WenwenTokens.Typography.titleSmall.copy(fontSize = 22.sp), color = colors.textPrimary)
         Spacer(Modifier.height(16.dp))
         listOf(
-            Triple(R.drawable.demo_item_skirt, "碎花连衣裙", "62 天未穿"),
-            Triple(R.drawable.demo_item_blazer, "牛仔外套", "48 天未穿"),
-            Triple(R.drawable.demo_item_cardigan, "针织开衫", "35 天未穿"),
-        ).forEach { (img, name, days) ->
+            Triple(R.drawable.demo_item_skirt, "碎花连衣裙", "62 天未穿") to "stats-floral-dress",
+            Triple(R.drawable.demo_item_blazer, "牛仔外套", "48 天未穿") to "stats-denim-jacket",
+            Triple(R.drawable.demo_item_cardigan, "针织开衫", "35 天未穿") to "stats-cardigan",
+        ).forEach { (row, itemId) ->
+            val (img, name, days) = row
             Row(
-                Modifier.fillMaxWidth().clickable { onNavigate(WenwenRoute.ItemDetail) }
+                Modifier.fillMaxWidth().clickable { onOpenItem(itemId) }
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

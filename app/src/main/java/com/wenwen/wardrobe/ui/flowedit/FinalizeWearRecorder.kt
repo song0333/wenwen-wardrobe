@@ -107,6 +107,7 @@ fun FinalizeHostScreen(
     onReshuffle: () -> Unit = onBack,
     recorder: FinalizeWearRecorder?,
     modifier: Modifier = Modifier,
+    isDemo: Boolean = false,
 ) {
     val slots = (initialState as? FinalizeUiState.Content)?.slots.orEmpty()
     FinalizeScreen(
@@ -116,5 +117,6 @@ fun FinalizeHostScreen(
         onConfirmed = { recorder?.confirm(slots) ?: false },
         onConfirmationCorrected = { recorder?.correct() ?: false },
         modifier = modifier,
+        isDemo = isDemo,
     )
 }
