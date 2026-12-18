@@ -51,7 +51,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
  * 18 单品选择器（Issue #86）。由搭配页部位行进入（导航 ItemSelector）：
- * 返回、去衣橱改状态、提交结果都经回调交给调用方。
+ * 返回、去衣橱、提交结果都经回调交给调用方。
  * 生产默认空数据，演示数据只由调用方显式注入并带演示标签，
  * 不重蹈生产默认演示数据（codex 双评审 P1）。
  * 几何（361x800 设计图实测）：搜索 y92 高 33，筛选 y137 高 32，
@@ -116,7 +116,7 @@ fun ItemSelectorScreen(
         Spacer(Modifier.height(20.dp))
         SelectorHeader(
             title = "换一件$targetSlotLabel",
-            subtitle = "只显示可穿 · 已锁定部位不动",
+            subtitle = "已锁定部位不动",
             onBack = onBack,
             isDemo = isDemo,
         )
@@ -139,7 +139,7 @@ fun ItemSelectorScreen(
         when (val s = state) {
             SelectorUiState.Loading -> {
                 SelectorMessageCard(
-                    message = "正在找可穿的$targetSlotLabel…",
+                    message = "正在找$targetSlotLabel…",
                     actionText = null,
                     onAction = {},
                 )
@@ -166,13 +166,13 @@ fun ItemSelectorScreen(
                         message = if (controller.hasActiveFilter) {
                             "没有符合的$targetSlotLabel，清掉筛选看看"
                         } else {
-                            "没有可穿的$targetSlotLabel，去衣橱改状态"
+                            "没有合适的$targetSlotLabel，去衣橱看看"
                         },
                         actionText = if (controller.hasActiveFilter) "清除筛选" else null,
                         onAction = { controller.clearFilters(); bump() },
                     )
                     Spacer(Modifier.height(12.dp))
-                    SelectorSecondaryButton(text = "去衣橱改状态", onClick = onGoWardrobe)
+                    SelectorSecondaryButton(text = "去衣橱看看", onClick = onGoWardrobe)
                     Spacer(Modifier.weight(1f))
                 } else {
                     // 搜索或筛选变化重建网格状态回到顶部，首次进入恢复保存位置
@@ -208,11 +208,11 @@ fun ItemSelectorScreen(
                                 Modifier.fillMaxWidth()
                                     .height(WenwenTokens.Spacing.minTouchTarget)
                                     .clickable(role = Role.Button, onClick = onGoWardrobe)
-                                    .semantics { contentDescription = "没有合适的，去衣橱改状态" },
+                                    .semantics { contentDescription = "没有合适的，去衣橱看看" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    "没有合适的？去衣橱改状态",
+                                    "没有合适的？去衣橱看看",
                                     style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
                                     color = colors.textSecondary,
                                 )
@@ -302,7 +302,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
     }
 }
 
-/** 网格卡。图高 130，选中驼色描边加勾，卡内名称，卡下名称加状态。 */
+/** 网格卡。图高 130，选中驼色描边加勾，卡内名称，卡下名称加季节。 */
 @Composable
 private fun SelectorCard(item: SelectorItem, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current

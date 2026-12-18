@@ -1,4 +1,6 @@
-# 文文衣橱详细实施计划
+# 文文衣橱详细实施计划（历史）
+
+> 现行口径（2026-12-18 减法裁决，Issue #132）：07 周计划、11 尺码建议含身高体重、12 分享、14 穿着统计、22 失效搭配已退役；单品不维护状态四态、上次穿、穿过几次、利用率和存放位置。穿了记录只作后台信号。下文冲突处以本条和 SPEC-CHANGELOG 最新条目为准，本计划是减法裁决前的历史记录，不再按它新开开发 PR，现行计划以 Project 为准。
 
 状态：待用户确认。确认前不按本计划新开开发 PR。已在进行的 #7 底栏不受影响。
 依据：design-spec-20261217.md 十五页方案、SPECS-DRAFT.md、UI-SPECS.md、BACKUP-SETTINGS.md、DESIGN-TOKENS.md、ENGINEERING-SPECS.md、SPEC-CHANGELOG.md 最新条目。

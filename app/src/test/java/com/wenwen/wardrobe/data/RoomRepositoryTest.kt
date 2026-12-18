@@ -8,17 +8,13 @@ import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
 import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
-import com.wenwen.wardrobe.data.repository.RoomWeekPlanRepository
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
-import com.wenwen.wardrobe.domain.model.PlanStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.SyncState
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,7 +38,6 @@ class RoomRepositoryTest {
     private lateinit var items: RoomItemRepository
     private lateinit var outfits: RoomOutfitRepository
     private lateinit var wears: RoomWearRecordRepository
-    private lateinit var plans: RoomWeekPlanRepository
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(
@@ -52,7 +47,6 @@ class RoomRepositoryTest {
         items = RoomItemRepository(db, clock)
         outfits = RoomOutfitRepository(db, clock)
         wears = RoomWearRecordRepository(db, clock)
-        plans = RoomWeekPlanRepository(db, clock)
     }
 
     @After fun tearDown() = db.close()
@@ -67,18 +61,77 @@ class RoomRepositoryTest {
         tags = listOf("通勤", "百搭"),
     )
 
-    @Test fun databaseVersionOneAndMigrationSkeleton() {
-        assertEquals(1, WardrobeDatabase.VERSION)
-        assertTrue(Migrations.ALL.isEmpty())
+    @Test fun databaseVersionTwoWithMigration() {
+        assertEquals(2, WardrobeDatabase.VERSION)
+        assertEquals(1, Migrations.ALL.size)
+    }
+
+    @Test fun migration1To2DropsDisplayColumnsAndWeekPlan() {
+        // 在当前库上手工还原 v1 结构与数据，再跑迁移，断言基本数据保留。
+        val sqlite = db.openHelper.writableDatabase
+        sqlite.execSQL("DROP TABLE IF EXISTS `items`")
+        sqlite.execSQL(
+            "CREATE TABLE `items` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "`category` TEXT NOT NULL, `color_name` TEXT, `color_hex` TEXT, " +
+                "`seasons` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`photo_hash` TEXT NOT NULL, `cutout_hash` TEXT, `tags` TEXT NOT NULL, " +
+                "`wear_count` INTEGER NOT NULL, `last_worn_at` INTEGER, " +
+                "`storage_location` TEXT, `note` TEXT, `created_at` INTEGER NOT NULL, " +
+                "`updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, " +
+                "`sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL(
+            "CREATE INDEX `index_items_status` ON `items` (`status`)",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `items` VALUES ('i1', '白色上衣', 'TOP', '白色', '#FFFFFF', " +
+                "'SPRING', 'WASHING', 'a.webp', NULL, '通勤', 3, 123, '衣柜', '备注', " +
+                "100, 200, NULL, 'SYNCED')",
+        )
+        sqlite.execSQL(
+            "CREATE TABLE `week_plan` (`id` TEXT NOT NULL, `plan_date` INTEGER NOT NULL, " +
+                "`outfit_id` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                "`deleted_at` INTEGER, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `week_plan` VALUES ('p1', 20010, 'o1', 'PLANNED', 100, 200, NULL, 'SYNCED')",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `wear_records` VALUES ('w1', 'i1', NULL, 20000, 'PLAN_AUTO', " +
+                "100, 200, NULL, 'SYNCED')",
+        )
+
+        Migrations.MIGRATION_1_2.migrate(sqlite)
+
+        val columns = mutableListOf<String>()
+        sqlite.query("PRAGMA table_info(`items`)").use { cursor ->
+            while (cursor.moveToNext()) columns += cursor.getString(1)
+        }
+        assertTrue("status" !in columns && "wear_count" !in columns)
+        assertTrue("last_worn_at" !in columns && "storage_location" !in columns)
+        assertTrue("photo_hash" in columns && "name" in columns)
+        sqlite.query("SELECT `name`, `photo_hash`, `note` FROM `items` WHERE `id` = 'i1'")
+            .use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("白色上衣", cursor.getString(0))
+                assertEquals("a.webp", cursor.getString(1))
+                assertEquals("备注", cursor.getString(2))
+            }
+        sqlite.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'week_plan'",
+        ).use { cursor -> assertTrue(!cursor.moveToFirst()) }
+        sqlite.query("SELECT `source` FROM `wear_records` WHERE `id` = 'w1'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("MANUAL", cursor.getString(0))
+        }
     }
 
     @Test fun convertersRoundTrip() {
         val c = Converters()
         assertEquals(Category.DRESS, c.stringToCategory(c.categoryToString(Category.DRESS)))
-        assertEquals(ItemStatus.WASHING, c.stringToStatus(c.statusToString(ItemStatus.WASHING)))
         assertEquals(SyncState.SYNCED, c.stringToSyncState(c.syncStateToString(SyncState.SYNCED)))
-        assertEquals(WearSource.PLAN_AUTO, c.stringToWearSource(c.wearSourceToString(WearSource.PLAN_AUTO)))
-        assertEquals(PlanStatus.WORN, c.stringToPlanStatus(c.planStatusToString(PlanStatus.WORN)))
+        assertEquals(WearSource.MANUAL, c.stringToWearSource(c.wearSourceToString(WearSource.MANUAL)))
         assertEquals(
             listOf(Season.SPRING, Season.ALL_SEASON),
             c.stringToSeasons(c.seasonsToString(listOf(Season.SPRING, Season.ALL_SEASON))),
@@ -94,16 +147,14 @@ class RoomRepositoryTest {
         assertEquals(now, saved.createdAt)
         assertEquals(now, saved.updatedAt)
         assertEquals(SyncState.SYNCED, saved.syncState)
-        assertEquals(0, saved.wearCount)
 
         val second = items.upsertItem(sampleItem("黑色裤子"))
         assertTrue(saved.id != second.id)
 
         now += 60_000
-        val updated = items.upsertItem(saved.copy(name = "米白上衣", wearCount = 99))
+        val updated = items.upsertItem(saved.copy(name = "米白上衣"))
         assertEquals(saved.createdAt, updated.createdAt)
         assertEquals(now, updated.updatedAt)
-        assertEquals(0, updated.wearCount)
 
         val fetched = items.getItem(saved.id)
         assertNotNull(fetched)
@@ -161,21 +212,22 @@ class RoomRepositoryTest {
         assertNotNull(db.outfitDao().getByIdIncludingDeleted(saved.id)!!.deletedAt)
     }
 
-    @Test fun wearRecordUpdatesItemSummaryAndDeleteRollsBack() = runBlocking {
+    @Test fun wearRecordKeptAsBackgroundSignalAndDelete() = runBlocking {
         val item = items.upsertItem(sampleItem())
         val first = wears.addWearRecord(WearRecord(itemId = item.id, wornDate = 20_000))
-        wears.addWearRecord(
-            WearRecord(itemId = item.id, wornDate = 20_005, source = WearSource.PLAN_AUTO),
-        )
-        var fetched = items.getItem(item.id)!!
-        assertEquals(2, fetched.wearCount)
-        assertEquals(20_005L * 86_400_000L, fetched.lastWornAt)
+        wears.addWearRecord(WearRecord(itemId = item.id, wornDate = 20_005))
+        // 记录只作后台信号：单品本身不带次数/上次穿展示字段
         assertEquals(2, wears.observeWearRecords(item.id).first().size)
-
         wears.deleteWearRecord(first.id)
-        fetched = items.getItem(item.id)!!
-        assertEquals(1, fetched.wearCount)
         assertEquals(1, wears.observeWearRecords(item.id).first().size)
+        // 全部记录观察供后台信号聚合：已删除的不进来。
+        val other = items.upsertItem(sampleItem("黑色裤子"))
+        wears.addWearRecord(WearRecord(itemId = other.id, wornDate = 20_006))
+        assertEquals(
+            setOf(item.id, other.id),
+            wears.observeAllWearRecords().first().map { it.itemId }.toSet(),
+        )
+        assertEquals(2, wears.observeAllWearRecords().first().size)
     }
 
     @Test fun wearRecordForMissingItemRejected() {
@@ -184,32 +236,4 @@ class RoomRepositoryTest {
         }
     }
 
-    @Test fun weekPlanCrudUniquePerDayAndSoftDelete() = runBlocking {
-        val outfit = outfits.upsertOutfit(Outfit(name = "一套", itemIds = listOf("x")))
-        val saved = plans.upsertPlanEntry(WeekPlanEntry(planDate = 20_010, outfitId = outfit.id))
-        assertTrue(saved.id.isNotBlank())
-        assertEquals(saved.id, plans.getPlanForDate(20_010)!!.id)
-        assertEquals(1, plans.observeWeekPlan(20_010, 20_016).first().size)
-        assertTrue(plans.observeWeekPlan(20_020, 20_026).first().isEmpty())
-
-        // 同一天再排一条未删除计划被拦
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking {
-                plans.upsertPlanEntry(WeekPlanEntry(planDate = 20_010, outfitId = outfit.id))
-            }
-        }
-        // 更新同一条可以改状态
-        now += 1_000
-        val worn = plans.upsertPlanEntry(saved.copy(status = PlanStatus.WORN))
-        assertEquals(PlanStatus.WORN, worn.status)
-        assertEquals(saved.createdAt, worn.createdAt)
-        assertEquals(now, worn.updatedAt)
-
-        // 删除后同一天可以重新排
-        plans.deletePlanEntry(saved.id)
-        assertNull(plans.getPlanForDate(20_010))
-        val replanned = plans.upsertPlanEntry(WeekPlanEntry(planDate = 20_010, outfitId = outfit.id))
-        assertTrue(replanned.id != saved.id)
-        assertEquals(1, plans.observeWeekPlan(20_010, 20_016).first().size)
-    }
 }

@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe.domain.unifiedspec
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.rules.CollectionKind
@@ -12,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnifiedSpecRulesTest {
-    private fun item(id: String, name: String = "针织衫", status: ItemStatus = ItemStatus.WEARABLE) =
-        WardrobeItem(id = id, name = name, category = Category.TOP, photoHash = "h$id", status = status, tags = listOf("通勤"))
+    private fun item(id: String, name: String = "针织衫", deletedAt: Long? = null) =
+        WardrobeItem(id = id, name = name, category = Category.TOP, photoHash = "h$id", deletedAt = deletedAt, tags = listOf("通勤"))
 
     @Test fun searchClearKeepsFiltersAndBackClearsFirst() {
         var s = SearchFilterState()
@@ -42,16 +41,6 @@ class UnifiedSpecRulesTest {
         assertEquals(0, DraftPositionRules.restoreIndex("a", emptyList(), 5))
         assertTrue(DraftPositionRules.shouldRestoreDraft(true, submitted = false, discarded = false))
         assertFalse(DraftPositionRules.shouldRestoreDraft(true, submitted = true, discarded = false))
-    }
-
-    @Test fun shareCopyTruncatesAndFailureKeepsInput() {
-        assertEquals("短文案", ShareCopyRules.truncate(" 短文案 ", 10))
-        val long = ShareCopyRules.truncate("一二三四五六七八九十", 5)
-        assertEquals(5, long.length)
-        assertTrue(long.endsWith("…"))
-        assertEquals("原文案", ShareCopyRules.onGenerateFailure("原文案"))
-        // 表情代理对不切半：按码点截断
-        assertEquals("😀😀…", ShareCopyRules.truncate("😀😀😀😀", 3))
     }
 
     @Test fun styleManualEvictsInferredButInferredNeverEvictsManual() {
@@ -98,7 +87,7 @@ class UnifiedSpecRulesTest {
         )
         val items = mapOf(
             "i1" to item("i1"),
-            "i2" to item("i2", status = ItemStatus.WASHING),
+            "i2" to item("i2", deletedAt = 1L),
         )
         val fav = CollectionSyncRules.counts(refs, CollectionKind.FAVORITE, outfits, items)
         assertEquals(CollectionSyncRules.CollectionCounts(2, 1, 1), fav)
@@ -106,15 +95,4 @@ class UnifiedSpecRulesTest {
         assertEquals(CollectionSyncRules.CollectionCounts(1, 1, 0), like)
     }
 
-    @Test fun bodySizeUnitValidation() {
-        assertEquals(BodySizeRules.ParseResult.Ok(165.0), BodySizeRules.parseHeightCm("165cm"))
-        assertEquals(BodySizeRules.ParseResult.Ok(48.5), BodySizeRules.parseWeightKg("48.5 kg"))
-        assertTrue(BodySizeRules.parseHeightCm("1.65m") is BodySizeRules.ParseResult.Error)
-        assertTrue(BodySizeRules.parseWeightKg("abc") is BodySizeRules.ParseResult.Error)
-        // 范围未定版不写死门槛：不传 range 只校验单位与正数，传了才拦
-        assertEquals(BodySizeRules.ParseResult.Ok(999.0), BodySizeRules.parseHeightCm("999"))
-        assertTrue(BodySizeRules.parseHeightCm("999", 100.0..220.0) is BodySizeRules.ParseResult.Error)
-        assertTrue(BodySizeRules.parseWeightKg("0") is BodySizeRules.ParseResult.Error)
-        assertTrue(BodySizeRules.parseHeightCm("") is BodySizeRules.ParseResult.Error)
-    }
 }

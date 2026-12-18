@@ -26,21 +26,20 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 data class OutfitItemUi(
     val name: String,
     val detail: String,
-    val statusLabel: String = "可穿",
 )
 
 /** 演示数据，带演示标签使用。真数据接线后删除。 */
 val sampleOutfitItems = listOf(
-    OutfitItemUi("羊绒大衣", "驼色 · M"),
-    OutfitItemUi("白衬衫", "白色 · S"),
-    OutfitItemUi("直筒裤", "深蓝 · 27"),
-    OutfitItemUi("乐福鞋", "黑色 · 37"),
+    OutfitItemUi("羊绒大衣", "驼色"),
+    OutfitItemUi("白衬衫", "白色"),
+    OutfitItemUi("直筒裤", "深蓝"),
+    OutfitItemUi("乐福鞋", "黑色"),
     OutfitItemUi("托特包", "米色"),
 )
 
 /**
  * 单品横条。今日、试穿、洗牌共用同一组件：小卡宽约 60，图高约 72，
- * 下方单品名和颜色尺码。点单品进单品详情，由调用方处理跳转。
+ * 下方单品名和颜色。点单品进单品详情，由调用方处理跳转。
  */
 @Composable
 fun ItemStrip(
@@ -58,7 +57,7 @@ fun ItemStrip(
                 modifier = Modifier
                     .width(60.dp)
                     .clickable { onItemClick(item) }
-                    .semantics { contentDescription = "${item.name}，${item.statusLabel}" },
+                    .semantics { contentDescription = "${item.name}，${item.detail}" },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
@@ -88,7 +87,7 @@ fun ItemStrip(
 }
 
 /**
- * 搭配卡。收藏、喜欢、周计划共用：标题、演示标签、一句 AI 理由、单品横条。
+ * 搭配卡。收藏、喜欢共用：标题、演示标签、一句 AI 理由、单品横条。
  * AI 理由只给一句话，超出省略，不展开成长文。
  */
 @Composable

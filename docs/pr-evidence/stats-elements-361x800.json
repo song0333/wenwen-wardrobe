@@ -1,4 +1,0 @@
-{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
-"elements":[
-{"name":"利用率卡","design":{"x":20,"y":116,"w":154,"h":150},"impl":{"x":20,"y":116,"w":154,"h":150},"check_fields":["x","w","h"],"basis":"75%穿18共24"},
-{"name":"闲置卡","design":{"x":186,"y":116,"w":154,"h":150},"impl":{"x":186,"y":116,"w":154,"h":150},"check_fields":["x","w","h"],"basis":"闲置6超过30天"}]}

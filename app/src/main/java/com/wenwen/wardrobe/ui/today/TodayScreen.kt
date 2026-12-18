@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,11 +70,11 @@ import kotlinx.coroutines.launch
 /**
  * 01 今日页。按设计包 v20261217 的 01 今日亮暗图实现：
  * 今日穿搭标题和天气小字、右上换一套胶囊、真人试穿大图、
- * 本套搭配五件横条、就穿这套黑按钮、周计划收藏尺码分享四入口，
+ * 本套搭配五件横条、就穿这套黑按钮、收藏入口，
  * 首屏全露、不被底栏遮挡。大图和单品图是设计包演示素材，
  * 来源见 assets/demo-today/README.md，真实照片接线后替换。
  * 四种状态互斥：加载、空、失败、有内容，天气失败只显示日期。
- * 昨天穿什么在四入口下方，滚动可见。
+ * 昨天穿什么在收藏入口下方，滚动可见。
  */
 @Composable
 fun TodayScreen(
@@ -379,12 +380,10 @@ private fun TodayOutfitSection(
         Spacer(Modifier.height(6.dp))
         SecondaryEntries(
             favorited = controller.favorited,
-            onWeekPlanClick = { onNavigate(WenwenRoute.WeekPlan) },
             onFavoriteClick = {
                 controller.toggleFavorite()
                 version++
             },
-            onNavigate = onNavigate,
         )
         val notice = when {
             controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
@@ -411,43 +410,23 @@ private fun TodayOutfitSection(
     }
 }
 
-/** 四入口行：周计划、收藏、尺码、分享，细线图标在上、小字在下。 */
+/** 次级入口行：只留收藏（周计划、尺码、分享已随减法删除，Issue #132），居中收拢。 */
 @Composable
 private fun SecondaryEntries(
     favorited: Boolean,
-    onWeekPlanClick: () -> Unit,
     onFavoriteClick: () -> Unit,
-    onNavigate: (WenwenRoute) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        SecondaryEntry(
-            iconRes = R.drawable.ic_today,
-            label = "周计划",
-            description = "查看周计划",
-            onClick = onWeekPlanClick,
-            modifier = Modifier.weight(1f),
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
         SecondaryEntry(
             iconRes = if (favorited) R.drawable.ic_like_filled else R.drawable.ic_like,
             label = if (favorited) "已收藏" else "收藏",
             description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
             onClick = onFavoriteClick,
             tintPink = favorited,
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryEntry(
-            iconRes = R.drawable.ic_ruler,
-            label = "尺码",
-            description = "查看尺码建议",
-            onClick = { onNavigate(WenwenRoute.SizeAdvice) },
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryEntry(
-            iconRes = R.drawable.ic_share,
-            label = "分享",
-            description = "分享这套搭配",
-            onClick = { onNavigate(WenwenRoute.Share) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.width(88.dp),
         )
     }
 }
@@ -617,20 +596,6 @@ private fun TryOnHero(
                 onClick = onLikeClick,
             )
         }
-        // 身高体重半透明小字，不带实底胶囊；加轻影保证照片上可读。
-        Text(
-            outfit.sizeHint,
-            style = WenwenTokens.Typography.label.copy(
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    offset = Offset(0f, 1f),
-                    blurRadius = 3f,
-                ),
-            ),
-            color = Color.White.copy(alpha = 0.92f),
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp),
-        )
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -736,7 +701,7 @@ private fun TodayItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
                     .clickable { onItemClick(item) }
                     .semantics {
                         role = Role.Button
-                        contentDescription = "${item.name}，${item.detail}，可穿"
+                        contentDescription = "${item.name}，${item.detail}"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

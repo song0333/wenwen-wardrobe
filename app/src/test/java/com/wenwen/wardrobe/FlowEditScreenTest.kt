@@ -15,17 +15,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.wenwen.wardrobe.domain.model.ItemStatus
-import com.wenwen.wardrobe.ui.flowedit.BodyInfo
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeScreen
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
 import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
-import com.wenwen.wardrobe.ui.flowedit.InvalidOutfitItem
-import com.wenwen.wardrobe.ui.flowedit.InvalidOutfitScreen
-import com.wenwen.wardrobe.ui.flowedit.InvalidUiState
 import com.wenwen.wardrobe.ui.flowedit.TryOnState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
@@ -39,9 +34,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 20 编辑与身体信息 + 21 定版确认 + 22 失效搭配处理，361x800 同设计图定义。
+ * 20 编辑 + 21 定版确认，361x800 同设计图定义。状态、身体信息与失效页已删。
  * 演示数据只在本测试注入，生产默认不塞演示（16/17 教训）。
- * 证据截图：设环境变量 FLOWEDIT_EVIDENCE_DIR 后本地录制亮暗六张，
+ * 证据截图：设环境变量 FLOWEDIT_EVIDENCE_DIR 后本地录制亮暗四张，
  * CI 不设该变量自动跳过，不改 ScreenshotTest 共享热点。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -56,9 +51,7 @@ class FlowEditScreenTest {
             name = "米白针织开衫",
             categoryLabel = "上衣",
             seasonLabel = "春秋",
-            status = ItemStatus.WEARABLE,
         ),
-        bodyInfo = BodyInfo(165, 52),
     )
 
     private fun finalizeState(tryOn: TryOnState = TryOnState.Ready) = FinalizeUiState.Content(
@@ -72,15 +65,6 @@ class FlowEditScreenTest {
         tryOn = tryOn,
     )
 
-    private fun invalidState() = InvalidUiState.Content(
-        items = listOf(
-            InvalidOutfitItem("a", "驼色大衣", ItemStatus.WEARABLE),
-            InvalidOutfitItem("b", "米白针织", ItemStatus.WASHING),
-            InvalidOutfitItem("c", "直筒牛仔裤", ItemStatus.WEARABLE),
-        ),
-        affectedLabels = listOf("周三计划", "收藏 1 套"),
-    )
-
     // ------------------------------------------------------------ 20 编辑
 
     @Test fun editDesignContentLight() {
@@ -91,22 +75,10 @@ class FlowEditScreenTest {
         }
         composeRule.onNodeWithText("编辑单品").assertIsDisplayed()
         composeRule.onNodeWithText("改动即时生效，可撤销").assertIsDisplayed()
-        composeRule.onNodeWithText("上衣 · 春秋 · 可穿").assertIsDisplayed()
-        composeRule.onNodeWithText("165 cm · 52 kg").assertIsDisplayed()
-        composeRule.onNodeWithText("只存本机，不上传；清空后尺码建议停用").assertIsDisplayed()
+        composeRule.onNodeWithText("上衣 · 春秋").assertIsDisplayed()
+        composeRule.onNodeWithText("165 cm · 52 kg").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("洗衣中").assertDoesNotExist()
         composeRule.onNodeWithText("完成").assertIsDisplayed()
-    }
-
-    @Test fun editStatusChipAppliesImmediatelyAndUndo() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                EditItemScreen(onBack = {}, initialState = editState())
-            }
-        }
-        composeRule.onNodeWithContentDescription("洗衣中").performClick()
-        composeRule.onNodeWithText("上衣 · 春秋 · 洗衣中").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("撤销上一步改动").performClick()
-        composeRule.onNodeWithText("上衣 · 春秋 · 可穿").assertIsDisplayed()
     }
 
     @Test fun editRenameViaFieldAndBlankKeepsOriginal() {
@@ -133,23 +105,7 @@ class FlowEditScreenTest {
             composeRule.onAllNodesWithText("删除")[it.lastIndex].performClick()
         }
         composeRule.onNodeWithText("撤销删除").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("上衣 · 春秋 · 可穿").assertIsDisplayed()
-    }
-
-    @Test fun editBodyInfoBadUnitKeepsInputAndOriginal() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                EditItemScreen(onBack = {}, initialState = editState())
-            }
-        }
-        composeRule.onNodeWithContentDescription("身高体重，165 cm · 52 kg，点按编辑")
-            .performClick()
-        composeRule.onNodeWithContentDescription("身高 cm").performTextReplacement("1")
-        composeRule.onNodeWithContentDescription("保存身体信息，已选中").performScrollTo().performClick()
-        composeRule.onNodeWithText("身高应在 80–250 cm 之间，请检查单位", substring = true)
-            .performScrollTo().assertIsDisplayed()
-        // 输入保留，不清空。
-        composeRule.onNodeWithContentDescription("身高 cm").assertIsDisplayed()
+        composeRule.onNodeWithText("上衣 · 春秋").assertIsDisplayed()
     }
 
     @Test fun editMissingItemOffersReturn() {
@@ -230,114 +186,16 @@ class FlowEditScreenTest {
 
     // ------------------------------------------------------------ 22 失效
 
-    @Test fun invalidDesignContentAndKeepWaiting() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
-            }
-        }
-        composeRule.onNodeWithText("搭配需要调整").assertIsDisplayed()
-        composeRule.onNodeWithText("「米白针织」已改为洗衣中", substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("受影响：周三计划、收藏 1 套").assertIsDisplayed()
-        composeRule.onNodeWithText("先保留，等洗好").performClick()
-        composeRule.onNodeWithText("已保留这套，等米白针织洗好后恢复可用").assertIsDisplayed()
-    }
-
-    @Test fun invalidReplaceOneRequestsSelectorAndRepairedStateShows() {
-        var replaceRequestedFor: String? = null
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                InvalidOutfitScreen(
-                    onBack = {},
-                    initialState = invalidState(),
-                    onReplaceItem = { replaceRequestedFor = it.id },
-                    onAiFill = {},
-                    onKeepWaiting = {},
-                )
-            }
-        }
-        // 换一件只发意图给宿主进选择器，页面不自己回写。
-        composeRule.onNodeWithContentDescription("换一件，替换米白针织").performClick()
-        org.junit.Assert.assertEquals("b", replaceRequestedFor)
-    }
-
-    @Test fun invalidRepairedStateListsRepairAndUsable() {
-        val repaired = InvalidUiState.Content(
-            items = listOf(
-                InvalidOutfitItem("a", "驼色大衣", ItemStatus.WEARABLE),
-                InvalidOutfitItem("d", "燕麦色毛衣", ItemStatus.WEARABLE),
-                InvalidOutfitItem("c", "直筒牛仔裤", ItemStatus.WEARABLE),
-            ),
-            affectedLabels = listOf("周三计划", "收藏 1 套"),
-            repairs = listOf(
-                com.wenwen.wardrobe.ui.flowedit.InvalidRepair(
-                    "b", "米白针织", "d", "燕麦色毛衣",
-                ),
-            ),
-        )
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                InvalidOutfitScreen(
-                    onBack = {},
-                    initialState = repaired,
-                    onReplaceItem = {},
-                    onAiFill = {},
-                    onKeepWaiting = {},
-                )
-            }
-        }
-        composeRule.onNodeWithText("已修复：米白针织换成「燕麦色毛衣」").assertIsDisplayed()
-        composeRule.onNodeWithText("仍不可用：无，这套恢复可用").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("AI 补一件相近的").assertIsNotEnabled()
-    }
-
-    @Test fun invalidAiFillFailureKeepsOriginal() {
-        var aiFillRequested = false
-        val failed = invalidState().copy(
-            notice = "AI 没找到相近的，已保留原搭配，可重试或自己换一件",
-        )
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(
-                    onBack = {},
-                    initialState = failed,
-                    onReplaceItem = {},
-                    onAiFill = { aiFillRequested = true },
-                    onKeepWaiting = {},
-                )
-            }
-        }
-        composeRule.onNodeWithText("AI 没找到相近的，已保留原搭配", substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("换一件，替换米白针织").assertIsDisplayed()
-        composeRule.onNodeWithText("AI 补一件相近的").performClick()
-        org.junit.Assert.assertTrue(aiFillRequested)
-    }
-
-    @Test fun invalidOutfitMissingReturnsToSource() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = InvalidUiState.OutfitMissing, onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
-            }
-        }
-        composeRule.onNodeWithText("这套搭配已经不在了", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("返回来源列表").assertIsDisplayed()
-    }
-
     @Test fun touchTargetsAtLeast44dp() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
             }
         }
         // 361dp 宽视口下密度为 1，bounds 即 dp。
-        val replace = composeRule.onNodeWithContentDescription("换一件，替换米白针织")
+        val confirm = composeRule.onNodeWithContentDescription("就穿这套")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue("换一件热区高 ${replace.height} < 44", replace.height >= 44f)
-        val aiFill = composeRule.onNodeWithContentDescription("AI 补一件相近的")
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue("主按钮热区高 ${aiFill.height} < 44", aiFill.height >= 44f)
+        assertTrue("主按钮热区高 ${confirm.height} < 44", confirm.height >= 44f)
     }
 
     @Test fun finalizeChecklistRowsPartitionedNoOverlap() {
@@ -432,11 +290,4 @@ class FlowEditScreenTest {
         FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
     }
 
-    @Test fun captureInvalidLight() = captureEvidence("invalid", false) {
-        InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
-    }
-
-    @Test fun captureInvalidDark() = captureEvidence("invalid", true) {
-        InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
-    }
 }

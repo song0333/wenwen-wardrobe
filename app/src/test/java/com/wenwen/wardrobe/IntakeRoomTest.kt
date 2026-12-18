@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
@@ -54,7 +53,6 @@ class IntakeRoomTest {
         categoryLabel = "上衣 · 针织衫",
         category = Category.TOP,
         seasons = setOf(Season.SPRING, Season.AUTUMN),
-        status = ItemStatus.WEARABLE,
         photoHash = hash,
         isDemoRecognition = true,
         tags = listOf("针织"),

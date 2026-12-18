@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
@@ -50,14 +49,14 @@ class FlowSelectorScreenTest {
             }
         }
         composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
-        composeRule.onNodeWithText("只显示可穿 · 已锁定部位不动").assertIsDisplayed()
+        composeRule.onNodeWithText("已锁定部位不动").assertIsDisplayed()
         composeRule.onNodeWithText("搜索名称或颜色").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("米白针织，可穿 · 春秋，已选中")
+        composeRule.onNodeWithContentDescription("米白针织，春秋，已选中")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋").performClick()
-        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋，已选中")
+        composeRule.onNodeWithContentDescription("条纹衬衫，春秋").performClick()
+        composeRule.onNodeWithContentDescription("条纹衬衫，春秋，已选中")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("没有合适的？去衣橱改状态").assertIsDisplayed()
+        composeRule.onNodeWithText("没有合适的？去衣橱看看").assertIsDisplayed()
         composeRule.onNodeWithText("就换这件").performClick()
         assertEquals("top-shirt-stripe", submitted)
     }
@@ -77,17 +76,15 @@ class FlowSelectorScreenTest {
             .performTextInput("不存在的衣服")
         composeRule.onNodeWithText("没有符合的上衣，清掉筛选看看").assertIsDisplayed()
         composeRule.onNodeWithText("清除筛选").performClick()
-        composeRule.onNodeWithContentDescription("米白针织，可穿 · 春秋，已选中")
+        composeRule.onNodeWithContentDescription("米白针织，春秋，已选中")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("筛选针织").performClick()
-        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋")
+        composeRule.onNodeWithContentDescription("条纹衬衫，春秋")
             .assertDoesNotExist()
     }
 
     @Test fun selectorSubmitRecheckFailureKeepsScreen() {
-        val stale = demoSelectorItems().map {
-            if (it.id == "top-knit-cream") it.copy(status = ItemStatus.WASHING) else it
-        }
+        val stale = demoSelectorItems().filterNot { it.id == "top-knit-cream" }
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 ItemSelectorScreen(
@@ -100,7 +97,7 @@ class FlowSelectorScreenTest {
             }
         }
         composeRule.onNodeWithText("就换这件").performClick()
-        composeRule.onNodeWithText("这件刚刚变得不可穿了，换一件吧").assertIsDisplayed()
+        composeRule.onNodeWithText("这件刚刚不在衣橱里了，换一件吧").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("就换这件").assertIsNotEnabled()
     }
 
@@ -234,7 +231,7 @@ class FlowSelectorScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { ItemSelectorScreen(onBack = {}) }
         }
-        composeRule.onNodeWithText("没有可穿的上衣，去衣橱改状态").assertIsDisplayed()
+        composeRule.onNodeWithText("没有合适的上衣，去衣橱看看").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织").assertDoesNotExist()
     }
 

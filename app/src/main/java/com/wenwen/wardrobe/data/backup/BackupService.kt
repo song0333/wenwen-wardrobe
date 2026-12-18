@@ -24,7 +24,7 @@ import org.json.JSONObject
  * 恢复事务口径（codex 方案评审 P1 修正）：
  * 1. 先全量校验备份包，校验不过原数据不动；
  * 2. 原子写好 undo 包并校验通过，才写恢复日志（PREPARED）；
- * 3. 日志转 APPLYING 后移照片、单事务换四表、按模式应用设置；
+ * 3. 日志转 APPLYING 后移照片、单事务换三表、按模式应用设置；
  * 4. 写 COMMITTED 后才清理无引用照片并清日志，undo 包保留七天供撤销；
  * 5. 任一步失败或进程被杀，下次启动按日志用 undo 包整包回退，
  *    回退成功并校验后才清日志。清理每日快照不碰 undo 目录。
@@ -46,8 +46,6 @@ class BackupService(
 
     private val settingsPrefs =
         appContext.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
-    private val bodyPrefs =
-        appContext.getSharedPreferences(BODY_PREFS, Context.MODE_PRIVATE)
     private val likedPrefs =
         appContext.getSharedPreferences(LIKED_PREFS, Context.MODE_PRIVATE)
     private val metaPrefs =
@@ -90,7 +88,6 @@ class BackupService(
         items = database.itemDao().getAllIncludingDeleted().map { it.toDomain() },
         outfits = database.outfitDao().getAllIncludingDeleted().map { it.toDomain() },
         wearRecords = database.wearRecordDao().getAllIncludingDeleted().map { it.toDomain() },
-        weekPlans = database.weekPlanDao().getAllIncludingDeleted().map { it.toDomain() },
     )
 
     fun loadSettings(): BackupSettings = BackupSettings(
@@ -102,14 +99,9 @@ class BackupService(
         notifyUpdateAvailable = settingsPrefs.getBoolean(KEY_NOTIFY_UPDATE, true),
         notifyBackup = settingsPrefs.getBoolean(KEY_NOTIFY_BACKUP, false),
         reduceMotionManual = settingsPrefs.getBoolean(KEY_REDUCE_MOTION, false),
-        bodyHeightCm = bodyPrefs.getInt(KEY_HEIGHT_CM, ABSENT).takeIf { it != ABSENT },
-        bodyWeightKg = bodyPrefs.getInt(KEY_WEIGHT_KG, ABSENT).takeIf { it != ABSENT },
         likedItemIds = likedPrefs.getStringSet(KEY_LIKED_IDS, emptySet())?.toSet()
             ?: emptySet(),
     )
-
-    fun bodyInfoPresent(): Boolean =
-        bodyPrefs.contains(KEY_HEIGHT_CM) || bodyPrefs.contains(KEY_WEIGHT_KG)
 
     fun lastBackupAtMillis(): Long? =
         metaPrefs.getLong(KEY_LAST_BACKUP_AT, 0L).takeIf { it > 0L }
@@ -434,14 +426,12 @@ class BackupService(
 
     private suspend fun replaceAllData(data: WardrobeData) {
         database.withTransaction {
-            database.weekPlanDao().deleteAll()
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
             database.itemDao().deleteAll()
             data.items.forEach { database.itemDao().upsert(it.toEntity()) }
             data.outfits.forEach { database.outfitDao().upsert(it.toEntity()) }
             data.wearRecords.forEach { database.wearRecordDao().upsert(it.toEntity()) }
-            data.weekPlans.forEach { database.weekPlanDao().upsert(it.toEntity()) }
         }
     }
 
@@ -456,18 +446,6 @@ class BackupService(
             .putBoolean(KEY_NOTIFY_BACKUP, settings.notifyBackup)
             .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotionManual)
             .commit()
-        val bodyEditor = bodyPrefs.edit()
-        if (settings.bodyHeightCm == null) {
-            bodyEditor.remove(KEY_HEIGHT_CM)
-        } else {
-            bodyEditor.putInt(KEY_HEIGHT_CM, settings.bodyHeightCm)
-        }
-        if (settings.bodyWeightKg == null) {
-            bodyEditor.remove(KEY_WEIGHT_KG)
-        } else {
-            bodyEditor.putInt(KEY_WEIGHT_KG, settings.bodyWeightKg)
-        }
-        bodyEditor.commit()
         likedPrefs.edit().putStringSet(KEY_LIKED_IDS, settings.likedItemIds).commit()
     }
 
@@ -567,19 +545,16 @@ class BackupService(
 
     // ---- 隐私：清空 ----
 
-    fun clearBodyInfo() {
-        bodyPrefs.edit().remove(KEY_HEIGHT_CM).remove(KEY_WEIGHT_KG).commit()
-    }
-
     /**
-     * 清空全部数据：四表、照片、每日快照、undo 与日志、暂存、
-     * 身体信息、喜欢、上次备份记录。保留外观与提醒等界面偏好。
+     * 清空全部数据：三表、照片、每日快照、undo 与日志、暂存、
+     * 喜欢、收藏/喜欢移除记录、上次备份记录，以及退役的旧版
+     * 身高体重偏好（body-info，Issue #132 后不再写入，旧数据不留存）。
+     * 保留外观与提醒等界面偏好。
      * 先事务删库再删文件；文件没删干净返回提示，可重试（幂等）。
      */
     suspend fun clearAllData(): String? = mutex.withLock {
         pending = null
         database.withTransaction {
-            database.weekPlanDao().deleteAll()
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
             database.itemDao().deleteAll()
@@ -591,8 +566,10 @@ class BackupService(
                 if (file != dir && !file.delete()) leftover++
             }
         }
-        clearBodyInfo()
         likedPrefs.edit().clear().commit()
+        appContext.getSharedPreferences(OUTFIT_LISTS_PREFS, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        clearLegacyBodyInfoPrefs(appContext)
         metaPrefs.edit().remove(KEY_LAST_BACKUP_AT).commit()
         if (leftover > 0) {
             "数据已清空，有 $leftover 个文件没删掉，再点一次清空重试。"
@@ -644,16 +621,30 @@ class BackupService(
         add(data.items.map { "i:${it.id}:${it.updatedAt}:${it.deletedAt}" })
         add(data.outfits.map { "o:${it.id}:${it.updatedAt}:${it.deletedAt}" })
         add(data.wearRecords.map { "w:${it.id}:${it.updatedAt}:${it.deletedAt}" })
-        add(data.weekPlans.map { "p:${it.id}:${it.updatedAt}:${it.deletedAt}" })
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     companion object {
-        // 偏好键与宿主/BodyInfoStore/LikedPrefs 现行键一致，改键须同步三处。
+        // 偏好键与宿主/LikedPrefs 现行键一致，改键须同步。
         const val SETTINGS_PREFS = "settings-ui"
-        const val BODY_PREFS = "body-info"
         const val LIKED_PREFS = "liked-items"
         const val META_PREFS = "backup-meta"
+
+        /** 收藏/喜欢移除记录偏好，与宿主 RemovedOutfitPrefs 同名，改名须同步。 */
+        const val OUTFIT_LISTS_PREFS = "outfit-lists"
+
+        /** 退役的旧版身高体重偏好（11 尺码建议已删，Issue #132），只清不写。 */
+        const val LEGACY_BODY_PREFS = "body-info"
+
+        /**
+         * 清掉旧版身高体重偏好。升级到减法版后启动时清一次，
+         * 清空全部数据时也清；退役数据不在本机留存。
+         */
+        fun clearLegacyBodyInfoPrefs(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(LEGACY_BODY_PREFS, Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        }
         const val KEY_APPEARANCE = "appearance"
         const val KEY_REMINDER = "reminder"
         const val KEY_REMINDER_HOUR = "reminder-hour"
@@ -662,12 +653,9 @@ class BackupService(
         const val KEY_NOTIFY_UPDATE = "notify-update"
         const val KEY_NOTIFY_BACKUP = "notify-backup"
         const val KEY_REDUCE_MOTION = "reduce-motion"
-        const val KEY_HEIGHT_CM = "height-cm"
-        const val KEY_WEIGHT_KG = "weight-kg"
         const val KEY_LIKED_IDS = "liked-ids"
         const val KEY_LAST_BACKUP_AT = "last-backup-at"
 
-        private const val ABSENT = -1
         private const val MAX_PACKAGE_BYTES = 2L * 1024 * 1024 * 1024
         private const val OVERDUE_MILLIS = 30L * 24 * 60 * 60 * 1000
         private const val UNDO_WINDOW_MILLIS = 7L * 24 * 60 * 60 * 1000

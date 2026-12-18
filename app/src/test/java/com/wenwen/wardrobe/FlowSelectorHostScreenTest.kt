@@ -36,10 +36,10 @@ class FlowSelectorHostScreenTest {
     @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
         launchToMatch()
         // 下装未锁定，点行进 18
-        composeRule.onNodeWithContentDescription("下装 直筒西裤，浅灰 · M，点按替换")
+        composeRule.onNodeWithContentDescription("下装 直筒西裤，浅灰，点按替换")
             .performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("直筒牛仔裤，可穿 · 四季").performClick()
+        composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
         // 回到 03 且下装已更新
         composeRule.onNodeWithText("选择单品").assertIsDisplayed()
@@ -51,7 +51,7 @@ class FlowSelectorHostScreenTest {
     @Test fun lockedSlotRefusesSelector() {
         launchToMatch()
         // 上衣已锁定，点行不进 18
-        composeRule.onNodeWithContentDescription("上衣 针织打底，奶白 · M，已锁定")
+        composeRule.onNodeWithContentDescription("上衣 针织打底，奶白，已锁定")
             .performClick()
         composeRule.onNodeWithText("选择单品").assertIsDisplayed()
         assertTrue(

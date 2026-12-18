@@ -3,7 +3,6 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.repository.ItemRepository
@@ -98,7 +97,6 @@ class IntakePipelineTest {
         categoryLabel = "上衣 · 针织衫",
         category = Category.TOP,
         seasons = setOf(Season.SPRING, Season.AUTUMN),
-        status = ItemStatus.WEARABLE,
         uncertainFields = setOf(PendingField.SEASON),
         photoHash = hash,
         photoPath = "/tmp/list.webp",
@@ -110,7 +108,7 @@ class IntakePipelineTest {
         tags = listOf("针织"),
     )
 
-    @Test fun mockRecognizerIsDeterministicDemoAndRequiredAtMostThree() = runBlocking {
+    @Test fun mockRecognizerIsDeterministicDemoAndRequiredTwoFields() = runBlocking {
         val recognizer = MockClothingRecognizer()
         val hash = "0123456789abcdef".repeat(4)
         val first = recognizer.recognize(photo(hash), CaptureSource.ALBUM)
@@ -119,7 +117,7 @@ class IntakePipelineTest {
         assertTrue(first.pending.isDemoRecognition)
         assertTrue(first.pending.aiLine.startsWith("演示识别"))
         assertTrue(first.pending.canConfirm)
-        assertEquals(3, PendingField.entries.size)
+        assertEquals(2, PendingField.entries.size)
         assertTrue(first.pending.tags.size <= 3)
         assertEquals(hash, first.pending.photoHash)
         if (first.confidence < 0.90f) {
@@ -478,8 +476,21 @@ class IntakePipelineTest {
     @Test fun incompletePendingCannotBecomeWardrobeItem() {
         assertNull(pending().copy(category = null).toWardrobeItem())
         assertNull(pending().copy(seasons = emptySet()).toWardrobeItem())
-        assertNull(pending().copy(status = null).toWardrobeItem())
         assertNull(pending().copy(photoHash = null).toWardrobeItem())
+    }
+    @Test fun legacyPendingRecordWithStatusDecodesWithoutStatus() {
+        // 减法前旧队列 17 字段（第 8 个是单品状态、不确定字段含 STATUS），
+        // 升级后照常恢复，状态丢弃、不确定只留现行两项。
+        val item = pending()
+        val enc = { v: String ->
+            java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(v.toByteArray(Charsets.UTF_8))
+        }
+        val fields = IntakeCodec.encodePending(item).split(".").toMutableList()
+        assertEquals(16, fields.size)
+        fields[7] = enc("SEASON,STATUS")
+        fields.add(7, enc("WEARABLE"))
+        assertEquals(item, IntakeCodec.decodePending(fields.joinToString(".")))
     }
     @Test fun draftCleanupDeletesCameraSourceOnlyAfterClearedDraftPersisted() = runBlocking {
         val dir = temp.newFolder("intake-persist-gate")

@@ -376,8 +376,6 @@ fun PrivacySettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
     onStateChange: (SettingsDetailState) -> Unit = {},
-    /** 清空身体信息同步执行，返回 true 才更新页面。 */
-    onClearBodyInfo: () -> Boolean = { false },
     /** 异步导出，结果经 initialState.exportResult 回填。 */
     onExportData: () -> Unit = {},
     /** 异步清空，结果经 initialState.clearAllStep 回填。 */
@@ -388,7 +386,6 @@ fun PrivacySettingsScreen(
     val controller = binding.controller
     val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
-    var confirmClearBody by remember { mutableStateOf(false) }
     var confirmExport by remember { mutableStateOf(false) }
     var clearingInProgress by remember { mutableStateOf(false) }
     // 宿主回填完成或失败后复位，失败可再次确认重试。
@@ -407,34 +404,13 @@ fun PrivacySettingsScreen(
         onBack = onBack,
     ) {
         SettingsCardRow(
-            title = "身体信息",
-            description = if (state.bodyInfoPresent) {
-                "只用于尺码建议，可清空"
-            } else {
-                "暂无身体信息"
-            },
-            showChevron = true,
-            onClick = { toggle("body") },
-        )
-        if (expanded == "body") {
-            SettingsStatusText("身体信息只用于尺码建议，只存本机。")
-            Row {
-                SettingsSmallButton(
-                    text = "清空身体信息",
-                    enabled = state.bodyInfoPresent,
-                    onClick = { confirmClearBody = true },
-                )
-            }
-        }
-        SettingsRowGap()
-        SettingsCardRow(
             title = "照片",
-            description = "不上传，分享时去定位信息",
+            description = "只存本机，不上传",
             showChevron = true,
             onClick = { toggle("photo") },
         )
         if (expanded == "photo") {
-            SettingsStatusText("照片只存本机，分享出去的图会去掉定位信息。")
+            SettingsStatusText("照片只存本机，不上传。")
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -469,22 +445,6 @@ fun PrivacySettingsScreen(
         }
         SettingsFootnote("清空前建议先备份；导出不含账号凭据。")
     }
-    if (confirmClearBody) {
-        AlertDialog(
-            onDismissRequest = { confirmClearBody = false },
-            title = { Text("清空身体信息？") },
-            text = { Text("尺码建议将不再使用身体信息，衣橱数据不受影响。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearBody = false
-                    if (onClearBodyInfo()) apply(controller.clearBodyInfo())
-                }) { Text("确认清空") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearBody = false }) { Text("取消") }
-            },
-        )
-    }
     if (confirmExport) {
         AlertDialog(
             onDismissRequest = { confirmExport = false },
@@ -509,8 +469,8 @@ fun PrivacySettingsScreen(
             title = { Text("清空全部数据？") },
             text = {
                 Text(
-                    "将清空衣橱单品、搭配、穿着记录、周计划、照片、回收站、" +
-                        "身体信息、喜欢和备份快照，不可恢复。" +
+                    "将清空衣橱单品、搭配、穿着记录、照片、回收站、" +
+                        "喜欢和备份快照，不可恢复。" +
                         "外观与提醒设置保留。清空前建议先备份。",
                 )
             },

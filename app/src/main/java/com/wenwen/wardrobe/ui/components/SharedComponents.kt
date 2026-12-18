@@ -247,7 +247,7 @@ fun DemoBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/** 状态角标。四态和周计划状态都带文字，例如可穿、洗衣中、已排。 */
+/** 文字角标。带文字不只靠颜色区分。 */
 @Composable
 fun StatusBadge(label: String, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
@@ -300,8 +300,8 @@ fun SharedComponentsShowcase() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WenwenChip(label = "全部", selected = true, onClick = {})
             WenwenChip(label = "上衣", selected = false, onClick = {})
-            WenwenChip(label = "可穿", selected = true, onClick = {}, stateStyle = true)
-            WenwenChip(label = "洗衣中", selected = false, onClick = {}, stateStyle = true)
+            WenwenChip(label = "通勤", selected = true, onClick = {}, stateStyle = true)
+            WenwenChip(label = "日常", selected = false, onClick = {}, stateStyle = true)
         }
         WenwenCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +315,7 @@ fun SharedComponentsShowcase() {
                         color = colors.textPrimary,
                     )
                     DemoBadge()
-                    StatusBadge("已排")
+                    StatusBadge("已收藏")
                 }
                 Text(
                     "羊绒大衣配直筒裤，保暖又利落。",

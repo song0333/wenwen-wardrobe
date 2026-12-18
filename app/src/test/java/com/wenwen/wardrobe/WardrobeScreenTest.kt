@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 衣橱页交互：搜索筛选、入口跳转、长按改状态。361dp 宽和截图同一定义。 */
+/** 衣橱页交互：搜索筛选、入口跳转、长按删除。361dp 宽和截图同一定义。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -35,25 +35,24 @@ class WardrobeScreenTest {
     @Test
     fun searchFiltersGridByKeyword() {
         setWardrobe()
-        composeRule.onNodeWithContentDescription("羊绒大衣，驼色 · M，可穿").assertExists()
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .performTextInput("大衣")
-        composeRule.onNodeWithContentDescription("羊绒大衣，驼色 · M，可穿").assertExists()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，洗衣中").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
+        composeRule.onNodeWithContentDescription("衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，洗衣中").assertExists()
+        composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
     }
 
     @Test
-    fun categoryChipAndStatusFilterStack() {
+    fun categoryChipFiltersGrid() {
         setWardrobe()
         composeRule.onNodeWithContentDescription("上衣").performClick()
-        composeRule.onNodeWithContentDescription("针织打底，奶白 · M，可穿").assertExists()
-        composeRule.onNodeWithContentDescription("羊绒大衣，驼色 · M，可穿").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("按状态筛选").performClick()
-        composeRule.onNodeWithContentDescription("洗衣中").performClick()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，洗衣中").assertExists()
-        composeRule.onNodeWithContentDescription("针织打底，奶白 · M，可穿").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
+        composeRule.onNodeWithContentDescription("按状态筛选").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("穿着统计").assertDoesNotExist()
     }
 
     @Test
@@ -62,34 +61,27 @@ class WardrobeScreenTest {
         setWardrobe { visited.add(it) }
         composeRule.onNodeWithContentDescription("打开设置").performClick()
         composeRule.onNodeWithContentDescription("录入衣服").performClick()
-        // 361x800 首屏六件两行后两个入口行都可见，不滚动直接点
+        // 361x800 首屏六件两行后风格入口可见，不滚动直接点
         composeRule.onNodeWithContentDescription("我的风格").performClick()
-        composeRule.onNodeWithContentDescription("穿着统计").performClick()
         assertEquals(
             listOf(
                 WenwenRoute.Settings,
                 WenwenRoute.Import,
                 WenwenRoute.Style,
-                WenwenRoute.Stats,
             ),
             visited,
         )
     }
 
     @Test
-    fun longPressChangesStatusAndDeleteCanUndo() {
+    fun longPressDeleteCanUndo() {
         setWardrobe()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，洗衣中")
-            .performTouchInput { longClick() }
-        composeRule.onNodeWithText("改为可穿").performClick()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，可穿").assertExists()
-
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，可穿")
+        composeRule.onNodeWithContentDescription("衬衫，白色")
             .performTouchInput { longClick() }
         composeRule.onNodeWithText("删除这件").performClick()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，可穿").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("撤销删除").performClick()
-        composeRule.onNodeWithContentDescription("衬衫，白色 · M，可穿").assertExists()
+        composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
     }
 
     @Test
@@ -110,7 +102,7 @@ class WardrobeScreenTest {
         composeRule.onNodeWithText("共 24 件 · 按季节智能整理").assertExists()
         val style = bounds("我的风格")
         assertTrue("入口行 y=${style.top}", style.top in 544f..562f)
-        val stats = bounds("穿着统计")
-        assertTrue("穿着统计底=${stats.bottom}", stats.bottom <= 692f)
+        assertTrue("我的风格底=${style.bottom}", style.bottom <= 692f)
+        composeRule.onNodeWithContentDescription("穿着统计").assertDoesNotExist()
     }
 }

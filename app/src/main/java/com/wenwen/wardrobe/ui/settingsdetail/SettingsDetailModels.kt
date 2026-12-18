@@ -137,7 +137,6 @@ data class SettingsDetailState(
     val reduceMotionManual: Boolean = false,
     val reduceMotionSystem: Boolean = false,
     // 29 隐私与数据
-    val bodyInfoPresent: Boolean = false,
     val exportResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val feedbackResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val clearAllStep: ClearAllStep = ClearAllStep.IDLE,
@@ -195,7 +194,6 @@ val demoSettingsDetailState = SettingsDetailState(
     recycleCount = 2,
     appearance = AppearanceMode.System,
     reduceMotionManual = false,
-    bodyInfoPresent = true,
 )
 
 /**
@@ -432,8 +430,6 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
 
     // ---- 29 隐私与数据 ----
 
-    fun clearBodyInfo(): SettingsDetailState =
-        update(state.copy(bodyInfoPresent = false))
 
     fun requestClearAll(): SettingsDetailState =
         if (state.clearAllStep == ClearAllStep.IDLE) {
@@ -456,7 +452,6 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
                 state.copy(
                     clearAllStep = ClearAllStep.DONE,
                     clearAllMessage = null,
-                    bodyInfoPresent = false,
                     recycleItems = emptyList(),
                     restorePreviewLabel = null,
                     recycleCount = 0,

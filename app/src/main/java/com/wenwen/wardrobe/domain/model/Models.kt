@@ -5,17 +5,13 @@ import java.util.UUID
 /** 单品分类，固定八类，不许自由填写。 */
 enum class Category { TOP, BOTTOM, DRESS, OUTERWEAR, SHOES, BAG, ACCESSORY, OTHER }
 
-/** 单品四态。洗衣中和已收纳不进推荐、周计划和洗牌，过滤规则在 B2。 */
-enum class ItemStatus { WEARABLE, WASHING, STORED, NEEDS_REPAIR }
-
 enum class Season { SPRING, SUMMER, AUTUMN, WINTER, ALL_SEASON }
 
 /** 同步状态。第一版全本地，恒为 SYNCED，字段先留好。 */
 enum class SyncState { SYNCED, PENDING_UPLOAD, CONFLICT }
 
-enum class WearSource { MANUAL, PLAN_AUTO }
-
-enum class PlanStatus { PLANNED, WORN, SKIPPED }
+/** 穿了记录来源。只留手动确认，周计划自动记录已随减法删除（Issue #132）。 */
+enum class WearSource { MANUAL }
 
 /**
  * 单品。字段按 docs/SPECS-DRAFT.md 单品表。
@@ -29,13 +25,9 @@ data class WardrobeItem(
     val colorName: String? = null,
     val colorHex: String? = null,
     val seasons: List<Season> = emptyList(),
-    val status: ItemStatus = ItemStatus.WEARABLE,
     val photoHash: String,
     val cutoutHash: String? = null,
     val tags: List<String> = emptyList(),
-    val wearCount: Int = 0,
-    val lastWornAt: Long? = null,
-    val storageLocation: String? = null,
     val note: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
@@ -70,18 +62,6 @@ data class WearRecord(
     val syncState: SyncState = SyncState.SYNCED,
 )
 
-/** 周计划一条。planDate 是 LocalDate.toEpochDay()，同一天只许一条未删除计划。 */
-data class WeekPlanEntry(
-    val id: String = "",
-    val planDate: Long,
-    val outfitId: String,
-    val status: PlanStatus = PlanStatus.PLANNED,
-    val createdAt: Long = 0L,
-    val updatedAt: Long = 0L,
-    val deletedAt: Long? = null,
-    val syncState: SyncState = SyncState.SYNCED,
-)
-
 /** 随机唯一 id，不用自增数字，以后多设备同步不会撞号。 */
 object IdGenerator {
     fun newId(): String = UUID.randomUUID().toString()
@@ -94,7 +74,6 @@ object IdGenerator {
 object WardrobeValidation {
     const val MAX_NAME_LENGTH = 30
     const val MAX_TAGS = 3
-    const val MAX_STORAGE_LOCATION_LENGTH = 20
     const val MAX_NOTE_LENGTH = 100
     const val MAX_AI_REASON_LENGTH = 30
 
@@ -105,10 +84,6 @@ object WardrobeValidation {
         require(item.tags.size <= MAX_TAGS) { "标签最多 $MAX_TAGS 个" }
         require(item.tags.all { it.isNotBlank() && !it.contains(',') }) { "标签不能为空或含逗号" }
         require(item.tags.distinct().size == item.tags.size) { "标签不能重复" }
-        require(item.wearCount >= 0) { "穿着次数不能为负" }
-        require((item.storageLocation?.length ?: 0) <= MAX_STORAGE_LOCATION_LENGTH) {
-            "存放位置最长 $MAX_STORAGE_LOCATION_LENGTH 字"
-        }
         require((item.note?.length ?: 0) <= MAX_NOTE_LENGTH) { "备注最长 $MAX_NOTE_LENGTH 字" }
         item.colorHex?.let {
             require(it.matches(Regex("#[0-9A-Fa-f]{6}"))) { "颜色色值格式应为 #RRGGBB" }
@@ -130,10 +105,5 @@ object WardrobeValidation {
     fun validateWearRecord(record: WearRecord) {
         require(record.itemId.isNotBlank()) { "穿着记录必须关联单品" }
         require(record.wornDate > 0) { "穿着日期不合法" }
-    }
-
-    fun validateWeekPlanEntry(entry: WeekPlanEntry) {
-        require(entry.outfitId.isNotBlank()) { "周计划必须关联搭配" }
-        require(entry.planDate > 0) { "计划日期不合法" }
     }
 }

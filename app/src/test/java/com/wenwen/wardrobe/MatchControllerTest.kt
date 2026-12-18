@@ -1,6 +1,6 @@
 package com.wenwen.wardrobe
 
-import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列可穿。 */
+/** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列未删除单品。 */
 class MatchControllerTest {
 
     @Test
@@ -31,12 +31,11 @@ class MatchControllerTest {
     }
 
     @Test
-    fun optionsOnlyWearable() {
+    fun optionsListAllItemsForSlot() {
         val controller = demoMatchController()
         val topOptions = controller.optionsOf(MatchSlot.TOP)
-        assertTrue(topOptions.none { it.status != ItemStatus.WEARABLE })
-        assertTrue(topOptions.none { it.name == "白衬衫" })
-        assertEquals(demoMatchPool.count { it.slot == MatchSlot.TOP } - 1, topOptions.size)
+        assertTrue(topOptions.any { it.name == "白衬衫" })
+        assertEquals(demoMatchPool.count { it.slot == MatchSlot.TOP }, topOptions.size)
     }
 
     @Test
@@ -84,13 +83,13 @@ class MatchControllerTest {
     }
 
     @Test
-    fun replaceRejectsWrongSlotAndNonWearable() {
+    fun replaceRejectsWrongSlot() {
         val controller = demoMatchController()
         val shoes = controller.optionsOf(MatchSlot.SHOES).first()
         assertFalse(controller.replace(MatchSlot.BOTTOM, shoes))
-        val washing = demoMatchPool.first { it.status == ItemStatus.WASHING }
+        val whiteShirt = demoMatchPool.first { it.name == "白衬衫" }
         assertTrue(controller.toggleLock(MatchSlot.TOP))
-        assertFalse(controller.replace(MatchSlot.TOP, washing))
+        assertTrue(controller.replace(MatchSlot.TOP, whiteShirt))
     }
 
     @Test
@@ -146,7 +145,7 @@ class MatchControllerTest {
     @Test
     fun aiCompleteNoAlternativeKeepsSavedAndReturnsFalse() {
         val only = MatchSlot.entries.map { slot ->
-            demoMatchPool.first { it.slot == slot && it.status == ItemStatus.WEARABLE }
+            demoMatchPool.first { it.slot == slot }
         }
         val controller = MatchController(
             pool = only,
@@ -171,6 +170,31 @@ class MatchControllerTest {
         assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
         assertEquals(100, controller.completionPercent)
         assertTrue(controller.save())
+    }
+
+    /**
+     * 穿了记录后台信号影响补全排序（Issue #132）：无信号时下装轮换到
+     * 牛仔裤；牛仔裤穿得多、半裙没穿过时，补全改选半裙。空配饰部位
+     * 同样选穿得最少的包。锁定上衣不受信号影响。
+     */
+    @Test
+    fun aiCompleteRanksByWearSignal() {
+        val plain = demoMatchController()
+        assertTrue(plain.aiComplete())
+        assertEquals("bottom-jeans", plain.itemOf(MatchSlot.BOTTOM)?.id)
+
+        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        controller.wearSignals = mapOf(
+            "bottom-jeans" to WearSignal(count = 9, lastWornEpochDay = 20_000L),
+            "bottom-trousers" to WearSignal(count = 3, lastWornEpochDay = 19_990L),
+            "bag-tote" to WearSignal(count = 5, lastWornEpochDay = 20_000L),
+            "bag-canvas" to WearSignal(count = 1, lastWornEpochDay = 19_900L),
+            "top-knit" to WearSignal(count = 99, lastWornEpochDay = 20_000L),
+        )
+        assertTrue(controller.aiComplete())
+        assertEquals("bottom-skirt", controller.itemOf(MatchSlot.BOTTOM)?.id)
+        assertEquals("bag-underarm", controller.itemOf(MatchSlot.ACCESSORY)?.id)
+        assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
     }
 
     @Test

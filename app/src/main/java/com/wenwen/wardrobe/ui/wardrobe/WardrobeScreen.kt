@@ -72,7 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -86,9 +85,9 @@ import kotlinx.coroutines.delay
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
  * 标题和件数、右上角录入和设置、搜索框、分类胶囊、三列单品网格、
- * 我的风格和穿着统计两个入口。数据先演示并带演示标签。
- * 四种状态互斥：加载、空、失败、有内容；搜索无结果、分类为空、状态筛选无结果分开。
- * 非可穿单品带文字状态角标，图片不压灰。长按单品改状态和删除，删除可撤销。
+ * 我的风格入口（穿着统计已随减法删除，Issue #132）。数据先演示并带演示标签。
+ * 四种状态互斥：加载、空、失败、有内容；搜索无结果、分类为空分开。
+ * 长按单品删除，删除可撤销。
  */
 @Composable
 fun WardrobeScreen(
@@ -99,7 +98,6 @@ fun WardrobeScreen(
     initialState: WardrobeUiState = WardrobeUiState.Content(demoWardrobeEntries),
     initialQuery: String = "",
     initialFilter: WardrobeFilter = WardrobeFilter.ALL,
-    initialStatusFilter: ItemStatus? = null,
     isDemo: Boolean = true,
 ) {
     val colors = LocalWenwenColors.current
@@ -109,20 +107,17 @@ fun WardrobeScreen(
         WardrobeController(entries).apply {
             setQuery(initialQuery)
             setFilter(initialFilter)
-            setStatusFilter(initialStatusFilter)
         }
     }
     var version by remember(entries) { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     version
     var query by remember(entries) { mutableStateOf(initialQuery) }
-    var filterPanelOpen by remember(entries) { mutableStateOf(initialStatusFilter != null) }
     // 可见列表在组合作用域里算，version 变化必重算；放进网格 DSL 里算会漏刷新
     val visibleEntries = controller.visibleEntries
     val emptyReason = controller.emptyReason
     val totalCount = controller.totalCount
     val activeFilter = controller.filter
-    val activeStatusFilter = controller.statusFilter
 
     // 删除撤销时限五秒，过了就真删，撤销入口收起
     LaunchedEffect(controller.hasDeletedToUndo, version) {
@@ -173,10 +168,6 @@ fun WardrobeScreen(
                         onQueryChange = {},
                         filter = activeFilter,
                         onFilterChange = {},
-                        statusFilter = activeStatusFilter,
-                        onStatusFilterChange = {},
-                        filterPanelOpen = false,
-                        onToggleFilterPanel = {},
                         enabled = false,
                     ) }
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -233,13 +224,6 @@ fun WardrobeScreen(
                                 controller.setFilter(it)
                                 version++
                             },
-                            statusFilter = activeStatusFilter,
-                            onStatusFilterChange = {
-                                controller.setStatusFilter(it)
-                                version++
-                            },
-                            filterPanelOpen = filterPanelOpen,
-                            onToggleFilterPanel = { filterPanelOpen = !filterPanelOpen },
                             enabled = true,
                         )
                     }
@@ -250,11 +234,9 @@ fun WardrobeScreen(
                                     ?: WardrobeEmptyReason.CATEGORY_EMPTY,
                                 query = query,
                                 filterLabel = activeFilter.label,
-                                statusLabel = activeStatusFilter?.label(),
                                 onClear = {
                                     controller.clearAll()
                                     query = ""
-                                    filterPanelOpen = false
                                     version++
                                 },
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
@@ -263,7 +245,6 @@ fun WardrobeScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             WardrobeEntryCards(
                                 onStyleClick = { onNavigate(WenwenRoute.Style) },
-                                onStatsClick = { onNavigate(WenwenRoute.Stats) },
                             )
                         }
                     } else {
@@ -274,10 +255,6 @@ fun WardrobeScreen(
                             WardrobeItemCell(
                                 entry = entry,
                                 onClick = { onOpenItem(entry.id) },
-                                onChangeStatus = { status ->
-                                    controller.changeStatus(entry.id, status)
-                                    version++
-                                },
                                 onDelete = {
                                     controller.delete(entry.id)
                                     version++
@@ -287,17 +264,12 @@ fun WardrobeScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             WardrobeEntryCards(
                                 onStyleClick = { onNavigate(WenwenRoute.Style) },
-                                onStatsClick = { onNavigate(WenwenRoute.Stats) },
                             )
                         }
                         items(visibleEntries.drop(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
                                 onClick = { onOpenItem(entry.id) },
-                                onChangeStatus = { status ->
-                                    controller.changeStatus(entry.id, status)
-                                    version++
-                                },
                                 onDelete = {
                                     controller.delete(entry.id)
                                     version++
@@ -428,10 +400,6 @@ private fun WardrobeSearchAndFilters(
     onQueryChange: (String) -> Unit,
     filter: WardrobeFilter,
     onFilterChange: (WardrobeFilter) -> Unit,
-    statusFilter: ItemStatus?,
-    onStatusFilterChange: (ItemStatus?) -> Unit,
-    filterPanelOpen: Boolean,
-    onToggleFilterPanel: () -> Unit,
     enabled: Boolean,
 ) {
     val colors = LocalWenwenColors.current
@@ -496,35 +464,6 @@ private fun WardrobeSearchAndFilters(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(enabled = enabled) { onToggleFilterPanel() }
-                    .semantics {
-                        role = Role.Button
-                        selected = filterPanelOpen || statusFilter != null
-                        contentDescription = if (filterPanelOpen) "收起状态筛选" else "按状态筛选"
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_filter),
-                    contentDescription = null,
-                    tint = if (statusFilter != null) colors.textPrimary else colors.textSecondary,
-                    // 基准图筛选图标中心 x 约 331，触摸盒中心 324，视觉右移 7 对齐
-                    modifier = Modifier.offset(x = 7.dp).size(20.dp),
-                )
-                if (statusFilter != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 8.dp)
-                            .size(6.dp)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .background(colors.accentPink),
-                    )
-                }
-            }
         }
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -538,33 +477,12 @@ private fun WardrobeSearchAndFilters(
                 )
             }
         }
-        if (filterPanelOpen) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                WardrobeChip(
-                    label = "全部状态",
-                    selected = statusFilter == null,
-                    onClick = { if (enabled) onStatusFilterChange(null) },
-                    stateStyle = true,
-                )
-                ItemStatus.entries.forEach { status ->
-                    WardrobeChip(
-                        label = status.label(),
-                        selected = statusFilter == status,
-                        onClick = { if (enabled) onStatusFilterChange(status) },
-                        stateStyle = true,
-                    )
-                }
-            }
-        }
     }
 }
 
 
 /**
- * 分类和状态胶囊。设计图 361dp 量测视觉高 30，可点区补到 44，选中带底色加粗不只靠颜色。
+ * 分类胶囊。设计图 361dp 量测视觉高 30，可点区补到 44，选中带底色加粗不只靠颜色。
  * 横向内边距比共享胶囊窄，361dp 下能露出五个分类，对基准图。
  */
 @Composable
@@ -620,7 +538,6 @@ private fun WardrobeChip(
 private fun WardrobeItemCell(
     entry: WardrobeEntry,
     onClick: () -> Unit,
-    onChangeStatus: (ItemStatus) -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -634,7 +551,7 @@ private fun WardrobeItemCell(
             )
             .semantics {
                 role = Role.Button
-                contentDescription = "${entry.name}，${entry.detail}，${entry.status.label()}"
+                contentDescription = "${entry.name}，${entry.detail}"
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -663,46 +580,8 @@ private fun WardrobeItemCell(
                         }
                     }
                 }
-                if (entry.status == ItemStatus.WASHING || entry.status == ItemStatus.NEEDS_REPAIR) { // 已收纳不加角标，对设计图只标洗衣中
-                    // 角标底用表面色加细边框：次级文字对比度亮暗都过 4.5
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .background(colors.surface)
-                            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            entry.status.label(),
-                            style = WenwenTokens.Typography.label,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                ItemStatus.entries.forEach { status ->
-                    DropdownMenuItem(
-                        text = { Text("改为${status.label()}") },
-                        leadingIcon = if (status == entry.status) {
-                            {
-                                Icon(
-                                    painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onChangeStatus(status)
-                        },
-                    )
-                }
                 DropdownMenuItem(
                     text = { Text("删除这件") },
                     onClick = {
@@ -809,7 +688,6 @@ private fun WardrobeNoResult(
     reason: WardrobeEmptyReason,
     query: String,
     filterLabel: String,
-    statusLabel: String?,
     onClear: () -> Unit,
     onImportClick: () -> Unit,
 ) {
@@ -826,12 +704,6 @@ private fun WardrobeNoResult(
             "录一件新的，或者先看其他分类。",
             "去录入",
             onImportClick,
-        )
-        WardrobeEmptyReason.STATUS_FILTER_EMPTY -> Quad(
-            "没有${statusLabel ?: ""}的衣服",
-            "已选的筛选条件保留着，清除后看全部衣服。",
-            "清除筛选",
-            onClear,
         )
     }
     Column(
@@ -879,29 +751,15 @@ private data class Quad(
     val action: () -> Unit,
 )
 
-/** 我的风格和穿着统计两个入口，网格下方一组，统计只留利用率和闲置。 */
+/** 我的风格入口，网格下方一组（穿着统计已随减法删除，Issue #132）。 */
 @Composable
-private fun WardrobeEntryCards(onStyleClick: () -> Unit, onStatsClick: () -> Unit) {
-    val colors = LocalWenwenColors.current
+private fun WardrobeEntryCards(onStyleClick: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
         WardrobeEntryRow(
             iconRes = R.drawable.ic_dress,
             title = "我的风格",
             subtitle = "柔和通勤 · 极简韩系",
             onClick = onStyleClick,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 54.dp)
-                .height(1.dp)
-                .background(colors.iconBackground),
-        )
-        WardrobeEntryRow(
-            iconRes = R.drawable.ic_stats,
-            title = "穿着统计",
-            subtitle = "只看利用率和闲置",
-            onClick = onStatsClick,
         )
         // 入口行后留白，对设计首屏入口与底栏之间的空白，
         // 后续单品滚动后才露出，不挤进首屏留白。

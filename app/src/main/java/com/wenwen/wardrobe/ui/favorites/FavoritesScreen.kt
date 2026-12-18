@@ -56,20 +56,25 @@ private val outfits = listOf(
 
 /**
  * 10 收藏。共6套演示，收藏喜欢切换，全部日常通勤约会筛选，AI理由一句。
- * 失效套（宿主会话真源判定）卡上标需要调整，点击带 outfitId 进 22；
- * 正常套保持进试穿。回调必填，不用默认空实现掩盖未接线。
+ * 引用已删单品的套（宿主会话真源判定）卡上直接提示并允许移除收藏，
+ * 不再进失效搭配页（Issue #132）；正常套保持进试穿。
+ * 回调必填，不用默认空实现掩盖未接线。
  */
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit,
-    invalidOutfitIds: Set<String>,
-    onOpenInvalidOutfit: (String) -> Unit,
+    missingItemOutfitIds: Set<String>,
+    onRemoveFavorite: (String) -> Unit,
+    removedOutfitIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     var scene by rememberSaveable { mutableStateOf("全部") }
-    val shown = outfits.filter { scene == "全部" || it.scene == scene }
+    var removedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+    val shown = outfits.filter {
+        (scene == "全部" || it.scene == scene) && it.outfitId !in removedIds && it.outfitId !in removedOutfitIds
+    }
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -112,21 +117,17 @@ fun FavoritesScreen(
                 modifier = Modifier.padding(vertical = 32.dp))
         }
         shown.forEach { outfit ->
-            val needsAdjustment = outfit.outfitId in invalidOutfitIds
+            val hasMissingItem = outfit.outfitId in missingItemOutfitIds
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
                     .background(colors.pageBackground)
-                    .clickable {
-                        if (needsAdjustment) {
-                            onOpenInvalidOutfit(outfit.outfitId)
-                        } else {
-                            onNavigate(WenwenRoute.TryOn)
-                        }
+                    .clickable(enabled = !hasMissingItem) {
+                        onNavigate(WenwenRoute.TryOn)
                     }
                     .semantics {
-                        contentDescription = if (needsAdjustment) {
-                            "${outfit.name}，需要调整，点按处理"
+                        contentDescription = if (hasMissingItem) {
+                            "${outfit.name}，有单品已删除，可移除收藏"
                         } else {
                             outfit.name
                         }
@@ -147,11 +148,27 @@ fun FavoritesScreen(
                         modifier = Modifier.padding(top = 5.dp))
                     Text(outfit.reason, style = WenwenTokens.Typography.caption, color = colors.accentCamel,
                         modifier = Modifier.padding(top = 5.dp))
-                    if (needsAdjustment) {
-                        Box(Modifier.padding(top = 8.dp).clip(WenwenTokens.Radius.capsule)
-                            .background(colors.accentPink.copy(alpha = 0.35f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text("需要调整", style = WenwenTokens.Typography.label, color = colors.textPrimary)
+                    if (hasMissingItem) {
+                        Text(
+                            "这套里有单品已删除",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Box(
+                            Modifier.padding(top = 8.dp)
+                                .clip(WenwenTokens.Radius.capsule)
+                                .background(colors.accentPink.copy(alpha = 0.35f))
+                                .clickable {
+                                    removedIds = removedIds + outfit.outfitId
+                                    onRemoveFavorite(outfit.outfitId)
+                                }
+                                .semantics {
+                                    contentDescription = "移除收藏，${outfit.name}"
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text("移除收藏", style = WenwenTokens.Typography.label, color = colors.textPrimary)
                         }
                     }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

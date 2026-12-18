@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
@@ -91,7 +90,6 @@ class IntakeScreenTest {
             categoryLabel = "上衣 · 针织衫",
             category = Category.TOP,
             seasons = setOf(Season.SPRING),
-            status = ItemStatus.WEARABLE,
             uncertainFields = setOf(PendingField.SEASON),
             photoHash = "a".repeat(64),
             lowConfidenceReason = "演示识别置信度 82%，季节拿不准，请核对",
@@ -154,7 +152,6 @@ class IntakeScreenTest {
             categoryLabel = "上衣 · 针织衫",
             category = Category.TOP,
             seasons = setOf(Season.SPRING),
-            status = ItemStatus.WEARABLE,
             photoHash = "a".repeat(64),
             isDemoRecognition = true,
         )

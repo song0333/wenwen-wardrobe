@@ -4,7 +4,6 @@ import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.IdGenerator
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.repository.ItemRepository
@@ -42,7 +41,7 @@ interface ClothingRecognizer {
 /**
  * 模拟识别：按照片内容哈希确定性选模板，同一张照片每次结果一致。
  * 置信度由哈希派生，一部分达到直入库门槛，一部分进待确认并标原因。
- * 结果一律带演示标签，不冒充真 AI。必填只预填品类、季节、状态三项，
+ * 结果一律带演示标签，不冒充真 AI。必填只预填品类、季节两项（状态已随减法删除，Issue #132），
  * 其余标签可跳过，不进校验。
  */
 class MockClothingRecognizer : ClothingRecognizer {
@@ -79,7 +78,6 @@ class MockClothingRecognizer : ClothingRecognizer {
             categoryLabel = template.categoryLabel,
             category = template.category,
             seasons = template.seasons,
-            status = ItemStatus.WEARABLE,
             uncertainFields = uncertain,
             photoHash = hash,
             photoPath = photo.files[PhotoTier.LIST]?.absolutePath,
@@ -124,7 +122,7 @@ class MockClothingRecognizer : ClothingRecognizer {
             Template(
                 "驼色长大衣", Category.OUTERWEAR, "外套 · 大衣",
                 setOf(Season.WINTER), "冬季可穿",
-                "驼色", "#B98A5E", listOf("长款"), PendingField.STATUS,
+                "驼色", "#B98A5E", listOf("长款"), PendingField.SEASON,
             ),
             Template(
                 "白色运动鞋", Category.SHOES, "鞋子",
@@ -144,14 +142,12 @@ private val PendingField.reasonText: String
     get() = when (this) {
         PendingField.CATEGORY -> "品类拿不准"
         PendingField.SEASON -> "季节拿不准"
-        PendingField.STATUS -> "状态拿不准"
     }
 
 /** 待确认一件转衣橱单品。必填没齐或没有照片哈希时返回 null，不许入库。 */
 fun PendingItem.toWardrobeItem(): WardrobeItem? {
     val hash = photoHash?.takeIf { it.isNotBlank() } ?: return null
     val cat = category ?: return null
-    val st = status ?: return null
     if (seasons.isEmpty()) return null
     return WardrobeItem(
         id = itemId ?: "",
@@ -160,7 +156,6 @@ fun PendingItem.toWardrobeItem(): WardrobeItem? {
         colorName = colorName,
         colorHex = colorHex,
         seasons = seasons.toList(),
-        status = st,
         photoHash = hash,
         tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
     )
@@ -276,7 +271,6 @@ object IntakeCodec {
         enc(item.categoryLabel),
         enc(item.category?.name),
         encList(item.seasons.map { it.name }),
-        enc(item.status?.name),
         encList(item.uncertainFields.map { it.name }),
         enc(item.photoHash),
         enc(item.photoPath),
@@ -290,7 +284,10 @@ object IntakeCodec {
 
     fun decodePending(line: String): PendingItem {
         val f = line.split(".")
-        require(f.size == 17) { "待确认记录字段数不对" }
+        // 17 字段是减法前旧队列（第 8 个是已删的单品状态，Issue #132），
+        // 升级后照常恢复、状态丢弃不带回；新记录写 16 字段。
+        require(f.size == 16 || f.size == 17) { "待确认记录字段数不对" }
+        val o = if (f.size == 17) 1 else 0
         return PendingItem(
             id = dec(f[0]) ?: throw IllegalArgumentException("待确认记录缺 id"),
             name = dec(f[1]) ?: "",
@@ -299,16 +296,18 @@ object IntakeCodec {
             categoryLabel = dec(f[4]) ?: "",
             category = dec(f[5])?.let { Category.valueOf(it) },
             seasons = decList(f[6]).map { Season.valueOf(it) }.toSet(),
-            status = dec(f[7])?.let { ItemStatus.valueOf(it) },
-            uncertainFields = decList(f[8]).map { PendingField.valueOf(it) }.toSet(),
-            photoHash = dec(f[9]),
-            photoPath = dec(f[10]),
-            lowConfidenceReason = dec(f[11]),
-            isDemoRecognition = dec(f[12]) == "true",
-            itemId = dec(f[13]),
-            colorName = dec(f[14]),
-            colorHex = dec(f[15]),
-            tags = decList(f[16]),
+            // 旧记录不确定字段可能含已删的 STATUS，过滤掉不带回。
+            uncertainFields = decList(f[7 + o])
+                .mapNotNull { runCatching { PendingField.valueOf(it) }.getOrNull() }
+                .toSet(),
+            photoHash = dec(f[8 + o]),
+            photoPath = dec(f[9 + o]),
+            lowConfidenceReason = dec(f[10 + o]),
+            isDemoRecognition = dec(f[11 + o]) == "true",
+            itemId = dec(f[12 + o]),
+            colorName = dec(f[13 + o]),
+            colorHex = dec(f[14 + o]),
+            tags = decList(f[15 + o]),
         )
     }
 
@@ -870,7 +869,7 @@ class IntakeService(
 
     private suspend fun confirmPendingLocked(item: PendingItem): WardrobeItem {
         val wardrobeItem = item.toWardrobeItem()
-            ?: throw IllegalStateException("品类、季节、状态填完并有照片才能入库")
+            ?: throw IllegalStateException("品类、季节填完并有照片才能入库")
         // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
         // 写 Room 成功后才出队，失败时队列和已填选择原样保留。页面重试传的
         // 可能是旧对象，先复用队列里已落盘的 id，再用待确认 id 确定性派生。

@@ -4,14 +4,12 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
-import com.wenwen.wardrobe.ui.flowedit.BodyInfo
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
 import com.wenwen.wardrobe.ui.match.demoMatchPool
@@ -20,8 +18,9 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import com.wenwen.wardrobe.ui.detail.ItemStatus as DetailItemStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * 20 编辑与 21 定版的宿主数据解析（Issue #126 线 A）。
@@ -52,32 +51,14 @@ fun Season.flowLabel(): String = when (this) {
     Season.ALL_SEASON -> "四季"
 }
 
-fun ItemStatus.toDetailStatus(): DetailItemStatus = when (this) {
-    ItemStatus.WEARABLE -> DetailItemStatus.WEARABLE
-    ItemStatus.WASHING -> DetailItemStatus.WASHING
-    ItemStatus.STORED -> DetailItemStatus.STORED
-    ItemStatus.NEEDS_REPAIR -> DetailItemStatus.REPAIR
-}
-
-fun DetailItemStatus.toDomainStatus(): ItemStatus = when (this) {
-    DetailItemStatus.WEARABLE -> ItemStatus.WEARABLE
-    DetailItemStatus.WASHING -> ItemStatus.WASHING
-    DetailItemStatus.STORED -> ItemStatus.STORED
-    DetailItemStatus.REPAIR -> ItemStatus.NEEDS_REPAIR
-}
-
 /** 演示会话里的一件单品。只活在本次打开 App 的内存里。 */
 data class SessionItem(
     val id: String,
     val name: String,
     val category: Category,
     val seasonLabel: String = "四季",
-    val status: ItemStatus = ItemStatus.WEARABLE,
     val meta: String = "",
     @DrawableRes val imageRes: Int = R.drawable.demo_item_coat,
-    val wearCount: Int = 0,
-    val lastWornDaysAgo: Int? = null,
-    val storageLocation: String = "未标注",
     val liked: Boolean = false,
     val deleted: Boolean = false,
 )
@@ -89,12 +70,9 @@ data class SessionItem(
 class DemoSessionStore {
     private val items = linkedMapOf<String, SessionItem>()
     private val outfits = linkedMapOf<String, TodayOutfit>()
-    private val wearRecords = mutableListOf<WearRecord>()
-    // 种子最近穿着基线：定版纠正删记录后按剩余记录重算，无剩余回基线，
-    // 不把撤销后的单品留成今天穿过。
-    private val seedLastWornById = mutableMapOf<String, Int?>()
-    // 详情手动记录的最近穿着基线，与定版记录分开：纠正定版不覆盖手动记录。
-    private val manualLastWornById = mutableMapOf<String, Int?>()
+    // 穿着记录用 StateFlow 持有：详情或定版写一条，宿主推荐管线
+    // 立刻收到发射重新聚合信号，与真实 Room 仓储同一观察口径。
+    private val wearRecords = MutableStateFlow<List<WearRecord>>(emptyList())
 
     init {
         val detail = ItemDetailData()
@@ -105,40 +83,7 @@ class DemoSessionStore {
                 category = Category.OUTERWEAR,
                 meta = detail.meta,
                 imageRes = detail.imageRes ?: R.drawable.demo_item_coat,
-                wearCount = detail.wearCount,
-                lastWornDaysAgo = detail.lastWornDaysAgo,
-                storageLocation = detail.storageLocation,
-                status = detail.status.toDomainStatus(),
                 liked = detail.liked,
-            ),
-        )
-        // 14 统计页闲置三件与衣橱演示条目同图不同名，独立 id 种子，
-        // 点统计行进详情看到的是统计行上那件，不串到衣橱同图单品。
-        put(
-            SessionItem(
-                id = "stats-floral-dress",
-                name = "碎花连衣裙",
-                category = Category.DRESS,
-                imageRes = R.drawable.demo_item_skirt,
-                lastWornDaysAgo = 62,
-            ),
-        )
-        put(
-            SessionItem(
-                id = "stats-denim-jacket",
-                name = "牛仔外套",
-                category = Category.OUTERWEAR,
-                imageRes = R.drawable.demo_item_blazer,
-                lastWornDaysAgo = 48,
-            ),
-        )
-        put(
-            SessionItem(
-                id = "stats-cardigan",
-                name = "针织开衫",
-                category = Category.TOP,
-                imageRes = R.drawable.demo_item_cardigan,
-                lastWornDaysAgo = 35,
             ),
         )
         demoWardrobeEntries.forEach { entry ->
@@ -149,7 +94,6 @@ class DemoSessionStore {
                     category = entry.category,
                     meta = entry.detail,
                     imageRes = entry.imageRes ?: R.drawable.demo_item_coat,
-                    status = entry.status,
                 ),
             )
         }
@@ -161,7 +105,6 @@ class DemoSessionStore {
                     category = item.slot.category,
                     meta = item.detail,
                     imageRes = item.imageRes ?: R.drawable.demo_item_coat,
-                    status = item.status,
                 ),
             )
         }
@@ -186,7 +129,6 @@ class DemoSessionStore {
     private fun put(item: SessionItem) {
         if (item.id !in items) {
             items[item.id] = item
-            seedLastWornById[item.id] = item.lastWornDaysAgo
         }
     }
 
@@ -212,73 +154,43 @@ class DemoSessionStore {
         }
     }
 
-    /** 20 编辑回写演示会话：改名、改状态、删除与撤销删除都落在这里。 */
+    /** 20 编辑回写演示会话：改名、删除与撤销删除都落在这里。 */
     fun applyEdit(editable: EditableItem, deleted: Boolean) {
         val current = items[editable.id] ?: return
         items[editable.id] = current.copy(
             name = editable.name,
-            status = editable.status,
             deleted = deleted,
         )
     }
 
-    /** 08 详情改状态、喜欢、记录穿着、删除回写演示会话。 */
+    /** 08 详情喜欢、删除回写演示会话。记录穿着只进穿着记录，不回写展示字段。 */
     fun applyDetail(data: ItemDetailData, deleted: Boolean) {
         val current = items[data.id] ?: return
-        // 详情手动记录穿着（次数增加）单独记基线，不进定版记录集；
-        // 普通状态回写不固化定版产生的今天。纠正定版只撤销定版那批。
-        if (data.wearCount > current.wearCount) {
-            manualLastWornById[data.id] = data.lastWornDaysAgo
-        }
         items[data.id] = current.copy(
             name = data.name,
-            status = data.status.toDomainStatus(),
-            wearCount = data.wearCount,
-            lastWornDaysAgo = data.lastWornDaysAgo,
-            storageLocation = data.storageLocation,
             liked = data.liked,
             deleted = deleted,
         )
     }
 
     fun wearRecordsOf(itemId: String): List<WearRecord> =
-        wearRecords.filter { it.itemId == itemId }
+        wearRecords.value.filter { it.itemId == itemId }
+
+    fun allWearRecords(): List<WearRecord> = wearRecords.value
+
+    /** 全部演示穿着记录的持续观察流，写记录即发射新列表。 */
+    fun observeWearRecords(): Flow<List<WearRecord>> = wearRecords.asStateFlow()
 
     internal fun addDemoWearRecords(records: List<WearRecord>) {
         records.forEach { record ->
             val item = items[record.itemId]
             check(item != null && !item.deleted) { "演示会话里没有这件单品" }
         }
-        records.forEach { record ->
-            wearRecords.add(record)
-            val item = items.getValue(record.itemId)
-            items[record.itemId] = item.copy(
-                wearCount = item.wearCount + 1,
-                lastWornDaysAgo = 0,
-            )
-        }
+        wearRecords.value = wearRecords.value + records
     }
 
     internal fun deleteDemoWearRecords(ids: List<String>) {
-        val removed = wearRecords.filter { it.id in ids }
-        wearRecords.removeAll { it.id in ids }
-        removed.forEach { record ->
-            val item = items[record.itemId] ?: return@forEach
-            val remaining = wearRecords.filter { it.itemId == record.itemId }
-            val fromRecords = remaining.maxOfOrNull { it.wornDate }?.let {
-                (java.time.LocalDate.now().toEpochDay() - it).toInt().coerceAtLeast(0)
-            }
-            // 种子、手动、剩余定版记录三者取最近（天数最小）。
-            val lastWorn = listOfNotNull(
-                seedLastWornById[record.itemId],
-                manualLastWornById[record.itemId],
-                fromRecords,
-            ).minOrNull()
-            items[record.itemId] = item.copy(
-                wearCount = (item.wearCount - 1).coerceAtLeast(0),
-                lastWornDaysAgo = lastWorn,
-            )
-        }
+        wearRecords.value = wearRecords.value.filterNot { it.id in ids }
     }
 }
 
@@ -309,7 +221,11 @@ class DemoWearRecordRepository(
     private val store: DemoSessionStore,
 ) : WearRecordRepository {
     override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
-        flowOf(store.wearRecordsOf(itemId))
+        store.observeWearRecords()
+            .map { records -> records.filter { it.itemId == itemId } }
+
+    override fun observeAllWearRecords(): Flow<List<WearRecord>> =
+        store.observeWearRecords()
 
     override suspend fun addWearRecord(record: WearRecord): WearRecord =
         addWearRecords(listOf(record)).first()
@@ -384,7 +300,6 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     categoryLabel = category.flowLabel(),
     seasonLabel = seasons.takeIf { it.isNotEmpty() }
         ?.joinToString("、") { it.flowLabel() } ?: "未标注",
-    status = status,
     photoLabel = if (photoHash.isNotBlank()) "已录入照片" else "",
 )
 
@@ -393,20 +308,13 @@ fun SessionItem.toEditableItem(): EditableItem = EditableItem(
     name = name,
     categoryLabel = category.flowLabel(),
     seasonLabel = seasonLabel,
-    status = status,
 )
 
-fun WardrobeItem.toDetailData(nowMillis: Long = System.currentTimeMillis()): ItemDetailData =
+fun WardrobeItem.toDetailData(): ItemDetailData =
     ItemDetailData(
         id = id,
         name = name,
         meta = listOfNotNull(colorName, category.flowLabel()).joinToString(" · "),
-        wearCount = wearCount,
-        lastWornDaysAgo = lastWornAt?.let {
-            ((nowMillis - it) / 86_400_000L).toInt().coerceAtLeast(0)
-        },
-        storageLocation = storageLocation ?: "未标注",
-        status = status.toDetailStatus(),
         // 真实单品不带演示图：照片文件渲染未接线前详情显示占位文案。
         imageRes = null,
         combos = emptyList(),
@@ -417,10 +325,6 @@ fun SessionItem.toDetailData(): ItemDetailData = ItemDetailData(
     name = name,
     meta = meta.ifBlank { category.flowLabel() },
     imageRes = imageRes,
-    wearCount = wearCount,
-    lastWornDaysAgo = lastWornDaysAgo,
-    storageLocation = storageLocation,
-    status = status.toDetailStatus(),
     liked = liked,
     combos = if (id == ItemDetailData().id) ItemDetailData().combos else emptyList(),
 )
@@ -462,6 +366,41 @@ object LikedPrefs {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putStringSet(KEY_IDS, ids)
+            .apply()
+    }
+}
+
+/**
+ * 收藏与喜欢两个列表各自移除过的搭配 id，本机偏好持久化（Issue #132）。
+ * 引用已删单品的套在本页移除后，重启不再复现；两列表分开记，
+ * 移除一处不影响另一处。清空全部数据时由 BackupService 同步清掉。
+ */
+object RemovedOutfitPrefs {
+    const val PREFS_NAME = "outfit-lists"
+    private const val KEY_REMOVED_FAVORITES = "removed-favorite-ids"
+    private const val KEY_REMOVED_LIKES = "removed-like-ids"
+
+    fun loadFavorites(context: Context): Set<String> = load(context, KEY_REMOVED_FAVORITES)
+
+    fun loadLikes(context: Context): Set<String> = load(context, KEY_REMOVED_LIKES)
+
+    fun saveFavorites(context: Context, ids: Set<String>) =
+        save(context, KEY_REMOVED_FAVORITES, ids)
+
+    fun saveLikes(context: Context, ids: Set<String>) =
+        save(context, KEY_REMOVED_LIKES, ids)
+
+    private fun load(context: Context, key: String): Set<String> =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(key, emptySet())
+            ?.toSet() ?: emptySet()
+
+    private fun save(context: Context, key: String, ids: Set<String>) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(key, ids)
             .apply()
     }
 }

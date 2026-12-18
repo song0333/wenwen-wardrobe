@@ -10,8 +10,8 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentyNineRoutesAndThreeTabs() {
-        assertEquals(29, WenwenRoute.entries.size)
+    @Test fun twentyFourRoutesAndThreeTabs() {
+        assertEquals(24, WenwenRoute.entries.size)
         assertEquals(
             listOf(WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match),
             WenwenRoute.tabs,
@@ -19,18 +19,18 @@ class NavigationTest {
     }
 
     @Test fun bottomBarRules() {
-        // 只有三 Tab 带底栏；录入、周计划是二级页，设计图无底栏（Issue #69/#70 开工先修旧口径）
+        // 只有三 Tab 带底栏；其余是二级页，无底栏。周计划/尺码/分享/统计/失效已删（Issue #132）
         listOf(
             WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match,
         ).forEach { assertTrue("$it 应带底栏", it.showsBottomBar) }
         listOf(
-            WenwenRoute.Import, WenwenRoute.WeekPlan,
+            WenwenRoute.Import,
             WenwenRoute.ItemDetail, WenwenRoute.Settings, WenwenRoute.TryOn, WenwenRoute.Shuffle,
-            WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share,
-            WenwenRoute.Style, WenwenRoute.Stats, WenwenRoute.Likes,
+            WenwenRoute.Favorites,
+            WenwenRoute.Style, WenwenRoute.Likes,
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
             WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
-            WenwenRoute.EditItem, WenwenRoute.Finalize, WenwenRoute.InvalidOutfit,
+            WenwenRoute.EditItem, WenwenRoute.Finalize,
             WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings,
             WenwenRoute.AboutSettings, WenwenRoute.BackupSettings,
             WenwenRoute.ThemeSettings, WenwenRoute.NotificationSettings,
@@ -41,8 +41,8 @@ class NavigationTest {
     @Test fun secondaryPagePushAndBack() {
         val navigator = WenwenNavigator()
         assertEquals(WenwenRoute.Today, navigator.current)
-        navigator.navigate(WenwenRoute.WeekPlan)
-        assertEquals(WenwenRoute.WeekPlan, navigator.current)
+        navigator.navigate(WenwenRoute.Favorites)
+        assertEquals(WenwenRoute.Favorites, navigator.current)
         assertEquals(WenwenRoute.Today, navigator.currentTab)
         assertTrue(navigator.canGoBack)
         assertTrue(navigator.goBack())
@@ -54,7 +54,7 @@ class NavigationTest {
     @Test fun tabSwitchClearsSecondaryPages() {
         val navigator = WenwenNavigator()
         navigator.navigate(WenwenRoute.ItemDetail)
-        navigator.navigate(WenwenRoute.Share)
+        navigator.navigate(WenwenRoute.Likes)
         navigator.selectTab(WenwenRoute.Wardrobe)
         assertEquals(WenwenRoute.Wardrobe, navigator.current)
         assertFalse(navigator.canGoBack)
@@ -108,7 +108,7 @@ class NavigationTest {
     // 规则，不许靠豁免绕过；真实可达性靠页面交互测试与真机抽检补。
     // ------------------------------------------------------------------
 
-    /** 临时豁免：路由 -> 理由。豁免项必须确实零入边，入边接通后本测试变红逼删豁免。当前无豁免，全量门禁生效（22 入口已由线B接通）。 */
+    /** 临时豁免：路由 -> 理由。豁免项必须确实零入边，入边接通后本测试变红逼删豁免。当前无豁免，全量门禁生效（减法删五页后每路由仍有真实入边）。 */
     private val pendingInboundExemptions: Map<WenwenRoute, String> = emptyMap()
 
     /**

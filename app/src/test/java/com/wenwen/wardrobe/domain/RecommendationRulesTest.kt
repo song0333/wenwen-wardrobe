@@ -1,14 +1,16 @@
 package com.wenwen.wardrobe.domain
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.RecommendationService
 import com.wenwen.wardrobe.domain.rules.RecommendationSourceKind
 import com.wenwen.wardrobe.domain.rules.RecommendedOutfit
+import com.wenwen.wardrobe.domain.rules.WearSignal
+import com.wenwen.wardrobe.domain.rules.wearSignalsOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -21,66 +23,82 @@ class RecommendationRulesTest {
     private fun item(
         id: String,
         category: Category,
-        status: ItemStatus = ItemStatus.WEARABLE,
         seasons: List<Season> = emptyList(),
-        wearCount: Int = 0,
-        lastWornAt: Long? = null,
+        deletedAt: Long? = null,
     ) = WardrobeItem(
         id = id,
         name = "单品$id",
         category = category,
-        status = status,
         seasons = seasons,
         photoHash = "$id.webp",
-        wearCount = wearCount,
-        lastWornAt = lastWornAt,
+        deletedAt = deletedAt,
     )
 
     private fun wardrobe() = listOf(
-        item("top-worn", Category.TOP, wearCount = 20, lastWornAt = 1_000L),
-        item("top-idle", Category.TOP, wearCount = 0),
+        item("top-idle", Category.TOP),
+        item("top-worn", Category.TOP),
         item("bottom", Category.BOTTOM),
         item("shoes", Category.SHOES),
         item("bag", Category.BAG),
-        item("top-washing", Category.TOP, status = ItemStatus.WASHING),
-        item("bottom-stored", Category.BOTTOM, status = ItemStatus.STORED),
+        item("top-deleted", Category.TOP, deletedAt = 1L),
+        item("bottom-deleted", Category.BOTTOM, deletedAt = 1L),
     )
 
-    @Test fun localRulePicksWearableIdleFirstWithShortReason() {
-        val result = LocalRuleRecommender.recommend(RecommendationRequest(candidateItems = wardrobe()))
+    /** 穿了记录后台信号：top-worn 穿得多且最近穿过，排序靠后。 */
+    private fun wearSignals() = mapOf(
+        "top-worn" to WearSignal(count = 20, lastWornEpochDay = 20_000L),
+    )
+
+    private fun request(
+        items: List<WardrobeItem> = wardrobe(),
+        locked: List<String> = emptyList(),
+        count: Int = 1,
+        season: Season? = null,
+        excluded: Set<String> = emptySet(),
+    ) = RecommendationRequest(
+        candidateItems = items,
+        lockedItemIds = locked,
+        excludedOutfitKeys = excluded,
+        count = count,
+        season = season,
+        wearSignals = wearSignals(),
+    )
+
+    @Test fun localRulePicksLessWornFirstWithShortReason() {
+        val result = LocalRuleRecommender.recommend(request())
         assertEquals(1, result.size)
         val outfit = result.single()
         assertEquals(RecommendationSourceKind.LOCAL_RULE, outfit.source)
         assertTrue(outfit.reason.length <= 30)
-        // 闲置的上装优先，洗衣中和已收纳不进来
+        // 穿得少的上装优先，已删除不进来
         assertEquals(listOf("top-idle", "bottom", "shoes", "bag"), outfit.itemIds)
     }
 
     @Test fun localRuleRespectsSeasonAndLocked() {
         val items = listOf(
-            item("top-summer", Category.TOP, seasons = listOf(Season.SUMMER), wearCount = 0),
-            item("top-winter", Category.TOP, seasons = listOf(Season.WINTER), wearCount = 5),
+            item("top-summer", Category.TOP, seasons = listOf(Season.SUMMER)),
+            item("top-winter", Category.TOP, seasons = listOf(Season.WINTER)),
             item("bottom", Category.BOTTOM),
-            item("shoes-locked", Category.SHOES, status = ItemStatus.WASHING),
+            item("shoes-locked", Category.SHOES, deletedAt = 1L),
         )
         val seasonal = LocalRuleRecommender.recommend(
-            RecommendationRequest(candidateItems = items, season = Season.WINTER),
+            request(items = items, season = Season.WINTER),
         )
         assertEquals("top-winter", seasonal.single().itemIds.first())
 
-        // 锁定单品保留；锁定的不可穿时整套不凑，返回空
+        // 锁定单品保留；锁定的已删除时整套不凑，返回空
         val locked = LocalRuleRecommender.recommend(
-            RecommendationRequest(candidateItems = wardrobe(), lockedItemIds = listOf("top-worn")),
+            request(locked = listOf("top-worn")),
         )
         assertEquals("top-worn", locked.single().itemIds.first())
         assertTrue(
             LocalRuleRecommender.recommend(
-                RecommendationRequest(candidateItems = items, lockedItemIds = listOf("shoes-locked")),
+                request(items = items, locked = listOf("shoes-locked")),
             ).isEmpty(),
         )
         assertTrue(
             LocalRuleRecommender.recommend(
-                RecommendationRequest(candidateItems = wardrobe(), lockedItemIds = listOf("missing")),
+                request(locked = listOf("missing")),
             ).isEmpty(),
         )
     }
@@ -106,17 +124,16 @@ class RecommendationRulesTest {
     }
 
     @Test fun localRuleVariantsAndExclusions() {
-        val items = wardrobe() + item("bottom2", Category.BOTTOM, wearCount = 3)
+        val items = wardrobe() + item("bottom2", Category.BOTTOM)
         val two = LocalRuleRecommender.recommend(
-            RecommendationRequest(candidateItems = items, count = 2),
+            request(items = items, count = 2),
         )
         assertEquals(2, two.size)
         assertEquals(2, two.map { it.key }.distinct().size)
 
         val excluded = LocalRuleRecommender.recommend(
-            RecommendationRequest(
-                candidateItems = wardrobe(),
-                excludedOutfitKeys = setOf(two.first().key, "bag,bottom,shoes,top-idle"),
+            request(
+                excluded = setOf(two.first().key, "bag,bottom,shoes,top-idle"),
             ),
         )
         assertTrue(excluded.none { it.key == "bag,bottom,shoes,top-idle" })
@@ -131,11 +148,11 @@ class RecommendationRulesTest {
     @Test fun localRuleLockedDressAndBottom() {
         val items = wardrobe() + item("dress", Category.DRESS)
         val lockedDress = LocalRuleRecommender.recommend(
-            RecommendationRequest(candidateItems = items, lockedItemIds = listOf("dress")),
+            request(items = items, locked = listOf("dress")),
         )
         assertEquals(listOf("dress", "shoes", "bag"), lockedDress.single().itemIds)
         val lockedBottom = LocalRuleRecommender.recommend(
-            RecommendationRequest(candidateItems = items, lockedItemIds = listOf("bottom", "shoes")),
+            request(items = items, locked = listOf("bottom", "shoes")),
         )
         assertEquals(listOf("top-idle", "bottom", "shoes", "bag"), lockedBottom.single().itemIds)
     }
@@ -148,11 +165,11 @@ class RecommendationRulesTest {
             seenCandidateIds = request.candidateItems.map { it.id }
             listOf(RecommendedOutfit(listOf("top-worn", "bottom"), "这样搭清爽", RecommendationSourceKind.AI))
         })
-        val result = service.recommend(RecommendationRequest(candidateItems = wardrobe()))
+        val result = service.recommend(request())
         assertEquals(RecommendationSourceKind.AI, result.single().source)
         assertEquals(listOf("top-worn", "bottom"), result.single().itemIds)
-        // 发给外部推荐的候选已过滤洗衣中和已收纳
-        assertTrue("top-washing" !in seenCandidateIds && "bottom-stored" !in seenCandidateIds)
+        // 发给外部推荐的候选已过滤已删除
+        assertTrue("top-deleted" !in seenCandidateIds && "bottom-deleted" !in seenCandidateIds)
     }
 
     @Test fun timeoutFallsBackToLocalRule() = runBlocking {
@@ -163,7 +180,7 @@ class RecommendationRulesTest {
             },
             timeoutMs = 50,
         )
-        val result = service.recommend(RecommendationRequest(candidateItems = wardrobe()))
+        val result = service.recommend(request())
         assertEquals(RecommendationSourceKind.LOCAL_RULE, result.single().source)
         assertEquals(listOf("top-idle", "bottom", "shoes", "bag"), result.single().itemIds)
         assertEquals(8_000L, RecommendationService.DEFAULT_TIMEOUT_MS)
@@ -173,7 +190,7 @@ class RecommendationRulesTest {
         val failing = RecommendationService(remote = { throw IllegalStateException("服务忙") })
         assertEquals(
             RecommendationSourceKind.LOCAL_RULE,
-            failing.recommend(RecommendationRequest(candidateItems = wardrobe())).single().source,
+            failing.recommend(request()).single().source,
         )
 
         // 输出含候选外单品、理由超长、缺锁定单品，整套丢弃后降级
@@ -188,14 +205,14 @@ class RecommendationRulesTest {
         })
         assertEquals(
             RecommendationSourceKind.LOCAL_RULE,
-            invalid.recommend(RecommendationRequest(candidateItems = wardrobe())).single().source,
+            invalid.recommend(request()).single().source,
         )
 
         val missingLocked = RecommendationService(remote = {
             listOf(RecommendedOutfit(listOf("top-idle", "bottom"), "没带锁定", RecommendationSourceKind.AI))
         })
         val lockedResult = missingLocked.recommend(
-            RecommendationRequest(candidateItems = wardrobe(), lockedItemIds = listOf("bag")),
+            request(locked = listOf("bag")),
         )
         assertEquals(RecommendationSourceKind.LOCAL_RULE, lockedResult.single().source)
         assertTrue("bag" in lockedResult.single().itemIds)
@@ -211,9 +228,8 @@ class RecommendationRulesTest {
             )
         })
         val result = service.recommend(
-            RecommendationRequest(
-                candidateItems = wardrobe(),
-                excludedOutfitKeys = setOf("bottom,top-worn"),
+            request(
+                excluded = setOf("bottom,top-worn"),
                 count = 2,
             ),
         )
@@ -221,10 +237,84 @@ class RecommendationRulesTest {
         assertEquals(listOf("第一套", "第三套"), result.map { it.reason })
     }
 
+    /**
+     * 穿着仓储记录聚合进推荐请求后真影响排序（Issue #132）：
+     * 没有记录时按 id 选 top-idle；top-idle 有穿着记录后改选没穿过的
+     * top-worn。已删除记录不算信号。
+     */
+    @Test fun wearRecordsFeedRequestAndChangeRanking() {
+        val items = wardrobe()
+        val noSignal = LocalRuleRecommender.recommend(
+            RecommendationRequest(
+                candidateItems = items,
+                wearSignals = wearSignalsOf(emptyList()),
+            ),
+        ).single()
+        // 无信号时按候选池顺序，池首件 top-idle 先选
+        assertEquals("top-idle", noSignal.itemIds.first())
+
+        val records = listOf(
+            WearRecord(id = "w1", itemId = "top-idle", wornDate = 19_990L),
+            WearRecord(id = "w2", itemId = "top-idle", wornDate = 20_000L),
+            WearRecord(
+                id = "w3",
+                itemId = "top-worn",
+                wornDate = 20_000L,
+                deletedAt = 1L,
+            ),
+        )
+        val signals = wearSignalsOf(records)
+        assertEquals(WearSignal(count = 2, lastWornEpochDay = 20_000L), signals["top-idle"])
+        assertEquals(null, signals["top-worn"])
+
+        val withSignal = LocalRuleRecommender.recommend(
+            RecommendationRequest(candidateItems = items, wearSignals = signals),
+        ).single()
+        assertEquals("top-worn", withSignal.itemIds.first())
+    }
+
+    /**
+     * 外套与配饰补凑（Issue #132）：有外套补外套，包与配饰只取一件
+     * 且包优先；没有包时取配饰；已锁定配饰时不再加包。
+     */
+    @Test fun localRuleCompletesOuterwearAndAccessory() {
+        val withBag = listOf(
+            item("top", Category.TOP),
+            item("bottom", Category.BOTTOM),
+            item("outer", Category.OUTERWEAR),
+            item("shoes", Category.SHOES),
+            item("accessory", Category.ACCESSORY),
+            item("bag", Category.BAG),
+        )
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "bag"),
+            LocalRuleRecommender.recommend(
+                RecommendationRequest(candidateItems = withBag),
+            ).single().itemIds,
+        )
+        val accessoryOnly = withBag.filter { it.id != "bag" }
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "accessory"),
+            LocalRuleRecommender.recommend(
+                RecommendationRequest(candidateItems = accessoryOnly),
+            ).single().itemIds,
+        )
+        val lockedAccessory = LocalRuleRecommender.recommend(
+            RecommendationRequest(
+                candidateItems = withBag,
+                lockedItemIds = listOf("accessory"),
+            ),
+        ).single()
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "accessory"),
+            lockedAccessory.itemIds,
+        )
+    }
+
     @Test fun callerCancellationIsNotSwallowed() {
         val service = RecommendationService(remote = { throw CancellationException("取消") })
         assertThrows(CancellationException::class.java) {
-            runBlocking { service.recommend(RecommendationRequest(candidateItems = wardrobe())) }
+            runBlocking { service.recommend(request()) }
         }
         Unit
     }

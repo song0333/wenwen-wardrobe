@@ -3,10 +3,6 @@
     <cache-path
         name="updates"
         path="updates/" />
-    <!-- 12 分享页系统分享图片：固定一名覆盖写，chooser 读完不删，下次覆盖即清理 -->
-    <cache-path
-        name="share"
-        path="share/" />
     <!-- 16 连拍系统相机临时文件：复制三档进应用目录后删除，不留全尺寸副本。 -->
     <cache-path
         name="camera"

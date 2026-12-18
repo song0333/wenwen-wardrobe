@@ -1,0 +1,147 @@
+package com.wenwen.wardrobe
+
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
+import com.wenwen.wardrobe.domain.rules.WearSignal
+import com.wenwen.wardrobe.ui.navigation.DemoSessionStore
+import com.wenwen.wardrobe.ui.navigation.DemoWearRecordRepository
+import com.wenwen.wardrobe.ui.navigation.HostRecommendation
+import com.wenwen.wardrobe.ui.navigation.buildHostRecommendation
+import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
+import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
+import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 宿主推荐管线实证（Issue #132）：生产宿主构造 RecommendationRequest
+ * 走推荐规则产出今日套，演示候选池也真走管线；经穿着仓储写一条
+ * 记录后，持续观察的 Flow 发射并重新聚合信号，今日首套排序随之变化。
+ */
+class RecommendationHostControllerTest {
+
+    @Test fun demoPoolPipelineFirstOutfitMatchesDesign() {
+        val host = buildHostRecommendation(
+            candidateItems = demoCandidateItems(),
+            records = emptyList(),
+            isDemo = true,
+            season = Season.WINTER,
+        )
+        // 请求真构造：候选是演示池转的单品，信号为空，产出四套
+        assertEquals(demoCandidateItems().map { it.id }, host.request.candidateItems.map { it.id })
+        assertTrue(host.request.wearSignals.isEmpty())
+        assertEquals(4, host.outfits.size)
+        assertEquals(4, host.todayOutfits.size)
+        // 无信号首套逐件等于设计初始套，整屏截图口径不变
+        val first = host.todayOutfits.first()
+        assertEquals(
+            listOf("outer-coat", "top-knit", "bottom-trousers", "shoes-loafers", "bag-tote"),
+            first.items.map { it.id },
+        )
+        assertEquals("羊绒大衣配直筒西裤，保暖又利落。", first.reason)
+    }
+
+    @Test fun recordingWearThroughRepositoryReordersTodayFirstOutfit() = runBlocking {
+        val store = DemoSessionStore()
+        val repository = DemoWearRecordRepository(store)
+        val updates = mutableListOf<HostRecommendation>()
+        val job = launch {
+            observeHostRecommendations(
+                wearRecords = repository.observeAllWearRecords(),
+                candidateItems = { demoCandidateItems() },
+                isDemo = { true },
+                season = Season.WINTER,
+            ) { updates += it }
+        }
+        try {
+            withTimeout(5_000) { while (updates.isEmpty()) delay(10) }
+            assertEquals(
+                "top-knit",
+                updates.last().todayOutfits.first().items[1].id,
+            )
+            // 经仓储真写一条穿着记录（详情记录穿着同一路径），
+            // Flow 发射后宿主重构造请求，信号进请求且首套换上衣。
+            repository.addWearRecord(
+                WearRecord(itemId = "top-knit", wornDate = 20_000L),
+            )
+            withTimeout(5_000) { while (updates.size < 2) delay(10) }
+            val after = updates.last()
+            assertEquals(
+                WearSignal(count = 1, lastWornEpochDay = 20_000L),
+                after.request.wearSignals["top-knit"],
+            )
+            assertEquals(
+                "top-stripe",
+                after.todayOutfits.first().items[1].id,
+            )
+        } finally {
+            job.cancel()
+        }
+        Unit
+    }
+
+    @Test fun wearFlowFailureKeepsLastRecommendationAndStops() = runBlocking {
+        val updates = mutableListOf<HostRecommendation>()
+        observeHostRecommendations(
+            wearRecords = flow {
+                emit(emptyList())
+                throw IllegalStateException("仓储观察失败")
+            },
+            candidateItems = { demoCandidateItems() },
+            isDemo = { true },
+        ) { updates += it }
+        assertEquals(1, updates.size)
+        Unit
+    }
+
+    @Test fun realCandidatesMapDisplayAndInsufficientProducesNoTodayOutfit() {
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id,
+            name = "真实$id",
+            category = category,
+            colorName = "米白",
+            photoHash = "$id.webp",
+        )
+        val full = listOf(
+            real("r-top", Category.TOP),
+            real("r-bottom", Category.BOTTOM),
+            real("r-outer", Category.OUTERWEAR),
+            real("r-shoes", Category.SHOES),
+            real("r-bag", Category.BAG),
+        )
+        val host = buildHostRecommendation(full, emptyList(), isDemo = false)
+        val first = host.todayOutfits.first()
+        assertEquals(
+            listOf("r-outer", "r-top", "r-bottom", "r-shoes", "r-bag"),
+            first.items.map { it.id },
+        )
+        assertEquals("真实r-top", first.items[1].name)
+        // 真实套不显示假天气，理由是规则一句话
+        assertEquals("", first.weatherLine)
+        assertTrue(first.reason.isNotBlank())
+
+        // 真实候选不足五部位：规则能凑的套也不冒充今日套，宿主走空状态
+        val insufficient = buildHostRecommendation(
+            candidateItems = full.take(2),
+            records = emptyList(),
+            isDemo = false,
+        )
+        assertTrue(insufficient.todayOutfits.isEmpty())
+    }
+
+    @Test fun seasonOfMonthMapping() {
+        assertEquals(Season.SPRING, seasonOfMonth(3))
+        assertEquals(Season.SUMMER, seasonOfMonth(7))
+        assertEquals(Season.AUTUMN, seasonOfMonth(10))
+        assertEquals(Season.WINTER, seasonOfMonth(12))
+        assertEquals(Season.WINTER, seasonOfMonth(1))
+    }
+}

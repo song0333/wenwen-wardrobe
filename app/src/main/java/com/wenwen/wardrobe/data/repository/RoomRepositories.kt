@@ -9,11 +9,9 @@ import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
-import com.wenwen.wardrobe.domain.repository.WeekPlanRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -39,9 +37,6 @@ class RoomItemRepository(
         check(existing?.deletedAt == null) { "单品已删除，不能再更新" }
         val saved = item.copy(
             id = item.id.ifBlank { IdGenerator.newId() },
-            // 穿着汇总只由穿着记录维护，不许手改
-            wearCount = existing?.wearCount ?: 0,
-            lastWornAt = existing?.lastWornAt,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
             deletedAt = null,
@@ -100,6 +95,9 @@ class RoomWearRecordRepository(
     override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
         dao.observeForItem(itemId).map { list -> list.map { it.toDomain() } }
 
+    override fun observeAllWearRecords(): Flow<List<WearRecord>> =
+        dao.observeAll().map { list -> list.map { it.toDomain() } }
+
     override suspend fun addWearRecord(record: WearRecord): WearRecord {
         WardrobeValidation.validateWearRecord(record)
         val now = clock()
@@ -112,7 +110,6 @@ class RoomWearRecordRepository(
         db.withTransaction {
             check(itemDao.getById(saved.itemId) != null) { "穿着记录关联的单品不存在或已删除" }
             dao.upsert(saved.toEntity())
-            refreshItemWearSummary(saved.itemId, now)
         }
         return saved
     }
@@ -128,7 +125,7 @@ class RoomWearRecordRepository(
                 deletedAt = null,
             )
         }
-        // 单事务：任一单品不存在整批回滚，不留半套记录与错误汇总。
+        // 单事务：任一单品不存在整批回滚，不留半套记录。
         db.withTransaction {
             saved.forEach { record ->
                 check(itemDao.getById(record.itemId) != null) {
@@ -136,7 +133,6 @@ class RoomWearRecordRepository(
                 }
             }
             saved.forEach { dao.upsert(it.toEntity()) }
-            saved.map { it.itemId }.distinct().forEach { refreshItemWearSummary(it, now) }
         }
         return saved
     }
@@ -144,64 +140,11 @@ class RoomWearRecordRepository(
     override suspend fun deleteWearRecords(ids: List<String>) {
         val now = clock()
         db.withTransaction {
-            val itemIds = ids.mapNotNull { dao.getById(it)?.itemId }.distinct()
             ids.forEach { dao.softDelete(it, now) }
-            itemIds.forEach { refreshItemWearSummary(it, now) }
         }
     }
 
     override suspend fun deleteWearRecord(id: String) {
-        val now = clock()
-        db.withTransaction {
-            val record = dao.getById(id) ?: return@withTransaction
-            dao.softDelete(id, now)
-            refreshItemWearSummary(record.itemId, now)
-        }
-    }
-
-    /** wearCount 和 lastWornAt 从未删除穿着记录重算，lastWornAt 存穿着日零点毫秒。 */
-    private suspend fun refreshItemWearSummary(itemId: String, now: Long) {
-        val item = itemDao.getById(itemId) ?: return
-        val count = dao.countForItem(itemId)
-        val lastWornAt = dao.lastWornDateForItem(itemId)?.times(86_400_000L)
-        itemDao.upsert(
-            item.copy(wearCount = count, lastWornAt = lastWornAt, updatedAt = now),
-        )
-    }
-}
-
-class RoomWeekPlanRepository(
-    private val db: WardrobeDatabase,
-    private val clock: () -> Long = System::currentTimeMillis,
-) : WeekPlanRepository {
-    private val dao = db.weekPlanDao()
-
-    override fun observeWeekPlan(fromDate: Long, toDate: Long): Flow<List<WeekPlanEntry>> =
-        dao.observeRange(fromDate, toDate).map { list -> list.map { it.toDomain() } }
-
-    override suspend fun getPlanForDate(planDate: Long): WeekPlanEntry? =
-        dao.getForDate(planDate)?.toDomain()
-
-    override suspend fun upsertPlanEntry(entry: WeekPlanEntry): WeekPlanEntry {
-        WardrobeValidation.validateWeekPlanEntry(entry)
-        val now = clock()
-        return db.withTransaction {
-            val existing = if (entry.id.isBlank()) null else dao.getByIdIncludingDeleted(entry.id)
-            check(existing?.deletedAt == null) { "周计划已删除，不能再更新" }
-            val sameDay = dao.getForDate(entry.planDate)
-            check(sameDay == null || sameDay.id == entry.id) { "这一天已经排了搭配" }
-            val saved = entry.copy(
-                id = entry.id.ifBlank { IdGenerator.newId() },
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now,
-                deletedAt = null,
-            )
-            dao.upsert(saved.toEntity())
-            saved
-        }
-    }
-
-    override suspend fun deletePlanEntry(id: String) {
         dao.softDelete(id, clock())
     }
 }

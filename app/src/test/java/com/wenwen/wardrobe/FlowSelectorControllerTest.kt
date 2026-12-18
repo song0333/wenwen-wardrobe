@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerController
@@ -14,31 +13,28 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 18/19 纯逻辑：可穿过滤、筛选、复查、原子应用、喜欢撤销（Issue #86）。 */
+/** 18/19 纯逻辑：目标部位、筛选、复查、原子应用、喜欢撤销。 */
 class FlowSelectorControllerTest {
 
     private fun item(
         id: String,
         name: String = id,
         slot: String = "上衣",
-        status: ItemStatus = ItemStatus.WEARABLE,
         categoryLabel: String = "针织",
         season: Season = Season.SPRING,
         color: String = "",
-    ) = SelectorItem(id, name, slot, Category.TOP, categoryLabel, season, "春秋", color, status)
+    ) = SelectorItem(id, name, slot, Category.TOP, categoryLabel, season, "春秋", color)
 
-    @Test fun onlyWearableTargetSlotShown() {
+    @Test fun onlyTargetSlotShown() {
         val c = ItemSelectorController(
             items = listOf(
                 item("a"),
-                item("b", status = ItemStatus.WASHING),
-                item("c", status = ItemStatus.STORED),
-                item("d", status = ItemStatus.NEEDS_REPAIR),
-                item("e", slot = "下装"),
+                item("b"),
+                item("c", slot = "下装"),
             ),
             targetSlotLabel = "上衣",
         )
-        assertEquals(listOf("a"), c.visibleItems().map { it.id })
+        assertEquals(listOf("a", "b"), c.visibleItems().map { it.id })
     }
 
     @Test fun searchByNameAndColorAndFilterChips() {
@@ -59,9 +55,9 @@ class FlowSelectorControllerTest {
         assertEquals(6, c.visibleItems().size)
     }
 
-    @Test fun unwearableNeverAppearsViaSearch() {
+    @Test fun otherSlotNeverAppearsViaSearch() {
         val c = ItemSelectorController(
-            listOf(item("a", name = "米白针织", status = ItemStatus.WASHING)),
+            listOf(item("a", name = "米白针织", slot = "下装")),
             "上衣",
         )
         c.updateQuery("米白")
@@ -86,13 +82,11 @@ class FlowSelectorControllerTest {
         val locks = setOf("coat-camel", "jeans-straight")
         val c = ItemSelectorController(items, "上衣", lockedItemIds = locks)
         c.select("top-tee-white")
-        val stale = items.map {
-            if (it.id == "top-tee-white") it.copy(status = ItemStatus.WASHING) else it
-        }
+        val stale = items.filterNot { it.id == "top-tee-white" }
         assertNull(c.submit(stale))
         assertNull(c.selectedId)
-        assertTrue(c.statusMessage!!.contains("不可穿"))
-        // 复查失败后列表已换新，洗衣中的那件不再出现
+        assertTrue(c.statusMessage!!.contains("不在衣橱"))
+        // 复查失败后列表已换新，已不在衣橱的那件不再出现
         assertTrue(c.visibleItems().none { it.id == "top-tee-white" })
         c.select("top-knit-cream")
         val result = c.submit(stale)

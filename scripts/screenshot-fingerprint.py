@@ -26,6 +26,11 @@ PATTERNS = [
     "app/src/main/java/com/wenwen/wardrobe/ui/components",
     "app/src/main/java/com/wenwen/wardrobe/ui/theme",
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenShell.kt",
+    # 宿主推荐管线、推荐规则与演示候选池决定今日首套（Issue #132），
+    # 改它们可能改变今日整屏图，同步进指纹；ci.yml ui 正则同口径。
+    "app/src/main/java/com/wenwen/wardrobe/ui/navigation/RecommendationHost.kt",
+    "app/src/main/java/com/wenwen/wardrobe/domain/rules/RecommendationRules.kt",
+    "app/src/main/java/com/wenwen/wardrobe/ui/match/MatchModels.kt",
     # 路由枚举决定底栏显隐、Tab 集合与起始路由，直接影响今日页整屏图
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenRoute.kt",
     "app/src/main/res",

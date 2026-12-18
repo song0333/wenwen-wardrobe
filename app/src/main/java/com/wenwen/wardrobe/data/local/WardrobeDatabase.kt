@@ -6,9 +6,10 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * 本地库是唯一数据源。版本 1。
+ * 本地库是唯一数据源。版本 2（Issue #132 减法）。
  * 表结构改动升版本并在 Migrations 里加迁移步骤，不许删库重建，
  * 所以这里不调 fallbackToDestructiveMigration，缺迁移就报错暴露问题。
  */
@@ -17,7 +18,6 @@ import androidx.room.migration.Migration
         ItemEntity::class,
         OutfitEntity::class,
         WearRecordEntity::class,
-        WeekPlanEntity::class,
     ],
     version = WardrobeDatabase.VERSION,
     exportSchema = true,
@@ -27,10 +27,9 @@ abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
     abstract fun outfitDao(): OutfitDao
     abstract fun wearRecordDao(): WearRecordDao
-    abstract fun weekPlanDao(): WeekPlanDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
@@ -41,10 +40,46 @@ abstract class WardrobeDatabase : RoomDatabase() {
 }
 
 /**
- * 迁移骨架。以后升版本时在这里加 Migration 并登记到 ALL，
- * 迁移只加字段不删字段，旧备份恢复用例保留，迁移测试随版本补。
- * 例：val MIGRATION_1_2 = object : Migration(1, 2) { override fun migrate(db) { ... } }
+ * 迁移步骤。旧备份恢复用例保留，迁移测试随版本补。
+ * 1 到 2（Issue #132 朋友反馈减法，用户 2026-12-18 裁决）：
+ * 单品表重建，去掉状态、穿着次数、上次穿、存放位置四列与状态索引，
+ * 基本字段和照片引用原样保留；周计划整表删除；
+ * 穿着记录保留作后台信号，旧 PLAN_AUTO 来源统一改记 MANUAL。
+ * 这是唯一一次删列迁移：删的都是裁决作废的展示字段，不动单品基本数据。
  */
 object Migrations {
-    val ALL: Array<Migration> = emptyArray()
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `items_new` (" +
+                    "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                    "`color_name` TEXT, `color_hex` TEXT, `seasons` TEXT NOT NULL, " +
+                    "`photo_hash` TEXT NOT NULL, `cutout_hash` TEXT, `tags` TEXT NOT NULL, " +
+                    "`note` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                    "`deleted_at` INTEGER, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "INSERT INTO `items_new` (`id`, `name`, `category`, `color_name`, `color_hex`, " +
+                    "`seasons`, `photo_hash`, `cutout_hash`, `tags`, `note`, `created_at`, " +
+                    "`updated_at`, `deleted_at`, `sync_state`) " +
+                    "SELECT `id`, `name`, `category`, `color_name`, `color_hex`, `seasons`, " +
+                    "`photo_hash`, `cutout_hash`, `tags`, `note`, `created_at`, `updated_at`, " +
+                    "`deleted_at`, `sync_state` FROM `items`",
+            )
+            db.execSQL("DROP TABLE `items`")
+            db.execSQL("ALTER TABLE `items_new` RENAME TO `items`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_items_category` ON `items` (`category`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_items_deleted_at` ON `items` (`deleted_at`)",
+            )
+            db.execSQL("DROP TABLE IF EXISTS `week_plan`")
+            db.execSQL(
+                "UPDATE `wear_records` SET `source` = 'MANUAL' WHERE `source` = 'PLAN_AUTO'",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
 }

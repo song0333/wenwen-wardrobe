@@ -104,14 +104,14 @@ class FlowImportScreenTest {
         }
         composeRule.onNodeWithText("待确认").assertIsDisplayed()
         composeRule.onNodeWithText("拿不准才要确认 · 还剩 3 件").assertIsDisplayed()
-        composeRule.onNodeWithText("米白针织开衫，春秋可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织开衫，适合春秋").assertIsDisplayed()
         composeRule.onNodeWithText("置信度 82% · 不确定处已标出").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("季节（必填），不确定，请核对")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("跳过这件，稍后再确认").performClick()
-        composeRule.onNodeWithText("黑色直筒裤，四季可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("黑色直筒裤，四季都行").assertIsDisplayed()
         composeRule.onNodeWithText("确认入库，下一件").performClick()
-        composeRule.onNodeWithText("碎花连衣裙，夏季可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("碎花连衣裙，适合夏季").assertIsDisplayed()
     }
 
     @Test fun pendingIncompleteBlocksConfirm() {
@@ -124,7 +124,7 @@ class FlowImportScreenTest {
                             PendingItem(
                                 id = "x",
                                 name = "未知单品",
-                                aiLine = "没认出来，请补三项",
+                                aiLine = "没认出来，请补两项",
                                 confidencePercent = 40,
                                 categoryLabel = "请选择品类",
                             ),
@@ -134,9 +134,8 @@ class FlowImportScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("确认入库").assertIsNotEnabled()
-        composeRule.onNodeWithText("还差品类、季节、状态，填完就能入库").assertIsDisplayed()
+        composeRule.onNodeWithText("还差品类、季节，填完就能入库").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("春").performClick()
-        composeRule.onNodeWithContentDescription("可穿").performClick()
         composeRule.onNodeWithText("还差品类，填完就能入库").assertIsDisplayed()
     }
 
@@ -150,7 +149,7 @@ class FlowImportScreenTest {
                             PendingItem(
                                 id = "a",
                                 name = "米白针织开衫",
-                                aiLine = "米白针织开衫，春秋可穿",
+                                aiLine = "米白针织开衫，适合春秋",
                                 confidencePercent = 96,
                                 categoryLabel = "上衣 · 针织衫",
                             ),
@@ -164,7 +163,7 @@ class FlowImportScreenTest {
             }
         }
         composeRule.onNodeWithText("查看并修改").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("米白针织开衫，春秋可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织开衫，适合春秋").assertIsDisplayed()
     }
 
     @Test fun pendingEmptyState() {

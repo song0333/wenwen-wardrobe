@@ -48,16 +48,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 17 待确认表单。拿不准才确认，必填不超过 3：品类、季节、状态；
+ * 17 待确认表单。拿不准才确认，必填两项：品类、季节（状态已随减法删除，Issue #132）；
  * 不确定处标出；重拍、裁剪旋转入口；跳过保留队列；
- * 确认前不参与推荐、洗牌和计划；直入库汇总给查看并修改入口纠正。
+ * 确认前不参与推荐和洗牌；直入库汇总给查看并修改入口纠正。
  *
  * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
  * 主按钮 y700。缺素材登记：裁剪旋转图标不在 assets/icons 共享集，
@@ -208,13 +207,6 @@ fun PendingConfirmScreen(
                             refresh(null)
                         }
                     },
-                    onStatus = { status ->
-                        if (!confirming) {
-                            controller.updateStatus(status)
-                            queueChanged()
-                            refresh(null)
-                        }
-                    },
                 )
                 // 低置信原因行占高时收紧留白，主按钮仍在 361x800 首屏内。
                 Spacer(Modifier.height(if (item.lowConfidenceReason != null) 96.dp else 184.dp))
@@ -300,7 +292,6 @@ private val PendingField.label: String
     get() = when (this) {
         PendingField.CATEGORY -> "品类"
         PendingField.SEASON -> "季节"
-        PendingField.STATUS -> "状态"
     }
 
 private val categoryOptions = listOf(
@@ -326,7 +317,6 @@ private fun PendingForm(
     onCropRotate: () -> Unit,
     onCategory: () -> Unit,
     onSeason: (Season) -> Unit,
-    onStatus: (ItemStatus) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     Row(Modifier.fillMaxWidth()) {
@@ -442,24 +432,7 @@ private fun PendingForm(
             )
         }
     }
-    Spacer(Modifier.height(2.dp))
-    FieldLabel("状态（必填）", uncertain = PendingField.STATUS in item.uncertainFields)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(
-            ItemStatus.WEARABLE to "可穿",
-            ItemStatus.WASHING to "洗衣中",
-            ItemStatus.STORED to "已收纳",
-            ItemStatus.NEEDS_REPAIR to "待修补",
-        ).forEach { (status, label) ->
-            FlowChip(
-                label = label,
-                selected = item.status == status,
-                onClick = { onStatus(status) },
-                stateStyle = true,
-            )
-        }
-    }
-    Spacer(Modifier.height(3.dp))
+    Spacer(Modifier.height(14.dp))
     Text(
         "更多标签可跳过，不必填",
         style = WenwenTokens.Typography.caption,

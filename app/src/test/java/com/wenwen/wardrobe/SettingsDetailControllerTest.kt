@@ -198,7 +198,7 @@ class SettingsDetailControllerTest {
     @Test
     fun clearAllNeedsTwoConfirmsAndCancelKeepsData() {
         val controller = SettingsDetailController(
-            SettingsDetailState(bodyInfoPresent = true, recycleCount = 2),
+            SettingsDetailState(recycleCount = 2),
         )
         // 跳过第一步直接第二步被拒绝
         controller.confirmClearAllSecond()
@@ -206,13 +206,12 @@ class SettingsDetailControllerTest {
         controller.requestClearAll()
         controller.cancelClearAll()
         assertEquals(ClearAllStep.IDLE, controller.state.clearAllStep)
-        assertTrue(controller.state.bodyInfoPresent)
+        assertEquals(2, controller.state.recycleCount)
         controller.requestClearAll()
         controller.confirmClearAllFirst()
         assertEquals(ClearAllStep.SECOND_CONFIRM, controller.state.clearAllStep)
         controller.confirmClearAllSecond()
         assertEquals(ClearAllStep.DONE, controller.state.clearAllStep)
-        assertFalse(controller.state.bodyInfoPresent)
         assertEquals(0, controller.state.recycleCount)
         assertTrue(controller.state.exportExcludesCredentials)
     }

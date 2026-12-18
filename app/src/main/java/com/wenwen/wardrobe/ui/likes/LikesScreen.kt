@@ -55,19 +55,21 @@ private val outfits = listOf(
 
 /**
  * 15 喜欢。共12套洗牌喜欢的，与收藏双列表不合并，演示标签。
- * 正常卡保持不可点；失效套标需要调整，点击带 outfitId 进 22。
- * 回调必填，不用默认空实现掩盖未接线。
+ * 正常卡保持不可点；引用已删单品的套卡上直接提示并允许移除喜欢，
+ * 不再进失效搭配页（Issue #132）。回调必填，不用默认空实现掩盖未接线。
  */
 @Composable
 fun LikesScreen(
     onBack: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit,
-    invalidOutfitIds: Set<String>,
-    onOpenInvalidOutfit: (String) -> Unit,
+    missingItemOutfitIds: Set<String>,
+    onRemoveLike: (String) -> Unit,
+    removedOutfitIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     var tab by rememberSaveable { mutableStateOf("喜欢") }
+    var removedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -102,22 +104,19 @@ fun LikesScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
-        outfits.forEach { outfit ->
-            val needsAdjustment = outfit.outfitId in invalidOutfitIds
+        outfits.filter { it.outfitId !in removedIds && it.outfitId !in removedOutfitIds }.forEach { outfit ->
+            val hasMissingItem = outfit.outfitId in missingItemOutfitIds
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
                     .background(colors.pageBackground)
-                    .then(
-                        if (needsAdjustment) {
-                            Modifier.clickable { onOpenInvalidOutfit(outfit.outfitId) }
-                                .semantics {
-                                    contentDescription = "${outfit.name}，需要调整，点按处理"
-                                }
+                    .semantics {
+                        contentDescription = if (hasMissingItem) {
+                            "${outfit.name}，有单品已删除，可移除喜欢"
                         } else {
-                            Modifier
-                        },
-                    )
+                            outfit.name
+                        }
+                    }
                     .padding(10.dp),
             ) {
                 Image(painterResource(outfit.img), outfit.name, contentScale = ContentScale.Crop,
@@ -136,16 +135,33 @@ fun LikesScreen(
                         modifier = Modifier.padding(top = 6.dp))
                     Text(outfit.date, style = WenwenTokens.Typography.caption, color = colors.textSecondary,
                         modifier = Modifier.padding(top = 18.dp))
+                    if (hasMissingItem) {
+                        Text(
+                            "这套里有单品已删除",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.clip(WenwenTokens.Radius.capsule)
                             .background(colors.surface).padding(horizontal = 8.dp, vertical = 3.dp)) {
                             Text("演示数据", style = WenwenTokens.Typography.label, color = colors.textSecondary)
                         }
-                        if (needsAdjustment) {
-                            Box(Modifier.clip(WenwenTokens.Radius.capsule)
-                                .background(colors.accentPink.copy(alpha = 0.35f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                Text("需要调整", style = WenwenTokens.Typography.label, color = colors.textPrimary)
+                        if (hasMissingItem) {
+                            Box(
+                                Modifier.clip(WenwenTokens.Radius.capsule)
+                                    .background(colors.accentPink.copy(alpha = 0.35f))
+                                    .clickable {
+                                        removedIds = removedIds + outfit.outfitId
+                                        onRemoveLike(outfit.outfitId)
+                                    }
+                                    .semantics {
+                                        contentDescription = "移除喜欢，${outfit.name}"
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text("移除喜欢", style = WenwenTokens.Typography.label, color = colors.textPrimary)
                             }
                         }
                     }

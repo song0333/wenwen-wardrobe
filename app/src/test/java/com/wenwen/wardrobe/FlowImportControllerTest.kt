@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
@@ -15,7 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 16/17 纯逻辑：分流、部分失败、草稿、必填三项、跳过队列、直入库纠正。 */
+/** 16/17 纯逻辑：分流、部分失败、草稿、必填两项、跳过队列、直入库纠正。 */
 class FlowImportControllerTest {
 
     private fun shot(id: String, status: ShotStatus, confidence: Float? = null) =
@@ -79,7 +78,6 @@ class FlowImportControllerTest {
         id: String,
         category: Category? = Category.TOP,
         seasons: Set<Season> = setOf(Season.SPRING),
-        status: ItemStatus? = ItemStatus.WEARABLE,
         uncertain: Set<PendingField> = emptySet(),
     ) = PendingItem(
         id = id,
@@ -89,17 +87,16 @@ class FlowImportControllerTest {
         categoryLabel = "上衣 · 针织衫",
         category = category,
         seasons = seasons,
-        status = status,
         uncertainFields = uncertain,
     )
 
-    @Test fun requiredThreeFieldsGateConfirm() {
+    @Test fun requiredTwoFieldsGateConfirm() {
         val incomplete = PendingConfirmController(
-            listOf(pending("a", category = null, seasons = emptySet(), status = null)),
+            listOf(pending("a", category = null, seasons = emptySet())),
         )
         assertFalse(incomplete.current!!.canConfirm)
         assertEquals(
-            listOf(PendingField.CATEGORY, PendingField.SEASON, PendingField.STATUS),
+            listOf(PendingField.CATEGORY, PendingField.SEASON),
             incomplete.current!!.missingFields,
         )
         assertFalse(incomplete.confirmCurrent())
@@ -107,7 +104,6 @@ class FlowImportControllerTest {
 
         incomplete.updateCategory(Category.TOP, "上衣 · 针织衫")
         incomplete.toggleSeason(Season.AUTUMN)
-        incomplete.updateStatus(ItemStatus.WASHING)
         assertTrue(incomplete.current!!.canConfirm)
         assertTrue(incomplete.confirmCurrent())
         assertEquals(0, incomplete.remaining)
@@ -119,13 +115,13 @@ class FlowImportControllerTest {
             listOf(
                 pending(
                     "a",
-                    uncertain = setOf(PendingField.SEASON, PendingField.STATUS),
+                    uncertain = setOf(PendingField.SEASON, PendingField.CATEGORY),
                 ),
             ),
         )
         c.toggleSeason(Season.AUTUMN)
-        assertEquals(setOf(PendingField.STATUS), c.current!!.uncertainFields)
-        c.updateStatus(ItemStatus.STORED)
+        assertEquals(setOf(PendingField.CATEGORY), c.current!!.uncertainFields)
+        c.updateCategory(Category.TOP, "上衣 · 针织衫")
         assertTrue(c.current!!.uncertainFields.isEmpty())
     }
 

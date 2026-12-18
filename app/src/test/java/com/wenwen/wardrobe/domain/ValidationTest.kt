@@ -2,12 +2,10 @@ package com.wenwen.wardrobe.domain
 
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.IdGenerator
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -25,9 +23,8 @@ class ValidationTest {
         tags = tags,
     )
 
-    @Test fun categoryHasEightAndStatusHasFour() {
+    @Test fun categoryHasEight() {
         assertEquals(8, Category.entries.size)
-        assertEquals(4, ItemStatus.entries.size)
     }
 
     @Test fun randomIdsDoNotCollide() {
@@ -61,10 +58,7 @@ class ValidationTest {
         }
     }
 
-    @Test fun longStorageNoteAndBadColorRejected() {
-        assertThrows(IllegalArgumentException::class.java) {
-            WardrobeValidation.validateItem(item().copy(storageLocation = "层".repeat(21)))
-        }
+    @Test fun longNoteAndBadColorRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             WardrobeValidation.validateItem(item().copy(note = "注".repeat(101)))
         }
@@ -96,20 +90,13 @@ class ValidationTest {
         }
     }
 
-    @Test fun wearAndPlanConstraints() {
+    @Test fun wearConstraints() {
         WardrobeValidation.validateWearRecord(WearRecord(itemId = "a", wornDate = 20_000))
         assertThrows(IllegalArgumentException::class.java) {
             WardrobeValidation.validateWearRecord(WearRecord(itemId = "", wornDate = 20_000))
         }
         assertThrows(IllegalArgumentException::class.java) {
             WardrobeValidation.validateWearRecord(WearRecord(itemId = "a", wornDate = 0))
-        }
-        WardrobeValidation.validateWeekPlanEntry(WeekPlanEntry(planDate = 20_000, outfitId = "o"))
-        assertThrows(IllegalArgumentException::class.java) {
-            WardrobeValidation.validateWeekPlanEntry(WeekPlanEntry(planDate = 20_000, outfitId = ""))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            WardrobeValidation.validateWeekPlanEntry(WeekPlanEntry(planDate = 0, outfitId = "o"))
         }
     }
 }

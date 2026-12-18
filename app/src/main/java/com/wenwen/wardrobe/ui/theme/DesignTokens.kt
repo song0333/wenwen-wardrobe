@@ -127,7 +127,7 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val caption = TextStyle(        // 颜色尺码、状态说明
+        val caption = TextStyle(        // 颜色、说明文字
             fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,

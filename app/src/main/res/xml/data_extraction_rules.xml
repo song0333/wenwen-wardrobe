@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 身高体重只存本机（Issue #126 线C）：云备份与设备迁移都排除 body-info -->
+<!-- 旧版身高体重偏好已退役（Issue #132）：云备份与设备迁移都排除 body-info -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="body-info.xml" />

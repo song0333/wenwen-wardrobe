@@ -18,15 +18,9 @@ import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
-import com.wenwen.wardrobe.ui.flowedit.BodyInfo
-import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
-import com.wenwen.wardrobe.ui.weekplan.WeekPlanScreen
-import com.wenwen.wardrobe.ui.weekplan.demoAiCandidates
-import com.wenwen.wardrobe.ui.weekplan.demoWeekPlanState
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
-import com.wenwen.wardrobe.ui.stats.StatsScreen
-import com.wenwen.wardrobe.ui.share.ShareScreen
+import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -109,60 +103,16 @@ class ScreenshotTest {
         capture("src/test/screenshots/item-detail-dark.png")
     }
 
-
-
-
-
-    @Test fun sizeadviceLight() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { SizeAdviceScreen(onBack = {}, onNavigate = {}, initialBodyInfo = BodyInfo(165, 48)) }
-        }
-        capture("src/test/screenshots/size-advice-light.png")
-    }
-
-    @Test fun sizeadviceDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { SizeAdviceScreen(onBack = {}, onNavigate = {}, initialBodyInfo = BodyInfo(165, 48)) }
-        }
-        capture("src/test/screenshots/size-advice-dark.png")
-    }
-
-
-    @Test fun weekplanLight() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                WeekPlanScreen(
-                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
-                    initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
-                )
-            }
-        }
-        capture("src/test/screenshots/week-plan-light.png")
-    }
-
-    @Test fun weekplanDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                WeekPlanScreen(
-                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
-                    initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
-                )
-            }
-        }
-        capture("src/test/screenshots/week-plan-dark.png")
-    }
-
-
     @Test fun likesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveLike = {}) }
         }
         capture("src/test/screenshots/likes-light.png")
     }
 
     @Test fun likesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveLike = {}) }
         }
         capture("src/test/screenshots/likes-dark.png")
     }
@@ -170,46 +120,16 @@ class ScreenshotTest {
 
     @Test fun favoritesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
         }
         capture("src/test/screenshots/favorites-light.png")
     }
 
     @Test fun favoritesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
         }
         capture("src/test/screenshots/favorites-dark.png")
-    }
-
-
-    @Test fun statsLight() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { StatsScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/stats-light.png")
-    }
-
-    @Test fun statsDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { StatsScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/stats-dark.png")
-    }
-
-
-    @Test fun shareLight() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { ShareScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/share-light.png")
-    }
-
-    @Test fun shareDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { ShareScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/share-dark.png")
     }
 
     @Test fun settingsLight() {
@@ -627,7 +547,7 @@ class ScreenshotTest {
     @Test fun shuffleEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                Shuffle(state = ShuffleUiState.Empty(wearableCount = 3))
+                Shuffle(state = ShuffleUiState.Empty(availableCount = 3))
             }
         }
         capture("src/test/screenshots/shuffle-empty-light.png")
@@ -636,7 +556,7 @@ class ScreenshotTest {
     @Test fun shuffleEmptyDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                Shuffle(state = ShuffleUiState.Empty(wearableCount = 3))
+                Shuffle(state = ShuffleUiState.Empty(availableCount = 3))
             }
         }
         capture("src/test/screenshots/shuffle-empty-dark.png")
