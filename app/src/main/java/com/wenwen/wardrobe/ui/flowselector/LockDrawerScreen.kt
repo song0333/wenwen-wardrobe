@@ -87,7 +87,9 @@ fun LockDrawerScreen(
     fun bump() {
         snapshot = Triple(controller.lockedIds, controller.liked, controller.statusMessage)
     }
-    val (lockedSnapshot, likedSnapshot, statusSnapshot) = snapshot
+    val (lockedSnapshot, _, statusSnapshot) = snapshot
+    // 喜欢状态由界面直接持有，保证点击后立刻重组；控制器同步记录
+    var likedSnapshot by remember(initialState, initialLockedIds) { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
@@ -116,7 +118,7 @@ fun LockDrawerScreen(
                             selected = likedSnapshot
                         }
                         .clickable(role = Role.Button) {
-                            if (likedSnapshot) { controller.undoLike(); onUndoLike() } else controller.like()
+                            if (likedSnapshot) { controller.undoLike(); likedSnapshot = false; onUndoLike() } else { controller.like(); likedSnapshot = true }
                             bump()
                         }
                         .padding(horizontal = 12.dp),
@@ -151,7 +153,7 @@ fun LockDrawerScreen(
                         )
                         Box(
                             Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                                .clickable(role = Role.Button) { controller.undoLike(); onUndoLike(); bump() }
+                                .clickable(role = Role.Button) { controller.undoLike(); likedSnapshot = false; onUndoLike(); bump() }
                                 .padding(horizontal = 8.dp)
                                 .semantics { contentDescription = "撤销喜欢，回到原卡" },
                             contentAlignment = Alignment.Center,
