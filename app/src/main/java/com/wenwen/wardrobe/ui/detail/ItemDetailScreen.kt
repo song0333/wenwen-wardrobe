@@ -94,7 +94,7 @@ fun ItemDetailScreen(
         Spacer(Modifier.height(8.dp))
         // 大图卡
         Box(
-            modifier = Modifier.fillMaxWidth().height(300.dp)
+            modifier = Modifier.fillMaxWidth().height(282.dp)
                 .clip(WenwenTokens.Radius.cardLarge)
                 .background(colors.productCardBackground),
         ) {
