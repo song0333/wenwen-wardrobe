@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
@@ -159,7 +160,8 @@ class FlowSelectorScreenTest {
                 LockDrawerScreen(onBack = {}, onUndoLike = { undoCallbacks++ })
             }
         }
-        composeRule.onNodeWithText("喜欢").performClick()
+        composeRule.onNodeWithContentDescription("喜欢这套")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         // 喜欢行在预览卡下沿，状态以节点存在加撤销回调双证
         composeRule.onNodeWithText("已喜欢这套").assertExists()
         composeRule.onNodeWithContentDescription("撤销喜欢，回到原卡").performClick()
