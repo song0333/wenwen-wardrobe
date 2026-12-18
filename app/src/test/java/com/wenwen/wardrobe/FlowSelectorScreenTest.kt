@@ -152,13 +152,17 @@ class FlowSelectorScreenTest {
     }
 
     @Test fun lockDrawerLikeUndoReturnsToCard() {
+        var undoCallbacks = 0
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LockDrawerScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(onBack = {}, onUndoLike = { undoCallbacks++ })
+            }
         }
         composeRule.onNodeWithContentDescription("喜欢这套").performClick()
         composeRule.onNodeWithText("已喜欢这套").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("撤销喜欢，回到原卡").performClick()
         composeRule.onNodeWithText("已喜欢这套").assertDoesNotExist()
+        assertEquals(1, undoCallbacks)
         composeRule.onNodeWithContentDescription("驼色大衣，外套，已锁定，点按解除")
             .assertIsDisplayed()
     }

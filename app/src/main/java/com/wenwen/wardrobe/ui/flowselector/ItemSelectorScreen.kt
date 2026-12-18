@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -71,11 +70,13 @@ fun ItemSelectorScreen(
     },
     onSubmit: (SelectorSubmitResult) -> Unit = {},
     onGoWardrobe: () -> Unit = {},
-    onRetry: () -> Unit = {},
+    /** 重试结果由调用方给出，不把回调触发当加载成功。 */
+    onRetry: () -> SelectorUiState = { SelectorUiState.Content(demoSelectorItems()) },
 ) {
     val colors = LocalWenwenColors.current
-    var state by remember { mutableStateOf(initialState) }
-    val controller = remember {
+    // initialState 与 initialSelectedId 是一次性初始值，参数变化重建内部状态
+    var state by remember(initialState) { mutableStateOf(initialState) }
+    val controller = remember(targetSlotLabel, lockedItemIds, initialState) {
         ItemSelectorController(
             items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
             targetSlotLabel = targetSlotLabel,
@@ -127,11 +128,10 @@ fun ItemSelectorScreen(
                     message = s.message,
                     actionText = "重试",
                     onAction = {
-                        // 失败保留搜索和筛选，只重试加载
-                        onRetry()
-                        val items = freshItems()
-                        controller.updateItems(items)
-                        state = SelectorUiState.Content(items)
+                        // 失败保留搜索和筛选，只重试加载，结果以调用方返回为准
+                        val next = onRetry()
+                        if (next is SelectorUiState.Content) controller.updateItems(next.items)
+                        state = next
                         bump()
                     },
                 )
@@ -153,10 +153,13 @@ fun ItemSelectorScreen(
                     SelectorSecondaryButton(text = "去衣橱改状态", onClick = onGoWardrobe)
                     Spacer(Modifier.weight(1f))
                 } else {
-                    val gridState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = controller.scrollPosition.index,
-                        initialFirstVisibleItemScrollOffset = controller.scrollPosition.offset,
-                    )
+                    // 搜索或筛选变化重建网格状态回到顶部，首次进入恢复保存位置
+                    val gridState = remember(controller.query, controller.filterIndex) {
+                        androidx.compose.foundation.lazy.grid.LazyGridState(
+                            firstVisibleItemIndex = controller.scrollPosition.index,
+                            firstVisibleItemScrollOffset = controller.scrollPosition.offset,
+                        )
+                    }
                     LaunchedEffect(gridState) {
                         snapshotFlow {
                             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
@@ -219,12 +222,16 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
         Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
         contentAlignment = Alignment.TopStart,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.searchFieldHeight)
+        // 视觉底高 33 按设计图，输入与清空的实际可点区高 44
+        Box(
+            Modifier.fillMaxWidth().height(WenwenTokens.Size.searchFieldHeight)
                 .clip(WenwenTokens.Radius.searchField)
-                .background(colors.surface)
+                .background(colors.surface),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
                 .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             BasicTextField(
                 value = query,
@@ -238,6 +245,8 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {}),
                 modifier = Modifier.weight(1f)
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .padding(top = 7.dp)
                     .semantics { contentDescription = "搜索名称或颜色" },
                 decorationBox = { inner ->
                     if (query.isEmpty()) {

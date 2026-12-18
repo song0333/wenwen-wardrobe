@@ -64,11 +64,15 @@ fun LockDrawerScreen(
     applyLocks: (lockedIds: Set<String>) -> Boolean = { true },
     onApplied: (lockedIds: Set<String>) -> Unit = {},
     onDismiss: () -> Unit = onBack,
-    onRetry: () -> Unit = {},
+    /** 撤销喜欢回原卡由调用方完成导航，本屏只撤销喜欢状态并回调。 */
+    onUndoLike: () -> Unit = {},
+    /** 重试结果由调用方给出，不把回调触发当加载成功。 */
+    onRetry: () -> LockUiState = { LockUiState.Content(demoLockItems()) },
 ) {
     val colors = LocalWenwenColors.current
-    var state by remember { mutableStateOf(initialState) }
-    val controller = remember {
+    // initialState 与 initialLockedIds 是一次性初始值，参数变化重建内部状态
+    var state by remember(initialState) { mutableStateOf(initialState) }
+    val controller = remember(initialState, initialLockedIds) {
         LockDrawerController(
             items = (initialState as? LockUiState.Content)?.items ?: emptyList(),
             initialLockedIds = initialLockedIds,
@@ -102,7 +106,7 @@ fun LockDrawerScreen(
                     Modifier.align(Alignment.TopEnd)
                         .size(WenwenTokens.Spacing.minTouchTarget)
                         .clickable(role = Role.Button) {
-                            if (controller.liked) controller.undoLike() else controller.like()
+                            if (controller.liked) { controller.undoLike(); onUndoLike() } else controller.like()
                             bump()
                         }
                         .semantics {
@@ -145,7 +149,7 @@ fun LockDrawerScreen(
                     )
                     Box(
                         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                            .clickable(role = Role.Button) { controller.undoLike(); bump() }
+                            .clickable(role = Role.Button) { controller.undoLike(); onUndoLike(); bump() }
                             .padding(horizontal = 8.dp)
                             .semantics { contentDescription = "撤销喜欢，回到原卡" },
                         contentAlignment = Alignment.Center,
@@ -221,7 +225,7 @@ fun LockDrawerScreen(
                     SelectorMessageCard(
                         message = s.message,
                         actionText = "重试",
-                        onAction = { onRetry(); state = initialState; bump() },
+                        onAction = { state = onRetry(); bump() },
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -330,12 +334,29 @@ private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.size(6.dp))
-            SelectorChip(
-                label = if (locked) "已锁定" else "锁定",
-                selected = locked,
-                onClick = onToggle,
-                contentDescription = "${item.name}${if (locked) "已锁定" else "锁定"}",
-            )
+            // 胶囊只作视觉，整行是唯一可切换控件，避免嵌套可点击重复触发
+            Box(
+                Modifier.height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (locked) colors.chipSelected else colors.surface)
+                    .border(
+                        1.dp,
+                        if (locked) colors.chipSelected else colors.iconBackground,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (locked) "已锁定" else "锁定",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 12.sp,
+                        fontWeight = if (locked) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = if (locked) colors.onChipSelected else colors.textPrimary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
