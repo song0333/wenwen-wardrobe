@@ -113,6 +113,39 @@ class RoomWearRecordRepository(
         return saved
     }
 
+    override suspend fun addWearRecords(records: List<WearRecord>): List<WearRecord> {
+        records.forEach { WardrobeValidation.validateWearRecord(it) }
+        val now = clock()
+        val saved = records.map {
+            it.copy(
+                id = it.id.ifBlank { IdGenerator.newId() },
+                createdAt = now,
+                updatedAt = now,
+                deletedAt = null,
+            )
+        }
+        // 单事务：任一单品不存在整批回滚，不留半套记录与错误汇总。
+        db.withTransaction {
+            saved.forEach { record ->
+                check(itemDao.getById(record.itemId) != null) {
+                    "穿着记录关联的单品不存在或已删除"
+                }
+            }
+            saved.forEach { dao.upsert(it.toEntity()) }
+            saved.map { it.itemId }.distinct().forEach { refreshItemWearSummary(it, now) }
+        }
+        return saved
+    }
+
+    override suspend fun deleteWearRecords(ids: List<String>) {
+        val now = clock()
+        db.withTransaction {
+            val itemIds = ids.mapNotNull { dao.getById(it)?.itemId }.distinct()
+            ids.forEach { dao.softDelete(it, now) }
+            itemIds.forEach { refreshItemWearSummary(it, now) }
+        }
+    }
+
     override suspend fun deleteWearRecord(id: String) {
         val now = clock()
         db.withTransaction {

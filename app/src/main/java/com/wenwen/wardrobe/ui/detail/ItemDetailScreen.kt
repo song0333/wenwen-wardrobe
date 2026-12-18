@@ -333,7 +333,7 @@ fun ItemDetailScreen(
                         Row(Modifier.fillMaxWidth()) {
                             SecondaryAction(
                                 R.drawable.ic_edit, "编辑信息", Modifier.weight(1f),
-                            ) { statusText = "编辑信息稍后补齐" }
+                            ) { onNavigate(WenwenRoute.EditItem) }
                             SecondaryAction(
                                 R.drawable.ic_plus, "记录穿着", Modifier.weight(1f),
                             ) {

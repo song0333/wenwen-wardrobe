@@ -66,6 +66,13 @@ import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.imports.ImportScreen
+import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
+import com.wenwen.wardrobe.ui.flowedit.EditUiState
+import com.wenwen.wardrobe.ui.flowedit.FinalizeHostScreen
+import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
+import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
+import com.wenwen.wardrobe.ui.flowedit.InvalidOutfitScreen
+import com.wenwen.wardrobe.ui.flowedit.InvalidUiState
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -85,7 +92,8 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
         WenwenRoute.TryOn, WenwenRoute.Shuffle, WenwenRoute.Share, WenwenRoute.ItemSelector,
     )
     WenwenRoute.TryOn -> listOf(
-        WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share, WenwenRoute.ItemDetail,
+        WenwenRoute.Finalize, WenwenRoute.Favorites, WenwenRoute.SizeAdvice,
+        WenwenRoute.Share, WenwenRoute.ItemDetail,
     )
     WenwenRoute.Shuffle -> listOf(WenwenRoute.Likes, WenwenRoute.ItemDetail, WenwenRoute.LockDrawer)
     WenwenRoute.Import -> listOf(
@@ -95,10 +103,17 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
     WenwenRoute.PendingConfirm -> emptyList()
     WenwenRoute.ItemSelector -> listOf(WenwenRoute.Wardrobe)
     WenwenRoute.LockDrawer -> emptyList()
-    WenwenRoute.WeekPlan -> listOf(WenwenRoute.Match, WenwenRoute.TryOn)
-    WenwenRoute.ItemDetail -> listOf(WenwenRoute.Match, WenwenRoute.Share)
+    WenwenRoute.WeekPlan -> listOf(
+        WenwenRoute.Match, WenwenRoute.TryOn, WenwenRoute.InvalidOutfit,
+    )
+    WenwenRoute.ItemDetail -> listOf(
+        WenwenRoute.EditItem, WenwenRoute.Match, WenwenRoute.Share,
+    )
+    WenwenRoute.EditItem -> emptyList()
+    WenwenRoute.Finalize -> listOf(WenwenRoute.Match)
+    WenwenRoute.InvalidOutfit -> listOf(WenwenRoute.Favorites, WenwenRoute.WeekPlan)
     WenwenRoute.Settings -> emptyList()
-    WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn)
+    WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn, WenwenRoute.InvalidOutfit)
     WenwenRoute.SizeAdvice -> emptyList()
     WenwenRoute.Share -> emptyList()
     WenwenRoute.Style -> emptyList()
@@ -114,6 +129,8 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
+    /** 21 定版穿着记录写入器。生产由 MainActivity 注入 Room 仓储。 */
+    finalizeRecorder: FinalizeWearRecorder? = null,
 ) {
     val navigator = remember { WenwenNavigator() }
     var version by remember { mutableIntStateOf(0) }
@@ -127,6 +144,13 @@ fun WenwenApp(
     var selectorSlot by remember { mutableStateOf<MatchSlot?>(null) }
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
     val shuffleController = remember { ShuffleController(demoShuffleOutfits) }
+    // 20/21/22 共享宿主状态（Issue #87）：真实数据层接线前生产不塞演示数据，
+    // 编辑页为单品缺失态、定版页为空态、失效页为搭配缺失态，均可返回来源；
+    // 21 的确认/纠正回调已接真实穿着记录仓储（finalizeRecorder），
+    // 有真实搭配清单注入后即走同一写入/撤销路径。
+    val editState by remember { mutableStateOf<EditUiState>(EditUiState.Missing) }
+    val finalizeState by remember { mutableStateOf<FinalizeUiState>(FinalizeUiState.Empty) }
+    val invalidState by remember { mutableStateOf<InvalidUiState>(InvalidUiState.OutfitMissing) }
     // 读一次 version，让返回栈变化触发重组
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -463,6 +487,38 @@ fun WenwenApp(
                         }
                     },
                     isDemo = true,
+                )
+            } else if (route == WenwenRoute.EditItem) {
+                EditItemScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = editState,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Finalize) {
+                FinalizeHostScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = finalizeState,
+                    onReshuffle = {
+                        navigator.navigate(WenwenRoute.Match)
+                        version++
+                    },
+                    recorder = finalizeRecorder,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.InvalidOutfit) {
+                InvalidOutfitScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    initialState = invalidState,
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else PlaceholderScreen(
                 route = route,

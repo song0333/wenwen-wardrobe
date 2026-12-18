@@ -1,5 +1,12 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-18 21 定版确认部位清单行高与热区裁决
+
+- 改了什么：21 定版确认部位清单画面行高保持设计图 28dp，可点击热区按 44dp 上下溢出分区命中（相邻行以行间中线分界、整行可点、TalkBack 边界不重叠），现状定版，不再为凑 44dp 改行高或让相邻热区重叠。FLOW-DESIGN-SPEC 21 节与 16–29 元素契约清单行距 28 口径不变，热区口径按本条执行。
+- 为什么改：设计图清单行距 28dp 与通用热区不小于 44dp 冲突，行高改 44dp 会破坏 361x800 几何量测（清单首行 y551 h28、双钮 y676），热区上下溢出重叠又会让相邻行命中与 TalkBack 边界互相覆盖。PR #118 标记图（28dp 行高对 44dp 热区并排标注）交用户裁决后批准现状。
+- 影响页面：21 定版确认一页；不改设计令牌数值，不改其它页面热区口径。
+- 谁确认：用户 2026-12-18 裁决批准现状（标记图 pr118-hotzone-28v44-annotated-20261218-0049）。
+
 ## 2026-12-18 截图 manifest 指纹收窄到今日页依赖
 
 - 改了什么：截图输入指纹从覆盖 app/src/main 全部文件改为包含清单，只覆盖今日页整屏截图真实渲染依赖（MainActivity、ui/today、ui/components、ui/theme、ui/navigation/WenwenShell.kt 脚手架、res、AndroidManifest、构建文件）；导航脚手架从 WenwenApp 拆到 WenwenShell，WenwenApp 只做路由分发；ci.yml 的 ui 判定同步收窄，改其他页面包或路由接线不要求今日页重截、不刷 manifest，改截图或指纹脚本本身强制校验；manifest 升 schema 2，字段改名 today_input_fingerprint，存量截图保留原 captured_at 迁移不冒充重截；新增 scripts/test-screenshot-fingerprint.py 进截图 CI 防口径回退。

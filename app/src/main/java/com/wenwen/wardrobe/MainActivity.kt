@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
+import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.AppearancePrefs
@@ -31,6 +34,12 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         setContent {
             var appearance by remember { mutableStateOf(AppearancePrefs.load(this)) }
+            // 21 定版确认的穿着记录走本机 Room 仓储，误确认纠正撤销同一批记录。
+            val finalizeRecorder = remember {
+                FinalizeWearRecorder(
+                    RoomWearRecordRepository(WardrobeDatabase.create(this)),
+                )
+            }
             WenwenWardrobeTheme(darkTheme = appearance.isDark(isSystemInDarkTheme())) {
                 WenwenApp(
                     appearance = appearance,
@@ -38,6 +47,7 @@ class MainActivity : ComponentActivity() {
                         appearance = mode
                         AppearancePrefs.save(this, mode)
                     },
+                    finalizeRecorder = finalizeRecorder,
                 )
             }
         }
