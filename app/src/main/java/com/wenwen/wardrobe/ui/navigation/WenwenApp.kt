@@ -195,6 +195,7 @@ fun WenwenApp(
     // 编辑回写任务登记：点完成/返回先等回写落定，失败留在编辑页可见可重试，
     // 不让失败提示落在已离开的页面。
     val editJobs = remember { mutableListOf<kotlinx.coroutines.Job>() }
+    var editLeaving by remember { mutableStateOf(false) }
     // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
@@ -1093,13 +1094,21 @@ fun WenwenApp(
                 EditItemScreen(
                     onBack = {
                         // 先等全部待回写落定：成功才离页，失败留在编辑页
-                        // 显示失败提示并保留修改可重试。
-                        scope.launch {
-                            editJobs.toList().forEach { it.join() }
-                            editJobs.clear()
-                            if (editExternalMessage == null) {
-                                navigator.goBack()
-                                version++
+                        // 显示失败提示并保留修改可重试。等待期间新增的回写
+                        // 继续等到全部落定，重复点返回不重复退栈。
+                        if (!editLeaving) {
+                            editLeaving = true
+                            scope.launch {
+                                while (editJobs.isNotEmpty()) {
+                                    val pending = editJobs.toList()
+                                    editJobs.clear()
+                                    pending.forEach { it.join() }
+                                }
+                                editLeaving = false
+                                if (editExternalMessage == null) {
+                                    navigator.goBack()
+                                    version++
+                                }
                             }
                         }
                     },

@@ -223,6 +223,11 @@ class DemoSessionStore {
     /** 08 详情改状态、喜欢、记录穿着、删除回写演示会话。 */
     fun applyDetail(data: ItemDetailData, deleted: Boolean) {
         val current = items[data.id] ?: return
+        // 详情手动记录穿着不进定版记录集：无定版记录时把最近穿着并入
+        // 基线，之后定版纠正只撤销定版那批，不抹掉手动记录。
+        if (wearRecords.none { it.itemId == data.id }) {
+            seedLastWornById[data.id] = data.lastWornDaysAgo
+        }
         items[data.id] = current.copy(
             name = data.name,
             status = data.status.toDomainStatus(),

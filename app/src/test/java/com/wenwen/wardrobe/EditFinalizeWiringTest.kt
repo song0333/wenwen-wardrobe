@@ -21,6 +21,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.navigation.DemoSessionStore
@@ -200,6 +201,24 @@ class EditFinalizeWiringTest {
             assertEquals(lastWornBefore.getValue(slot.itemId), store.item(slot.itemId)!!.lastWornDaysAgo)
         }
         assertFalse(recorder.correct())
+        // 详情手动记录后定版再纠正：手动的今天保留，只撤销定版那批。
+        val manual = store.item(slots.first().itemId)!!
+        store.applyDetail(
+            ItemDetailData(
+                id = manual.id,
+                wearCount = manual.wearCount + 1,
+                lastWornDaysAgo = 0,
+            ),
+            deleted = false,
+        )
+        val recorder2 = FinalizeWearRecorder(DemoWearRecordRepository(store))
+        assertTrue(recorder2.confirm(slots))
+        assertTrue(recorder2.correct())
+        assertEquals(0, store.item(slots.first().itemId)!!.lastWornDaysAgo)
+        assertEquals(
+            countsBefore.getValue(slots.first().itemId) + 1,
+            store.item(slots.first().itemId)!!.wearCount,
+        )
     } }
 
     @Test fun persistedFinalizeSlotsCarryRealIds() {
