@@ -172,7 +172,7 @@ class EditFinalizeWiringTest {
         assertEquals("驼色羊绒大衣", store.item("coat")!!.name)
     }
 
-    @Test fun demoFinalizeConfirmAndCorrectReallyUndo() = runBlocking {
+    @Test fun demoFinalizeConfirmAndCorrectReallyUndo() { runBlocking {
         val store = DemoSessionStore()
         val outfit = demoTodayOutfits.first()
         val slots = demoFinalizeSlots(outfit)
@@ -197,7 +197,7 @@ class EditFinalizeWiringTest {
             assertEquals(countsBefore.getValue(slot.itemId), store.item(slot.itemId)!!.wearCount)
         }
         assertFalse(recorder.correct())
-    }
+    } }
 
     @Test fun persistedFinalizeSlotsCarryRealIds() {
         val slots = persistedFinalizeSlots(
@@ -210,7 +210,7 @@ class EditFinalizeWiringTest {
         assertEquals(listOf("real-coat", "real-bag"), slots.map { it.itemId })
     }
 
-    @Test fun roomRestoreItemUndoesSoftDelete() = runBlocking {
+    @Test fun roomRestoreItemUndoesSoftDelete() { runBlocking {
         val db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             WardrobeDatabase::class.java,
@@ -232,7 +232,7 @@ class EditFinalizeWiringTest {
         } finally {
             db.close()
         }
-    }
+    } }
 
     @Test fun hostDetailEditSaveWritesBackToDetail() {
         composeRule.setContent {
