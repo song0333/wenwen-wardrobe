@@ -88,6 +88,8 @@ data class StorageBreakdown(
     val dataLabel: String,
     val snapshotLabel: String,
     val snapshotCleanable: Boolean = true,
+    /** 三项合计文案，09 设置页摘要用。 */
+    val totalLabel: String = "",
 )
 
 /** 29 清空二次确认状态机：空闲 → 第一次确认（列范围）→ 第二次确认 → 已清空。 */

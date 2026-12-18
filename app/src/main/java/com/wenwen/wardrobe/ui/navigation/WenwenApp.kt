@@ -551,6 +551,9 @@ fun WenwenApp(
                     dataLabel = settingsBytesLabel(storage.dataBytes),
                     snapshotLabel = settingsBytesLabel(storage.snapshotBytes),
                     snapshotCleanable = storage.dailySnapshotBytes > 0,
+                    totalLabel = settingsBytesLabel(
+                        storage.photoBytes + storage.dataBytes + storage.snapshotBytes,
+                    ),
                 ),
                 recycleCount = deleted.size,
                 recycleItems = deleted.map { item ->
@@ -999,6 +1002,10 @@ fun WenwenApp(
                     reminderTimeLabel = (if (settingsDetailState.reminderHour < 12) "早上 " else "下午 ") +
                         "${settingsDetailState.reminderHour}:" +
                         "%02d".format(settingsDetailState.reminderMinute),
+                    backupSummary = settingsDetailState.lastBackupLabel
+                        ?.let { "上次备份 $it" },
+                    storageSummary = settingsDetailState.storage
+                        ?.totalLabel?.takeIf { it.isNotEmpty() },
                 )
             } else if (route == WenwenRoute.TryOn) {
                 TryOnScreen(
