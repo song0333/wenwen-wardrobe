@@ -161,4 +161,22 @@ class ShuffleControllerTest {
         assertFalse(c.applyLockedSlotsAndContinue(setOf(9)))
         assertEquals(setOf(0), c.lockedSlots)
     }
+
+    @Test fun applyLockedSkipsIdenticalUnlockedOutfit() {
+        // 下一套未锁定位置与当前完全相同、再下一套才不同：
+        // 应用须跳到真正不同的那套，不能停在相同组合误报成功
+        val base = demoShuffleOutfits[0]
+        val sameUnlocked = base.copy(id = "same", items = base.items.toMutableList().also {
+            it[0] = demoShuffleOutfits[1].items[0]
+        })
+        val different = demoShuffleOutfits[1]
+        val c = ShuffleController(listOf(base, sameUnlocked, different))
+        assertTrue(c.canCombineWith(setOf(0)))
+        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
+        assertEquals(2, c.currentIndex)
+        assertEquals(base.items[0], c.current.items[0])
+        // 已到末套再应用失败，锁定集合不被改写
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(1)))
+        assertEquals(setOf(0), c.lockedSlots)
+    }
 }
