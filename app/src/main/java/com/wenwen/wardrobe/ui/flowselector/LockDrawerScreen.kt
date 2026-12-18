@@ -76,9 +76,11 @@ fun LockDrawerScreen(
     onRetry: () -> LockUiState = { LockUiState.Content(emptyList()) },
 ) {
     val colors = LocalWenwenColors.current
-    // initialState 与 initialLockedIds 是一次性初始值，参数变化重建内部状态
-    var state by remember(initialState) { mutableStateOf(initialState) }
-    val controller = remember(initialState, initialLockedIds) {
+    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
+    // 否则喜欢/勾选在点击后被清掉。换一套单品（id 列表变化）才重建。
+    val itemIdsKey = (initialState as? LockUiState.Content)?.items?.map { it.id }
+    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
+    val controller = remember(itemIdsKey, initialLockedIds, initialLiked) {
         LockDrawerController(
             items = (initialState as? LockUiState.Content)?.items ?: emptyList(),
             initialLockedIds = initialLockedIds,
@@ -88,7 +90,7 @@ fun LockDrawerScreen(
     }
     // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
     // 快照变化作为参数下传，子内容不会被 Compose 跳过
-    var snapshot by remember(initialState, initialLockedIds) {
+    var snapshot by remember(itemIdsKey, initialLockedIds, initialLiked) {
         mutableStateOf(Triple(controller.lockedIds, controller.liked, controller.statusMessage))
     }
     fun bump() {

@@ -80,9 +80,11 @@ fun ItemSelectorScreen(
     onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
 ) {
     val colors = LocalWenwenColors.current
-    // initialState 与 initialSelectedId 是一次性初始值，参数变化重建内部状态
-    var state by remember(initialState) { mutableStateOf(initialState) }
-    val controller = remember(targetSlotLabel, lockedItemIds, initialState, initialSelectedId, targetLocked) {
+    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
+    // 否则搜索/筛选/选中在点击后被清掉。换候选池（id 列表变化）才重建。
+    val itemIdsKey = (initialState as? SelectorUiState.Content)?.items?.map { it.id }
+    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
+    val controller = remember(targetSlotLabel, lockedItemIds, itemIdsKey, initialSelectedId, targetLocked) {
         ItemSelectorController(
             items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
             targetSlotLabel = targetSlotLabel,
@@ -93,7 +95,7 @@ fun ItemSelectorScreen(
         )
     }
     // 快照状态镜像选中/搜索/筛选/提示，变化下传强制子内容重组
-    var snapshot by remember(initialState, targetSlotLabel) {
+    var snapshot by remember(itemIdsKey, targetSlotLabel) {
         mutableStateOf(
             listOf(controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage),
         )
