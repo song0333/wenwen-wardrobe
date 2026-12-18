@@ -21,6 +21,7 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.importpage.ImportScreen
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.week.WeekPlanScreen
+import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -140,6 +141,21 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { WeekPlanScreen(onBack = {}, onNavigate = {}) }
         }
         capture("src/test/screenshots/week-plan-dark.png")
+    }
+
+
+    @Test fun likesLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/likes-light.png")
+    }
+
+    @Test fun likesDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/likes-dark.png")
     }
 
     @Test fun settingsLight() {

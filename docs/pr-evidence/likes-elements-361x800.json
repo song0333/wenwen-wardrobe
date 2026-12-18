@@ -1,0 +1,4 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"切换分段","design":{"x":20,"y":104,"w":160,"h":40},"impl":{"x":20,"y":104,"w":160,"h":40},"check_fields":["x","w","h"],"basis":"喜欢收藏双列表切换40"},
+{"name":"喜欢卡","design":{"x":20,"y":164,"w":321,"h":190},"impl":{"x":20,"y":164,"w":321,"h":190},"check_fields":["x","w","h"],"basis":"已喜欢状态演示标签"}]}
