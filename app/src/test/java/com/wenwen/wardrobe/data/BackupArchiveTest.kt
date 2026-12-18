@@ -214,6 +214,32 @@ class BackupArchiveTest {
     }
 
     @Test
+    fun invalidSettingsValuesAreRejected() {
+        listOf(
+            BackupSettings(appearance = "nope"),
+            BackupSettings(reminderHour = 24),
+            BackupSettings(reminderMinute = 60),
+            BackupSettings(reminderHour = -1),
+            BackupSettings(reminderMinute = -1),
+        ).forEach { settings ->
+            assertThrows(BackupException.Corrupt::class.java) {
+                BackupArchive.read(writePackage(settings = settings))
+            }
+        }
+        // 合法边界值照常恢复。
+        val parsed = BackupArchive.read(
+            writePackage(
+                settings = BackupSettings(
+                    appearance = "dark", reminderHour = 23, reminderMinute = 59,
+                ),
+            ),
+        )
+        assertEquals("dark", parsed.settings.appearance)
+        assertEquals(23, parsed.settings.reminderHour)
+        assertEquals(59, parsed.settings.reminderMinute)
+    }
+
+    @Test
     fun checksumMismatchIsRejected() {
         val file = writePackage()
         val tampered = tamper(file, "data/items.json") { bytes ->
