@@ -1,9 +1,11 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -22,7 +24,10 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -294,5 +299,64 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("清空身体信息").performClick()
         composeRule.onNodeWithText("确认清空").performClick()
         assertEquals(false, saved?.bodyInfoPresent)
+    }
+
+    // ------------------------------------------------------------ 证据录制
+    // 设环境变量 SETTINGS_DETAIL_EVIDENCE_DIR 后本地录制 23-29 亮暗十四张，
+    // CI 不设该变量自动跳过，不改 ScreenshotTest/manifest 共享热点（与 #118 串行）。
+    private fun captureEvidence(name: String, dark: Boolean, page: @Composable () -> Unit) {
+        val dir = System.getenv("SETTINGS_DETAIL_EVIDENCE_DIR")
+        assumeTrue("未设 SETTINGS_DETAIL_EVIDENCE_DIR，跳过证据录制", !dir.isNullOrBlank())
+        val outDir = File(dir!!).apply { mkdirs() }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = dark) { page() } }
+        composeRule.onRoot().captureRoboImage(
+            filePath = File(
+                outDir,
+                "settings-detail-$name-${if (dark) "dark" else "light"}.png",
+            ).absolutePath,
+        )
+    }
+
+    @Test fun captureReminderLight() = captureEvidence("23-reminder", false) {
+        ReminderSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureReminderDark() = captureEvidence("23-reminder", true) {
+        ReminderSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureUpdateLight() = captureEvidence("24-update", false) {
+        UpdateSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureUpdateDark() = captureEvidence("24-update", true) {
+        UpdateSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureAboutLight() = captureEvidence("25-about", false) {
+        AboutSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureAboutDark() = captureEvidence("25-about", true) {
+        AboutSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureBackupLight() = captureEvidence("26-backup", false) {
+        BackupSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureBackupDark() = captureEvidence("26-backup", true) {
+        BackupSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureThemeLight() = captureEvidence("27-theme", false) {
+        ThemeSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureThemeDark() = captureEvidence("27-theme", true) {
+        ThemeSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureNotificationLight() = captureEvidence("28-notification", false) {
+        NotificationSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun captureNotificationDark() = captureEvidence("28-notification", true) {
+        NotificationSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun capturePrivacyLight() = captureEvidence("29-privacy", false) {
+        PrivacySettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+    }
+    @Test fun capturePrivacyDark() = captureEvidence("29-privacy", true) {
+        PrivacySettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
     }
 }
