@@ -11,6 +11,9 @@ import com.wenwen.wardrobe.domain.repository.ItemRepository
 import java.io.File
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 录入/识别适配层（Refs #57 线 C）。
@@ -381,6 +384,73 @@ class IntakeRestoreBuffer<E> {
 }
 
 /**
+ * 恢复屏障：合并草稿的保存可等待，保存完成（成功或已明示失败）
+ * 之前不标记恢复完成、不放行暂存输入。保存等待期间到达的新输入
+ * 继续暂存，放行后的写任务序号都比恢复写任务大，旧合并快照
+ * 不可能覆盖放行后写入的新快照，不依赖调度器队列顺序。
+ * 保存失败仍放行：错误已由调用方明示，放行输入的后续保存带
+ * 更大序号整表重试，暂存输入不许永久堵在门禁里。
+ */
+suspend fun <E> IntakeRestoreBuffer<E>.drainAfterPersist(
+    persistMerged: suspend () -> Boolean,
+    handle: (E) -> Unit,
+): Boolean {
+    val persisted = persistMerged()
+    markRestored().forEach(handle)
+    return persisted
+}
+
+/**
+ * 草稿整表保存的序号门禁。每次快照在生成时领一个递增序号，
+ * 真正写盘在互斥锁内串行：序号不大于已成功落盘序号的旧快照
+ * 直接跳过，异步保存乱序完成也不会让旧快照覆盖新快照。
+ * 保存失败不推进已落盘序号并返回 false，调用方据此决定
+ * 能不能清理相机缓存原图——失败时来源文件与 sourceUri 都保留。
+ */
+class IntakeDraftPersister(
+    private val save: (List<CapturedShot>) -> Unit,
+) {
+    private val mutex = Mutex()
+    private val sequence = AtomicLong(0)
+    private var lastPersistedSequence = 0L
+
+    /** 快照生成时领序号，序号顺序即状态新旧顺序。 */
+    fun nextSequence(): Long = sequence.incrementAndGet()
+
+    /**
+     * 可等待地保存一份快照。返回 true 表示这份或更新的快照
+     * 已确认落盘；返回 false 表示保存失败，磁盘仍是旧草稿。
+     */
+    suspend fun persist(sequence: Long, shots: List<CapturedShot>): Boolean =
+        mutex.withLock {
+            if (sequence <= lastPersistedSequence) return@withLock true
+            try {
+                save(shots)
+                lastPersistedSequence = sequence
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+    /**
+     * 保存确认落盘后才执行 [onPersisted]（如删除相机缓存原图）。
+     * 保存失败或等待被取消时不执行，来源原图保留可重试。
+     */
+    suspend fun persistAndThen(
+        sequence: Long,
+        shots: List<CapturedShot>,
+        onPersisted: () -> Unit,
+    ): Boolean {
+        val persisted = persist(sequence, shots)
+        if (persisted) onPersisted()
+        return persisted
+    }
+}
+
+/**
  * 恢复草稿与内存新输入按 id 合并：旧草稿顺序保留，同 id 以内存
  * 新状态为准，新输入追加在后。任一边都不整表覆盖另一边。
  */
@@ -434,13 +504,20 @@ class IntakeService(
     private val itemRepository: ItemRepository,
     private val queueStore: IntakeQueueStore,
 ) {
+    // 提交、确认、纠正、队列编辑与启动对账在 service 内串行：
+    // 不依赖宿主调用方有没有持锁，两个入口并发也不会读改写交错。
+    private val serviceMutex = Mutex()
+
     /**
      * 拍完汇总提交。高置信且必填齐的直入库写 Room；低置信或识别未完的
      * 进待确认队列并落盘；识别失败的单列。单件写库失败只记这一件失败，
      * 成功件保留，不整批回滚。提交状态登记见 ShotCommitState：已分流
      * 落定的旧草稿重提交只报去向，不再写 Room、不再入队。
      */
-    suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult {
+    suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult =
+        serviceMutex.withLock { commitSummaryLocked(shots) }
+
+    private suspend fun commitSummaryLocked(shots: List<CapturedShot>): IntakeCommitResult {
         // 照片哈希只做文件复用，不当单品唯一键：同一张照片可以录成两件。
         // 幂等靠 shot 自带 id：重试同一 shot 复用已生成的单品 id，不重复建行。
         // 提交状态先登记 COMMITTING 再写去向，全部落定后登记 COMMITTED：
@@ -556,7 +633,10 @@ class IntakeService(
      * 已有这一件的旧草稿（登记机制上线前的中断）同样剔除并补登记。
      * 返回仍可继续录入的草稿，调用方把结果写回草稿文件。
      */
-    suspend fun reconcileDraft(draft: List<CapturedShot>): List<CapturedShot> {
+    suspend fun reconcileDraft(draft: List<CapturedShot>): List<CapturedShot> =
+        serviceMutex.withLock { reconcileDraftLocked(draft) }
+
+    private suspend fun reconcileDraftLocked(draft: List<CapturedShot>): List<CapturedShot> {
         if (draft.isEmpty()) return draft
         val states = queueStore.loadCommitStates().toMutableMap()
         // 队列文件损坏不挡草稿恢复：登记表仍能剔除已分流件，
@@ -596,7 +676,10 @@ class IntakeService(
      * 写库失败抛错，队列和用户已填选择原样保留。直入库纠正带 itemId，
      * 同 id 更新，不重复建行。
      */
-    suspend fun confirmPending(item: PendingItem): WardrobeItem {
+    suspend fun confirmPending(item: PendingItem): WardrobeItem =
+        serviceMutex.withLock { confirmPendingLocked(item) }
+
+    private suspend fun confirmPendingLocked(item: PendingItem): WardrobeItem {
         val wardrobeItem = item.toWardrobeItem()
             ?: throw IllegalStateException("品类、季节、状态填完并有照片才能入库")
         // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
@@ -620,15 +703,18 @@ class IntakeService(
     }
 
     /** 直入库纠正：已入库件放回待确认队首，确认时同 id 更新。 */
-    fun enqueueCorrection(item: PendingItem): List<PendingItem> {
-        val queue = queueStore.loadPending().filterNot { it.id == item.id }
-        val next = listOf(item) + queue
-        queueStore.savePending(next)
-        return next
-    }
+    suspend fun enqueueCorrection(item: PendingItem): List<PendingItem> =
+        serviceMutex.withLock {
+            val queue = queueStore.loadPending().filterNot { it.id == item.id }
+            val next = listOf(item) + queue
+            queueStore.savePending(next)
+            next
+        }
 
     /** 队列编辑/跳过后落盘，顺序和选择都保留。 */
-    fun saveQueue(items: List<PendingItem>) = queueStore.savePending(items)
+    suspend fun saveQueue(items: List<PendingItem>) {
+        serviceMutex.withLock { queueStore.savePending(items) }
+    }
 
     fun loadQueue(): List<PendingItem> = queueStore.loadPending()
 

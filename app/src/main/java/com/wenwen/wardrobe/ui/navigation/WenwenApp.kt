@@ -117,10 +117,12 @@ import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.ClothingRecognizer
 import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeDraftPersister
 import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
 import com.wenwen.wardrobe.ui.flowimport.mergeDraftShots
 import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
@@ -279,6 +281,10 @@ fun WenwenApp(
     }
     // 互斥覆盖完整读改写（含 Room 写库挂起点），调度器保证取锁顺序即事件顺序。
     val intakePersistMutex = remember { Mutex() }
+    // 草稿保存序号门禁：旧快照不覆盖新快照，清理相机缓存前可等待确认落盘。
+    val intakeDraftPersister = remember(intakeStore) {
+        IntakeDraftPersister { shots -> intakeStore.saveDraft(shots) }
+    }
     // 已确认出队的件 id：旧会话整表回写时过滤，防已入库件回队列。
     val intakeConfirmedIds = remember { mutableSetOf<String>() }
     var intakeDraftCorrupt by remember { mutableStateOf(false) }
@@ -318,15 +324,30 @@ fun WenwenApp(
         if (intakeDraftCorrupt) return
         // 恢复完成前不许整表保存：新输入已暂存，恢复合并后统一落盘。
         if (intakeReal && !intakeRestoreBuffer.restored) return
+        val sequence = intakeDraftPersister.nextSequence()
         scope.launch(intakePersistDispatcher) {
-            intakePersistMutex.withLock {
-                try {
-                    intakeStore.saveDraft(shots)
-                } catch (e: Exception) {
-                    intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
-                }
+            if (!intakeDraftPersister.persist(sequence, shots)) {
+                intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
             }
         }
+    }
+
+    /**
+     * 可等待的草稿保存：返回 true 才表示这份或更新的快照已落盘，
+     * 调用方据此决定能不能删相机缓存原图。失败明示错误并返回
+     * false，来源文件与 sourceUri 都保留。恢复合并保存也走这里，
+     * 不受恢复门禁拦截——它就是放行前的屏障本身。
+     */
+    suspend fun persistDraftAwait(shots: List<CapturedShot>): Boolean {
+        if (intakeDraftCorrupt) return false
+        val sequence = intakeDraftPersister.nextSequence()
+        val persisted = withContext(intakePersistDispatcher) {
+            intakeDraftPersister.persist(sequence, shots)
+        }
+        if (!persisted) {
+            intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+        }
+        return persisted
     }
 
     fun updateShot(shot: CapturedShot) {
@@ -339,45 +360,63 @@ fun WenwenApp(
         scope.launch {
             intakeMutex.withLock {
                 try {
-                    // 复制之前先把带来源 Uri 的草稿落盘：复制失败或进程
-                    // 被回收后，重启仍能凭草稿里的来源重试同一张原图。
-                    withContext(intakePersistDispatcher) {
-                        intakePersistMutex.withLock {
-                            if (!intakeDraftCorrupt) {
-                                runCatching { intakeStore.saveDraft(intakeShots) }
-                            }
-                        }
-                    }
+                    // 复制之前先把带来源 Uri 的草稿落盘并等确认：复制
+                    // 失败或进程被回收后，重启仍能凭草稿里的来源重试
+                    // 同一张原图。落盘失败已明示，继续复制，删缓存仍
+                    // 要等清理后的草稿确认落盘，不会先删唯一原图。
+                    persistDraftAwait(intakeShots)
                     val imported = withContext(Dispatchers.IO) {
                         store.importFromUri(context.contentResolver, uri)
                     }
-                    // 照片三档一落盘先把哈希写回草稿，进程回收后可凭哈希恢复识别。
+                    // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
+                    // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
                     val currentShot = intakeShots.firstOrNull { it.id == shotId }
                     if (currentShot != null) {
-                        updateShot(
-                            currentShot.copy(
-                                photoHash = imported.photoHash,
-                                thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
-                            ),
-                        )
+                        intakeShots = intakeShots.map {
+                            if (it.id == shotId) {
+                                it.copy(
+                                    photoHash = imported.photoHash,
+                                    thumbPath = imported.files[PhotoTier.THUMB]
+                                        ?.absolutePath,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                        persistDraftAwait(intakeShots)
                     }
                     val outcome = recognizer.recognize(imported, source)
                     val recognition = outcome.pending.copy(id = "pending-$shotId")
-                    updateShot(
-                        CapturedShot(
-                            id = shotId,
-                            label = label,
-                            status = ShotStatus.READY,
-                            confidence = outcome.confidence,
-                            photoHash = imported.photoHash,
-                            thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
-                            recognition = recognition,
-                            // 哈希已落盘，来源引用清理，凭哈希恢复。
-                            sourceUri = null,
-                        ),
+                    val readyShot = CapturedShot(
+                        id = shotId,
+                        label = label,
+                        status = ShotStatus.READY,
+                        confidence = outcome.confidence,
+                        photoHash = imported.photoHash,
+                        thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
+                        recognition = recognition,
+                        // 哈希已落盘，来源引用清理，凭哈希恢复。
+                        sourceUri = null,
                     )
-                    // 系统相机临时原图复制完就删，不在缓存留全尺寸副本。
-                    deleteCameraCache(uri)
+                    intakeShots = intakeShots.map {
+                        if (it.id == shotId) readyShot else it
+                    }
+                    // 带哈希、清来源的草稿确认落盘后才删相机缓存原图：
+                    // 保存失败或中途被杀时磁盘仍是带来源的草稿且缓存
+                    // 还在，重启可凭哈希或来源恢复，不丢唯一原图。
+                    if (persistDraftAwait(intakeShots)) {
+                        deleteCameraCache(uri)
+                    } else {
+                        // 保存失败保留来源引用，后续保存成功前不删缓存。
+                        intakeShots = intakeShots.map {
+                            if (it.id == shotId) {
+                                it.copy(sourceUri = uri.toString())
+                            } else {
+                                it
+                            }
+                        }
+                        persistDraft(intakeShots)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -389,7 +428,16 @@ fun WenwenApp(
                             status = ShotStatus.FAILED,
                             confidence = null,
                             failureReason = (e as? PhotoImportException)?.message
-                                ?: "这张没处理成功，照片已保留，只重试这一件",
+                                ?: if (uri.authority ==
+                                    "${context.packageName}.fileprovider"
+                                ) {
+                                    "这张没处理成功，照片已保留，只重试这一件"
+                                } else {
+                                    // 相册 Uri 不是可靠恢复源：授权可能随
+                                    // 进程重启失效，明示重新选图路径。
+                                    "这张没处理成功，只重试这一件；" +
+                                        "相册原图失效时移除这一件后重新选图"
+                                },
                             sourceUri = current?.sourceUri ?: uri.toString(),
                         ),
                     )
@@ -446,17 +494,33 @@ fun WenwenApp(
                                         totalBytes = 0,
                                     )
                                     val outcome = recognizer.recognize(imported, intakeSource)
-                                    updateShot(
-                                        shot.copy(
-                                            status = ShotStatus.READY,
-                                            confidence = outcome.confidence,
-                                            failureReason = null,
-                                            recognition = outcome.pending
-                                                .copy(id = "pending-${shot.id}"),
-                                            sourceUri = null,
-                                        ),
+                                    val readyShot = shot.copy(
+                                        status = ShotStatus.READY,
+                                        confidence = outcome.confidence,
+                                        failureReason = null,
+                                        recognition = outcome.pending
+                                            .copy(id = "pending-${shot.id}"),
+                                        sourceUri = null,
                                     )
-                                    deleteShotSource(shot)
+                                    intakeShots = intakeShots.map {
+                                        if (it.id == shot.id) readyShot else it
+                                    }
+                                    // 清来源的草稿确认落盘后才删相机缓存，
+                                    // 保存失败保留来源文件与引用。
+                                    if (persistDraftAwait(intakeShots)) {
+                                        deleteShotSource(shot)
+                                    } else {
+                                        intakeShots = intakeShots.map {
+                                            if (it.id == shot.id) {
+                                                it.copy(sourceUri = shot.sourceUri)
+                                            } else {
+                                                it
+                                            }
+                                        }
+                                        persistDraft(intakeShots)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     updateShot(
                                         shot.copy(
@@ -781,10 +845,13 @@ fun WenwenApp(
             intakeShots = mergeDraftShots(loadedDraft, intakeShots)
             if (loadedDraft.isNotEmpty()) intakeDraftRestored = true
         }
-        val drained = intakeRestoreBuffer.markRestored()
-        // 合并结果先落盘，再放行暂存输入逐个入队落盘。
-        persistDraft(intakeShots)
-        drained.forEach { it() }
+        // 恢复屏障：合并草稿等确认落盘后才放行暂存输入。等待期间
+        // 到达的新输入继续暂存，放行后的保存序号更大，恢复的旧
+        // 合并快照不可能覆盖新输入的快照。
+        intakeRestoreBuffer.drainAfterPersist(
+            persistMerged = { persistDraftAwait(intakeShots) },
+            handle = { it() },
+        )
         // 相机结果暂存期间进程被回收、或相机打开期间被回收后回调未到：
         // pending 引用还在且缓存文件已有照片，回收这张原图继续录入。
         // 文件为空是取消拍照留下的，不回收，等回调清理。
@@ -1935,9 +2002,14 @@ fun WenwenApp(
                     onRemoveShot = if (intakeReal) {
                         { shot ->
                             intakeShots = intakeShots.filterNot { it.id == shot.id }
-                            // 移除这一件后清理相机缓存原图，相册原图不动。
-                            deleteShotSource(shot)
-                            persistDraft(intakeShots)
+                            // 移除后的草稿确认落盘才清理相机缓存原图，
+                            // 保存失败或中途被杀时重启仍可凭来源重试；
+                            // 相册原图不动。
+                            scope.launch {
+                                if (persistDraftAwait(intakeShots)) {
+                                    deleteShotSource(shot)
+                                }
+                            }
                         }
                     } else {
                         null
