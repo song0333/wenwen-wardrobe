@@ -173,6 +173,44 @@ class BackupArchiveTest {
             parsed.data.wearRecords.single().source,
         )
         assertEquals(setOf("item-1"), parsed.settings.likedItemIds)
+
+        // 未知穿着来源仍整包拒绝，不因旧包兼容放宽校验。
+        val wear = org.json.JSONArray(String(entries.getValue("data/wear-records.json")))
+        wear.getJSONObject(0).put("source", "NOPE")
+        entries["data/wear-records.json"] = wear.toString().toByteArray()
+        val checksums2 = org.json.JSONObject()
+        entries.keys.filter { it != "checksums.json" }.forEach { name ->
+            checksums2.put(
+                name,
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(entries.getValue(name))
+                    .joinToString("") { "%02x".format(it) },
+            )
+        }
+        entries["checksums.json"] = checksums2.toString().toByteArray()
+        val bad = File(temp.root, "legacy-bad-source.zip")
+        ZipOutputStream(bad.outputStream()).use { zipOut ->
+            entries.forEach { (name, bytes) ->
+                zipOut.putNextEntry(ZipEntry(name))
+                zipOut.write(bytes)
+                zipOut.closeEntry()
+            }
+        }
+        assertThrows(BackupException.Corrupt::class.java) { BackupArchive.read(bad) }
+    }
+
+    @Test
+    fun manualWearSourceRoundTrips() {
+        val data = sampleData().copy(
+            wearRecords = listOf(
+                com.wenwen.wardrobe.domain.model.WearRecord(
+                    id = "wear-1", itemId = "item-1", wornDate = 4000L,
+                    createdAt = 4000L, updatedAt = 4000L,
+                ),
+            ),
+        )
+        val parsed = BackupArchive.read(writePackage(data))
+        assertEquals(data, parsed.data)
     }
 
     @Test
