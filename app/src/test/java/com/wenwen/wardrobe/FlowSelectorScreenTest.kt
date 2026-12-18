@@ -181,4 +181,24 @@ class FlowSelectorScreenTest {
         composeRule.onNodeWithText("这套还没有单品，先去搭配选几件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
     }
+
+    @Test fun diagToggleNoopOrDouble() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(onBack = {}, canCombine = { true })
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
+            .performClick()
+        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
+            .assertExists()
+    }
+
+    @Test fun diagLikeTextExists() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { LockDrawerScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithContentDescription("喜欢这套").performClick()
+        composeRule.onNodeWithText("已喜欢这套").assertExists()
+    }
 }
