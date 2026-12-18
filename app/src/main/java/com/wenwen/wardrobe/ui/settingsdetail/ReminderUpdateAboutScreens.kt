@@ -149,7 +149,7 @@ private fun TimeStepper(label: String, value: Int, onStep: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = WenwenTokens.Typography.body)
         Spacer(Modifier.weight(1f))
-        StepButton("$label减少", "−") { onStep(-1) }
+        StepButton("${label}减少", "−") { onStep(-1) }
         Text(
             "%02d".format(value),
             style = WenwenTokens.Typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -157,7 +157,7 @@ private fun TimeStepper(label: String, value: Int, onStep: (Int) -> Unit) {
                 contentDescription = "$label $value"
             },
         )
-        StepButton("$label增加", "+") { onStep(1) }
+        StepButton("${label}增加", "+") { onStep(1) }
     }
 }
 
