@@ -188,7 +188,7 @@ tools/device-smoke.sh --skip-device --apk <APK路径>
 
 test.15 是十五页齐了之后的第一版测试版，距 test.14 合入了录入、周计划、单品详情、收藏、尺码建议、分享、我的风格、穿着统计、喜欢九页，外加 16 连拍录入、17 待确认和分享保存到相册。发版顺序不许跳：
 
-1. 本准备 PR 合入后，先确认三条并行 PR 预定进 test.15 的内容是不是全部合入了。没合入的要么等它合入，要么明确移出本版并写进发版记录，不许含糊带过。打 tag 前最新 main 的五项必需 CI 加 Issue link 必须全绿，没绿停发。有新合入先补 CHANGELOG test.15 条目，再打 tag，不许日志和包里内容对不上，未合入的改动不进 test.15。
+1. 本准备 PR 合入后，先确认三条并行 PR 预定进 test.15 的内容是不是全部合入了。没合入的要么等它合入，要么明确移出本版并写进发版记录，同时把 CHANGELOG test.15 条目里对应的说法删掉或改对，日志必须和最终 APK 里真有的内容一致，不许含糊带过。打 tag 前最新 main 的五项必需 CI 加 Issue link 必须全绿，没绿停发。有新合入先补 CHANGELOG test.15 条目，再打 tag，不许日志和包里内容对不上，未合入的改动不进 test.15。
 2. 按 RELEASE-UPGRADE-RUNBOOK.md 打 `v0.1.0-test.15` tag，等 Release workflow 出 APK、manifest.json、manifest.json.sig 三件，核对清单字段后运行渠道同步脚本推 test 渠道。tag 不删不移，构建失败递增版本号发下一版。
 3. 荣耀 Magic6 先在设置页切测试版渠道应用内升级到 test.15，跑下面逐页清单。荣耀没过不推一加，更不发朋友稳定版。
 4. 荣耀过了再在一加 Ace 2 Pro 上装同一版，性能冒烟和 Android 13 兼容以一加为准。双机记录填第六节模板，结论写进发版记录。
