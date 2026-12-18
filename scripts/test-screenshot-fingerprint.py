@@ -44,7 +44,6 @@ def check_ci_regex_matches_patterns():
         sample = pat if pat.endswith((".kt", ".xml", ".kts", ".properties", ".toml")) else pat + "/Seed.kt"
         assert regex.search(sample), f"ci ui 正则漏判今日页依赖：{sample}"
     for rel in (OTHER_PAGE, ROUTE_WIRING,
-                "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenRoute.kt",
                 "app/src/main/java/com/wenwen/wardrobe/domain/rules/X.kt"):
         assert not regex.search(rel), f"ci ui 正则误判非今日页文件：{rel}"
 

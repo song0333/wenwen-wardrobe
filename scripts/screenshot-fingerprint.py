@@ -8,7 +8,7 @@
 但门禁只验证今日页亮暗两张图。其他页面改动、导航路由接线、
 并行 PR 同步 main 都会让指纹过期，像素差异为零也判失败，
 manifest 还成了所有 PR 的共享热点反复冲突。新口径用包含清单
-定义今日页依赖：入口、今日页、共享组件、主题令牌、脚手架、
+定义今日页依赖：入口、今日页、共享组件、主题令牌、脚手架、路由枚举（底栏显隐/Tab/起始路由）、
 资源与构建文件。其他页面包和 WenwenApp 路由分发不在清单内，
 改它们不触发今日页重截；各页面自身视觉回归靠 Roborazzi 基准
 与 PR 证据图。今日页新增渲染依赖时必须同步把路径加进清单，
@@ -26,6 +26,8 @@ PATTERNS = [
     "app/src/main/java/com/wenwen/wardrobe/ui/components",
     "app/src/main/java/com/wenwen/wardrobe/ui/theme",
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenShell.kt",
+    # 路由枚举决定底栏显隐、Tab 集合与起始路由，直接影响今日页整屏图
+    "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenRoute.kt",
     "app/src/main/res",
     "app/src/main/AndroidManifest.xml",
     "app/build.gradle.kts",
