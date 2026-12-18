@@ -177,7 +177,7 @@ fun CaptureFlowScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(13.dp))
+                Spacer(Modifier.height(9.dp))
                 ThumbnailRow(
                     shots = shots,
                     onRemove = { shot ->

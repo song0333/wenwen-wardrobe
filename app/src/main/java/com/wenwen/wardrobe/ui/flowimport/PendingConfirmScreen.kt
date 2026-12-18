@@ -170,7 +170,7 @@ fun PendingConfirmScreen(
                         refresh(null)
                     },
                 )
-                Spacer(Modifier.height(164.dp))
+                Spacer(Modifier.height(184.dp))
                 FlowPrimaryButton(
                     text = if (remaining > 1) "确认入库，下一件" else "确认入库",
                     enabled = item.canConfirm,
@@ -294,7 +294,7 @@ private fun PendingForm(
             Spacer(Modifier.height(6.dp))
             Text(
                 item.aiLine,
-                style = WenwenTokens.Typography.titleSmall
+                style = WenwenTokens.Typography.body
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
             )
@@ -312,9 +312,8 @@ private fun PendingForm(
     }
     Spacer(Modifier.height(20.dp))
     FieldLabel("品类（必填）", uncertain = PendingField.CATEGORY in item.uncertainFields)
-    Spacer(Modifier.height(8.dp))
     Row(
-        Modifier.fillMaxWidth().height(56.dp)
+        Modifier.fillMaxWidth().height(52.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
@@ -337,7 +336,7 @@ private fun PendingForm(
             modifier = Modifier.size(18.dp),
         )
     }
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(12.dp))
     FieldLabel("季节（必填）", uncertain = PendingField.SEASON in item.uncertainFields)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
@@ -353,7 +352,7 @@ private fun PendingForm(
             )
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(2.dp))
     FieldLabel("状态（必填）", uncertain = PendingField.STATUS in item.uncertainFields)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
@@ -370,7 +369,6 @@ private fun PendingForm(
             )
         }
     }
-    Spacer(Modifier.height(8.dp))
     Text(
         "更多标签可跳过，不必填",
         style = WenwenTokens.Typography.caption,

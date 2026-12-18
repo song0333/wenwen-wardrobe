@@ -181,7 +181,7 @@ internal fun FlowChip(
                 this.selected = selected
                 contentDescription = if (selected) "$label，已选中" else label
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Box(
             modifier = Modifier.height(32.dp)
