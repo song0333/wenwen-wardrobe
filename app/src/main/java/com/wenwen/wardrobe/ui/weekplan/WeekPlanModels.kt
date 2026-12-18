@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.weekplan
 
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.ItemStatus
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -25,7 +26,14 @@ data class DayPlan(
     @DrawableRes val imageResB: Int? = null,
     /** 本套用到的单品 id，AI 排满重复次数控制用。 */
     val itemIds: List<String> = emptyList(),
+    /** 与 itemIds 一一对应的单品状态，AI 排满可穿过滤用。缺状态视为未证可穿。 */
+    val itemStatuses: List<ItemStatus> = emptyList(),
 ) {
+    /** 全套单品都有状态记录且全部可穿，才算可穿搭配。 */
+    val isAllWearable: Boolean
+        get() = itemIds.isNotEmpty() && itemStatuses.size == itemIds.size &&
+            itemStatuses.all { it == ItemStatus.WEARABLE }
+
     val weekdayLabel: String
         get() = when (date.dayOfWeek) {
             DayOfWeek.MONDAY -> "周一"
@@ -37,6 +45,9 @@ data class DayPlan(
             DayOfWeek.SUNDAY -> "周日"
         }
 }
+
+/** 点周计划某一天的去向，平日周末共用。 */
+enum class WeekDayAction { CONFIRM_TODAY, READ_ONLY_PAST, GO_MATCH, GO_TRY_ON }
 
 sealed interface WeekPlanUiState {
     data object Loading : WeekPlanUiState
@@ -54,6 +65,25 @@ class WeekPlanController(
 
     /** 过去的日期只看记录，不改计划。 */
     fun isPast(day: DayPlan): Boolean = day.date.isBefore(today)
+
+    /** 今天及以后还没安排的天数，AI 排满能填的就是这些天。 */
+    val fillableUnplannedCount: Int
+        get() = days.count {
+            it.state == DayPlanState.UNPLANNED && !it.date.isBefore(today)
+        }
+
+    /**
+     * 点某一天去哪，平日和周末同一套规则，不许周末绕过：
+     * 过去只看记录；今天就穿这套先确认记已穿；今天及以后未安排去搭配页排一套；
+     * 未来已排去试穿看上身。
+     */
+    fun actionFor(day: DayPlan): WeekDayAction = when {
+        isPast(day) -> WeekDayAction.READ_ONLY_PAST
+        day.date == today && day.state == DayPlanState.TODAY ->
+            WeekDayAction.CONFIRM_TODAY
+        day.state == DayPlanState.UNPLANNED -> WeekDayAction.GO_MATCH
+        else -> WeekDayAction.GO_TRY_ON
+    }
 
     /** 点今天就穿这套：确认后记已穿。过去和未安排不可确认。 */
     fun confirmToday(): Boolean {
@@ -76,7 +106,10 @@ class WeekPlanController(
         days = days.map { day ->
             if (day.state != DayPlanState.UNPLANNED || day.date.isBefore(today)) return@map day
             val pick = candidates.firstOrNull { candidate ->
-                candidate.itemIds.all { (usage[it] ?: 0) < maxRepeat }
+                // 只用可穿单品是运行时约束：含洗衣中、已收纳、待修，
+                // 或状态记录不全的候选，一律不排。
+                candidate.isAllWearable &&
+                    candidate.itemIds.all { (usage[it] ?: 0) < maxRepeat }
             } ?: return@map day
             pick.itemIds.forEach { usage[it] = (usage[it] ?: 0) + 1 }
             filled++
@@ -86,6 +119,7 @@ class WeekPlanController(
                 imageResA = pick.imageResA,
                 imageResB = pick.imageResB,
                 itemIds = pick.itemIds,
+                itemStatuses = pick.itemStatuses,
             )
         }
         return filled
@@ -100,7 +134,19 @@ class WeekPlanController(
     }
 }
 
-/** 设计图 07 演示数据：12月15日到21日，周三17日今天，周五未安排。 */
+/**
+ * 生产入口状态：真实日期所在周，七天全未安排。
+ * 真数据接线前不预置演示计划，演示数据只用于 Preview、截图基准与测试。
+ */
+fun emptyWeekPlanState(today: LocalDate = LocalDate.now()): WeekPlanUiState.Content =
+    WeekPlanUiState.Content(
+        today = today,
+        days = WeekPlanController.weekDates(today).map { date ->
+            DayPlan(date, null, DayPlanState.UNPLANNED)
+        },
+    )
+
+/** 设计图 07 演示数据：12月15日到21日，周三17日今天，周五未安排。只用于 Preview、截图基准与测试。 */
 val demoWeekPlanState: WeekPlanUiState.Content = run {
     val monday = LocalDate.of(2025, 12, 15)
     WeekPlanUiState.Content(
@@ -121,12 +167,15 @@ val demoWeekPlanState: WeekPlanUiState.Content = run {
     )
 }
 
-/** AI 排满候选：只含可穿单品的演示搭配。 */
+/** AI 排满演示候选：只含可穿单品。只用于 Preview、截图基准与测试，生产候选由数据层给。 */
 val demoAiCandidates: List<DayPlan> = listOf(
     DayPlan(LocalDate.of(2025, 12, 19), "针织打底 + 半身长裙", DayPlanState.PLANNED,
-        R.drawable.demo_item_knit, R.drawable.demo_item_skirt, listOf("knit", "skirt")),
+        R.drawable.demo_item_knit, R.drawable.demo_item_skirt, listOf("knit", "skirt"),
+        listOf(ItemStatus.WEARABLE, ItemStatus.WEARABLE)),
     DayPlan(LocalDate.of(2025, 12, 20), "针织开衫 + 乐福鞋", DayPlanState.PLANNED,
-        R.drawable.demo_item_cardigan, R.drawable.demo_item_loafers, listOf("cardigan", "loafers")),
+        R.drawable.demo_item_cardigan, R.drawable.demo_item_loafers, listOf("cardigan", "loafers"),
+        listOf(ItemStatus.WEARABLE, ItemStatus.WEARABLE)),
     DayPlan(LocalDate.of(2025, 12, 21), "衬衫 + 小白鞋", DayPlanState.PLANNED,
-        R.drawable.demo_item_shirt, R.drawable.demo_item_sneakers, listOf("shirt", "sneakers")),
+        R.drawable.demo_item_shirt, R.drawable.demo_item_sneakers, listOf("shirt", "sneakers"),
+        listOf(ItemStatus.WEARABLE, ItemStatus.WEARABLE)),
 )

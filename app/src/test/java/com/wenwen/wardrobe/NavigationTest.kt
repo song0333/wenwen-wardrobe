@@ -9,8 +9,8 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun seventeenRoutesAndThreeTabs() {
-        assertEquals(17, WenwenRoute.entries.size)
+    @Test fun twentyTwoRoutesAndThreeTabs() {
+        assertEquals(22, WenwenRoute.entries.size)
         assertEquals(
             listOf(WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match),
             WenwenRoute.tabs,
@@ -28,6 +28,8 @@ class NavigationTest {
             WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share,
             WenwenRoute.Style, WenwenRoute.Stats, WenwenRoute.Likes,
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
+            WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
+            WenwenRoute.EditItem, WenwenRoute.Finalize, WenwenRoute.InvalidOutfit,
         ).forEach { assertFalse("$it 不应带底栏", it.showsBottomBar) }
     }
 

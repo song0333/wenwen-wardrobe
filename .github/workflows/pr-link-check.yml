@@ -7,10 +7,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pr-link-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   issue-link:
     name: Issue link
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Check PR body links issue and project
         env:

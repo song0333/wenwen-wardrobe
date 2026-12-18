@@ -86,6 +86,8 @@ fun MatchScreen(
     initialState: MatchUiState = MatchUiState.Content,
     initialController: MatchController? = null,
     isDemo: Boolean = true,
+    /** 部位行换件入口：宿主提供时进 18 单品选择器，不再用内联选择。 */
+    onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -106,6 +108,7 @@ fun MatchScreen(
             isDemo = isDemo,
             onBack = onBack,
             onShareClick = { onNavigate(WenwenRoute.Share) },
+            onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
         )
         Spacer(Modifier.height(18.dp))
         when (val state = uiState) {
@@ -118,20 +121,30 @@ fun MatchScreen(
                     message = state.message,
                     onRetry = { uiState = MatchUiState.Content },
                 )
-                MatchBuilderSection(controller = controller, onNavigate = onNavigate)
+                MatchBuilderSection(
+                    controller = controller,
+                    onNavigate = onNavigate,
+                    onOpenSelector = onOpenSelector,
+                )
             }
             MatchUiState.Content -> MatchBuilderSection(
                 controller = controller,
                 onNavigate = onNavigate,
+                onOpenSelector = onOpenSelector,
             )
         }
     }
 }
 
 @Composable
-private fun MatchHeader(isDemo: Boolean, onBack: () -> Unit, onShareClick: () -> Unit) {
+private fun MatchHeader(
+    isDemo: Boolean,
+    onBack: () -> Unit,
+    onShareClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
-    var moreNotice by remember { mutableStateOf(false) }
+    var moreExpanded by remember { mutableStateOf(false) }
     Column {
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -167,18 +180,41 @@ private fun MatchHeader(isDemo: Boolean, onBack: () -> Unit, onShareClick: () ->
                     iconSize = 19.dp,
                     iconRes = R.drawable.ic_more,
                     description = "更多操作",
-                    onClick = { moreNotice = !moreNotice },
+                    onClick = { moreExpanded = !moreExpanded },
                     modifier = Modifier.offset(x = 8.dp),
                 )
             }
         }
-        if (moreNotice) {
-            Text(
-                "更多操作后续接入，先用下面的保存和随机换一件。",
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        if (moreExpanded) {
+            // 洗牌页的真实入口：首屏版式与设计图一致，展开后才出现，
+            // 保证 05 洗牌和 19 锁定抽屉能从用户路径到达。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(WenwenTokens.Radius.cardSmall)
+                    .background(colors.surface)
+                    .clickable { onShuffleClick() }
+                    .padding(horizontal = 14.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "洗牌搭配，滑动发现新组合"
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "洗牌搭配",
+                    style = WenwenTokens.Typography.body,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -200,6 +236,7 @@ private fun HeaderIconButton(iconRes: Int, description: String, onClick: () -> U
 private fun MatchBuilderSection(
     controller: MatchController,
     onNavigate: (WenwenRoute) -> Unit,
+    onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     var version by remember { mutableIntStateOf(0) }
@@ -244,6 +281,8 @@ private fun MatchBuilderSection(
                 onRowClick = {
                     if (controller.isLocked(slot)) {
                         notice = "${slot.label}已锁定，先取消锁定再换。"
+                    } else if (onOpenSelector != null) {
+                        onOpenSelector(slot)
                     } else {
                         pickerSlot = if (pickerSlot == slot) null else slot
                     }

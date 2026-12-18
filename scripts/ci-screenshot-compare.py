@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """远程截图对比-only：不渲染，只校验本地提交的截图。
 
-UI 输入变更的 PR 必须提交 local-screenshots/manifest.json 和
+今日页渲染输入变更的 PR 必须提交 local-screenshots/manifest.json 和
 after-light.png / after-dark.png（1264x2800，361x800dp 口径）。
 校验：输入指纹与当前代码一致、图片哈希与 manifest 一致、尺寸合规，
 再与基准图逐像素对比（通道差 >12 计差异，零容忍，同既有口径）。
@@ -108,10 +108,10 @@ def main():
             manifest = {}
         else:
             manifest = json.loads(manifest_path.read_text())
-            if manifest.get("schema") != 1:
-                errors.append("manifest schema 不是 1")
-            if manifest.get("input_fingerprint") != fingerprint():
-                errors.append("manifest 输入指纹与当前代码不一致，截图已过期，本地重截")
+            if manifest.get("schema") != 2:
+                errors.append("manifest schema 不是 2，跑 scripts/make-screenshot-manifest.py 重新生成")
+            if manifest.get("today_input_fingerprint") != fingerprint():
+                errors.append("manifest 今日页输入指纹与当前代码不一致，截图已过期，本地重截")
             if manifest.get("size") != list(SIZE):
                 errors.append(f"manifest 尺寸口径不是 {SIZE}")
         baseline_changed = False

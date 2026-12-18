@@ -71,7 +71,9 @@ fun WeekPlanScreen(
     onBack: () -> Unit = {},
     onNavigate: (WenwenRoute) -> Unit = {},
     modifier: Modifier = Modifier,
-    initialState: WeekPlanUiState = demoWeekPlanState,
+    // 生产入口默认真实日期本周空计划；演示数据由 Preview、截图基准与测试显式注入。
+    initialState: WeekPlanUiState = emptyWeekPlanState(),
+    aiCandidates: List<DayPlan> = emptyList(),
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -99,6 +101,22 @@ fun WeekPlanScreen(
                 val days = controller.plans
                 var selectedIndex by remember {
                     mutableIntStateOf(days.indexOfFirst { it.date == state.today }.coerceAtLeast(0))
+                }
+                // 平日和周末共用同一点击规则：过去只读、今天先确认、
+                // 未安排去搭配页排一套、未来已排去试穿。周末不绕过。
+                val onDayClick: (DayPlan) -> Unit = { day ->
+                    when (controller.actionFor(day)) {
+                        WeekDayAction.CONFIRM_TODAY -> {
+                            if (controller.confirmToday()) {
+                                version++
+                                statusText = "已记为已穿"
+                            }
+                        }
+                        WeekDayAction.READ_ONLY_PAST ->
+                            statusText = "过去的日期只看记录，不改计划"
+                        WeekDayAction.GO_MATCH -> onNavigate(WenwenRoute.Match)
+                        WeekDayAction.GO_TRY_ON -> onNavigate(WenwenRoute.TryOn)
+                    }
                 }
 
                 // 标题区
@@ -211,27 +229,9 @@ fun WeekPlanScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     days.take(5).forEach { day ->
                         if (day.state == DayPlanState.UNPLANNED) {
-                            UnplannedRow(day) {
-                                statusText = if (controller.isPast(day)) {
-                                    "过去的日期只看记录，不改计划"
-                                } else {
-                                    "${day.weekdayLabel}点这里排一套"
-                                }
-                            }
+                            UnplannedRow(day) { onDayClick(day) }
                         } else {
-                            PlanCard(day, isToday = day.date == state.today) {
-                                when {
-                                    day.state == DayPlanState.TODAY -> {
-                                        if (controller.confirmToday()) {
-                                            version++
-                                            statusText = "已记为已穿"
-                                        }
-                                    }
-                                    controller.isPast(day) ->
-                                        statusText = "过去的日期只看记录，不改计划"
-                                    else -> onNavigate(WenwenRoute.TryOn)
-                                }
-                            }
+                            PlanCard(day, isToday = day.date == state.today) { onDayClick(day) }
                         }
                     }
                 }
@@ -241,12 +241,16 @@ fun WeekPlanScreen(
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.primaryButton)
                         .clickable(role = Role.Button, onClickLabel = "AI 排满本周") {
-                            val filled = controller.aiFillWeek(demoAiCandidates)
+                            val filled = controller.aiFillWeek(aiCandidates)
                             version++
-                            statusText = if (filled > 0) {
-                                "已排满 $filled 天，只用可穿单品"
-                            } else {
-                                "本周已经排满"
+                            val remaining = controller.fillableUnplannedCount
+                            statusText = when {
+                                filled > 0 && remaining == 0 ->
+                                    "已排满 $filled 天，只用可穿单品"
+                                filled > 0 ->
+                                    "已排 $filled 天，还剩 $remaining 天没有可穿搭配"
+                                remaining == 0 -> "本周已经排满"
+                                else -> "没有可穿搭配可排"
                             }
                         },
                     horizontalArrangement = Arrangement.Center,
@@ -282,11 +286,9 @@ fun WeekPlanScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     days.drop(5).forEach { day ->
                         if (day.state == DayPlanState.UNPLANNED) {
-                            UnplannedRow(day) { statusText = "${day.weekdayLabel}点这里排一套" }
+                            UnplannedRow(day) { onDayClick(day) }
                         } else {
-                            PlanCard(day, isToday = day.date == state.today) {
-                                onNavigate(WenwenRoute.TryOn)
-                            }
+                            PlanCard(day, isToday = day.date == state.today) { onDayClick(day) }
                         }
                     }
                 }
@@ -439,11 +441,15 @@ private fun MessageCard(message: String) {
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun WeekPlanLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { WeekPlanScreen() }
+    WenwenWardrobeTheme(darkTheme = false) {
+        WeekPlanScreen(initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
+    }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun WeekPlanDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { WeekPlanScreen() }
+    WenwenWardrobeTheme(darkTheme = true) {
+        WeekPlanScreen(initialState = demoWeekPlanState, aiCandidates = demoAiCandidates)
+    }
 }
