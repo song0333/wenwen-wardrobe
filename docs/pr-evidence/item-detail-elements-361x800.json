@@ -1,0 +1,68 @@
+{
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 722
+  },
+  "elements": [
+    {
+      "name": "大图卡",
+      "design": {
+        "x": 20,
+        "y": 52,
+        "w": 321,
+        "h": 282
+      },
+      "impl": {
+        "x": 20,
+        "y": 64,
+        "w": 321,
+        "h": 282
+      },
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ],
+      "basis": "边距令牌 pageMargin 20 与设计图目测约18-20 登记；y 差 +12 顶栏高48+间距，待模拟器截图复测"
+    },
+    {
+      "name": "主按钮",
+      "design": {
+        "x": 20,
+        "y": 708,
+        "w": 321,
+        "h": 56
+      },
+      "impl": {
+        "x": 20,
+        "y": 0,
+        "w": 321,
+        "h": 56
+      },
+      "check_fields": [
+        "h"
+      ],
+      "basis": "高按令牌 primaryButtonHeight 56；y 随滚动内容待截图量测"
+    },
+    {
+      "name": "状态胶囊",
+      "design": {
+        "x": 20,
+        "y": 502,
+        "w": 321,
+        "h": 36
+      },
+      "impl": {
+        "x": 20,
+        "y": 0,
+        "w": 64,
+        "h": 36
+      },
+      "check_fields": [
+        "h"
+      ],
+      "basis": "胶囊高按令牌 capsuleHeight 36，触摸盒 44"
+    }
+  ]
+}
