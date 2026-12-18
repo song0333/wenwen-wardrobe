@@ -172,6 +172,8 @@ class DemoSessionStore {
     fun wearRecordsOf(itemId: String): List<WearRecord> =
         wearRecords.filter { it.itemId == itemId }
 
+    fun allWearRecords(): List<WearRecord> = wearRecords.toList()
+
     internal fun addDemoWearRecords(records: List<WearRecord>) {
         records.forEach { record ->
             val item = items[record.itemId]
@@ -213,6 +215,9 @@ class DemoWearRecordRepository(
 ) : WearRecordRepository {
     override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
         flowOf(store.wearRecordsOf(itemId))
+
+    override fun observeAllWearRecords(): Flow<List<WearRecord>> =
+        flowOf(store.allWearRecords())
 
     override suspend fun addWearRecord(record: WearRecord): WearRecord =
         addWearRecords(listOf(record)).first()
@@ -353,6 +358,41 @@ object LikedPrefs {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putStringSet(KEY_IDS, ids)
+            .apply()
+    }
+}
+
+/**
+ * 收藏与喜欢两个列表各自移除过的搭配 id，本机偏好持久化（Issue #132）。
+ * 引用已删单品的套在本页移除后，重启不再复现；两列表分开记，
+ * 移除一处不影响另一处。清空全部数据时由 BackupService 同步清掉。
+ */
+object RemovedOutfitPrefs {
+    const val PREFS_NAME = "outfit-lists"
+    private const val KEY_REMOVED_FAVORITES = "removed-favorite-ids"
+    private const val KEY_REMOVED_LIKES = "removed-like-ids"
+
+    fun loadFavorites(context: Context): Set<String> = load(context, KEY_REMOVED_FAVORITES)
+
+    fun loadLikes(context: Context): Set<String> = load(context, KEY_REMOVED_LIKES)
+
+    fun saveFavorites(context: Context, ids: Set<String>) =
+        save(context, KEY_REMOVED_FAVORITES, ids)
+
+    fun saveLikes(context: Context, ids: Set<String>) =
+        save(context, KEY_REMOVED_LIKES, ids)
+
+    private fun load(context: Context, key: String): Set<String> =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(key, emptySet())
+            ?.toSet() ?: emptySet()
+
+    private fun save(context: Context, key: String, ids: Set<String>) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(key, ids)
             .apply()
     }
 }

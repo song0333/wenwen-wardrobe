@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.ui.match
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.today.GarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
@@ -64,6 +65,12 @@ class MatchController(
     var saved: Boolean = false
         private set
 
+    /**
+     * 穿了记录的后台信号，宿主从穿着仓储聚合后注入（Issue #132）。
+     * 只影响 AI 补全排序，不在界面展示次数；为空时补全保持原轮换行为。
+     */
+    var wearSignals: Map<String, WearSignal> = emptyMap()
+
     fun itemOf(slot: MatchSlot): MatchItem? = selections[slot]
 
     fun isLocked(slot: MatchSlot): Boolean = slot in locked
@@ -115,9 +122,11 @@ class MatchController(
     }
 
     /**
-     * AI 补全模拟：空部位补上第一件单品，未锁定的已选部位轮换优化，
-     * 锁定的原位不动。fail 为真模拟补全失败，已选全部保留，返回 false；
-     * 什么都没改动（全锁定或无可换选项）也返回 false，不清除已保存状态。
+     * AI 补全：空部位补一件，未锁定的已选部位换一件优化，锁定的原位不动。
+     * 有穿着后台信号时按穿得少、久未穿排序挑选（与推荐请求同一口径，
+     * 不展示数字）；没有信号时保持原轮换行为。fail 为真模拟补全失败，
+     * 已选全部保留，返回 false；什么都没改动（全锁定或无可换选项）
+     * 也返回 false，不清除已保存状态。
      */
     fun aiComplete(fail: Boolean = false): Boolean {
         if (fail) return false
@@ -126,10 +135,17 @@ class MatchController(
         MatchSlot.entries.forEach { slot ->
             if (slot in locked) return@forEach
             val current = selections[slot]
-            if (current == null) {
-                selections[slot] = optionsOf(slot).firstOrNull()
+            if (wearSignals.isEmpty()) {
+                if (current == null) {
+                    selections[slot] = optionsOf(slot).firstOrNull()
+                } else {
+                    rotate(slot)
+                }
             } else {
-                rotate(slot)
+                // 已选部位换到排序最优的另一件；只有一件可选时原位不动。
+                val ranked = optionsOf(slot).sortedWith(wearRankComparator)
+                selections[slot] = ranked.firstOrNull { it.id != current?.id }
+                    ?: current
             }
         }
         // 全锁定或无可换选项时搭配没变：不清除已保存，返回 false 让界面如实提示
@@ -145,6 +161,12 @@ class MatchController(
         } ?: return false
         return rotate(slot)
     }
+
+    /** 穿得少排前面，其次久未穿，再按候选池原顺序保证结果稳定。 */
+    private val wearRankComparator: Comparator<MatchItem>
+        get() = compareBy<MatchItem> { wearSignals[it.id]?.count ?: 0 }
+            .thenBy { wearSignals[it.id]?.lastWornEpochDay ?: Long.MIN_VALUE }
+            .thenBy { pool.indexOf(it) }
 
     /** 保存搭配。五个部位选齐才保存成功，没选齐返回 false。 */
     fun save(): Boolean {

@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -169,6 +170,31 @@ class MatchControllerTest {
         assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
         assertEquals(100, controller.completionPercent)
         assertTrue(controller.save())
+    }
+
+    /**
+     * 穿了记录后台信号影响补全排序（Issue #132）：无信号时下装轮换到
+     * 牛仔裤；牛仔裤穿得多、半裙没穿过时，补全改选半裙。空配饰部位
+     * 同样选穿得最少的包。锁定上衣不受信号影响。
+     */
+    @Test
+    fun aiCompleteRanksByWearSignal() {
+        val plain = demoMatchController()
+        assertTrue(plain.aiComplete())
+        assertEquals("bottom-jeans", plain.itemOf(MatchSlot.BOTTOM)?.id)
+
+        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        controller.wearSignals = mapOf(
+            "bottom-jeans" to WearSignal(count = 9, lastWornEpochDay = 20_000L),
+            "bottom-trousers" to WearSignal(count = 3, lastWornEpochDay = 19_990L),
+            "bag-tote" to WearSignal(count = 5, lastWornEpochDay = 20_000L),
+            "bag-canvas" to WearSignal(count = 1, lastWornEpochDay = 19_900L),
+            "top-knit" to WearSignal(count = 99, lastWornEpochDay = 20_000L),
+        )
+        assertTrue(controller.aiComplete())
+        assertEquals("bottom-skirt", controller.itemOf(MatchSlot.BOTTOM)?.id)
+        assertEquals("bag-underarm", controller.itemOf(MatchSlot.ACCESSORY)?.id)
+        assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
     }
 
     @Test

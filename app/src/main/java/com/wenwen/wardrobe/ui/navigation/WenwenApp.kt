@@ -36,6 +36,7 @@ import com.wenwen.wardrobe.domain.model.WearSource
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.domain.rules.wearSignalsOf
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -94,6 +95,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -204,6 +206,17 @@ fun WenwenApp(
     val scope = rememberCoroutineScope()
     LaunchedEffect(context) {
         likedIds = LikedPrefs.load(context)
+        // 收藏/喜欢移除记录本机持久化，重启后不复现（Issue #132）。
+        removedFavoriteIds = RemovedOutfitPrefs.loadFavorites(context)
+        removedLikeIds = RemovedOutfitPrefs.loadLikes(context)
+    }
+    // 穿了记录后台信号喂 03 搭配补全排序（Issue #132）：读穿着仓储
+    // 聚合后注入控制器，不展示数字。真实仓储为空时读演示会话记录；
+    // demoVersion/version 变化（定版确认、详情记录穿着）后重新聚合。
+    LaunchedEffect(wearRecordRepository, demoVersion, version) {
+        val records = wearRecordRepository?.observeAllWearRecords()?.first()
+            ?: demoStore.allWearRecords()
+        matchController.wearSignals = wearSignalsOf(records)
     }
     val settingsPrefs = remember {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
@@ -1095,7 +1108,10 @@ fun WenwenApp(
                     missingItemOutfitIds =
                         outfitStore.missingItemOutfitIds(DEMO_LIKE_OUTFIT_IDS) -
                             removedLikeIds,
-                    onRemoveLike = { removedLikeIds = removedLikeIds + it },
+                    onRemoveLike = {
+                        removedLikeIds = removedLikeIds + it
+                        RemovedOutfitPrefs.saveLikes(context, removedLikeIds)
+                    },
                     removedOutfitIds = removedLikeIds,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1114,6 +1130,7 @@ fun WenwenApp(
                             removedFavoriteIds,
                     onRemoveFavorite = {
                         removedFavoriteIds = removedFavoriteIds + it
+                        RemovedOutfitPrefs.saveFavorites(context, removedFavoriteIds)
                     },
                     removedOutfitIds = removedFavoriteIds,
                     modifier = Modifier.fillMaxSize(),

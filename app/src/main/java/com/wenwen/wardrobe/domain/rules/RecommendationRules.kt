@@ -4,6 +4,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
+import com.wenwen.wardrobe.domain.model.WearRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -21,6 +22,21 @@ enum class RecommendationSourceKind { AI, LOCAL_RULE }
  * count 是穿过次数，lastWornEpochDay 是最近一次穿着日。
  */
 data class WearSignal(val count: Int = 0, val lastWornEpochDay: Long? = null)
+
+/**
+ * 把穿着仓储读出的记录聚合成后台信号，构造推荐请求时传入
+ * [RecommendationRequest.wearSignals]，也供搭配补全排序共用同一口径。
+ * 已删除记录不算；wornDate 本身就是 epochDay。信号只喂排序，不展示数字。
+ */
+fun wearSignalsOf(records: List<WearRecord>): Map<String, WearSignal> =
+    records.filter { it.deletedAt == null }
+        .groupBy { it.itemId }
+        .mapValues { (_, itemRecords) ->
+            WearSignal(
+                count = itemRecords.size,
+                lastWornEpochDay = itemRecords.maxOf { it.wornDate },
+            )
+        }
 
 data class RecommendationRequest(
     val candidateItems: List<WardrobeItem>,

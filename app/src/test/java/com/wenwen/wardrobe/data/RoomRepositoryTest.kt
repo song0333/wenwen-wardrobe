@@ -220,6 +220,14 @@ class RoomRepositoryTest {
         assertEquals(2, wears.observeWearRecords(item.id).first().size)
         wears.deleteWearRecord(first.id)
         assertEquals(1, wears.observeWearRecords(item.id).first().size)
+        // 全部记录观察供后台信号聚合：已删除的不进来。
+        val other = items.upsertItem(sampleItem("黑色裤子"))
+        wears.addWearRecord(WearRecord(itemId = other.id, wornDate = 20_006))
+        assertEquals(
+            setOf(item.id, other.id),
+            wears.observeAllWearRecords().first().map { it.itemId }.toSet(),
+        )
+        assertEquals(2, wears.observeAllWearRecords().first().size)
     }
 
     @Test fun wearRecordForMissingItemRejected() {

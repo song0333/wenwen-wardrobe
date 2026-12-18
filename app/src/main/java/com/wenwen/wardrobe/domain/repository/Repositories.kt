@@ -31,6 +31,9 @@ interface OutfitRepository {
 
 interface WearRecordRepository {
     fun observeWearRecords(itemId: String): Flow<List<WearRecord>>
+
+    /** 全部未删除穿着记录，供后台信号聚合喂推荐排序，不展示数字。 */
+    fun observeAllWearRecords(): Flow<List<WearRecord>>
     /** 记一次穿着。记录只作后台推荐信号，不在界面展示次数。 */
     suspend fun addWearRecord(record: WearRecord): WearRecord
     /** 删除穿着记录（打标记）。 */

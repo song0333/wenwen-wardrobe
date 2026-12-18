@@ -74,6 +74,12 @@ interface WearRecordDao {
     )
     fun observeForItem(itemId: String): Flow<List<WearRecordEntity>>
 
+    @Query(
+        "SELECT * FROM wear_records WHERE deleted_at IS NULL " +
+            "ORDER BY worn_date DESC",
+    )
+    fun observeAll(): Flow<List<WearRecordEntity>>
+
     @Query("SELECT * FROM wear_records WHERE id = :id AND deleted_at IS NULL")
     suspend fun getById(id: String): WearRecordEntity?
 

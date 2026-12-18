@@ -3,12 +3,14 @@ package com.wenwen.wardrobe.domain
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.RecommendationService
 import com.wenwen.wardrobe.domain.rules.RecommendationSourceKind
 import com.wenwen.wardrobe.domain.rules.RecommendedOutfit
 import com.wenwen.wardrobe.domain.rules.WearSignal
+import com.wenwen.wardrobe.domain.rules.wearSignalsOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -233,6 +235,41 @@ class RecommendationRulesTest {
         )
         assertEquals(2, result.size)
         assertEquals(listOf("第一套", "第三套"), result.map { it.reason })
+    }
+
+    /**
+     * 穿着仓储记录聚合进推荐请求后真影响排序（Issue #132）：
+     * 没有记录时按 id 选 top-idle；top-idle 有穿着记录后改选没穿过的
+     * top-worn。已删除记录不算信号。
+     */
+    @Test fun wearRecordsFeedRequestAndChangeRanking() {
+        val items = wardrobe()
+        val noSignal = LocalRuleRecommender.recommend(
+            RecommendationRequest(
+                candidateItems = items,
+                wearSignals = wearSignalsOf(emptyList()),
+            ),
+        ).single()
+        assertEquals("top-idle", noSignal.itemIds.first())
+
+        val records = listOf(
+            WearRecord(id = "w1", itemId = "top-idle", wornDate = 19_990L),
+            WearRecord(id = "w2", itemId = "top-idle", wornDate = 20_000L),
+            WearRecord(
+                id = "w3",
+                itemId = "top-worn",
+                wornDate = 20_000L,
+                deletedAt = 1L,
+            ),
+        )
+        val signals = wearSignalsOf(records)
+        assertEquals(WearSignal(count = 2, lastWornEpochDay = 20_000L), signals["top-idle"])
+        assertEquals(null, signals["top-worn"])
+
+        val withSignal = LocalRuleRecommender.recommend(
+            RecommendationRequest(candidateItems = items, wearSignals = signals),
+        ).single()
+        assertEquals("top-worn", withSignal.itemIds.first())
     }
 
     @Test fun callerCancellationIsNotSwallowed() {

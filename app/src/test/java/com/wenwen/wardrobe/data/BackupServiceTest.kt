@@ -172,11 +172,44 @@ class BackupServiceTest {
     fun clearAllRemovesDataAndPhotos() = runBlocking {
         seed(item("1"), item("2", deletedAt = now))
         service.ensureDailySnapshot()
+        // 旧版身高体重偏好与收藏/喜欢移除记录，清空后都不许留存。
+        context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
+            .edit().putInt("height-cm", 165).putInt("weight-kg", 52).commit()
+        context.getSharedPreferences("outfit-lists", Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet("removed-favorite-ids", setOf("outfit-a"))
+            .putStringSet("removed-like-ids", setOf("outfit-b"))
+            .commit()
         val message = service.clearAllData()
         assertNull(message)
         assertEquals(WardrobeData(), service.loadData())
         assertFalse(File(context.filesDir, "photos/$hash-main.webp").exists())
         assertEquals(0L, service.storageBytes().dailySnapshotBytes)
+        assertTrue(
+            context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
+                .all.isEmpty(),
+        )
+        assertTrue(
+            context.getSharedPreferences("outfit-lists", Context.MODE_PRIVATE)
+                .all.isEmpty(),
+        )
+    }
+
+    @Test
+    fun clearLegacyBodyInfoPrefsOnlyClearsBodyInfo() {
+        context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
+            .edit().putInt("height-cm", 165).commit()
+        context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+            .edit().putBoolean("reminder", false).commit()
+        BackupService.clearLegacyBodyInfoPrefs(context)
+        assertTrue(
+            context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
+                .all.isEmpty(),
+        )
+        assertFalse(
+            context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+                .getBoolean("reminder", true),
+        )
     }
 
     @Test

@@ -202,6 +202,8 @@ class FinalizeHostScreenTest {
         var cancelNextBatch = true
         override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
             MutableStateFlow(records.filter { it.itemId == itemId })
+        override fun observeAllWearRecords(): Flow<List<WearRecord>> =
+            MutableStateFlow(records.toList())
         override suspend fun addWearRecord(record: WearRecord): WearRecord {
             records += record
             return record

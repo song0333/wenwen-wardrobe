@@ -547,7 +547,9 @@ class BackupService(
 
     /**
      * 清空全部数据：三表、照片、每日快照、undo 与日志、暂存、
-     * 喜欢、上次备份记录。保留外观与提醒等界面偏好。
+     * 喜欢、收藏/喜欢移除记录、上次备份记录，以及退役的旧版
+     * 身高体重偏好（body-info，Issue #132 后不再写入，旧数据不留存）。
+     * 保留外观与提醒等界面偏好。
      * 先事务删库再删文件；文件没删干净返回提示，可重试（幂等）。
      */
     suspend fun clearAllData(): String? = mutex.withLock {
@@ -565,6 +567,9 @@ class BackupService(
             }
         }
         likedPrefs.edit().clear().commit()
+        appContext.getSharedPreferences(OUTFIT_LISTS_PREFS, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        clearLegacyBodyInfoPrefs(appContext)
         metaPrefs.edit().remove(KEY_LAST_BACKUP_AT).commit()
         if (leftover > 0) {
             "数据已清空，有 $leftover 个文件没删掉，再点一次清空重试。"
@@ -624,6 +629,22 @@ class BackupService(
         const val SETTINGS_PREFS = "settings-ui"
         const val LIKED_PREFS = "liked-items"
         const val META_PREFS = "backup-meta"
+
+        /** 收藏/喜欢移除记录偏好，与宿主 RemovedOutfitPrefs 同名，改名须同步。 */
+        const val OUTFIT_LISTS_PREFS = "outfit-lists"
+
+        /** 退役的旧版身高体重偏好（11 尺码建议已删，Issue #132），只清不写。 */
+        const val LEGACY_BODY_PREFS = "body-info"
+
+        /**
+         * 清掉旧版身高体重偏好。升级到减法版后启动时清一次，
+         * 清空全部数据时也清；退役数据不在本机留存。
+         */
+        fun clearLegacyBodyInfoPrefs(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(LEGACY_BODY_PREFS, Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        }
         const val KEY_APPEARANCE = "appearance"
         const val KEY_REMINDER = "reminder"
         const val KEY_REMINDER_HOUR = "reminder-hour"

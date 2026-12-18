@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import com.wenwen.wardrobe.data.backup.BackupService
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
@@ -22,6 +23,8 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 11 尺码建议已退役（Issue #132）：旧版身高体重偏好升级后清掉，不留存。
+        BackupService.clearLegacyBodyInfoPrefs(this)
         // 沉浸铺满：页面底色延伸到系统栏后面。
         // 不开的话系统栏用主题默认底色，顶部是灰条、底栏下方是白色轨道条（test.4 真机反馈）。
         // 不用 enableEdgeToEdge 的自动样式：它会给导航栏加对比遮罩，

@@ -95,6 +95,9 @@ class RoomWearRecordRepository(
     override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
         dao.observeForItem(itemId).map { list -> list.map { it.toDomain() } }
 
+    override fun observeAllWearRecords(): Flow<List<WearRecord>> =
+        dao.observeAll().map { list -> list.map { it.toDomain() } }
+
     override suspend fun addWearRecord(record: WearRecord): WearRecord {
         WardrobeValidation.validateWearRecord(record)
         val now = clock()
