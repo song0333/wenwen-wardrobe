@@ -291,7 +291,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("隐私与数据").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录").performClick()
         composeRule.onNodeWithText("导出包不含账号凭据", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("身体信息", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("设置与身体信息", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("开始导出").performClick()
         assertTrue(exported)
         composeRule.onNodeWithContentDescription("清空全部数据，二次确认，不可恢复")
