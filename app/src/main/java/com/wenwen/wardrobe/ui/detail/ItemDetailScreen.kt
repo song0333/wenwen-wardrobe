@@ -186,7 +186,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(13.dp))
+                        Spacer(Modifier.height(17.dp))
                         Text(
                             data.name,
                             style = WenwenTokens.Typography.titleLarge.copy(
@@ -207,7 +207,7 @@ fun ItemDetailScreen(
                             StatCell("利用率", data.utilizationLabel, Modifier.weight(1f))
                             StatCell("存放位置", data.storageLocation, Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(13.dp))
+                        Spacer(Modifier.height(15.dp))
                         Text(
                             "状态",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -217,7 +217,10 @@ fun ItemDetailScreen(
                             color = colors.textPrimary,
                         )
                         Spacer(Modifier.height(1.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             ItemStatus.entries.forEach { status ->
                                 val isSelected = data.status == status
                                 Box(
@@ -306,11 +309,10 @@ fun ItemDetailScreen(
                                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                             )
                                         }
-                                        Spacer(Modifier.height(2.dp))
                                         Text(
                                             combo.label,
                                             style = WenwenTokens.Typography.caption.copy(
-                                                lineHeight = 17.sp,
+                                                lineHeight = 15.sp,
                                             ),
                                             color = colors.textPrimary,
                                         )
@@ -318,7 +320,6 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
                         PrimaryButton("用它搭一套") {
                             if (controller.outfitLockId() != null) {
                                 onNavigate(WenwenRoute.Match)
