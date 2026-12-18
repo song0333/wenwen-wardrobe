@@ -9,8 +9,8 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentyTwoRoutesAndThreeTabs() {
-        assertEquals(22, WenwenRoute.entries.size)
+    @Test fun twentyNineRoutesAndThreeTabs() {
+        assertEquals(29, WenwenRoute.entries.size)
         assertEquals(
             listOf(WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match),
             WenwenRoute.tabs,
@@ -30,6 +30,10 @@ class NavigationTest {
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
             WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
             WenwenRoute.EditItem, WenwenRoute.Finalize, WenwenRoute.InvalidOutfit,
+            WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings,
+            WenwenRoute.AboutSettings, WenwenRoute.BackupSettings,
+            WenwenRoute.ThemeSettings, WenwenRoute.NotificationSettings,
+            WenwenRoute.PrivacySettings,
         ).forEach { assertFalse("$it 不应带底栏", it.showsBottomBar) }
     }
 
@@ -66,5 +70,23 @@ class NavigationTest {
         navigator.navigate(WenwenRoute.Settings)
         assertTrue(navigator.goBack())
         assertEquals(WenwenRoute.Today, navigator.current)
+    }
+
+    @Test fun settingsDetailPushAndBack() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        listOf(
+            WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings,
+            WenwenRoute.AboutSettings, WenwenRoute.BackupSettings,
+            WenwenRoute.ThemeSettings, WenwenRoute.NotificationSettings,
+            WenwenRoute.PrivacySettings,
+        ).forEach { route ->
+            navigator.navigate(route)
+            assertEquals(route, navigator.current)
+            assertEquals(WenwenRoute.Wardrobe, navigator.currentTab)
+            assertTrue(navigator.goBack())
+            assertEquals(WenwenRoute.Settings, navigator.current)
+        }
     }
 }

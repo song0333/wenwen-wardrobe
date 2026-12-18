@@ -11,7 +11,7 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
  * 26 恢复先预览冲突逐项选择、默认合并、可选覆盖二次确认、失败保留原数据；
  * 27 减少动效有效值等于系统或手动任一开启；29 清空二次确认、导出不含凭据。
  *
- * 本包独立成屏，未接导航（共享热点串行化，见 PR 说明）；真实数据由接线方
+ * 本包由 09 设置页导航进入（Issue #88 集成）；真实数据由接线方
  * 通过 [SettingsDetailState] 注入并在 onStateChange 即时落盘。
  * 生产默认不造假：版本、备份时间、存储占用无数据时显示暂无；
  * [demoSettingsDetailState] 只供设计图同屏对比与截图证据，文案与设计图一致。

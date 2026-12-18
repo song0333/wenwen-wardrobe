@@ -17,7 +17,7 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 
 /**
  * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据。
- * 独立成屏未接导航；状态注入、变更即时回调保存。
+ * 由 09 设置页进入；状态注入、变更即时回调保存。
  */
 
 @Composable

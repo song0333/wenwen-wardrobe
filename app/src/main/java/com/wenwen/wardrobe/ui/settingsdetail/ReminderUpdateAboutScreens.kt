@@ -36,7 +36,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
- * 23 提醒、24 应用更新、25 关于。独立成屏未接导航；
+ * 23 提醒、24 应用更新、25 关于。由 09 设置页进入；
  * 状态由 [initialState] 注入，每次变更经 onStateChange 即时保存。
  */
 
@@ -185,6 +185,8 @@ fun UpdateSettingsScreen(
     /** 取消下载的执行入口；取消后迟到的进度回填会被控制器拒绝。 */
     onCancelDownload: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
+    /** 渠道切换由接线方持久化并回填 channelLabel；忙碌时接线方拒绝切换。 */
+    onChannelChange: () -> Unit = {},
 ) {
     // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
     // 再次发起下载时清除守卫。
@@ -270,7 +272,7 @@ fun UpdateSettingsScreen(
             title = "更新渠道",
             description = state.channelLabel.ifBlank { "暂无渠道信息" },
             showChevron = true,
-            onClick = {},
+            onClick = onChannelChange,
         )
         SettingsRowGap()
         SettingsCardRow(
