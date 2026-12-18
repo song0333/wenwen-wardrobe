@@ -1,0 +1,22 @@
+package com.wenwen.wardrobe
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.wenwen.wardrobe.ui.likes.LikesScreen
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class LikesScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+    @Test fun likesShowsOutfits() {
+        composeRule.setContent { WenwenWardrobeTheme(false) { LikesScreen({}, {}) } }
+        composeRule.onNodeWithText("柔和通勤").assertExists()
+        composeRule.onNodeWithText("共 12 套 · 洗牌时喜欢的").assertExists()
+    }
+}
