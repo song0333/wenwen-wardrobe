@@ -14,6 +14,11 @@ import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
+import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.wenwen.wardrobe.ui.flowedit.FinalizeHostScreen
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
 import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
@@ -187,5 +192,75 @@ class FinalizeHostScreenTest {
             assertEquals(0, items.getItem(coat.id)!!.wearCount)
             assertNull(items.getItem(coat.id)!!.lastWornAt)
         }
+    }
+
+    @Test fun correctionKeepsPreExistingHistoryRecord() = runBlocking {
+        val coat = seedItem("驼色大衣", Category.OUTERWEAR)
+        wears.addWearRecord(
+            WearRecord(id = "history-1", itemId = coat.id, wornDate = 19_000L),
+        )
+        assertEquals(1, items.getItem(coat.id)!!.wearCount)
+        assertTrue(recorder.confirm(slotsOf(coat)))
+        assertEquals(2, items.getItem(coat.id)!!.wearCount)
+        assertTrue(recorder.correct())
+        // 只撤销本次批次，历史记录与汇总保留。
+        val remaining = wears.observeWearRecords(coat.id).first()
+        assertEquals(listOf("history-1"), remaining.map { it.id })
+        assertEquals(1, items.getItem(coat.id)!!.wearCount)
+        assertEquals(19_000L * 86_400_000L, items.getItem(coat.id)!!.lastWornAt)
+        Unit
+    }
+
+    /** 整批写入已落库后抛取消：模拟事务提交后协程被取消，结果未知。 */
+    private class CancelAfterCommitWears : WearRecordRepository {
+        val records = mutableListOf<WearRecord>()
+        var cancelNextBatch = true
+        override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
+            MutableStateFlow(records.filter { it.itemId == itemId })
+        override suspend fun addWearRecord(record: WearRecord): WearRecord {
+            records += record
+            return record
+        }
+        override suspend fun deleteWearRecord(id: String) {
+            records.removeAll { it.id == id }
+        }
+        override suspend fun addWearRecords(records: List<WearRecord>): List<WearRecord> {
+            this.records += records
+            if (cancelNextBatch) {
+                cancelNextBatch = false
+                throw CancellationException("cancelled after commit")
+            }
+            return records
+        }
+        override suspend fun deleteWearRecords(ids: List<String>) {
+            records.removeAll { it.id in ids }
+        }
+    }
+
+    @Test fun cancelledBatchRetryDoesNotDuplicate() = runBlocking {
+        val fake = CancelAfterCommitWears()
+        var seq = 0
+        val rec = FinalizeWearRecorder(fake, todayEpochDay = { 20_000L }) { "w-${++seq}" }
+        val slots = listOf(
+            FinalizeSlot("外套", "大衣", checked = true, itemId = "item-a"),
+            FinalizeSlot("上衣", "针织", checked = true, itemId = "item-b"),
+        )
+        var cancelled = false
+        try {
+            rec.confirm(slots)
+        } catch (e: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(2, fake.records.size)
+        assertEquals(2, rec.writtenRecordIds.size)
+        // 重试确认：先清理未知批次再重写，最终只剩一套记录。
+        assertTrue(rec.confirm(slots))
+        assertEquals(2, fake.records.size)
+        assertEquals(setOf("item-a", "item-b"), fake.records.map { it.itemId }.toSet())
+        // 纠正后全清。
+        assertTrue(rec.correct())
+        assertTrue(fake.records.isEmpty())
+        Unit
     }
 }

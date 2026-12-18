@@ -8,10 +8,8 @@ import com.wenwen.wardrobe.domain.repository.WearRecordRepository
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /**
  * 21 定版确认的穿着记录写入与误确认撤销（Issue #87 集成接线）。
@@ -19,7 +17,7 @@ import kotlinx.coroutines.withContext
  * 确认时按部位清单的真实单品 id 逐件写入穿着记录，并精确保存本次
  * 写入的记录 id；纠正时只撤销这批 id，不删该单品的其它历史记录。
  * 仓储事务负责单品 wearCount / lastWornAt 汇总与回退。
- * 任一件写入失败，整批回滚已写部分，不留半套记录；
+ * 整批单事务写入，任一件失败整批不落库，不留半套记录；
  * 清单未关联真实单品 id 时拒绝写入，不造假成功。
  * 重复确认、重复纠正都无副作用（返回 false）。
  */
@@ -34,64 +32,66 @@ class FinalizeWearRecorder(
     var writtenRecordIds: List<String> = emptyList()
         private set
 
+    /**
+     * 本批已确认成功。写入被取消时结果未知：writtenRecordIds 保留计划 id，
+     * 下次确认先按这批 id 清理（已落库的删掉、未落库的删除无副作用）
+     * 再重写，不重复记；纠正同样可按这批 id 撤销。
+     */
+    private var confirmedBatch = false
+
     /** 写入穿着记录。成功返回 true；已确认过、缺真实单品 id 或写入失败返回 false。 */
     suspend fun confirm(slots: List<FinalizeSlot>): Boolean = mutex.withLock {
-        if (writtenRecordIds.isNotEmpty()) return false
+        if (confirmedBatch) return false
         val itemIds = slots.map { it.itemId.trim() }
         if (itemIds.isEmpty() || itemIds.any { it.isEmpty() }) return false
-        val written = mutableListOf<String>()
-        try {
-            for (itemId in itemIds.distinct()) {
-                val saved = wears.addWearRecord(
-                    WearRecord(
-                        id = newRecordId(),
-                        itemId = itemId,
-                        wornDate = todayEpochDay(),
-                        source = WearSource.MANUAL,
-                    ),
-                )
-                written += saved.id
+        if (writtenRecordIds.isNotEmpty()) {
+            // 上次写入取消、结果未知：先清理计划批次再重写，避免重复记录。
+            try {
+                wears.deleteWearRecords(writtenRecordIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return false
             }
+            writtenRecordIds = emptyList()
+        }
+        val records = itemIds.distinct().map { itemId ->
+            WearRecord(
+                id = newRecordId(),
+                itemId = itemId,
+                wornDate = todayEpochDay(),
+                source = WearSource.MANUAL,
+            )
+        }
+        // 先记计划 id：整批事务取消时若已提交，纠正/重试仍能定位这批。
+        writtenRecordIds = records.map { it.id }
+        try {
+            // 仓储整批单事务：任一件失败整批不落库，不靠补偿删除。
+            wears.addWearRecords(records)
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { rollback(written) }
             throw e
         } catch (e: Exception) {
-            rollback(written)
+            writtenRecordIds = emptyList()
             return false
         }
-        writtenRecordIds = written
+        confirmedBatch = true
         true
     }
 
-    /** 误确认纠正：撤销本次确认写入的全部记录。无可撤销或撤销失败返回 false。 */
+    /** 误确认纠正：整批撤销本次确认写入的记录。无可撤销或撤销失败返回 false。 */
     suspend fun correct(): Boolean = mutex.withLock {
         if (writtenRecordIds.isEmpty()) return false
-        val remaining = mutableListOf<String>()
-        for (id in writtenRecordIds) {
-            try {
-                wears.deleteWearRecord(id)
-            } catch (e: CancellationException) {
-                remaining += id
-                remaining += writtenRecordIds.drop(writtenRecordIds.indexOf(id) + 1)
-                writtenRecordIds = remaining
-                throw e
-            } catch (e: Exception) {
-                remaining += id
-            }
+        try {
+            wears.deleteWearRecords(writtenRecordIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 撤销失败保留批次 id，可重试纠正，不假报已撤销。
+            return false
         }
-        writtenRecordIds = remaining
-        remaining.isEmpty()
-    }
-
-    private suspend fun rollback(written: List<String>) {
-        for (id in written) {
-            try {
-                wears.deleteWearRecord(id)
-            } catch (e: Exception) {
-                // 回滚尽力而为；原写入失败已返回 false，界面提示重试。
-                if (e is CancellationException) throw e
-            }
-        }
+        writtenRecordIds = emptyList()
+        confirmedBatch = false
+        true
     }
 }
 

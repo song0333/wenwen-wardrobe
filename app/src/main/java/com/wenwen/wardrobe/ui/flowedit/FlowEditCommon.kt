@@ -44,7 +44,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 主按钮高 52 圆角 26，胶囊视觉高 32 圆角 16，卡片圆角 14。
  * 标题栏、主按钮、胶囊、状态提示复用 flowimport 包 internal 共用件，
  * 本文件只补三页特有的页壳、字段行与照片占位。颜色只引用 DesignTokens。
- * 本包未接导航，入口接线另开集成 PR（见 PR 说明）。
+ * 本包导航入口接线见 WenwenApp（Issue #87 集成）。
  */
 
 /**

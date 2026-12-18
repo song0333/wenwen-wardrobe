@@ -51,7 +51,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 20-编辑与身体信息 亮暗 361x800。几何实测：照片 x20 y92 w100 h130，
  * 名称字段 y258 h52，状态胶囊 y342 h32，身体字段 y436，完成钮 y700 h52。
  * 编辑即时生效可撤销，无保存钮，底部完成返回；删除与清空先确认；
- * 身体信息只存本机，单位校验失败保留输入。未接导航，回调外抛。
+ * 身体信息只存本机，单位校验失败保留输入。导航宿主接线见 WenwenApp。
  */
 @Composable
 fun EditItemScreen(

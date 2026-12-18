@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -314,6 +317,29 @@ class FlowEditScreenTest {
             "相邻清单行重叠：first.bottom=${first.bottom} second.top=${second.top}",
             first.bottom <= second.top + 0.5f,
         )
+        assertTrue("清单行高 ${first.height} 应为 28", kotlin.math.abs(first.height - 28f) <= 0.5f)
+    }
+
+    @Test fun finalizeChecklistOverflowHotzoneTogglesEdgeRows() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
+            }
+        }
+        // 首行 44dp 热区上溢出 8dp：点行上方 4dp 仍命中首行。
+        val first = composeRule.onNodeWithContentDescription("外套 驼色大衣，已核对")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onRoot().performTouchInput {
+            click(Offset(first.center.x, first.top - 4f))
+        }
+        composeRule.onNodeWithContentDescription("外套 驼色大衣，未核对").assertIsDisplayed()
+        // 末行下溢出 8dp：点行下方 4dp 命中末行。
+        val last = composeRule.onNodeWithContentDescription("鞋 白色运动鞋，已核对")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onRoot().performTouchInput {
+            click(Offset(last.center.x, last.bottom + 4f))
+        }
+        composeRule.onNodeWithContentDescription("鞋 白色运动鞋，未核对").assertIsDisplayed()
     }
 
     @Test fun largeFontKeepsPrimaryButtonVisible() {

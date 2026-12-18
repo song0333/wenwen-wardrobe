@@ -43,7 +43,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 双钮 y620/y684 h52，说明 y759。
  * 单品不可穿/删除不删搭配与计划；受影响明示；换一件进选择器，
  * AI 补相近一件，或保留等恢复；已修复与仍不可用分列，
- * 全部修复才恢复可用；搭配已不存在返回来源列表。未接导航，回调外抛。
+ * 全部修复才恢复可用；搭配已不存在返回来源列表。导航宿主接线见 WenwenApp。
  */
 @Composable
 fun InvalidOutfitScreen(

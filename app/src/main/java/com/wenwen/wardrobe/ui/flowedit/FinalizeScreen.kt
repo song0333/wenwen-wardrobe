@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe.ui.flowedit
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -271,11 +273,26 @@ private fun FinalizeContent(
             color = colors.textPrimary,
             modifier = Modifier.padding(start = 46.dp),
         )
-        Spacer(Modifier.height(15.dp))
-        // 部位清单逐件核对，画面行高 28 与设计图一致。整行可点分区命中：
-        // 可点击热区按 44dp 上下溢出分区，行距 28 时相邻行以行间中线
-        // 分界命中、TalkBack 边界不重叠。用户 2026-12-18 已裁决批准
+        Spacer(Modifier.height(7.dp))
+        // 部位清单逐件核对，画面行高 28 与设计图一致。每行可点击热区
+        // 以行中心计 44dp 上下溢出，相邻行以行间中线分区命中（行距 28
+        // 时中间行有效带宽 28、首尾行向相邻空白各溢出 8dp），TalkBack
+        // 语义节点仍为 28dp 行高互不重叠。用户 2026-12-18 已裁决批准
         // 现状（登记见 docs/SPEC-CHANGELOG.md 同日条目）。
+        // 首行上溢出热区条：占原间距 15dp 中的 8dp，几何不变、无语义节点。
+        if (controller.slots.isNotEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().height(8.dp)
+                    .pointerInput(controller.confirmed) {
+                        if (!controller.confirmed) {
+                            detectTapGestures {
+                                controller.toggleSlot(0)
+                                refresh()
+                            }
+                        }
+                    },
+            )
+        }
         controller.slots.forEachIndexed { index, slot ->
             Row(
                 modifier = Modifier.fillMaxWidth().height(28.dp)
@@ -323,7 +340,23 @@ private fun FinalizeContent(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        // 末行下溢出热区条：占原间距 8dp，几何不变、无语义节点。
+        if (controller.slots.isNotEmpty()) {
+            val lastIndex = controller.slots.lastIndex
+            Box(
+                Modifier.fillMaxWidth().height(8.dp)
+                    .pointerInput(controller.confirmed, lastIndex) {
+                        if (!controller.confirmed) {
+                            detectTapGestures {
+                                controller.toggleSlot(lastIndex)
+                                refresh()
+                            }
+                        }
+                    },
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
         FlowStatusText(text = controller.message)
         if (controller.confirmed) {
             Box(
