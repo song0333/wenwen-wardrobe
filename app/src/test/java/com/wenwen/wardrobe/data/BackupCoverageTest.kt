@@ -327,7 +327,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun cancelPreviewClearsPending() = runBlocking {
+    fun cancelPreviewClearsPending(): Unit = runBlocking {
         seed(item("1"))
         val backup = exportBytes()
         service.prepareRestore(ByteArrayInputStream(backup))
@@ -337,7 +337,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun localChangeAfterPreviewRejected() = runBlocking {
+    fun localChangeAfterPreviewRejected(): Unit = runBlocking {
         seed(item("1", name = "备份版"))
         val backup = exportBytes()
         service.prepareRestore(ByteArrayInputStream(backup))
@@ -352,7 +352,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun mergeKeepsLocalSettingsOverwriteAppliesBackupSettings() = runBlocking {
+    fun mergeKeepsLocalSettingsOverwriteAppliesBackupSettings(): Unit = runBlocking {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
             .edit().putInt("reminder-hour", 8).commit()
         seed(item("1"))
@@ -371,7 +371,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun recoverCommittedJournalOnlyCleans() = runBlocking {
+    fun recoverCommittedJournalOnlyCleans(): Unit = runBlocking {
         seed(item("1"))
         val journal = File(context.filesDir, "backup-undo/restore-journal.json")
         journal.parentFile?.mkdirs()
@@ -385,12 +385,12 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun recoverWithoutJournalReturnsNull() = runBlocking {
+    fun recoverWithoutJournalReturnsNull(): Unit = runBlocking {
         assertNull(service.recoverIfNeeded())
     }
 
     @Test
-    fun recoverJournalWithoutUndoWarns() = runBlocking {
+    fun recoverJournalWithoutUndoWarns(): Unit = runBlocking {
         seed(item("1"))
         val journal = File(context.filesDir, "backup-undo/restore-journal.json")
         journal.parentFile?.mkdirs()
@@ -404,7 +404,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun purgeExpiredDeletedOnlyOldOnes() = runBlocking {
+    fun purgeExpiredDeletedOnlyOldOnes(): Unit = runBlocking {
         val day = 24L * 60 * 60 * 1000
         seed(
             item("1"),
@@ -450,7 +450,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun dailySnapshotIdempotentSameDay() = runBlocking {
+    fun dailySnapshotIdempotentSameDay(): Unit = runBlocking {
         seed(item("1"))
         service.ensureDailySnapshot()
         val first = service.storageBytes().dailySnapshotBytes
@@ -460,7 +460,7 @@ class BackupCoverageTest {
     }
 
     @Test
-    fun undoExpiredNotAvailable() = runBlocking {
+    fun undoExpiredNotAvailable(): Unit = runBlocking {
         seed(item("1"))
         val backup = exportBytes()
         service.prepareRestore(ByteArrayInputStream(backup))
