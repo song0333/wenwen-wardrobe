@@ -45,10 +45,13 @@ class MatchScreenTest {
                 MatchScreen(onNavigate = { navigated = it })
             }
         }
+        composeRule.onNodeWithContentDescription("AI 补全")
+            .performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo().assertIsDisplayed()
+            .performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("随机换一件未锁定的单品")
-            .performScrollTo().assertIsDisplayed()
+            .performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("查看试穿预览")
             .performScrollTo().assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
