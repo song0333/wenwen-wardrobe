@@ -3,7 +3,6 @@ package com.wenwen.wardrobe.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,12 +23,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.OutfitCard
-import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
@@ -114,21 +111,20 @@ fun WenwenApp(
     @Suppress("UNUSED_EXPRESSION")
     version
     val route = navigator.current
-    val colors = LocalWenwenColors.current
 
     BackHandler(enabled = navigator.canGoBack) {
         navigator.goBack()
         version++
     }
 
-    // 不用 Scaffold 的 bottomBar 槽位，也不给内容区外层预留底部高度：
-    // 预留会把滚动内容截断在胶囊上方，胶囊周围只剩页面底色，
-    // 毛玻璃透不出内容，看起来就是白色遮罩。页面铺满整屏滚到胶囊后面，
-    // 最后一行靠各页面滚动内容内部的底部留白滚出胶囊上方。
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.pageBackground),
+    // 脚手架（整屏底色加底栏叠加）在 WenwenShell，本文只做路由分发。
+    WenwenShell(
+        showsBottomBar = route.showsBottomBar,
+        selectedTab = navigator.currentTab,
+        onSelectTab = {
+            navigator.selectTab(it)
+            version++
+        },
     ) {
         if (route == WenwenRoute.Settings) {
             SettingsScreen(
@@ -343,16 +339,6 @@ fun WenwenApp(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        if (route.showsBottomBar) {
-            WenwenBottomBar(
-                selectedTab = navigator.currentTab,
-                onSelectTab = {
-                    navigator.selectTab(it)
-                    version++
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
     }
 }
 

@@ -56,11 +56,13 @@ jobs:
           else
             echo "screenshot=false" >> "$GITHUB_OUTPUT"
           fi
-          # ui 只认真正影响截图的输入，workflow/scripts 变更不要求本地截图。
-          # data/domain 是纯数据层，界面不引用，单独变更不要求本地截图，
-          # 也不用刷 manifest 指纹（指纹同样排除这两层）。
-          # 这两层若开始放渲染用的演示或种子内容，必须回头收紧本条。
-          if echo "$CHANGED" | grep -vE '^app/src/main/java/com/wenwen/wardrobe/(data|domain)/' | grep -qE '^(app/src/main/|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/libs\.versions\.toml$)'; then
+          # ui 只认今日页整屏截图的真实渲染依赖，与
+          # scripts/screenshot-fingerprint.py 包含清单同一口径（Issue #110）：
+          # 入口、今日页、共享组件、主题、脚手架、资源、构建文件。
+          # 其他页面包与 WenwenApp 路由接线变更不要求今日页重截，
+          # 也不用刷 manifest；改截图或指纹脚本本身则强制校验。
+          # 今日页新增渲染依赖时两处清单同步加路径。
+          if echo "$CHANGED" | grep -qE '^(app/src/main/java/com/wenwen/wardrobe/MainActivity\.kt$|app/src/main/java/com/wenwen/wardrobe/ui/(today|components|theme)/|app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenShell\.kt$|app/src/main/res/|app/src/main/AndroidManifest\.xml$|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/wrapper/gradle-wrapper\.properties$|local-screenshots/|scripts/(screenshot-fingerprint|ci-screenshot-compare|make-screenshot-manifest)\.py$)'; then
             echo "ui=true" >> "$GITHUB_OUTPUT"
           else
             echo "ui=false" >> "$GITHUB_OUTPUT"
@@ -218,6 +220,8 @@ jobs:
         run: pip install --quiet pillow
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
+      - name: Test screenshot fingerprint scope
+        run: python3 scripts/test-screenshot-fingerprint.py
       - name: Measure page elements
         # 元素契约数值门禁：量 docs/pr-evidence/*-elements-*.json 清单，
         # 任一判定差值超 1dp 退出码 1 判失败。清单是页面 PR 提交的量测
