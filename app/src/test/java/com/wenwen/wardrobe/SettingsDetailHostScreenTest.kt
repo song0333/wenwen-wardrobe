@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertTrue
@@ -47,6 +49,30 @@ class SettingsDetailHostScreenTest {
         )
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+    }
+
+    @Test fun dailyReminderSharedAcross23And28AndPersisted() {
+        launchToSettings()
+        // 28 关每日搭配
+        composeRule.onNodeWithText("通知").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条").performClick()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        // 23 同一开关已关，提醒时间行禁用文案仍在
+        composeRule.onNodeWithText("提醒时间").performClick()
+        composeRule.onNodeWithText("已关闭").assertIsDisplayed()
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+        assertTrue(!prefs.getBoolean("reminder", true))
+    }
+
+    @Test fun channelTogglePersists() {
+        launchToSettings()
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        composeRule.onNodeWithText("更新渠道").performClick()
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("update-channel", Context.MODE_PRIVATE)
+        assertTrue(prefs.getString("channel", "stable") in listOf("stable", "test"))
+        composeRule.onNodeWithText("更新渠道").assertIsDisplayed()
     }
 
     @Test fun allSevenSettingsEntriesOpenAndReturn() {

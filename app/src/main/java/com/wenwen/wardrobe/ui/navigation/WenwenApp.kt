@@ -248,6 +248,10 @@ fun WenwenApp(
     var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var updateApk by remember { mutableStateOf<File?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
+    // 请求代次：取消/重下/切渠道后，旧任务迟到回填一律丢弃（codex 评审 P1）。
+    var checkGeneration by remember { mutableIntStateOf(0) }
+    var downloadGeneration by remember { mutableIntStateOf(0) }
     fun applySettingsDetail(next: SettingsDetailState) {
         settingsDetailState = next
         settingsPrefs.edit()
@@ -276,13 +280,15 @@ fun WenwenApp(
     }
     fun checkUpdate() {
         val channel = updateChannel
-        scope.launch {
+        val generation = ++checkGeneration
+        checkJob?.cancel()
+        checkJob = scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     UpdateClient().fetchManifest(channel, Build.VERSION.SDK_INT)
                 }
             }.onSuccess { manifest ->
-                if (channel != updateChannel) return@onSuccess
+                if (generation != checkGeneration || channel != updateChannel) return@onSuccess
                 updateManifest = manifest
                 updatePrefs.edit()
                     .putString(
@@ -304,7 +310,7 @@ fun WenwenApp(
                 )
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                if (channel != updateChannel) return@onFailure
+                if (generation != checkGeneration || channel != updateChannel) return@onFailure
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = UpdatePhase.Failed(
                         error.message ?: "检查更新失败，可重试",
@@ -321,17 +327,21 @@ fun WenwenApp(
             )
             return
         }
+        val generation = ++downloadGeneration
+        downloadJob?.cancel()
         downloadJob = scope.launch {
             try {
+                // 每代次独立文件，取消后重下不与旧任务同文件并发写。
                 val destination = File(
                     File(context.cacheDir, "updates"),
-                    "wenwen-wardrobe-v${manifest.versionName}.apk",
+                    "wenwen-wardrobe-v${manifest.versionName}-$generation.apk",
                 )
                 val apk = withContext(Dispatchers.IO) {
                     UpdateClient().downloadApk(manifest, destination) { downloaded, total ->
                         scope.launch {
                             val phase = settingsDetailState.updatePhase
-                            if (phase is UpdatePhase.Downloading &&
+                            if (generation == downloadGeneration &&
+                                phase is UpdatePhase.Downloading &&
                                 phase.newVersion == manifest.versionName
                             ) {
                                 settingsDetailState = settingsDetailState.copy(
@@ -347,12 +357,14 @@ fun WenwenApp(
                         }
                     }
                 }
+                if (generation != downloadGeneration) return@launch
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = UpdatePhase.Verifying(manifest.versionName),
                 )
                 withContext(Dispatchers.IO) {
                     UpdateInstaller.verifyArchive(context, apk, manifest)
                 }
+                if (generation != downloadGeneration) return@launch
                 updateApk = apk
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = UpdatePhase.InstallPendingAuth(manifest.versionName),
@@ -361,6 +373,7 @@ fun WenwenApp(
                 // 取消已由页面回到有新版，迟到结果不覆盖。
                 throw error
             } catch (error: Exception) {
+                if (generation != downloadGeneration) return@launch
                 val phase = settingsDetailState.updatePhase
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = if (phase is UpdatePhase.Verifying) {
@@ -375,6 +388,10 @@ fun WenwenApp(
             }
         }
     }
+    fun cancelDownload() {
+        downloadGeneration++
+        downloadJob?.cancel()
+    }
     fun toggleUpdateChannel() {
         val phase = settingsDetailState.updatePhase
         if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
@@ -387,6 +404,10 @@ fun WenwenApp(
         } else {
             UpdateChannel.Stable
         }
+        checkGeneration++
+        downloadGeneration++
+        checkJob?.cancel()
+        downloadJob?.cancel()
         updateChannel = next
         updatePrefs.edit().putString("channel", next.id).apply()
         updateManifest = null
@@ -819,7 +840,7 @@ fun WenwenApp(
                     onStateChange = ::applySettingsDetail,
                     onCheckUpdate = ::checkUpdate,
                     onDownloadUpdate = ::downloadUpdate,
-                    onCancelDownload = { downloadJob?.cancel() },
+                    onCancelDownload = ::cancelDownload,
                     onInstallUpdate = {
                         val apk = updateApk
                         if (apk != null) {
