@@ -188,7 +188,7 @@ class FlowEditScreenTest {
     @Test fun finalizeUncheckedSlotBlocksConfirm() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                FinalizeScreen(onBack = {}, initialState = finalizeState())
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
             }
         }
         composeRule.onNodeWithContentDescription("上衣 米白针织，已核对").performClick()
@@ -202,6 +202,8 @@ class FlowEditScreenTest {
                 FinalizeScreen(
                     onBack = {},
                     initialState = finalizeState(TryOnState.Failed("生成服务无响应")),
+                    onConfirmed = {},
+                    onConfirmationCorrected = {},
                 )
             }
         }
@@ -216,7 +218,7 @@ class FlowEditScreenTest {
     @Test fun finalizeEmptyOffersBackToMatch() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FinalizeScreen(onBack = {}, initialState = FinalizeUiState.Empty)
+                FinalizeScreen(onBack = {}, initialState = FinalizeUiState.Empty, onConfirmed = {}, onConfirmationCorrected = {})
             }
         }
         composeRule.onNodeWithText("还没有可定版的搭配", substring = true).assertIsDisplayed()
@@ -299,15 +301,16 @@ class FlowEditScreenTest {
     @Test fun finalizeChecklistRowsPartitionedNoOverlap() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FinalizeScreen(onBack = {}, initialState = finalizeState())
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
             }
         }
-        // 整行分区命中：行高 28 与行距相等，相邻行不重叠，宽满行。
+        // 整行命中：行高 44 达热区下限，相邻行不重叠，宽满行。
         val first = composeRule.onNodeWithContentDescription("外套 驼色大衣，已核对")
             .fetchSemanticsNode().boundsInRoot
         val second = composeRule.onNodeWithContentDescription("上衣 米白针织，已核对")
             .fetchSemanticsNode().boundsInRoot
         assertTrue("清单行宽 ${first.width} 应满行", first.width >= 300f)
+        assertTrue("清单行高 ${first.height} < 44", first.height >= 44f)
         assertTrue(
             "相邻清单行重叠：first.bottom=${first.bottom} second.top=${second.top}",
             first.bottom <= second.top + 0.5f,
@@ -322,7 +325,7 @@ class FlowEditScreenTest {
                     androidx.compose.ui.unit.Density(density.density, fontScale = 1.3f),
             ) {
                 WenwenWardrobeTheme(darkTheme = false) {
-                    FinalizeScreen(onBack = {}, initialState = finalizeState())
+                    FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
                 }
             }
         }
@@ -358,11 +361,11 @@ class FlowEditScreenTest {
     }
 
     @Test fun captureFinalizeLight() = captureEvidence("finalize", false) {
-        FinalizeScreen(onBack = {}, initialState = finalizeState())
+        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
     }
 
     @Test fun captureFinalizeDark() = captureEvidence("finalize", true) {
-        FinalizeScreen(onBack = {}, initialState = finalizeState())
+        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
     }
 
     @Test fun captureInvalidLight() = captureEvidence("invalid", false) {
