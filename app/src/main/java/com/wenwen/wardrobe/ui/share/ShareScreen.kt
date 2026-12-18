@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,13 +51,25 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 12 分享。今日搭配卡、单品列、保存图片与复制文案双按钮。 */
 @Composable
-fun ShareScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier: Modifier = Modifier) {
+fun ShareScreen(
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    modifier: Modifier = Modifier,
+    // 测试注入用；为空走真保存：渲染分享卡并写入系统相册
+    saveShareImage: (suspend () -> Boolean)? = null,
+) {
     val colors = LocalWenwenColors.current
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var feedback by rememberSaveable { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -116,11 +132,43 @@ fun ShareScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier:
             Box(
                 Modifier.weight(1f).height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule).background(colors.primaryButton)
-                    .clickable { feedback = "图片保存功能待接系统相册" }
+                    .clickable(enabled = !saving) {
+                        saving = true
+                        feedback = ""
+                        val surface = colors.surface.toArgb()
+                        val divider = colors.iconBackground.toArgb()
+                        val primary = colors.textPrimary.toArgb()
+                        val secondary = colors.textSecondary.toArgb()
+                        val pink = colors.accentPink.toArgb()
+                        val productBg = colors.productCardBackground.toArgb()
+                        scope.launch {
+                            val ok = try {
+                                saveShareImage?.invoke() ?: withContext(Dispatchers.IO) {
+                                    val appContext = context.applicationContext
+                                    val bitmap = ShareImageSaver.renderCard(
+                                        appContext, surface, divider, primary, secondary, pink, productBg,
+                                    )
+                                    try {
+                                        ShareImageSaver.saveToAlbum(appContext, bitmap) != null
+                                    } finally {
+                                        bitmap.recycle()
+                                    }
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                false
+                            } finally {
+                                saving = false
+                            }
+                            feedback = if (ok) "已保存到相册" else "保存失败，请重试"
+                        }
+                    }
                     .semantics { contentDescription = "保存图片" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("保存图片", style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                Text(if (saving) "保存中…" else "保存图片",
+                    style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.onPrimaryButton)
             }
             Box(
