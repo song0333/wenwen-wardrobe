@@ -145,4 +145,38 @@ class ShuffleControllerTest {
         assertEquals(-8f, swipeRotationDegrees(-600f, 300f), 0.001f)
         assertEquals(0f, swipeRotationDegrees(100f, 0f), 0.001f)
     }
+
+    @Test fun applyLockedSlotsAtomicAndContinues() {
+        val c = ShuffleController(demoShuffleOutfits)
+        assertTrue(c.canCombineWith(setOf(0, 2)))
+        assertFalse(c.canCombineWith(setOf(0, 1, 2, 3, 4)))
+        val firstCoat = c.current.items[0]
+        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
+        assertEquals(1, c.currentIndex)
+        assertEquals(setOf(0), c.lockedSlots)
+        assertEquals(firstCoat, c.current.items[0])
+        // 不可组合整组不写入：全锁定应用失败，锁定集合保持原样
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(0, 1, 2, 3, 4)))
+        assertEquals(setOf(0), c.lockedSlots)
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(9)))
+        assertEquals(setOf(0), c.lockedSlots)
+    }
+
+    @Test fun applyLockedSkipsIdenticalUnlockedOutfit() {
+        // 下一套未锁定位置与当前完全相同、再下一套才不同：
+        // 应用须跳到真正不同的那套，不能停在相同组合误报成功
+        val base = demoShuffleOutfits[0]
+        val sameUnlocked = base.copy(id = "same", items = base.items.toMutableList().also {
+            it[0] = demoShuffleOutfits[1].items[0]
+        })
+        val different = demoShuffleOutfits[1]
+        val c = ShuffleController(listOf(base, sameUnlocked, different))
+        assertTrue(c.canCombineWith(setOf(0)))
+        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
+        assertEquals(2, c.currentIndex)
+        assertEquals(base.items[0], c.current.items[0])
+        // 已到末套再应用失败，锁定集合不被改写
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(1)))
+        assertEquals(setOf(0), c.lockedSlots)
+    }
 }

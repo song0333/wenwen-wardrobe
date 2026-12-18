@@ -118,6 +118,44 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         }
     }
 
+    /**
+     * 按给定锁定位置还能不能组合出不同搭配（19 锁定抽屉判定）：
+     * 后续还有套，且锁定位置固定后至少一个未锁定位置与当前实际组合不同。
+     * 全锁定或剩余套覆盖后完全相同都算无可组合，不用数量阈值冒充。
+     */
+    fun canCombineWith(lockedSlots: Set<Int>): Boolean =
+        nextCombinableIndex(lockedSlots) != null
+
+    /**
+     * 下一套可组合搭配的下标。锁定单品覆盖到后续套的锁定位置，
+     * 因此候选套锁定位置恒与当前相同；可组合要求至少一个未锁定位置不同。
+     */
+    private fun nextCombinableIndex(lockedSlots: Set<Int>): Int? {
+        if (finished || currentIndex >= outfits.lastIndex) return null
+        val currentItems = current.items
+        return (currentIndex + 1..outfits.lastIndex).firstOrNull { index ->
+            outfits[index].items.indices.any { slot ->
+                slot !in lockedSlots && outfits[index].items[slot] != currentItems[slot]
+            }
+        }
+    }
+
+    /**
+     * 整组应用锁定位置并继续洗牌（19 抽屉）：先校验可组合，
+     * 一次替换全部锁定再进下一套；不可组合或位置越界整组不写入。
+     * 不增加跳过计数，不自动喜欢当前套。
+     */
+    fun applyLockedSlotsAndContinue(lockedSlots: Set<Int>): Boolean {
+        if (lockedSlots.any { it !in 0..4 }) return false
+        // 先确认目标套存在再写锁定集合，失败整组不写入（原子）
+        val target = nextCombinableIndex(lockedSlots) ?: return false
+        val currentItems = current.items
+        lockedItems.clear()
+        lockedSlots.forEach { slot -> lockedItems[slot] = currentItems[slot] }
+        currentIndex = target
+        return true
+    }
+
     /** 当前套是否已存到喜欢。按单品组合判重，锁定混搭也算一套。 */
     val currentLiked: Boolean get() = liked.any { it.items == current.items }
 

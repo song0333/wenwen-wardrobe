@@ -1,0 +1,382 @@
+package com.wenwen.wardrobe.ui.flowselector
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+
+/**
+ * 18 单品选择器（Issue #86）。由搭配页部位行进入（导航 ItemSelector）：
+ * 返回、去衣橱改状态、提交结果都经回调交给调用方。
+ * 生产默认空数据，演示数据只由调用方显式注入并带演示标签，
+ * 不重蹈生产默认演示数据（codex 双评审 P1）。
+ * 几何（361x800 设计图实测）：搜索 y92 高 33，筛选 y137 高 32，
+ * 网格 y185 起 3 列卡宽约 101 图高 130，主按钮 y700 高 52。
+ * 搜索与筛选可点区补足 44，视觉尺寸按设计图，网格起点因此对齐 y185。
+ */
+@Composable
+fun ItemSelectorScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialState: SelectorUiState = SelectorUiState.Content(emptyList()),
+    targetSlotLabel: String = "上衣",
+    lockedItemIds: Set<String> = emptySet(),
+    initialSelectedId: String? = null,
+    /** 目标部位已锁定：选择和提交都拒绝，锁定部位不动。 */
+    targetLocked: Boolean = false,
+    filters: List<SelectorFilter> = DefaultSelectorFilters,
+    isDemo: Boolean = false,
+    /** 提交前复查用的最新单品表，默认用当前列表。 */
+    freshItems: () -> List<SelectorItem> = {
+        (initialState as? SelectorUiState.Content)?.items ?: emptyList()
+    },
+    /** 返回是否回写成功；失败留在本屏保留选择并提示，不静默。 */
+    onSubmit: (SelectorSubmitResult) -> Boolean = { true },
+    onGoWardrobe: () -> Unit = {},
+    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空，不制造假成功。 */
+    onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
+) {
+    val colors = LocalWenwenColors.current
+    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
+    // 否则搜索/筛选/选中在点击后被清掉。换候选池（id 列表变化）才重建。
+    val itemIdsKey = (initialState as? SelectorUiState.Content)?.items?.map { it.id }
+    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
+    val controller = remember(targetSlotLabel, lockedItemIds, itemIdsKey, initialSelectedId, targetLocked) {
+        ItemSelectorController(
+            items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
+            targetSlotLabel = targetSlotLabel,
+            lockedItemIds = lockedItemIds,
+            filters = filters,
+            initialSelectedId = initialSelectedId,
+            targetLocked = targetLocked,
+        )
+    }
+    // 快照状态镜像选中/搜索/筛选/提示，变化下传强制子内容重组
+    var snapshot by remember(itemIdsKey, targetSlotLabel) {
+        mutableStateOf(
+            listOf(controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage),
+        )
+    }
+    fun bump() {
+        snapshot = listOf(
+            controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage,
+        )
+    }
+    @Suppress("UNUSED_EXPRESSION") snapshot
+    var submitError by remember(itemIdsKey) { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = modifier.fillMaxSize().background(colors.pageBackground)
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin),
+    ) {
+        Spacer(Modifier.height(20.dp))
+        SelectorHeader(
+            title = "换一件$targetSlotLabel",
+            subtitle = "只显示可穿 · 已锁定部位不动",
+            onBack = onBack,
+            isDemo = isDemo,
+        )
+        Spacer(Modifier.height(14.dp))
+        SearchField(
+            query = controller.query,
+            onQueryChange = { controller.updateQuery(it); bump() },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            controller.filters.forEachIndexed { index, filter ->
+                SelectorChip(
+                    label = filter.label,
+                    selected = controller.filterIndex == index,
+                    onClick = { controller.selectFilter(index); bump() },
+                    contentDescription = "筛选${filter.label}",
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        when (val s = state) {
+            SelectorUiState.Loading -> {
+                SelectorMessageCard(
+                    message = "正在找可穿的$targetSlotLabel…",
+                    actionText = null,
+                    onAction = {},
+                )
+                Spacer(Modifier.weight(1f))
+            }
+            is SelectorUiState.Error -> {
+                SelectorMessageCard(
+                    message = s.message,
+                    actionText = "重试",
+                    onAction = {
+                        // 失败保留搜索和筛选，只重试加载，结果以调用方返回为准
+                        val next = onRetry()
+                        if (next is SelectorUiState.Content) controller.updateItems(next.items)
+                        state = next
+                        bump()
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+            }
+            is SelectorUiState.Content -> {
+                val visible = controller.visibleItems()
+                if (visible.isEmpty()) {
+                    SelectorMessageCard(
+                        message = if (controller.hasActiveFilter) {
+                            "没有符合的$targetSlotLabel，清掉筛选看看"
+                        } else {
+                            "没有可穿的$targetSlotLabel，去衣橱改状态"
+                        },
+                        actionText = if (controller.hasActiveFilter) "清除筛选" else null,
+                        onAction = { controller.clearFilters(); bump() },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SelectorSecondaryButton(text = "去衣橱改状态", onClick = onGoWardrobe)
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    // 搜索或筛选变化重建网格状态回到顶部，首次进入恢复保存位置
+                    val gridState = remember(controller.query, controller.filterIndex) {
+                        androidx.compose.foundation.lazy.grid.LazyGridState(
+                            firstVisibleItemIndex = controller.scrollPosition.index,
+                            firstVisibleItemScrollOffset = controller.scrollPosition.offset,
+                        )
+                    }
+                    LaunchedEffect(gridState) {
+                        snapshotFlow {
+                            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+                        }.collect { (index, offset) ->
+                            controller.saveScrollPosition(index, offset)
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        state = gridState,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        items(visible, key = { it.id }) { item ->
+                            SelectorCard(
+                                item = item,
+                                selected = controller.selectedId == item.id,
+                                onClick = { controller.select(item.id); bump() },
+                            )
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .height(WenwenTokens.Spacing.minTouchTarget)
+                                    .clickable(role = Role.Button, onClick = onGoWardrobe)
+                                    .semantics { contentDescription = "没有合适的，去衣橱改状态" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "没有合适的？去衣橱改状态",
+                                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SelectorStatusText(submitError ?: controller.statusMessage)
+        SelectorPrimaryButton(
+            text = "就换这件",
+            // 加载/失败状态不许提交旧选择，候选池须来自当前成功加载的数据
+            enabled = state is SelectorUiState.Content && controller.selectedId != null,
+            onClick = {
+                val result = controller.submit(freshItems())
+                bump()
+                if (result != null) {
+                    submitError = if (onSubmit(result)) null else "没换成，搭配没变，再试一次"
+                }
+            },
+        )
+        Spacer(Modifier.height(48.dp))
+    }
+}
+
+/** 搜索框。视觉高 33 圆角 12，可点区 44，清空按钮在有输入时出现。 */
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        // 视觉底高 33 按设计图，输入与清空的实际可点区高 44
+        Box(
+            Modifier.fillMaxWidth().height(WenwenTokens.Size.searchFieldHeight)
+                .clip(WenwenTokens.Radius.searchField)
+                .background(colors.surface),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = WenwenTokens.Typography.caption.copy(
+                    fontSize = 13.sp,
+                    color = colors.textPrimary,
+                ),
+                cursorBrush = SolidColor(colors.accentCamel),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {}),
+                modifier = Modifier.weight(1f)
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .padding(top = 7.dp)
+                    .semantics { contentDescription = "搜索名称或颜色" },
+                decorationBox = { inner ->
+                    if (query.isEmpty()) {
+                        Text(
+                            "搜索名称或颜色",
+                            style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                            color = colors.textSecondary,
+                        )
+                    }
+                    inner()
+                },
+            )
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier.size(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button, onClick = { onQueryChange("") })
+                        .semantics { contentDescription = "清空搜索" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "清空",
+                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 网格卡。图高 130，选中驼色描边加勾，卡内名称，卡下名称加状态。 */
+@Composable
+private fun SelectorCard(item: SelectorItem, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                contentDescription = if (selected) {
+                    "${item.name}，${item.statusLine}，已选中"
+                } else {
+                    "${item.name}，${item.statusLine}"
+                }
+            },
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(130.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.productCardBackground)
+                .then(
+                    if (selected) {
+                        Modifier.border(1.5.dp, colors.accentCamel, RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            GarmentPlaceholder(
+                Modifier.size(56.dp).align(Alignment.Center),
+            )
+            if (item.imageFailed) {
+                Text(
+                    "图片没加载出来",
+                    style = WenwenTokens.Typography.nano,
+                    color = colors.textSecondary,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                )
+            }
+            Text(
+                item.name,
+                style = WenwenTokens.Typography.micro,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    tint = colors.accentCamel,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(6.dp).size(16.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            item.name,
+            style = WenwenTokens.Typography.caption.copy(
+                fontSize = 13.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            item.statusLine,
+            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+            color = colors.textSecondary,
+            maxLines = 1,
+        )
+    }
+}

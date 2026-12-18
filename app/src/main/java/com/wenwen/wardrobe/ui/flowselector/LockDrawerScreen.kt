@@ -1,0 +1,391 @@
+package com.wenwen.wardrobe.ui.flowselector
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+
+/**
+ * 19 锁定抽屉（Issue #86）。由洗牌页锁定按钮进入（导航 LockDrawer）：
+ * 洗牌背景加底部抽屉，应用、喜欢、撤销、关闭都经回调交给调用方。
+ * 生产默认空数据、应用默认不成功，演示数据只由调用方显式注入并带演示标签，
+ * 不制造假成功（codex 双评审 P1）。
+ * 几何（361x800 设计图实测）：预览卡 y92 高 378，抽屉 y530 高 270 顶圆角 24，
+ * 行高 50，主按钮 y716 高 48。设计图第三行与主按钮重叠，
+ * 实现改为行列表在抽屉内纵向滚动、主按钮固定，偏差在 PR 登记待裁决。
+ * 拖拽只挂抽屉把手，行列表自己滚动，手势不冲突。
+ */
+@Composable
+fun LockDrawerScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialState: LockUiState = LockUiState.Content(emptyList()),
+    initialLockedIds: Set<String> = emptySet(),
+    outfitName: String = "",
+    canCombine: (lockedIds: Set<String>) -> Boolean = { false },
+    /** 整组应用锁定集合，返回是否成功。失败保留勾选，不部分保存。 */
+    applyLocks: (lockedIds: Set<String>) -> Boolean = { false },
+    onApplied: (lockedIds: Set<String>) -> Unit = {},
+    onDismiss: () -> Unit = onBack,
+    /** 喜欢状态与洗牌会话同一份：初始值由调用方给，变化经回调同步。 */
+    initialLiked: Boolean = false,
+    onLikeChange: (liked: Boolean) -> Unit = {},
+    /** 撤销喜欢回原卡由调用方完成导航，本屏只撤销喜欢状态并回调。 */
+    onUndoLike: () -> Unit = {},
+    isDemo: Boolean = false,
+    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空。 */
+    onRetry: () -> LockUiState = { LockUiState.Content(emptyList()) },
+) {
+    val colors = LocalWenwenColors.current
+    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
+    // 否则喜欢/勾选在点击后被清掉。换一套单品（id 列表变化）才重建。
+    val itemIdsKey = (initialState as? LockUiState.Content)?.items?.map { it.id }
+    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
+    val controller = remember(itemIdsKey, initialLockedIds, initialLiked) {
+        LockDrawerController(
+            items = (initialState as? LockUiState.Content)?.items ?: emptyList(),
+            initialLockedIds = initialLockedIds,
+            canCombine = canCombine,
+            initialLiked = initialLiked,
+        )
+    }
+    // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
+    // 快照变化作为参数下传，子内容不会被 Compose 跳过
+    var snapshot by remember(itemIdsKey, initialLockedIds, initialLiked) {
+        mutableStateOf(Triple(controller.lockedIds, controller.liked, controller.statusMessage))
+    }
+    fun bump() {
+        snapshot = Triple(controller.lockedIds, controller.liked, controller.statusMessage)
+    }
+    val (lockedSnapshot, _, statusSnapshot) = snapshot
+    // 喜欢状态界面直接持有保证点击立刻重组，初始值与洗牌会话一致，
+    // 每次变化同步控制器并回调宿主，不另起一份业务状态。
+    var likedSnapshot by remember(itemIdsKey, initialLiked) { mutableStateOf(initialLiked) }
+
+    Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = WenwenTokens.Spacing.pageMargin),
+        ) {
+            Spacer(Modifier.height(20.dp))
+            SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier.fillMaxWidth().height(378.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.productCardBackground),
+            ) {
+                GarmentPlaceholder(Modifier.size(72.dp).align(Alignment.Center))
+                Text(
+                    "整套预览",
+                    style = WenwenTokens.Typography.micro,
+                    color = colors.textSecondary,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                )
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    SelectorChip(
+                        label = if (likedSnapshot) "已喜欢" else "喜欢",
+                        selected = likedSnapshot,
+                        onClick = {
+                            if (likedSnapshot) {
+                                controller.undoLike(); likedSnapshot = false
+                                onLikeChange(false); onUndoLike()
+                            } else {
+                                controller.like(); likedSnapshot = true; onLikeChange(true)
+                            }
+                            // 不 bump：喜欢行已显示状态，bump 会让抽屉状态文案重复同一句
+                        },
+                        contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套",
+                    )
+                }
+                if (likedSnapshot) {
+                    Row(
+                        Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "已喜欢这套",
+                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            color = colors.textSecondary,
+                        )
+                        Box(
+                            Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                                .clickable(role = Role.Button) { controller.undoLike(); likedSnapshot = false; onLikeChange(false); onUndoLike(); bump() }
+                                .padding(horizontal = 8.dp)
+                                .semantics { contentDescription = "撤销喜欢，回到原卡" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "撤销",
+                                style = WenwenTokens.Typography.caption.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.accentCamel,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                outfitName,
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+
+        // 底部抽屉：y530 起高 270，贴底，顶圆角 24
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(colors.pageBackground)
+                .border(
+                    1.dp,
+                    colors.iconBackground,
+                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                )
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin),
+        ) {
+            var dragTotal by remember { mutableStateOf(0f) }
+            // 视觉把手 4dp 在 20dp 区内居中；拖拽/关闭热区扩到 44dp 覆盖标题上方空白，
+            // 几何不变。TalkBack 可直接执行关闭，不只靠拖拽。
+            Box(
+                Modifier.fillMaxWidth().height(44.dp)
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta -> dragTotal += delta },
+                        onDragStopped = {
+                            if (dragTotal > 60f) onDismiss()
+                            dragTotal = 0f
+                        },
+                    )
+                    .semantics {
+                        contentDescription = "抽屉把手，下滑关闭"
+                        onClick(label = "关闭抽屉") { onDismiss(); true }
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    Modifier.padding(top = 8.dp).size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.textSecondary),
+                )
+            }
+            Spacer(Modifier.height((-24).dp))
+            Text(
+                "锁定喜欢的单品",
+                style = WenwenTokens.Typography.titleSmall.copy(
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                "锁定后洗牌只换其他部位，可多件",
+                style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(2.dp))
+            when (val s = state) {
+                LockUiState.Loading -> {
+                    SelectorMessageCard(message = "正在打开锁定抽屉…", actionText = null, onAction = {})
+                    Spacer(Modifier.weight(1f))
+                }
+                is LockUiState.Error -> {
+                    SelectorMessageCard(
+                        message = s.message,
+                        actionText = "重试",
+                        onAction = {
+                            val next = onRetry()
+                            if (next is LockUiState.Content) controller.updateItems(next.items)
+                            state = next
+                            bump()
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+                is LockUiState.Content -> {
+                    if (s.items.isEmpty()) {
+                        SelectorMessageCard(
+                            message = "这套还没有单品，先去搭配选几件",
+                            actionText = null,
+                            onAction = {},
+                        )
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        ) {
+                            items(s.items, key = { it.id }) { item ->
+                                                    LockRow(
+                                    item = item,
+                                    locked = item.id in lockedSnapshot,
+                                    onToggle = { controller.toggle(item.id); bump() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val statusText = controller.noCombinationHint ?: statusSnapshot
+            if (statusText != null) {
+                SelectorStatusText(statusText)
+            } else {
+                Spacer(Modifier.height(4.dp))
+            }
+            SelectorPrimaryButton(
+                text = "按锁定继续洗牌",
+                heightDp = 48,
+                enabled = controller.combinable &&
+                    (state as? LockUiState.Content)?.items?.isNotEmpty() == true,
+                onClick = {
+                    if (controller.apply(applyLocks)) {
+                        onApplied(controller.appliedLockedIds)
+                    }
+                    bump()
+                },
+            )
+            Spacer(Modifier.height(36.dp))
+        }
+    }
+}
+
+/** 抽屉行高 50：缩略图、名称、部位、锁定胶囊。整行可点，热区够 44。 */
+@Composable
+private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().height(50.dp)
+            .semantics(mergeDescendants = true) {
+                selected = locked
+                contentDescription = if (locked) {
+                    "${item.name}，${item.slotLabel}，已锁定，点按解除"
+                } else {
+                    "${item.name}，${item.slotLabel}，未锁定，点按锁定"
+                }
+            }
+            .clickable(role = Role.Button, onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.productCardBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            GarmentPlaceholder(Modifier.size(26.dp))
+            if (item.imageFailed) {
+                Text(
+                    "图丢了",
+                    style = WenwenTokens.Typography.nano,
+                    color = colors.textSecondary,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.name,
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 13.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item.slotLabel,
+                style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(
+                    if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open,
+                ),
+                contentDescription = null,
+                tint = colors.accentCamel,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(6.dp))
+            // 胶囊只作视觉，整行是唯一可切换控件，避免嵌套可点击重复触发
+            Box(
+                Modifier.height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (locked) colors.chipSelected else colors.surface)
+                    .border(
+                        1.dp,
+                        if (locked) colors.chipSelected else colors.iconBackground,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (locked) "已锁定" else "锁定",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 12.sp,
+                        fontWeight = if (locked) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = if (locked) colors.onChipSelected else colors.textPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
