@@ -128,13 +128,26 @@ private fun EditItemContent(
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmClearBody by remember { mutableStateOf(false) }
 
+    // 名称草稿离开页面前先提交：点完成/返回不保证输入框先失焦，
+    // 未提交草稿不能丢（编辑即时生效）。
+    fun submitNameDraft() {
+        if (nameDraft != controller.item.name) {
+            controller.rename(nameDraft)
+            nameDraft = controller.item.name
+            refresh()
+        }
+    }
+
     FlowEditScaffold(
         title = "编辑单品",
         subtitle = "改动即时生效，可撤销",
-        onBack = onBack,
+        onBack = { submitNameDraft(); onBack() },
         bottom = {
             // 完成钮 y700 h52 与设计图一致；状态与撤销在内容区末尾。
-            FlowPrimaryButton(text = "完成", onClick = onDone)
+            FlowPrimaryButton(
+                text = "完成",
+                onClick = { submitNameDraft(); onDone() },
+            )
             Spacer(Modifier.height(32.dp))
         },
     ) {

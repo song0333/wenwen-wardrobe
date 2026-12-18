@@ -210,6 +210,12 @@ class EditItemController(
             return false
         }
         if (value == bodyInfo) return true
+        // 两项都清空等于清空身体信息，必须走二次确认的清空入口，
+        // 普通保存不许绕过确认直接清掉原值。
+        if (value.isEmpty && !bodyInfo.isEmpty) {
+            message = "要清空身体信息请用下方清空入口，确认后尺码建议停用"
+            return false
+        }
         snapshot("改身体信息")
         bodyInfo = value
         message = if (value.isEmpty) {
@@ -329,11 +335,14 @@ class FinalizeController(
     val allChecked: Boolean get() = _slots.isNotEmpty() && _slots.all { it.checked }
 
     fun toggleSlot(index: Int) {
+        // 已记入记录后清单锁定，改清单先走误确认纠正，避免记录与界面不一致。
+        if (confirmed) return
         if (index !in _slots.indices) return
         _slots[index] = _slots[index].copy(checked = !_slots[index].checked)
     }
 
     fun startTryOn() {
+        if (confirmed) return
         tryOn = TryOnState.Generating(0)
         message = "正在生成上身预览，先看平铺也可以定版"
     }
@@ -359,8 +368,9 @@ class FinalizeController(
         }
     }
 
-    /** 试穿失败只报预览失败，不动定版与清单。 */
+    /** 试穿失败只报预览失败，不动定版与清单。迟到失败不覆盖超时/已完成。 */
     fun tryOnFailed(reason: String) {
+        if (tryOn !is TryOnState.Generating) return
         tryOn = TryOnState.Failed(reason)
         message = "上身预览没生成出来，已保留平铺，可重试或直接定版"
     }
@@ -475,6 +485,10 @@ class InvalidOutfitController(
 
     /** 换一件：从选择器选回新单品后调用，只修这一件。 */
     fun replaceItem(id: String, newItemName: String): Boolean {
+        if (newItemName.isBlank()) {
+            message = "还没选新的，原搭配保留不改"
+            return false
+        }
         val index = _items.indexOfFirst { it.id == id }
         if (index < 0 || _items[index].isUsable) return false
         _items[index] = _items[index].copy(replacedWith = newItemName)

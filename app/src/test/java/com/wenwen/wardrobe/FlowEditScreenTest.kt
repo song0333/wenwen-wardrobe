@@ -28,6 +28,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -162,12 +163,14 @@ class FlowEditScreenTest {
 
     @Test fun finalizeDesignContentAndConfirm() {
         var confirmed = false
+        var corrected = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 FinalizeScreen(
                     onBack = {},
                     initialState = finalizeState(),
                     onConfirmed = { confirmed = true },
+                    onConfirmationCorrected = { corrected = true },
                 )
             }
         }
@@ -175,9 +178,10 @@ class FlowEditScreenTest {
         composeRule.onNodeWithText("驼色大衣配米白针织，温柔利落。").assertIsDisplayed()
         composeRule.onNodeWithText("直筒牛仔裤").assertIsDisplayed()
         composeRule.onNodeWithText("就穿这套").performClick()
-        assert(confirmed)
+        assertTrue(confirmed)
         composeRule.onNodeWithText("已记入记录").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录").performScrollTo().performClick()
+        assertTrue(corrected)
         composeRule.onNodeWithText("就穿这套").assertIsDisplayed()
     }
 
@@ -286,22 +290,28 @@ class FlowEditScreenTest {
         // 361dp 宽视口下密度为 1，bounds 即 dp。
         val replace = composeRule.onNodeWithContentDescription("换一件，替换米白针织")
             .fetchSemanticsNode().boundsInRoot
-        assert(replace.height >= 44f) { "换一件热区高 ${replace.height} < 44" }
+        assertTrue("换一件热区高 ${replace.height} < 44", replace.height >= 44f)
         val aiFill = composeRule.onNodeWithContentDescription("AI 补一件相近的")
             .fetchSemanticsNode().boundsInRoot
-        assert(aiFill.height >= 44f) { "主按钮热区高 ${aiFill.height} < 44" }
+        assertTrue("主按钮热区高 ${aiFill.height} < 44", aiFill.height >= 44f)
     }
 
-    @Test fun finalizeChecklistHotZoneAtLeast44dp() {
+    @Test fun finalizeChecklistRowsPartitionedNoOverlap() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 FinalizeScreen(onBack = {}, initialState = finalizeState())
             }
         }
-        val bounds = composeRule.onNodeWithContentDescription("上衣 米白针织，已核对")
+        // 整行分区命中：行高 28 与行距相等，相邻行不重叠，宽满行。
+        val first = composeRule.onNodeWithContentDescription("外套 驼色大衣，已核对")
             .fetchSemanticsNode().boundsInRoot
-        assert(bounds.height >= 44f) { "清单核对热区高 ${bounds.height} < 44" }
-        assert(bounds.width >= 44f) { "清单核对热区宽 ${bounds.width} < 44" }
+        val second = composeRule.onNodeWithContentDescription("上衣 米白针织，已核对")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("清单行宽 ${first.width} 应满行", first.width >= 300f)
+        assertTrue(
+            "相邻清单行重叠：first.bottom=${first.bottom} second.top=${second.top}",
+            first.bottom <= second.top + 0.5f,
+        )
     }
 
     @Test fun largeFontKeepsPrimaryButtonVisible() {

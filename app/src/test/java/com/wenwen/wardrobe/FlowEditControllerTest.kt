@@ -92,6 +92,13 @@ class FlowEditControllerTest {
         assertEquals(BodyInfo(165, 52), controller.bodyInfo)
     }
 
+    @Test fun saveEmptyBodyInfoDoesNotBypassClearConfirmation() {
+        val controller = EditItemController(item(), BodyInfo(165, 52))
+        assertFalse(controller.saveBodyInfo("", ""))
+        assertEquals(BodyInfo(165, 52), controller.bodyInfo)
+        assertTrue(controller.message!!.contains("清空入口"))
+    }
+
     @Test fun saveFailureKeepsCurrentEdits() {
         val controller = EditItemController(item())
         controller.rename("米白开衫")
@@ -180,6 +187,24 @@ class FlowEditControllerTest {
         assertFalse((controller.tryOn as TryOnState.Generating).showSlowHint)
     }
 
+    @Test fun tryOnLateFailureAfterTimeoutIgnored() {
+        val controller = finalize()
+        controller.startTryOn()
+        controller.tickTryOn(60)
+        assertEquals(TryOnState.Timeout, controller.tryOn)
+        controller.tryOnFailed("生成服务无响应")
+        assertEquals(TryOnState.Timeout, controller.tryOn)
+    }
+
+    @Test fun confirmedLocksChecklistAndTryOn() {
+        val controller = finalize()
+        assertTrue(controller.confirm())
+        controller.toggleSlot(0)
+        assertTrue(controller.allChecked)
+        controller.startTryOn()
+        assertFalse(controller.tryOn is TryOnState.Generating)
+    }
+
     @Test fun repeatConfirmIsIdempotent() {
         val controller = finalize()
         assertTrue(controller.confirm())
@@ -262,6 +287,13 @@ class FlowEditControllerTest {
         )
         assertEquals("先保留，撤销删除", deleted.brokenItems.single().keepLabel)
         assertTrue(deleted.bannerText().contains("已被删除"))
+    }
+
+    @Test fun replaceWithBlankNameKeepsBrokenItem() {
+        val controller = invalid()
+        assertFalse(controller.replaceItem("b", "  "))
+        assertFalse(controller.outfitUsable)
+        assertTrue(controller.message!!.contains("原搭配保留"))
     }
 
     @Test fun partialRepairListsRepairedAndStillBroken() {

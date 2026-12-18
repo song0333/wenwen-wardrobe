@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +58,8 @@ fun FinalizeScreen(
     initialState: FinalizeUiState = FinalizeUiState.Loading,
     onReshuffle: () -> Unit = onBack,
     onConfirmed: () -> Unit = {},
+    /** 误确认纠正回调：父层据此撤销已写入的穿着记录，与 onConfirmed 成对。 */
+    onConfirmationCorrected: () -> Unit = {},
     /**
      * 试穿生成服务。返回 true 生成成功、false 失败；
      * 未接服务时为 null，生成只走计时，60 秒超时保留平铺。
@@ -91,6 +93,7 @@ fun FinalizeScreen(
                 onBack = onBack,
                 onReshuffle = onReshuffle,
                 onConfirmed = onConfirmed,
+                onConfirmationCorrected = onConfirmationCorrected,
                 tryOnGenerator = tryOnGenerator,
             )
         }
@@ -103,6 +106,7 @@ private fun FinalizeContent(
     onBack: () -> Unit,
     onReshuffle: () -> Unit,
     onConfirmed: () -> Unit,
+    onConfirmationCorrected: () -> Unit,
     tryOnGenerator: (suspend () -> Boolean)?,
 ) {
     val colors = LocalWenwenColors.current
@@ -133,7 +137,13 @@ private fun FinalizeContent(
                 val ok = withTimeoutOrNull(
                     TryOnState.TIMEOUT_SEC * 1000L,
                 ) {
-                    runCatching { tryOnGenerator() }.getOrDefault(false)
+                    try {
+                        tryOnGenerator()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
                 }
                 when (ok) {
                     true -> controller.tryOnReady()
@@ -235,24 +245,23 @@ private fun FinalizeContent(
             modifier = Modifier.padding(start = 46.dp),
         )
         Spacer(Modifier.height(15.dp))
-        // 部位清单逐件核对，行距 28 与设计图一致；核对热区 44x44
-        // 居中溢出行高（同 FlowChip 视觉 32 热区 44 先例），不挤行距。
+        // 部位清单逐件核对，行距 28 与设计图一致。整行可点分区命中：
+        // 行高 28 与行距相等，相邻行热区不重叠、TalkBack 边界不重叠；
+        // 热区宽 321、高 28，高度小于 44 是设计行距与热区下限冲突的
+        // 登记差异（见 PR 证据），不靠溢出重叠凑 44。
         controller.slots.forEachIndexed { index, slot ->
             Row(
-                // 行距 28 与设计图一致，核对热区 44 高溢出居中：
-                // 自定义 layout 上报行高 28，子件按 44 量测不被行高钳制。
-                modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
-                    val placeable = measurable.measure(
-                        constraints.copy(
-                            minHeight = 0,
-                            maxHeight = androidx.compose.ui.unit.Constraints.Infinity,
-                        ),
-                    )
-                    val rowHeight = 28.dp.roundToPx()
-                    layout(placeable.width, rowHeight) {
-                        placeable.placeRelative(0, (rowHeight - placeable.height) / 2)
+                modifier = Modifier.fillMaxWidth().height(28.dp)
+                    .clickable(role = Role.Checkbox) {
+                        controller.toggleSlot(index)
+                        refresh()
                     }
-                },
+                    .semantics {
+                        selected = slot.checked
+                        contentDescription =
+                            "${slot.partLabel} ${slot.itemName}，" +
+                                if (slot.checked) "已核对" else "未核对"
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -272,17 +281,8 @@ private fun FinalizeContent(
                     maxLines = 1,
                 )
                 Box(
-                    modifier = Modifier.size(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(role = Role.Checkbox) {
-                            controller.toggleSlot(index)
-                            refresh()
-                        }
-                        .semantics {
-                            selected = slot.checked
-                            contentDescription =
-                                "${slot.partLabel} ${slot.itemName}，" +
-                                    if (slot.checked) "已核对" else "未核对"
-                        },
+                    modifier = Modifier.width(WenwenTokens.Spacing.minTouchTarget)
+                        .height(28.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (slot.checked) {
@@ -302,7 +302,9 @@ private fun FinalizeContent(
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
                     .clickable(role = Role.Button) {
-                        controller.correctConfirmation()
+                        if (controller.correctConfirmation()) {
+                            onConfirmationCorrected()
+                        }
                         refresh()
                     }
                     .semantics { contentDescription = "误确认纠正，撤销本次记录" },
