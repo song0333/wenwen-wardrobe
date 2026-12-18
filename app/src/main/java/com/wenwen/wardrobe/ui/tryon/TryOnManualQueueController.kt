@@ -71,6 +71,15 @@ class TryOnManualQueueController(private val store: TryOnQueueStore) {
                 target.outputStream().use { sink -> source.copyTo(sink) }
             }
             check(target.length() > 0L) { "选中的图片是空文件" }
+            if (!isSupportedImageFile(target)) {
+                // 选错文件是用户可纠正的错误：删掉复制件，请求保持排队中，
+                // 重新选 Marley 发回的结果图即可，不标失败。
+                target.delete()
+                return ImportOutcome.Rejected(
+                    "这张图读不出图片内容，没有导入，请求 ${request.id} 还在排队中。" +
+                        "请选 Marley 发回的结果图再导入。",
+                )
+            }
             val done = TryOnManualQueue.markDone(request, relativePath)
             store.upsert(done)
             ImportOutcome.Done(done, viaFileNameId = matched.viaFileNameId)
@@ -90,6 +99,25 @@ class TryOnManualQueueController(private val store: TryOnQueueStore) {
     /** 结果图相对路径转私有目录文件。 */
     fun resultFile(request: TryOnRequest): File? =
         request.resultPath?.let { File(store.resultsDir.parentFile, it) }
+
+    /**
+     * 结果图有效性校验：只认 WebP、PNG、JPEG、HEIC/HEIF 文件头。
+     * 损坏文件或伪装成图片的文件不进 done，页面也不会显示一张坏图。
+     */
+    private fun isSupportedImageFile(file: File): Boolean {
+        val header = ByteArray(16)
+        val read = file.inputStream().use { it.read(header) }
+        if (read < 12) return false
+        fun ascii(from: Int, length: Int): String =
+            String(header, from, length, Charsets.US_ASCII)
+        val isWebp = ascii(0, 4) == "RIFF" && ascii(8, 4) == "WEBP"
+        val isPng = header[0] == 0x89.toByte() && ascii(1, 3) == "PNG"
+        val isJpeg = header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+            header[2] == 0xFF.toByte()
+        val isHeic = ascii(4, 4) == "ftyp" &&
+            ascii(8, 4) in setOf("heic", "heix", "heif", "mif1", "mif2", "heim", "heis")
+        return isWebp || isPng || isJpeg || isHeic
+    }
 
     private fun sanitizeExtension(raw: String?): String? {
         val ext = raw?.trim()?.lowercase()?.removePrefix(".") ?: return null

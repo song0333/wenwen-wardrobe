@@ -242,15 +242,19 @@ class TryOnManualQueueControllerTest {
         val created = controller.createRequest("demo-1", listOf("羊绒大衣"), now)
         assertEquals(TryOnRequestStatus.PENDING, created.status)
 
+        val pngHeader = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        )
         val outcome = controller.importResult("${created.id}-result.webp", "webp") {
-            ByteArrayInputStream(byteArrayOf(1, 2, 3))
+            ByteArrayInputStream(pngHeader)
         }
         assertTrue(outcome is TryOnManualQueueController.ImportOutcome.Done)
         outcome as TryOnManualQueueController.ImportOutcome.Done
         assertTrue(outcome.viaFileNameId)
         assertEquals(TryOnRequestStatus.DONE, outcome.request.status)
         val resultFile = controller.resultFile(outcome.request)
-        assertTrue(resultFile != null && resultFile.exists() && resultFile.length() == 3L)
+        assertTrue(resultFile != null && resultFile.exists() && resultFile.length() == 16L)
         assertTrue(resultFile!!.absolutePath.contains("tryon-results"))
         // 重启后状态还在
         val reloaded = TryOnManualQueueController(TryOnQueueStore(dir))
@@ -271,6 +275,12 @@ class TryOnManualQueueControllerTest {
         )
 
         val created = controller.createRequest("demo-1", listOf("羊绒大衣"), now)
+        // 伪装成图片的坏文件明确拒绝，请求保持排队中，可以重新选图
+        val invalid = controller.importResult("result.png", "png") {
+            ByteArrayInputStream("这不是图片".toByteArray())
+        }
+        assertTrue(invalid is TryOnManualQueueController.ImportOutcome.Rejected)
+        assertEquals(TryOnRequestStatus.PENDING, controller.requests()[0].status)
         val failed = controller.importResult("result.png", "png") { null }
         assertTrue(failed is TryOnManualQueueController.ImportOutcome.Rejected)
         assertEquals(TryOnRequestStatus.FAILED, controller.requests()[0].status)
