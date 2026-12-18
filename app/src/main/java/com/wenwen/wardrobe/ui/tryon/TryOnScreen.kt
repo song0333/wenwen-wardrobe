@@ -175,7 +175,8 @@ fun TryOnScreen(
                 created to queue.frequency(System.currentTimeMillis())
             }
             // 当前搭配没有真实照片文件，只分享指令文本，文本里明示演示数据
-            // 并请附人物照和衣服照。有真实照片文件时把路径传进来带图分享。
+            // 并请附人物照和衣服照。有真实照片文件时把路径传进来带图分享，
+            // 传之前先在 res/xml/file_paths.xml 登记照片所在目录。
             val payload = TryOnManualQueue.sharePayload(
                 request = request,
                 isDemo = isDemo,
@@ -367,7 +368,8 @@ private fun TryOnHeader(
                         if (frequencyLabel != null) {
                             DropdownMenuItem(
                                 text = { Text(frequencyLabel) },
-                                onClick = {},
+                                // 频率行只展示，点按关菜单；enabled=false 时不会触发。
+                                onClick = { menuOpen = false },
                                 enabled = false,
                             )
                         }
