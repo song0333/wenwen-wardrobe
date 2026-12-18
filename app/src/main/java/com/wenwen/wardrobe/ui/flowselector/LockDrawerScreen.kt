@@ -79,17 +79,20 @@ fun LockDrawerScreen(
             canCombine = canCombine,
         )
     }
-    var refresh by remember { mutableStateOf(0) }
-    fun bump() { refresh++ }
-    // version 被内容 lambda 捕获，bump 后 lambda 变化强制子内容重组，
-    // 否则控制器内部状态变化会被 Compose 跳过（锁定/喜欢不刷新）
-    val version = refresh
+    // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
+    // 快照变化作为参数下传，子内容不会被 Compose 跳过
+    var snapshot by remember(initialState, initialLockedIds) {
+        mutableStateOf(Triple(controller.lockedIds, controller.liked, controller.statusMessage))
+    }
+    fun bump() {
+        snapshot = Triple(controller.lockedIds, controller.liked, controller.statusMessage)
+    }
+    val (lockedSnapshot, likedSnapshot, statusSnapshot) = snapshot
 
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
-            @Suppress("UNUSED_EXPRESSION") version
             Spacer(Modifier.height(20.dp))
             SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack)
             Spacer(Modifier.height(14.dp))
@@ -109,25 +112,25 @@ fun LockDrawerScreen(
                     Modifier.align(Alignment.TopEnd)
                         .size(WenwenTokens.Spacing.minTouchTarget)
                         .semantics(mergeDescendants = true) {
-                            contentDescription = if (controller.liked) "撤销喜欢" else "喜欢这套"
-                            selected = controller.liked
+                            contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套"
+                            selected = likedSnapshot
                         }
                         .clickable(role = Role.Button) {
-                            if (controller.liked) { controller.undoLike(); onUndoLike() } else controller.like()
+                            if (likedSnapshot) { controller.undoLike(); onUndoLike() } else controller.like()
                             bump()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(
-                            if (controller.liked) R.drawable.ic_like_filled else R.drawable.ic_like,
+                            if (likedSnapshot) R.drawable.ic_like_filled else R.drawable.ic_like,
                         ),
                         contentDescription = null,
-                        tint = if (controller.liked) colors.accentPink else colors.textSecondary,
+                        tint = if (likedSnapshot) colors.accentPink else colors.textSecondary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                if (controller.liked) {
+                if (likedSnapshot) {
                     Row(
                         Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -251,10 +254,9 @@ fun LockDrawerScreen(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             items(s.items, key = { it.id }) { item ->
-                                @Suppress("UNUSED_EXPRESSION") version
-                                LockRow(
+                                                    LockRow(
                                     item = item,
-                                    locked = controller.isLocked(item.id),
+                                    locked = item.id in lockedSnapshot,
                                     onToggle = { controller.toggle(item.id); bump() },
                                 )
                             }
@@ -262,7 +264,7 @@ fun LockDrawerScreen(
                     }
                 }
             }
-            val statusText = controller.noCombinationHint ?: controller.statusMessage
+            val statusText = controller.noCombinationHint ?: statusSnapshot
             if (statusText != null) {
                 SelectorStatusText(statusText)
             } else {

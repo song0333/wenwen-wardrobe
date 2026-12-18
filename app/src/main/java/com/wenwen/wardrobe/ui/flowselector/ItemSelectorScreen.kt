@@ -84,11 +84,18 @@ fun ItemSelectorScreen(
             initialSelectedId = initialSelectedId,
         )
     }
-    var refresh by remember { mutableStateOf(0) }
-    fun bump() { refresh++ }
-    // version 被内容 lambda 捕获，bump 后 lambda 变化强制子内容重组，
-    // 否则控制器内部状态变化会被 Compose 跳过（锁定/喜欢不刷新）
-    val version = refresh
+    // 快照状态镜像选中/搜索/筛选/提示，变化下传强制子内容重组
+    var snapshot by remember(initialState, targetSlotLabel) {
+        mutableStateOf(
+            listOf(controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage),
+        )
+    }
+    fun bump() {
+        snapshot = listOf(
+            controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage,
+        )
+    }
+    @Suppress("UNUSED_EXPRESSION") snapshot
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -177,7 +184,6 @@ fun ItemSelectorScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         items(visible, key = { it.id }) { item ->
-                            @Suppress("UNUSED_EXPRESSION") version
                             SelectorCard(
                                 item = item,
                                 selected = controller.selectedId == item.id,
