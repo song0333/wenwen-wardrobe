@@ -84,7 +84,7 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
     )
     WenwenRoute.CaptureFlow -> listOf(WenwenRoute.PendingConfirm)
     WenwenRoute.PendingConfirm -> emptyList()
-    WenwenRoute.WeekPlan -> listOf(WenwenRoute.TryOn)
+    WenwenRoute.WeekPlan -> listOf(WenwenRoute.Match, WenwenRoute.TryOn)
     WenwenRoute.ItemDetail -> listOf(WenwenRoute.Match, WenwenRoute.Share)
     WenwenRoute.Settings -> emptyList()
     WenwenRoute.Favorites -> listOf(WenwenRoute.TryOn)
