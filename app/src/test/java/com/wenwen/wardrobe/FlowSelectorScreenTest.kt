@@ -182,4 +182,17 @@ class FlowSelectorScreenTest {
         composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
     }
 
+
+    @Test fun diagToggleAppliedSet() {
+        var applied: Set<String>? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(onBack = {}, canCombine = { true }, onApplied = { applied = it })
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
+            .performClick()
+        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
+    }
 }
