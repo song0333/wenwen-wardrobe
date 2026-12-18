@@ -39,6 +39,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.importpage.ImportScreen
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
+import com.wenwen.wardrobe.ui.week.WeekPlanScreen
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
@@ -200,6 +201,18 @@ fun WenwenApp(
             )
         } else if (route == WenwenRoute.SizeAdvice) {
             SizeAdviceScreen(
+                onBack = {
+                    navigator.goBack()
+                    version++
+                },
+                onNavigate = {
+                    navigator.navigate(it)
+                    version++
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (route == WenwenRoute.WeekPlan) {
+            WeekPlanScreen(
                 onBack = {
                     navigator.goBack()
                     version++
