@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -156,7 +157,7 @@ fun ItemDetailScreen(
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(8.dp)
                                     .size(WenwenTokens.Spacing.minTouchTarget)
-                                    .clickable(role = Role.Button) {
+                                    .toggleable(value = data.liked, role = Role.Switch) {
                                         statusText = if (controller.toggleLiked()) {
                                             version++; "已喜欢"
                                         } else {
@@ -185,7 +186,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             data.name,
                             style = WenwenTokens.Typography.titleLarge.copy(
@@ -199,14 +200,14 @@ fun ItemDetailScreen(
                             style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
                             color = colors.textSecondary,
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(2.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatCell("穿过", "${data.wearCount} 次", Modifier.weight(1f))
                             StatCell("上次", data.lastWornLabel, Modifier.weight(1f))
                             StatCell("利用率", data.utilizationLabel, Modifier.weight(1f))
                             StatCell("存放位置", data.storageLocation, Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             "状态",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -255,7 +256,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             "常搭组合",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -316,24 +317,21 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            statusText ?: "",
+                            style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().height(18.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                         PrimaryButton("用它搭一套") {
                             if (controller.outfitLockId() != null) {
                                 onNavigate(WenwenRoute.Match)
                             } else {
                                 statusText = "先改回可穿，才能用它搭"
                             }
-                        }
-                        statusText?.let { text ->
-                            Text(
-                                text,
-                                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-                                color = colors.textSecondary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                            )
                         }
                         Row(Modifier.fillMaxWidth()) {
                             SecondaryAction(
