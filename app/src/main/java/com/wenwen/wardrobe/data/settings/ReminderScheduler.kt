@@ -177,8 +177,13 @@ object ReminderScheduler {
         reschedule(context)
     }
 
-    /** 闸门内发送并记账；无权限或当天已发返回 false 不记账。 */
-    internal fun postIfGateOpen(context: Context, title: String, text: String): Boolean {
+    private val gateLock = Any()
+
+    /** 闸门内发送并记账；无权限或当天已发返回 false 不记账。锁内读-判-写防并发双发。 */
+    internal fun postIfGateOpen(context: Context, title: String, text: String): Boolean =
+        synchronized(gateLock) { postIfGateOpenLocked(context, title, text) }
+
+    private fun postIfGateOpenLocked(context: Context, title: String, text: String): Boolean {
         if (!hasPermission(context)) return false
         val gate = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
         val today = LocalDate.now()

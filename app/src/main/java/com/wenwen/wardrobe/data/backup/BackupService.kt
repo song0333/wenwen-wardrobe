@@ -287,8 +287,11 @@ class BackupService(
      */
     suspend fun recoverIfNeeded(): String? = mutex.withLock {
         pending = null
-        if (!undoAvailable() && undoFile.isFile) undoFile.delete()
-        if (!journalFile.isFile) return@withLock null
+        // 有未完成日志时 undo 是回退源，过期也不许先删；无日志才清过期 undo。
+        if (!journalFile.isFile) {
+            if (!undoAvailable() && undoFile.isFile) undoFile.delete()
+            return@withLock null
+        }
         val journal = runCatching { JSONObject(journalFile.readText()) }.getOrNull()
         val phase = journal?.optString("phase")
         val mode = journal?.optString("mode")
@@ -583,8 +586,9 @@ class BackupService(
         }
         var leftover = 0
         listOf(photoDir, dailySnapshotDir, undoDir, stagingDir).forEach { dir ->
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && !file.delete()) leftover++
+            // 递归删子目录（暂存照片、快照子目录），删不掉的计数如实报告。
+            dir.walkBottomUp().forEach { file ->
+                if (file != dir && !file.delete()) leftover++
             }
         }
         clearBodyInfo()

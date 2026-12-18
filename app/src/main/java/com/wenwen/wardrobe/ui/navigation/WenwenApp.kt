@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -286,6 +289,20 @@ fun WenwenApp(
                 executionWired = database != null,
             ),
         )
+    }
+    // 从系统设置改完通知权限回来，ON_RESUME 刷新权限态，不显示旧值。
+    val lifecycleOwner = context as? androidx.activity.ComponentActivity
+    DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner == null) return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                settingsDetailState = settingsDetailState.copy(
+                    notificationPermission = notificationPermission(),
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var updateApk by remember { mutableStateOf<File?>(null) }
@@ -618,7 +635,8 @@ fun WenwenApp(
     ) { uri: Uri? ->
         val service = backupService
         if (uri == null || service == null) {
-            // 用户取消选位置：不记上次备份，状态回到空闲。
+            // 用户取消选位置：不记上次备份，备份与隐私导出状态都回到空闲。
+            pendingExportFromPrivacy = false
             settingsDetailState = settingsDetailState.copy(
                 backupPhase = BackupPhase.Idle,
                 exportResult = SettingsOperationResult.IDLE,

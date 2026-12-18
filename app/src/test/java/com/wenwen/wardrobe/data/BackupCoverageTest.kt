@@ -622,4 +622,37 @@ class BackupCoverageTest {
         assertNull(service.clearAllData())
         assertNull(service.clearAllData())
     }
+
+    @Test
+    fun expiredUndoWithUnfinishedJournalStillRollsBack(): Unit = runBlocking {
+        seed(item("1", name = "恢复前"))
+        val backup = exportBytes()
+        service.prepareRestore(ByteArrayInputStream(backup))
+        service.applyOverwrite()
+        seed(item("9", name = "脏数据", updatedAt = now))
+        val undoDir = File(context.filesDir, "backup-undo")
+        val undo = undoDir.listFiles()!!.first { it.name.startsWith("undo-") }
+        undo.setLastModified(now - 30L * 24 * 60 * 60 * 1000)
+        File(undoDir, "restore-journal.json").writeText(
+            "{\"phase\":\"applying\",\"mode\":\"overwrite\"," +
+                "\"startedAtMillis\":$now,\"createdPhotos\":[]}",
+        )
+        val message = service.recoverIfNeeded()
+        assertNotNull(message)
+        assertEquals(listOf("1"), service.loadData().items.map { it.id })
+    }
+
+    @Test
+    fun clearAllRemovesNestedDirectories(): Unit = runBlocking {
+        seed(item("1"))
+        val nested = File(context.filesDir, "backup-staging/undo-photos")
+        nested.mkdirs()
+        File(nested, "leftover.webp").writeBytes(byteArrayOf(1))
+        val snapNested = File(context.filesDir, "backup-snapshots/daily/sub")
+        snapNested.mkdirs()
+        File(snapNested, "snap.zip").writeBytes(byteArrayOf(1))
+        assertNull(service.clearAllData())
+        assertFalse(File(nested, "leftover.webp").exists())
+        assertFalse(File(snapNested, "snap.zip").exists())
+    }
 }
