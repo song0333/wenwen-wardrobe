@@ -35,6 +35,8 @@ class ItemDetailScreenTest {
         composeRule.onNodeWithText("主卧衣柜").assertExists()
         composeRule.onNodeWithContentDescription("洗衣中").performClick()
         composeRule.onNodeWithContentDescription("洗衣中，已选中").assertExists()
+        composeRule.onNodeWithText("已改为洗衣中，不进推荐").assertExists()
+        composeRule.onNodeWithContentDescription("可穿").performClick()
         composeRule.onNodeWithContentDescription("喜欢").performClick()
         composeRule.onNodeWithContentDescription("已喜欢").assertExists()
         composeRule.onNodeWithContentDescription("用它搭一套").performClick()
