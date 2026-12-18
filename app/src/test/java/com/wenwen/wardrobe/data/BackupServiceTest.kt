@@ -53,9 +53,13 @@ class BackupServiceTest {
                 context.getSharedPreferences(it, Context.MODE_PRIVATE)
                     .edit().clear().commit()
             }
-        db = Room.inMemoryDatabaseBuilder(context, WardrobeDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        // 唯一文件名库：Robolectric 下多个内存库同名会撞连接池关闭竞态，
+        // 隔离后不影响其他 Room 测试类。
+        db = Room.databaseBuilder(
+            context,
+            WardrobeDatabase::class.java,
+            "backup-service-test-${System.nanoTime()}.db",
+        ).allowMainThreadQueries().build()
         service = BackupService(context, db, "test.15") { now }
         val photoDir = File(context.filesDir, "photos").apply { mkdirs() }
         listOf("main", "list", "thumb").forEach { tier ->
