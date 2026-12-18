@@ -7,4 +7,8 @@
     <cache-path
         name="share"
         path="share/" />
+    <!-- 04 试穿手动队列：有真实照片文件时带图分享，结果图在私有目录 -->
+    <files-path
+        name="tryon-results"
+        path="tryon-results/" />
 </paths>

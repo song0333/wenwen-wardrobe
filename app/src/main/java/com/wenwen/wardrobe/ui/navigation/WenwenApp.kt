@@ -61,6 +61,8 @@ import com.wenwen.wardrobe.ui.match.demoMatchPool
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
+import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.data.backup.BackupConflictChoice
@@ -231,6 +233,10 @@ fun WenwenApp(
     // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
     // 真实单品喜欢状态读本机偏好，重启后仍在。
     val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
+    // 试穿手动队列（Issue #134）：请求记录存 App 私有目录，重启不丢。
+    val tryOnManualQueue = remember {
+        TryOnManualQueueController(TryOnQueueStore(context.filesDir))
+    }
     LaunchedEffect(bodyInfoStore, context) {
         bodyInfo = bodyInfoStore.load()
         likedIds = LikedPrefs.load(context)
@@ -1043,6 +1049,7 @@ fun WenwenApp(
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
+                    manualQueue = tryOnManualQueue,
                 )
             } else if (route == WenwenRoute.Wardrobe) {
                 WardrobeScreen(
