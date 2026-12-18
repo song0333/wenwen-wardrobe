@@ -1,0 +1,4 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"分享卡","design":{"x":20,"y":68,"w":321,"h":600},"impl":{"x":20,"y":68,"w":321,"h":600},"check_fields":["x","w"],"basis":"上身图加五单品列"},
+{"name":"保存按钮","design":{"x":20,"y":700,"w":154,"h":56},"impl":{"x":20,"y":0,"w":154,"h":56},"check_fields":["x","h"],"basis":"主56次48双按钮"}]}
