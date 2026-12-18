@@ -567,6 +567,19 @@ fun WenwenApp(
         }
     }
 
+    fun handleCameraResultNow(success: Boolean, uriText: String?, retakeId: String?) {
+        if (!success || uriText == null) {
+            // 取消拍照不改原批次，清理无效临时文件。
+            uriText?.let { deleteCameraCache(Uri.parse(it)) }
+            return
+        }
+        val uri = Uri.parse(uriText)
+        if (retakeId == null) {
+            enqueueIntakeUri(uri, intakeSource)
+        } else {
+            replacePendingPhoto(uri, retakeId)
+        }
+    }
     fun handleCameraResult(success: Boolean) {
         val uriText = pendingCameraUri
         val retakeId = pendingRetakeItemId
@@ -585,19 +598,6 @@ fun WenwenApp(
         handleCameraResultNow(success, uriText, retakeId)
     }
 
-    fun handleCameraResultNow(success: Boolean, uriText: String?, retakeId: String?) {
-        if (!success || uriText == null) {
-            // 取消拍照不改原批次，清理无效临时文件。
-            uriText?.let { deleteCameraCache(Uri.parse(it)) }
-            return
-        }
-        val uri = Uri.parse(uriText)
-        if (retakeId == null) {
-            enqueueIntakeUri(uri, intakeSource)
-        } else {
-            replacePendingPhoto(uri, retakeId)
-        }
-    }
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { success -> handleCameraResult(success) }
