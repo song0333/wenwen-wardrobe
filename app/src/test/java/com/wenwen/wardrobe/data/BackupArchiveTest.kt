@@ -66,7 +66,7 @@ class BackupArchiveTest {
     )
 
     private fun photoDir(): File {
-        val dir = temp.newFolder("photos")
+        val dir = temp.newFolder("photos-${System.nanoTime()}")
         listOf("main", "list", "thumb").forEach { tier ->
             File(dir, "$hash-$tier.webp").writeBytes(byteArrayOf(1, 2, 3, 4))
         }
