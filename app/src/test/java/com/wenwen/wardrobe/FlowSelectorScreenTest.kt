@@ -1,0 +1,179 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
+import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
+import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
+import com.wenwen.wardrobe.ui.flowselector.LockUiState
+import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
+import com.wenwen.wardrobe.ui.flowselector.demoLockItems
+import com.wenwen.wardrobe.ui.flowselector.demoSelectorItems
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 18 单品选择器 + 19 锁定抽屉，361x800 同设计图定义。
+ * 本包独立屏未接导航，不改共享 ScreenshotTest；证据见 PR 数值清单。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class FlowSelectorScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test fun selectorDesignContentSelectAndSubmit() {
+        var submitted: String? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemSelectorScreen(
+                    onBack = {},
+                    lockedItemIds = DemoLockedIds,
+                    onSubmit = { submitted = it.selectedId },
+                )
+            }
+        }
+        composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
+        composeRule.onNodeWithText("只显示可穿 · 已锁定部位不动").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索名称或颜色").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("米白针织，可穿 · 春秋，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋").performClick()
+        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("没有合适的？去衣橱改状态").assertIsDisplayed()
+        composeRule.onNodeWithText("就换这件").performClick()
+        assertEquals("top-shirt-stripe", submitted)
+    }
+
+    @Test fun selectorSearchFilterEmptyAndClear() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { ItemSelectorScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithContentDescription("搜索名称或颜色")
+            .performTextInput("不存在的衣服")
+        composeRule.onNodeWithText("没有符合的上衣，清掉筛选看看").assertIsDisplayed()
+        composeRule.onNodeWithText("清除筛选").performClick()
+        composeRule.onNodeWithContentDescription("米白针织，可穿 · 春秋，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("筛选针织").performClick()
+        composeRule.onNodeWithContentDescription("条纹衬衫，可穿 · 春秋")
+            .assertDoesNotExist()
+    }
+
+    @Test fun selectorSubmitRecheckFailureKeepsScreen() {
+        val stale = demoSelectorItems().map {
+            if (it.id == "top-knit-cream") it.copy(status = ItemStatus.WASHING) else it
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemSelectorScreen(onBack = {}, freshItems = { stale })
+            }
+        }
+        composeRule.onNodeWithText("就换这件").performClick()
+        composeRule.onNodeWithText("这件刚刚变得不可穿了，换一件吧").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("就换这件").assertIsNotEnabled()
+    }
+
+    @Test fun selectorErrorRetryKeepsQuery() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemSelectorScreen(
+                    onBack = {},
+                    initialState = SelectorUiState.Error("加载失败，检查一下网络"),
+                )
+            }
+        }
+        composeRule.onNodeWithText("加载失败，检查一下网络").assertIsDisplayed()
+        composeRule.onNodeWithText("重试").performClick()
+        composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
+    }
+
+    @Test fun lockDrawerDesignContentToggleAndApply() {
+        var applied: Set<String>? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(onBack = {}, canCombine = { true }, onApplied = { applied = it })
+            }
+        }
+        composeRule.onNodeWithText("洗牌").assertIsDisplayed()
+        composeRule.onNodeWithText("锁定喜欢的单品").assertIsDisplayed()
+        composeRule.onNodeWithText("锁定后洗牌只换其他部位，可多件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("驼色大衣，外套，已锁定，点按解除")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
+            .performClick()
+        composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
+    }
+
+    @Test fun lockDrawerAllLockedHintBlocksApply() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialLockedIds = demoLockItems().map { it.id }.toSet(),
+                )
+            }
+        }
+        composeRule.onNodeWithText("锁得太满了，没有可组合的搭配，解锁一件试试")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
+            .performClick()
+        composeRule.onNodeWithText("锁得太满了，没有可组合的搭配，解锁一件试试")
+            .assertDoesNotExist()
+    }
+
+    @Test fun lockDrawerApplyFailureKeepsChecks() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(onBack = {}, applyLocks = { false })
+            }
+        }
+        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        composeRule.onNodeWithText("应用失败，勾选都保留着，再试一次").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("驼色大衣，外套，已锁定，点按解除")
+            .assertIsDisplayed()
+    }
+
+    @Test fun lockDrawerLikeUndoReturnsToCard() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { LockDrawerScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithContentDescription("喜欢这套").performClick()
+        composeRule.onNodeWithText("已喜欢这套").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("撤销喜欢，回到原卡").performClick()
+        composeRule.onNodeWithText("已喜欢这套").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("驼色大衣，外套，已锁定，点按解除")
+            .assertIsDisplayed()
+    }
+
+    @Test fun lockDrawerEmptyState() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(emptyList()),
+                    initialLockedIds = emptySet(),
+                )
+            }
+        }
+        composeRule.onNodeWithText("这套还没有单品，先去搭配选几件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
+    }
+}
