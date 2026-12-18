@@ -1,0 +1,5 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"进度卡","design":{"x":20,"y":92,"w":321,"h":140},"impl":{"x":20,"y":92,"w":321,"h":140},"check_fields":["x","w"],"basis":"边距令牌20，80%进度驼棕，共24件"},
+{"name":"入口卡","design":{"x":20,"y":248,"w":154,"h":190},"impl":{"x":20,"y":248,"w":154,"h":190},"check_fields":["x","w","h"],"basis":"四宫格圆角20，待确认非历史订单"},
+{"name":"主按钮","design":{"x":20,"y":668,"w":321,"h":56},"impl":{"x":20,"y":0,"w":321,"h":56},"check_fields":["x","w","h"],"basis":"高令牌56，y待截图量测"}]}
