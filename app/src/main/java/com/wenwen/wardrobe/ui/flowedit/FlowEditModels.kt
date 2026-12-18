@@ -19,7 +19,8 @@ import com.wenwen.wardrobe.domain.model.ItemStatus
  * 已修复与仍不可用分列，全部修复才恢复可用；搭配已不存在返回来源列表。
  * 通用：失败保留输入与原选择，只重试失败件；部分成功分列不整批回滚。
  *
- * 本文件不接导航、不碰数据层。生产默认不塞演示数据，
+ * 本文件不碰数据层；导航与穿着记录写入在宿主层接线（WenwenApp 与
+ * FinalizeWearRecorder）。生产默认不塞演示数据，
  * 演示数据只由测试与证据截图注入。
  */
 
@@ -263,6 +264,8 @@ data class FinalizeSlot(
     val partLabel: String,
     val itemName: String,
     val checked: Boolean = false,
+    /** 真实单品 id。为空表示未关联真实单品，确认时不许写入穿着记录。 */
+    val itemId: String = "",
 )
 
 /** 试穿生成状态。失败保留平铺，定版确认不受试穿失败拖累。 */
@@ -389,6 +392,11 @@ class FinalizeController(
             else -> "已记入穿着记录，误确认可在今日页纠正"
         }
         return true
+    }
+
+    /** 外部写入失败提示：不动定版状态，只播报，保留清单可重试。 */
+    fun note(text: String) {
+        message = text
     }
 
     /** 误确认纠正：撤销本次穿着记录，回到未定版。 */

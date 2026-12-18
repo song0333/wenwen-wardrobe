@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -50,16 +51,19 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * （主钮 w180、次钮 w129），说明 y747。
  * 试穿只定版一套，AI 理由一句话，部位清单逐件核对；
  * 生成 30 秒提示、60 秒超时，失败保留平铺重试；
- * 定版成功与试穿失败分开展示，误确认可纠正。未接导航，回调外抛。
+ * 定版成功与试穿失败分开展示，误确认可纠正。导航宿主注入真实写入回调：
+ * 回调返回 true（穿着记录已写入/已撤销）后界面才切换定版状态，
+ * 写入失败保留清单提示重试，不假报已记入。
  */
 @Composable
 fun FinalizeScreen(
     onBack: () -> Unit,
     initialState: FinalizeUiState = FinalizeUiState.Loading,
     onReshuffle: () -> Unit = onBack,
-    onConfirmed: () -> Unit,
-    /** 误确认纠正回调：父层据此撤销已写入的穿着记录，与 onConfirmed 成对。 */
-    onConfirmationCorrected: () -> Unit,
+    /** 确认回调：宿主写入穿着记录，成功返回 true。 */
+    onConfirmed: suspend () -> Boolean,
+    /** 误确认纠正回调：宿主撤销已写入的穿着记录，成功返回 true，与 onConfirmed 成对。 */
+    onConfirmationCorrected: suspend () -> Boolean,
     /**
      * 试穿生成服务。返回 true 生成成功、false 失败；
      * 未接服务时为 null，生成只走计时，60 秒超时保留平铺。
@@ -105,8 +109,8 @@ private fun FinalizeContent(
     state: FinalizeUiState.Content,
     onBack: () -> Unit,
     onReshuffle: () -> Unit,
-    onConfirmed: () -> Unit,
-    onConfirmationCorrected: () -> Unit,
+    onConfirmed: suspend () -> Boolean,
+    onConfirmationCorrected: suspend () -> Boolean,
     tryOnGenerator: (suspend () -> Boolean)?,
 ) {
     val colors = LocalWenwenColors.current
@@ -114,6 +118,8 @@ private fun FinalizeContent(
         FinalizeController(state.slots, state.aiReason, state.tryOn)
     }
     var version by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     fun refresh() { version++ }
     @Suppress("UNUSED_EXPRESSION") version
 
@@ -165,11 +171,32 @@ private fun FinalizeContent(
             Row(Modifier.fillMaxWidth()) {
                 FlowPrimaryButton(
                     text = if (controller.confirmed) "已记入记录" else "就穿这套",
-                    enabled = !controller.confirmed,
+                    enabled = !controller.confirmed && !busy,
                     modifier = Modifier.weight(180f),
                     onClick = {
-                        if (controller.confirm()) onConfirmed()
-                        refresh()
+                        if (!controller.allChecked) {
+                            // 未核对完由控制器给出提示，不触发外部写入。
+                            controller.confirm()
+                            refresh()
+                        } else if (!busy) {
+                            busy = true
+                            scope.launch {
+                                val ok = try {
+                                    onConfirmed()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    false
+                                }
+                                if (ok) {
+                                    controller.confirm()
+                                } else {
+                                    controller.note("记入穿着记录失败，已保留这套，可重试")
+                                }
+                                busy = false
+                                refresh()
+                            }
+                        }
                     },
                 )
                 Spacer(Modifier.width(12.dp))
@@ -245,10 +272,10 @@ private fun FinalizeContent(
             modifier = Modifier.padding(start = 46.dp),
         )
         Spacer(Modifier.height(15.dp))
-        // 部位清单逐件核对，行距 28 与设计图一致。整行可点分区命中：
-        // 行高 28 与行距相等，相邻行热区不重叠、TalkBack 边界不重叠；
-        // 热区宽 321、高 28，高度小于 44 是设计行距与热区下限冲突的
-        // 登记差异（见 PR 证据），不靠溢出重叠凑 44，待用户裁决。
+        // 部位清单逐件核对，画面行高 28 与设计图一致。整行可点分区命中：
+        // 可点击热区按 44dp 上下溢出分区，行距 28 时相邻行以行间中线
+        // 分界命中、TalkBack 边界不重叠。用户 2026-12-18 已裁决批准
+        // 现状（登记见 docs/SPEC-CHANGELOG.md 同日条目）。
         controller.slots.forEachIndexed { index, slot ->
             Row(
                 modifier = Modifier.fillMaxWidth().height(28.dp)
@@ -301,11 +328,26 @@ private fun FinalizeContent(
         if (controller.confirmed) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(role = Role.Button) {
-                        if (controller.correctConfirmation()) {
-                            onConfirmationCorrected()
+                    .clickable(role = Role.Button, enabled = !busy) {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                val ok = try {
+                                    onConfirmationCorrected()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    false
+                                }
+                                if (ok) {
+                                    controller.correctConfirmation()
+                                } else {
+                                    controller.note("撤销记录失败，本次记录还在，可重试纠正")
+                                }
+                                busy = false
+                                refresh()
+                            }
                         }
-                        refresh()
                     }
                     .semantics { contentDescription = "误确认纠正，撤销本次记录" },
                 contentAlignment = Alignment.Center,

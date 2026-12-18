@@ -169,8 +169,8 @@ class FlowEditScreenTest {
                 FinalizeScreen(
                     onBack = {},
                     initialState = finalizeState(),
-                    onConfirmed = { confirmed = true },
-                    onConfirmationCorrected = { corrected = true },
+                    onConfirmed = { confirmed = true; true },
+                    onConfirmationCorrected = { corrected = true; true },
                 )
             }
         }
@@ -188,7 +188,7 @@ class FlowEditScreenTest {
     @Test fun finalizeUncheckedSlotBlocksConfirm() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
             }
         }
         composeRule.onNodeWithContentDescription("上衣 米白针织，已核对").performClick()
@@ -202,8 +202,8 @@ class FlowEditScreenTest {
                 FinalizeScreen(
                     onBack = {},
                     initialState = finalizeState(TryOnState.Failed("生成服务无响应")),
-                    onConfirmed = {},
-                    onConfirmationCorrected = {},
+                    onConfirmed = { true },
+                    onConfirmationCorrected = { true },
                 )
             }
         }
@@ -218,7 +218,7 @@ class FlowEditScreenTest {
     @Test fun finalizeEmptyOffersBackToMatch() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FinalizeScreen(onBack = {}, initialState = FinalizeUiState.Empty, onConfirmed = {}, onConfirmationCorrected = {})
+                FinalizeScreen(onBack = {}, initialState = FinalizeUiState.Empty, onConfirmed = { true }, onConfirmationCorrected = { true })
             }
         }
         composeRule.onNodeWithText("还没有可定版的搭配", substring = true).assertIsDisplayed()
@@ -301,7 +301,7 @@ class FlowEditScreenTest {
     @Test fun finalizeChecklistRowsPartitionedNoOverlap() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
+                FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
             }
         }
         // 整行分区命中：行高 28 与行距相等，相邻行不重叠，宽满行。
@@ -324,7 +324,7 @@ class FlowEditScreenTest {
                     androidx.compose.ui.unit.Density(density.density, fontScale = 1.3f),
             ) {
                 WenwenWardrobeTheme(darkTheme = false) {
-                    FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
+                    FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
                 }
             }
         }
@@ -360,11 +360,11 @@ class FlowEditScreenTest {
     }
 
     @Test fun captureFinalizeLight() = captureEvidence("finalize", false) {
-        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
+        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
     }
 
     @Test fun captureFinalizeDark() = captureEvidence("finalize", true) {
-        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = {}, onConfirmationCorrected = {})
+        FinalizeScreen(onBack = {}, initialState = finalizeState(), onConfirmed = { true }, onConfirmationCorrected = { true })
     }
 
     @Test fun captureInvalidLight() = captureEvidence("invalid", false) {
