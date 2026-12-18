@@ -19,6 +19,7 @@ import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.importpage.ImportScreen
+import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -108,6 +109,21 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, onNavigate = {}) }
         }
         capture("src/test/screenshots/import-dark.png")
+    }
+
+
+    @Test fun sizeadviceLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { SizeAdviceScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/size-advice-light.png")
+    }
+
+    @Test fun sizeadviceDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { SizeAdviceScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/size-advice-dark.png")
     }
 
     @Test fun settingsLight() {

@@ -1,0 +1,4 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"身高体重卡","design":{"x":20,"y":76,"w":321,"h":76},"impl":{"x":20,"y":76,"w":321,"h":76},"check_fields":["x","w","h"],"basis":"165cm 48kg"},
+{"name":"单品卡","design":{"x":20,"y":210,"w":321,"h":104},"impl":{"x":20,"y":210,"w":321,"h":104},"check_fields":["x","w","h"],"basis":"合身蜜桃胶囊，偏大偏小描边"}]}
