@@ -81,12 +81,15 @@ fun LockDrawerScreen(
     }
     var refresh by remember { mutableStateOf(0) }
     fun bump() { refresh++ }
-    @Suppress("UNUSED_EXPRESSION") refresh
+    // version 被内容 lambda 捕获，bump 后 lambda 变化强制子内容重组，
+    // 否则控制器内部状态变化会被 Compose 跳过（锁定/喜欢不刷新）
+    val version = refresh
 
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
+            @Suppress("UNUSED_EXPRESSION") version
             Spacer(Modifier.height(20.dp))
             SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack)
             Spacer(Modifier.height(14.dp))
@@ -248,6 +251,7 @@ fun LockDrawerScreen(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             items(s.items, key = { it.id }) { item ->
+                                @Suppress("UNUSED_EXPRESSION") version
                                 LockRow(
                                     item = item,
                                     locked = controller.isLocked(item.id),

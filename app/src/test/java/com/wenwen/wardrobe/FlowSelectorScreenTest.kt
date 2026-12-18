@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
@@ -183,47 +182,4 @@ class FlowSelectorScreenTest {
         composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
     }
 
-    @Test fun diagToggleNoopOrDouble() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                LockDrawerScreen(onBack = {}, canCombine = { true })
-            }
-        }
-        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
-            .performClick()
-        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
-            .assertExists()
-    }
-
-    @Test fun diagLikeTextExists() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LockDrawerScreen(onBack = {}) }
-        }
-        composeRule.onNodeWithContentDescription("喜欢这套").performClick()
-        composeRule.onNodeWithText("已喜欢这套").assertExists()
-    }
-
-    @Test fun diagToggleDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                LockDrawerScreen(onBack = {}, canCombine = { true })
-            }
-        }
-        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
-            .performClick()
-        composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
-            .assertExists()
-    }
-
-    @Test fun diagToggleSemanticsAction() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                LockDrawerScreen(onBack = {}, canCombine = { true })
-            }
-        }
-        composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
-            .assertExists()
-    }
 }

@@ -86,7 +86,9 @@ fun ItemSelectorScreen(
     }
     var refresh by remember { mutableStateOf(0) }
     fun bump() { refresh++ }
-    @Suppress("UNUSED_EXPRESSION") refresh
+    // version 被内容 lambda 捕获，bump 后 lambda 变化强制子内容重组，
+    // 否则控制器内部状态变化会被 Compose 跳过（锁定/喜欢不刷新）
+    val version = refresh
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -175,6 +177,7 @@ fun ItemSelectorScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         items(visible, key = { it.id }) { item ->
+                            @Suppress("UNUSED_EXPRESSION") version
                             SelectorCard(
                                 item = item,
                                 selected = controller.selectedId == item.id,
