@@ -78,4 +78,32 @@ class ShareScreenTest {
         }
         org.junit.Assert.assertEquals(1, calls.get())
     }
+
+    @Test fun shareMoreMenuSharesToOtherApp() {
+        var shared = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                ShareScreen({}, {}, shareToOtherApp = { shared = true; true })
+            }
+        }
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("分享到其他应用").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("已打开分享").fetchSemanticsNodes().isNotEmpty()
+        }
+        org.junit.Assert.assertTrue(shared)
+    }
+    @Test fun shareMoreMenuFailureFeedback() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                ShareScreen({}, {}, shareToOtherApp = { false })
+            }
+        }
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("分享到其他应用").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("分享失败，请重试").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("分享失败，请重试").assertExists()
+    }
 }
