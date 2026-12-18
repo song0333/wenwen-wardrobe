@@ -1,0 +1,4 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"偏好胶囊","design":{"x":20,"y":128,"w":84,"h":44},"impl":{"x":20,"y":128,"w":84,"h":44},"check_fields":["x","h"],"basis":"蜜桃选中带勾"},
+{"name":"品类条","design":{"x":72,"y":452,"w":220,"h":5},"impl":{"x":72,"y":452,"w":220,"h":5},"check_fields":["h"],"basis":"条长严格等于百分比86/72/64/48"}]}
