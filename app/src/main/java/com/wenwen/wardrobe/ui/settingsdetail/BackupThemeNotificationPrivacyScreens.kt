@@ -319,7 +319,8 @@ fun PrivacySettingsScreen(
     onStateChange: (SettingsDetailState) -> Unit = {},
     /** 执行回调返回 true 才进入完成态；false 不报成功，结果经状态回填。 */
     onClearBodyInfo: () -> Boolean = { false },
-    onExportData: () -> Boolean = { false },
+    /** 结果写入状态呈现；异步完成经 initialState.exportResult 回填。 */
+    onExportData: () -> SettingsOperationResult = { SettingsOperationResult.NOT_WIRED },
     onClearAllData: () -> Boolean = { false },
     onBackupFirst: () -> Unit = {},
 ) {
@@ -329,7 +330,6 @@ fun PrivacySettingsScreen(
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmClearBody by remember { mutableStateOf(false) }
     var confirmExport by remember { mutableStateOf(false) }
-    var exportDone by remember { mutableStateOf(false) }
     fun apply(next: SettingsDetailState) = binding.apply(next)
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
@@ -376,8 +376,14 @@ fun PrivacySettingsScreen(
             showChevron = true,
             onClick = { confirmExport = true },
         )
-        if (exportDone) {
-            SettingsStatusText("导出完成，导出包不含账号凭据。")
+        when (state.exportResult) {
+            SettingsOperationResult.COMPLETED ->
+                SettingsStatusText("导出完成，导出包不含账号凭据。")
+            SettingsOperationResult.IN_PROGRESS -> SettingsStatusText("正在导出…")
+            SettingsOperationResult.FAILED -> SettingsStatusText("导出失败，原数据保留，可重试。")
+            SettingsOperationResult.NOT_WIRED ->
+                SettingsStatusText("导出入口未接线，尚未导出。")
+            SettingsOperationResult.IDLE -> Unit
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -417,7 +423,7 @@ fun PrivacySettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmExport = false
-                    exportDone = onExportData()
+                    apply(state.copy(exportResult = onExportData()))
                 }) { Text("开始导出") }
             },
             dismissButton = {

@@ -261,8 +261,7 @@ internal fun SettingsCardRow(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Visible,
                 )
                 if (showDot) {
                     Spacer(Modifier.width(6.dp))
@@ -277,8 +276,7 @@ internal fun SettingsCardRow(
                 description,
                 style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                 color = colors.textSecondary,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Visible,
             )
         }
         if (switchChecked != null) {

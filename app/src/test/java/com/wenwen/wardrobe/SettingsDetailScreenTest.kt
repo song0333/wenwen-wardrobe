@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationPermission
+import com.wenwen.wardrobe.ui.settingsdetail.SettingsOperationResult
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.ReminderSettingsScreen
@@ -158,7 +159,7 @@ class SettingsDetailScreenTest {
                 AboutSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onSubmitFeedback = { feedback = it; true },
+                    onSubmitFeedback = { feedback = it; SettingsOperationResult.COMPLETED },
                 )
             }
         }
@@ -268,7 +269,7 @@ class SettingsDetailScreenTest {
                 PrivacySettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onExportData = { exported = true; true },
+                    onExportData = { exported = true; SettingsOperationResult.COMPLETED },
                     onClearAllData = { cleared = true; true },
                 )
             }

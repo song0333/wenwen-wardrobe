@@ -186,7 +186,21 @@ fun UpdateSettingsScreen(
     onCancelDownload: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
 ) {
-    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
+    // 再次发起下载时清除守卫。
+    var cancelledVersion by remember { mutableStateOf<String?>(null) }
+    val effectiveInitial = when (val external = initialState.updatePhase) {
+        is UpdatePhase.Downloading ->
+            if (external.newVersion == cancelledVersion) {
+                initialState.copy(
+                    updatePhase = UpdatePhase.Available(external.newVersion, "刚刚"),
+                )
+            } else {
+                initialState
+            }
+        else -> initialState
+    }
+    val binding = rememberSettingsDetailBinding(effectiveInitial, onStateChange)
     val controller = binding.controller
     val state = binding.state
     var changelogExpanded by remember { mutableStateOf(false) }
@@ -218,10 +232,12 @@ fun UpdateSettingsScreen(
         onPrimaryButton = {
             when (phase) {
                 is UpdatePhase.Available, is UpdatePhase.VerifyFailed -> {
+                    cancelledVersion = null
                     apply(controller.startDownload())
                     onDownloadUpdate()
                 }
                 is UpdatePhase.Downloading -> {
+                    cancelledVersion = phase.newVersion
                     apply(controller.cancelDownload())
                     onCancelDownload()
                 }
@@ -321,13 +337,15 @@ fun UpdateSettingsScreen(
 fun AboutSettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
-    /** 返回 true 才显示已记录；false 表示未接线或发送失败。 */
-    onSubmitFeedback: (String) -> Boolean = { false },
+    onStateChange: (SettingsDetailState) -> Unit = {},
+    /** 结果写入状态呈现；异步完成经 initialState.feedbackResult 回填。 */
+    onSubmitFeedback: (String) -> SettingsOperationResult =
+        { SettingsOperationResult.NOT_WIRED },
 ) {
-    val state = initialState
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf("") }
-    var feedbackSent by remember { mutableStateOf(false) }
     val versionText = state.versionName.ifBlank { "暂无版本信息" }
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
@@ -368,9 +386,17 @@ fun AboutSettingsScreen(
         )
         if (expanded == "licenses") {
             SettingsStatusText(
-                "AndroidX Compose、Material 3、Room、Core、Activity 与 " +
-                    "Kotlin 标准库、协程库均按 Apache License 2.0 使用。",
+                "AndroidX Compose 2024.09、Material 3、Room 2.6.1、Core 1.13.1、" +
+                    "Activity 1.9.2、Kotlin 标准库与协程 1.8.1，均按 " +
+                    "Apache License 2.0 使用：保留版权与许可声明、注明修改、" +
+                    "不提供担保。许可全文：apache.org/licenses/LICENSE-2.0",
             )
+            Row {
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                SettingsSmallButton("查看许可全文", onClick = {
+                    uriHandler.openUri("https://www.apache.org/licenses/LICENSE-2.0")
+                })
+            }
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -396,10 +422,7 @@ fun AboutSettingsScreen(
                 }
                 BasicTextField(
                     value = feedback,
-                    onValueChange = {
-                        feedback = it
-                        feedbackSent = false
-                    },
+                    onValueChange = { feedback = it },
                     textStyle = WenwenTokens.Typography.caption.copy(
                         fontSize = 13.sp,
                         color = colors.textPrimary,
@@ -415,12 +438,22 @@ fun AboutSettingsScreen(
                     enabled = feedback.isNotBlank(),
                     filled = true,
                     onClick = {
-                        feedbackSent = onSubmitFeedback(feedback)
+                        binding.apply(
+                            state.copy(feedbackResult = onSubmitFeedback(feedback)),
+                        )
                     },
                 )
             }
-            if (feedbackSent) {
-                SettingsStatusText("反馈已记录，谢谢。")
+            when (state.feedbackResult) {
+                SettingsOperationResult.COMPLETED ->
+                    SettingsStatusText("反馈已记录，谢谢。")
+                SettingsOperationResult.IN_PROGRESS ->
+                    SettingsStatusText("反馈发送中…")
+                SettingsOperationResult.FAILED ->
+                    SettingsStatusText("反馈发送失败，可重试。")
+                SettingsOperationResult.NOT_WIRED ->
+                    SettingsStatusText("反馈入口未接线，尚未发送。")
+                SettingsOperationResult.IDLE -> Unit
             }
         }
         SettingsFootnote("朋友本人使用，数据默认只存本机。")

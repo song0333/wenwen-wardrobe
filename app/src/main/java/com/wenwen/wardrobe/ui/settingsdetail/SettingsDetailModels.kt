@@ -19,6 +19,12 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 
 enum class NotificationPermission { UNKNOWN, GRANTED, DENIED }
 
+/**
+ * 导出/反馈等执行结果。完成与失败都经状态回填呈现，
+ * 未接线与进行中分开，不把未执行写成成功。
+ */
+enum class SettingsOperationResult { IDLE, IN_PROGRESS, COMPLETED, FAILED, NOT_WIRED }
+
 /** 24 应用更新状态机：未检查/检查中/最新/有新版/下载/校验/安装/失败。 */
 sealed interface UpdatePhase {
     /** 从未检查或缓存过期。lastCheckedLabel 为空表示从未检查。 */
@@ -116,6 +122,8 @@ data class SettingsDetailState(
     val reduceMotionSystem: Boolean = false,
     // 29 隐私与数据
     val bodyInfoPresent: Boolean = false,
+    val exportResult: SettingsOperationResult = SettingsOperationResult.IDLE,
+    val feedbackResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val clearAllStep: ClearAllStep = ClearAllStep.IDLE,
 ) {
     /** 每日搭配关闭后提醒时间禁用。 */
