@@ -188,7 +188,8 @@ fun PendingConfirmScreen(
                         refresh(null)
                     },
                 )
-                Spacer(Modifier.height(184.dp))
+                // 低置信原因行占高时收紧留白，主按钮仍在 361x800 首屏内。
+                Spacer(Modifier.height(if (item.lowConfidenceReason != null) 96.dp else 184.dp))
                 FlowPrimaryButton(
                     text = when {
                         confirming -> "正在入库…"
