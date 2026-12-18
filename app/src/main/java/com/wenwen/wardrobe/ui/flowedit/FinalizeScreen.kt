@@ -110,22 +110,35 @@ private fun FinalizeContent(
     @Suppress("UNUSED_EXPRESSION") version
 
     // 生成计时：每秒推进，30 秒慢提示、60 秒超时（控制器判定）；
-    // 服务返回后落成功/失败，迟到结果由控制器忽略。离开页面取消计时。
+    // 服务回调与计时并发，服务不返回也由 60 秒超时收口，
+    // 迟到结果由控制器忽略。离开页面取消计时与等待。
     val generating = controller.tryOn is TryOnState.Generating
     LaunchedEffect(generating) {
         if (!generating) return@LaunchedEffect
-        if (tryOnGenerator != null) {
-            val ok = runCatching { tryOnGenerator() }.getOrDefault(false)
-            if (ok) controller.tryOnReady() else controller.tryOnFailed("生成服务无响应")
-            refresh()
-            return@LaunchedEffect
-        }
-        var elapsed = 0
-        while (controller.tryOn is TryOnState.Generating) {
-            kotlinx.coroutines.delay(1000)
-            elapsed++
-            controller.tickTryOn(elapsed)
-            refresh()
+        kotlinx.coroutines.coroutineScope {
+            val ticker = kotlinx.coroutines.launch {
+                var elapsed = 0
+                while (controller.tryOn is TryOnState.Generating) {
+                    kotlinx.coroutines.delay(1000)
+                    elapsed++
+                    controller.tickTryOn(elapsed)
+                    refresh()
+                }
+            }
+            if (tryOnGenerator != null) {
+                val ok = kotlinx.coroutines.withTimeoutOrNull(
+                    TryOnState.TIMEOUT_SEC * 1000L,
+                ) {
+                    runCatching { tryOnGenerator() }.getOrDefault(false)
+                }
+                when (ok) {
+                    true -> controller.tryOnReady()
+                    false -> controller.tryOnFailed("生成服务无响应")
+                    null -> controller.tickTryOn(TryOnState.TIMEOUT_SEC)
+                }
+                refresh()
+            }
+            ticker.join()
         }
     }
 
