@@ -1,0 +1,448 @@
+package com.wenwen.wardrobe.ui.flowimport
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+
+/**
+ * 16 录入过程。取景框单件平铺，连拍计数，已拍缩略图可移除、识别中占位，
+ * 快门 56dp，相册/闪光次级。结束进汇总，退出存草稿，权限拒绝改相册导入，
+ * 部分失败汇总保留成功件。
+ *
+ * 几何按 FLOW 元素契约（361x800）：取景框 y92–470、缩略图 y512–592、
+ * 快门 y620–676、主按钮 y700。标注版写快门 72dp 与契约 56dp 冲突，
+ * 本实现按契约 56dp，冲突在 PR 里登记待裁决。
+ * 缺素材登记：设计图衣架/上衣线稿、闪光灯图标不在 assets/icons 共享集，
+ * 衣物占位用共享集 dress 语义图标、闪光用文字入口，形状差待补齐，不冒充。
+ * 取景框亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
+ * 因此固定引用 darkColors 的 surface/productCardBackground 令牌，不写死色值。
+ * 本 PR 不接导航，接线待 #103 合入后串行补。
+ */
+@Composable
+fun CaptureFlowScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialState: CaptureUiState = demoCaptureState,
+    onAlbumImport: () -> Unit = {},
+    onFinish: (IntakeSummary) -> Unit = {},
+    onSaveDraft: (FlowImportDraft) -> Unit = {},
+) {
+    val colors = LocalWenwenColors.current
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var summary by remember { mutableStateOf<IntakeSummary?>(null) }
+    var flashOn by remember { mutableStateOf(false) }
+    var permissionDenied by remember {
+        mutableStateOf(initialState is CaptureUiState.CameraDenied)
+    }
+    val controller = remember(initialState) {
+        when (initialState) {
+            is CaptureUiState.Content ->
+                FlowImportController(initialState.shots, initialState.source)
+            else -> FlowImportController()
+        }
+    }
+    // 控制器是普通类，界面靠版本号刷新。
+    var version by remember { mutableStateOf(0) }
+    fun refresh(message: String? = null) {
+        version++
+        if (message != null) statusText = message
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().background(colors.pageBackground)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            )
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            .padding(bottom = navigationBarBottom + 16.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        FlowHeader(
+            title = "连拍录入",
+            subtitle = "拍一件，点快门；可连拍多件",
+            onBack = {
+                if (controller.needsDraftOnExit) {
+                    onSaveDraft(controller.toDraft())
+                    statusText = "已存草稿，下次进来接着拍"
+                }
+                onBack()
+            },
+        )
+        Spacer(Modifier.height(14.dp))
+
+        when {
+            initialState is CaptureUiState.Loading -> {
+                FlowMessageCard("正在打开相机…", null) {}
+            }
+            initialState is CaptureUiState.Error -> {
+                FlowMessageCard(initialState.message, "重新打开") {
+                    statusText = "正在重新打开相机"
+                }
+            }
+            permissionDenied -> {
+                FlowMessageCard(
+                    "相机用来拍衣服录入。不开相机也能从相册批量导入，已拍的不会丢。",
+                    "从相册批量导入",
+                ) {
+                    permissionDenied = false
+                    onAlbumImport()
+                    statusText = "已切换到相册批量导入"
+                }
+            }
+            summary != null -> {
+                CaptureSummary(
+                    summary = summary!!,
+                    onRetryFailed = {
+                        val retried = controller.retryFailed()
+                        summary = null
+                        refresh("只重试失败的 $retried 件，成功件保留")
+                    },
+                    onCorrectDirect = {
+                        statusText = "直入库的件可在待确认汇总里查看并修改"
+                    },
+                )
+            }
+            else -> {
+                // version 参与读取，控制器变化后重组。
+                val shots = if (version >= 0) controller.shots else emptyList()
+                if ((initialState as? CaptureUiState.Content)?.draftRestored == true) {
+                    FlowStatusText("草稿已恢复，接着上次的拍")
+                }
+                Viewfinder()
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (shots.isEmpty()) {
+                        "还没拍，先拍一件常穿的"
+                    } else {
+                        "已拍 ${shots.size} 件 · 识别中 ${controller.recognizingCount} 件"
+                    },
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                ThumbnailRow(
+                    shots = shots,
+                    onRemove = { shot ->
+                        if (controller.removeShot(shot.id)) {
+                            refresh("已移除${shot.label}")
+                        }
+                    },
+                    onAdd = {
+                        onAlbumImport()
+                        statusText = "从相册选多张，一次导入多件"
+                    },
+                )
+                if (controller.hasFailure) {
+                    Spacer(Modifier.height(10.dp))
+                    FlowMessageCard(
+                        "${controller.failedShots.size} 件没识别成功，成功件已保留，只重试失败件。",
+                        "只重试失败件",
+                    ) {
+                        val retried = controller.retryFailed()
+                        refresh("只重试失败的 $retried 件，成功件保留")
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextAction("相册", Modifier.weight(1f)) {
+                        onAlbumImport()
+                        statusText = "从相册选多张，一次导入多件"
+                    }
+                    ShutterButton(enabled = true) {
+                        val next = controller.shotCount + 1
+                        controller.capture(
+                            CapturedShot(id = "shot-new-$next-${version}", label = "第${next}件"),
+                        )
+                        refresh("已拍第 $next 件，识别中")
+                    }
+                    TextAction(
+                        if (flashOn) "闪光开" else "闪光",
+                        Modifier.weight(1f),
+                        selected = flashOn,
+                    ) {
+                        flashOn = !flashOn
+                        statusText = if (flashOn) "闪光已开" else "闪光已关"
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                FlowPrimaryButton(
+                    text = "拍完了，去确认（${shots.size}）",
+                    enabled = shots.isNotEmpty(),
+                    onClick = {
+                        val result = controller.finish()
+                        summary = result
+                        onFinish(result)
+                        statusText = "直入库 ${result.directImported.size} 件，" +
+                            "待确认 ${result.pending.size} 件，失败 ${result.failed.size} 件"
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowStatusText(statusText)
+    }
+}
+
+@Composable
+private fun Viewfinder() {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.fillMaxWidth().height(378.dp)
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(WenwenTokens.darkColors.surface)
+            .semantics { contentDescription = "取景框，单件平铺" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.width(140.dp).height(262.dp)
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(WenwenTokens.darkColors.productCardBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dress),
+                    contentDescription = null,
+                    tint = colors.accentCamel,
+                    modifier = Modifier.size(64.dp),
+                )
+                Spacer(Modifier.height(72.dp))
+                Text(
+                    "取景框 · 单件平铺",
+                    style = WenwenTokens.Typography.micro,
+                    color = WenwenTokens.lightColors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThumbnailRow(
+    shots: List<CapturedShot>,
+    onRemove: (CapturedShot) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        shots.take(3).forEach { shot ->
+            Box(
+                Modifier.weight(1f).height(80.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(WenwenTokens.darkColors.productCardBackground),
+            ) {
+                Column(
+                    Modifier.fillMaxSize().padding(top = 10.dp, bottom = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when (shot.status) {
+                        ShotStatus.RECOGNIZING -> CircularProgressIndicator(
+                            color = colors.accentCamel,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        ShotStatus.FAILED -> Text(
+                            "失败",
+                            style = WenwenTokens.Typography.caption
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = WenwenTokens.lightColors.textPrimary,
+                        )
+                        ShotStatus.READY -> Icon(
+                            painter = painterResource(R.drawable.ic_dress),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (shot.status == ShotStatus.RECOGNIZING) "识别中" else shot.label,
+                        style = WenwenTokens.Typography.micro,
+                        color = WenwenTokens.lightColors.textSecondary,
+                    )
+                }
+                // 移除热区 44，视觉只占右上角小字。
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .size(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button) { onRemove(shot) }
+                        .semantics { contentDescription = "移除${shot.label}" },
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    Text(
+                        "×",
+                        style = WenwenTokens.Typography.body,
+                        color = WenwenTokens.lightColors.textPrimary,
+                        modifier = Modifier.padding(end = 6.dp, top = 2.dp),
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier.weight(1f).height(80.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onAdd)
+                .semantics { contentDescription = "从相册添加" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(WenwenTokens.Size.iconGrid),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.size(56.dp)
+            .clip(CircleShape)
+            .border(2.dp, colors.textPrimary, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "快门，拍一件" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(colors.accentPink),
+        )
+    }
+}
+
+@Composable
+private fun TextAction(
+    text: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier.height(WenwenTokens.Spacing.minTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = text
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = WenwenTokens.Typography.body
+                .copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            color = colors.textPrimary,
+        )
+    }
+}
+
+@Composable
+private fun CaptureSummary(
+    summary: IntakeSummary,
+    onRetryFailed: () -> Unit,
+    onCorrectDirect: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column(Modifier.fillMaxWidth()) {
+        FlowMessageCard(
+            "拍完了：直入库 ${summary.directImported.size} 件，" +
+                "待确认 ${summary.pending.size} 件，失败 ${summary.failed.size} 件。" +
+                if (summary.hasPartialFailure) "成功件已保留，不整批回滚。" else "",
+            null,
+        ) {}
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        if (summary.directImported.isNotEmpty()) {
+            Text(
+                "已直入库 ${summary.directImported.size} 件，识别错了可以改",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowSecondaryButton("查看并修改直入库的件", onCorrectDirect)
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        }
+        if (summary.failed.isNotEmpty()) {
+            summary.failed.forEach { shot ->
+                Text(
+                    "${shot.label}：${shot.failureReason ?: "识别失败"}，没有入库",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            FlowSecondaryButton("只重试失败件", onRetryFailed)
+        }
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun CaptureFlowLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun CaptureFlowDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+}

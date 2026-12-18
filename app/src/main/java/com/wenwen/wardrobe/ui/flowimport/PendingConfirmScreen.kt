@@ -1,0 +1,463 @@
+package com.wenwen.wardrobe.ui.flowimport
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+
+/**
+ * 17 待确认表单。拿不准才确认，必填不超过 3：品类、季节、状态；
+ * 不确定处标出；重拍、裁剪旋转入口；跳过保留队列；
+ * 确认前不参与推荐、洗牌和计划；直入库汇总给查看并修改入口纠正。
+ *
+ * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
+ * 主按钮 y700。缺素材登记：裁剪旋转图标不在 assets/icons 共享集，
+ * 用文字胶囊入口，不拿别的图标顶替；衣物占位用共享集 dress 语义图标。
+ * 照片卡亮暗都保持浅米底，固定引用 darkColors.productCardBackground 令牌。
+ * 品类行点按在本页内轮换候选品类，18 单品选择器接线待后续串行补。
+ * 本 PR 不接导航，接线待 #103 合入后串行补。
+ */
+@Composable
+fun PendingConfirmScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialState: PendingUiState = demoPendingState,
+    onRetake: (PendingItem) -> Unit = {},
+    onCropRotate: (PendingItem) -> Unit = {},
+    onConfirmed: (PendingItem) -> Unit = {},
+) {
+    val colors = LocalWenwenColors.current
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var statusText by remember { mutableStateOf<String?>(null) }
+    val controller = remember(initialState) {
+        when (initialState) {
+            is PendingUiState.Content -> PendingConfirmController(initialState.items)
+            is PendingUiState.Summary -> PendingConfirmController()
+            else -> PendingConfirmController()
+        }
+    }
+    var version by remember { mutableStateOf(0) }
+    var showSummary by remember {
+        mutableStateOf(initialState is PendingUiState.Summary)
+    }
+    fun refresh(message: String? = null) {
+        version++
+        if (message != null) statusText = message
+    }
+
+    val remaining = if (version >= 0) controller.remaining else 0
+    Column(
+        modifier = modifier.fillMaxSize().background(colors.pageBackground)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            )
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            .padding(bottom = navigationBarBottom + 16.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        FlowHeader(
+            title = "待确认",
+            subtitle = when {
+                showSummary -> "入库结果，错了可以改"
+                remaining > 0 -> "拿不准才要确认 · 还剩 $remaining 件"
+                else -> "拿不准才要确认"
+            },
+            onBack = onBack,
+        )
+        Spacer(Modifier.height(14.dp))
+
+        when {
+            initialState is PendingUiState.Loading -> {
+                FlowMessageCard("正在读取待确认的件…", null) {}
+            }
+            initialState is PendingUiState.Error && controller.current == null -> {
+                FlowMessageCard(initialState.message, "重新读取") {
+                    statusText = "正在重新读取，已填的选择保留"
+                }
+            }
+            showSummary && initialState is PendingUiState.Summary -> {
+                SummaryContent(
+                    summary = initialState,
+                    onCorrect = { item ->
+                        controller.correctDirectImported(item)
+                        showSummary = false
+                        refresh("已把${item.name}放回待确认，改完再确认入库")
+                    },
+                )
+            }
+            controller.current == null -> {
+                FlowMessageCard(
+                    if (controller.confirmed.isEmpty()) {
+                        "暂时没有待确认的单品，识别拿不准的件会出现在这里。"
+                    } else {
+                        "都确认完了，已入库 ${controller.confirmed.size} 件。"
+                    },
+                    null,
+                ) {}
+            }
+            else -> {
+                val item = controller.current!!
+                PendingForm(
+                    item = item,
+                    onRetake = {
+                        onRetake(item)
+                        statusText = "重拍${item.name}，原来的选择保留"
+                    },
+                    onCropRotate = {
+                        onCropRotate(item)
+                        statusText = "裁剪旋转${item.name}，原来的选择保留"
+                    },
+                    onCategory = {
+                        val next = nextCategory(item.category)
+                        controller.updateCategory(next.first, next.second)
+                        refresh("品类已改成${next.second}")
+                    },
+                    onSeason = { season ->
+                        controller.toggleSeason(season)
+                        refresh(null)
+                    },
+                    onStatus = { status ->
+                        controller.updateStatus(status)
+                        refresh(null)
+                    },
+                )
+                Spacer(Modifier.height(28.dp))
+                FlowPrimaryButton(
+                    text = if (remaining > 1) "确认入库，下一件" else "确认入库",
+                    enabled = item.canConfirm,
+                    onClick = {
+                        if (controller.confirmCurrent()) {
+                            onConfirmed(item)
+                            refresh(
+                                if (controller.current == null) {
+                                    "都确认完了"
+                                } else {
+                                    "已入库，还剩 ${controller.remaining} 件"
+                                },
+                            )
+                        }
+                    },
+                )
+                if (!item.canConfirm) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "还差${item.missingFields.joinToString("、") { it.label }}，填完就能入库",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.accentCamel,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Box(
+                    Modifier.fillMaxWidth()
+                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button) {
+                            if (controller.skipCurrent()) {
+                                refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
+                            } else {
+                                statusText = "只剩这一件，确认完就结束"
+                            }
+                        }
+                        .semantics { contentDescription = "跳过这件，稍后再确认" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "跳过这件 · 稍后再确认",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowStatusText(statusText)
+    }
+}
+
+private val PendingField.label: String
+    get() = when (this) {
+        PendingField.CATEGORY -> "品类"
+        PendingField.SEASON -> "季节"
+        PendingField.STATUS -> "状态"
+    }
+
+private val categoryOptions = listOf(
+    Category.TOP to "上衣 · 针织衫",
+    Category.BOTTOM to "下装 · 长裤",
+    Category.DRESS to "连衣裙",
+    Category.OUTERWEAR to "外套 · 大衣",
+    Category.SHOES to "鞋子",
+    Category.BAG to "包包",
+    Category.ACCESSORY to "配饰",
+    Category.OTHER to "其他",
+)
+
+private fun nextCategory(current: Category?): Pair<Category, String> {
+    val index = categoryOptions.indexOfFirst { it.first == current }
+    return categoryOptions[(index + 1).mod(categoryOptions.size)]
+}
+
+@Composable
+private fun PendingForm(
+    item: PendingItem,
+    onRetake: () -> Unit,
+    onCropRotate: () -> Unit,
+    onCategory: () -> Unit,
+    onSeason: (Season) -> Unit,
+    onStatus: (ItemStatus) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.width(130.dp).height(170.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(WenwenTokens.darkColors.productCardBackground)
+                .semantics { contentDescription = "${item.name}的照片" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dress),
+                    contentDescription = null,
+                    tint = colors.accentCamel,
+                    modifier = Modifier.size(56.dp),
+                )
+                Spacer(Modifier.height(36.dp))
+                Text(
+                    item.name,
+                    style = WenwenTokens.Typography.micro,
+                    color = WenwenTokens.lightColors.textSecondary,
+                )
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "AI 识别",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                item.aiLine,
+                style = WenwenTokens.Typography.titleSmall
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "置信度 ${item.confidencePercent}% · 不确定处已标出",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowChip(label = "重拍", selected = false, onClick = onRetake)
+                FlowChip(label = "裁剪旋转", selected = false, onClick = onCropRotate)
+            }
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+    FieldLabel("品类（必填）", uncertain = PendingField.CATEGORY in item.uncertainFields)
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier.fillMaxWidth().height(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onCategory)
+            .semantics { contentDescription = "品类，${item.categoryLabel}，点按更换" }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            item.categoryLabel,
+            style = WenwenTokens.Typography.body
+                .copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+    Spacer(Modifier.height(18.dp))
+    FieldLabel("季节（必填）", uncertain = PendingField.SEASON in item.uncertainFields)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            Season.SPRING to "春",
+            Season.SUMMER to "夏",
+            Season.AUTUMN to "秋",
+            Season.WINTER to "冬",
+        ).forEach { (season, label) ->
+            FlowChip(
+                label = label,
+                selected = season in item.seasons,
+                onClick = { onSeason(season) },
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    FieldLabel("状态（必填）", uncertain = PendingField.STATUS in item.uncertainFields)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            ItemStatus.WEARABLE to "可穿",
+            ItemStatus.WASHING to "洗衣中",
+            ItemStatus.STORED to "已收纳",
+            ItemStatus.NEEDS_REPAIR to "待修补",
+        ).forEach { (status, label) ->
+            FlowChip(
+                label = label,
+                selected = item.status == status,
+                onClick = { onStatus(status) },
+                stateStyle = true,
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "更多标签可跳过，不必填",
+        style = WenwenTokens.Typography.caption,
+        color = colors.textSecondary,
+    )
+}
+
+@Composable
+private fun FieldLabel(text: String, uncertain: Boolean) {
+    val colors = LocalWenwenColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        if (uncertain) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "· 不确定，请核对",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+                modifier = Modifier.semantics {
+                    contentDescription = "$text，不确定，请核对"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryContent(
+    summary: PendingUiState.Summary,
+    onCorrect: (PendingItem) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column(Modifier.fillMaxWidth()) {
+        FlowMessageCard(
+            "直入库 ${summary.directImported.size} 件，待确认还剩 ${summary.pendingLeft} 件，" +
+                "失败 ${summary.failed.size} 件。成功件已保留，不整批回滚。",
+            null,
+        ) {}
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        summary.directImported.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().height(64.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.name,
+                        style = WenwenTokens.Typography.body
+                            .copy(fontWeight = FontWeight.Medium),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        "已直入库 · 置信度 ${item.confidencePercent}%",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                    )
+                }
+                FlowChip(
+                    label = "查看并修改",
+                    selected = false,
+                    onClick = { onCorrect(item) },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        summary.failed.forEach { shot ->
+            Text(
+                "${shot.label}：${shot.failureReason ?: "识别失败"}，没有入库",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun PendingConfirmLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun PendingConfirmDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}) }
+}

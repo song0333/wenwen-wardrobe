@@ -1,0 +1,179 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
+import com.wenwen.wardrobe.ui.flowimport.CapturedShot
+import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingItem
+import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 16 录入过程 + 17 待确认表单，361x800 同设计图定义。
+ * 本 PR 不接 ScreenshotTest 截图基准，像素对齐未验证，不冒充通过。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class FlowImportScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test fun captureDesignContentAndShutter() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithText("连拍录入").assertIsDisplayed()
+        composeRule.onNodeWithText("已拍 3 件 · 识别中 1 件").assertIsDisplayed()
+        composeRule.onNodeWithText("拍完了，去确认（3）").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("快门，拍一件").performClick()
+        composeRule.onNodeWithText("已拍 4 件 · 识别中 2 件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("移除第1件").performClick()
+        composeRule.onNodeWithText("已移除第1件").assertIsDisplayed()
+    }
+
+    @Test fun captureFinishShowsSplitSummary() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithText("拍完了，去确认（3）").performClick()
+        composeRule.onNodeWithText(
+            "拍完了：直入库 1 件，待确认 2 件，失败 0 件。",
+            substring = true,
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("查看并修改直入库的件").assertIsDisplayed()
+    }
+
+    @Test fun captureEmptyDisablesFinishAndDeniedOffersAlbum() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = CaptureUiState.Content(emptyList()),
+                )
+            }
+        }
+        composeRule.onNodeWithText("还没拍，先拍一件常穿的").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("拍完了，去确认（0）").assertIsNotEnabled()
+    }
+
+    @Test fun captureCameraDeniedOffersAlbumFallback() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(onBack = {}, initialState = CaptureUiState.CameraDenied)
+            }
+        }
+        composeRule.onNodeWithText("从相册批量导入").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("已切换到相册批量导入").assertIsDisplayed()
+    }
+
+    @Test fun capturePartialFailureRetriesOnlyFailed() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = CaptureUiState.Content(
+                        listOf(
+                            CapturedShot("a", "第1件", ShotStatus.READY, 0.96f),
+                            CapturedShot("b", "第2件", ShotStatus.FAILED, null, "识别失败"),
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("只重试失败件").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("只重试失败的 1 件，成功件保留").assertIsDisplayed()
+    }
+
+    @Test fun pendingDesignContentConfirmAndSkip() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithText("待确认").assertIsDisplayed()
+        composeRule.onNodeWithText("拿不准才要确认 · 还剩 3 件").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织开衫，春秋可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("置信度 82% · 不确定处已标出").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("季节（必填），不确定，请核对")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("跳过这件，稍后再确认").performClick()
+        composeRule.onNodeWithText("黑色直筒裤，四季可穿").assertIsDisplayed()
+        composeRule.onNodeWithText("确认入库，下一件").performClick()
+        composeRule.onNodeWithText("碎花连衣裙，夏季可穿").assertIsDisplayed()
+    }
+
+    @Test fun pendingIncompleteBlocksConfirm() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(
+                        listOf(
+                            PendingItem(
+                                id = "x",
+                                name = "未知单品",
+                                aiLine = "没认出来，请补三项",
+                                confidencePercent = 40,
+                                categoryLabel = "请选择品类",
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("确认入库").assertIsNotEnabled()
+        composeRule.onNodeWithText("还差品类、季节、状态，填完就能入库").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("春").performClick()
+        composeRule.onNodeWithContentDescription("可穿").performClick()
+        composeRule.onNodeWithText("还差品类，填完就能入库").assertIsDisplayed()
+    }
+
+    @Test fun pendingSummaryOffersCorrection() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Summary(
+                        directImported = listOf(
+                            PendingItem(
+                                id = "a",
+                                name = "米白针织开衫",
+                                aiLine = "米白针织开衫，春秋可穿",
+                                confidencePercent = 96,
+                                categoryLabel = "上衣 · 针织衫",
+                            ),
+                        ),
+                        pendingLeft = 2,
+                        failed = listOf(
+                            CapturedShot("b", "第2件", ShotStatus.FAILED, null, "空间不足"),
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("查看并修改").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("米白针织开衫，春秋可穿").assertIsDisplayed()
+    }
+
+    @Test fun pendingEmptyState() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = PendingUiState.Empty)
+            }
+        }
+        composeRule.onNodeWithText(
+            "暂时没有待确认的单品，识别拿不准的件会出现在这里。",
+        ).assertIsDisplayed()
+    }
+}
