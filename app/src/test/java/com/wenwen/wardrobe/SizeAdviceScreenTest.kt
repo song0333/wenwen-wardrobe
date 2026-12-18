@@ -11,6 +11,7 @@ import com.wenwen.wardrobe.ui.size.SharedPrefsBodyInfoStore
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,5 +113,30 @@ class SizeAdviceScreenTest {
         assertEquals(BodyInfo(heightCm = 168), store.load())
         store.save(BodyInfo())
         assertEquals(BodyInfo(), store.load())
+    }
+
+    @Test fun bodyInfoPrefsExcludedFromSystemBackup() {
+        // 只存本机承诺覆盖系统备份（Issue #126 线C 评审 P1）：
+        // 旧版 fullBackupContent 与新版 dataExtractionRules 都排除 body-info。
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun excludes(resId: Int): List<Pair<String?, String?>> {
+            val found = mutableListOf<Pair<String?, String?>>()
+            val parser = context.resources.getXml(resId)
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "exclude") {
+                    found += parser.getAttributeValue(null, "domain") to
+                        parser.getAttributeValue(null, "path")
+                }
+                event = parser.next()
+            }
+            return found
+        }
+        assertTrue(excludes(R.xml.backup_rules).contains("sharedpref" to "body-info.xml"))
+        // 云备份与设备迁移各一条排除
+        assertEquals(
+            2,
+            excludes(R.xml.data_extraction_rules).count { it == ("sharedpref" to "body-info.xml") },
+        )
     }
 }

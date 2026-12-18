@@ -99,7 +99,7 @@ class NavigationTest {
     //    selectTab(WenwenRoute.X) 字面调用；底部三 Tab 是根，不要求普通入边。
     // 2. 宿主分发覆盖全部路由（route == WenwenRoute.X），else 分支不可达。
     // 3. 禁空点击：clickable{}/combinedClickable{}/onClick={}/onClick={Unit}/
-    //    onClick=null。合理例外进白名单并登记文件与理由，当前白名单为空。
+    //    onClick=null。合理例外进白名单并登记文件、理由与确切数量（当前仅共享组件展示页 6 处）。
     // 4. entriesOf 入口表已删除，禁止复活第二份入口表。
     //
     // 已知局限：这是静态入边检查，不是运行时导航图遍历。变量传路由
