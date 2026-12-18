@@ -105,13 +105,13 @@ fun LockDrawerScreen(
                 Box(
                     Modifier.align(Alignment.TopEnd)
                         .size(WenwenTokens.Spacing.minTouchTarget)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = if (controller.liked) "撤销喜欢" else "喜欢这套"
+                            selected = controller.liked
+                        }
                         .clickable(role = Role.Button) {
                             if (controller.liked) { controller.undoLike(); onUndoLike() } else controller.like()
                             bump()
-                        }
-                        .semantics {
-                            contentDescription = if (controller.liked) "撤销喜欢" else "喜欢这套"
-                            selected = controller.liked
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -287,15 +287,15 @@ private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth().height(50.dp)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 selected = locked
                 contentDescription = if (locked) {
                     "${item.name}，${item.slotLabel}，已锁定，点按解除"
                 } else {
                     "${item.name}，${item.slotLabel}，未锁定，点按锁定"
                 }
-            },
+            }
+            .clickable(role = Role.Button, onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
