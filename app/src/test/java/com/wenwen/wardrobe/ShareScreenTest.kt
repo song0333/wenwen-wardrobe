@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -68,7 +69,9 @@ class ShareScreenTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("保存中…").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("保存图片").performClick()
+        // 保存中按钮禁用且无障碍描述变"正在保存图片"，重复点击无从触发
+        composeRule.onNodeWithContentDescription("正在保存图片")
+            .assertIsNotEnabled()
         gate.complete(true)
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("已保存到相册").fetchSemanticsNodes().isNotEmpty()
