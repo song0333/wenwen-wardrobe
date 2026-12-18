@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
-import com.wenwen.wardrobe.ui.importpage.ImportScreen
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
 import com.wenwen.wardrobe.ui.week.WeekPlanScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
@@ -45,6 +44,8 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
+import com.wenwen.wardrobe.ui.imports.ImportScreen
+import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
@@ -101,19 +102,7 @@ class ScreenshotTest {
     }
 
 
-    @Test fun importLight() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/import-light.png")
-    }
 
-    @Test fun importDark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, onNavigate = {}) }
-        }
-        capture("src/test/screenshots/import-dark.png")
-    }
 
 
     @Test fun sizeadviceLight() {
@@ -707,5 +696,37 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/match-error-dark.png")
+    }
+
+    @Test fun importContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/import-content-light.png")
+    }
+
+    @Test fun importContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/import-content-dark.png")
+    }
+
+    @Test fun importEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(onBack = {}, initialState = ImportUiState.Empty)
+            }
+        }
+        capture("src/test/screenshots/import-empty-light.png")
+    }
+
+    @Test fun importCameraDeniedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ImportScreen(onBack = {}, initialState = ImportUiState.CameraDenied)
+            }
+        }
+        capture("src/test/screenshots/import-camera-denied-dark.png")
     }
 }

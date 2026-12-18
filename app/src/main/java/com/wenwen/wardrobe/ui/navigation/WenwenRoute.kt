@@ -2,8 +2,8 @@ package com.wenwen.wardrobe.ui.navigation
 
 /**
  * 十五页路由表。页面顺序和底栏规则以 design-spec.md 为准：
- * 今日、衣橱、搭配是底部三 Tab；周计划、洗牌、录入带底栏；
- * 试穿、单品详情、设置、收藏、尺码建议、分享、我的风格、穿着统计、喜欢无底栏。
+ * 今日、衣橱、搭配是底部三 Tab；其余二级页（录入、周计划、洗牌、试穿、
+ * 单品详情、设置、收藏、尺码建议、分享、我的风格、穿着统计、喜欢）无底栏。
  */
 enum class WenwenRoute(
     val title: String,
@@ -15,8 +15,8 @@ enum class WenwenRoute(
     Match("搭配", isTab = true, showsBottomBar = true),
     TryOn("试穿", isTab = false, showsBottomBar = false),
     Shuffle("洗牌搭配", isTab = false, showsBottomBar = false),
-    Import("录入衣服", isTab = false, showsBottomBar = true),
-    WeekPlan("本周计划", isTab = false, showsBottomBar = true),
+    Import("录入衣服", isTab = false, showsBottomBar = false),
+    WeekPlan("本周计划", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
     Settings("设置", isTab = false, showsBottomBar = false),
     Favorites("收藏", isTab = false, showsBottomBar = false),
