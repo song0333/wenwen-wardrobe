@@ -37,4 +37,17 @@ class LikesScreenTest {
         composeRule.onNodeWithText("柔和通勤").assertDoesNotExist()
         composeRule.onNodeWithText("周末轻松").assertExists()
     }
+
+    @Test fun removedLikeStaysGoneOnReenter() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                LikesScreen(
+                    {}, {}, setOf("outfit-coat-commute"), {},
+                    removedOutfitIds = setOf("outfit-coat-commute"),
+                )
+            }
+        }
+        composeRule.onNodeWithText("柔和通勤").assertDoesNotExist()
+        composeRule.onNodeWithText("周末轻松").assertExists()
+    }
 }

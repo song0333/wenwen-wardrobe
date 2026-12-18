@@ -66,13 +66,14 @@ fun FavoritesScreen(
     onNavigate: (WenwenRoute) -> Unit,
     missingItemOutfitIds: Set<String>,
     onRemoveFavorite: (String) -> Unit,
+    removedOutfitIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     var scene by rememberSaveable { mutableStateOf("全部") }
     var removedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     val shown = outfits.filter {
-        (scene == "全部" || it.scene == scene) && it.outfitId !in removedIds
+        (scene == "全部" || it.scene == scene) && it.outfitId !in removedIds && it.outfitId !in removedOutfitIds
     }
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)

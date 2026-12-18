@@ -1096,6 +1096,7 @@ fun WenwenApp(
                         outfitStore.missingItemOutfitIds(DEMO_LIKE_OUTFIT_IDS) -
                             removedLikeIds,
                     onRemoveLike = { removedLikeIds = removedLikeIds + it },
+                    removedOutfitIds = removedLikeIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Favorites) {
@@ -1114,6 +1115,7 @@ fun WenwenApp(
                     onRemoveFavorite = {
                         removedFavoriteIds = removedFavoriteIds + it
                     },
+                    removedOutfitIds = removedFavoriteIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Style) {

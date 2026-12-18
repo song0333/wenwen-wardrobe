@@ -64,6 +64,7 @@ fun LikesScreen(
     onNavigate: (WenwenRoute) -> Unit,
     missingItemOutfitIds: Set<String>,
     onRemoveLike: (String) -> Unit,
+    removedOutfitIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -103,7 +104,7 @@ fun LikesScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
-        outfits.filter { it.outfitId !in removedIds }.forEach { outfit ->
+        outfits.filter { it.outfitId !in removedIds && it.outfitId !in removedOutfitIds }.forEach { outfit ->
             val hasMissingItem = outfit.outfitId in missingItemOutfitIds
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))

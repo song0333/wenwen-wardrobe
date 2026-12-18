@@ -41,4 +41,18 @@ class FavoritesScreenTest {
         // 其他收藏不受影响
         composeRule.onNodeWithText("奶白针织日常").assertExists()
     }
+
+    @Test fun removedFavoriteStaysGoneOnReenter() {
+        // 宿主记住移除集合，重新进入时传回，卡片不复现
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                FavoritesScreen(
+                    {}, {}, setOf("outfit-coat-commute"), {},
+                    removedOutfitIds = setOf("outfit-coat-commute"),
+                )
+            }
+        }
+        composeRule.onNodeWithText("驼色大衣通勤").assertDoesNotExist()
+        composeRule.onNodeWithText("奶白针织日常").assertExists()
+    }
 }
