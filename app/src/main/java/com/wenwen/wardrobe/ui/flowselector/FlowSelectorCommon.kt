@@ -56,6 +56,7 @@ internal fun SelectorHeader(
     subtitle: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    isDemo: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -87,6 +88,12 @@ internal fun SelectorHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.Center).semantics { heading() },
             )
+            // 演示数据全链路标识，徽标放标题行右侧，不挤占标题居中坐标
+            if (isDemo) {
+                com.wenwen.wardrobe.ui.components.DemoBadge(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
         }
         Text(
             subtitle,

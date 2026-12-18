@@ -145,4 +145,20 @@ class ShuffleControllerTest {
         assertEquals(-8f, swipeRotationDegrees(-600f, 300f), 0.001f)
         assertEquals(0f, swipeRotationDegrees(100f, 0f), 0.001f)
     }
+
+    @Test fun applyLockedSlotsAtomicAndContinues() {
+        val c = ShuffleController(demoShuffleOutfits)
+        assertTrue(c.canCombineWith(setOf(0, 2)))
+        assertFalse(c.canCombineWith(setOf(0, 1, 2, 3, 4)))
+        val firstCoat = c.current.items[0]
+        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
+        assertEquals(1, c.currentIndex)
+        assertEquals(setOf(0), c.lockedSlots)
+        assertEquals(firstCoat, c.current.items[0])
+        // 不可组合整组不写入：全锁定应用失败，锁定集合保持原样
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(0, 1, 2, 3, 4)))
+        assertEquals(setOf(0), c.lockedSlots)
+        assertFalse(c.applyLockedSlotsAndContinue(setOf(9)))
+        assertEquals(setOf(0), c.lockedSlots)
+    }
 }

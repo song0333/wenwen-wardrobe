@@ -45,29 +45,35 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
- * 19 锁定抽屉（Issue #86）。独立屏，未接导航：
+ * 19 锁定抽屉（Issue #86）。由洗牌页锁定按钮进入（导航 LockDrawer）：
  * 洗牌背景加底部抽屉，应用、喜欢、撤销、关闭都经回调交给调用方。
+ * 生产默认空数据、应用默认不成功，演示数据只由调用方显式注入并带演示标签，
+ * 不制造假成功（codex 双评审 P1）。
  * 几何（361x800 设计图实测）：预览卡 y92 高 378，抽屉 y530 高 270 顶圆角 24，
  * 行高 50，主按钮 y716 高 48。设计图第三行与主按钮重叠，
- * 实现改为行列表在抽屉内纵向滚动、主按钮固定，偏差在 PR 登记。
+ * 实现改为行列表在抽屉内纵向滚动、主按钮固定，偏差在 PR 登记待裁决。
  * 拖拽只挂抽屉把手，行列表自己滚动，手势不冲突。
  */
 @Composable
 fun LockDrawerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialState: LockUiState = LockUiState.Content(demoLockItems()),
-    initialLockedIds: Set<String> = DemoLockedIds,
-    outfitName: String = "驼色大衣 + 米白针织 + 直筒裤",
-    canCombine: (lockedIds: Set<String>) -> Boolean = { locked -> locked.size < 3 },
+    initialState: LockUiState = LockUiState.Content(emptyList()),
+    initialLockedIds: Set<String> = emptySet(),
+    outfitName: String = "",
+    canCombine: (lockedIds: Set<String>) -> Boolean = { false },
     /** 整组应用锁定集合，返回是否成功。失败保留勾选，不部分保存。 */
-    applyLocks: (lockedIds: Set<String>) -> Boolean = { true },
+    applyLocks: (lockedIds: Set<String>) -> Boolean = { false },
     onApplied: (lockedIds: Set<String>) -> Unit = {},
     onDismiss: () -> Unit = onBack,
+    /** 喜欢状态与洗牌会话同一份：初始值由调用方给，变化经回调同步。 */
+    initialLiked: Boolean = false,
+    onLikeChange: (liked: Boolean) -> Unit = {},
     /** 撤销喜欢回原卡由调用方完成导航，本屏只撤销喜欢状态并回调。 */
     onUndoLike: () -> Unit = {},
-    /** 重试结果由调用方给出，不把回调触发当加载成功。 */
-    onRetry: () -> LockUiState = { LockUiState.Content(demoLockItems()) },
+    isDemo: Boolean = false,
+    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空。 */
+    onRetry: () -> LockUiState = { LockUiState.Content(emptyList()) },
 ) {
     val colors = LocalWenwenColors.current
     // initialState 与 initialLockedIds 是一次性初始值，参数变化重建内部状态
@@ -77,6 +83,7 @@ fun LockDrawerScreen(
             items = (initialState as? LockUiState.Content)?.items ?: emptyList(),
             initialLockedIds = initialLockedIds,
             canCombine = canCombine,
+            initialLiked = initialLiked,
         )
     }
     // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
@@ -87,16 +94,14 @@ fun LockDrawerScreen(
     fun bump() {
         snapshot = Triple(controller.lockedIds, controller.liked, controller.statusMessage)
     }
-    val (lockedSnapshot, _, statusSnapshot) = snapshot
-    // 喜欢状态由界面直接持有，保证点击后立刻重组；控制器同步记录
-    var likedSnapshot by remember { mutableStateOf(false) }
+    val (lockedSnapshot, likedSnapshot, statusSnapshot) = snapshot
 
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
             Spacer(Modifier.height(20.dp))
-            SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack)
+            SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
             Spacer(Modifier.height(14.dp))
             Box(
                 Modifier.fillMaxWidth().height(378.dp)
@@ -116,10 +121,11 @@ fun LockDrawerScreen(
                         selected = likedSnapshot,
                         onClick = {
                             if (likedSnapshot) {
-                                controller.undoLike(); likedSnapshot = false; onUndoLike()
+                                controller.undoLike(); onLikeChange(false); onUndoLike()
                             } else {
-                                controller.like(); likedSnapshot = true
+                                controller.like(); onLikeChange(true)
                             }
+                            bump()
                         },
                         contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套",
                     )
@@ -136,7 +142,7 @@ fun LockDrawerScreen(
                         )
                         Box(
                             Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                                .clickable(role = Role.Button) { controller.undoLike(); likedSnapshot = false; onUndoLike(); bump() }
+                                .clickable(role = Role.Button) { controller.undoLike(); onLikeChange(false); onUndoLike(); bump() }
                                 .padding(horizontal = 8.dp)
                                 .semantics { contentDescription = "撤销喜欢，回到原卡" },
                             contentAlignment = Alignment.Center,

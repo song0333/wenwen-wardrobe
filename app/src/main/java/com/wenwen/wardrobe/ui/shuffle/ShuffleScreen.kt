@@ -98,6 +98,10 @@ fun ShuffleScreen(
     initialState: ShuffleUiState = ShuffleUiState.Content(demoShuffleOutfits),
     isDemo: Boolean = true,
     initialFinished: Boolean = false,
+    /** 宿主上提的洗牌会话：进 19 抽屉再回来牌组、锁定、喜欢不重置。 */
+    initialController: ShuffleController? = null,
+    /** 锁定按钮入口：宿主提供时进 19 锁定抽屉多件锁定。 */
+    onOpenLockDrawer: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     Column(
@@ -125,6 +129,8 @@ fun ShuffleScreen(
                 initialFinished = initialFinished,
                 isDemo = isDemo,
                 onNavigate = onNavigate,
+                initialController = initialController,
+                onOpenLockDrawer = onOpenLockDrawer,
             )
         }
     }
@@ -188,10 +194,12 @@ private fun ShuffleDeck(
     initialFinished: Boolean,
     isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
+    initialController: ShuffleController? = null,
+    onOpenLockDrawer: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
-    val controller = remember(outfits, initialFinished) {
-        ShuffleController(outfits).also { deck ->
+    val controller = remember(outfits, initialFinished, initialController) {
+        initialController ?: ShuffleController(outfits).also { deck ->
             if (initialFinished) {
                 while (!deck.finished) deck.skip()
             }
@@ -410,13 +418,17 @@ private fun ShuffleDeck(
                 bordered = !selectedLocked,
                 selected = selectedLocked,
                 onClick = {
-                    val locked = controller.toggleLockSelected()
-                    notice = if (locked) {
-                        "已锁定${selectedItem.name}，洗牌时保留它，其余继续换。"
+                    if (onOpenLockDrawer != null) {
+                        onOpenLockDrawer()
                     } else {
-                        "已取消锁定${selectedItem.name}。"
+                        val locked = controller.toggleLockSelected()
+                        notice = if (locked) {
+                            "已锁定${selectedItem.name}，洗牌时保留它，其余继续换。"
+                        } else {
+                            "已取消锁定${selectedItem.name}。"
+                        }
+                        version++
                     }
-                    version++
                 },
             )
         }

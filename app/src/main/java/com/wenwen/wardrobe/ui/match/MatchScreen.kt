@@ -86,6 +86,8 @@ fun MatchScreen(
     initialState: MatchUiState = MatchUiState.Content,
     initialController: MatchController? = null,
     isDemo: Boolean = true,
+    /** 部位行换件入口：宿主提供时进 18 单品选择器，不再用内联选择。 */
+    onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -118,11 +120,16 @@ fun MatchScreen(
                     message = state.message,
                     onRetry = { uiState = MatchUiState.Content },
                 )
-                MatchBuilderSection(controller = controller, onNavigate = onNavigate)
+                MatchBuilderSection(
+                    controller = controller,
+                    onNavigate = onNavigate,
+                    onOpenSelector = onOpenSelector,
+                )
             }
             MatchUiState.Content -> MatchBuilderSection(
                 controller = controller,
                 onNavigate = onNavigate,
+                onOpenSelector = onOpenSelector,
             )
         }
     }
@@ -200,6 +207,7 @@ private fun HeaderIconButton(iconRes: Int, description: String, onClick: () -> U
 private fun MatchBuilderSection(
     controller: MatchController,
     onNavigate: (WenwenRoute) -> Unit,
+    onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     var version by remember { mutableIntStateOf(0) }
@@ -244,6 +252,8 @@ private fun MatchBuilderSection(
                 onRowClick = {
                     if (controller.isLocked(slot)) {
                         notice = "${slot.label}已锁定，先取消锁定再换。"
+                    } else if (onOpenSelector != null) {
+                        onOpenSelector(slot)
                     } else {
                         pickerSlot = if (pickerSlot == slot) null else slot
                     }

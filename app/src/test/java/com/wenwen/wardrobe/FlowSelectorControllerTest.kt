@@ -153,4 +153,18 @@ class FlowSelectorControllerTest {
         assertEquals(setOf("coat-camel", "jeans-straight"), c.lockedIds)
         assertTrue(c.statusMessage!!.contains("原卡"))
     }
+
+    @Test fun targetLockedRejectsSelectAndSubmit() {
+        val c = ItemSelectorController(
+            demoSelectorItems(),
+            targetSlotLabel = "上衣",
+            lockedItemIds = setOf("top-knit-cream"),
+            initialSelectedId = "top-knit-cream",
+            targetLocked = true,
+        )
+        assertFalse(c.select("top-shirt-stripe"))
+        assertEquals("top-knit-cream", c.selectedId)
+        assertNull(c.submit(demoSelectorItems()))
+        assertTrue(c.statusMessage!!.contains("已锁定"))
+    }
 }

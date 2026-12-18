@@ -50,8 +50,10 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
- * 18 单品选择器（Issue #86）。独立屏，未接导航：
+ * 18 单品选择器（Issue #86）。由搭配页部位行进入（导航 ItemSelector）：
  * 返回、去衣橱改状态、提交结果都经回调交给调用方。
+ * 生产默认空数据，演示数据只由调用方显式注入并带演示标签，
+ * 不重蹈生产默认演示数据（codex 双评审 P1）。
  * 几何（361x800 设计图实测）：搜索 y92 高 33，筛选 y137 高 32，
  * 网格 y185 起 3 列卡宽约 101 图高 130，主按钮 y700 高 52。
  * 搜索与筛选可点区补足 44，视觉尺寸按设计图，网格起点因此对齐 y185。
@@ -60,28 +62,34 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 fun ItemSelectorScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialState: SelectorUiState = SelectorUiState.Content(demoSelectorItems()),
+    initialState: SelectorUiState = SelectorUiState.Content(emptyList()),
     targetSlotLabel: String = "上衣",
     lockedItemIds: Set<String> = emptySet(),
-    initialSelectedId: String? = "top-knit-cream",
+    initialSelectedId: String? = null,
+    /** 目标部位已锁定：选择和提交都拒绝，锁定部位不动。 */
+    targetLocked: Boolean = false,
+    filters: List<SelectorFilter> = DefaultSelectorFilters,
+    isDemo: Boolean = false,
     /** 提交前复查用的最新单品表，默认用当前列表。 */
     freshItems: () -> List<SelectorItem> = {
         (initialState as? SelectorUiState.Content)?.items ?: emptyList()
     },
     onSubmit: (SelectorSubmitResult) -> Unit = {},
     onGoWardrobe: () -> Unit = {},
-    /** 重试结果由调用方给出，不把回调触发当加载成功。 */
-    onRetry: () -> SelectorUiState = { SelectorUiState.Content(demoSelectorItems()) },
+    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空，不制造假成功。 */
+    onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
 ) {
     val colors = LocalWenwenColors.current
     // initialState 与 initialSelectedId 是一次性初始值，参数变化重建内部状态
     var state by remember(initialState) { mutableStateOf(initialState) }
-    val controller = remember(targetSlotLabel, lockedItemIds, initialState, initialSelectedId) {
+    val controller = remember(targetSlotLabel, lockedItemIds, initialState, initialSelectedId, targetLocked) {
         ItemSelectorController(
             items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
             targetSlotLabel = targetSlotLabel,
             lockedItemIds = lockedItemIds,
+            filters = filters,
             initialSelectedId = initialSelectedId,
+            targetLocked = targetLocked,
         )
     }
     // 快照状态镜像选中/搜索/筛选/提示，变化下传强制子内容重组
@@ -106,6 +114,7 @@ fun ItemSelectorScreen(
             title = "换一件$targetSlotLabel",
             subtitle = "只显示可穿 · 已锁定部位不动",
             onBack = onBack,
+            isDemo = isDemo,
         )
         Spacer(Modifier.height(14.dp))
         SearchField(

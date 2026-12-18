@@ -76,6 +76,8 @@ class ItemSelectorController(
     val lockedItemIds: Set<String> = emptySet(),
     val filters: List<SelectorFilter> = DefaultSelectorFilters,
     initialSelectedId: String? = null,
+    /** 目标部位本身已锁定：选择和提交都拒绝，锁定部位不动（codex B 评审 P1）。 */
+    val targetLocked: Boolean = false,
 ) {
     private var pool: List<SelectorItem> = items
 
@@ -149,6 +151,10 @@ class ItemSelectorController(
 
     /** 单选。只能选当前可见的可穿单品，选不中返回 false 且不改原选择。 */
     fun select(id: String): Boolean {
+        if (targetLocked) {
+            statusMessage = "${targetSlotLabel}已锁定，先取消锁定再换"
+            return false
+        }
         if (visibleItems().none { it.id == id }) return false
         selectedId = id
         statusMessage = null
@@ -165,6 +171,10 @@ class ItemSelectorController(
      * 复查通过才返回结果，锁定集合原样带回，一个都不动。
      */
     fun submit(freshItems: List<SelectorItem>): SelectorSubmitResult? {
+        if (targetLocked) {
+            statusMessage = "${targetSlotLabel}已锁定，先取消锁定再换"
+            return null
+        }
         val id = selectedId ?: run {
             statusMessage = "先选一件再换"
             return null
@@ -208,6 +218,7 @@ class LockDrawerController(
     items: List<LockItem>,
     initialLockedIds: Set<String> = emptySet(),
     private val canCombine: (lockedIds: Set<String>) -> Boolean = { true },
+    initialLiked: Boolean = false,
 ) {
     var items: List<LockItem> = items
         private set
@@ -229,7 +240,8 @@ class LockDrawerController(
     var appliedLockedIds: Set<String> = lockedIds
         private set
 
-    var liked: Boolean = false
+    /** 喜欢状态单一来源，与洗牌会话初始值一致，界面不再另持一份。 */
+    var liked: Boolean = initialLiked
         private set
     var statusMessage: String? = null
         private set

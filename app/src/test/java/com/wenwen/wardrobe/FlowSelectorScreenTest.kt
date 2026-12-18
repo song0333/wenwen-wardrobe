@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 18 单品选择器 + 19 锁定抽屉，361x800 同设计图定义。
- * 本包独立屏未接导航，不改共享 ScreenshotTest；证据见 PR 数值清单。
+ * 生产默认空数据，演示数据显式注入；证据见 PR 数值清单。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,7 +41,10 @@ class FlowSelectorScreenTest {
             WenwenWardrobeTheme(darkTheme = false) {
                 ItemSelectorScreen(
                     onBack = {},
+                    initialState = SelectorUiState.Content(demoSelectorItems()),
                     lockedItemIds = DemoLockedIds,
+                    initialSelectedId = "top-knit-cream",
+                    isDemo = true,
                     onSubmit = { submitted = it.selectedId },
                 )
             }
@@ -61,7 +64,14 @@ class FlowSelectorScreenTest {
 
     @Test fun selectorSearchFilterEmptyAndClear() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { ItemSelectorScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) {
+                ItemSelectorScreen(
+                    onBack = {},
+                    initialState = SelectorUiState.Content(demoSelectorItems()),
+                    initialSelectedId = "top-knit-cream",
+                    isDemo = true,
+                )
+            }
         }
         composeRule.onNodeWithContentDescription("搜索名称或颜色")
             .performTextInput("不存在的衣服")
@@ -80,7 +90,13 @@ class FlowSelectorScreenTest {
         }
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                ItemSelectorScreen(onBack = {}, freshItems = { stale })
+                ItemSelectorScreen(
+                    onBack = {},
+                    initialState = SelectorUiState.Content(demoSelectorItems()),
+                    initialSelectedId = "top-knit-cream",
+                    freshItems = { stale },
+                    isDemo = true,
+                )
             }
         }
         composeRule.onNodeWithText("就换这件").performClick()
@@ -94,6 +110,8 @@ class FlowSelectorScreenTest {
                 ItemSelectorScreen(
                     onBack = {},
                     initialState = SelectorUiState.Error("加载失败，检查一下网络"),
+                    onRetry = { SelectorUiState.Content(demoSelectorItems()) },
+                    isDemo = true,
                 )
             }
         }
@@ -106,7 +124,16 @@ class FlowSelectorScreenTest {
         var applied: Set<String>? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                LockDrawerScreen(onBack = {}, canCombine = { true }, onApplied = { applied = it })
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    outfitName = "驼色大衣 + 米白针织 + 直筒裤",
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onApplied = { applied = it },
+                    isDemo = true,
+                )
             }
         }
         composeRule.onNodeWithText("洗牌").assertIsDisplayed()
@@ -128,7 +155,10 @@ class FlowSelectorScreenTest {
             WenwenWardrobeTheme(darkTheme = true) {
                 LockDrawerScreen(
                     onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
                     initialLockedIds = demoLockItems().map { it.id }.toSet(),
+                    canCombine = { locked -> locked.size < 3 },
+                    isDemo = true,
                 )
             }
         }
@@ -144,7 +174,14 @@ class FlowSelectorScreenTest {
     @Test fun lockDrawerApplyFailureKeepsChecks() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                LockDrawerScreen(onBack = {}, applyLocks = { false })
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { false },
+                    isDemo = true,
+                )
             }
         }
         composeRule.onNodeWithText("按锁定继续洗牌").performClick()
@@ -157,7 +194,15 @@ class FlowSelectorScreenTest {
         var undoCallbacks = 0
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                LockDrawerScreen(onBack = {}, onUndoLike = { undoCallbacks++ })
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onUndoLike = { undoCallbacks++ },
+                    isDemo = true,
+                )
             }
         }
         composeRule.onNodeWithContentDescription("喜欢这套")
@@ -185,5 +230,19 @@ class FlowSelectorScreenTest {
         composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
     }
 
+    @Test fun selectorProductionDefaultIsEmptyNotDemo() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { ItemSelectorScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithText("没有可穿的上衣，去衣橱改状态").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织").assertDoesNotExist()
+    }
 
+    @Test fun lockDrawerProductionDefaultIsEmptyNotDemo() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { LockDrawerScreen(onBack = {}) }
+        }
+        composeRule.onNodeWithText("这套还没有单品，先去搭配选几件").assertIsDisplayed()
+        composeRule.onNodeWithText("驼色大衣").assertDoesNotExist()
+    }
 }
