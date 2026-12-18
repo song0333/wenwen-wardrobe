@@ -270,7 +270,7 @@
 | 08 单品详情 | 顶栏 | 17 | 6 | 327 | 44 | 标题 17sp/22 SemiBold | 返回/分享/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
 | 08 单品详情 | 大图卡 | 17 | 50 | 327 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 超差待裁决 | 边距 17 对令牌 20，标注版登记；照片不随暗色变暗 |
 | 08 单品详情 | 四格数据 | 17 | 399 | 327 | 55 | 标签 label 11sp/15，值 body 15sp/20 SemiBold | 无 | surface、textPrimary、textSecondary | 1dp | 否 | 已定版 | 利用率口径与 14 共用，数据不足显暂无 |
-| 08 单品详情 | 状态胶囊 | 17 | 496 | 327 | 36 | caption 13sp/17 | 无，触摸盒 44 | stateSelected、onChipSelected、iconBackground | 1dp | 否 | 已定版 | 四态可穿/洗衣中/已收纳/待修补，四胶囊等分满宽 327，基准截图像素实测 x17-343、y496-531 |
+| 08 单品详情 | 状态胶囊 | 17 | 496 | 327 | 36 | caption 13sp/17 | 无，触摸盒 44 | stateSelected、onChipSelected、iconBackground | 1dp | 否 | 保留差异待裁决 | 四态可穿/洗衣中/已收纳/待修补，四胶囊等分满宽 327，基准截图像素实测 x17-343、y496-531；设计图胶囊行像素约 x17-319.5，行宽差约 +24.5 待裁决 |
 | 08 单品详情 | 常搭组合 | 17 | 575 | 327 | 131 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 157.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y575-684、标签字形 y693-705 |
 | 08 单品详情 | 主按钮 | 17 | 714 | 327 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
 | 08 单品详情 | 次级动作 | 17 | 770 | 327 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
