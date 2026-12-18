@@ -92,7 +92,7 @@ fun WeekPlanScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifi
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (sel) colors.primaryButton else colors.pageBackground)
                             .clickable { selectedDay = i }
-                            .semantics { contentDescription = "周$d $n日" },
+                            .semantics { contentDescription = "周${d} ${n}日" },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
