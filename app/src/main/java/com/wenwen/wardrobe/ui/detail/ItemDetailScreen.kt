@@ -186,7 +186,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(13.dp))
                         Text(
                             data.name,
                             style = WenwenTokens.Typography.titleLarge.copy(
@@ -207,7 +207,7 @@ fun ItemDetailScreen(
                             StatCell("利用率", data.utilizationLabel, Modifier.weight(1f))
                             StatCell("存放位置", data.storageLocation, Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(13.dp))
                         Text(
                             "状态",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -221,7 +221,8 @@ fun ItemDetailScreen(
                             ItemStatus.entries.forEach { status ->
                                 val isSelected = data.status == status
                                 Box(
-                                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                                    Modifier.weight(1f)
+                                        .height(WenwenTokens.Spacing.minTouchTarget)
                                         .clickable(role = Role.RadioButton) {
                                             statusText = controller.setStatus(status)
                                             version++
@@ -234,7 +235,7 @@ fun ItemDetailScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Box(
-                                        Modifier.height(36.dp)
+                                        Modifier.fillMaxWidth().height(36.dp)
                                             .clip(WenwenTokens.Radius.capsule)
                                             .background(
                                                 if (isSelected) colors.stateSelected
@@ -256,7 +257,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             "常搭组合",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -305,7 +306,7 @@ fun ItemDetailScreen(
                                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                             )
                                         }
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(2.dp))
                                         Text(
                                             combo.label,
                                             style = WenwenTokens.Typography.caption.copy(
@@ -317,15 +318,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Text(
-                            statusText ?: "",
-                            style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-                            color = colors.textSecondary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().height(18.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+                        Spacer(Modifier.height(2.dp))
                         PrimaryButton("用它搭一套") {
                             if (controller.outfitLockId() != null) {
                                 onNavigate(WenwenRoute.Match)
@@ -347,6 +340,21 @@ fun ItemDetailScreen(
                     }
                 }
             }
+        }
+        statusText?.let { text ->
+            Text(
+                text,
+                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                color = colors.onChipSelected,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = navigationBarBottom + 100.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.chipSelected)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         if (showMore) {
             Column(
