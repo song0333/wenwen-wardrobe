@@ -9,13 +9,13 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 
 - SVG 源文件在本目录，共 41 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
-- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 31 个，
+- Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 32 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
   单一蜜桃粉强调 #F6B8C6，图标本体颜色由调用处 tint。
-- 还没有 drawable 的 10 个 SVG：backup、bell、copy、edit、
+- 还没有 drawable 的 9 个 SVG：backup、bell、copy、
   moon、restore、storage、tag、trash、update。页面要用时按本目录 SVG
   机械转换新增，不改形状；转换和页面同 PR 提交。camera、album 已于
-  06 录入页 PR 按此口径机械转换新增。设计图 06 的连拍扫描框、拍今日
+  06 录入页 PR 按此口径机械转换新增，edit 已于 08 单品详情页 PR 机械转换新增。设计图 06 的连拍扫描框、拍今日
   穿搭人像相机、待确认剪贴板不在本集，缺素材待确认生成后补入，
   确认前暂用共享集语义图标 camera/dress/check 并在 PR 登记形状差。
 - 图标只用本集，不各屏自创，不切生成图当图标。读屏文字写用途不写长相。
