@@ -1,5 +1,12 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-18 截图 manifest 指纹收窄到今日页依赖
+
+- 改了什么：截图输入指纹从覆盖 app/src/main 全部文件改为包含清单，只覆盖今日页整屏截图真实渲染依赖（MainActivity、ui/today、ui/components、ui/theme、ui/navigation/WenwenShell.kt 脚手架、res、AndroidManifest、构建文件）；导航脚手架从 WenwenApp 拆到 WenwenShell，WenwenApp 只做路由分发；ci.yml 的 ui 判定同步收窄，改其他页面包或路由接线不要求今日页重截、不刷 manifest，改截图或指纹脚本本身强制校验；manifest 升 schema 2，字段改名 today_input_fingerprint，存量截图保留原 captured_at 迁移不冒充重截；新增 scripts/test-screenshot-fingerprint.py 进截图 CI 防口径回退。
+- 为什么改：指纹范围与截图覆盖范围错配，门禁只验今日页两张图，指纹却把整个 UI 当输入。像素差异为零也因指纹过期判失败；并行 PR 同步 main 连环过期，manifest 成共享热点反复冲突，严重拖慢工作流（Issue #110）。codex high 分析后定收窄方案，不删指纹门禁，防旧图掩盖今日页视觉变化。
+- 影响：全部后续 PR 截图门禁；在途 PR 同步 main 后只改其他页面与路由接线的不再刷 manifest。今日页新增渲染依赖必须同步加进指纹清单与 ci.yml ui 判定。不改设计令牌与界面像素，脚手架拆分行为不变。
+- 谁确认：用户 2026-12-18 要求优先处理，先与 codex 分析根因再给办法最后解决。
+
 ## 2026-12-18 单品详情三项裁决
 
 - 改了什么：08 单品详情状态胶囊批准满宽；大图改 ContentScale.Fit 完整显示不裁下摆；页面边距按令牌 pageMargin 20（原实现 17）。
