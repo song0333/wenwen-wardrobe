@@ -159,7 +159,7 @@ class FlowSelectorScreenTest {
                 LockDrawerScreen(onBack = {}, onUndoLike = { undoCallbacks++ })
             }
         }
-        composeRule.onNodeWithContentDescription("喜欢这套").performClick()
+        composeRule.onNodeWithText("喜欢").performClick()
         // 喜欢行在预览卡下沿，状态以节点存在加撤销回调双证
         composeRule.onNodeWithText("已喜欢这套").assertExists()
         composeRule.onNodeWithContentDescription("撤销喜欢，回到原卡").performClick()
