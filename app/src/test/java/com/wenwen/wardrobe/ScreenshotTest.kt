@@ -20,6 +20,7 @@ import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
+import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -104,14 +105,14 @@ class ScreenshotTest {
 
     @Test fun likesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = emptySet(), onRemoveLike = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveLike = {}) }
         }
         capture("src/test/screenshots/likes-light.png")
     }
 
     @Test fun likesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = emptySet(), onRemoveLike = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveLike = {}) }
         }
         capture("src/test/screenshots/likes-dark.png")
     }
@@ -119,14 +120,14 @@ class ScreenshotTest {
 
     @Test fun favoritesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = emptySet(), onRemoveFavorite = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
         }
         capture("src/test/screenshots/favorites-light.png")
     }
 
     @Test fun favoritesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = emptySet(), onRemoveFavorite = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
         }
         capture("src/test/screenshots/favorites-dark.png")
     }
