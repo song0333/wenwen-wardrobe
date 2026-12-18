@@ -1,0 +1,5 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"日期条","design":{"x":20,"y":104,"w":321,"h":58},"impl":{"x":20,"y":104,"w":321,"h":58},"check_fields":["x","w","h"],"basis":"周三17选中黑底"},
+{"name":"日计划卡","design":{"x":20,"y":186,"w":321,"h":100},"impl":{"x":20,"y":186,"w":321,"h":100},"check_fields":["x","w","h"],"basis":"已穿已排就穿这套状态胶囊"},
+{"name":"主按钮","design":{"x":20,"y":716,"w":321,"h":56},"impl":{"x":20,"y":0,"w":321,"h":56},"check_fields":["x","w","h"],"basis":"AI排满本周高56"}]}
