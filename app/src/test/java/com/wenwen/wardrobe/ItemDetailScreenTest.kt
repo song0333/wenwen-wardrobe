@@ -8,7 +8,6 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +64,6 @@ class ItemDetailScreenTest {
         assertEquals(714f, button.top, 1f)
         assertEquals(327f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
-        assertTrue(first.top > 480f)
+        assertEquals(492f, first.top, 1f)
     }
 }

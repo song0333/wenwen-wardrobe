@@ -186,7 +186,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(17.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             data.name,
                             style = WenwenTokens.Typography.titleLarge.copy(
@@ -207,7 +207,7 @@ fun ItemDetailScreen(
                             StatCell("利用率", data.utilizationLabel, Modifier.weight(1f))
                             StatCell("存放位置", data.storageLocation, Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(15.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
                             "状态",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -309,10 +309,11 @@ fun ItemDetailScreen(
                                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                             )
                                         }
+                                        Spacer(Modifier.height(4.dp))
                                         Text(
                                             combo.label,
                                             style = WenwenTokens.Typography.caption.copy(
-                                                lineHeight = 15.sp,
+                                                lineHeight = 17.sp,
                                             ),
                                             color = colors.textPrimary,
                                         )
@@ -320,6 +321,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(4.dp))
                         PrimaryButton("用它搭一套") {
                             if (controller.outfitLockId() != null) {
                                 onNavigate(WenwenRoute.Match)
