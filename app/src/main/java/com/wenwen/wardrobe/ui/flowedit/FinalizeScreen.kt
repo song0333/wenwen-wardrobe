@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -221,7 +222,20 @@ private fun FinalizeContent(
         // 居中溢出行高（同 FlowChip 视觉 32 热区 44 先例），不挤行距。
         controller.slots.forEachIndexed { index, slot ->
             Row(
-                modifier = Modifier.fillMaxWidth().height(28.dp),
+                // 行距 28 与设计图一致，核对热区 44 高溢出居中：
+                // 自定义 layout 上报行高 28，子件按 44 量测不被行高钳制。
+                modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minHeight = 0,
+                            maxHeight = androidx.compose.ui.unit.Constraints.Infinity,
+                        ),
+                    )
+                    val rowHeight = 28.dp.roundToPx()
+                    layout(placeable.width, rowHeight) {
+                        placeable.placeRelative(0, (rowHeight - placeable.height) / 2)
+                    }
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

@@ -141,7 +141,7 @@ class FlowEditScreenTest {
         composeRule.onNodeWithContentDescription("身高体重，165 cm · 52 kg，点按编辑")
             .performClick()
         composeRule.onNodeWithContentDescription("身高 cm").performTextReplacement("1")
-        composeRule.onNodeWithContentDescription("保存身体信息").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("保存身体信息，已选中").performScrollTo().performClick()
         composeRule.onNodeWithText("身高应在 80–250 cm 之间，请检查单位", substring = true)
             .performScrollTo().assertIsDisplayed()
         // 输入保留，不清空。
