@@ -135,15 +135,24 @@ jobs:
           DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$VER"
           BASE="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$VER"
           mkdir -p "$DIR"
-          for f in "android-all-instrumented-$VER.jar" "android-all-instrumented-$VER.pom"; do
-            if [ ! -s "$DIR/$f" ]; then
-              curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
-                -o "$DIR/$f.tmp" "$BASE/$f"
-              mv "$DIR/$f.tmp" "$DIR/$f"
-            fi
+          fetch() { # fetch <文件名>：下载构件与校验和并校验，失败即退出
             curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
-              -o "$DIR/$f.sha512" "$BASE/$f.sha512"
-            echo "$(cat "$DIR/$f.sha512")  $DIR/$f" | sha512sum -c -
+              --connect-timeout 15 --max-time 300 \
+              -o "$DIR/$1.tmp" "$BASE/$1"
+            mv "$DIR/$1.tmp" "$DIR/$1"
+            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 15 --max-time 60 \
+              -o "$DIR/$1.sha512" "$BASE/$1.sha512"
+            echo "$(cat "$DIR/$1.sha512")  $DIR/$1" | sha512sum -c -
+          }
+          for f in "android-all-instrumented-$VER.jar" "android-all-instrumented-$VER.pom"; do
+            if [ -s "$DIR/$f" ] && [ -s "$DIR/$f.sha512" ] \
+               && echo "$(cat "$DIR/$f.sha512")  $DIR/$f" | sha512sum -c -; then
+              echo "缓存命中且校验通过：$f"
+            else
+              # 缺失、缓存损坏或无校验和：重新下载自愈，不让固定 key 的坏缓存持续
+              fetch "$f"
+            fi
           done
           ls -lh "$DIR"
       - name: Unit tests and coverage gate
