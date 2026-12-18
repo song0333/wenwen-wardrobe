@@ -618,7 +618,9 @@ private fun TryOnHero(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                "试穿效果",
+                // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
+                // 普通界面也明示演示，不冒充真实推荐。
+                if (isDemo) "试穿效果 · 演示" else "试穿效果",
                 style = WenwenTokens.Typography.label,
                 color = colors.textPrimary,
                 maxLines = 1,
