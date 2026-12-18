@@ -66,13 +66,19 @@ class SettingsDetailHostScreenTest {
     }
 
     @Test fun channelTogglePersists() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("update-channel", Context.MODE_PRIVATE)
+        val before = prefs.getString("channel", "stable")
         launchToSettings()
         composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
         composeRule.onNodeWithText("更新渠道").performClick()
-        val prefs = ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("update-channel", Context.MODE_PRIVATE)
-        assertTrue(prefs.getString("channel", "stable") in listOf("stable", "test"))
-        composeRule.onNodeWithText("更新渠道").assertIsDisplayed()
+        val after = prefs.getString("channel", "stable")
+        assertTrue("渠道应切换并落盘：$before -> $after", before != after)
+        // 返回再进 24，渠道标签从偏好恢复
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        val label = if (after == "test") "测试版 · 点按切换" else "稳定版 · 点按切换"
+        composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 
     @Test fun allSevenSettingsEntriesOpenAndReturn() {
