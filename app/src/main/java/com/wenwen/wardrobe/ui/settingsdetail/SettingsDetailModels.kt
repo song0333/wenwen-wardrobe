@@ -75,6 +75,13 @@ data class RestoreConflict(
     val choice: ConflictChoice = ConflictChoice.KEEP_LOCAL,
 )
 
+/** 回收站一条：已删除单品，可找回或彻底删除。 */
+data class RecycleItem(
+    val id: String,
+    val label: String,
+    val deletedLabel: String,
+)
+
 /** 存储明细：照片/数据/快照。只有快照可清理，衣服照片不许清理。 */
 data class StorageBreakdown(
     val photoLabel: String,
@@ -112,6 +119,13 @@ data class SettingsDetailState(
     val overwriteClearCount: Int = 0,
     val storage: StorageBreakdown? = null,
     val recycleCount: Int = 0,
+    val recycleItems: List<RecycleItem> = emptyList(),
+    /** 已选备份文件并校验通过的预览摘要；为空表示还没选文件。 */
+    val restorePreviewLabel: String? = null,
+    /** 恢复/撤销/回收站的执行结果或失败原因，经宿主回填。 */
+    val restoreMessage: String? = null,
+    /** 备份恢复清空等执行服务是否已接线；未接线页面明示，不报成功。 */
+    val executionWired: Boolean = true,
     /** 恢复后七天内可撤销。 */
     val undoRestoreAvailable: Boolean = false,
     /** 距上次备份超过 30 天显示小红点，每月最多提示一次（由接线方判定）。 */
@@ -125,6 +139,8 @@ data class SettingsDetailState(
     val exportResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val feedbackResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val clearAllStep: ClearAllStep = ClearAllStep.IDLE,
+    /** 清空全部的失败/部分完成提示；成功走 clearAllStep DONE。 */
+    val clearAllMessage: String? = null,
 ) {
     /** 每日搭配关闭后提醒时间禁用。 */
     val reminderTimeEnabled: Boolean get() = dailyReminder
@@ -164,6 +180,11 @@ val demoSettingsDetailState = SettingsDetailState(
         RestoreConflict("c2", "黑色直筒裤", "本机与备份标签不同"),
     ),
     overwriteClearCount = 2,
+    restorePreviewLabel = "备份于 2026-12-17 21:03 · 24 件单品 · 72 张照片，校验已通过",
+    recycleItems = listOf(
+        RecycleItem("r1", "旧牛仔裤", "删除于 2026-12-15 10:20 · 三十天内找回"),
+        RecycleItem("r2", "灰色卫衣", "删除于 2026-12-16 09:12 · 三十天内找回"),
+    ),
     storage = StorageBreakdown(
         photoLabel = "128 MB",
         dataLabel = "6 MB",
@@ -367,8 +388,22 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
         availableBytes >= requiredBytes
 
     /** 恢复完成：七天内可撤销，冲突预览清空。 */
-    fun restoreDone(): SettingsDetailState = update(
-        state.copy(restoreConflicts = emptyList(), undoRestoreAvailable = true),
+    fun restoreDone(message: String? = null): SettingsDetailState = update(
+        state.copy(
+            restoreConflicts = emptyList(),
+            restorePreviewLabel = null,
+            restoreMessage = message,
+            undoRestoreAvailable = true,
+        ),
+    )
+
+    /** 恢复失败：预览保留可重试，原数据不动的说明经 message 明示。 */
+    fun restoreFailed(message: String): SettingsDetailState =
+        update(state.copy(restoreMessage = message))
+
+    /** 清空失败回到空闲并明示，不写已清空。 */
+    fun clearAllFailed(message: String): SettingsDetailState = update(
+        state.copy(clearAllStep = ClearAllStep.IDLE, clearAllMessage = message),
     )
 
     fun undoRestoreDone(): SettingsDetailState =
@@ -418,7 +453,10 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
             update(
                 state.copy(
                     clearAllStep = ClearAllStep.DONE,
+                    clearAllMessage = null,
                     bodyInfoPresent = false,
+                    recycleItems = emptyList(),
+                    restorePreviewLabel = null,
                     recycleCount = 0,
                     restoreConflicts = emptyList(),
                     undoRestoreAvailable = false,

@@ -90,7 +90,9 @@ class SettingsDetailScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("通知权限被关，每日提醒发不出去。去系统设置开启后恢复。")
+        composeRule.onNodeWithText("通知权限被关，提醒发不出去。", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("站内备份提醒不受影响", substring = true)
             .assertIsDisplayed()
     }
 
@@ -181,7 +183,7 @@ class SettingsDetailScreenTest {
                 BackupSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onRestoreMerge = { merged = true; true },
+                    onRestoreMerge = { merged = true },
                 )
             }
         }
@@ -190,10 +192,13 @@ class SettingsDetailScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("从备份恢复，默认合并，可选覆盖")
             .performClick()
+        composeRule.onNodeWithText("备份于 2026-12-17 21:03", substring = true)
+            .assertIsDisplayed()
         composeRule.onNodeWithText("先预览冲突，逐项选择，不整包覆盖：").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("覆盖恢复").performScrollTo().performClick()
-        composeRule.onNodeWithText("覆盖会清除本机 2 件", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("覆盖会清掉本机现在的 2 件单品", substring = true)
+            .assertIsDisplayed()
         composeRule.onNodeWithText("取消").performClick()
         composeRule.onNodeWithContentDescription("合并恢复").performScrollTo().performClick()
         assertTrue(merged)
@@ -212,7 +217,7 @@ class SettingsDetailScreenTest {
         }
         composeRule.onNodeWithContentDescription("存储占用，照片 128 MB · 快照可清理")
             .performClick()
-        composeRule.onNodeWithText("只能清理快照，不清理衣服照片。", substring = true)
+        composeRule.onNodeWithText("只能清理每日快照", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("清理快照").performScrollTo().performClick()
         composeRule.onNodeWithText("快照 0 MB", substring = true).assertIsDisplayed()
@@ -252,7 +257,8 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("通知").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("备份提醒，站内为主").performClick()
+        composeRule.onNodeWithContentDescription("备份提醒，超期时每月最多一条")
+            .performClick()
         assertEquals(true, saved?.notifyBackup)
         assertEquals(true, saved?.dailyReminder)
         composeRule.onNodeWithContentDescription("每日搭配，每天最多一条").performClick()
@@ -265,18 +271,27 @@ class SettingsDetailScreenTest {
         var cleared = false
         var exported = false
         composeRule.setContent {
+            var external by remember { mutableStateOf(demoSettingsDetailState) }
             WenwenWardrobeTheme(darkTheme = false) {
                 PrivacySettingsScreen(
                     onBack = {},
-                    initialState = demoSettingsDetailState,
-                    onExportData = { exported = true; SettingsOperationResult.COMPLETED },
-                    onClearAllData = { cleared = true; true },
+                    initialState = external,
+                    onExportData = { exported = true },
+                    onClearAllData = {
+                        cleared = true
+                        // 模拟宿主异步执行完成回填已清空
+                        external = external.copy(
+                            clearAllStep =
+                                com.wenwen.wardrobe.ui.settingsdetail.ClearAllStep.DONE,
+                        )
+                    },
                 )
             }
         }
         composeRule.onNodeWithText("隐私与数据").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录").performClick()
         composeRule.onNodeWithText("导出包不含账号凭据", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("身体信息", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("开始导出").performClick()
         assertTrue(exported)
         composeRule.onNodeWithContentDescription("清空全部数据，二次确认，不可恢复")
@@ -337,7 +352,7 @@ class SettingsDetailScreenTest {
 
     @Test
     fun defaultCallbacksDoNotFakeSuccess() {
-        // 未接线（默认回调返回 false）不显示导出完成、不写已清空。
+        // 未接线（默认回调不执行）不显示导出完成、不写已清空。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 PrivacySettingsScreen(onBack = {}, initialState = demoSettingsDetailState)

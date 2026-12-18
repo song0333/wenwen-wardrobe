@@ -28,6 +28,19 @@ interface ItemDao {
 
     @Query("UPDATE items SET deleted_at = NULL, updated_at = :now WHERE id = :id AND deleted_at IS NOT NULL")
     suspend fun restore(id: String, now: Long): Int
+
+    // 备份/恢复/回收站（Issue #88）：全量含删除标记、整表替换、彻底删除。
+    @Query("SELECT * FROM items ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<ItemEntity>
+
+    @Query("SELECT * FROM items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC")
+    suspend fun getDeleted(): List<ItemEntity>
+
+    @Query("DELETE FROM items WHERE id = :id")
+    suspend fun deleteRow(id: String): Int
+
+    @Query("DELETE FROM items")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -46,6 +59,12 @@ interface OutfitDao {
 
     @Query("UPDATE outfits SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL")
     suspend fun softDelete(id: String, now: Long): Int
+
+    @Query("SELECT * FROM outfits ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<OutfitEntity>
+
+    @Query("DELETE FROM outfits")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -73,6 +92,12 @@ interface WearRecordDao {
 
     @Query("SELECT MAX(worn_date) FROM wear_records WHERE item_id = :itemId AND deleted_at IS NULL")
     suspend fun lastWornDateForItem(itemId: String): Long?
+
+    @Query("SELECT * FROM wear_records ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<WearRecordEntity>
+
+    @Query("DELETE FROM wear_records")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -97,4 +122,10 @@ interface WeekPlanDao {
 
     @Query("UPDATE week_plan SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL")
     suspend fun softDelete(id: String, now: Long): Int
+
+    @Query("SELECT * FROM week_plan ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<WeekPlanEntity>
+
+    @Query("DELETE FROM week_plan")
+    suspend fun deleteAll()
 }
