@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +54,9 @@ fun ItemDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    var status by remember { mutableStateOf("可穿") }
-    var liked by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("可穿") }
+    var liked by rememberSaveable { mutableStateOf(false) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -87,8 +89,16 @@ fun ItemDetailScreen(
                 Icon(
                     painterResource(R.drawable.ic_more), contentDescription = "更多",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(44.dp).clickable { }.padding(11.dp),
+                    modifier = Modifier.size(44.dp).clickable { showMore = !showMore }.padding(11.dp),
                 )
+            }
+        }
+        if (showMore) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text("编辑信息", style = WenwenTokens.Typography.caption, color = colors.textPrimary,
+                    modifier = Modifier.clickable { showMore = false }.padding(12.dp))
+                Text("记录穿着", style = WenwenTokens.Typography.caption, color = colors.textPrimary,
+                    modifier = Modifier.clickable { showMore = false }.padding(12.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
