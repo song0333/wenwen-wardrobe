@@ -223,7 +223,7 @@ fun CaptureFlowScreen(
                     onRemove = { shot ->
                         onRemoveShot?.invoke(shot)
                         if (controller.removeShot(shot.id)) {
-                            refresh("已移除${shot.label}，这一件不录入")
+                            refresh("已移除${shot.label}")
                         }
                     },
                     onAdd = {

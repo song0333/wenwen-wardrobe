@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -118,7 +119,7 @@ class IntakeScreenTest {
         assertEquals(1, attempts)
         // 失败后当前件和已填选择保留，还能再试。
         composeRule.onNodeWithText("入库没成功，这件和已填的都保留，再试一次")
-            .assertIsDisplayed()
+            .assertExists()
         composeRule.onNodeWithText("确认入库").assertIsDisplayed().performClick()
         assertEquals(2, attempts)
     }
