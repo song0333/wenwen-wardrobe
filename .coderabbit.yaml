@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit 评审配置（2026-12-18 用户授权接入）
+# 定位：代码监视与 PR 自动评审，是合入门禁的一环，不替代 codex 评审与 Marley 核查。
+language: "zh-CN"
+tone_instructions: "直接指出问题、文件行号与修法。优先顺序：正确性与数据丢失、安全与密钥、功能回归、测试缺口、规范违反。少说套话，不夸奖式开场。"
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  auto_title_placeholder: "@coderabbitai summary"
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: false
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+  path_filters:
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.jpeg"
+    - "!**/*.webp"
+    - "!**/*.gif"
+    - "!**/*.mp4"
+    - "!**/*.lock"
+    - "!**/local-screenshots/**"
+    - "!**/design-package/**"
+  path_instructions:
+    - path: "app/src/main/**/*.kt"
+      instructions: |
+        这是文文衣橱 Android 应用（Jetpack Compose，Material 3 Expressive，361x800dp 设计口径）。
+        重点查：逻辑正确性与状态回归、演示数据误入生产入口、日期与数据写死、
+        导航与返回路径、权限与系统栏、颜色字号是否只引 DesignTokens 令牌、
+        缺素材是否用近似图标顶替、触摸热区是否小于 44dp、
+        锁定单品是否被 AI 补全或洗牌改动、必填标签是否超过 3 个。
+        发现问题标注严重程度（阻断/重要/建议）与具体修法。
+    - path: "app/src/test/**/*.kt"
+      instructions: |
+        查测试是否真覆盖改动行为、断言是否有效、截图基准是否被无理由覆盖、
+        失败是否靠重跑变绿。缺测试覆盖新功能要指出。
+    - path: ".github/workflows/*.yml"
+      instructions: |
+        查必需检查是否被 paths-ignore 跳过、密钥是否可能泄漏到日志、
+        发版与签名流程是否被改弱、权限是否过度授予。
+    - path: "docs/**/*.md"
+      instructions: |
+        查规范口径是否自相矛盾、与 AGENTS.md 和 SPEC-CHANGELOG 是否冲突、
+        结论是否有证据支撑。规范修改缺 SPEC-CHANGELOG 登记要指出。
+    - path: "AGENTS.md"
+      instructions: |
+        这是全仓硬约束入口。查新增规则是否与 docs/DEV-ACCEPTANCE-PROCESS.md 一致，
+        是否写清适用范围与例外，是否会与既有门禁冲突。
+chat:
+  auto_reply: true
+knowledge_base:
+  opt_out: false
