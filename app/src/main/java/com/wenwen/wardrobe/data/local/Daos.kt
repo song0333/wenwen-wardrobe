@@ -98,5 +98,3 @@ interface WearRecordDao {
     @Query("DELETE FROM wear_records")
     suspend fun deleteAll()
 }
-
-}
