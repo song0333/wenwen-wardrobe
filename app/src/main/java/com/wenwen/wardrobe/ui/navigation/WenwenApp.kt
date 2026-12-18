@@ -61,6 +61,8 @@ import com.wenwen.wardrobe.ui.match.demoMatchPool
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
+import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.data.backup.BackupConflictChoice
@@ -231,6 +233,39 @@ fun WenwenApp(
     // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
     // 真实单品喜欢状态读本机偏好，重启后仍在。
     val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
+    // 试穿手动队列（Issue #134）：请求记录存 App 私有目录，重启不丢。
+    val tryOnManualQueue = remember {
+        TryOnManualQueueController(
+            store = TryOnQueueStore(context.filesDir),
+            // 导入结果图标记完成前真解码校验：文件头对但内容截断的
+            // 文件解码不出像素，明确拒绝，请求保持排队中。
+            imageValidator = { file ->
+                runCatching {
+                    val bounds = android.graphics.BitmapFactory.Options()
+                        .apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        false
+                    } else {
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= 512 ||
+                            bounds.outHeight / (sample * 2) >= 512
+                        ) {
+                            sample *= 2
+                        }
+                        val bitmap = android.graphics.BitmapFactory.decodeFile(
+                            file.absolutePath,
+                            android.graphics.BitmapFactory.Options()
+                                .apply { inSampleSize = sample },
+                        )
+                        val ok = bitmap != null
+                        bitmap?.recycle()
+                        ok
+                    }
+                }.getOrDefault(false)
+            },
+        )
+    }
     LaunchedEffect(bodyInfoStore, context) {
         bodyInfo = bodyInfoStore.load()
         likedIds = LikedPrefs.load(context)
@@ -1043,6 +1078,7 @@ fun WenwenApp(
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
+                    manualQueue = tryOnManualQueue,
                 )
             } else if (route == WenwenRoute.Wardrobe) {
                 WardrobeScreen(
