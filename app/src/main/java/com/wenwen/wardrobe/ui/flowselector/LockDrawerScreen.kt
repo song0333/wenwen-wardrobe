@@ -131,7 +131,7 @@ fun LockDrawerScreen(
                             } else {
                                 controller.like(); likedSnapshot = true; onLikeChange(true)
                             }
-                            bump()
+                            // 不 bump：喜欢行已显示状态，bump 会让抽屉状态文案重复同一句
                         },
                         contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套",
                     )
