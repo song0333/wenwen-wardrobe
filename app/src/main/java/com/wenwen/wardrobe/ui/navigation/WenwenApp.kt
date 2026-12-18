@@ -21,8 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,6 +48,13 @@ import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
+import com.wenwen.wardrobe.ui.flowimport.CapturedShot
+import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingField
+import com.wenwen.wardrobe.ui.flowimport.PendingItem
+import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -71,7 +79,11 @@ private fun entriesOf(route: WenwenRoute): List<WenwenRoute> = when (route) {
         WenwenRoute.Favorites, WenwenRoute.SizeAdvice, WenwenRoute.Share, WenwenRoute.ItemDetail,
     )
     WenwenRoute.Shuffle -> listOf(WenwenRoute.Likes, WenwenRoute.ItemDetail)
-    WenwenRoute.Import -> listOf(WenwenRoute.Wardrobe)
+    WenwenRoute.Import -> listOf(
+        WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm, WenwenRoute.Wardrobe,
+    )
+    WenwenRoute.CaptureFlow -> listOf(WenwenRoute.PendingConfirm)
+    WenwenRoute.PendingConfirm -> emptyList()
     WenwenRoute.WeekPlan -> listOf(WenwenRoute.TryOn)
     WenwenRoute.ItemDetail -> listOf(WenwenRoute.Match, WenwenRoute.Share)
     WenwenRoute.Settings -> emptyList()
@@ -94,6 +106,10 @@ fun WenwenApp(
 ) {
     val navigator = remember { WenwenNavigator() }
     var version by remember { mutableIntStateOf(0) }
+    // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
+    // 生产导航不预置演示数据：录入页空队列进入，待确认直达为空队列，
+    // 演示数据只用于 Preview、截图基准与测试。真实识别接线后由数据层替换。
+    var pendingState by remember { mutableStateOf<PendingUiState>(PendingUiState.Empty) }
     // 读一次 version，让返回栈变化触发重组
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -284,6 +300,36 @@ fun WenwenApp(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (route == WenwenRoute.CaptureFlow) {
+            CaptureFlowScreen(
+                initialState = CaptureUiState.Content(emptyList()),
+                onBack = {
+                    navigator.goBack()
+                    version++
+                },
+                onGoPending = { summary ->
+                    pendingState = PendingUiState.Content(
+                        summary.pending.map { it.toPendingItem() },
+                    )
+                    navigator.navigate(WenwenRoute.PendingConfirm)
+                    version++
+                },
+                onCorrectDirectImported = { shot ->
+                    pendingState = PendingUiState.Content(listOf(shot.toPendingItem()))
+                    navigator.navigate(WenwenRoute.PendingConfirm)
+                    version++
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (route == WenwenRoute.PendingConfirm) {
+            PendingConfirmScreen(
+                onBack = {
+                    navigator.goBack()
+                    version++
+                },
+                modifier = Modifier.fillMaxSize(),
+                initialState = pendingState,
+            )
         } else PlaceholderScreen(
             route = route,
             canGoBack = navigator.canGoBack,
@@ -398,4 +444,23 @@ private fun WenwenAppLightPreview() {
 @Composable
 private fun WenwenAppDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) { WenwenApp() }
+}
+
+/** 已拍一件转待确认一件：识别结果未接真服务前，三项必填留给用户核对，不虚构品类。 */
+private fun CapturedShot.toPendingItem(): PendingItem {
+    val percent = ((confidence ?: 0f) * 100).toInt()
+    return PendingItem(
+        id = id,
+        name = label,
+        aiLine = if (confidence == null) {
+            "识别中，先核对三项"
+        } else {
+            "识别置信度 $percent%，请核对三项"
+        },
+        confidencePercent = percent,
+        categoryLabel = "请选择品类",
+        uncertainFields = setOf(
+            PendingField.CATEGORY, PendingField.SEASON, PendingField.STATUS,
+        ),
+    )
 }

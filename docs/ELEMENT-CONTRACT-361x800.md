@@ -364,6 +364,37 @@
 | 15 喜欢 | 次级入口 | 待实现时量测填入 | 待实现时量测填入 | 待实现时量测填入 | 待实现时量测填入 | 待实现时量测填入 | 待实现时量测填入 | 待实现时填令牌名 | 1dp | 否 | 待实现 | 设计图 15 换算 |
 | 15 喜欢 | 底栏（有则单验，无则标不适用） | 16 | 724 | 329 | 64 | 待实现时量测填入 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 待实现 | 令牌锚底重算 |
 
+
+### 16 录入过程（二级流程）
+
+已实现（Issue #85）。设计图 design-package/v20261218-flow/design/16-录入过程-亮色.webp 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测；实现值同口径。数值清单 `docs/pr-evidence/flow-import-elements-361x800.json`。无底栏。
+
+| 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 录入过程 | 标题区 | 20 | 20 | 321 | 58 | 标题 19sp/24 衬线 SemiBold，副题 10.5sp/14 | chevron-left 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | FLOW 契约标题 y34/副题 y64 中心口径 |
+| 16 录入过程 | 取景框 | 20 | 92 | 321 | 378 | micro 9.5sp | dress 64 占位 | darkColors.surface、darkColors.productCardBackground、accentCamel | 1dp | 否 | 缺素材登记 | 设计衣架线稿不在共享集，暂用 dress 语义图标；取景框亮暗都深色 |
+| 16 录入过程 | 已拍计数 | 20 | 483 | 321 | 16 | caption 13sp | 无 | textSecondary | 1dp | 否 | 已定版 | 设计字形 y490-500 |
+| 16 录入过程 | 缩略图行 | 20 | 512 | 321 | 80 | micro 9.5sp | dress 40，移除触摸 44 | darkColors.productCardBackground、surface、iconBackground | 1dp | 否 | 已定版 | 三件加添加格，识别中占位 |
+| 16 录入过程 | 快门行 | 20 | 620 | 321 | 56 | body 15sp | 快门 56，粉芯 40 | accentPink、textPrimary | 1dp | 否 | 超差待裁决 | 标注版写快门 72dp，FLOW 契约 56dp，实现按契约；闪光图标缺素材用文字 |
+| 16 录入过程 | 主按钮 | 20 | 700 | 321 | 52 | body 15sp SemiBold | 无 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 高 52 圆角 26 按 FLOW 契约，共享令牌 56 |
+| 16 录入过程 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏，路由 showsBottomBar=false |
+
+### 17 待确认表单（二级流程）
+
+已实现（Issue #85）。设计图 design-package/v20261218-flow/design/17-待确认表单-亮色.webp 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测；实现值同口径。数值清单同上。无底栏。
+
+| 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 17 待确认 | 标题区 | 20 | 20 | 321 | 58 | 标题 19sp/24 衬线 SemiBold，副题 10.5sp/14 | chevron-left 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 同 16 |
+| 17 待确认 | 照片卡 | 20 | 92 | 130 | 170 | micro 9.5sp | dress 56 占位 | darkColors.productCardBackground、accentCamel | 1dp | 否 | 缺素材登记 | 照片卡亮暗都浅米底，不随暗色变暗 |
+| 17 待确认 | AI 摘要 | 166 | 92 | 175 | 170 | caption 13sp，titleSmall 17sp SemiBold | 无 | accentCamel、textPrimary、textSecondary | 1dp | 否 | 缺素材登记 | 重拍/裁剪旋转图标缺素材用文字胶囊 |
+| 17 待确认 | 品类行 | 20 | 306 | 321 | 56 | caption 13sp 标签，body 15sp Medium 值 | chevron-right 18，触摸 56 | surface、iconBackground、textPrimary | 1dp | 否 | 已定版 | 字段 y282 起，必填三项之一 |
+| 17 待确认 | 季节胶囊 | 20 | 384 | 321 | 32 | caption 13sp 标签，胶囊字 12sp | 胶囊视觉 32，触摸 44 | chipSelected、onChipSelected、surface | 1dp | 否 | 保留差异 | 胶囊高 32 按 FLOW 契约，共享令牌 36 |
+| 17 待确认 | 状态胶囊 | 20 | 450 | 321 | 32 | 同上 | 同上 | stateSelected、onStateSelected、surface | 1dp | 否 | 超差待裁决 | 暗色选中驼色对设计奶油色，令牌语义优先 |
+| 17 待确认 | 主按钮 | 20 | 700 | 321 | 52 | body 15sp SemiBold | 无 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 同 16 |
+| 17 待确认 | 跳过行 | 20 | 752 | 321 | 44 | caption 13sp | 触摸 44 | textSecondary | 1dp | 否 | 已定版 | 设计字形 y768-777，跳过保留队列 |
+| 17 待确认 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏，路由 showsBottomBar=false |
+
 ## 七、自检清单
 
 开界面 PR 前逐项打勾，缺一项不许开 PR：
