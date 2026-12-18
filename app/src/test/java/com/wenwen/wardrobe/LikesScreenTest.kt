@@ -23,16 +23,18 @@ class LikesScreenTest {
         composeRule.onNodeWithText("共 12 套 · 洗牌时喜欢的").assertExists()
     }
 
-    @Test fun invalidOutfitCardOpensInvalidWithOutfitId() {
-        var opened: String? = null
+    @Test fun missingItemCardPromptsAndRemovesLike() {
+        var removed: String? = null
         composeRule.setContent {
             WenwenWardrobeTheme(false) {
-                LikesScreen({}, {}, setOf("outfit-coat-commute"), { opened = it })
+                LikesScreen({}, {}, setOf("outfit-coat-commute"), { removed = it })
             }
         }
-        composeRule.onNodeWithText("需要调整").assertExists()
-        composeRule.onNodeWithContentDescription("柔和通勤，需要调整，点按处理")
+        composeRule.onNodeWithText("这套里有单品已删除").assertExists()
+        composeRule.onNodeWithContentDescription("移除喜欢，柔和通勤")
             .performClick()
-        assertEquals("outfit-coat-commute", opened)
+        assertEquals("outfit-coat-commute", removed)
+        composeRule.onNodeWithText("柔和通勤").assertDoesNotExist()
+        composeRule.onNodeWithText("周末轻松").assertExists()
     }
 }

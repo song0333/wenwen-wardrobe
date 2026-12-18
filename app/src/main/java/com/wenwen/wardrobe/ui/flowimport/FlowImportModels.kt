@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe.ui.flowimport
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 
 /**
@@ -143,11 +142,11 @@ class FlowImportController(
     }
 }
 
-/** 待确认必填字段，固定三项，不许再加必填。 */
-enum class PendingField { CATEGORY, SEASON, STATUS }
+/** 待确认必填字段，固定两项（状态已随减法删除，Issue #132），不许再加必填。 */
+enum class PendingField { CATEGORY, SEASON }
 
 /**
- * 待确认一件。category/seasons/status 是当前表单选择，
+ * 待确认一件。category/seasons 是当前表单选择，
  * uncertainFields 是 AI 拿不准、界面要标出的字段，用户改过后清除标记。
  */
 data class PendingItem(
@@ -158,18 +157,16 @@ data class PendingItem(
     val categoryLabel: String,
     val category: Category? = null,
     val seasons: Set<Season> = emptySet(),
-    val status: ItemStatus? = null,
     val uncertainFields: Set<PendingField> = emptySet(),
 ) {
-    /** 必填三项齐了才许确认入库。更多标签可跳过，不进校验。 */
+    /** 必填两项齐了才许确认入库。更多标签可跳过，不进校验。 */
     val canConfirm: Boolean
-        get() = category != null && seasons.isNotEmpty() && status != null
+        get() = category != null && seasons.isNotEmpty()
 
     val missingFields: List<PendingField>
         get() = buildList {
             if (category == null) add(PendingField.CATEGORY)
             if (seasons.isEmpty()) add(PendingField.SEASON)
-            if (status == null) add(PendingField.STATUS)
         }
 }
 
@@ -218,13 +215,9 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         it.copy(seasons = next, uncertainFields = it.uncertainFields - PendingField.SEASON)
     }
 
-    fun updateStatus(status: ItemStatus) = updateCurrent {
-        it.copy(status = status, uncertainFields = it.uncertainFields - PendingField.STATUS)
-    }
-
     /**
      * 确认入库，下一件。必填没齐返回 false，当前件留在队列，
-     * 确认前不参与推荐、洗牌和计划。
+     * 确认前不参与推荐和洗牌。
      */
     fun confirmCurrent(): Boolean {
         val item = current ?: return false
@@ -271,34 +264,31 @@ val demoPendingState = PendingUiState.Content(
         PendingItem(
             id = "pending-1",
             name = "米白针织开衫",
-            aiLine = "米白针织开衫，春秋可穿",
+            aiLine = "米白针织开衫，适合春秋",
             confidencePercent = 82,
             categoryLabel = "上衣 · 针织衫",
             category = Category.TOP,
             seasons = setOf(Season.SPRING, Season.AUTUMN),
-            status = ItemStatus.WEARABLE,
             uncertainFields = setOf(PendingField.SEASON),
         ),
         PendingItem(
             id = "pending-2",
             name = "黑色直筒裤",
-            aiLine = "黑色直筒裤，四季可穿",
+            aiLine = "黑色直筒裤，四季都行",
             confidencePercent = 78,
             categoryLabel = "下装 · 长裤",
             category = Category.BOTTOM,
             seasons = setOf(Season.SPRING, Season.AUTUMN),
-            status = ItemStatus.WEARABLE,
             uncertainFields = setOf(PendingField.CATEGORY),
         ),
         PendingItem(
             id = "pending-3",
             name = "碎花连衣裙",
-            aiLine = "碎花连衣裙，夏季可穿",
+            aiLine = "碎花连衣裙，适合夏季",
             confidencePercent = 85,
             categoryLabel = "连衣裙",
             category = Category.DRESS,
             seasons = setOf(Season.SUMMER),
-            status = ItemStatus.WEARABLE,
         ),
     ),
 )

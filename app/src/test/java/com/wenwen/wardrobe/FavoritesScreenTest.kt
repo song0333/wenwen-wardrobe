@@ -24,18 +24,21 @@ class FavoritesScreenTest {
         composeRule.onNodeWithText("这个场景还没有收藏，去搭配看看。").assertExists()
     }
 
-    @Test fun invalidOutfitCardOpensInvalidWithOutfitId() {
-        var opened: String? = null
+    @Test fun missingItemCardPromptsAndRemovesFavorite() {
+        var removed: String? = null
         composeRule.setContent {
             WenwenWardrobeTheme(false) {
                 FavoritesScreen(
-                    {}, {}, setOf("outfit-coat-commute"), { opened = it },
+                    {}, {}, setOf("outfit-coat-commute"), { removed = it },
                 )
             }
         }
-        composeRule.onNodeWithText("需要调整").assertExists()
-        composeRule.onNodeWithContentDescription("驼色大衣通勤，需要调整，点按处理")
+        composeRule.onNodeWithText("这套里有单品已删除").assertExists()
+        composeRule.onNodeWithContentDescription("移除收藏，驼色大衣通勤")
             .performClick()
-        assertEquals("outfit-coat-commute", opened)
+        assertEquals("outfit-coat-commute", removed)
+        composeRule.onNodeWithText("驼色大衣通勤").assertDoesNotExist()
+        // 其他收藏不受影响
+        composeRule.onNodeWithText("奶白针织日常").assertExists()
     }
 }

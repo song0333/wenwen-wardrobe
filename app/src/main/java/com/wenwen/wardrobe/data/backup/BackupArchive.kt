@@ -1,16 +1,13 @@
 package com.wenwen.wardrobe.data.backup
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
-import com.wenwen.wardrobe.domain.model.PlanStatus
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.SyncState
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -51,9 +48,10 @@ object BackupArchive {
     private const val ITEMS = "data/items.json"
     private const val OUTFITS = "data/outfits.json"
     private const val WEAR = "data/wear-records.json"
-    private const val PLANS = "data/week-plans.json"
+    // 旧备份含周计划文件：允许出现并校验哈希，内容忽略，不恢复。
+    private const val LEGACY_PLANS = "data/week-plans.json"
     private const val SETTINGS = "data/settings.json"
-    private val REQUIRED = listOf(MANIFEST, CHECKSUMS, ITEMS, OUTFITS, WEAR, PLANS, SETTINGS)
+    private val REQUIRED = listOf(MANIFEST, CHECKSUMS, ITEMS, OUTFITS, WEAR, SETTINGS)
     private val PHOTO_NAME = Regex("[0-9a-f]{64}-(main|list|thumb|cutout)\\.webp")
 
     private const val MAX_ENTRIES = 20_000
@@ -96,7 +94,6 @@ object BackupArchive {
             itemCount = data.items.size,
             outfitCount = data.outfits.size,
             wearRecordCount = data.wearRecords.size,
-            weekPlanCount = data.weekPlans.size,
             photoCount = photoFiles.size,
         )
         val jsonEntries = linkedMapOf(
@@ -104,7 +101,6 @@ object BackupArchive {
             ITEMS to itemsJson(data.items),
             OUTFITS to outfitsJson(data.outfits),
             WEAR to wearJson(data.wearRecords),
-            PLANS to plansJson(data.weekPlans),
             SETTINGS to settingsJson(settings),
         )
         val checksums = JSONObject()
@@ -234,13 +230,11 @@ object BackupArchive {
                 items = parseItems(readJsonArray(zip, ITEMS)),
                 outfits = parseOutfits(readJsonArray(zip, OUTFITS)),
                 wearRecords = parseWear(readJsonArray(zip, WEAR)),
-                weekPlans = parsePlans(readJsonArray(zip, PLANS)),
             )
             val settings = parseSettings(readJson(zip, SETTINGS))
             if (manifest.itemCount != data.items.size ||
                 manifest.outfitCount != data.outfits.size ||
                 manifest.wearRecordCount != data.wearRecords.size ||
-                manifest.weekPlanCount != data.weekPlans.size ||
                 manifest.photoCount != photoNames.size
             ) {
                 throw BackupException.Corrupt("清单条数和实际数据对不上")
@@ -251,7 +245,7 @@ object BackupArchive {
     }
 
     private fun isAllowedEntry(name: String): Boolean =
-        name in REQUIRED ||
+        name in REQUIRED || name == LEGACY_PLANS ||
             (name.startsWith("photos/") && isPhotoName(name.removePrefix("photos/")))
 
     /** 数据引用的全部照片文件名：单品三档加抠图、搭配试穿图主图。 */
@@ -279,12 +273,10 @@ object BackupArchive {
         uniqueIds(data.items, { it.id }, "单品")
         uniqueIds(data.outfits, { it.id }, "搭配")
         uniqueIds(data.wearRecords, { it.id }, "穿着记录")
-        uniqueIds(data.weekPlans, { it.id }, "周计划")
         try {
             data.items.forEach { WardrobeValidation.validateItem(it) }
             data.outfits.forEach { WardrobeValidation.validateOutfit(it) }
             data.wearRecords.forEach { WardrobeValidation.validateWearRecord(it) }
-            data.weekPlans.forEach { WardrobeValidation.validateWeekPlanEntry(it) }
         } catch (e: IllegalArgumentException) {
             throw BackupException.Corrupt(e.message ?: "数据字段不合规")
         }
@@ -301,15 +293,6 @@ object BackupArchive {
             ) {
                 throw BackupException.Corrupt("穿着记录引用了不存在的数据")
             }
-        }
-        data.weekPlans.forEach { plan ->
-            if (plan.outfitId !in outfitIds) {
-                throw BackupException.Corrupt("周计划引用了不存在的搭配")
-            }
-        }
-        val alivePlanDates = data.weekPlans.filter { it.deletedAt == null }.map { it.planDate }
-        if (alivePlanDates.distinct().size != alivePlanDates.size) {
-            throw BackupException.Corrupt("同一天有多条周计划")
         }
         if (photoNames != null) {
             val missing = referencedPhotoNames(data) - photoNames
@@ -328,7 +311,6 @@ object BackupArchive {
         .put("itemCount", manifest.itemCount)
         .put("outfitCount", manifest.outfitCount)
         .put("wearRecordCount", manifest.wearRecordCount)
-        .put("weekPlanCount", manifest.weekPlanCount)
         .put("photoCount", manifest.photoCount)
         .put("photoBytes", photoBytes)
 
@@ -343,13 +325,9 @@ object BackupArchive {
                     .put("colorName", item.colorName ?: JSONObject.NULL)
                     .put("colorHex", item.colorHex ?: JSONObject.NULL)
                     .put("seasons", JSONArray(item.seasons.map { it.name }))
-                    .put("status", item.status.name)
                     .put("photoHash", item.photoHash)
                     .put("cutoutHash", item.cutoutHash ?: JSONObject.NULL)
                     .put("tags", JSONArray(item.tags))
-                    .put("wearCount", item.wearCount)
-                    .put("lastWornAt", item.lastWornAt ?: JSONObject.NULL)
-                    .put("storageLocation", item.storageLocation ?: JSONObject.NULL)
                     .put("note", item.note ?: JSONObject.NULL)
                     .put("createdAt", item.createdAt)
                     .put("updatedAt", item.updatedAt)
@@ -399,24 +377,6 @@ object BackupArchive {
         return array
     }
 
-    private fun plansJson(plans: List<WeekPlanEntry>): JSONArray {
-        val array = JSONArray()
-        plans.forEach { plan ->
-            array.put(
-                JSONObject()
-                    .put("id", plan.id)
-                    .put("planDate", plan.planDate)
-                    .put("outfitId", plan.outfitId)
-                    .put("status", plan.status.name)
-                    .put("createdAt", plan.createdAt)
-                    .put("updatedAt", plan.updatedAt)
-                    .put("deletedAt", plan.deletedAt ?: JSONObject.NULL)
-                    .put("syncState", plan.syncState.name),
-            )
-        }
-        return array
-    }
-
     private fun settingsJson(settings: BackupSettings) = JSONObject()
         .put("appearance", settings.appearance)
         .put("dailyReminder", settings.dailyReminder)
@@ -426,8 +386,6 @@ object BackupArchive {
         .put("notifyUpdateAvailable", settings.notifyUpdateAvailable)
         .put("notifyBackup", settings.notifyBackup)
         .put("reduceMotionManual", settings.reduceMotionManual)
-        .put("bodyHeightCm", settings.bodyHeightCm ?: JSONObject.NULL)
-        .put("bodyWeightKg", settings.bodyWeightKg ?: JSONObject.NULL)
         .put("likedItemIds", JSONArray(settings.likedItemIds.sorted()))
 
     // ---- JSON 读 ----
@@ -457,7 +415,6 @@ object BackupArchive {
             itemCount = json.getInt("itemCount"),
             outfitCount = json.getInt("outfitCount"),
             wearRecordCount = json.getInt("wearRecordCount"),
-            weekPlanCount = json.getInt("weekPlanCount"),
             photoCount = json.getInt("photoCount"),
         )
     } catch (e: JSONException) {
@@ -477,13 +434,9 @@ object BackupArchive {
                     colorHex = json.optNullableString("colorHex"),
                     seasons = json.getJSONArray("seasons").strings()
                         .map { enumValue<Season>(it) },
-                    status = enumValue<ItemStatus>(json.getString("status")),
                     photoHash = json.getString("photoHash"),
                     cutoutHash = json.optNullableString("cutoutHash"),
                     tags = json.getJSONArray("tags").strings(),
-                    wearCount = json.getInt("wearCount"),
-                    lastWornAt = json.optNullableLong("lastWornAt"),
-                    storageLocation = json.optNullableString("storageLocation"),
                     note = json.optNullableString("note"),
                     createdAt = json.getLong("createdAt"),
                     updatedAt = json.getLong("updatedAt"),
@@ -528,7 +481,11 @@ object BackupArchive {
                     itemId = json.getString("itemId"),
                     outfitId = json.optNullableString("outfitId"),
                     wornDate = json.getLong("wornDate"),
-                    source = enumValue<WearSource>(json.getString("source")),
+                    source = if (json.getString("source") == "PLAN_AUTO") {
+                        WearSource.MANUAL
+                    } else {
+                        enumValue<WearSource>(json.getString("source"))
+                    },
                     createdAt = json.getLong("createdAt"),
                     updatedAt = json.getLong("updatedAt"),
                     deletedAt = json.optNullableLong("deletedAt"),
@@ -536,26 +493,6 @@ object BackupArchive {
                 )
             } catch (e: JSONException) {
                 throw BackupException.Corrupt("穿着记录不完整")
-            }
-        }
-
-    private fun parsePlans(array: JSONArray): List<WeekPlanEntry> =
-        (0 until array.length()).map { index ->
-            val json = array.optJSONObject(index)
-                ?: throw BackupException.Corrupt("周计划格式不对")
-            try {
-                WeekPlanEntry(
-                    id = json.getString("id"),
-                    planDate = json.getLong("planDate"),
-                    outfitId = json.getString("outfitId"),
-                    status = enumValue<PlanStatus>(json.getString("status")),
-                    createdAt = json.getLong("createdAt"),
-                    updatedAt = json.getLong("updatedAt"),
-                    deletedAt = json.optNullableLong("deletedAt"),
-                    syncState = enumValue<SyncState>(json.optString("syncState", "SYNCED")),
-                )
-            } catch (e: JSONException) {
-                throw BackupException.Corrupt("周计划不完整")
             }
         }
 
@@ -576,15 +513,11 @@ object BackupArchive {
             reduceMotionManual = json.optBoolean(
                 "reduceMotionManual", defaults.reduceMotionManual,
             ),
-            bodyHeightCm = json.optNullableInt("bodyHeightCm"),
-            bodyWeightKg = json.optNullableInt("bodyWeightKg"),
             likedItemIds = json.optJSONArray("likedItemIds")?.strings()?.toSet()
                 ?: emptySet(),
         )
         if (settings.appearance !in setOf("system", "light", "dark") ||
-            settings.reminderHour !in 0..23 || settings.reminderMinute !in 0..59 ||
-            (settings.bodyHeightCm != null && settings.bodyHeightCm !in 50..250) ||
-            (settings.bodyWeightKg != null && settings.bodyWeightKg !in 20..300)
+            settings.reminderHour !in 0..23 || settings.reminderMinute !in 0..59
         ) {
             throw BackupException.Corrupt("设置数据不合规")
         }
@@ -602,9 +535,6 @@ object BackupArchive {
 
     private fun JSONObject.optNullableLong(key: String): Long? =
         if (isNull(key) || !has(key)) null else getLong(key)
-
-    private fun JSONObject.optNullableInt(key: String): Int? =
-        if (isNull(key) || !has(key)) null else getInt(key)
 
     private fun JSONArray.strings(): List<String> = (0 until length()).map { index ->
         optString(index).takeIf { !isNull(index) }

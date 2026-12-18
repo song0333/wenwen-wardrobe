@@ -75,7 +75,7 @@ class BackupArchiveTest {
 
     private fun writePackage(
         data: WardrobeData = sampleData(),
-        settings: BackupSettings = BackupSettings(bodyHeightCm = 165, bodyWeightKg = 52),
+        settings: BackupSettings = BackupSettings(likedItemIds = setOf("item-1")),
     ): File {
         val file = File(temp.root, "backup.${BackupArchive.FILE_EXTENSION}")
         file.outputStream().use { output ->
@@ -106,11 +106,72 @@ class BackupArchiveTest {
         val staging = File(temp.root, "staging")
         val parsed = BackupArchive.read(file, staging)
         assertEquals(sampleData(), parsed.data)
-        assertEquals(165, parsed.settings.bodyHeightCm)
-        assertEquals(52, parsed.settings.bodyWeightKg)
+        assertEquals(setOf("item-1"), parsed.settings.likedItemIds)
         assertEquals(3, parsed.photoNames.size)
         assertEquals(5000L, parsed.manifest.exportedAtMillis)
         assertTrue(File(staging, "$hash-main.webp").isFile)
+    }
+
+    @Test
+    fun legacyPackageRetiredFieldsAreIgnored() {
+        val file = writePackage()
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipFile(file).use { zip ->
+            zip.entries().toList().forEach { entry ->
+                entries[entry.name] = zip.getInputStream(entry).readBytes()
+            }
+        }
+        // 旧包：清单含 weekPlanCount、单品含展示字段、设置含身体信息、
+        // 穿着记录来源 PLAN_AUTO、另有 week-plans.json。恢复时全部忽略，
+        // PLAN_AUTO 转 MANUAL，其余数据照常。
+        val manifest = org.json.JSONObject(String(entries.getValue("manifest.json")))
+        manifest.put("weekPlanCount", 1)
+        entries["manifest.json"] = manifest.toString().toByteArray()
+        val items = org.json.JSONArray(String(entries.getValue("data/items.json")))
+        items.getJSONObject(0)
+            .put("status", "WASHING").put("wearCount", 3)
+            .put("lastWornAt", 4000L).put("storageLocation", "衣柜")
+        entries["data/items.json"] = items.toString().toByteArray()
+        val settings = org.json.JSONObject(String(entries.getValue("data/settings.json")))
+        settings.put("bodyHeightCm", 165).put("bodyWeightKg", 52)
+        entries["data/settings.json"] = settings.toString().toByteArray()
+        entries["data/wear-records.json"] = org.json.JSONArray()
+            .put(
+                org.json.JSONObject()
+                    .put("id", "wear-1").put("itemId", "item-1")
+                    .put("outfitId", org.json.JSONObject.NULL)
+                    .put("wornDate", 4000L).put("source", "PLAN_AUTO")
+                    .put("createdAt", 4000L).put("updatedAt", 4000L)
+                    .put("deletedAt", org.json.JSONObject.NULL)
+                    .put("syncState", "SYNCED"),
+            ).toString().toByteArray()
+        entries["data/week-plans.json"] = "[]".toByteArray()
+        val checksums = org.json.JSONObject()
+        entries.keys.filter { it != "checksums.json" }.forEach { name ->
+            checksums.put(
+                name,
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(entries.getValue(name))
+                    .joinToString("") { "%02x".format(it) },
+            )
+        }
+        entries["checksums.json"] = checksums.toString().toByteArray()
+        val out = File(temp.root, "legacy.zip")
+        ZipOutputStream(out.outputStream()).use { zipOut ->
+            entries.forEach { (name, bytes) ->
+                zipOut.putNextEntry(ZipEntry(name))
+                zipOut.write(bytes)
+                zipOut.closeEntry()
+            }
+        }
+        val parsed = BackupArchive.read(out)
+        assertEquals(2, parsed.data.items.size)
+        assertEquals(1, parsed.data.wearRecords.size)
+        assertEquals(
+            com.wenwen.wardrobe.domain.model.WearSource.MANUAL,
+            parsed.data.wearRecords.single().source,
+        )
+        assertEquals(setOf("item-1"), parsed.settings.likedItemIds)
     }
 
     @Test

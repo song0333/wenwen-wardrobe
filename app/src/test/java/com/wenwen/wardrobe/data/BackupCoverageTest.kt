@@ -14,7 +14,6 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -241,33 +240,8 @@ class BackupCoverageTest {
             ),
         )
         assertCorrupt(writePackage(wearRef))
-        val planRef = sampleData().copy(
-            weekPlans = listOf(
-                WeekPlanEntry(
-                    id = "p1", planDate = 20800L, outfitId = "ghost",
-                    createdAt = now, updatedAt = now,
-                ),
-            ),
-        )
-        assertCorrupt(writePackage(planRef))
     }
 
-    @Test
-    fun duplicateAlivePlanDateRejected() {
-        val data = sampleData().copy(
-            weekPlans = listOf(
-                WeekPlanEntry(
-                    id = "p1", planDate = 20800L, outfitId = "outfit-1",
-                    createdAt = now, updatedAt = now,
-                ),
-                WeekPlanEntry(
-                    id = "p2", planDate = 20800L, outfitId = "outfit-1",
-                    createdAt = now, updatedAt = now,
-                ),
-            ),
-        )
-        assertCorrupt(writePackage(data))
-    }
 
     @Test
     fun unknownEnumAndInvalidSettingsRejected() {
@@ -419,15 +393,6 @@ class BackupCoverageTest {
         )
     }
 
-    @Test
-    fun clearBodyInfoOnly() {
-        context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
-            .edit().putInt("height-cm", 165).putInt("weight-kg", 52).commit()
-        assertTrue(service.bodyInfoPresent())
-        service.clearBodyInfo()
-        assertFalse(service.bodyInfoPresent())
-        assertNull(service.loadSettings().bodyHeightCm)
-    }
 
     @Test
     fun loadSettingsDefaultsAndStoredValues() {
@@ -551,12 +516,6 @@ class BackupCoverageTest {
                     createdAt = now, updatedAt = now,
                 ),
             ),
-            weekPlans = listOf(
-                WeekPlanEntry(
-                    id = "p1", planDate = 20800L, outfitId = "o1",
-                    createdAt = now, updatedAt = now,
-                ),
-            ),
         )
         val conflicts = com.wenwen.wardrobe.data.backup.BackupMerge
             .conflicts(local, backup)
@@ -572,7 +531,6 @@ class BackupCoverageTest {
         assertEquals(2, merged.items.size)
         assertEquals("本机套装", merged.outfits.single().name)
         assertEquals(1, merged.wearRecords.size)
-        assertEquals(1, merged.weekPlans.size)
     }
 
     @Test

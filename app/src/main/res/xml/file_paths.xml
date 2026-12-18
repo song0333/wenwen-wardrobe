@@ -3,8 +3,4 @@
     <cache-path
         name="updates"
         path="updates/" />
-    <!-- 12 分享页系统分享图片：固定一名覆盖写，chooser 读完不删，下次覆盖即清理 -->
-    <cache-path
-        name="share"
-        path="share/" />
 </paths>

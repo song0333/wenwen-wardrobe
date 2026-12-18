@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeController
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEmptyReason
@@ -14,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 衣橱页逻辑：搜索、分类和状态筛选叠加、三种空原因、长按改状态、删除撤销。 */
+/** 衣橱页逻辑：搜索和分类筛选叠加、空原因、删除撤销。 */
 class WardrobeControllerTest {
 
     private fun controller() = WardrobeController(demoWardrobeEntries)
@@ -47,12 +46,13 @@ class WardrobeControllerTest {
     }
 
     @Test
-    fun searchCategoryAndStatusStack() {
+    fun searchAndCategoryStack() {
         val controller = controller()
         controller.setFilter(WardrobeFilter.TOP)
-        controller.setStatusFilter(ItemStatus.WASHING)
-        assertEquals(listOf("衬衫"), controller.visibleEntries.map { it.name })
+        assertEquals(listOf("针织打底", "衬衫", "针织开衫", "罗纹针织衫", "蓝条纹衬衫", "粉色开衫"), controller.visibleEntries.map { it.name })
         controller.setQuery("针织")
+        assertEquals(listOf("针织打底", "针织开衫", "罗纹针织衫"), controller.visibleEntries.map { it.name })
+        controller.setQuery("不存在的针织")
         assertTrue(controller.visibleEntries.isEmpty())
         assertEquals(WardrobeEmptyReason.SEARCH_NO_RESULT, controller.emptyReason)
     }
@@ -64,9 +64,6 @@ class WardrobeControllerTest {
         assertEquals(WardrobeEmptyReason.SEARCH_NO_RESULT, controller.emptyReason)
         controller.clearAll()
         assertNull(controller.emptyReason)
-        controller.setStatusFilter(ItemStatus.WASHING)
-        controller.setFilter(WardrobeFilter.ACCESSORY)
-        assertEquals(WardrobeEmptyReason.STATUS_FILTER_EMPTY, controller.emptyReason)
 
         val noAccessory = WardrobeController(
             demoWardrobeEntries.filterNot { it.category == Category.ACCESSORY },
@@ -80,23 +77,13 @@ class WardrobeControllerTest {
         val controller = controller()
         controller.setQuery("大衣")
         controller.setFilter(WardrobeFilter.OUTERWEAR)
-        controller.setStatusFilter(ItemStatus.WEARABLE)
         controller.clearAll()
         assertEquals(demoWardrobeEntries.size, controller.visibleEntries.size)
         assertEquals("", controller.query)
         assertEquals(WardrobeFilter.ALL, controller.filter)
-        assertNull(controller.statusFilter)
     }
 
     @Test
-    fun changeStatusAppliesAndRejectsUnknownItem() {
-        val controller = controller()
-        assertTrue(controller.changeStatus("demo-shirt", ItemStatus.WEARABLE))
-        controller.setStatusFilter(ItemStatus.WASHING)
-        assertTrue(controller.visibleEntries.isEmpty())
-        assertFalse(controller.changeStatus("no-such-id", ItemStatus.WEARABLE))
-    }
-
     @Test
     fun deleteCanBeUndoneBackToOriginalPosition() {
         val controller = controller()
@@ -120,12 +107,12 @@ class WardrobeControllerTest {
     }
 
     @Test
-    fun detailLineOmitsMissingSize() {
+    fun detailLineOnlyShowsColor() {
         val bag = WardrobeEntry(
             id = "bag", name = "托特包", colorName = "燕麦棕",
             category = Category.BAG, kind = GarmentKind.BAG,
         )
         assertEquals("燕麦棕", bag.detail)
-        assertEquals("驼色 · M", demoWardrobeEntries.first().detail)
+        assertEquals("驼色", demoWardrobeEntries.first().detail)
     }
 }

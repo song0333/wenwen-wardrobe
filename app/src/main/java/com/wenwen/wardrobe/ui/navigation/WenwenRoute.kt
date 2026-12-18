@@ -1,11 +1,12 @@
 package com.wenwen.wardrobe.ui.navigation
 
 /**
- * 十五页路由表。页面顺序和底栏规则以 design-spec.md 为准：
- * 今日、衣橱、搭配是底部三 Tab；其余二级页（录入、周计划、洗牌、试穿、
- * 单品详情、设置、收藏、尺码建议、分享、我的风格、穿着统计、喜欢）和二级流程页
+ * 路由表。页面顺序和底栏规则以 design-spec.md 为准：
+ * 今日、衣橱、搭配是底部三 Tab；其余二级页（录入、洗牌、试穿、
+ * 单品详情、设置、收藏、我的风格、喜欢）和二级流程页
  * （连拍录入、待确认 Issue #85；单品选择器、锁定抽屉 Issue #86；
- * 编辑、定版确认、失效搭配 Issue #87；设置二级七页 Issue #88）无底栏。
+ * 编辑、定版确认 Issue #87；设置二级七页 Issue #88）无底栏。
+ * 周计划、尺码建议、分享、穿着统计、失效搭配已随减法删除（Issue #132）。
  */
 enum class WenwenRoute(
     val title: String,
@@ -18,14 +19,10 @@ enum class WenwenRoute(
     TryOn("试穿", isTab = false, showsBottomBar = false),
     Shuffle("洗牌搭配", isTab = false, showsBottomBar = false),
     Import("录入衣服", isTab = false, showsBottomBar = false),
-    WeekPlan("本周计划", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
     Settings("设置", isTab = false, showsBottomBar = false),
     Favorites("收藏", isTab = false, showsBottomBar = false),
-    SizeAdvice("尺码建议", isTab = false, showsBottomBar = false),
-    Share("分享", isTab = false, showsBottomBar = false),
     Style("我的风格", isTab = false, showsBottomBar = false),
-    Stats("穿着统计", isTab = false, showsBottomBar = false),
     Likes("喜欢", isTab = false, showsBottomBar = false),
     CaptureFlow("连拍录入", isTab = false, showsBottomBar = false),
     PendingConfirm("待确认", isTab = false, showsBottomBar = false),
@@ -33,7 +30,6 @@ enum class WenwenRoute(
     LockDrawer("锁定单品", isTab = false, showsBottomBar = false),
     EditItem("编辑单品", isTab = false, showsBottomBar = false),
     Finalize("定版确认", isTab = false, showsBottomBar = false),
-    InvalidOutfit("搭配需要调整", isTab = false, showsBottomBar = false),
     ReminderSettings("提醒", isTab = false, showsBottomBar = false),
     UpdateSettings("应用更新", isTab = false, showsBottomBar = false),
     AboutSettings("关于", isTab = false, showsBottomBar = false),

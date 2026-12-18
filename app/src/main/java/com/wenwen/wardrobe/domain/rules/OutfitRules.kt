@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe.domain.rules
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
@@ -13,21 +12,17 @@ import kotlin.random.Random
  * docs/IMPLEMENTATION-PLAN-DETAILED.md 批次 2 B2。
  */
 
-/** 单品会被用到的三个入口。三处共用同一套四态过滤。 */
-enum class OutfitSurface { RECOMMENDATION, WEEK_PLAN, SHUFFLE }
+/** 单品会被用到的入口。状态四态已随减法删除（Issue #132），只过滤已删除。 */
+enum class OutfitSurface { RECOMMENDATION, SHUFFLE }
 
 object EligibilityRules {
-    /**
-     * 只有可穿且未删除的单品能进推荐、周计划和洗牌。
-     * 洗衣中和已收纳明确排除；待修补同样穿不了，一并排除。
-     */
-    fun isEligible(item: WardrobeItem): Boolean =
-        item.deletedAt == null && item.status == ItemStatus.WEARABLE
+    /** 未删除的单品能进推荐和洗牌。 */
+    fun isEligible(item: WardrobeItem): Boolean = item.deletedAt == null
 
     fun eligibleItems(items: List<WardrobeItem>, surface: OutfitSurface): List<WardrobeItem> =
         items.filter { isEligible(it) }
 
-    /** 一套搭配是否还能用：每件都在衣橱里且可穿。缺件或有洗衣中、已收纳、待修补、已删除都不可用。 */
+    /** 一套搭配是否还能用：每件都在衣橱里且未删除。缺件或有已删除单品都不可用。 */
     fun isOutfitUsable(outfit: Outfit, itemsById: Map<String, WardrobeItem>): Boolean =
         outfit.deletedAt == null &&
             outfit.itemIds.isNotEmpty() &&
@@ -47,14 +42,14 @@ object LockRules {
     }
 
     /**
-     * 把一件未锁定单品换成另一件。锁定的不许换；新单品必须可穿、
+     * 把一件未锁定单品换成另一件。锁定的不许换；新单品必须未删除、
      * 同分类、不在这套里。换完锁定集合不变。
      */
     fun replaceItem(outfit: Outfit, oldItemId: String, newItem: WardrobeItem, oldItem: WardrobeItem): Outfit {
         require(oldItemId in outfit.itemIds) { "要换的单品不在这套搭配里" }
         check(oldItemId !in outfit.lockedItemIds) { "锁定的单品不能替换，先取消锁定" }
         require(newItem.id.isNotBlank() && newItem.id !in outfit.itemIds) { "新单品已经在这套搭配里" }
-        require(EligibilityRules.isEligible(newItem)) { "新单品现在不可穿，不能换进来" }
+        require(EligibilityRules.isEligible(newItem)) { "新单品已删除，不能换进来" }
         require(newItem.category == oldItem.category) { "只能换同分类的单品" }
         return outfit.copy(
             itemIds = outfit.itemIds.map { if (it == oldItemId) newItem.id else it },
@@ -63,7 +58,7 @@ object LockRules {
 
     /**
      * 洗牌或 AI 补全时重组一套：锁定单品原位不动，未锁定位置从候选池里
-     * 换同分类可穿单品。候选不够时保留原单品，不凑不可穿的进来。
+     * 换同分类单品。候选不够时保留原单品，不凑已删除的进来。
      * random 可注入种子，测试和复现都靠它。
      */
     fun reshuffle(
@@ -129,38 +124,7 @@ object CollectionRules {
         }
 }
 
-object WearStatsRules {
-    /** 闲置门槛：这么多天没穿算闲置。只温和提示，不用愧疚话术。 */
-    const val IDLE_THRESHOLD_DAYS = 90L
-    private const val DAY_MS = 86_400_000L
-
-    /**
-     * 利用率口径只在这里定义：穿过次数除以拥有天数，上限 1。
-     * 录入时间缺失或在未来时数据不足，返回 null，界面显示暂无，不编数字。
-     */
-    fun utilizationRate(item: WardrobeItem, todayEpochDay: Long): Double? {
-        if (item.createdAt <= 0L) return null
-        val ownedDays = todayEpochDay - item.createdAt / DAY_MS
-        if (ownedDays < 0L) return null
-        return (item.wearCount.toDouble() / maxOf(1L, ownedDays)).coerceIn(0.0, 1.0)
-    }
-
-    /** 闲置天数：从上次穿着算，没穿过从录入算。录入时间缺失返回 null。 */
-    fun idleDays(item: WardrobeItem, todayEpochDay: Long): Long? {
-        val baseMs = item.lastWornAt ?: item.createdAt
-        if (baseMs <= 0L) return null
-        return maxOf(0L, todayEpochDay - baseMs / DAY_MS)
-    }
-
-    /** 闲置列表：只看可穿单品，闲置最久排前面。 */
-    fun idleItems(items: List<WardrobeItem>, todayEpochDay: Long): List<WardrobeItem> =
-        items
-            .filter { EligibilityRules.isEligible(it) }
-            .mapNotNull { item -> idleDays(item, todayEpochDay)?.let { days -> item to days } }
-            .filter { it.second >= IDLE_THRESHOLD_DAYS }
-            .sortedWith(compareByDescending<Pair<WardrobeItem, Long>> { it.second }.thenBy { it.first.id })
-            .map { it.first }
-
+object OutfitSlotRules {
     /** 搭配部位顺序，本地规则和补全共用。 */
     val SLOT_ORDER: List<Category> = listOf(
         Category.TOP, Category.DRESS, Category.BOTTOM,

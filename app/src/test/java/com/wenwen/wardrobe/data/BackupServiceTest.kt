@@ -169,16 +169,13 @@ class BackupServiceTest {
     }
 
     @Test
-    fun clearAllRemovesDataPhotosAndBodyInfo() = runBlocking {
+    fun clearAllRemovesDataAndPhotos() = runBlocking {
         seed(item("1"), item("2", deletedAt = now))
-        context.getSharedPreferences("body-info", Context.MODE_PRIVATE)
-            .edit().putInt("height-cm", 165).commit()
         service.ensureDailySnapshot()
         val message = service.clearAllData()
         assertNull(message)
         assertEquals(WardrobeData(), service.loadData())
         assertFalse(File(context.filesDir, "photos/$hash-main.webp").exists())
-        assertFalse(service.bodyInfoPresent())
         assertEquals(0L, service.storageBytes().dailySnapshotBytes)
     }
 

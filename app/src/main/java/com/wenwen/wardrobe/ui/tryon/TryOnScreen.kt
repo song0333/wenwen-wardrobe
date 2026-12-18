@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +76,7 @@ import kotlinx.coroutines.launch
 /**
  * 04 试穿页，全 App 的风格锚点。对齐 visual-baseline/v0.1.0 试穿页亮暗基准图：
  * 居中标题、分段控件上身分解图层、真人大图、5 件单品横条、
- * 就穿这套和换一套双按钮、收藏尺码分享次级入口。无底部导航。
+ * 就穿这套和换一套双按钮、收藏次级入口。无底部导航。
  * 分段切换只换大图区，单品横条不变；真人试穿只在定版时生成，
  * 生成中保留旧图和进度文案，失败保留分解视图加重试。演示数据带演示标签。
  */
@@ -166,11 +167,6 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeaderIconButton(
-                iconRes = R.drawable.ic_share,
-                description = "分享这套搭配",
-                onClick = { onNavigate(WenwenRoute.Share) },
-            )
             Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
@@ -183,20 +179,6 @@ private fun TryOnHeader(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit) {
                         onClick = {
                             menuOpen = false
                             onNavigate(WenwenRoute.Favorites)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("尺码建议") },
-                        onClick = {
-                            menuOpen = false
-                            onNavigate(WenwenRoute.SizeAdvice)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("分享") },
-                        onClick = {
-                            menuOpen = false
-                            onNavigate(WenwenRoute.Share)
                         },
                     )
                 }
@@ -398,7 +380,6 @@ private fun TryOnContent(
                     controller.toggleFavorite()
                     version++
                 },
-                onNavigate = onNavigate,
             )
             // 提示文案排在次级入口之后，不把入口顶出首屏
             if (notice != null) {
@@ -662,12 +643,6 @@ private fun TryOnHero(
                 onClick = onLikeClick,
                 tint = if (liked) colors.accentPink else null,
                 filled = liked,
-            )
-        }
-        if (mode == TryOnViewMode.ON_BODY) {
-            HeroPill(
-                text = outfit.sizeHint,
-                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
             )
         }
         if (mode == TryOnViewMode.ON_BODY) {
@@ -994,7 +969,7 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 单品横条：卡高 80dp、卡宽约 62dp、间距 6dp，暖米底托商品图；第一件粉色描边加粉勾，名称下带颜色尺码副行。 */
+/** 单品横条：卡高 80dp、卡宽约 62dp、间距 6dp，暖米底托商品图；第一件粉色描边加粉勾，名称下带颜色副行。 */
 @Composable
 private fun TryOnItemStrip(
     items: List<TodayItem>,
@@ -1013,7 +988,7 @@ private fun TryOnItemStrip(
                     .clickable { onItemClick(item) }
                     .semantics {
                         role = Role.Button
-                        contentDescription = "${item.name}，${item.detail}，可穿"
+                        contentDescription = "${item.name}，${item.detail}"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1211,29 +1186,17 @@ private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
 private fun SecondaryEntries(
     favorited: Boolean,
     onFavoriteClick: () -> Unit,
-    onNavigate: (WenwenRoute) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
         SecondaryEntry(
             iconRes = if (favorited) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
             label = if (favorited) "已收藏" else "收藏搭配",
             description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
             onClick = onFavoriteClick,
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryEntry(
-            iconRes = R.drawable.ic_ruler,
-            label = "尺码建议",
-            description = "查看尺码建议",
-            onClick = { onNavigate(WenwenRoute.SizeAdvice) },
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryEntry(
-            iconRes = R.drawable.ic_share,
-            label = "分享",
-            description = "分享这套搭配",
-            onClick = { onNavigate(WenwenRoute.Share) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.width(120.dp),
         )
     }
 }

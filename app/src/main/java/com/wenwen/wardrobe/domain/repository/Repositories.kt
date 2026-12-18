@@ -3,7 +3,6 @@ package com.wenwen.wardrobe.domain.repository
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -15,7 +14,7 @@ import kotlinx.coroutines.flow.Flow
 interface ItemRepository {
     fun observeItems(): Flow<List<WardrobeItem>>
     suspend fun getItem(id: String): WardrobeItem?
-    /** 新增或更新。wearCount 和 lastWornAt 由穿着记录汇总，传入值会被忽略。 */
+    /** 新增或更新。 */
     suspend fun upsertItem(item: WardrobeItem): WardrobeItem
     suspend fun deleteItem(id: String)
 
@@ -32,9 +31,9 @@ interface OutfitRepository {
 
 interface WearRecordRepository {
     fun observeWearRecords(itemId: String): Flow<List<WearRecord>>
-    /** 记一次穿着，同时汇总更新单品的 wearCount 和 lastWornAt。 */
+    /** 记一次穿着。记录只作后台推荐信号，不在界面展示次数。 */
     suspend fun addWearRecord(record: WearRecord): WearRecord
-    /** 删除穿着记录（打标记），同时回退单品汇总。 */
+    /** 删除穿着记录（打标记）。 */
     suspend fun deleteWearRecord(id: String)
 
     /**
@@ -50,10 +49,3 @@ interface WearRecordRepository {
     }
 }
 
-interface WeekPlanRepository {
-    fun observeWeekPlan(fromDate: Long, toDate: Long): Flow<List<WeekPlanEntry>>
-    suspend fun getPlanForDate(planDate: Long): WeekPlanEntry?
-    /** 同一天只许一条未删除计划，冲突抛 IllegalStateException。 */
-    suspend fun upsertPlanEntry(entry: WeekPlanEntry): WeekPlanEntry
-    suspend fun deletePlanEntry(id: String)
-}

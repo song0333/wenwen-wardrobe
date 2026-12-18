@@ -107,7 +107,6 @@ fun MatchScreen(
         MatchHeader(
             isDemo = isDemo,
             onBack = onBack,
-            onShareClick = { onNavigate(WenwenRoute.Share) },
             onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
         )
         Spacer(Modifier.height(18.dp))
@@ -140,7 +139,6 @@ fun MatchScreen(
 private fun MatchHeader(
     isDemo: Boolean,
     onBack: () -> Unit,
-    onShareClick: () -> Unit,
     onShuffleClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -169,13 +167,6 @@ private fun MatchHeader(
                 if (isDemo) DemoBadge()
             }
             Row(modifier = Modifier.align(Alignment.CenterEnd)) {
-                HeaderIconButton(
-                    iconSize = 21.dp,
-                    iconRes = R.drawable.ic_share,
-                    description = "分享这套搭配",
-                    onClick = onShareClick,
-                    modifier = Modifier.offset(x = 12.dp),
-                )
                 HeaderIconButton(
                     iconSize = 19.dp,
                     iconRes = R.drawable.ic_more,
@@ -351,7 +342,7 @@ private fun MatchBuilderSection(
                 description = if (controller.saved) "搭配已保存" else "保存这套搭配",
                 onClick = {
                     notice = if (controller.save()) {
-                        "已保存，可在今日页和周计划里选用。"
+                        "已保存，可在收藏里查看。"
                     } else {
                         "还差 ${MatchSlot.entries.size - controller.selectedCount} 个部位，选齐再保存。"
                     }
@@ -738,7 +729,7 @@ private fun SlotRow(
     }
 }
 
-/** 部位选择列表，只列可穿单品，当前件带已选标记。 */
+/** 部位选择列表，当前件带已选标记。 */
 @Composable
 private fun SlotPicker(
     slot: MatchSlot,
@@ -756,7 +747,7 @@ private fun SlotPicker(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "选${slot.label}，只列可穿的",
+            "选${slot.label}",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
@@ -954,7 +945,7 @@ private fun MatchLoadingCard() {
             color = colors.textPrimary,
         )
         Text(
-            "可穿的单品马上列好。",
+            "单品马上列好。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
@@ -973,12 +964,12 @@ private fun MatchEmptyWardrobeGuide(onImportClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
-            "还没有可穿的单品",
+            "还没有单品",
             style = WenwenTokens.Typography.titleSmall,
             color = colors.textPrimary,
         )
         Text(
-            "先把洗衣中的改回可穿，或者录入几件常穿的，就能开始搭配。",
+            "先录入几件常穿的，就能开始搭配。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )

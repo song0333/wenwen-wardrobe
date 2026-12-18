@@ -18,10 +18,9 @@ import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
 import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
-import com.wenwen.wardrobe.ui.detail.ItemDetailData
+import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.navigation.DemoSessionStore
@@ -109,9 +108,8 @@ class EditFinalizeWiringTest {
         val demo = resolveItem("coat", emptyList(), store)
         assertTrue(demo is ItemResolution.Demo)
         assertEquals("羊绒大衣", (demo as ItemResolution.Demo).item.name)
-        // 统计页闲置行是独立演示单品，名字与统计行一致。
-        val stats = resolveItem("stats-floral-dress", emptyList(), store)
-        assertEquals("碎花连衣裙", (stats as ItemResolution.Demo).item.name)
+        // 统计页已删，旧统计演示 id 不再解析成演示单品。
+        assertEquals(ItemResolution.Missing, resolveItem("stats-floral-dress", emptyList(), store))
         // 未知 id 与缺 id 都明示缺失，不造演示数据冒充。
         assertEquals(ItemResolution.Missing, resolveItem("no-such-item", emptyList(), store))
         assertEquals(ItemResolution.Missing, resolveItem(null, emptyList(), store))
@@ -152,22 +150,20 @@ class EditFinalizeWiringTest {
                 name = "驼色羊绒大衣",
                 categoryLabel = "外套",
                 seasonLabel = "四季",
-                status = ItemStatus.WASHING,
             ),
             deleted = false,
         )
         val after = store.item("coat")!!
         assertEquals("驼色羊绒大衣", after.name)
-        assertEquals(ItemStatus.WASHING, after.status)
-        assertEquals(before.wearCount, after.wearCount)
+        assertEquals(before.category, after.category)
         // 删除后查不到，撤销删除后同一件回来。
         store.applyEdit(
-            EditableItem("coat", after.name, "外套", "四季", after.status),
+            EditableItem("coat", after.name, "外套", "四季"),
             deleted = true,
         )
         assertNull(store.item("coat"))
         store.applyEdit(
-            EditableItem("coat", after.name, "外套", "四季", after.status),
+            EditableItem("coat", after.name, "外套", "四季"),
             deleted = false,
         )
         assertEquals("驼色羊绒大衣", store.item("coat")!!.name)
@@ -181,43 +177,29 @@ class EditFinalizeWiringTest {
         assertEquals(outfit.items.map { it.name }, slots.map { it.itemName })
         assertEquals(listOf("外套", "上衣", "下装", "鞋", "包"), slots.map { it.partLabel })
         assertTrue(slots.all { it.itemId.isNotBlank() })
-        val countsBefore = slots.associate { it.itemId to store.item(it.itemId)!!.wearCount }
-        val lastWornBefore = slots.associate { it.itemId to store.item(it.itemId)!!.lastWornDaysAgo }
         val recorder = FinalizeWearRecorder(DemoWearRecordRepository(store))
         assertTrue(recorder.confirm(slots))
         slots.forEach { slot ->
             assertEquals(1, store.wearRecordsOf(slot.itemId).size)
-            assertEquals(countsBefore.getValue(slot.itemId) + 1, store.item(slot.itemId)!!.wearCount)
-            assertEquals(0, store.item(slot.itemId)!!.lastWornDaysAgo)
         }
         // 重复确认不重复记。
         assertFalse(recorder.confirm(slots))
-        // 误确认纠正真实撤销整批，次数回退。
+        // 误确认纠正真实撤销整批记录。
         assertTrue(recorder.correct())
         slots.forEach { slot ->
             assertTrue(store.wearRecordsOf(slot.itemId).isEmpty())
-            assertEquals(countsBefore.getValue(slot.itemId), store.item(slot.itemId)!!.wearCount)
-            // 纠正后最近穿着回种子基线，不留今天穿过。
-            assertEquals(lastWornBefore.getValue(slot.itemId), store.item(slot.itemId)!!.lastWornDaysAgo)
         }
         assertFalse(recorder.correct())
-        // 详情手动记录后定版再纠正：手动的今天保留，只撤销定版那批。
-        val manual = store.item(slots.first().itemId)!!
-        store.applyDetail(
-            ItemDetailData(
-                id = manual.id,
-                wearCount = manual.wearCount + 1,
-                lastWornDaysAgo = 0,
-            ),
-            deleted = false,
+        // 手动记录后定版再纠正：手动记录保留，只撤销定版那批。
+        DemoWearRecordRepository(store).addWearRecord(
+            WearRecord(id = "manual-1", itemId = slots.first().itemId, wornDate = 20_000L),
         )
         val recorder2 = FinalizeWearRecorder(DemoWearRecordRepository(store))
         assertTrue(recorder2.confirm(slots))
         assertTrue(recorder2.correct())
-        assertEquals(0, store.item(slots.first().itemId)!!.lastWornDaysAgo)
         assertEquals(
-            countsBefore.getValue(slots.first().itemId) + 1,
-            store.item(slots.first().itemId)!!.wearCount,
+            listOf("manual-1"),
+            store.wearRecordsOf(slots.first().itemId).map { it.id },
         )
     } }
 
@@ -442,7 +424,6 @@ class EditFinalizeWiringTest {
             runBlocking {
                 assertEquals(1, wears.observeWearRecords("real-coat").first().size)
                 assertEquals(1, wears.observeWearRecords("real-top").first().size)
-                assertEquals(1, items.getItem("real-coat")!!.wearCount)
             }
             composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
                 .performScrollTo().performClick()
@@ -452,7 +433,6 @@ class EditFinalizeWiringTest {
             runBlocking {
                 assertTrue(wears.observeWearRecords("real-coat").first().isEmpty())
                 assertTrue(wears.observeWearRecords("real-top").first().isEmpty())
-                assertEquals(0, items.getItem("real-coat")!!.wearCount)
             }
         } finally {
             db.close()

@@ -307,23 +307,20 @@ class SettingsDetailScreenTest {
     }
 
     @Test
-    fun privacyClearBodyInfo() {
-        var saved: SettingsDetailState? = null
+    fun privacyHasNoBodyInfoRow() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 PrivacySettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onStateChange = { saved = it },
-                    onClearBodyInfo = { true },
                 )
             }
         }
+        composeRule.onNodeWithContentDescription("照片，只存本机，不上传")
+            .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("身体信息，只用于尺码建议，可清空")
-            .performClick()
-        composeRule.onNodeWithContentDescription("清空身体信息").performClick()
-        composeRule.onNodeWithText("确认清空").performClick()
-        assertEquals(false, saved?.bodyInfoPresent)
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("清空身体信息").assertDoesNotExist()
     }
 
 

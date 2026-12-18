@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 08 单品详情交互：状态切换、喜欢、用它搭一套跳转。361x800 同截图口径。 */
+/** 08 单品详情交互：喜欢、记录穿着、用它搭一套跳转。361x800 同截图口径。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -23,47 +23,50 @@ class ItemDetailScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun detailShowsDesignContentAndNavigates() {
+    fun detailShowsBasicContentAndNavigates() {
         var navigated: WenwenRoute? = null
+        var recordWearCalls = 0
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                ItemDetailScreen(onBack = {}, onNavigate = { navigated = it })
+                ItemDetailScreen(
+                    onBack = {},
+                    onNavigate = { navigated = it },
+                    onRecordWear = { recordWearCalls++ },
+                )
             }
         }
         composeRule.onNodeWithText("羊绒大衣").assertExists()
-        composeRule.onNodeWithText("12 次").assertExists()
-        composeRule.onNodeWithText("主卧衣柜").assertExists()
-        composeRule.onNodeWithContentDescription("洗衣中").performClick()
-        composeRule.onNodeWithContentDescription("洗衣中，已选中").assertExists()
-        composeRule.onNodeWithText("已改为洗衣中，不进推荐").assertExists()
-        composeRule.onNodeWithContentDescription("可穿").performClick()
+        composeRule.onNodeWithText("驼色 · 外套").assertExists()
+        composeRule.onNodeWithText("12 次").assertDoesNotExist()
+        composeRule.onNodeWithText("主卧衣柜").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("洗衣中").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("喜欢").performClick()
         composeRule.onNodeWithContentDescription("已喜欢").assertExists()
+        composeRule.onNodeWithContentDescription("记录穿着").performClick()
+        composeRule.onNodeWithText("已记录穿着").assertExists()
+        assertEquals(1, recordWearCalls)
         composeRule.onNodeWithContentDescription("用它搭一套").performClick()
         assertEquals(WenwenRoute.Match, navigated)
     }
 
     @Test
-    fun statusChipsFillWidthAndPrimaryButtonStaysAt714() {
+    fun primaryButtonMovesUpAfterSubtraction() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 ItemDetailScreen(onBack = {}, onNavigate = {})
             }
         }
         // 361x800 口径密度 1，boundsInRoot 像素即 dp。
-        val first = composeRule.onNodeWithContentDescription("可穿，已选中")
+        // 四格数据和状态胶囊删除后，常搭组合与主按钮上移收拢。
+        val combo = composeRule.onNodeWithContentDescription("配直筒西裤")
             .fetchSemanticsNode().boundsInRoot
-        val last = composeRule.onNodeWithContentDescription("待修补")
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals(20f, first.left, 1f)
-        assertEquals(341f, last.right, 1f)
-        assertEquals(first.width, last.width, 1f)
         val button = composeRule.onNodeWithContentDescription("用它搭一套")
             .fetchSemanticsNode().boundsInRoot
+        assertEquals(20f, combo.left, 1f)
+        assertTrue("常搭组合 y=${combo.top}", combo.top in 440f..470f)
         assertEquals(20f, button.left, 1f)
-        assertEquals(714f, button.top, 1f)
+        assertTrue("主按钮 y=${button.top}", button.top in 590f..620f)
         assertEquals(321f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
-        assertEquals(492f, first.top, 1f)
     }
 }

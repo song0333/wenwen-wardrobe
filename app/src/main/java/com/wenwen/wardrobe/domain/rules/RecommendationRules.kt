@@ -9,12 +9,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 推荐降级规则。依据 docs/SPECS-DRAFT.md AI 接口一：
- * 推荐 8 秒超时降级本地规则；候选先过滤洗衣中和已收纳；
+ * 推荐 8 秒超时降级本地规则；候选先过滤已删除；穿了记录只作后台信号参与排序，不展示数字；
  * 理由只许一句话最长 30 字；输出单品必须在候选内，校验不过整套丢弃。
  * 真 AI 和模拟实现都在批次 4 B4 接入，这里只定领域形状和降级行为，
  * 不出现服务商和模型名。
  */
 enum class RecommendationSourceKind { AI, LOCAL_RULE }
+
+/**
+ * 穿了记录的后台信号：由穿着记录汇总，只喂推荐排序，不在界面展示。
+ * count 是穿过次数，lastWornEpochDay 是最近一次穿着日。
+ */
+data class WearSignal(val count: Int = 0, val lastWornEpochDay: Long? = null)
 
 data class RecommendationRequest(
     val candidateItems: List<WardrobeItem>,
@@ -22,6 +28,7 @@ data class RecommendationRequest(
     val excludedOutfitKeys: Set<String> = emptySet(),
     val count: Int = 1,
     val season: Season? = null,
+    val wearSignals: Map<String, WearSignal> = emptyMap(),
 )
 
 data class RecommendedOutfit(
@@ -34,11 +41,11 @@ data class RecommendedOutfit(
 }
 
 object LocalRuleRecommender {
-    const val REASON = "按季节和闲置优先凑的一套"
+    const val REASON = "按季节和最近穿着凑的一套"
 
     /**
-     * 本地规则凑套：只用可穿单品，锁定单品保留，
-     * 其余部位按季节匹配、闲置久、穿得少、id 顺序确定性挑选。
+     * 本地规则凑套：只用未删除单品，锁定单品保留，
+     * 其余部位按季节匹配、穿得少、久未穿、id 顺序确定性挑选。
      * 凑不齐上装或连衣裙时返回空，不硬凑。count 套之间轮换未锁定部位。
      */
     fun recommend(request: RecommendationRequest): List<RecommendedOutfit> {
@@ -56,7 +63,7 @@ object LocalRuleRecommender {
         var variant = 0
         // 轮换次数有上限，候选太少凑不出新套时停下，不死循环
         while (results.size < request.count && variant < request.count + eligible.size + 1) {
-            val outfit = buildOne(eligible, locked, request.season, variant)
+            val outfit = buildOne(eligible, locked, request.season, request.wearSignals, variant)
             variant++
             if (outfit == null) break
             if (outfit.key in seen) continue
@@ -70,6 +77,7 @@ object LocalRuleRecommender {
         eligible: List<WardrobeItem>,
         locked: List<WardrobeItem>,
         season: Season?,
+        wearSignals: Map<String, WearSignal>,
         variant: Int,
     ): RecommendedOutfit? {
         val chosen = locked.toMutableList()
@@ -81,7 +89,7 @@ object LocalRuleRecommender {
             if (category in lockedCategories) return null
             val options = eligible
                 .filter { it.category == category && it.id !in chosen.map { c -> c.id } }
-                .sortedWith(rankComparator(season))
+                .sortedWith(rankComparator(season, wearSignals))
             if (options.isEmpty()) return null
             return options[variant % options.size]
         }
@@ -107,7 +115,7 @@ object LocalRuleRecommender {
         pick(Category.SHOES)?.let { chosen += it }
         pick(Category.BAG)?.let { chosen += it }
 
-        val ordered = chosen.sortedBy { WearStatsRules.SLOT_ORDER.indexOf(it.category) }
+        val ordered = chosen.sortedBy { OutfitSlotRules.SLOT_ORDER.indexOf(it.category) }
         return RecommendedOutfit(
             itemIds = ordered.map { it.id },
             reason = REASON,
@@ -115,12 +123,15 @@ object LocalRuleRecommender {
         )
     }
 
-    /** 季节匹配排前面，其次没穿过和闲置久的，再按 id 保证结果稳定。 */
-    private fun rankComparator(season: Season?): Comparator<WardrobeItem> =
+    /** 季节匹配排前面，其次穿得少、久未穿的，再按 id 保证结果稳定。 */
+    private fun rankComparator(
+        season: Season?,
+        wearSignals: Map<String, WearSignal>,
+    ): Comparator<WardrobeItem> =
         compareBy<WardrobeItem> { item ->
             if (season == null || season in item.seasons || Season.ALL_SEASON in item.seasons) 0 else 1
-        }.thenBy { it.wearCount }
-            .thenBy { it.lastWornAt ?: Long.MIN_VALUE }
+        }.thenBy { wearSignals[it.id]?.count ?: 0 }
+            .thenBy { wearSignals[it.id]?.lastWornEpochDay ?: Long.MIN_VALUE }
             .thenBy { it.id }
 }
 

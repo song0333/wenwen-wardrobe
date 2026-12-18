@@ -1,22 +1,21 @@
 package com.wenwen.wardrobe.ui.flowselector
 
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.domain.model.Season
 
 /**
  * 18 单品选择器 + 19 锁定抽屉的状态与纯逻辑（Issue #86）。
  *
  * 规则来源 docs/FLOW-DESIGN-SPEC.md 18/19 节与通用规则：
- * 18 只显示可穿、锁定部位不动、搜索加品类季节筛选、单选描边加勾、
- * 无结果去衣橱改状态或清筛选、提交前复查可用性、图片失败仍显示名称状态、
+ * 18 锁定部位不动、搜索加品类季节筛选、单选描边加勾、
+ * 无结果去衣橱或清筛选、提交前复查可用性、图片失败仍显示名称、
  * 返回不改原搭配、长列表位置恢复。
  * 19 底部抽屉多件锁定、无可组合提示解锁、解除即时生效、
  * 应用失败保留勾选不部分保存、喜欢撤销回原卡、手势与纵向滚动不冲突。
  * 数据先模拟，接口形状按真服务预留。本文件不接导航、不碰数据层。
  */
 
-/** 选择器里的一件单品。imageFailed 时图区占位，名称和状态照常显示。 */
+/** 选择器里的一件单品。imageFailed 时图区占位，名称照常显示。 */
 data class SelectorItem(
     val id: String,
     val name: String,
@@ -26,10 +25,9 @@ data class SelectorItem(
     val season: Season,
     val seasonLabel: String,
     val colorName: String = "",
-    val status: ItemStatus = ItemStatus.WEARABLE,
     val imageFailed: Boolean = false,
 ) {
-    val statusLine: String get() = "可穿 · $seasonLabel"
+    val statusLine: String get() = seasonLabel
 }
 
 /** 筛选胶囊一项。categoryLabel 与 season 都为空表示全部。 */
@@ -67,8 +65,8 @@ sealed interface SelectorUiState {
 
 /**
  * 18 选择器纯逻辑。
- * 候选先限定目标部位和可穿状态，再叠搜索与筛选；
- * 不可穿单品搜到了也不出现。返回不调用 submit 就不改原搭配。
+ * 候选先限定目标部位，再叠搜索与筛选。
+ * 返回不调用 submit 就不改原搭配。
  */
 class ItemSelectorController(
     items: List<SelectorItem>,
@@ -94,19 +92,18 @@ class ItemSelectorController(
 
     init {
         require(filters.isNotEmpty()) { "筛选胶囊不能为空" }
-        // 初始选中和手动选择同一口径：目标部位且可穿才算选中
+        // 初始选中和手动选择同一口径：目标部位才算选中
         selectedId = initialSelectedId?.takeIf { id ->
-            pool.any { it.id == id && it.slotLabel == targetSlotLabel && it.status == ItemStatus.WEARABLE }
+            pool.any { it.id == id && it.slotLabel == targetSlotLabel }
         }
     }
 
-    /** 只显示可穿的目标部位单品，再按搜索和筛选收窄。 */
+    /** 只显示目标部位单品，再按搜索和筛选收窄。 */
     fun visibleItems(): List<SelectorItem> {
         val filter = filters[filterIndex]
         val q = query.trim()
         return pool.filter { item ->
             item.slotLabel == targetSlotLabel &&
-                item.status == ItemStatus.WEARABLE &&
                 (filter.categoryLabel == null || item.categoryLabel == filter.categoryLabel) &&
                 (filter.season == null || item.season == filter.season || item.season == Season.ALL_SEASON) &&
                 (q.isEmpty() || item.name.contains(q) || item.colorName.contains(q))
@@ -115,12 +112,11 @@ class ItemSelectorController(
 
     val hasActiveFilter: Boolean get() = query.isNotBlank() || filterIndex != 0
 
-    /** 加载或重试拿到新列表时换池，搜索、筛选和仍可穿的选中都保留。 */
+    /** 加载或重试拿到新列表时换池，搜索、筛选和仍在池中的选中都保留。 */
     fun updateItems(items: List<SelectorItem>) {
         pool = items
         if (selectedId != null && items.none {
-                it.id == selectedId && it.slotLabel == targetSlotLabel &&
-                    it.status == ItemStatus.WEARABLE
+                it.id == selectedId && it.slotLabel == targetSlotLabel
             }
         ) {
             selectedId = null
@@ -149,7 +145,7 @@ class ItemSelectorController(
         scrollPosition = SelectorScrollPosition()
     }
 
-    /** 单选。只能选当前可见的可穿单品，选不中返回 false 且不改原选择。 */
+    /** 单选。只能选当前可见的单品，选不中返回 false 且不改原选择。 */
     fun select(id: String): Boolean {
         if (targetLocked) {
             statusMessage = "${targetSlotLabel}已锁定，先取消锁定再换"
@@ -166,7 +162,7 @@ class ItemSelectorController(
     }
 
     /**
-     * 提交前复查可用性：拿最新单品表核对选中件是否仍可穿、仍属目标部位。
+     * 提交前复查可用性：拿最新单品表核对选中件是否仍在、仍属目标部位。
      * 复查不过不提交，保留搜索筛选，选中清空并给出提示，列表换成最新数据。
      * 复查通过才返回结果，锁定集合原样带回，一个都不动。
      */
@@ -181,9 +177,9 @@ class ItemSelectorController(
         }
         pool = freshItems
         val fresh = freshItems.firstOrNull { it.id == id }
-        if (fresh == null || fresh.status != ItemStatus.WEARABLE || fresh.slotLabel != targetSlotLabel) {
+        if (fresh == null || fresh.slotLabel != targetSlotLabel) {
             selectedId = null
-            statusMessage = "这件刚刚变得不可穿了，换一件吧"
+            statusMessage = "这件刚刚不在衣橱里了，换一件吧"
             return null
         }
         statusMessage = null

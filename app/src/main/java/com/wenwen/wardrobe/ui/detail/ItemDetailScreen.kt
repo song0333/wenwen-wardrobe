@@ -60,8 +60,9 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 08 单品详情页。无底栏。顶栏、大图卡、四格数据、状态胶囊、常搭组合、
+ * 08 单品详情页。无底栏。顶栏、大图卡、常搭组合、
  * 用它搭一套（默认锁定本件）、编辑信息/记录穿着。
+ * 四格数据与状态胶囊已随减法删除（Issue #132），空缺由常搭组合上移收拢。
  * 几何按设计包 v20261217 08 图实测（361x800），颜色只引用令牌。
  * 记录穿着图标设计为日历加号，共享集无此形，暂用 plus 并登记形状差。
  */
@@ -73,7 +74,7 @@ fun ItemDetailScreen(
     initialState: ItemDetailUiState = ItemDetailUiState.Content(ItemDetailData()),
     /** 编辑信息进 20，带当前单品快照，宿主按 id 解析真实或演示数据。 */
     onEdit: (ItemDetailData) -> Unit = { onNavigate(WenwenRoute.EditItem) },
-    /** 改状态、喜欢后回调，宿主回写本地库或演示会话。 */
+    /** 喜欢后回调，宿主回写本地库或演示会话。 */
     onDataChanged: (ItemDetailData) -> Unit = {},
     /** 记录穿着后回调，宿主写穿着记录或演示会话。 */
     onRecordWear: (ItemDetailData) -> Unit = onDataChanged,
@@ -117,7 +118,6 @@ fun ItemDetailScreen(
                     modifier = Modifier.align(Alignment.Center).semantics { heading() },
                 )
                 Row(Modifier.align(Alignment.CenterEnd)) {
-                    IconButton(R.drawable.ic_share, "分享") { onNavigate(WenwenRoute.Share) }
                     IconButton(R.drawable.ic_more, "更多") { showMore = !showMore }
                 }
             }
@@ -158,30 +158,10 @@ fun ItemDetailScreen(
                                     modifier = Modifier.align(Alignment.Center),
                                 )
                             }
-                            Row(
-                                Modifier.align(Alignment.TopStart).padding(12.dp)
-                                    .clip(WenwenTokens.Radius.capsule)
-                                    .background(colors.pageBackground.copy(alpha = 0.92f))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_ai_sparkle),
-                                    contentDescription = null,
-                                    tint = colors.accentPink,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    data.status.label,
-                                    style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
-                                    color = colors.textPrimary,
-                                )
-                            }
                             if (isDemo) {
                                 DemoBadge(
                                     Modifier.align(Alignment.TopStart)
-                                        .padding(start = 12.dp, top = 52.dp),
+                                        .padding(start = 12.dp, top = 12.dp),
                                 )
                             }
                             Box(
@@ -230,68 +210,7 @@ fun ItemDetailScreen(
                             style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
                             color = colors.textSecondary,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatCell("穿过", "${data.wearCount} 次", Modifier.weight(1f))
-                            StatCell("上次", data.lastWornLabel, Modifier.weight(1f))
-                            StatCell("利用率", data.utilizationLabel, Modifier.weight(1f))
-                            StatCell("存放位置", data.storageLocation, Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "状态",
-                            style = WenwenTokens.Typography.titleSmall.copy(
-                                fontSize = 17.sp, lineHeight = 23.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ItemStatus.entries.forEach { status ->
-                                val isSelected = data.status == status
-                                Box(
-                                    Modifier.weight(1f)
-                                        .height(WenwenTokens.Spacing.minTouchTarget)
-                                        .clickable(role = Role.RadioButton) {
-                                            statusText = controller.setStatus(status)
-                                            onDataChanged(controller.data)
-                                            version++
-                                        }
-                                        .semantics {
-                                            selected = isSelected
-                                            contentDescription = status.label +
-                                                if (isSelected) "，已选中" else ""
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        Modifier.fillMaxWidth().height(36.dp)
-                                            .clip(WenwenTokens.Radius.capsule)
-                                            .background(
-                                                if (isSelected) colors.stateSelected
-                                                else colors.iconBackground,
-                                            )
-                                            .padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            status.label,
-                                            style = WenwenTokens.Typography.caption.copy(
-                                                lineHeight = 17.sp,
-                                            ),
-                                            color = if (isSelected) colors.onChipSelected
-                                            else colors.textSecondary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(14.dp))
                         Text(
                             "常搭组合",
                             style = WenwenTokens.Typography.titleSmall.copy(
@@ -313,11 +232,7 @@ fun ItemDetailScreen(
                                     Column(
                                         Modifier.weight(1f)
                                             .clickable(role = Role.Button) {
-                                                if (controller.outfitLockId() != null) {
-                                                    onNavigate(WenwenRoute.Match)
-                                                } else {
-                                                    statusText = "先改回可穿，才能用它搭"
-                                                }
+                                                onNavigate(WenwenRoute.Match)
                                             }
                                             .semantics { contentDescription = combo.label },
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -354,11 +269,7 @@ fun ItemDetailScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         PrimaryButton("用它搭一套") {
-                            if (controller.outfitLockId() != null) {
-                                onNavigate(WenwenRoute.Match)
-                            } else {
-                                statusText = "先改回可穿，才能用它搭"
-                            }
+                            onNavigate(WenwenRoute.Match)
                         }
                         Row(Modifier.fillMaxWidth()) {
                             SecondaryAction(
@@ -435,34 +346,6 @@ private fun IconButton(
             contentDescription = null,
             tint = colors.textPrimary,
             modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-@Composable
-private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
-    val colors = LocalWenwenColors.current
-    Column(
-        modifier.height(55.dp).clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(14.dp))
-            .padding(vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            label,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 15.sp),
-            color = colors.textSecondary,
-            maxLines = 1,
-        )
-        Text(
-            value,
-            style = WenwenTokens.Typography.body.copy(
-                lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
         )
     }
 }

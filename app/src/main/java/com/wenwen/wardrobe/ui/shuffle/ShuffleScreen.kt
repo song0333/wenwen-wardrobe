@@ -120,7 +120,7 @@ fun ShuffleScreen(
         when (val state = initialState) {
             ShuffleUiState.Loading -> ShuffleLoadingCard()
             is ShuffleUiState.Empty -> ShuffleEmptyCard(
-                wearableCount = state.wearableCount,
+                availableCount = state.availableCount,
                 onImportClick = { onNavigate(WenwenRoute.Import) },
                 onWardrobeClick = { onNavigate(WenwenRoute.Wardrobe) },
             )
@@ -448,7 +448,7 @@ private fun ShuffleDeck(
 
 /**
  * 洗牌主卡，对齐基准图 05：真人照片内嵌卡片上部，
- * 五件单品在卡内下方成行，名称和颜色尺码在图下。
+ * 五件单品在卡内下方成行，名称和颜色在图下。
  * 第一套演示搭配显示生成素材，其余套保留图示占位。
  */
 @Composable
@@ -863,7 +863,7 @@ private fun ShuffleItemStrip(
                         role = Role.Button
                         selected = slot == selectedSlot
                         contentDescription = buildString {
-                            append("${item.name}，${item.detail}，可穿")
+                            append("${item.name}，${item.detail}")
                             if (locked) append("，已锁定")
                             if (slot == selectedSlot) append("，已选中")
                         }
@@ -1066,7 +1066,7 @@ private fun ShuffleLoadingCard() {
 
 @Composable
 private fun ShuffleEmptyCard(
-    wearableCount: Int,
+    availableCount: Int,
     onImportClick: () -> Unit,
     onWardrobeClick: () -> Unit,
 ) {
@@ -1080,13 +1080,12 @@ private fun ShuffleEmptyCard(
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
-            "可穿的衣服还不够凑一套",
+            "衣服还不够凑一套",
             style = WenwenTokens.Typography.titleSmall,
             color = colors.textPrimary,
         )
         Text(
-            "现在可穿的有 $wearableCount 件。先录几件常穿的，" +
-                "或把洗衣中的改回可穿，就能开始洗牌。",
+            "现在有 $availableCount 件。先录几件常穿的，就能开始洗牌。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )

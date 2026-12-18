@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 21 定版确认集成实证（Issue #87）：经导航宿主同款 FinalizeHostScreen
  * 与 FinalizeWearRecorder 接真实 Room 穿着记录仓储（内存库）。
- * 证明确认把记录写进库、误确认纠正把这批记录撤销且单品汇总回退，
+ * 证明确认把记录写进库、误确认纠正把这批记录撤销，记录只作后台信号，
  * 不是只看回调签名。演示单品只在本测试注入，生产不塞演示数据。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -88,7 +88,7 @@ class FinalizeHostScreenTest {
         )
     }
 
-    @Test fun confirmWritesRecordsAndCorrectionUndoesThemWithSummaryRollback() = runBlocking {
+    @Test fun confirmWritesRecordsAndCorrectionUndoesThem() = runBlocking {
         val coat = seedItem("驼色大衣", Category.OUTERWEAR)
         val top = seedItem("米白针织", Category.TOP)
         val slots = slotsOf(coat, top)
@@ -97,33 +97,25 @@ class FinalizeHostScreenTest {
         assertEquals(2, recorder.writtenRecordIds.size)
         assertEquals(1, wears.observeWearRecords(coat.id).first().size)
         assertEquals(1, wears.observeWearRecords(top.id).first().size)
-        assertEquals(1, items.getItem(coat.id)!!.wearCount)
-        assertEquals(20_000L * 86_400_000L, items.getItem(coat.id)!!.lastWornAt)
 
         // 重复确认幂等：不重复记。
         assertFalse(recorder.confirm(slots))
         assertEquals(1, wears.observeWearRecords(coat.id).first().size)
-        assertEquals(1, items.getItem(coat.id)!!.wearCount)
 
-        // 误确认纠正：本次写入的记录被撤销，汇总回退。
+        // 误确认纠正：本次写入的记录被撤销。
         val writtenIds = recorder.writtenRecordIds
         assertTrue(recorder.correct())
         assertTrue(recorder.writtenRecordIds.isEmpty())
         assertTrue(wears.observeWearRecords(coat.id).first().isEmpty())
         assertTrue(wears.observeWearRecords(top.id).first().isEmpty())
         writtenIds.forEach { assertNull(db.wearRecordDao().getById(it)) }
-        assertEquals(0, items.getItem(coat.id)!!.wearCount)
-        assertNull(items.getItem(coat.id)!!.lastWornAt)
-        assertEquals(0, items.getItem(top.id)!!.wearCount)
 
         // 重复纠正幂等：不重复回退、不报错。
         assertFalse(recorder.correct())
-        assertEquals(0, items.getItem(coat.id)!!.wearCount)
 
         // 纠正后再次确认：写入新记录，旧记录仍保持已撤销。
         assertTrue(recorder.confirm(slots))
         assertEquals(1, wears.observeWearRecords(coat.id).first().size)
-        assertEquals(1, items.getItem(coat.id)!!.wearCount)
         writtenIds.forEach { assertNull(db.wearRecordDao().getById(it)) }
         Unit
     }
@@ -137,7 +129,6 @@ class FinalizeHostScreenTest {
         assertFalse(recorder.confirm(slots))
         assertTrue(recorder.writtenRecordIds.isEmpty())
         assertTrue(wears.observeWearRecords(coat.id).first().isEmpty())
-        assertEquals(0, items.getItem(coat.id)!!.wearCount)
         Unit
     }
 
@@ -150,8 +141,6 @@ class FinalizeHostScreenTest {
         assertFalse(recorder.confirm(slots))
         assertTrue(recorder.writtenRecordIds.isEmpty())
         assertTrue(wears.observeWearRecords(coat.id).first().isEmpty())
-        assertEquals(0, items.getItem(coat.id)!!.wearCount)
-        assertNull(items.getItem(coat.id)!!.lastWornAt)
         Unit
     }
 
@@ -178,7 +167,7 @@ class FinalizeHostScreenTest {
         composeRule.onNodeWithText("已记入记录").assertIsDisplayed()
         runBlocking {
             assertEquals(1, wears.observeWearRecords(coat.id).first().size)
-            assertEquals(1, items.getItem(top.id)!!.wearCount)
+            assertEquals(1, wears.observeWearRecords(top.id).first().size)
         }
         composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
             .performScrollTo().performClick()
@@ -189,8 +178,6 @@ class FinalizeHostScreenTest {
         runBlocking {
             assertTrue(wears.observeWearRecords(coat.id).first().isEmpty())
             assertTrue(wears.observeWearRecords(top.id).first().isEmpty())
-            assertEquals(0, items.getItem(coat.id)!!.wearCount)
-            assertNull(items.getItem(coat.id)!!.lastWornAt)
         }
     }
 
@@ -199,15 +186,13 @@ class FinalizeHostScreenTest {
         wears.addWearRecord(
             WearRecord(id = "history-1", itemId = coat.id, wornDate = 19_000L),
         )
-        assertEquals(1, items.getItem(coat.id)!!.wearCount)
+        assertEquals(1, wears.observeWearRecords(coat.id).first().size)
         assertTrue(recorder.confirm(slotsOf(coat)))
-        assertEquals(2, items.getItem(coat.id)!!.wearCount)
+        assertEquals(2, wears.observeWearRecords(coat.id).first().size)
         assertTrue(recorder.correct())
-        // 只撤销本次批次，历史记录与汇总保留。
+        // 只撤销本次批次，历史记录保留。
         val remaining = wears.observeWearRecords(coat.id).first()
         assertEquals(listOf("history-1"), remaining.map { it.id })
-        assertEquals(1, items.getItem(coat.id)!!.wearCount)
-        assertEquals(19_000L * 86_400_000L, items.getItem(coat.id)!!.lastWornAt)
         Unit
     }
 

@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe
 
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -13,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列可穿。 */
+/** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列未删除单品。 */
 class MatchControllerTest {
 
     @Test
@@ -31,12 +30,11 @@ class MatchControllerTest {
     }
 
     @Test
-    fun optionsOnlyWearable() {
+    fun optionsListAllItemsForSlot() {
         val controller = demoMatchController()
         val topOptions = controller.optionsOf(MatchSlot.TOP)
-        assertTrue(topOptions.none { it.status != ItemStatus.WEARABLE })
-        assertTrue(topOptions.none { it.name == "白衬衫" })
-        assertEquals(demoMatchPool.count { it.slot == MatchSlot.TOP } - 1, topOptions.size)
+        assertTrue(topOptions.any { it.name == "白衬衫" })
+        assertEquals(demoMatchPool.count { it.slot == MatchSlot.TOP }, topOptions.size)
     }
 
     @Test
@@ -84,13 +82,13 @@ class MatchControllerTest {
     }
 
     @Test
-    fun replaceRejectsWrongSlotAndNonWearable() {
+    fun replaceRejectsWrongSlot() {
         val controller = demoMatchController()
         val shoes = controller.optionsOf(MatchSlot.SHOES).first()
         assertFalse(controller.replace(MatchSlot.BOTTOM, shoes))
-        val washing = demoMatchPool.first { it.status == ItemStatus.WASHING }
+        val whiteShirt = demoMatchPool.first { it.name == "白衬衫" }
         assertTrue(controller.toggleLock(MatchSlot.TOP))
-        assertFalse(controller.replace(MatchSlot.TOP, washing))
+        assertTrue(controller.replace(MatchSlot.TOP, whiteShirt))
     }
 
     @Test
@@ -146,7 +144,7 @@ class MatchControllerTest {
     @Test
     fun aiCompleteNoAlternativeKeepsSavedAndReturnsFalse() {
         val only = MatchSlot.entries.map { slot ->
-            demoMatchPool.first { it.slot == slot && it.status == ItemStatus.WEARABLE }
+            demoMatchPool.first { it.slot == slot }
         }
         val controller = MatchController(
             pool = only,

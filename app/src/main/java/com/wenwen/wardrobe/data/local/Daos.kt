@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /** DAO 查询一律过滤已删除；带 IncludingDeleted 的只给同步和备份用。 */
@@ -100,32 +99,4 @@ interface WearRecordDao {
     suspend fun deleteAll()
 }
 
-@Dao
-interface WeekPlanDao {
-    @Query(
-        "SELECT * FROM week_plan WHERE deleted_at IS NULL AND plan_date BETWEEN :fromDate AND :toDate " +
-            "ORDER BY plan_date ASC",
-    )
-    fun observeRange(fromDate: Long, toDate: Long): Flow<List<WeekPlanEntity>>
-
-    @Query("SELECT * FROM week_plan WHERE plan_date = :planDate AND deleted_at IS NULL LIMIT 1")
-    suspend fun getForDate(planDate: Long): WeekPlanEntity?
-
-    @Query("SELECT * FROM week_plan WHERE id = :id")
-    suspend fun getByIdIncludingDeleted(id: String): WeekPlanEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: WeekPlanEntity)
-
-    @Update
-    suspend fun update(entity: WeekPlanEntity)
-
-    @Query("UPDATE week_plan SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL")
-    suspend fun softDelete(id: String, now: Long): Int
-
-    @Query("SELECT * FROM week_plan ORDER BY id ASC")
-    suspend fun getAllIncludingDeleted(): List<WeekPlanEntity>
-
-    @Query("DELETE FROM week_plan")
-    suspend fun deleteAll()
 }

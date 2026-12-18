@@ -3,7 +3,6 @@ package com.wenwen.wardrobe.data.backup
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
-import com.wenwen.wardrobe.domain.model.WeekPlanEntry
 
 /**
  * 备份核心模型与合并纯逻辑（Issue #88 / #57 批次5备份部分）。
@@ -11,19 +10,18 @@ import com.wenwen.wardrobe.domain.model.WeekPlanEntry
  * 合并、冲突、校验结论都可单测。删除标记参与合并，删过的不复活。
  */
 
-/** 四表全量数据，含删除标记。备份、恢复、快照共用同一形状。 */
+/** 三表全量数据，含删除标记。备份、恢复、快照共用同一形状。 */
 data class WardrobeData(
     val items: List<WardrobeItem> = emptyList(),
     val outfits: List<Outfit> = emptyList(),
     val wearRecords: List<WearRecord> = emptyList(),
-    val weekPlans: List<WeekPlanEntry> = emptyList(),
 ) {
     val aliveItemCount: Int get() = items.count { it.deletedAt == null }
     val deletedItemCount: Int get() = items.count { it.deletedAt != null }
 }
 
 /**
- * 随备份走的设置与身体信息。不含任何账号凭据、令牌、渠道密钥。
+ * 随备份走的设置。不含任何账号凭据、令牌、渠道密钥。
  * 合并恢复保留本机这一份；覆盖恢复才应用备份这一份。
  */
 data class BackupSettings(
@@ -35,8 +33,6 @@ data class BackupSettings(
     val notifyUpdateAvailable: Boolean = true,
     val notifyBackup: Boolean = false,
     val reduceMotionManual: Boolean = false,
-    val bodyHeightCm: Int? = null,
-    val bodyWeightKg: Int? = null,
     val likedItemIds: Set<String> = emptySet(),
 )
 
@@ -47,7 +43,6 @@ data class BackupManifestInfo(
     val itemCount: Int,
     val outfitCount: Int,
     val wearRecordCount: Int,
-    val weekPlanCount: Int,
     val photoCount: Int,
 )
 
@@ -110,11 +105,6 @@ object BackupMerge {
             id = { it.id }, label = { "穿着记录" },
             updatedAt = { it.updatedAt }, deleted = { it.deletedAt != null },
         )
-        result += tableConflicts(
-            "plan", local.weekPlans, backup.weekPlans,
-            id = { it.id }, label = { "周计划" },
-            updatedAt = { it.updatedAt }, deleted = { it.deletedAt != null },
-        )
         return result
     }
 
@@ -132,8 +122,6 @@ object BackupMerge {
         outfits = mergeTable("outfit", local.outfits, backup.outfits, choices, { it.id },
             { it.updatedAt }, { it.deletedAt != null }),
         wearRecords = mergeTable("wear", local.wearRecords, backup.wearRecords, choices,
-            { it.id }, { it.updatedAt }, { it.deletedAt != null }),
-        weekPlans = mergeTable("plan", local.weekPlans, backup.weekPlans, choices,
             { it.id }, { it.updatedAt }, { it.deletedAt != null }),
     )
 

@@ -3,7 +3,6 @@ package com.wenwen.wardrobe.ui.match
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
-import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.today.GarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
@@ -24,15 +23,14 @@ data class MatchItem(
     val kind: GarmentKind,
     /** 图示配色档位，0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉，只引用令牌色。 */
     val colorTier: Int = 0,
-    val status: ItemStatus = ItemStatus.WEARABLE,
     @DrawableRes val imageRes: Int? = null,
 )
 
-/** 搭配页状态互斥：加载、衣橱无可穿、补全失败保留已选、有内容。 */
+/** 搭配页状态互斥：加载、衣橱为空、补全失败保留已选、有内容。 */
 sealed interface MatchUiState {
     data object Loading : MatchUiState
 
-    /** 衣橱没有可穿单品时引导改状态或录入，不硬凑搭配。 */
+    /** 衣橱没有单品时引导录入，不硬凑搭配。 */
     data object EmptyWardrobe : MatchUiState
 
     /** AI 补全失败保留已选单品，可以重试。 */
@@ -44,7 +42,7 @@ sealed interface MatchUiState {
 /**
  * 搭配页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：锁定的单品在 AI 补全和随机替换时不动，未锁定的才换；
- * 部位选择只列可穿单品；完成度随已选部位同步；
+ * 部位选择列出候选单品；完成度随已选部位同步；
  * 补全失败不改任何已选；保存要求五个部位都选齐。
  */
 class MatchController(
@@ -52,15 +50,11 @@ class MatchController(
     initialSelections: Map<MatchSlot, MatchItem?> = emptyMap(),
     initialLocked: Set<MatchSlot> = emptySet(),
 ) {
-    /** 候选池只留可穿单品，洗衣中、已收纳、待修补都不进选择列表。 */
-    private val wearablePool: List<MatchItem> =
-        pool.filter { it.status == ItemStatus.WEARABLE }
+    private val pool: List<MatchItem> = pool.toList()
 
     private val selections = MatchSlot.entries.associateWith { slot ->
-        // 初始选择和 replace 同一口径：部位对不上或不可穿就不算已选
-        initialSelections[slot]?.takeIf {
-            it.slot == slot && it.status == ItemStatus.WEARABLE
-        }
+        // 初始选择和 replace 同一口径：部位对不上就不算已选
+        initialSelections[slot]?.takeIf { it.slot == slot }
     }.toMutableMap()
 
     private val locked = initialLocked
@@ -83,9 +77,9 @@ class MatchController(
 
     val isComplete: Boolean get() = selectedCount == MatchSlot.entries.size
 
-    /** 某部位的可选单品，只列可穿状态。 */
+    /** 某部位的可选单品。 */
     fun optionsOf(slot: MatchSlot): List<MatchItem> =
-        wearablePool.filter { it.slot == slot }
+        pool.filter { it.slot == slot }
 
     /** 锁定或取消锁定。空部位不能锁定，返回 false。 */
     fun toggleLock(slot: MatchSlot): Boolean {
@@ -96,18 +90,18 @@ class MatchController(
     }
 
     /**
-     * 把某部位换成指定单品。锁定的部位不许换；新单品必须同部位且可穿。
+     * 把某部位换成指定单品。锁定的部位不许换；新单品必须同部位。
      * 成功返回 true，失败不改当前选择。
      */
     fun replace(slot: MatchSlot, item: MatchItem): Boolean {
         if (slot in locked) return false
-        if (item.slot != slot || item.status != ItemStatus.WEARABLE) return false
+        if (item.slot != slot) return false
         selections[slot] = item
         saved = false
         return true
     }
 
-    /** 同部位轮换到下一件可穿单品。锁定、空部位或没有备选时返回 false。 */
+    /** 同部位轮换到下一件单品。锁定、空部位或没有备选时返回 false。 */
     fun rotate(slot: MatchSlot): Boolean {
         if (slot in locked) return false
         val current = selections[slot] ?: return false
@@ -121,7 +115,7 @@ class MatchController(
     }
 
     /**
-     * AI 补全模拟：空部位补上第一件可穿单品，未锁定的已选部位轮换优化，
+     * AI 补全模拟：空部位补上第一件单品，未锁定的已选部位轮换优化，
      * 锁定的原位不动。fail 为真模拟补全失败，已选全部保留，返回 false；
      * 什么都没改动（全锁定或无可换选项）也返回 false，不清除已保存状态。
      */
@@ -160,26 +154,26 @@ class MatchController(
     }
 }
 
-/** 演示候选池，带演示标签使用。含一件洗衣中单品，验证选择列表只列可穿。 */
+/** 演示候选池，带演示标签使用。 */
 val demoMatchPool: List<MatchItem> = listOf(
-    MatchItem("top-knit", MatchSlot.TOP, "针织打底", "奶白 · M", GarmentKind.TOP, colorTier = 1, imageRes = R.drawable.demo_item_knit),
-    MatchItem("top-stripe", MatchSlot.TOP, "条纹衬衫", "蓝白 · S", GarmentKind.TOP, colorTier = 2, imageRes = R.drawable.demo_alt_stripe_shirt),
-    MatchItem("top-peach", MatchSlot.TOP, "蜜桃针织", "蜜桃粉 · M", GarmentKind.TOP, colorTier = 4, imageRes = R.drawable.demo_alt_peach_knit),
+    MatchItem("top-knit", MatchSlot.TOP, "针织打底", "奶白", GarmentKind.TOP, colorTier = 1, imageRes = R.drawable.demo_item_knit),
+    MatchItem("top-stripe", MatchSlot.TOP, "条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, imageRes = R.drawable.demo_alt_stripe_shirt),
+    MatchItem("top-peach", MatchSlot.TOP, "蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, imageRes = R.drawable.demo_alt_peach_knit),
     MatchItem(
-        "top-washing", MatchSlot.TOP, "白衬衫", "白色 · M", GarmentKind.TOP,
-        colorTier = 1, status = ItemStatus.WASHING, imageRes = R.drawable.demo_item_shirt),
-    MatchItem("bottom-trousers", MatchSlot.BOTTOM, "直筒西裤", "浅灰 · M", GarmentKind.BOTTOM, colorTier = 2, imageRes = R.drawable.demo_item_trousers),
-    MatchItem("bottom-jeans", MatchSlot.BOTTOM, "直筒牛仔裤", "深蓝 · 27", GarmentKind.BOTTOM, colorTier = 3, imageRes = R.drawable.demo_alt_jeans),
-    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白 · M", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt),
-    MatchItem("outer-coat", MatchSlot.OUTERWEAR, "羊绒大衣", "驼色 · M", GarmentKind.COAT, colorTier = 0, imageRes = R.drawable.demo_item_coat),
-    MatchItem("outer-blazer", MatchSlot.OUTERWEAR, "深灰西装", "深灰 · M", GarmentKind.COAT, colorTier = 3, imageRes = R.drawable.demo_item_blazer),
-    MatchItem("outer-cardigan", MatchSlot.OUTERWEAR, "针织开衫", "奶白 · M", GarmentKind.COAT, colorTier = 1, imageRes = R.drawable.demo_item_cardigan),
-    MatchItem("shoes-loafers", MatchSlot.SHOES, "乐福鞋", "黑色 · 37", GarmentKind.SHOES, colorTier = 3, imageRes = R.drawable.demo_item_loafers),
-    MatchItem("shoes-white", MatchSlot.SHOES, "小白鞋", "白色 · 37", GarmentKind.SHOES, colorTier = 1, imageRes = R.drawable.demo_alt_sneakers),
-    MatchItem("shoes-maryjane", MatchSlot.SHOES, "玛丽珍鞋", "驼色 · 37", GarmentKind.SHOES, colorTier = 0, imageRes = R.drawable.demo_alt_maryjanes),
-    MatchItem("bag-tote", MatchSlot.ACCESSORY, "小号托特包", "燕麦棕 · One Size", GarmentKind.BAG, colorTier = 0, imageRes = R.drawable.demo_item_tote),
-    MatchItem("bag-canvas", MatchSlot.ACCESSORY, "帆布包", "米白 · One Size", GarmentKind.BAG, colorTier = 1, imageRes = R.drawable.demo_alt_canvas_bag),
-    MatchItem("bag-underarm", MatchSlot.ACCESSORY, "腋下包", "黑色 · One Size", GarmentKind.BAG, colorTier = 3, imageRes = R.drawable.demo_alt_underarm_bag),
+        "top-washing", MatchSlot.TOP, "白衬衫", "白色", GarmentKind.TOP,
+        colorTier = 1, imageRes = R.drawable.demo_item_shirt),
+    MatchItem("bottom-trousers", MatchSlot.BOTTOM, "直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, imageRes = R.drawable.demo_item_trousers),
+    MatchItem("bottom-jeans", MatchSlot.BOTTOM, "直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, imageRes = R.drawable.demo_alt_jeans),
+    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt),
+    MatchItem("outer-coat", MatchSlot.OUTERWEAR, "羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, imageRes = R.drawable.demo_item_coat),
+    MatchItem("outer-blazer", MatchSlot.OUTERWEAR, "深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, imageRes = R.drawable.demo_item_blazer),
+    MatchItem("outer-cardigan", MatchSlot.OUTERWEAR, "针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, imageRes = R.drawable.demo_item_cardigan),
+    MatchItem("shoes-loafers", MatchSlot.SHOES, "乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, imageRes = R.drawable.demo_item_loafers),
+    MatchItem("shoes-white", MatchSlot.SHOES, "小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, imageRes = R.drawable.demo_alt_sneakers),
+    MatchItem("shoes-maryjane", MatchSlot.SHOES, "玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, imageRes = R.drawable.demo_alt_maryjanes),
+    MatchItem("bag-tote", MatchSlot.ACCESSORY, "小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, imageRes = R.drawable.demo_item_tote),
+    MatchItem("bag-canvas", MatchSlot.ACCESSORY, "帆布包", "米白", GarmentKind.BAG, colorTier = 1, imageRes = R.drawable.demo_alt_canvas_bag),
+    MatchItem("bag-underarm", MatchSlot.ACCESSORY, "腋下包", "黑色", GarmentKind.BAG, colorTier = 3, imageRes = R.drawable.demo_alt_underarm_bag),
 )
 
 /**

@@ -10,7 +10,7 @@ import com.wenwen.wardrobe.domain.rules.SavedOutfitRef
  * P1 统一规范纯逻辑（Issue #89 一片）。
  * 依据 docs/FLOW-DESIGN-SPEC.md 通用规则与 P1 清单。
  * 只放与界面无关的判定，页面接线在各自 PR 做，避免五 PR 并行改同一文件。
- * 数值口径未在设计包定死的（风格上限、身高体重范围）做成参数或标待裁决，不冒充定版。
+ * 数值口径未在设计包定死的（风格上限）做成参数或标待裁决，不冒充定版。分享与尺码规则已随减法删除（Issue #132）。
  */
 
 /** 搜索筛选状态。搜索与筛选分开清，互不误伤。 */
@@ -83,27 +83,6 @@ object DraftPositionRules {
         hasContent && !submitted && !discarded
 }
 
-/** 分享出口长文案与失败保留。 */
-object ShareCopyRules {
-    /**
-     * 长文案截断：超过上限保留前段加省略号，总长不超上限。
-     * 上限由调用方按版式给，这里不写死产品数值。
-     */
-    /** 按码点截断，表情等代理对字符不切半。maxChars 按码点计。 */
-    fun truncate(copy: String, maxChars: Int): String {
-        require(maxChars >= 1) { "文案上限至少 1 字" }
-        val trimmed = copy.trim()
-        val codePoints = trimmed.codePointCount(0, trimmed.length)
-        if (codePoints <= maxChars) return trimmed
-        if (maxChars == 1) return "…"
-        val end = trimmed.offsetByCodePoints(0, maxChars - 1)
-        return trimmed.substring(0, end).trimEnd() + "…"
-    }
-
-    /** 生成失败保留原输入，用户改完可直接重试，不清空。 */
-    fun onGenerateFailure(originalCopy: String): String = originalCopy
-}
-
 enum class StyleTagSource { MANUAL, INFERRED }
 
 data class SelectedStyleTag(val tagId: String, val source: StyleTagSource)
@@ -167,7 +146,7 @@ object CollectionSyncRules {
 
     /**
      * 计数先去重再分可用/失效，列表与角标共用这一份结果，不各算各的。
-     * 搭配已删、缺件或有不可穿单品算失效卡，明示不静默删除。
+     * 搭配已删、缺件或有已删除单品算失效卡，明示并允许移除，不静默删除。
      */
     fun counts(
         refs: List<SavedOutfitRef>,
@@ -183,39 +162,3 @@ object CollectionSyncRules {
     }
 }
 
-/** 尺码编辑弹层单位校验。只认 cm/kg，写错单位明示，不静默换算。 */
-object BodySizeRules {
-    // 待裁决：合理范围设计包未定死，不写死门槛；调用方定版后传 range 才拦范围。
-
-    sealed interface ParseResult {
-        data class Ok(val value: Double) : ParseResult
-        data class Error(val message: String) : ParseResult
-    }
-
-    fun parseHeightCm(raw: String, range: ClosedFloatingPointRange<Double>? = null): ParseResult =
-        parse(raw, "cm", range, "身高")
-
-    fun parseWeightKg(raw: String, range: ClosedFloatingPointRange<Double>? = null): ParseResult =
-        parse(raw, "kg", range, "体重")
-
-    private fun parse(
-        raw: String,
-        unit: String,
-        range: ClosedFloatingPointRange<Double>?,
-        label: String,
-    ): ParseResult {
-        val text = raw.trim().lowercase()
-        if (text.isEmpty()) return ParseResult.Error("${label}不能为空")
-        val numberPart = text.removeSuffix(unit).trim()
-        if (numberPart.any { it.isLetter() }) {
-            return ParseResult.Error("${label}只支持 $unit，请检查单位")
-        }
-        val value = numberPart.toDoubleOrNull()
-            ?: return ParseResult.Error("${label}请输入数字")
-        if (value <= 0.0) return ParseResult.Error("${label}必须大于 0")
-        if (range != null && value !in range) {
-            return ParseResult.Error("${label}应在 ${range.start.toInt()} 到 ${range.endInclusive.toInt()} $unit 之间")
-        }
-        return ParseResult.Ok(value)
-    }
-}
