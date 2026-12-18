@@ -72,6 +72,9 @@ fun CaptureFlowScreen(
     onAlbumImport: () -> Unit = {},
     onFinish: (IntakeSummary) -> Unit = {},
     onSaveDraft: (FlowImportDraft) -> Unit = {},
+    onCorrectDirectImported: (CapturedShot) -> Unit = {},
+    onRetryOpenCamera: () -> Unit = {},
+    onShotCaptured: (CapturedShot) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -110,7 +113,7 @@ fun CaptureFlowScreen(
             title = "连拍录入",
             subtitle = "拍一件，点快门；可连拍多件",
             onBack = {
-                if (controller.needsDraftOnExit) {
+                if (summary == null && controller.needsDraftOnExit) {
                     onSaveDraft(controller.toDraft())
                     statusText = "已存草稿，下次进来接着拍"
                 }
@@ -125,7 +128,8 @@ fun CaptureFlowScreen(
             }
             initialState is CaptureUiState.Error -> {
                 FlowMessageCard(initialState.message, "重新打开") {
-                    statusText = "正在重新打开相机"
+                    onRetryOpenCamera()
+                    statusText = "正在重新打开相机，已拍的保留"
                 }
             }
             permissionDenied -> {
@@ -146,8 +150,9 @@ fun CaptureFlowScreen(
                         summary = null
                         refresh("只重试失败的 $retried 件，成功件保留")
                     },
-                    onCorrectDirect = {
-                        statusText = "直入库的件可在待确认汇总里查看并修改"
+                    onCorrectDirect = { shot ->
+                        onCorrectDirectImported(shot)
+                        statusText = "打开${shot.label}查看并修改"
                     },
                 )
             }
@@ -204,9 +209,12 @@ fun CaptureFlowScreen(
                     }
                     ShutterButton(enabled = true) {
                         val next = controller.shotCount + 1
-                        controller.capture(
-                            CapturedShot(id = "shot-new-$next-${version}", label = "第${next}件"),
+                        val shot = CapturedShot(
+                            id = "shot-new-$next-${version}",
+                            label = "第${next}件",
                         )
+                        controller.capture(shot)
+                        onShotCaptured(shot)
                         refresh("已拍第 $next 件，识别中")
                     }
                     TextAction(
@@ -400,7 +408,7 @@ private fun TextAction(
 private fun CaptureSummary(
     summary: IntakeSummary,
     onRetryFailed: () -> Unit,
-    onCorrectDirect: () -> Unit,
+    onCorrectDirect: (CapturedShot) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     Column(Modifier.fillMaxWidth()) {
@@ -418,8 +426,29 @@ private fun CaptureSummary(
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(8.dp))
-            FlowSecondaryButton("查看并修改直入库的件", onCorrectDirect)
-            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            summary.directImported.forEach { shot ->
+                Row(
+                    Modifier.fillMaxWidth().height(64.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${shot.label} · 已直入库",
+                        style = WenwenTokens.Typography.body,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlowChip(
+                        label = "查看并修改",
+                        selected = false,
+                        onClick = { onCorrectDirect(shot) },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
         }
         if (summary.failed.isNotEmpty()) {
             summary.failed.forEach { shot ->

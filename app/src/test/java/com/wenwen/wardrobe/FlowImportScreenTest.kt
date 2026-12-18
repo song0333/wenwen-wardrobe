@@ -53,7 +53,7 @@ class FlowImportScreenTest {
             "拍完了：直入库 1 件，待确认 2 件，失败 0 件。",
             substring = true,
         ).assertIsDisplayed()
-        composeRule.onNodeWithText("查看并修改直入库的件").assertIsDisplayed()
+        composeRule.onNodeWithText("查看并修改").assertIsDisplayed()
     }
 
     @Test fun captureEmptyDisablesFinishAndDeniedOffersAlbum() {

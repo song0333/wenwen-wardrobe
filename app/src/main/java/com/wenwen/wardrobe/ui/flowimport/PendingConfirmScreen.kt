@@ -70,6 +70,7 @@ fun PendingConfirmScreen(
     onRetake: (PendingItem) -> Unit = {},
     onCropRotate: (PendingItem) -> Unit = {},
     onConfirmed: (PendingItem) -> Unit = {},
+    onRetryLoad: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -119,6 +120,7 @@ fun PendingConfirmScreen(
             }
             initialState is PendingUiState.Error && controller.current == null -> {
                 FlowMessageCard(initialState.message, "重新读取") {
+                    onRetryLoad()
                     statusText = "正在重新读取，已填的选择保留"
                 }
             }
@@ -198,18 +200,22 @@ fun PendingConfirmScreen(
                 Box(
                     Modifier.fillMaxWidth()
                         .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(role = Role.Button) {
+                        .clickable(enabled = remaining > 1, role = Role.Button) {
                             if (controller.skipCurrent()) {
                                 refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
-                            } else {
-                                statusText = "只剩这一件，确认完就结束"
                             }
                         }
-                        .semantics { contentDescription = "跳过这件，稍后再确认" },
+                        .semantics {
+                            contentDescription = if (remaining > 1) {
+                                "跳过这件，稍后再确认"
+                            } else {
+                                "只剩这一件，不能跳过，确认完就结束"
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "跳过这件 · 稍后再确认",
+                        if (remaining > 1) "跳过这件 · 稍后再确认" else "只剩这一件，确认完就结束",
                         style = WenwenTokens.Typography.caption,
                         color = colors.textSecondary,
                     )
