@@ -263,17 +263,17 @@
 
 ### 08 单品详情页
 
-已实现（Issue #71，严格跟进）。设计图 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测。数值清单 `docs/pr-evidence/item-detail-elements-361x800.json`，impl 为重录亮暗基准截图像素实测（大图卡 y50、四格 y399、状态胶囊 y496 满宽 327、常搭组合 y575、主按钮 y714），量测脚本判定字段全在 1dp 内，超差字段逐条登记。无底栏。
+已实现（Issue #71，严格跟进）。设计图 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测。数值清单 `docs/pr-evidence/item-detail-elements-361x800.json`，impl 为重录亮暗基准截图像素实测（大图卡 y50、四格 y399、状态胶囊 y496 满宽 321（用户裁决2026-12-18：胶囊满宽、大图完整显示、边距20）、常搭组合 y575、主按钮 y714），量测脚本判定字段全在 1dp 内，超差字段逐条登记。无底栏。
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 08 单品详情 | 顶栏 | 17 | 6 | 327 | 44 | 标题 17sp/22 SemiBold | 返回/分享/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
-| 08 单品详情 | 大图卡 | 17 | 50 | 327 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 超差待裁决 | 边距 17 对令牌 20，标注版登记；照片不随暗色变暗 |
-| 08 单品详情 | 四格数据 | 17 | 399 | 327 | 55 | 标签 label 11sp/15，值 body 15sp/20 SemiBold | 无 | surface、textPrimary、textSecondary | 1dp | 否 | 已定版 | 利用率口径与 14 共用，数据不足显暂无 |
-| 08 单品详情 | 状态胶囊 | 17 | 496 | 327 | 36 | caption 13sp/17 | 无，触摸盒 44 | stateSelected、onChipSelected、iconBackground | 1dp | 否 | 保留差异待裁决 | 四态可穿/洗衣中/已收纳/待修补，四胶囊等分满宽 327，基准截图像素实测 x17-343、y496-531；设计图胶囊行像素约 x17-319.5，行宽差约 +24.5 待裁决 |
-| 08 单品详情 | 常搭组合 | 17 | 575 | 327 | 131 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 157.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y575-684、标签字形 y693-705 |
-| 08 单品详情 | 主按钮 | 17 | 714 | 327 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
-| 08 单品详情 | 次级动作 | 17 | 770 | 327 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
+| 08 单品详情 | 顶栏 | 20 | 6 | 321 | 44 | 标题 17sp/22 SemiBold | 返回/分享/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
+| 08 单品详情 | 大图卡 | 20 | 50 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
+| 08 单品详情 | 四格数据 | 20 | 399 | 321 | 55 | 标签 label 11sp/15，值 body 15sp/20 SemiBold | 无 | surface、textPrimary、textSecondary | 1dp | 否 | 已定版 | 利用率口径与 14 共用，数据不足显暂无 |
+| 08 单品详情 | 状态胶囊 | 20 | 496 | 321 | 36 | caption 13sp/17 | 无，触摸盒 44 | stateSelected、onChipSelected、iconBackground | 1dp | 否 | 已定版 | 四态可穿/洗衣中/已收纳/待修补，用户裁决2026-12-18批准满宽321（设计图行宽约302.5差异已批准），y496-531 |
+| 08 单品详情 | 常搭组合 | 20 | 575 | 321 | 131 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 154.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y575-684、标签字形 y693-705 |
+| 08 单品详情 | 主按钮 | 20 | 714 | 321 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
+| 08 单品详情 | 次级动作 | 20 | 770 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
 | 08 单品详情 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏 |
 
 ### 09 设置页

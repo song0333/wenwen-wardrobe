@@ -86,7 +86,7 @@ fun ItemDetailScreen(
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 17.dp)
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(bottom = navigationBarBottom + 8.dp),
         ) {
             Spacer(Modifier.height(6.dp))
@@ -131,7 +131,8 @@ fun ItemDetailScreen(
                             Image(
                                 painter = painterResource(data.imageRes),
                                 contentDescription = data.name,
-                                contentScale = ContentScale.Crop,
+                                // 用户裁决 2026-12-18：大图完整显示，不裁下摆
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             Row(
@@ -361,7 +362,8 @@ fun ItemDetailScreen(
         }
         if (showMore) {
             Column(
-                Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 17.dp)
+                Modifier.align(Alignment.TopEnd)
+                    .padding(top = 52.dp, end = WenwenTokens.Spacing.pageMargin)
                     .clip(RoundedCornerShape(16.dp))
                     .background(colors.settingsCardSurface)
                     .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(16.dp))
