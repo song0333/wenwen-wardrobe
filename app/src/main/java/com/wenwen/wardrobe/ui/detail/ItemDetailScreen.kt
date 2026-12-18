@@ -321,7 +321,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         PrimaryButton("用它搭一套") {
                             if (controller.outfitLockId() != null) {
                                 onNavigate(WenwenRoute.Match)
