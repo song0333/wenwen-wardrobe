@@ -124,4 +124,3 @@ fun WearRecord.toEntity() = WearRecordEntity(
 fun WearRecordEntity.toDomain() = WearRecord(
     id, itemId, outfitId, wornDate, source, createdAt, updatedAt, deletedAt, syncState,
 )
-

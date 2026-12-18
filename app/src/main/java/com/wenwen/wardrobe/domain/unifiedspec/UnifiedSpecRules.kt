@@ -161,4 +161,3 @@ object CollectionSyncRules {
         return CollectionCounts(total = mine.size, usable = usable, invalid = mine.size - usable)
     }
 }
-

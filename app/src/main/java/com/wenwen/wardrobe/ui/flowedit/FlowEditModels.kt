@@ -272,4 +272,3 @@ class FinalizeController(
         return true
     }
 }
-

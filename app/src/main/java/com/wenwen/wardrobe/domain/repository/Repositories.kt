@@ -48,4 +48,3 @@ interface WearRecordRepository {
         ids.forEach { deleteWearRecord(it) }
     }
 }
-

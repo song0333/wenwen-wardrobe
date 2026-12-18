@@ -84,7 +84,6 @@ class WardrobeControllerTest {
     }
 
     @Test
-    @Test
     fun deleteCanBeUndoneBackToOriginalPosition() {
         val controller = controller()
         val before = controller.visibleEntries.map { it.id }

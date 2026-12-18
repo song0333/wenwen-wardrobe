@@ -24,13 +24,13 @@ class NavigationTest {
             WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match,
         ).forEach { assertTrue("$it 应带底栏", it.showsBottomBar) }
         listOf(
-            WenwenRoute.Import, 
+            WenwenRoute.Import,
             WenwenRoute.ItemDetail, WenwenRoute.Settings, WenwenRoute.TryOn, WenwenRoute.Shuffle,
-            WenwenRoute.Favorites, 
+            WenwenRoute.Favorites,
             WenwenRoute.Style, WenwenRoute.Likes,
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
             WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
-            WenwenRoute.EditItem, WenwenRoute.Finalize, 
+            WenwenRoute.EditItem, WenwenRoute.Finalize,
             WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings,
             WenwenRoute.AboutSettings, WenwenRoute.BackupSettings,
             WenwenRoute.ThemeSettings, WenwenRoute.NotificationSettings,

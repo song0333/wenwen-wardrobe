@@ -145,4 +145,3 @@ class RoomWearRecordRepository(
         dao.softDelete(id, clock())
     }
 }
-
