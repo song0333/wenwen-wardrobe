@@ -348,17 +348,9 @@ private fun TryOnContent(
                 ConfirmButton(
                     confirmed = controller.confirmed,
                     enabled = !controller.confirmed && !swapping && !controller.isGenerating,
-                    onClick = {
-                        controller.confirm()
-                        version++
-                        if (controller.isGenerating) {
-                            scope.launch {
-                                delay(WenwenTokens.Motion.sparkleLoop.toLong())
-                                controller.completeGeneration()
-                                version++
-                            }
-                        }
-                    },
+                    // 定版确认走 21 页逐件核对后记入穿着记录（Issue #87），
+                    // 本页不再原地假记已确认。
+                    onClick = { onNavigate(WenwenRoute.Finalize) },
                     modifier = Modifier.weight(1f),
                 )
                 SwapButton(

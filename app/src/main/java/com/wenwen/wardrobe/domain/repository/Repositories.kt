@@ -33,6 +33,18 @@ interface WearRecordRepository {
     suspend fun addWearRecord(record: WearRecord): WearRecord
     /** 删除穿着记录（打标记），同时回退单品汇总。 */
     suspend fun deleteWearRecord(id: String)
+
+    /**
+     * 整批记入穿着记录（21 定版确认一整套）。Room 实现单事务原子提交：
+     * 任一件失败整批不落库，不留半套记录。默认实现逐条写，仅供测试替身。
+     */
+    suspend fun addWearRecords(records: List<WearRecord>): List<WearRecord> =
+        records.map { addWearRecord(it) }
+
+    /** 整批撤销穿着记录（误确认纠正）。Room 实现单事务原子提交。 */
+    suspend fun deleteWearRecords(ids: List<String>) {
+        ids.forEach { deleteWearRecord(it) }
+    }
 }
 
 interface WeekPlanRepository {
