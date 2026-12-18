@@ -126,6 +126,7 @@ class BackupArchiveTest {
         // PLAN_AUTO 转 MANUAL，其余数据照常。
         val manifest = org.json.JSONObject(String(entries.getValue("manifest.json")))
         manifest.put("weekPlanCount", 1)
+        manifest.put("wearRecordCount", 1)
         entries["manifest.json"] = manifest.toString().toByteArray()
         val items = org.json.JSONArray(String(entries.getValue("data/items.json")))
         items.getJSONObject(0)
