@@ -178,7 +178,18 @@ interface IntakeQueueStore {
     fun savePending(items: List<PendingItem>)
     fun loadDraft(): List<CapturedShot>
     fun saveDraft(shots: List<CapturedShot>)
+
+    /** 汇总提交状态登记：shot id 到提交状态，重启对账靠它，不迁 Room。 */
+    fun loadCommitStates(): Map<String, ShotCommitState>
+    fun saveCommitStates(states: Map<String, ShotCommitState>)
 }
+
+/**
+ * 汇总提交状态。COMMITTING 是写去向之前先登记的意向，中途被杀后
+ * 重提交续完去向；COMMITTED 是去向已落定，旧草稿再提交不复活、
+ * 不覆盖用户之后纠正确认的结果。
+ */
+enum class ShotCommitState { COMMITTING, COMMITTED }
 
 class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
     override fun loadPending(): List<PendingItem> =
@@ -192,6 +203,16 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
 
     override fun saveDraft(shots: List<CapturedShot>) =
         writeLines(File(dir, DRAFT_FILE), shots.map { IntakeCodec.encodeShot(it) })
+
+    override fun loadCommitStates(): Map<String, ShotCommitState> =
+        readLines(File(dir, COMMIT_FILE)).associate { IntakeCodec.decodeCommitState(it) }
+
+    override fun saveCommitStates(states: Map<String, ShotCommitState>) =
+        writeLines(
+            File(dir, COMMIT_FILE),
+            states.entries.sortedBy { it.key }
+                .map { IntakeCodec.encodeCommitState(it.key, it.value) },
+        )
 
     private fun readLines(file: File): List<String> {
         if (!file.isFile) return emptyList()
@@ -223,6 +244,7 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
         const val HEADER = "wenwen-intake-v1"
         const val PENDING_FILE = "pending-queue.txt"
         const val DRAFT_FILE = "capture-draft.txt"
+        const val COMMIT_FILE = "commit-states.txt"
     }
 }
 
@@ -297,11 +319,13 @@ object IntakeCodec {
         enc(shot.thumbPath),
         enc(shot.itemId),
         enc(shot.recognition?.let { encodePending(it) }),
+        enc(shot.sourceUri),
     ).joinToString(".")
 
     fun decodeShot(line: String): CapturedShot {
         val f = line.split(".")
-        require(f.size == 9) { "录入草稿记录字段数不对" }
+        // 9 字段是加来源 Uri 之前的旧草稿，升级后照常恢复，来源为空。
+        require(f.size == 9 || f.size == 10) { "录入草稿记录字段数不对" }
         return CapturedShot(
             id = dec(f[0]) ?: throw IllegalArgumentException("录入草稿缺 id"),
             label = dec(f[1]) ?: "",
@@ -312,8 +336,62 @@ object IntakeCodec {
             thumbPath = dec(f[6]),
             itemId = dec(f[7]),
             recognition = dec(f[8])?.let { decodePending(it) },
+            sourceUri = if (f.size == 10) dec(f[9]) else null,
         )
     }
+
+    fun encodeCommitState(shotId: String, state: ShotCommitState): String =
+        listOf(enc(shotId), enc(state.name)).joinToString(".")
+
+    fun decodeCommitState(line: String): Pair<String, ShotCommitState> {
+        val f = line.split(".")
+        require(f.size == 2) { "提交状态记录字段数不对" }
+        val id = dec(f[0]) ?: throw IllegalArgumentException("提交状态缺 shot id")
+        return id to ShotCommitState.valueOf(
+            dec(f[1]) ?: throw IllegalArgumentException("提交状态缺状态"),
+        )
+    }
+}
+
+/**
+ * 启动恢复门禁：草稿和队列读完之前到达的新输入先暂存，恢复完成后
+ * 按到达顺序放行。新输入不许基于空列表整表保存覆盖旧草稿，
+ * 恢复也不许因为内存已有新输入就放弃旧草稿。
+ */
+class IntakeRestoreBuffer<E> {
+    private val buffered = mutableListOf<E>()
+
+    var restored: Boolean = false
+        private set
+
+    /** 恢复完成前暂存返回 true；恢复后返回 false，调用方直接处理。 */
+    fun offer(event: E): Boolean {
+        if (restored) return false
+        buffered += event
+        return true
+    }
+
+    /** 标记恢复完成并按顺序交出暂存输入，只交一次。 */
+    fun markRestored(): List<E> {
+        restored = true
+        val drained = buffered.toList()
+        buffered.clear()
+        return drained
+    }
+}
+
+/**
+ * 恢复草稿与内存新输入按 id 合并：旧草稿顺序保留，同 id 以内存
+ * 新状态为准，新输入追加在后。任一边都不整表覆盖另一边。
+ */
+fun mergeDraftShots(
+    restored: List<CapturedShot>,
+    current: List<CapturedShot>,
+): List<CapturedShot> {
+    val currentById = current.associateBy { it.id }
+    val restoredIds = restored.map { it.id }.toSet()
+    return restored.map { currentById[it.id] ?: it } +
+        current.filter { it.id !in restoredIds }
 }
 
 /** 汇总提交结果：每件的去向与失败原因，失败件照片和识别结果保留可重试。 */
@@ -359,18 +437,35 @@ class IntakeService(
     /**
      * 拍完汇总提交。高置信且必填齐的直入库写 Room；低置信或识别未完的
      * 进待确认队列并落盘；识别失败的单列。单件写库失败只记这一件失败，
-     * 成功件保留，不整批回滚。同一照片哈希已在衣橱或队列里时不重复建行。
+     * 成功件保留，不整批回滚。提交状态登记见 ShotCommitState：已分流
+     * 落定的旧草稿重提交只报去向，不再写 Room、不再入队。
      */
     suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult {
         // 照片哈希只做文件复用，不当单品唯一键：同一张照片可以录成两件。
         // 幂等靠 shot 自带 id：重试同一 shot 复用已生成的单品 id，不重复建行。
+        // 提交状态先登记 COMMITTING 再写去向，全部落定后登记 COMMITTED：
+        // 队列保存后、草稿清理前被杀，重启对账和旧草稿重提交都靠登记
+        // 判断已分流，不复活已确认件、不覆盖纠正结果。
+        val states = queueStore.loadCommitStates().toMutableMap()
+        val submitting = shots.filter { it.status != ShotStatus.FAILED }
+        var statesChanged = false
+        for (shot in submitting) {
+            if (states[shot.id] == null) {
+                states[shot.id] = ShotCommitState.COMMITTING
+                statesChanged = true
+            }
+        }
+        if (statesChanged) queueStore.saveCommitStates(states)
+
         val queue = queueStore.loadPending().toMutableList()
         val queuedIds = queue.map { it.id }.toMutableSet()
         val direct = mutableListOf<CapturedShot>()
         val pending = mutableListOf<CapturedShot>()
         val failed = mutableListOf<CapturedShot>()
+        val divertedIds = mutableSetOf<String>()
 
         for (shot in shots) {
+            val alreadyCommitted = states[shot.id] == ShotCommitState.COMMITTED
             when {
                 shot.status == ShotStatus.FAILED -> failed += shot
                 shot.isDirectImport && shot.recognition?.canConfirm == true -> {
@@ -386,49 +481,114 @@ class IntakeService(
                         val withId = item.copy(
                             id = shot.itemId ?: item.id.ifBlank { "item-${shot.id}" },
                         )
-                        try {
-                            val saved = itemRepository.upsertItem(withId)
-                            direct += shot.copy(itemId = saved.id)
-                        } catch (e: Exception) {
-                            failed += shot.copy(
-                                status = ShotStatus.FAILED,
-                                failureReason = "入库没成功，照片已保留，再试一次",
-                                itemId = withId.id,
-                            )
+                        when {
+                            alreadyCommitted -> {
+                                // 已分流落定：旧草稿重提交不许再写 Room，
+                                // 用户纠正确认的结果不被旧识别覆盖。
+                                direct += shot.copy(itemId = withId.id)
+                                divertedIds += shot.id
+                            }
+                            states[shot.id] == ShotCommitState.COMMITTING &&
+                                itemRepository.getItem(withId.id) != null -> {
+                                // 上次提交写库后被杀：单品已在 Room，不重写。
+                                direct += shot.copy(itemId = withId.id)
+                                divertedIds += shot.id
+                            }
+                            else -> try {
+                                val saved = itemRepository.upsertItem(withId)
+                                direct += shot.copy(itemId = saved.id)
+                                divertedIds += shot.id
+                            } catch (e: Exception) {
+                                failed += shot.copy(
+                                    status = ShotStatus.FAILED,
+                                    failureReason = "入库没成功，照片已保留，再试一次",
+                                    itemId = withId.id,
+                                )
+                            }
                         }
                     }
                 }
                 else -> {
                     val recognition = shot.recognition
-                    if (recognition == null) {
+                    val pendingItem = recognition ?: PendingItem(
                         // 识别还没出结果：照片已落盘，先进队列等核对，不丢件。
-                        val placeholder = PendingItem(
-                            id = "pending-${shot.id}",
-                            name = shot.label,
-                            aiLine = "识别还没完成，先核对三项",
-                            confidencePercent = 0,
-                            categoryLabel = "请选择品类",
-                            uncertainFields = PendingField.entries.toSet(),
-                            photoHash = shot.photoHash,
-                            photoPath = shot.thumbPath,
-                            lowConfidenceReason = "识别还没完成，请核对三项",
-                            isDemoRecognition = true,
-                        )
-                        if (queuedIds.add(placeholder.id)) {
-                            queue += placeholder
-                        }
-                        pending += shot.copy(recognition = placeholder)
-                    } else {
-                        if (queuedIds.add(recognition.id)) {
-                            queue += recognition
-                        }
-                        pending += shot
+                        id = "pending-${shot.id}",
+                        name = shot.label,
+                        aiLine = "识别还没完成，先核对三项",
+                        confidencePercent = 0,
+                        categoryLabel = "请选择品类",
+                        uncertainFields = PendingField.entries.toSet(),
+                        photoHash = shot.photoHash,
+                        photoPath = shot.thumbPath,
+                        lowConfidenceReason = "识别还没完成，请核对三项",
+                        isDemoRecognition = true,
+                    )
+                    if (!alreadyCommitted && queuedIds.add(pendingItem.id)) {
+                        // COMMITTING 续提交时队列里没有就补入队；已在队列的
+                        // 保留队列里那份，用户已改的选择不被旧草稿覆盖。
+                        // COMMITTED 的旧草稿不补入队，已确认出队的件不复活。
+                        queue += pendingItem
                     }
+                    pending += shot.copy(recognition = pendingItem)
+                    divertedIds += shot.id
                 }
             }
         }
         queueStore.savePending(queue)
+        // 去向全部落定后才登记 COMMITTED。保存队列抛错时登记停在
+        // COMMITTING，重提交按上面规则续完，不重复建行、不重复排队。
+        var finalized = false
+        for (id in divertedIds) {
+            if (states[id] != ShotCommitState.COMMITTED) {
+                states[id] = ShotCommitState.COMMITTED
+                finalized = true
+            }
+        }
+        if (finalized) queueStore.saveCommitStates(states)
         return IntakeCommitResult(direct, pending, failed)
+    }
+
+    /**
+     * 启动对账：草稿里已分流的件不再作为可提交输入恢复。
+     * COMMITTED 直接剔除；COMMITTING 且去向已有证据（待确认队列里
+     * 有这一件，或直入库单品已在 Room）登记为 COMMITTED 后剔除；
+     * COMMITTING 无证据保留，重提交时续完去向。没有登记但队列里
+     * 已有这一件的旧草稿（登记机制上线前的中断）同样剔除并补登记。
+     * 返回仍可继续录入的草稿，调用方把结果写回草稿文件。
+     */
+    suspend fun reconcileDraft(draft: List<CapturedShot>): List<CapturedShot> {
+        if (draft.isEmpty()) return draft
+        val states = queueStore.loadCommitStates().toMutableMap()
+        // 队列文件损坏不挡草稿恢复：登记表仍能剔除已分流件，
+        // 队列证据缺失时 COMMITTING 件保留待重提交续完。
+        val queuedIds = runCatching { queueStore.loadPending() }
+            .getOrDefault(emptyList()).map { it.id }.toSet()
+        var statesChanged = false
+        val kept = mutableListOf<CapturedShot>()
+        for (shot in draft) {
+            val pendingId = shot.recognition?.id ?: "pending-${shot.id}"
+            val diverted = when (states[shot.id]) {
+                ShotCommitState.COMMITTED -> true
+                ShotCommitState.COMMITTING, null -> {
+                    val inQueue = pendingId in queuedIds
+                    val directItemId = shot.itemId
+                        ?: shot.recognition?.itemId
+                        ?: "item-${shot.id}"
+                    val inRoom = shot.isDirectImport &&
+                        itemRepository.getItem(directItemId) != null
+                    if (inQueue || inRoom) {
+                        states[shot.id] = ShotCommitState.COMMITTED
+                        statesChanged = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (!diverted) kept += shot
+        }
+        if (statesChanged) queueStore.saveCommitStates(states)
+        return kept
     }
 
     /**

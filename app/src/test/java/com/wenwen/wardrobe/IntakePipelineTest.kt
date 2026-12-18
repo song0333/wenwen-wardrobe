@@ -10,7 +10,11 @@ import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeCodec
+import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
+import com.wenwen.wardrobe.ui.flowimport.ShotCommitState
+import com.wenwen.wardrobe.ui.flowimport.mergeDraftShots
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
@@ -249,6 +253,9 @@ class IntakePipelineTest {
             }
             override fun loadDraft() = realStore.loadDraft()
             override fun saveDraft(shots: List<CapturedShot>) = realStore.saveDraft(shots)
+            override fun loadCommitStates() = realStore.loadCommitStates()
+            override fun saveCommitStates(states: Map<String, ShotCommitState>) =
+                realStore.saveCommitStates(states)
         }
         val service = IntakeService(repo, flaky)
         val item = pending(id = "pending-direct", hash = "f".repeat(64))
@@ -303,6 +310,154 @@ class IntakePipelineTest {
         )
         assertEquals(listOf("b", "c"), merged.map { it.id })
         assertEquals("改名", merged.first().name)
+    }
+
+    @Test fun cameraSourceUriSurvivesCopyFailureAndRestartUntilHashStored() {
+        val dir = temp.newFolder("intake-source")
+        val store = FileIntakeQueueStore(dir)
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-1.jpg"
+        // 相机拍成先落草稿来源，再复制；复制失败后进程重启仍能重试同一张。
+        val failed = CapturedShot(
+            id = "shot-cam",
+            label = "第1件",
+            status = ShotStatus.FAILED,
+            failureReason = "照片没存上",
+            sourceUri = cameraUri,
+        )
+        store.saveDraft(listOf(failed))
+        val recovered = FileIntakeQueueStore(dir).loadDraft().single()
+        assertEquals(failed, recovered)
+        assertEquals(cameraUri, recovered.retrySourceUri)
+        // 重试成功、哈希落盘后来源引用清理，重启不再指向缓存原图。
+        val done = recovered.copy(
+            status = ShotStatus.READY,
+            confidence = 0.82f,
+            failureReason = null,
+            photoHash = "a".repeat(64),
+            sourceUri = null,
+        )
+        store.saveDraft(listOf(done))
+        val reloaded = FileIntakeQueueStore(dir).loadDraft().single()
+        assertNull(reloaded.sourceUri)
+        assertNull(reloaded.retrySourceUri)
+    }
+
+    @Test fun oldDraftWithoutSourceUriFieldStillLoads() {
+        val dir = temp.newFolder("intake-old-draft")
+        val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+        fun enc(v: String?) =
+            if (v == null) "" else encoder.encodeToString(v.toByteArray(Charsets.UTF_8))
+        // 旧版 9 字段草稿行（无来源 Uri 字段）升级后照常恢复。
+        val oldLine = listOf(
+            enc("shot-old"), enc("第1件"), enc("READY"), enc("0.82"),
+            enc(null), enc("a".repeat(64)), enc("/tmp/thumb.webp"), enc(null), enc(null),
+        ).joinToString(".")
+        File(dir, FileIntakeQueueStore.DRAFT_FILE).writeText(
+            FileIntakeQueueStore.HEADER + "\n" + oldLine + "\n",
+        )
+        val shot = FileIntakeQueueStore(dir).loadDraft().single()
+        assertEquals("shot-old", shot.id)
+        assertNull(shot.sourceUri)
+        // 新编码往返不丢字段。
+        assertEquals(shot, IntakeCodec.decodeShot(IntakeCodec.encodeShot(shot)))
+    }
+
+    @Test fun restoreBufferHoldsNewInputAndMergeKeepsOldDraft() {
+        val buffer = IntakeRestoreBuffer<String>()
+        // 草稿延迟读取期间投递相机结果：先暂存，不基于空列表覆盖旧草稿。
+        assertTrue(buffer.offer("camera-result"))
+        assertEquals(listOf("camera-result"), buffer.markRestored())
+        assertFalse(buffer.offer("album-result"))
+        val old = CapturedShot("old", "第1件", ShotStatus.READY, 0.82f)
+        val dupOld = CapturedShot("dup", "第2件", ShotStatus.RECOGNIZING)
+        val dupNew = dupOld.copy(status = ShotStatus.FAILED, failureReason = "复制失败")
+        val new = CapturedShot("new", "第3件", ShotStatus.RECOGNIZING)
+        val merged = mergeDraftShots(listOf(old, dupOld), listOf(new, dupNew))
+        assertEquals(listOf("old", "dup", "new"), merged.map { it.id })
+        assertEquals(ShotStatus.FAILED, merged[1].status)
+    }
+
+    @Test fun commitInterruptedBeforeDraftCleanupDoesNotReviveAfterCorrection() = runBlocking {
+        val repo = FakeItemRepository()
+        val dir = temp.newFolder("intake-commit-state")
+        val store = FileIntakeQueueStore(dir)
+        val service = IntakeService(repo, store)
+        val directItem = pending(id = "pending-s1", hash = "c".repeat(64))
+        val lowItem = pending(id = "pending-s2", hash = "d".repeat(64))
+        val shots = listOf(
+            CapturedShot(
+                "s1", "第1件", ShotStatus.READY, 0.96f,
+                photoHash = directItem.photoHash, recognition = directItem,
+            ),
+            CapturedShot(
+                "s2", "第2件", ShotStatus.READY, 0.82f,
+                photoHash = lowItem.photoHash, recognition = lowItem,
+            ),
+        )
+        store.saveDraft(shots)
+        val result = service.commitSummary(shots)
+        // 队列已保存、草稿清理前中断：草稿文件仍是提交前整表。
+        assertEquals(shots.map { it.id }, store.loadDraft().map { it.id })
+        // 重启对账：已分流草稿不再成为可提交输入。
+        val store2 = FileIntakeQueueStore(dir)
+        val service2 = IntakeService(repo, store2)
+        assertTrue(service2.reconcileDraft(store2.loadDraft()).isEmpty())
+        // 用户纠正直入库件并确认，再确认低置信件。
+        val correction = result.directImported.single().recognition!!.copy(
+            name = "纠正后开衫",
+            itemId = result.directImported.single().itemId,
+        )
+        service2.enqueueCorrection(correction)
+        service2.confirmPending(store2.loadPending().first { it.id == correction.id })
+        service2.confirmPending(store2.loadPending().single())
+        val itemsBefore = repo.items.value
+        // 旧草稿再次提交：不复活队列、不覆盖纠正结果。
+        service2.commitSummary(shots)
+        assertEquals(itemsBefore, repo.items.value)
+        assertEquals(
+            "纠正后开衫",
+            repo.items.value.first { it.id == correction.itemId }.name,
+        )
+        assertTrue(store2.loadPending().isEmpty())
+    }
+
+    @Test fun committingStateResumesInterruptedCommit() = runBlocking {
+        val repo = FakeItemRepository()
+        val store = FileIntakeQueueStore(temp.newFolder("intake-committing"))
+        val service = IntakeService(repo, store)
+        val directItem = pending(id = "pending-s1", hash = "c".repeat(64))
+        val lowItem = pending(id = "pending-s2", hash = "d".repeat(64))
+        val shots = listOf(
+            CapturedShot(
+                "s1", "第1件", ShotStatus.READY, 0.96f,
+                photoHash = directItem.photoHash, recognition = directItem,
+            ),
+            CapturedShot(
+                "s2", "第2件", ShotStatus.READY, 0.82f,
+                photoHash = lowItem.photoHash, recognition = lowItem,
+            ),
+        )
+        // 提交中途被杀：状态已登记，去向还没落定，重启后对账保留、重提交续完。
+        store.saveCommitStates(
+            mapOf(
+                "s1" to ShotCommitState.COMMITTING,
+                "s2" to ShotCommitState.COMMITTING,
+            ),
+        )
+        assertEquals(shots, service.reconcileDraft(shots))
+        val result = service.commitSummary(shots)
+        assertEquals(1, result.directImported.size)
+        assertEquals(1, result.pending.size)
+        assertEquals(1, repo.items.value.size)
+        assertEquals(listOf(lowItem), store.loadPending())
+        assertEquals(
+            ShotCommitState.COMMITTED,
+            store.loadCommitStates()["s1"],
+        )
+        assertEquals(
+            ShotCommitState.COMMITTED,
+            store.loadCommitStates()["s2"],
+        )
     }
 
     @Test fun incompletePendingCannotBecomeWardrobeItem() {

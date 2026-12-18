@@ -35,7 +35,17 @@ data class CapturedShot(
     val itemId: String? = null,
     /** 识别预填结果，汇总分流和待确认表单共用同一份。 */
     val recognition: PendingItem? = null,
+    /**
+     * 原图恢复引用：相机缓存文件或相册来源的 Uri 文本，照片复制进应用
+     * 目录拿到哈希之前持久化在草稿里。复制失败后进程重启仍能重试同一张，
+     * 不靠内存和系统相册。哈希落盘或移除这一件后清理，不留全尺寸副本引用。
+     */
+    val sourceUri: String? = null,
 ) {
+    /** 还没拿到哈希时可凭来源引用重试复制；哈希已有就只凭哈希恢复。 */
+    val retrySourceUri: String?
+        get() = if (photoHash == null) sourceUri else null
+
     /** 高置信才直入库；识别中、失败、低置信都不算直入库。 */
     val isDirectImport: Boolean
         get() = status == ShotStatus.READY &&

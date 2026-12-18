@@ -82,6 +82,13 @@ fun PendingConfirmScreen(
     onConfirmRequest: ((PendingItem, (Boolean) -> Unit) -> Unit)? = null,
     /** 队列编辑、跳过、确认后通知宿主落盘，重启不丢。 */
     onQueueChange: ((List<PendingItem>) -> Unit)? = null,
+    /**
+     * 重拍失败反馈：权限拒绝、相机启动失败、重拍照片没存上时宿主传入，
+     * 本页明示并给恢复操作，不只改宿主内部状态。为空不显示。
+     */
+    retakeNotice: String? = null,
+    /** 相册替代重拍：选一张替换当前件的照片，不另录一件。 */
+    onRetakeAlbum: ((PendingItem) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -161,6 +168,21 @@ fun PendingConfirmScreen(
             }
             else -> {
                 val item = controller.current!!
+                if (retakeNotice != null) {
+                    FlowMessageCard(
+                        retakeNotice,
+                        if (onRetakeAlbum != null) "从相册选一张替换" else null,
+                    ) {
+                        if (!confirming) onRetakeAlbum?.invoke(item)
+                        statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    FlowSecondaryButton("重新申请相机权限", onClick = {
+                        if (!confirming) onRetake(item)
+                        statusText = "正在申请相机权限，原来的照片和选择保留"
+                    })
+                    Spacer(Modifier.height(14.dp))
+                }
                 PendingForm(
                     item = item,
                     onRetake = {

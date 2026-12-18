@@ -145,4 +145,37 @@ class IntakeScreenTest {
         assertTrue(ImportEntry.ALBUM in entries)
         assertTrue(ImportEntry.PENDING in entries)
     }
+    @Test fun pendingRetakeDeniedShowsFeedbackAndAlbumReplace() {
+        val item = PendingItem(
+            id = "p1",
+            name = "米白针织开衫",
+            aiLine = "演示识别：米白针织开衫，春秋可穿",
+            confidencePercent = 82,
+            categoryLabel = "上衣 · 针织衫",
+            category = Category.TOP,
+            seasons = setOf(Season.SPRING),
+            status = ItemStatus.WEARABLE,
+            photoHash = "a".repeat(64),
+            isDemoRecognition = true,
+        )
+        var albumReplace = 0
+        var retryCamera = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(listOf(item)),
+                    onRetake = { retryCamera++ },
+                    retakeNotice = "相机权限没开，重拍没成功。原来的照片和选择保留。",
+                    onRetakeAlbum = { albumReplace++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("相机权限没开，重拍没成功。原来的照片和选择保留。")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("从相册选一张替换").assertIsDisplayed().performClick()
+        assertEquals(1, albumReplace)
+        composeRule.onNodeWithText("重新申请相机权限").assertIsDisplayed().performClick()
+        assertEquals(1, retryCamera)
+    }
 }
