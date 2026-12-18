@@ -139,20 +139,6 @@ fun LockDrawerScreen(
                         )
                     }
                 }
-                            if (likedSnapshot) { controller.undoLike(); onUndoLike() } else controller.like()
-                            bump()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (likedSnapshot) R.drawable.ic_like_filled else R.drawable.ic_like,
-                        ),
-                        contentDescription = null,
-                        tint = if (likedSnapshot) colors.accentPink else colors.textSecondary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
                 if (likedSnapshot) {
                     Row(
                         Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
