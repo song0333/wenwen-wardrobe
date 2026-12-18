@@ -42,4 +42,28 @@ class ItemDetailScreenTest {
         composeRule.onNodeWithContentDescription("用它搭一套").performClick()
         assertEquals(WenwenRoute.Match, navigated)
     }
+
+    @Test
+    fun statusChipsFillWidthAndPrimaryButtonStaysAt714() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemDetailScreen(onBack = {}, onNavigate = {})
+            }
+        }
+        // 361x800 口径密度 1，boundsInRoot 像素即 dp。
+        val first = composeRule.onNodeWithContentDescription("可穿，已选中")
+            .fetchSemanticsNode().boundsInRoot
+        val last = composeRule.onNodeWithContentDescription("待修补")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(20f, first.left, 1f)
+        assertEquals(341f, last.right, 1f)
+        assertEquals(first.width, last.width, 1f)
+        val button = composeRule.onNodeWithContentDescription("用它搭一套")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(20f, button.left, 1f)
+        assertEquals(714f, button.top, 1f)
+        assertEquals(321f, button.width, 1f)
+        assertEquals(56f, button.height, 1f)
+        assertEquals(492f, first.top, 1f)
+    }
 }
