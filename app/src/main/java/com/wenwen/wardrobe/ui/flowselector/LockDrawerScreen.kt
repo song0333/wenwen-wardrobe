@@ -153,7 +153,6 @@ fun LockDrawerScreen(
                     }
                 }
             }
-            }
             Spacer(Modifier.height(14.dp))
             Text(
                 outfitName,
@@ -166,6 +165,7 @@ fun LockDrawerScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
+        }
 
         // 底部抽屉：y530 起高 270，贴底，顶圆角 24
         Column(
