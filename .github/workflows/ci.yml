@@ -120,6 +120,32 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
+      # Robolectric 运行时把 android-all 构件下载到 ~/.m2，不进 Gradle 缓存；
+      # 冷下载遇网络抖动会让全部 Robolectric 用例同因失败（#106 main、#35）。
+      # 缓存该目录并在测试前带重试预下载，升级 Robolectric 或 SDK 时同步改版本。
+      - name: Cache Robolectric android-all
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6
+      - name: Prefetch Robolectric android-all
+        run: |
+          set -euo pipefail
+          VER="14-robolectric-10818077-i6"
+          DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$VER"
+          BASE="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$VER"
+          mkdir -p "$DIR"
+          for f in "android-all-instrumented-$VER.jar" "android-all-instrumented-$VER.pom"; do
+            if [ ! -s "$DIR/$f" ]; then
+              curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+                -o "$DIR/$f.tmp" "$BASE/$f"
+              mv "$DIR/$f.tmp" "$DIR/$f"
+            fi
+            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+              -o "$DIR/$f.sha512" "$BASE/$f.sha512"
+            echo "$(cat "$DIR/$f.sha512")  $DIR/$f" | sha512sum -c -
+          done
+          ls -lh "$DIR"
       - name: Unit tests and coverage gate
         # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据。
         # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
