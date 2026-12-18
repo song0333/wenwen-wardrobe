@@ -190,8 +190,7 @@ private fun FinalizeContent(
             Spacer(Modifier.height(26.dp))
         },
     ) {
-        // 预览 x55 w251 居中。设计 h408，清单行距改 44 后预览缩至 h344
-        // 保双钮 y676 不变（超差登记见 PR 证据）。失败/超时保留平铺重试。
+        // 预览 x55 w251 h408 居中。生成失败/超时保留平铺，预览区内重试。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 FlowPhotoPlaceholder(
@@ -203,7 +202,7 @@ private fun FinalizeContent(
                         is TryOnState.Failed -> "预览没生成出来，先看平铺"
                         TryOnState.Timeout -> "生成超时，先看平铺"
                     },
-                    modifier = Modifier.width(251.dp).height(344.dp),
+                    modifier = Modifier.width(251.dp).height(408.dp),
                     iconSize = 72,
                 )
                 when (controller.tryOn) {
@@ -246,12 +245,13 @@ private fun FinalizeContent(
             modifier = Modifier.padding(start = 46.dp),
         )
         Spacer(Modifier.height(15.dp))
-        // 部位清单逐件核对。设计行距 28 与热区下限 44 冲突（codex 双会话
-        // P1/P2）：行高改 44 整行可点，相邻行不重叠，预览缩高补偿，
-        // 几何超差登记见 PR 证据，待设计裁决是否回 28。
+        // 部位清单逐件核对，行距 28 与设计图一致。整行可点分区命中：
+        // 行高 28 与行距相等，相邻行热区不重叠、TalkBack 边界不重叠；
+        // 热区宽 321、高 28，高度小于 44 是设计行距与热区下限冲突的
+        // 登记差异（见 PR 证据），不靠溢出重叠凑 44，待用户裁决。
         controller.slots.forEachIndexed { index, slot ->
             Row(
-                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
+                modifier = Modifier.fillMaxWidth().height(28.dp)
                     .clickable(role = Role.Checkbox, enabled = !controller.confirmed) {
                         controller.toggleSlot(index)
                         refresh()
@@ -281,7 +281,8 @@ private fun FinalizeContent(
                     maxLines = 1,
                 )
                 Box(
-                    modifier = Modifier.size(WenwenTokens.Spacing.minTouchTarget),
+                    modifier = Modifier.width(WenwenTokens.Spacing.minTouchTarget)
+                        .height(28.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (slot.checked) {
