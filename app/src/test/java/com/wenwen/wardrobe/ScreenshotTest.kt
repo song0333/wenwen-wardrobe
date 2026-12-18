@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.importpage.ImportScreen
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -92,6 +93,21 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen(onBack = {}, onNavigate = {}) }
         }
         capture("src/test/screenshots/item-detail-dark.png")
+    }
+
+
+    @Test fun importLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/import-light.png")
+    }
+
+    @Test fun importDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, onNavigate = {}) }
+        }
+        capture("src/test/screenshots/import-dark.png")
     }
 
     @Test fun settingsLight() {
