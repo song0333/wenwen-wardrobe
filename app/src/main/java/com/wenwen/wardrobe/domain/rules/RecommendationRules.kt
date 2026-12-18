@@ -38,6 +38,18 @@ fun wearSignalsOf(records: List<WearRecord>): Map<String, WearSignal> =
             )
         }
 
+/**
+ * 后台信号排序口径，推荐请求和搭配补全共用：穿得少排前面，
+ * 其次久未穿。没穿过的单品信号缺省为零次、从未穿过，排最前。
+ * 调用方再接自己的稳定次序（id 或候选池顺序）。
+ */
+fun <T> wearSignalComparator(
+    wearSignals: Map<String, WearSignal>,
+    idOf: (T) -> String,
+): Comparator<T> =
+    compareBy<T> { wearSignals[idOf(it)]?.count ?: 0 }
+        .thenBy { wearSignals[idOf(it)]?.lastWornEpochDay ?: Long.MIN_VALUE }
+
 data class RecommendationRequest(
     val candidateItems: List<WardrobeItem>,
     val lockedItemIds: List<String> = emptyList(),
@@ -146,8 +158,7 @@ object LocalRuleRecommender {
     ): Comparator<WardrobeItem> =
         compareBy<WardrobeItem> { item ->
             if (season == null || season in item.seasons || Season.ALL_SEASON in item.seasons) 0 else 1
-        }.thenBy { wearSignals[it.id]?.count ?: 0 }
-            .thenBy { wearSignals[it.id]?.lastWornEpochDay ?: Long.MIN_VALUE }
+        }.then(wearSignalComparator(wearSignals) { it.id })
             .thenBy { it.id }
 }
 

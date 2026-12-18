@@ -148,6 +148,7 @@ fun WenwenApp(
     /** 起始路由，测试与预览用；生产默认今日页。 */
     initialEntry: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today),
 ) {
+    val context = LocalContext.current
     val navigator = remember { WenwenNavigator(initialEntry) }
     var version by remember { mutableIntStateOf(0) }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
@@ -160,8 +161,13 @@ fun WenwenApp(
     var selectorContext by remember { mutableStateOf<SelectorContext?>(null) }
     // 收藏/喜欢会话真源：判定引用已删单品，卡上直接提示移除（Issue #132）。
     val outfitStore = remember { demoOutfitSessionStore() }
-    var removedFavoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var removedLikeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 移除记录同步读本机偏好做初值，首帧就不闪现已移除的卡（Issue #132）。
+    var removedFavoriteIds by remember {
+        mutableStateOf(RemovedOutfitPrefs.loadFavorites(context))
+    }
+    var removedLikeIds by remember {
+        mutableStateOf(RemovedOutfitPrefs.loadLikes(context))
+    }
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
     val shuffleController = remember { ShuffleController(demoShuffleOutfits) }
     // 20 编辑与 21 定版宿主接线（Issue #126 线 A）：路由带单品或搭配 id，
@@ -202,15 +208,11 @@ fun WenwenApp(
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
     // 备份/恢复/导出/清空走 BackupService 真执行；database 为空（预览/测试）
     // 时 executionWired=false，页面明示未接线，不报成功。
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(context) {
         // 11 尺码建议已退役（Issue #132）：旧版身高体重偏好升级后清掉，不留存。
         BackupService.clearLegacyBodyInfoPrefs(context)
         likedIds = LikedPrefs.load(context)
-        // 收藏/喜欢移除记录本机持久化，重启后不复现（Issue #132）。
-        removedFavoriteIds = RemovedOutfitPrefs.loadFavorites(context)
-        removedLikeIds = RemovedOutfitPrefs.loadLikes(context)
     }
     // 穿了记录后台信号喂 03 搭配补全排序（Issue #132）：读穿着仓储
     // 聚合后注入控制器，不展示数字。真实仓储为空时读演示会话记录；
@@ -1564,6 +1566,8 @@ fun WenwenApp(
                                 result.onSuccess { partialMessage ->
                                     ReminderScheduler.clearGate(context)
                                     likedIds = emptySet()
+                                    removedFavoriteIds = emptySet()
+                                    removedLikeIds = emptySet()
                                                                 settingsDetailState = settingsDetailState.copy(
                                         clearAllStep = if (partialMessage == null) {
                                             ClearAllStep.DONE

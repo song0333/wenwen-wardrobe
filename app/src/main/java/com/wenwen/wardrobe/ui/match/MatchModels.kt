@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.rules.WearSignal
+import com.wenwen.wardrobe.domain.rules.wearSignalComparator
 import com.wenwen.wardrobe.ui.today.GarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
@@ -162,10 +163,9 @@ class MatchController(
         return rotate(slot)
     }
 
-    /** 穿得少排前面，其次久未穿，再按候选池原顺序保证结果稳定。 */
+    /** 与推荐请求同一信号口径，再按候选池原顺序保证结果稳定。 */
     private val wearRankComparator: Comparator<MatchItem>
-        get() = compareBy<MatchItem> { wearSignals[it.id]?.count ?: 0 }
-            .thenBy { wearSignals[it.id]?.lastWornEpochDay ?: Long.MIN_VALUE }
+        get() = wearSignalComparator(wearSignals) { it.id }
             .thenBy { pool.indexOf(it) }
 
     /** 保存搭配。五个部位选齐才保存成功，没选齐返回 false。 */
