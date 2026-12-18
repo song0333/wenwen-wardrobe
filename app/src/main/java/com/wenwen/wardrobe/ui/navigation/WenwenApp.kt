@@ -469,19 +469,26 @@ fun WenwenApp(
                         val imported = withContext(Dispatchers.IO) {
                             store.importFromUri(context.contentResolver, uri)
                         }
-                        val queue = intakeQueue.map { item ->
-                            if (item.id == retakeId) {
-                                item.copy(
-                                    photoHash = imported.photoHash,
-                                    photoPath = imported.files[PhotoTier.LIST]
-                                        ?.absolutePath,
-                                )
-                            } else {
-                                item
+                        // 锁内以最新落盘队列为准，只换重拍目标的照片字段；
+                        // 目标已确认出队则不写回，已确认件不回队列。
+                        val queue = withContext(intakePersistDispatcher) {
+                            intakePersistMutex.withLock {
+                                val latest = intakeStore.loadPending()
+                                    .filterNot { it.id in intakeConfirmedIds }
+                                val merged = latest.map { item ->
+                                    if (item.id == retakeId) {
+                                        item.copy(
+                                            photoHash = imported.photoHash,
+                                            photoPath = imported.files[PhotoTier.LIST]
+                                                ?.absolutePath,
+                                        )
+                                    } else {
+                                        item
+                                    }
+                                }
+                                intakeStore.savePending(merged)
+                                merged
                             }
-                        }
-                        withContext(intakePersistDispatcher) {
-                            intakePersistMutex.withLock { intakeStore.savePending(queue) }
                         }
                         intakeQueue = queue
                         pendingState = PendingUiState.Content(queue)
