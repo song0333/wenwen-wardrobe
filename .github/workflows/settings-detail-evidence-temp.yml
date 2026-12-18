@@ -33,7 +33,7 @@ jobs:
       - name: Capture settings detail evidence
         env:
           SETTINGS_DETAIL_EVIDENCE_DIR: ${{ github.workspace }}/evidence-out
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.SettingsDetailScreenTest.capture*" --no-daemon
+        run: ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.SettingsDetailScreenTest.capture*" --no-daemon
       - name: List evidence
         run: ls -la evidence-out && file evidence-out/*.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
