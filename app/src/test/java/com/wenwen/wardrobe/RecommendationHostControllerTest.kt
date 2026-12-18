@@ -13,6 +13,7 @@ import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
 import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
 import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -84,6 +85,20 @@ class RecommendationHostControllerTest {
         } finally {
             job.cancel()
         }
+        Unit
+    }
+
+    @Test fun wearFlowFailureKeepsLastRecommendationAndStops() = runBlocking {
+        val updates = mutableListOf<HostRecommendation>()
+        observeHostRecommendations(
+            wearRecords = flow {
+                emit(emptyList())
+                throw IllegalStateException("仓储观察失败")
+            },
+            candidateItems = { demoCandidateItems() },
+            isDemo = { true },
+        ) { updates += it }
+        assertEquals(1, updates.size)
         Unit
     }
 

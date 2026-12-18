@@ -15,6 +15,7 @@ import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -84,15 +85,22 @@ suspend fun observeHostRecommendations(
     season: Season? = null,
     onUpdate: (HostRecommendation) -> Unit,
 ) {
-    wearRecords.collect { records ->
-        onUpdate(
-            buildHostRecommendation(
-                candidateItems = candidateItems(),
-                records = records,
-                isDemo = isDemo(),
-                season = season,
-            ),
-        )
+    try {
+        wearRecords.collect { records ->
+            onUpdate(
+                buildHostRecommendation(
+                    candidateItems = candidateItems(),
+                    records = records,
+                    isDemo = isDemo(),
+                    season = season,
+                ),
+            )
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        // 穿着仓储观察失败只停后台信号更新，保留上一份推荐，
+        // 不让后台管线把宿主带崩。取消不吞，照常向上抛。
     }
 }
 
