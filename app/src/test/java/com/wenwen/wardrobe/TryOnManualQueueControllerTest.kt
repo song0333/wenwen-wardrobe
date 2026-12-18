@@ -286,6 +286,21 @@ class TryOnManualQueueControllerTest {
         }
         assertTrue(invalid is TryOnManualQueueController.ImportOutcome.Rejected)
         assertEquals(TryOnRequestStatus.PENDING, controller.requests()[0].status)
+        // 文件头对但内容截断：真解码校验拦下，请求保持排队中
+        val decodingController = TryOnManualQueueController(
+            TryOnQueueStore(dir),
+            imageValidator = { file -> file.length() > 16 },
+        )
+        val truncated = decodingController.importResult("result.png", "png") {
+            ByteArrayInputStream(
+                byteArrayOf(
+                    0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                    0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                ),
+            )
+        }
+        assertTrue(truncated is TryOnManualQueueController.ImportOutcome.Rejected)
+        assertEquals(TryOnRequestStatus.PENDING, controller.requests()[0].status)
         val failed = controller.importResult("result.png", "png") { null }
         assertTrue(failed is TryOnManualQueueController.ImportOutcome.Rejected)
         assertEquals(TryOnRequestStatus.FAILED, controller.requests()[0].status)

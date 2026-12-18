@@ -9,7 +9,14 @@ import java.io.InputStream
  * 文件读写走 TryOnQueueStore，调用方负责放后台线程。
  * 界面只负责系统分享、选图和显示提示文案。
  */
-class TryOnManualQueueController(private val store: TryOnQueueStore) {
+class TryOnManualQueueController(
+    private val store: TryOnQueueStore,
+    /**
+     * 结果图有效性校验，标记 done 前执行。宿主注入真解码校验
+     * （BitmapFactory 实际解码），默认只查文件头，单测可注入替身。
+     */
+    private val imageValidator: (File) -> Boolean = { isSupportedImageFile(it) },
+) {
 
     fun requests(): List<TryOnRequest> = store.load()
 
@@ -71,7 +78,7 @@ class TryOnManualQueueController(private val store: TryOnQueueStore) {
                 target.outputStream().use { sink -> source.copyTo(sink) }
             }
             check(target.length() > 0L) { "选中的图片是空文件" }
-            if (!isSupportedImageFile(target)) {
+            if (!isSupportedImageFile(target) || !imageValidator(target)) {
                 // 选错文件是用户可纠正的错误：删掉复制件，请求保持排队中，
                 // 重新选 Marley 发回的结果图即可，不标失败。
                 target.delete()
@@ -100,25 +107,6 @@ class TryOnManualQueueController(private val store: TryOnQueueStore) {
     fun resultFile(request: TryOnRequest): File? =
         request.resultPath?.let { File(store.resultsDir.parentFile, it) }
 
-    /**
-     * 结果图有效性校验：只认 WebP、PNG、JPEG、HEIC/HEIF 文件头。
-     * 损坏文件或伪装成图片的文件不进 done，页面也不会显示一张坏图。
-     */
-    private fun isSupportedImageFile(file: File): Boolean {
-        val header = ByteArray(16)
-        val read = file.inputStream().use { it.read(header) }
-        if (read < 12) return false
-        fun ascii(from: Int, length: Int): String =
-            String(header, from, length, Charsets.US_ASCII)
-        val isWebp = ascii(0, 4) == "RIFF" && ascii(8, 4) == "WEBP"
-        val isPng = header[0] == 0x89.toByte() && ascii(1, 3) == "PNG"
-        val isJpeg = header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
-            header[2] == 0xFF.toByte()
-        val isHeic = ascii(4, 4) == "ftyp" &&
-            ascii(8, 4) in setOf("heic", "heix", "heif", "mif1", "mif2", "heim", "heis")
-        return isWebp || isPng || isJpeg || isHeic
-    }
-
     private fun sanitizeExtension(raw: String?): String? {
         val ext = raw?.trim()?.lowercase()?.removePrefix(".") ?: return null
         return ext.takeIf { it in ALLOWED_EXTENSIONS }
@@ -126,5 +114,25 @@ class TryOnManualQueueController(private val store: TryOnQueueStore) {
 
     companion object {
         private val ALLOWED_EXTENSIONS = setOf("webp", "jpg", "jpeg", "png", "heic", "heif")
+
+        /**
+         * 结果图文件头校验：只认 WebP、PNG、JPEG、HEIC/HEIF。
+         * 文件头对但内容截断的文件靠宿主注入的真解码校验拦下，
+         * 两道都过才标 done，页面不会显示一张坏图。
+         */
+        fun isSupportedImageFile(file: File): Boolean {
+            val header = ByteArray(16)
+            val read = file.inputStream().use { it.read(header) }
+            if (read < 12) return false
+            fun ascii(from: Int, length: Int): String =
+                String(header, from, length, Charsets.US_ASCII)
+            val isWebp = ascii(0, 4) == "RIFF" && ascii(8, 4) == "WEBP"
+            val isPng = header[0] == 0x89.toByte() && ascii(1, 3) == "PNG"
+            val isJpeg = header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+                header[2] == 0xFF.toByte()
+            val isHeic = ascii(4, 4) == "ftyp" &&
+                ascii(8, 4) in setOf("heic", "heix", "heif", "mif1", "mif2", "heim", "heis")
+            return isWebp || isPng || isJpeg || isHeic
+        }
     }
 }
