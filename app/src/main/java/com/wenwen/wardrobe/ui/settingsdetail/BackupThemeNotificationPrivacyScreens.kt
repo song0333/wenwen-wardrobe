@@ -27,19 +27,18 @@ fun BackupSettingsScreen(
     onStateChange: (SettingsDetailState) -> Unit = {},
     /** 接线方执行真实备份/恢复/清理并回填状态。 */
     onBackupNow: () -> Unit = {},
-    onRestoreMerge: (List<RestoreConflict>) -> Unit = {},
-    onRestoreOverwrite: () -> Unit = {},
-    onCleanSnapshot: () -> Unit = {},
-    onUndoRestore: () -> Unit = {},
+    /** 执行回调返回 true 才进入完成态；false 不报成功，结果经状态回填。 */
+    onRestoreMerge: (List<RestoreConflict>) -> Boolean = { false },
+    onRestoreOverwrite: () -> Boolean = { false },
+    onCleanSnapshot: () -> Boolean = { false },
+    onUndoRestore: () -> Boolean = { false },
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmOverwrite by remember { mutableStateOf(false) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
     }
@@ -118,8 +117,9 @@ fun BackupSettingsScreen(
             }
             Row {
                 SettingsSmallButton("合并恢复", filled = true, onClick = {
-                    onRestoreMerge(state.restoreConflicts)
-                    apply(controller.restoreDone())
+                    if (onRestoreMerge(state.restoreConflicts)) {
+                        apply(controller.restoreDone())
+                    }
                 })
                 Spacer(Modifier.width(10.dp))
                 SettingsSmallButton("覆盖恢复", onClick = { confirmOverwrite = true })
@@ -127,8 +127,7 @@ fun BackupSettingsScreen(
             if (state.undoRestoreAvailable) {
                 Row {
                     SettingsSmallButton("撤销上次恢复", onClick = {
-                        onUndoRestore()
-                        apply(controller.undoRestoreDone())
+                        if (onUndoRestore()) apply(controller.undoRestoreDone())
                     })
                 }
             }
@@ -169,8 +168,7 @@ fun BackupSettingsScreen(
                         text = "清理快照",
                         enabled = storage.snapshotCleanable,
                         onClick = {
-                            onCleanSnapshot()
-                            apply(controller.cleanSnapshotDone())
+                            if (onCleanSnapshot()) apply(controller.cleanSnapshotDone())
                         },
                     )
                 }
@@ -191,8 +189,7 @@ fun BackupSettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmOverwrite = false
-                    onRestoreOverwrite()
-                    apply(controller.restoreDone())
+                    if (onRestoreOverwrite()) apply(controller.restoreDone())
                 }) { Text("确认覆盖") }
             },
             dismissButton = {
@@ -208,12 +205,10 @@ fun ThemeSettingsScreen(
     initialState: SettingsDetailState = SettingsDetailState(),
     onStateChange: (SettingsDetailState) -> Unit = {},
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "主题外观",
         subtitle = "亮暗跟随系统也可固定",
@@ -270,12 +265,10 @@ fun NotificationSettingsScreen(
     onStateChange: (SettingsDetailState) -> Unit = {},
     onOpenSystemNotificationSettings: () -> Unit = {},
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "通知",
         subtitle = "只发真正有用的",
@@ -324,21 +317,20 @@ fun PrivacySettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
     onStateChange: (SettingsDetailState) -> Unit = {},
-    onClearBodyInfo: () -> Unit = {},
-    onExportData: () -> Unit = {},
-    onClearAllData: () -> Unit = {},
+    /** 执行回调返回 true 才进入完成态；false 不报成功，结果经状态回填。 */
+    onClearBodyInfo: () -> Boolean = { false },
+    onExportData: () -> Boolean = { false },
+    onClearAllData: () -> Boolean = { false },
     onBackupFirst: () -> Unit = {},
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmClearBody by remember { mutableStateOf(false) }
     var confirmExport by remember { mutableStateOf(false) }
     var exportDone by remember { mutableStateOf(false) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
     }
@@ -409,8 +401,7 @@ fun PrivacySettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearBody = false
-                    onClearBodyInfo()
-                    apply(controller.clearBodyInfo())
+                    if (onClearBodyInfo()) apply(controller.clearBodyInfo())
                 }) { Text("确认清空") }
             },
             dismissButton = {
@@ -426,8 +417,7 @@ fun PrivacySettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmExport = false
-                    onExportData()
-                    exportDone = true
+                    exportDone = onExportData()
                 }) { Text("开始导出") }
             },
             dismissButton = {
@@ -470,8 +460,12 @@ fun PrivacySettingsScreen(
             text = { Text("清空后不可恢复，照片和记录都会删除。确定要清空吗？") },
             confirmButton = {
                 TextButton(onClick = {
-                    apply(controller.confirmClearAllSecond())
-                    onClearAllData()
+                    // 先执行、成功才写已清空；失败回到空闲，数据不动。
+                    if (onClearAllData()) {
+                        apply(controller.confirmClearAllSecond())
+                    } else {
+                        apply(controller.cancelClearAll())
+                    }
                 }) { Text("确认清空") }
             },
             dismissButton = {

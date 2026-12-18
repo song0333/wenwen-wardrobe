@@ -1,6 +1,11 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -154,7 +159,7 @@ class SettingsDetailScreenTest {
                 AboutSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onSubmitFeedback = { feedback = it },
+                    onSubmitFeedback = { feedback = it; true },
                 )
             }
         }
@@ -162,7 +167,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("版本，test.14").performClick()
         composeRule.onNodeWithText("完整版本号 test.14", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开源许可，查看第三方许可").performClick()
-        composeRule.onNodeWithText("Jetpack Compose", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Apache License 2.0", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("反馈，告诉我们哪里不好用").performClick()
         composeRule.onNodeWithContentDescription("发送反馈").assertIsNotEnabled()
         assertEquals("", feedback)
@@ -176,7 +181,7 @@ class SettingsDetailScreenTest {
                 BackupSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onRestoreMerge = { merged = true },
+                    onRestoreMerge = { merged = true; true },
                 )
             }
         }
@@ -198,7 +203,11 @@ class SettingsDetailScreenTest {
     fun backupStorageCleanSnapshotOnly() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                BackupSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+                BackupSettingsScreen(
+                    onBack = {},
+                    initialState = demoSettingsDetailState,
+                    onCleanSnapshot = { true },
+                )
             }
         }
         composeRule.onNodeWithContentDescription("存储占用，照片 128 MB · 快照可清理")
@@ -260,8 +269,8 @@ class SettingsDetailScreenTest {
                 PrivacySettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onExportData = { exported = true },
-                    onClearAllData = { cleared = true },
+                    onExportData = { exported = true; true },
+                    onClearAllData = { cleared = true; true },
                 )
             }
         }
@@ -291,6 +300,7 @@ class SettingsDetailScreenTest {
                     onBack = {},
                     initialState = demoSettingsDetailState,
                     onStateChange = { saved = it },
+                    onClearBodyInfo = { true },
                 )
             }
         }
@@ -299,6 +309,69 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("清空身体信息").performClick()
         composeRule.onNodeWithText("确认清空").performClick()
         assertEquals(false, saved?.bodyInfoPresent)
+    }
+
+
+    @Test
+    fun externalStateBackfillUpdatesScreen() {
+        // 接线方异步结果经 initialState 回填，页面不停留在中间态。
+        composeRule.setContent {
+            var external by remember {
+                mutableStateOf(
+                    demoSettingsDetailState.copy(updatePhase = UpdatePhase.Checking),
+                )
+            }
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateSettingsScreen(onBack = {}, initialState = external)
+                androidx.compose.material3.TextButton(onClick = {
+                    external = demoSettingsDetailState.copy(
+                        updatePhase = UpdatePhase.Available("test.15", "刚刚"),
+                    )
+                }) { androidx.compose.material3.Text("回填结果") }
+            }
+        }
+        composeRule.onNodeWithText("检查中…").assertIsDisplayed()
+        composeRule.onNodeWithText("回填结果").performClick()
+        composeRule.onNodeWithText("下载新版").assertIsDisplayed()
+    }
+
+    @Test
+    fun defaultCallbacksDoNotFakeSuccess() {
+        // 未接线（默认回调返回 false）不显示导出完成、不写已清空。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PrivacySettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录").performClick()
+        composeRule.onNodeWithText("开始导出").performClick()
+        composeRule.onNodeWithText("导出完成", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("清空全部数据，二次确认，不可恢复")
+            .performClick()
+        composeRule.onNodeWithText("继续").performClick()
+        composeRule.onNodeWithText("确认清空").performClick()
+        composeRule.onNodeWithContentDescription("清空全部数据，已清空").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("清空全部数据，二次确认，不可恢复")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun cancelDownloadInvokesExecutionCallback() {
+        var cancelled = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateSettingsScreen(
+                    onBack = {},
+                    initialState = demoSettingsDetailState.copy(
+                        updatePhase = UpdatePhase.Downloading("test.15", 0.5f),
+                    ),
+                    onCancelDownload = { cancelled = true },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("取消下载").performClick()
+        assertTrue(cancelled)
+        composeRule.onNodeWithText("下载新版").assertIsDisplayed()
     }
 
     // ------------------------------------------------------------ 证据录制

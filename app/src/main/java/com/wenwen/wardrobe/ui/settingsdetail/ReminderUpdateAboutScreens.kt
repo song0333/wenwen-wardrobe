@@ -47,13 +47,11 @@ fun ReminderSettingsScreen(
     onStateChange: (SettingsDetailState) -> Unit = {},
     onOpenSystemNotificationSettings: () -> Unit = {},
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
     var pickingTime by remember { mutableStateOf(false) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "提醒",
         subtitle = "每天最多一条，不催不愧疚",
@@ -184,15 +182,15 @@ fun UpdateSettingsScreen(
     /** 接线方执行真实检查并回填状态；本屏只负责发起与呈现。 */
     onCheckUpdate: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
+    /** 取消下载的执行入口；取消后迟到的进度回填会被控制器拒绝。 */
+    onCancelDownload: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
 ) {
-    val controller = remember { SettingsDetailController(initialState) }
-    var state by remember { mutableStateOf(controller.state) }
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
     var changelogExpanded by remember { mutableStateOf(false) }
-    fun apply(next: SettingsDetailState) {
-        state = next
-        onStateChange(next)
-    }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
     fun startCheck() {
         val next = controller.startCheck()
         if (next != state) {
@@ -223,9 +221,13 @@ fun UpdateSettingsScreen(
                     apply(controller.startDownload())
                     onDownloadUpdate()
                 }
-                is UpdatePhase.Downloading -> apply(controller.cancelDownload())
+                is UpdatePhase.Downloading -> {
+                    apply(controller.cancelDownload())
+                    onCancelDownload()
+                }
                 is UpdatePhase.InstallPendingAuth -> {
-                    apply(controller.installAuthorized())
+                    // 只发起授权/安装请求；授权结果与系统确认经状态回填，
+                    // 不在获得权限前先写成系统确认中。
                     onInstallUpdate()
                 }
                 is UpdatePhase.InstallCancelled -> {
@@ -319,9 +321,10 @@ fun UpdateSettingsScreen(
 fun AboutSettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
-    onSubmitFeedback: (String) -> Unit = {},
+    /** 返回 true 才显示已记录；false 表示未接线或发送失败。 */
+    onSubmitFeedback: (String) -> Boolean = { false },
 ) {
-    val state = remember { initialState }
+    val state = initialState
     var expanded by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf("") }
     var feedbackSent by remember { mutableStateOf(false) }
@@ -365,8 +368,8 @@ fun AboutSettingsScreen(
         )
         if (expanded == "licenses") {
             SettingsStatusText(
-                "Jetpack Compose、Material 3、Kotlin、Room、Coil 等第三方组件" +
-                    "按各自开源许可使用，完整清单随发版附带。",
+                "AndroidX Compose、Material 3、Room、Core、Activity 与 " +
+                    "Kotlin 标准库、协程库均按 Apache License 2.0 使用。",
             )
         }
         SettingsRowGap()
@@ -412,8 +415,7 @@ fun AboutSettingsScreen(
                     enabled = feedback.isNotBlank(),
                     filled = true,
                     onClick = {
-                        onSubmitFeedback(feedback)
-                        feedbackSent = true
+                        feedbackSent = onSubmitFeedback(feedback)
                     },
                 )
             }

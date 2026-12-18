@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,6 +65,40 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 与 16/17 的 FlowImportCommon 同口径但独立实现，不改共享组件。
  */
 
+
+/**
+ * 七页状态同步：本地变更即时经 onStateChange 保存；接线方异步结果
+ * 通过新的 initialState 回填（检查/下载/备份完成、权限变化等），
+ * 回填后控制器基于最新状态，不停留在旧快照的中间态。
+ * 执行类回调返回 true 才表示已同步完成；返回 false（未接线、异步
+ * 进行中或失败）界面不报成功，完成结果经 initialState 回填呈现。
+ */
+internal class SettingsDetailBinding(
+    val controller: SettingsDetailController,
+    val state: SettingsDetailState,
+    val apply: (SettingsDetailState) -> Unit,
+)
+
+@Composable
+internal fun rememberSettingsDetailBinding(
+    initialState: SettingsDetailState,
+    onStateChange: (SettingsDetailState) -> Unit,
+): SettingsDetailBinding {
+    var state by remember { mutableStateOf(initialState) }
+    var lastExternal by remember { mutableStateOf(initialState) }
+    LaunchedEffect(initialState) {
+        if (initialState != lastExternal) {
+            lastExternal = initialState
+            state = initialState
+        }
+    }
+    val controller = remember(state) { SettingsDetailController(state) }
+    return SettingsDetailBinding(controller, state) { next ->
+        state = next
+        onStateChange(next)
+    }
+}
+
 @Composable
 internal fun SettingsDetailScaffold(
     title: String,
@@ -88,7 +128,7 @@ internal fun SettingsDetailScaffold(
                 ),
         ) {
             // 标题栏：返回热区 44，标题相对整页居中
-            Box(Modifier.fillMaxWidth().height(42.dp)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
                 Box(
                     Modifier.align(Alignment.CenterStart)
                         .size(WenwenTokens.Spacing.minTouchTarget)
@@ -198,7 +238,7 @@ internal fun SettingsCardRow(
         else -> Modifier
     }
     Row(
-        modifier.fillMaxWidth().height(64.dp)
+        modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.settingsCardSurface)
             .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(14.dp))
@@ -207,7 +247,7 @@ internal fun SettingsCardRow(
                 contentDescription = "$title，$description"
                 if (selected != null) this.selected = selected
             }
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -221,7 +261,7 @@ internal fun SettingsCardRow(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showDot) {
@@ -237,7 +277,7 @@ internal fun SettingsCardRow(
                 description,
                 style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                 color = colors.textSecondary,
-                maxLines = 2,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -318,14 +358,14 @@ internal fun SettingsSmallButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.height(32.dp).clip(RoundedCornerShape(16.dp))
+            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp))
                 .background(if (filled) colors.chipSelected else colors.surface)
                 .border(
                     1.dp,
                     if (filled) colors.chipSelected else colors.bottomBarBorder,
                     RoundedCornerShape(16.dp),
                 )
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

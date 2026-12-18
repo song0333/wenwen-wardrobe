@@ -294,9 +294,16 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
     }
 
     fun installCancelledByUser(): SettingsDetailState {
-        val phase = state.updatePhase as? UpdatePhase.InstallSystemConfirm ?: return state
+        // 待授权阶段拒绝授权与系统确认阶段取消，都回到已取消、旧版不受影响。
+        val phase = when (val current = state.updatePhase) {
+            is UpdatePhase.InstallSystemConfirm ->
+                UpdatePhase.InstallCancelled(current.newVersion)
+            is UpdatePhase.InstallPendingAuth ->
+                UpdatePhase.InstallCancelled(current.newVersion)
+            else -> return state
+        }
         return update(
-            state.copy(updatePhase = UpdatePhase.InstallCancelled(phase.newVersion)),
+            state.copy(updatePhase = phase),
         )
     }
 
