@@ -1,0 +1,471 @@
+package com.wenwen.wardrobe.ui.settingsdetail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+
+/**
+ * 23 提醒、24 应用更新、25 关于。独立成屏未接导航；
+ * 状态由 [initialState] 注入，每次变更经 onStateChange 即时保存。
+ */
+
+@Composable
+fun ReminderSettingsScreen(
+    onBack: () -> Unit,
+    initialState: SettingsDetailState = SettingsDetailState(),
+    onStateChange: (SettingsDetailState) -> Unit = {},
+    onOpenSystemNotificationSettings: () -> Unit = {},
+) {
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
+    var pickingTime by remember { mutableStateOf(false) }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
+    SettingsDetailScaffold(
+        title = "提醒",
+        subtitle = "每天最多一条，不催不愧疚",
+        onBack = onBack,
+    ) {
+        SettingsCardRow(
+            title = "每日搭配提醒",
+            description = if (state.dailyReminder) "已开启" else "已关闭",
+            switchChecked = state.dailyReminder,
+            onSwitchChange = { apply(controller.setDailyReminder(it)) },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "提醒时间",
+            description = state.reminderTimeLabel,
+            showChevron = true,
+            enabled = state.reminderTimeEnabled,
+            onClick = { pickingTime = true },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "备份提醒",
+            description = "站内提示",
+            switchChecked = state.backupReminderInApp,
+            onSwitchChange = { apply(controller.setBackupReminderInApp(it)) },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "通知权限",
+            description = when (state.notificationPermission) {
+                NotificationPermission.GRANTED -> "已允许"
+                NotificationPermission.DENIED -> "已被系统关闭，点这里去开启"
+                NotificationPermission.UNKNOWN -> "未确认，点这里查看"
+            },
+            showChevron = true,
+            onClick = onOpenSystemNotificationSettings,
+        )
+        if (state.reminderBlockedByPermission) {
+            SettingsStatusText("通知权限被关，每日提醒发不出去。去系统设置开启后恢复。")
+        }
+        SettingsFootnote("权限被关时这里明示，可去系统设置开启。")
+    }
+    if (pickingTime) {
+        ReminderTimeDialog(
+            hour = state.reminderHour,
+            minute = state.reminderMinute,
+            onCancel = { pickingTime = false },
+            onConfirm = { hour, minute ->
+                pickingTime = false
+                apply(controller.setReminderTime(hour, minute))
+            },
+        )
+    }
+}
+
+/** 时间选择：步进调整，取消不改值，确定才保存。热区 44。 */
+@Composable
+private fun ReminderTimeDialog(
+    hour: Int,
+    minute: Int,
+    onCancel: () -> Unit,
+    onConfirm: (Int, Int) -> Unit,
+) {
+    var pickedHour by remember { mutableIntStateOf(hour) }
+    var pickedMinute by remember { mutableIntStateOf(minute) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("提醒时间") },
+        text = {
+            Column {
+                TimeStepper("小时", pickedHour) { pickedHour = (pickedHour + it + 24) % 24 }
+                Spacer(Modifier.height(8.dp))
+                TimeStepper("分钟", pickedMinute) { pickedMinute = (pickedMinute + it + 60) % 60 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "每天 %02d:%02d 提醒一次".format(pickedHour, pickedMinute),
+                    style = WenwenTokens.Typography.caption,
+                    color = LocalWenwenColors.current.textSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pickedHour, pickedMinute) }) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text("取消") }
+        },
+    )
+}
+
+@Composable
+private fun TimeStepper(label: String, value: Int, onStep: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = WenwenTokens.Typography.body)
+        Spacer(Modifier.weight(1f))
+        StepButton("${label}减少", "−") { onStep(-1) }
+        Text(
+            "%02d".format(value),
+            style = WenwenTokens.Typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.width(48.dp).semantics {
+                contentDescription = "$label $value"
+            },
+        )
+        StepButton("${label}增加", "+") { onStep(1) }
+    }
+}
+
+@Composable
+private fun StepButton(description: String, glyph: String, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.size(WenwenTokens.Spacing.minTouchTarget)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(glyph, style = WenwenTokens.Typography.titleSmall, color = colors.textPrimary)
+    }
+}
+
+@Composable
+fun UpdateSettingsScreen(
+    onBack: () -> Unit,
+    initialState: SettingsDetailState = SettingsDetailState(),
+    onStateChange: (SettingsDetailState) -> Unit = {},
+    /** 接线方执行真实检查并回填状态；本屏只负责发起与呈现。 */
+    onCheckUpdate: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    /** 取消下载的执行入口；取消后迟到的进度回填会被控制器拒绝。 */
+    onCancelDownload: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+) {
+    // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
+    // 再次发起下载时清除守卫。
+    var cancelledVersion by remember { mutableStateOf<String?>(null) }
+    val effectiveInitial = when (val external = initialState.updatePhase) {
+        is UpdatePhase.Downloading ->
+            if (external.newVersion == cancelledVersion) {
+                initialState.copy(
+                    updatePhase = UpdatePhase.Available(external.newVersion, "刚刚"),
+                )
+            } else {
+                initialState
+            }
+        else -> initialState
+    }
+    val binding = rememberSettingsDetailBinding(effectiveInitial, onStateChange)
+    val controller = binding.controller
+    val state = binding.state
+    var changelogExpanded by remember { mutableStateOf(false) }
+    fun apply(next: SettingsDetailState) = binding.apply(next)
+    fun startCheck() {
+        val next = controller.startCheck()
+        if (next != state) {
+            apply(next)
+            onCheckUpdate()
+        }
+    }
+    val phase = state.updatePhase
+    val versionText = state.versionName.ifBlank { "暂无版本信息" }
+    SettingsDetailScaffold(
+        title = "应用更新",
+        subtitle = "当前 $versionText",
+        onBack = onBack,
+        primaryButtonText = when (phase) {
+            is UpdatePhase.Checking -> "检查中…"
+            is UpdatePhase.Available -> "下载新版"
+            is UpdatePhase.Downloading -> "取消下载"
+            is UpdatePhase.VerifyFailed -> "重新下载"
+            is UpdatePhase.InstallPendingAuth, is UpdatePhase.InstallCancelled -> "安装新版"
+            else -> "检查更新"
+        },
+        primaryButtonEnabled = phase !is UpdatePhase.Checking &&
+            phase !is UpdatePhase.Verifying &&
+            phase !is UpdatePhase.InstallSystemConfirm,
+        onPrimaryButton = {
+            when (phase) {
+                is UpdatePhase.Available, is UpdatePhase.VerifyFailed -> {
+                    cancelledVersion = null
+                    apply(controller.startDownload())
+                    onDownloadUpdate()
+                }
+                is UpdatePhase.Downloading -> {
+                    cancelledVersion = phase.newVersion
+                    apply(controller.cancelDownload())
+                    onCancelDownload()
+                }
+                is UpdatePhase.InstallPendingAuth -> {
+                    // 只发起授权/安装请求；授权结果与系统确认经状态回填，
+                    // 不在获得权限前先写成系统确认中。
+                    onInstallUpdate()
+                }
+                is UpdatePhase.InstallCancelled -> {
+                    apply(controller.retryInstall())
+                    onInstallUpdate()
+                }
+                else -> startCheck()
+            }
+        },
+    ) {
+        SettingsCardRow(
+            title = "当前版本",
+            description = when (phase) {
+                is UpdatePhase.UpToDate -> "$versionText · 已是最新"
+                is UpdatePhase.Available -> "$versionText · 有新版 ${phase.newVersion}"
+                is UpdatePhase.NotChecked -> "$versionText · 尚未检查"
+                else -> versionText
+            },
+            showChevron = true,
+            onClick = { startCheck() },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "更新渠道",
+            description = state.channelLabel.ifBlank { "暂无渠道信息" },
+            showChevron = true,
+            onClick = {},
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "检查更新",
+            description = when (phase) {
+                is UpdatePhase.NotChecked ->
+                    phase.lastCheckedLabel?.let { "上次检查 $it" } ?: "还没有检查过"
+                is UpdatePhase.Checking -> "正在检查…"
+                is UpdatePhase.UpToDate -> "上次检查 ${phase.lastCheckedLabel}"
+                is UpdatePhase.Available -> "上次检查 ${phase.lastCheckedLabel}"
+                is UpdatePhase.Downloading ->
+                    "正在下载 ${phase.newVersion}，${(phase.progress * 100).toInt()}%"
+                is UpdatePhase.Verifying -> "正在校验 ${phase.newVersion}…"
+                is UpdatePhase.VerifyFailed -> "校验失败，旧版保留，可重试"
+                is UpdatePhase.InstallPendingAuth -> "下载校验通过，等待安装授权"
+                is UpdatePhase.InstallSystemConfirm -> "请在系统弹窗里确认安装"
+                is UpdatePhase.InstallCancelled -> "已取消安装，旧版不受影响"
+                is UpdatePhase.Failed -> "检查失败，可重试"
+            },
+            showChevron = true,
+            onClick = { startCheck() },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "更新日志",
+            description = state.changelogCachedLabel?.let { "查看本版变化 · 缓存于 $it" }
+                ?: "暂无缓存日志",
+            showChevron = true,
+            onClick = { changelogExpanded = !changelogExpanded },
+        )
+        if (changelogExpanded) {
+            SettingsStatusText(
+                state.changelogSummary
+                    ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
+            )
+        }
+        if (phase is UpdatePhase.Downloading) {
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            Box(
+                Modifier.fillMaxWidth().height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(LocalWenwenColors.current.settingsSegmentTrack)
+                    .semantics {
+                        contentDescription = "下载进度 ${(phase.progress * 100).toInt()}%"
+                    },
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(phase.progress.coerceIn(0f, 1f)).height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(LocalWenwenColors.current.accentPink),
+                )
+            }
+        }
+        when (phase) {
+            is UpdatePhase.VerifyFailed -> SettingsStatusText(phase.message)
+            is UpdatePhase.Failed -> SettingsStatusText(phase.message)
+            else -> Unit
+        }
+        SettingsFootnote("下载校验失败保留旧版，可重试；安装需系统确认。")
+    }
+}
+
+@Composable
+fun AboutSettingsScreen(
+    onBack: () -> Unit,
+    initialState: SettingsDetailState = SettingsDetailState(),
+    onStateChange: (SettingsDetailState) -> Unit = {},
+    /** 结果写入状态呈现；异步完成经 initialState.feedbackResult 回填。 */
+    onSubmitFeedback: (String) -> SettingsOperationResult =
+        { SettingsOperationResult.NOT_WIRED },
+) {
+    val binding = rememberSettingsDetailBinding(initialState, onStateChange)
+    val state = binding.state
+    var expanded by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf("") }
+    val versionText = state.versionName.ifBlank { "暂无版本信息" }
+    fun toggle(key: String) {
+        expanded = if (expanded == key) null else key
+    }
+    SettingsDetailScaffold(
+        title = "关于",
+        subtitle = "文文衣橱",
+        onBack = onBack,
+    ) {
+        SettingsCardRow(
+            title = "版本",
+            description = versionText,
+            showChevron = true,
+            onClick = { toggle("version") },
+        )
+        if (expanded == "version") {
+            SettingsStatusText(
+                "完整版本号 $versionText，渠道 ${state.channelLabel.ifBlank { "暂无" }}。" +
+                    "无账号、无登录，数据默认只存本机。",
+            )
+        }
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "设计与规范",
+            description = "十五页加二级流程设计包",
+            showChevron = true,
+            onClick = { toggle("design") },
+        )
+        if (expanded == "design") {
+            SettingsStatusText("十五页加 16–29 二级流程，361x800 亮暗设计包为视觉真源。")
+        }
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "开源许可",
+            description = "查看第三方许可",
+            showChevron = true,
+            onClick = { toggle("licenses") },
+        )
+        if (expanded == "licenses") {
+            SettingsStatusText(
+                "AndroidX Compose 2024.09、Material 3、Room 2.6.1、Core 1.13.1、" +
+                    "Activity 1.9.2、Kotlin 标准库与协程 1.8.1，均按 " +
+                    "Apache License 2.0 使用：保留版权与许可声明、注明修改、" +
+                    "不提供担保。许可全文：apache.org/licenses/LICENSE-2.0",
+            )
+            Row {
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                SettingsSmallButton("查看许可全文", onClick = {
+                    uriHandler.openUri("https://www.apache.org/licenses/LICENSE-2.0")
+                })
+            }
+        }
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "反馈",
+            description = "告诉我们哪里不好用",
+            showChevron = true,
+            onClick = { toggle("feedback") },
+        )
+        if (expanded == "feedback") {
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            val colors = LocalWenwenColors.current
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .padding(14.dp),
+            ) {
+                if (feedback.isEmpty()) {
+                    Text(
+                        "写下哪里不好用…",
+                        style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                        color = colors.textSecondary,
+                    )
+                }
+                BasicTextField(
+                    value = feedback,
+                    onValueChange = {
+                        feedback = it
+                        // 编辑新内容后旧结果不再代表当前反馈。
+                        if (state.feedbackResult != SettingsOperationResult.IDLE) {
+                            binding.apply(
+                                state.copy(
+                                    feedbackResult = SettingsOperationResult.IDLE,
+                                ),
+                            )
+                        }
+                    },
+                    textStyle = WenwenTokens.Typography.caption.copy(
+                        fontSize = 13.sp,
+                        color = colors.textPrimary,
+                    ),
+                    cursorBrush = SolidColor(colors.accentCamel),
+                    modifier = Modifier.fillMaxWidth().height(64.dp)
+                        .semantics { contentDescription = "反馈内容" },
+                )
+            }
+            Row {
+                SettingsSmallButton(
+                    text = "发送反馈",
+                    enabled = feedback.isNotBlank(),
+                    filled = true,
+                    onClick = {
+                        binding.apply(
+                            state.copy(feedbackResult = onSubmitFeedback(feedback)),
+                        )
+                    },
+                )
+            }
+            when (state.feedbackResult) {
+                SettingsOperationResult.COMPLETED ->
+                    SettingsStatusText("反馈已记录，谢谢。")
+                SettingsOperationResult.IN_PROGRESS ->
+                    SettingsStatusText("反馈发送中…")
+                SettingsOperationResult.FAILED ->
+                    SettingsStatusText("反馈发送失败，可重试。")
+                SettingsOperationResult.NOT_WIRED ->
+                    SettingsStatusText("反馈入口未接线，尚未发送。")
+                SettingsOperationResult.IDLE -> Unit
+            }
+        }
+        SettingsFootnote("朋友本人使用，数据默认只存本机。")
+    }
+}
