@@ -27,6 +27,8 @@ import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
 import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.toWardrobeItem
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -638,6 +641,384 @@ class IntakePipelineTest {
         ) { deleted = true }
         assertEquals(SourceCleanupResult.DELETED, result)
         assertTrue(deleted)
+    }
+
+    @Test fun sequenceAllocationCannotInterleaveWithSourceDeletion() = runBlocking {
+        val dir = temp.newFolder("intake-cleanup-alloc-window")
+        val store = FileIntakeQueueStore(dir)
+        val persister = IntakeDraftPersister { shots -> store.saveDraft(shots) }
+        val cleared = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.READY,
+            confidence = 0.82f, photoHash = "1".repeat(64), sourceUri = null,
+        )
+        // 删除判定与删除回调在 pending-sequence 状态锁内执行：
+        // 删除回调进行中，另一线程领不到更高序号，不存在
+        // 「检查时没有更新快照、删除前却领号准备保存带来源
+        // 快照」的窗口。回调放行后领号才完成，序号更高，
+        // 之后保存的已清来源快照正常落盘。
+        val cleanupSequence = persister.nextSequence()
+        val deleteStarted = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        var deleted = false
+        val deletion = async(Dispatchers.Default) {
+            persister.persistAndDeleteSource(
+                cleanupSequence, listOf(cleared), cleared.id,
+            ) {
+                deleted = true
+                deleteStarted.countDown()
+                releaseDelete.await(5, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(deleteStarted.await(5, TimeUnit.SECONDS))
+        val allocated = CompletableDeferred<Long>()
+        val allocator = async(Dispatchers.Default) {
+            val sequence = persister.nextSequence()
+            allocated.complete(sequence)
+            sequence
+        }
+        delay(250)
+        assertFalse(allocated.isCompleted)
+        releaseDelete.countDown()
+        assertEquals(SourceCleanupResult.DELETED, deletion.await())
+        assertTrue(deleted)
+        val allocatedSequence = allocator.await()
+        assertTrue(allocatedSequence > cleanupSequence)
+        assertTrue(persister.persist(allocatedSequence, listOf(cleared)))
+        assertNull(FileIntakeQueueStore(dir).loadDraft().single().sourceUri)
+    }
+
+    @Test fun failedOrAbandonedNewerSequenceDoesNotBlockCleanup() = runBlocking {
+        val dir = temp.newFolder("intake-cleanup-resolved-pending")
+        val store = FileIntakeQueueStore(dir)
+        var failSave = false
+        val persister = IntakeDraftPersister { shots ->
+            if (failSave) throw IllegalStateException("模拟草稿保存失败")
+            store.saveDraft(shots)
+        }
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-5.jpg"
+        val withSource = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.RECOGNIZING,
+            sourceUri = cameraUri,
+        )
+        val cleared = withSource.copy(
+            status = ShotStatus.READY, confidence = 0.82f,
+            photoHash = "2".repeat(64), sourceUri = null,
+        )
+        var deleteCount = 0
+        // 更新序号未解除时清理被拦；它保存失败后解除 pending，
+        // 失败快照不会落盘，后续清理不被永久阻塞。
+        val cleanupSequence = persister.nextSequence()
+        val failingSequence = persister.nextSequence()
+        val blocked = persister.persistAndDeleteSource(
+            cleanupSequence, listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blocked)
+        assertEquals(0, deleteCount)
+        failSave = true
+        assertFalse(persister.persist(failingSequence, listOf(withSource)))
+        failSave = false
+        val afterFailure = persister.persistAndDeleteSource(
+            persister.nextSequence(), listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.DELETED, afterFailure)
+        assertEquals(1, deleteCount)
+        // 调用方放弃的序号同理：放弃后解除 pending，
+        // 重复放弃已解除的序号无副作用，清理照常执行。
+        val secondCleanupSequence = persister.nextSequence()
+        val abandonedSequence = persister.nextSequence()
+        val blockedAgain = persister.persistAndDeleteSource(
+            secondCleanupSequence, listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blockedAgain)
+        persister.abandonSequence(abandonedSequence)
+        persister.abandonSequence(abandonedSequence)
+        val afterAbandon = persister.persistAndDeleteSource(
+            persister.nextSequence(), listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.DELETED, afterAbandon)
+        assertEquals(2, deleteCount)
+        assertNull(FileIntakeQueueStore(dir).loadDraft().single().sourceUri)
+        // 保存本身抛取消异常同理：序号解除 pending，
+        // 后续清理不被已取消的更高序号拦截。
+        var cancelSave = false
+        val cancellingPersister = IntakeDraftPersister { shots ->
+            if (cancelSave) {
+                throw kotlinx.coroutines.CancellationException("模拟保存取消")
+            }
+            store.saveDraft(shots)
+        }
+        val thirdCleanupSequence = cancellingPersister.nextSequence()
+        val cancellingSequence = cancellingPersister.nextSequence()
+        val blockedThird = cancellingPersister.persistAndDeleteSource(
+            thirdCleanupSequence, listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blockedThird)
+        cancelSave = true
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            runBlocking {
+                cancellingPersister.persist(cancellingSequence, listOf(withSource))
+            }
+        }
+        cancelSave = false
+        val afterCancel = cancellingPersister.persistAndDeleteSource(
+            cancellingPersister.nextSequence(), listOf(cleared), cleared.id,
+        ) { deleteCount++ }
+        assertEquals(SourceCleanupResult.DELETED, afterCancel)
+        assertEquals(3, deleteCount)
+    }
+
+    @Test fun cancelledPersistWaitingForWriteLockResolvesSequence() = runBlocking {
+        val dir = temp.newFolder("intake-cleanup-cancelled-pending")
+        val store = FileIntakeQueueStore(dir)
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-6.jpg"
+        val withSource = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.RECOGNIZING,
+            sourceUri = cameraUri,
+        )
+        val cleared = withSource.copy(
+            status = ShotStatus.READY, confidence = 0.82f,
+            photoHash = "3".repeat(64), sourceUri = null,
+        )
+        // 第一份保存占住写盘锁，清理排队，带来源的更新保存
+        // 排在清理之后并在等锁时被取消：取消解除它的序号
+        // pending，清理判定不被已取消的更高序号拦截，
+        // 被取消的快照也不会落盘把来源引用写回来。
+        val saveStarted = CountDownLatch(1)
+        val releaseSave = CountDownLatch(1)
+        var firstSave = true
+        val persister = IntakeDraftPersister { shots ->
+            if (firstSave) {
+                firstSave = false
+                saveStarted.countDown()
+                releaseSave.await(5, TimeUnit.SECONDS)
+            }
+            store.saveDraft(shots)
+        }
+        val blockerSequence = persister.nextSequence()
+        val blocker = async(Dispatchers.Default) {
+            persister.persist(blockerSequence, listOf(cleared))
+        }
+        assertTrue(saveStarted.await(5, TimeUnit.SECONDS))
+        val cleanupSequence = persister.nextSequence()
+        var deleted = false
+        val cleanup = async(Dispatchers.Default) {
+            persister.persistAndDeleteSource(
+                cleanupSequence, listOf(cleared), cleared.id,
+            ) { deleted = true }
+        }
+        delay(150)
+        val cancelledSequence = persister.nextSequence()
+        val cancelled = async(Dispatchers.Default) {
+            persister.persist(cancelledSequence, listOf(withSource))
+        }
+        // 与 WenwenApp 可等待保存同口径：任务在真正调用保存
+        // 之前被取消时由调用方放弃序号，等锁时被取消由
+        // persist 内部解除，两条路径都不留 pending。
+        cancelled.invokeOnCompletion { cause ->
+            if (cause is kotlinx.coroutines.CancellationException) {
+                persister.abandonSequence(cancelledSequence)
+            }
+        }
+        delay(150)
+        cancelled.cancel()
+        withTimeout(2_000) { cancelled.join() }
+        assertTrue(cancelled.isCancelled)
+        releaseSave.countDown()
+        assertTrue(blocker.await())
+        assertEquals(SourceCleanupResult.DELETED, cleanup.await())
+        assertTrue(deleted)
+        val onDisk = FileIntakeQueueStore(dir).loadDraft().single()
+        assertEquals("3".repeat(64), onDisk.photoHash)
+        assertNull(onDisk.sourceUri)
+    }
+
+    @Test fun importGateRequiresPersistedShotSourceReference() = runBlocking {
+        val dir = temp.newFolder("intake-import-source-gate")
+        val store = FileIntakeQueueStore(dir)
+        val persister = IntakeDraftPersister { shots -> store.saveDraft(shots) }
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-7.jpg"
+        val withSource = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.RECOGNIZING,
+            sourceUri = cameraUri,
+        )
+        val cleared = withSource.copy(
+            status = ShotStatus.READY, confidence = 0.82f,
+            photoHash = "4".repeat(64), sourceUri = null,
+        )
+        // 实际落盘快照含这一件且 sourceUri 对上，才许导入。
+        assertTrue(
+            persister.persistAndConfirmSourceReference(
+                persister.nextSequence(), listOf(withSource),
+                withSource.id, cameraUri,
+            ),
+        )
+        val persisted = FileIntakeQueueStore(dir).loadDraft().single()
+        assertEquals(cameraUri, persisted.sourceUri)
+        assertEquals(cameraUri, persisted.retrySourceUri)
+        // 更新快照已移除这一件并先落盘：旧序号 persist 语义
+        // 仍是成功，但带 shot 校验的门禁返回 false，导入不
+        // 开始，杀进程后不会出现无恢复引用却已导入一半。
+        val staleSequence = persister.nextSequence()
+        val removedSequence = persister.nextSequence()
+        assertTrue(persister.persist(removedSequence, emptyList()))
+        var importCalls = 0
+        val stopped = importAfterSourcePersisted(
+            persistSourceDraft = {
+                persister.persistAndConfirmSourceReference(
+                    staleSequence, listOf(withSource),
+                    withSource.id, cameraUri,
+                )
+            },
+            onPersistFailed = { },
+        ) {
+            importCalls++
+            "imported"
+        }
+        assertNull(stopped)
+        assertEquals(0, importCalls)
+        assertTrue(FileIntakeQueueStore(dir).loadDraft().isEmpty())
+        // 更新快照已清掉 sourceUri 并先落盘：同样不许导入。
+        val staleClearedSequence = persister.nextSequence()
+        val clearedSequence = persister.nextSequence()
+        assertTrue(persister.persist(clearedSequence, listOf(cleared)))
+        assertFalse(
+            persister.persistAndConfirmSourceReference(
+                staleClearedSequence, listOf(withSource),
+                withSource.id, cameraUri,
+            ),
+        )
+        assertNull(FileIntakeQueueStore(dir).loadDraft().single().sourceUri)
+        // 落盘的来源与待导入来源对不上、保存失败，都不许导入。
+        val otherUri = "content://com.wenwen.wardrobe.fileprovider/camera/other.jpg"
+        assertFalse(
+            persister.persistAndConfirmSourceReference(
+                persister.nextSequence(),
+                listOf(withSource.copy(sourceUri = otherUri)),
+                withSource.id, cameraUri,
+            ),
+        )
+        val failingPersister = IntakeDraftPersister {
+            throw IllegalStateException("模拟草稿保存失败")
+        }
+        assertFalse(
+            failingPersister.persistAndConfirmSourceReference(
+                failingPersister.nextSequence(), listOf(withSource),
+                withSource.id, cameraUri,
+            ),
+        )
+    }
+
+    @Test fun cleanupChecksRetrySourceUriDerivedFromSourceUri() = runBlocking {
+        val dir = temp.newFolder("intake-cleanup-retry-source")
+        val store = FileIntakeQueueStore(dir)
+        val persister = IntakeDraftPersister { shots -> store.saveDraft(shots) }
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-8.jpg"
+        // retrySourceUri 是派生字段不是独立持久化字段：
+        // 无哈希时等于 sourceUri，有哈希时为 null；草稿编码
+        // 只有 sourceUri 一个来源字段，往返后派生值不变。
+        val withSource = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.FAILED,
+            failureReason = "这张没处理成功，照片已保留，只重试这一件",
+            sourceUri = cameraUri,
+        )
+        assertEquals(cameraUri, withSource.retrySourceUri)
+        val encoded = IntakeCodec.encodeShot(withSource)
+        assertEquals(10, encoded.split(".").size)
+        val decoded = IntakeCodec.decodeShot(encoded)
+        assertEquals(cameraUri, decoded.sourceUri)
+        assertEquals(cameraUri, decoded.retrySourceUri)
+        val cleared = withSource.copy(
+            status = ShotStatus.READY, confidence = 0.82f,
+            failureReason = null, photoHash = "5".repeat(64), sourceUri = null,
+        )
+        // 落盘快照仍带恢复引用（sourceUri 与 retrySourceUri
+        // 都指向相机缓存）：清理被拦，不删唯一原图。
+        val cleanupSequence = persister.nextSequence()
+        val restoredSequence = persister.nextSequence()
+        assertTrue(persister.persist(restoredSequence, listOf(withSource)))
+        var deleted = false
+        val blocked = persister.persistAndDeleteSource(
+            cleanupSequence, listOf(cleared), cleared.id,
+        ) { deleted = true }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blocked)
+        assertFalse(deleted)
+        assertEquals(
+            cameraUri,
+            FileIntakeQueueStore(dir).loadDraft().single().retrySourceUri,
+        )
+        // 有哈希时 retrySourceUri 为 null，但 sourceUri 还在
+        // 落盘快照里：判定同时检查 sourceUri，同样不删，
+        // 不留指向已删文件的引用。
+        val withHashAndSource = cleared.copy(sourceUri = cameraUri)
+        assertNull(withHashAndSource.retrySourceUri)
+        val secondCleanupSequence = persister.nextSequence()
+        val hashSequence = persister.nextSequence()
+        assertTrue(persister.persist(hashSequence, listOf(withHashAndSource)))
+        val blockedAgain = persister.persistAndDeleteSource(
+            secondCleanupSequence, listOf(cleared), cleared.id,
+        ) { deleted = true }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blockedAgain)
+        assertFalse(deleted)
+        assertEquals(
+            cameraUri,
+            FileIntakeQueueStore(dir).loadDraft().single().sourceUri,
+        )
+    }
+
+    @Test fun blockedCleanupRepersistKeepsMemoryAndDiskConsistent() = runBlocking {
+        val dir = temp.newFolder("intake-cleanup-repersist")
+        val store = FileIntakeQueueStore(dir)
+        val persister = IntakeDraftPersister { shots -> store.saveDraft(shots) }
+        val cameraUri = "content://com.wenwen.wardrobe.fileprovider/camera/intake-9.jpg"
+        val cleared = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.READY,
+            confidence = 0.82f, photoHash = "6".repeat(64), sourceUri = null,
+        )
+        val restored = cleared.copy(sourceUri = cameraUri)
+        // 清理被 pending 序号拦截、来源没删：调用方把来源
+        // 引用恢复回内存并可等待地重新持久化（新序号更高），
+        // pending 的旧快照之后到达只会被取代跳过，磁盘最终
+        // 与内存一致都带来源引用，不出现内存有、磁盘无的分叉。
+        val cleanupSequence = persister.nextSequence()
+        val pendingSequence = persister.nextSequence()
+        var deleted = false
+        val blocked = persister.persistAndDeleteSource(
+            cleanupSequence, listOf(cleared), cleared.id,
+        ) { deleted = true }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, blocked)
+        assertFalse(deleted)
+        assertTrue(persister.persist(persister.nextSequence(), listOf(restored)))
+        assertTrue(persister.persist(pendingSequence, listOf(cleared)))
+        val onDisk = FileIntakeQueueStore(dir).loadDraft().single()
+        assertEquals(restored, onDisk)
+        assertEquals(cameraUri, onDisk.sourceUri)
+        // 移除一件同理：清理被拦截后重新持久化当前内存
+        // （这一件已移除），pending 的带来源旧快照之后到达
+        // 不把已移除的件写回磁盘，重启不复活。
+        val removeDir = temp.newFolder("intake-cleanup-repersist-remove")
+        val removeStore = FileIntakeQueueStore(removeDir)
+        val removePersister = IntakeDraftPersister { shots ->
+            removeStore.saveDraft(shots)
+        }
+        val withSource = CapturedShot(
+            id = "shot-cam", label = "第1件", status = ShotStatus.RECOGNIZING,
+            sourceUri = cameraUri,
+        )
+        val removeCleanupSequence = removePersister.nextSequence()
+        val removePendingSequence = removePersister.nextSequence()
+        var removeDeleted = false
+        val removeBlocked = removePersister.persistAndDeleteSource(
+            removeCleanupSequence, emptyList(), withSource.id,
+        ) { removeDeleted = true }
+        assertEquals(SourceCleanupResult.SOURCE_STILL_REFERENCED, removeBlocked)
+        assertFalse(removeDeleted)
+        assertTrue(
+            removePersister.persist(removePersister.nextSequence(), emptyList()),
+        )
+        assertTrue(
+            removePersister.persist(removePendingSequence, listOf(withSource)),
+        )
+        assertTrue(FileIntakeQueueStore(removeDir).loadDraft().isEmpty())
     }
 
     @Test fun importStopsWhenInitialSourceDraftPersistFails() = runBlocking {

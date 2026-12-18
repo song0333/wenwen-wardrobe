@@ -327,24 +327,41 @@ fun WenwenApp(
         // 恢复完成前不许整表保存：新输入已暂存，恢复合并后统一落盘。
         if (intakeReal && !intakeRestoreBuffer.restored) return
         val sequence = intakeDraftPersister.nextSequence()
-        scope.launch(intakePersistDispatcher) {
+        val job = scope.launch(intakePersistDispatcher) {
             if (!intakeDraftPersister.persist(sequence, shots)) {
                 intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+            }
+        }
+        // 任务在真正保存之前被取消时 persist 没机会解除序号
+        // pending，在这里放弃序号，取消的快照不永久阻塞
+        // 来源清理；已保存完的序号重复放弃无副作用。
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                intakeDraftPersister.abandonSequence(sequence)
             }
         }
     }
 
     /**
-     * 可等待的草稿保存：返回 true 才表示这份或更新的快照已落盘，
-     * 调用方据此决定能不能删相机缓存原图。失败明示错误并返回
-     * false，来源文件与 sourceUri 都保留。恢复合并保存也走这里，
+     * 可等待的草稿保存：返回 true 表示这份或更新的快照已落盘，
+     * 不表示这份快照本身在磁盘上。删相机缓存原图走
+     * persistDraftAndDeleteSource、导入前确认来源引用走
+     * persistSourceDraftAwait，都按实际落盘快照校验，
+     * 不许只看这个 Boolean。失败明示错误并返回 false，
+     * 来源文件与 sourceUri 都保留。恢复合并保存也走这里，
      * 不受恢复门禁拦截——它就是放行前的屏障本身。
+     * 等待期间被取消时放弃序号，取消不阻塞后续清理。
      */
     suspend fun persistDraftAwait(shots: List<CapturedShot>): Boolean {
         if (intakeDraftCorrupt) return false
         val sequence = intakeDraftPersister.nextSequence()
-        val persisted = withContext(intakePersistDispatcher) {
-            intakeDraftPersister.persist(sequence, shots)
+        val persisted = try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persist(sequence, shots)
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
         }
         if (!persisted) {
             intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
@@ -353,10 +370,39 @@ fun WenwenApp(
     }
 
     /**
-     * 保存草稿并在实际落盘的最新快照确认 [shotId] 不再引用来源后，
-     * 才执行 [deleteSource] 删相机缓存原图。清理快照被仍带
-     * sourceUri 的更新快照取代时不删，恢复引用不失效；
-     * 保存失败明示错误，来源文件与引用都保留。
+     * 导入前来源门禁：保存草稿并按实际落盘的最新快照确认
+     * [shotId] 仍带 [sourceUri]，确认后才许开始复制导入。
+     * 更新快照已移除这一件或清掉来源时返回 false 不导入，
+     * 不拿 persist 的 Boolean 当恢复引用已落盘的证据，
+     * 杀进程后重启仍有来源可恢复才开始复制。失败明示由
+     * 调用方按这一件的状态处理，这里不先报草稿错误。
+     */
+    suspend fun persistSourceDraftAwait(
+        shots: List<CapturedShot>,
+        shotId: String,
+        sourceUri: String,
+    ): Boolean {
+        if (intakeDraftCorrupt) return false
+        val sequence = intakeDraftPersister.nextSequence()
+        return try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persistAndConfirmSourceReference(
+                    sequence, shots, shotId, sourceUri,
+                )
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
+        }
+    }
+
+    /**
+     * 保存草稿并在实际落盘的最新快照确认 [shotId] 不再引用来源、
+     * 且没有未解除的更新序号后，才执行 [deleteSource] 删相机
+     * 缓存原图。清理被仍带 sourceUri 的更新快照取代或被
+     * pending 序号拦截时不删，调用方把来源引用恢复回内存并
+     * 可等待地重新持久化，内存与磁盘不分叉；保存失败明示
+     * 错误，来源文件与引用都保留。等待期间被取消时放弃序号。
      */
     suspend fun persistDraftAndDeleteSource(
         shots: List<CapturedShot>,
@@ -365,10 +411,15 @@ fun WenwenApp(
     ): SourceCleanupResult {
         if (intakeDraftCorrupt) return SourceCleanupResult.PERSIST_FAILED
         val sequence = intakeDraftPersister.nextSequence()
-        val result = withContext(intakePersistDispatcher) {
-            intakeDraftPersister.persistAndDeleteSource(
-                sequence, shots, shotId, deleteSource,
-            )
+        val result = try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persistAndDeleteSource(
+                    sequence, shots, shotId, deleteSource,
+                )
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
         }
         if (result == SourceCleanupResult.PERSIST_FAILED) {
             intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
@@ -386,32 +437,40 @@ fun WenwenApp(
         scope.launch {
             intakeMutex.withLock {
                 try {
-                    // 复制之前先把带来源 Uri 的草稿落盘并等确认：复制
-                    // 失败或进程被回收后，重启仍能凭草稿里的来源重试
-                    // 同一张原图。落盘失败就停止本次导入：这一件转
-                    // 可重试失败并明示，来源文件不动；先导入的话
-                    // 中途被回收后重启没有来源引用可恢复。
+                    // 复制之前先把带来源 Uri 的草稿落盘，并按实际
+                    // 落盘的最新快照确认这一件仍带这个来源引用：
+                    // 复制失败或进程被回收后，重启仍能凭草稿里的
+                    // 来源重试同一张原图。只看保存 Boolean 不够，
+                    // 更新快照已移除这一件或清掉来源时保存仍报
+                    // 成功，照常导入会在杀进程后无恢复引用。
+                    // 确认失败就停止本次导入：这一件还在且没哈希
+                    // 时转可重试失败并明示，来源文件不动；这一件
+                    // 已被移除或已有哈希可恢复时不误报失败。
                     val imported = importAfterSourcePersisted(
-                        persistSourceDraft = { persistDraftAwait(intakeShots) },
+                        persistSourceDraft = {
+                            persistSourceDraftAwait(
+                                intakeShots, shotId, uri.toString(),
+                            )
+                        },
                         onPersistFailed = {
                             val current = intakeShots
                                 .firstOrNull { it.id == shotId }
-                            updateShot(
-                                (current ?: CapturedShot(
-                                    id = shotId, label = label,
-                                )).copy(
-                                    status = ShotStatus.FAILED,
-                                    confidence = null,
-                                    failureReason =
-                                        "草稿没存上，这张先没导入，" +
-                                        "照片已保留，只重试这一件",
-                                    sourceUri = current?.sourceUri
-                                        ?: uri.toString(),
-                                ),
-                            )
-                            intakeLoadError =
-                                "录入草稿没存上，这张先没导入，" +
-                                "照片已保留，只重试这一件"
+                            if (current != null && current.photoHash == null) {
+                                updateShot(
+                                    current.copy(
+                                        status = ShotStatus.FAILED,
+                                        confidence = null,
+                                        failureReason =
+                                            "草稿没存上，这张先没导入，" +
+                                            "照片已保留，只重试这一件",
+                                        sourceUri = current.sourceUri
+                                            ?: uri.toString(),
+                                    ),
+                                )
+                                intakeLoadError =
+                                    "录入草稿没存上，这张先没导入，" +
+                                    "照片已保留，只重试这一件"
+                            }
                         },
                     ) {
                         withContext(Dispatchers.IO) {
@@ -459,7 +518,11 @@ fun WenwenApp(
                         intakeShots, shotId,
                     ) { deleteCameraCache(uri) }
                     if (cleanup != SourceCleanupResult.DELETED) {
-                        // 没删成保留来源引用，内存与落盘草稿一致，
+                        // 没删成（被 pending 序号拦截或保存失败）：
+                        // 来源引用恢复回内存，并可等待地重新持久化
+                        // 确认落盘，内存与磁盘不分叉；重新持久化
+                        // 的序号更高，pending 的旧快照之后只会被
+                        // 取代跳过，不把已清来源的草稿写回来。
                         // 后续清理确认前不删缓存。
                         intakeShots = intakeShots.map {
                             if (it.id == shotId) {
@@ -468,7 +531,7 @@ fun WenwenApp(
                                 it
                             }
                         }
-                        persistDraft(intakeShots)
+                        persistDraftAwait(intakeShots)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -559,8 +622,11 @@ fun WenwenApp(
                                         if (it.id == shot.id) readyShot else it
                                     }
                                     // 清来源的草稿确认落盘、且落盘最新
-                                    // 快照不再引用来源后才删相机缓存，
-                                    // 没删成保留来源文件与引用。
+                                    // 快照不再引用来源、没有未解除的
+                                    // 更新序号后才删相机缓存；没删成
+                                    // 把来源引用恢复回内存并可等待地
+                                    // 重新持久化，内存与磁盘不分叉，
+                                    // 来源文件与引用都保留。
                                     val cleanup = persistDraftAndDeleteSource(
                                         intakeShots, shot.id,
                                     ) { deleteShotSource(shot) }
@@ -572,7 +638,7 @@ fun WenwenApp(
                                                 it
                                             }
                                         }
-                                        persistDraft(intakeShots)
+                                        persistDraftAwait(intakeShots)
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -2058,13 +2124,25 @@ fun WenwenApp(
                         { shot ->
                             intakeShots = intakeShots.filterNot { it.id == shot.id }
                             // 移除后的草稿确认落盘、且落盘最新快照里
-                            // 这一件已不存在才清理相机缓存原图；保存
-                            // 失败或被带来源的更新快照取代时不删，
-                            // 重启仍可凭来源重试；相册原图不动。
+                            // 这一件已不存在、没有未解除的更新序号
+                            // 才清理相机缓存原图；相册原图不动。
+                            // 清理被 pending 序号或仍引用来源的落盘
+                            // 快照拦截时不删，并把当前内存（这一件
+                            // 已移除）可等待地重新持久化：新序号
+                            // 更高，pending 的旧快照之后只会被取代
+                            // 跳过，不把已移除的件写回磁盘，内存与
+                            // 磁盘不分叉。保存失败时不重持久化，
+                            // 磁盘旧草稿保留这一件与来源，重启仍可
+                            // 凭来源重试，错误已明示。
                             scope.launch {
-                                persistDraftAndDeleteSource(
+                                val cleanup = persistDraftAndDeleteSource(
                                     intakeShots, shot.id,
                                 ) { deleteShotSource(shot) }
+                                if (cleanup ==
+                                    SourceCleanupResult.SOURCE_STILL_REFERENCED
+                                ) {
+                                    persistDraftAwait(intakeShots)
+                                }
                             }
                         }
                     } else {

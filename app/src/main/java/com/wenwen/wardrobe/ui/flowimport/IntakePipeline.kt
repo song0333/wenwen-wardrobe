@@ -11,7 +11,7 @@ import com.wenwen.wardrobe.domain.repository.ItemRepository
 import java.io.File
 import java.io.IOException
 import java.util.Base64
-import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -409,82 +409,221 @@ enum class SourceCleanupResult { DELETED, PERSIST_FAILED, SOURCE_STILL_REFERENCE
  * 直接跳过，异步保存乱序完成也不会让旧快照覆盖新快照。
  * 保存失败不推进已落盘序号并返回 false。
  *
+ * 序号分配、持久化完成/失败/取消、删除判定走同一套
+ * pending-sequence 协议，状态都由同一把状态锁保护：
+ * nextSequence 在锁内领号并登记为 issued-but-unresolved，
+ * persist 成功、被更新快照取代、保存失败、协程取消或调用方
+ * 主动 abandonSequence 都在锁内把序号解除 pending。
+ * persistAndDeleteSource 的删除判定与删除回调也在状态锁内
+ * 执行，判定和删除之间另一线程领不到更高序号，不存在
+ * 「检查时没有更新快照、删除前却领了更高序号准备保存带
+ * sourceUri 快照」的窗口。删除前确认没有高于已落盘序号的
+ * issued-but-unresolved 序号；失败或取消的序号已解除
+ * pending，不永久阻塞后续清理。
+ *
  * 注意 persist 返回 true 只表示这份或更新的快照已落盘，
  * 更新的快照里对应 shot 可能仍带 sourceUri（例如失败恢复
- * 把来源引用加了回来）。删相机缓存原图不许只看这个 true，
- * 必须走 persistAndDeleteSource 按实际落盘快照确认。
+ * 把来源引用加了回来），也可能已移除这一件或清掉来源。
+ * 删相机缓存原图不许只看这个 true，必须走
+ * persistAndDeleteSource 按实际落盘快照确认；开始复制导入
+ * 前确认来源引用已落盘不许只看这个 true，必须走
+ * persistAndConfirmSourceReference 按实际落盘快照确认。
  */
 class IntakeDraftPersister(
     private val save: (List<CapturedShot>) -> Unit,
 ) {
+    /** 写盘串行锁：同一时刻只有一份快照在真正写文件。 */
     private val mutex = Mutex()
-    private val sequence = AtomicLong(0)
+
+    /**
+     * pending-sequence 状态锁：序号计数、pending 集合、已落盘
+     * 序号与快照、删除判定都只在这把锁内读写。nextSequence
+     * 是普通函数不能挂起，所以用普通监视器锁不用协程 Mutex；
+     * 锁内只做状态变更和删除回调，写文件本身不在锁内，
+     * 领号不会被整段写盘堵住，只会被删除判定那一瞬间堵住。
+     * 锁顺序固定为 mutex 在外、状态锁在内，领号只拿状态锁，
+     * 不反过来拿 mutex，不死锁。
+     */
+    private val stateLock = Any()
+    private var issuedSequence = 0L
+    private val pendingSequences = mutableSetOf<Long>()
     private var lastPersistedSequence = 0L
 
-    /** 实际成功落盘的最新快照，删来源前以它为准，不以待保存快照为准。 */
+    /** 实际成功落盘的最新快照，删来源和导入门禁都以它为准。 */
     private var lastPersistedShots: List<CapturedShot>? = null
 
-    /** 快照生成时领序号，序号顺序即状态新旧顺序。 */
-    fun nextSequence(): Long = sequence.incrementAndGet()
+    /**
+     * 快照生成时领序号并登记 pending，序号顺序即状态新旧顺序。
+     * 领了号就必须让它解除 pending：调用 persist /
+     * persistAndDeleteSource / persistAndConfirmSourceReference
+     * 任一完成、失败或取消都会解除；任务在调用保存之前就被
+     * 取消或放弃时，调用方必须 abandonSequence，否则这个
+     * 序号会一直按「内容未知可能引用来源」阻塞删除清理。
+     */
+    fun nextSequence(): Long = synchronized(stateLock) {
+        val sequence = ++issuedSequence
+        pendingSequences += sequence
+        sequence
+    }
+
+    /**
+     * 解除一个序号的 pending：保存任务在真正调用保存之前被
+     * 取消、或调用方决定放弃这份快照时调用。已解除的序号
+     * 重复调用无副作用。放弃后不许再拿这个序号保存，
+     * 要保存重新领号，快照内容按放弃之后的状态重新生成。
+     */
+    fun abandonSequence(sequence: Long) {
+        synchronized(stateLock) { pendingSequences.remove(sequence) }
+    }
+
+    private fun resolveSequence(sequence: Long) = abandonSequence(sequence)
 
     /**
      * 可等待地保存一份快照。返回 true 表示这份或更新的快照
      * 已确认落盘；返回 false 表示保存失败，磁盘仍是旧草稿。
+     * 成功、被更新快照取代、保存失败、等待写盘锁时被取消，
+     * 四条路径都解除这个序号的 pending。
      */
     suspend fun persist(sequence: Long, shots: List<CapturedShot>): Boolean =
-        mutex.withLock { persistLocked(sequence, shots) }
+        try {
+            mutex.withLock { persistLocked(sequence, shots) }
+        } catch (e: CancellationException) {
+            // 等锁期间被取消时 persistLocked 没机会执行，
+            // 在这里解除 pending，取消的序号不阻塞清理。
+            resolveSequence(sequence)
+            throw e
+        }
 
+    /** 调用方已持 mutex。写盘在状态锁外，状态变更在状态锁内。 */
     private fun persistLocked(sequence: Long, shots: List<CapturedShot>): Boolean {
-        if (sequence <= lastPersistedSequence) return true
-        return try {
+        synchronized(stateLock) {
+            if (sequence <= lastPersistedSequence) {
+                // 已被更新快照取代落盘：这份旧快照不写盘，
+                // 序号到此解除 pending。
+                pendingSequences.remove(sequence)
+                return true
+            }
+        }
+        try {
             save(shots)
-            lastPersistedSequence = sequence
-            lastPersistedShots = shots
-            true
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
+            resolveSequence(sequence)
             throw e
         } catch (e: Exception) {
-            false
+            // 保存失败解除 pending：失败快照不会落盘，
+            // 不永久阻塞删除清理，磁盘仍是旧草稿。
+            resolveSequence(sequence)
+            return false
         }
+        synchronized(stateLock) {
+            // 写盘由 mutex 串行，期间已落盘序号不会被别的
+            // 保存推进，这里直接登记为实际落盘的最新快照。
+            lastPersistedSequence = sequence
+            lastPersistedShots = shots
+            pendingSequences.remove(sequence)
+        }
+        return true
+    }
+
+    /**
+     * 保存快照并确认实际落盘的最新快照里 [shotId] 仍带
+     * [sourceUri] 来源引用，确认后才许开始复制导入。
+     *
+     * 不能只看 persist 的 true：本份快照被更新快照取代时
+     * persist 也返回 true，但更新快照可能已移除这一件或清掉
+     * sourceUri，此时开始导入、复制中途进程被杀，重启没有
+     * 来源引用可恢复，唯一原图失联。本方法在状态锁内按实际
+     * 落盘快照逐项校验：这一件存在且 sourceUri 与待导入的
+     * 来源一致才返回 true；保存失败、这一件不存在、来源已清
+     * 或已换成别的来源都返回 false，调用方不导入、留可重试。
+     * retrySourceUri 是派生字段（无哈希时等于 sourceUri），
+     * 不是独立持久化字段，sourceUri 对上即恢复引用对上。
+     */
+    suspend fun persistAndConfirmSourceReference(
+        sequence: Long,
+        shots: List<CapturedShot>,
+        shotId: String,
+        sourceUri: String,
+    ): Boolean = try {
+        mutex.withLock {
+            if (!persistLocked(sequence, shots)) {
+                false
+            } else {
+                synchronized(stateLock) {
+                    lastPersistedShots
+                        ?.firstOrNull { it.id == shotId }
+                        ?.sourceUri == sourceUri
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        resolveSequence(sequence)
+        throw e
     }
 
     /**
      * 保存快照并在确认可删后执行 [onSourceSafeToDelete]（删除相机缓存原图）。
      *
-     * 删除条件在互斥锁内原子确认，确认与删除之间不许插入新的落盘：
-     * 本次保存成功（或已被更新快照取代落盘）、实际落盘的最新快照里
-     * [shotId] 不存在或 sourceUri 已清、且没有已领序号未落盘的更新
-     * 快照（它的内容未知，可能仍引用来源）。任一条件不满足都不删：
-     * 保存失败返回 PERSIST_FAILED，落盘草稿仍引用或有未落盘更新快照
-     * 返回 SOURCE_STILL_REFERENCED，来源文件与引用都保留可重试，
-     * 宁可缓存文件多留一会儿，不留指向已删文件的恢复引用。
-     * 回调在锁内执行，必须快且不许反过来调用本 persister。
+     * 删除判定与删除回调都在状态锁内原子执行：判定期间另一
+     * 线程领不到新序号，检查与删除之间不插入 issued-but-
+     * unresolved 的更新快照。删除条件：本次保存成功（或已被
+     * 更新快照取代落盘）、实际落盘的最新快照里 [shotId]
+     * 不存在或 sourceUri 与 retrySourceUri 都已清、且没有
+     * 高于已落盘序号的 issued-but-unresolved 序号（它的内容
+     * 未知，可能仍引用来源；不高于已落盘序号的 pending 是
+     * 旧快照，执行时只会被取代跳过，不阻塞）。任一条件不
+     * 满足都不删：保存失败返回 PERSIST_FAILED，落盘草稿仍
+     * 引用或有未解除的更新序号返回 SOURCE_STILL_REFERENCED，
+     * 来源文件与引用都保留，调用方把来源引用恢复回内存并
+     * 重新持久化，内存与磁盘不分叉。失败或取消的序号已解除
+     * pending，不会让清理永久被拦。宁可缓存文件多留一会儿，
+     * 不留指向已删文件的恢复引用。
+     * 回调在状态锁内执行，必须快且不许反过来调用本 persister。
+     * retrySourceUri 是派生字段（无哈希时等于 sourceUri），
+     * 不是独立持久化字段；判定同时检查它，恢复引用口径与
+     * 重试入口一致，哪天它变成独立字段也不会漏删。
      */
     suspend fun persistAndDeleteSource(
         sequence: Long,
         shots: List<CapturedShot>,
         shotId: String,
         onSourceSafeToDelete: () -> Unit,
-    ): SourceCleanupResult = mutex.withLock {
-        if (!persistLocked(sequence, shots)) {
-            return@withLock SourceCleanupResult.PERSIST_FAILED
+    ): SourceCleanupResult = try {
+        mutex.withLock {
+            if (!persistLocked(sequence, shots)) {
+                SourceCleanupResult.PERSIST_FAILED
+            } else {
+                synchronized(stateLock) {
+                    val latest = lastPersistedShots
+                    val persistedShot = latest?.firstOrNull { it.id == shotId }
+                    val stillReferenced = latest == null ||
+                        persistedShot?.sourceUri != null ||
+                        persistedShot?.retrySourceUri != null
+                    val newerSequencePending = pendingSequences
+                        .any { it > lastPersistedSequence }
+                    if (stillReferenced || newerSequencePending) {
+                        SourceCleanupResult.SOURCE_STILL_REFERENCED
+                    } else {
+                        onSourceSafeToDelete()
+                        SourceCleanupResult.DELETED
+                    }
+                }
+            }
         }
-        val latest = lastPersistedShots
-            ?: return@withLock SourceCleanupResult.SOURCE_STILL_REFERENCED
-        val stillReferenced = latest.firstOrNull { it.id == shotId }
-            ?.sourceUri != null
-        val newerSnapshotPending = this.sequence.get() > lastPersistedSequence
-        if (stillReferenced || newerSnapshotPending) {
-            return@withLock SourceCleanupResult.SOURCE_STILL_REFERENCED
-        }
-        onSourceSafeToDelete()
-        SourceCleanupResult.DELETED
+    } catch (e: CancellationException) {
+        resolveSequence(sequence)
+        throw e
     }
 }
 
 /**
  * 导入门禁：带来源 Uri 的初始草稿确认落盘后才开始复制导入。
- * 落盘失败时不导入，调用 [onPersistFailed] 把这一件留在可重试
+ * [persistSourceDraft] 必须走带 shot 校验的
+ * IntakeDraftPersister.persistAndConfirmSourceReference，
+ * 按实际落盘快照确认这一件仍带待导入的来源引用，不许只看
+ * persist 的 Boolean——更新快照已移除这一件或清掉来源时
+ * persist 仍返回 true，照常导入会在杀进程后无恢复引用。
+ * 确认失败时不导入，调用 [onPersistFailed] 把这一件留在可重试
  * 状态并明示——先导入再补保存的话，复制中途进程被回收，
  * 重启没有来源引用可恢复，唯一原图可能就此失联。
  */
