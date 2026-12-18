@@ -66,7 +66,7 @@ class ItemDetailScreenTest {
         assertEquals(20f, combo.left, 1f)
         assertTrue("常搭组合 y=${combo.top}", combo.top in 440f..470f)
         assertEquals(20f, button.left, 1f)
-        assertTrue("主按钮 y=${button.top}", button.top in 590f..620f)
+        assertTrue("主按钮 y=${button.top}", button.top in 570f..590f)
         assertEquals(321f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
     }
