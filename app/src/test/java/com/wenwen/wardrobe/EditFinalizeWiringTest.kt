@@ -388,6 +388,13 @@ class EditFinalizeWiringTest {
             composeRule.waitUntil(5_000) {
                 runBlocking { items.getItem("coat") }?.name == "真实大衣"
             }
+            // 等宿主观察流把恢复的单品显示回来再关库。只等数据库行回来就
+            // 关库时，观察协程还可能查库，连接池已关会抛
+            // IllegalStateException（PR #135 新增测试改变时序后稳定暴露）。
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("真实大衣").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
         } finally {
             db.close()
         }
