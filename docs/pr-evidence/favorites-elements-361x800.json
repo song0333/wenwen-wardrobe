@@ -1,0 +1,4 @@
+{"coordinate_system":{"design":"361x800","impl":"361x800","source_px_width":722},
+"elements":[
+{"name":"场景筛选","design":{"x":20,"y":176,"w":280,"h":36},"impl":{"x":20,"y":176,"w":280,"h":36},"check_fields":["x","h"],"basis":"全部日常通勤约会胶囊36"},
+{"name":"收藏卡","design":{"x":20,"y":232,"w":321,"h":188},"impl":{"x":20,"y":232,"w":321,"h":188},"check_fields":["x","w","h"],"basis":"AI理由一句演示标签"}]}
