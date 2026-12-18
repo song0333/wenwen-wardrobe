@@ -1,0 +1,262 @@
+package com.wenwen.wardrobe.ui.flowedit
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.flowimport.FlowChip
+import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
+import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
+import com.wenwen.wardrobe.ui.flowimport.FlowSecondaryButton
+import com.wenwen.wardrobe.ui.flowimport.FlowStatusText
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+
+/**
+ * 21 定版确认（Issue #87）。设计图 design-package/v20261218-flow/
+ * 21-定版确认 亮暗 361x800。几何实测：预览 x55 y92 w251 h408，
+ * AI 理由 y521，部位清单 y551 起行距 28，双钮 y676 h52
+ * （主钮 w180、次钮 w129），说明 y747。
+ * 试穿只定版一套，AI 理由一句话，部位清单逐件核对；
+ * 生成 30 秒提示、60 秒超时，失败保留平铺重试；
+ * 定版成功与试穿失败分开展示，误确认可纠正。未接导航，回调外抛。
+ */
+@Composable
+fun FinalizeScreen(
+    onBack: () -> Unit,
+    initialState: FinalizeUiState = FinalizeUiState.Loading,
+    onReshuffle: () -> Unit = onBack,
+    onConfirmed: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        when (val state = initialState) {
+            FinalizeUiState.Loading -> FlowEditScaffold(
+                title = "定版确认", subtitle = "试穿只看这一套", onBack = onBack, bottom = {},
+            ) {
+                FlowMessageCard(message = "正在准备这一套…", actionText = null, onAction = {})
+            }
+            FinalizeUiState.Empty -> FlowEditScaffold(
+                title = "定版确认", subtitle = "试穿只看这一套", onBack = onBack, bottom = {},
+            ) {
+                FlowMessageCard(
+                    message = "还没有可定版的搭配，先回搭配页选一套。",
+                    actionText = "回搭配",
+                    onAction = onReshuffle,
+                )
+            }
+            is FinalizeUiState.Error -> FlowEditScaffold(
+                title = "定版确认", subtitle = "试穿只看这一套", onBack = onBack, bottom = {},
+            ) {
+                FlowMessageCard(message = state.message, actionText = "返回", onAction = onBack)
+            }
+            is FinalizeUiState.Content -> FinalizeContent(
+                state = state,
+                onBack = onBack,
+                onReshuffle = onReshuffle,
+                onConfirmed = onConfirmed,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FinalizeContent(
+    state: FinalizeUiState.Content,
+    onBack: () -> Unit,
+    onReshuffle: () -> Unit,
+    onConfirmed: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val controller = remember(state.slots, state.aiReason) {
+        FinalizeController(state.slots, state.aiReason, state.tryOn)
+    }
+    var version by remember { mutableStateOf(0) }
+    fun refresh() { version++ }
+    @Suppress("UNUSED_EXPRESSION") version
+
+    FlowEditScaffold(
+        title = "定版确认",
+        subtitle = "试穿只看这一套",
+        onBack = onBack,
+        bottom = {
+            // 双钮 y676 h52 与设计图一致；状态与纠正在内容区末尾。
+            Row(Modifier.fillMaxWidth()) {
+                FlowPrimaryButton(
+                    text = if (controller.confirmed) "已记入记录" else "就穿这套",
+                    enabled = !controller.confirmed,
+                    modifier = Modifier.weight(180f),
+                    onClick = {
+                        if (controller.confirm()) onConfirmed()
+                        refresh()
+                    },
+                )
+                Spacer(Modifier.width(12.dp))
+                FlowSecondaryButton(
+                    text = "再换一套",
+                    modifier = Modifier.weight(129f),
+                    onClick = onReshuffle,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "确认后记入穿着记录，可在今日页纠正",
+                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().height(20.dp),
+            )
+            Spacer(Modifier.height(26.dp))
+        },
+    ) {
+        // 预览 x55 w251 h408 居中。生成失败/超时保留平铺，预览区内重试。
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FlowPhotoPlaceholder(
+                    label = when (val tryOn = controller.tryOn) {
+                        TryOnState.FlatLay -> "平铺预览"
+                        is TryOnState.Generating ->
+                            if (tryOn.showSlowHint) "生成有点慢，再等一会儿" else "上身预览生成中"
+                        TryOnState.Ready -> "上身预览"
+                        is TryOnState.Failed -> "预览没生成出来，先看平铺"
+                        TryOnState.Timeout -> "生成超时，先看平铺"
+                    },
+                    modifier = Modifier.width(251.dp).height(408.dp),
+                    iconSize = 72,
+                )
+                when (controller.tryOn) {
+                    is TryOnState.Failed, TryOnState.Timeout -> {
+                        Spacer(Modifier.height(8.dp))
+                        FlowChip(
+                            label = "重试生成",
+                            selected = false,
+                            onClick = {
+                                controller.startTryOn()
+                                refresh()
+                            },
+                        )
+                    }
+                    TryOnState.FlatLay -> {
+                        Spacer(Modifier.height(8.dp))
+                        FlowChip(
+                            label = "生成上身预览",
+                            selected = false,
+                            onClick = {
+                                controller.startTryOn()
+                                refresh()
+                            },
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        // AI 理由只给一句话。
+        Text(
+            controller.aiReason,
+            style = WenwenTokens.Typography.body.copy(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = colors.textPrimary,
+            modifier = Modifier.padding(start = 46.dp),
+        )
+        Spacer(Modifier.height(15.dp))
+        // 部位清单逐件核对，行距 28 与设计图一致；核对热区 44x44
+        // 居中溢出行高（同 FlowChip 视觉 32 热区 44 先例），不挤行距。
+        controller.slots.forEachIndexed { index, slot ->
+            Row(
+                modifier = Modifier.fillMaxWidth().height(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    slot.partLabel,
+                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    color = colors.textSecondary,
+                    modifier = Modifier.width(46.dp),
+                )
+                Text(
+                    slot.itemName,
+                    style = WenwenTokens.Typography.body.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier.size(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Checkbox) {
+                            controller.toggleSlot(index)
+                            refresh()
+                        }
+                        .semantics {
+                            selected = slot.checked
+                            contentDescription =
+                                "${slot.partLabel} ${slot.itemName}，" +
+                                    if (slot.checked) "已核对" else "未核对"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (slot.checked) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowStatusText(text = controller.message)
+        if (controller.confirmed) {
+            Box(
+                Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable(role = Role.Button) {
+                        controller.correctConfirmation()
+                        refresh()
+                    }
+                    .semantics { contentDescription = "误确认纠正，撤销本次记录" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "误确认纠正",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.accentCamel,
+                )
+            }
+        }
+    }
+}
