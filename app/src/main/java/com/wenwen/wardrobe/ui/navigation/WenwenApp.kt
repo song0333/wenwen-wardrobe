@@ -504,8 +504,9 @@ fun WenwenApp(
         bodyInfo = nextBodyInfo
         bodyInfoStore.save(nextBodyInfo)
         editSnapshotById[editable.id] = EditUiState.Content(editable, nextBodyInfo)
+        // 已落库删除状态只在回写成功后更新：恢复失败时保留恢复意图，
+        // 后续改字段仍走恢复分支，不静默空操作清掉错误。
         val wasDeleted = editWasDeletedById[editable.id] == true
-        editWasDeletedById[editable.id] = deleted
         val persistedItem = roomItems?.firstOrNull { it.id == editable.id }
         val persisted = persistedItem != null || editDemoById[editable.id] == false
         if (persisted && itemRepository != null) {
@@ -519,29 +520,30 @@ fun WenwenApp(
                                 wasDeleted -> {
                                     itemRepository.restoreItem(editable.id)
                                     val restored = itemRepository.getItem(editable.id)
-                                    if (restored != null) {
-                                        itemRepository.upsertItem(
-                                            restored.copy(
-                                                name = editable.name,
-                                                status = editable.status,
-                                            ),
-                                        )
-                                    }
+                                        ?: error("恢复后单品不存在")
+                                    itemRepository.upsertItem(
+                                        restored.copy(
+                                            name = editable.name,
+                                            status = editable.status,
+                                        ),
+                                    )
                                 }
                                 else -> {
                                     val current = itemRepository.getItem(editable.id)
                                         ?: persistedItem
-                                    if (current != null) {
-                                        itemRepository.upsertItem(
-                                            current.copy(
-                                                name = editable.name,
-                                                status = editable.status,
-                                            ),
-                                        )
-                                    }
+                                        ?: error("单品不存在，无法保存")
+                                    itemRepository.upsertItem(
+                                        current.copy(
+                                            name = editable.name,
+                                            status = editable.status,
+                                        ),
+                                    )
                                 }
                             }
                         }
+                    }
+                    if (result.isSuccess) {
+                        editWasDeletedById[editable.id] = deleted
                     }
                     editExternalMessage = result.exceptionOrNull()?.let {
                         "保存到本机失败，已保留当前修改，可重试"
@@ -550,6 +552,7 @@ fun WenwenApp(
             }
         } else {
             editDemoById[editable.id] = true
+            editWasDeletedById[editable.id] = deleted
             demoStore.applyEdit(editable, deleted)
             demoVersion++
         }

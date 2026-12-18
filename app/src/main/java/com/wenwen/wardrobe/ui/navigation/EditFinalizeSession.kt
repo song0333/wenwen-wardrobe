@@ -93,6 +93,8 @@ class DemoSessionStore {
     // 种子最近穿着基线：定版纠正删记录后按剩余记录重算，无剩余回基线，
     // 不把撤销后的单品留成今天穿过。
     private val seedLastWornById = mutableMapOf<String, Int?>()
+    // 详情手动记录的最近穿着基线，与定版记录分开：纠正定版不覆盖手动记录。
+    private val manualLastWornById = mutableMapOf<String, Int?>()
 
     init {
         val detail = ItemDetailData()
@@ -223,10 +225,10 @@ class DemoSessionStore {
     /** 08 详情改状态、喜欢、记录穿着、删除回写演示会话。 */
     fun applyDetail(data: ItemDetailData, deleted: Boolean) {
         val current = items[data.id] ?: return
-        // 详情手动记录穿着不进定版记录集：无定版记录时把最近穿着并入
-        // 基线，之后定版纠正只撤销定版那批，不抹掉手动记录。
-        if (wearRecords.none { it.itemId == data.id }) {
-            seedLastWornById[data.id] = data.lastWornDaysAgo
+        // 详情手动记录穿着（次数增加）单独记基线，不进定版记录集；
+        // 普通状态回写不固化定版产生的今天。纠正定版只撤销定版那批。
+        if (data.wearCount > current.wearCount) {
+            manualLastWornById[data.id] = data.lastWornDaysAgo
         }
         items[data.id] = current.copy(
             name = data.name,
@@ -263,9 +265,15 @@ class DemoSessionStore {
         removed.forEach { record ->
             val item = items[record.itemId] ?: return@forEach
             val remaining = wearRecords.filter { it.itemId == record.itemId }
-            val lastWorn = remaining.maxOfOrNull { it.wornDate }?.let {
+            val fromRecords = remaining.maxOfOrNull { it.wornDate }?.let {
                 (java.time.LocalDate.now().toEpochDay() - it).toInt().coerceAtLeast(0)
-            } ?: seedLastWornById[record.itemId]
+            }
+            // 种子、手动、剩余定版记录三者取最近（天数最小）。
+            val lastWorn = listOfNotNull(
+                seedLastWornById[record.itemId],
+                manualLastWornById[record.itemId],
+                fromRecords,
+            ).minOrNull()
             items[record.itemId] = item.copy(
                 wearCount = (item.wearCount - 1).coerceAtLeast(0),
                 lastWornDaysAgo = lastWorn,
