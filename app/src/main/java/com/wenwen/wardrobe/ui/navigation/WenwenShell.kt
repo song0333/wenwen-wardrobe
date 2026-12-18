@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.today.TodayScreen
+import com.wenwen.wardrobe.ui.today.TodayUiState
+import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 
 /**
@@ -55,6 +57,9 @@ fun TodayRouteContent(
     onNavigate: (WenwenRoute) -> Unit,
     onSelectTab: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
+    /** 宿主推荐管线产出的今日状态（Issue #132）；预览与截图用演示初值。 */
+    todayState: TodayUiState = TodayUiState.Content(demoTodayOutfits),
+    isDemo: Boolean = true,
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -67,6 +72,8 @@ fun TodayRouteContent(
             onNavigate = onNavigate,
             onOpenItem = onOpenItem,
             modifier = Modifier.fillMaxSize(),
+            initialState = todayState,
+            isDemo = isDemo,
         )
     }
 }

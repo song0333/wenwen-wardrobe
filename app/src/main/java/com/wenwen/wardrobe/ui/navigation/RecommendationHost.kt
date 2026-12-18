@@ -1,0 +1,173 @@
+package com.wenwen.wardrobe.ui.navigation
+
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.model.WearRecord
+import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
+import com.wenwen.wardrobe.domain.rules.RecommendationRequest
+import com.wenwen.wardrobe.domain.rules.RecommendedOutfit
+import com.wenwen.wardrobe.domain.rules.wearSignalsOf
+import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.demoMatchPool
+import com.wenwen.wardrobe.ui.match.toCandidateItem
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 生产宿主的推荐管线（Issue #132）。
+ *
+ * 宿主持续观察穿着仓储的全部记录 Flow，每次发射都重新聚合后台信号、
+ * 构造 [RecommendationRequest] 并走本地推荐规则产出今日推荐，
+ * 不只读一次、不只给搭配控制器塞信号。候选池是演示池时也真走
+ * 同一条请求管线，演示只决定候选来源和展示文案。
+ * 穿了记录只喂排序，信号数字不在界面展示。
+ */
+
+/** 一次宿主推荐的完整产物：请求本身、规则产出与今日页展示套。 */
+data class HostRecommendation(
+    val request: RecommendationRequest,
+    val outfits: List<RecommendedOutfit>,
+    val todayOutfits: List<TodayOutfit>,
+)
+
+/** 演示候选池转推荐候选，池顺序即设计初始套顺序。 */
+fun demoCandidateItems(): List<WardrobeItem> =
+    demoMatchPool.map { it.toCandidateItem() }
+
+/** 当前月份对应的季节，推荐请求按季节匹配排序。 */
+fun seasonOfMonth(month: Int): Season = when (month) {
+    3, 4, 5 -> Season.SPRING
+    6, 7, 8 -> Season.SUMMER
+    9, 10, 11 -> Season.AUTUMN
+    else -> Season.WINTER
+}
+
+/**
+ * 用当前候选与穿着记录构造一次推荐请求并产出今日套。
+ * 今日页固定展示五部位，只收恰好映射五部位的推荐套；
+ * 候选不足凑不齐时 todayOutfits 为空，宿主走空状态，不硬凑演示套冒充。
+ */
+fun buildHostRecommendation(
+    candidateItems: List<WardrobeItem>,
+    records: List<WearRecord>,
+    isDemo: Boolean,
+    season: Season? = null,
+    count: Int = 4,
+): HostRecommendation {
+    val request = RecommendationRequest(
+        candidateItems = candidateItems,
+        count = count,
+        season = season,
+        wearSignals = wearSignalsOf(records),
+    )
+    val outfits = LocalRuleRecommender.recommend(request)
+    val byId = candidateItems.associateBy { it.id }
+    return HostRecommendation(
+        request = request,
+        outfits = outfits,
+        todayOutfits = outfits.mapNotNull { it.toTodayOutfit(byId, isDemo) },
+    )
+}
+
+/**
+ * 持续观察穿着记录并重产推荐：详情或定版写一条新记录，
+ * 仓储 Flow 发射后立刻重新聚合信号、重构造请求、重排今日套。
+ */
+suspend fun observeHostRecommendations(
+    wearRecords: Flow<List<WearRecord>>,
+    candidateItems: () -> List<WardrobeItem>,
+    isDemo: () -> Boolean,
+    season: Season? = null,
+    onUpdate: (HostRecommendation) -> Unit,
+) {
+    wearRecords.collect { records ->
+        onUpdate(
+            buildHostRecommendation(
+                candidateItems = candidateItems(),
+                records = records,
+                isDemo = isDemo(),
+                season = season,
+            ),
+        )
+    }
+}
+
+private fun Category.toMatchSlot(): MatchSlot? = when (this) {
+    Category.TOP -> MatchSlot.TOP
+    Category.BOTTOM -> MatchSlot.BOTTOM
+    Category.OUTERWEAR -> MatchSlot.OUTERWEAR
+    Category.SHOES -> MatchSlot.SHOES
+    Category.BAG, Category.ACCESSORY -> MatchSlot.ACCESSORY
+    Category.DRESS, Category.OTHER -> null
+}
+
+private fun MatchSlot.toGarmentKind(): GarmentKind = when (this) {
+    MatchSlot.TOP -> GarmentKind.TOP
+    MatchSlot.BOTTOM -> GarmentKind.BOTTOM
+    MatchSlot.OUTERWEAR -> GarmentKind.COAT
+    MatchSlot.SHOES -> GarmentKind.SHOES
+    MatchSlot.ACCESSORY -> GarmentKind.BAG
+}
+
+/** 今日横条展示顺序：外套、上衣、下装、鞋、配饰，与设计图一致。 */
+private val TODAY_SLOT_ORDER = listOf(
+    MatchSlot.OUTERWEAR,
+    MatchSlot.TOP,
+    MatchSlot.BOTTOM,
+    MatchSlot.SHOES,
+    MatchSlot.ACCESSORY,
+)
+
+private fun RecommendedOutfit.toTodayOutfit(
+    candidateById: Map<String, WardrobeItem>,
+    isDemo: Boolean,
+): TodayOutfit? {
+    val items = itemIds.map { candidateById[it] ?: return null }
+    val bySlot = items.groupBy { it.category.toMatchSlot() ?: return null }
+    if (bySlot.size != TODAY_SLOT_ORDER.size ||
+        TODAY_SLOT_ORDER.any { bySlot[it]?.size != 1 }
+    ) {
+        return null
+    }
+    val ordered = TODAY_SLOT_ORDER.map { bySlot.getValue(it).single() }
+    val todayItems = ordered.map { item ->
+        val slot = item.category.toMatchSlot()!!
+        val demoItem = if (isDemo) demoMatchPool.firstOrNull { it.id == item.id } else null
+        if (demoItem != null) {
+            TodayItem(
+                name = demoItem.name,
+                detail = demoItem.detail,
+                kind = demoItem.kind,
+                colorTier = demoItem.colorTier,
+                id = demoItem.id,
+            )
+        } else {
+            TodayItem(
+                name = item.name,
+                detail = item.colorName ?: "",
+                kind = slot.toGarmentKind(),
+                id = item.id,
+            )
+        }
+    }
+    // 推荐套与演示套同件时复用演示文案；其余演示套保留演示天气、
+    // 理由用规则一句话。真实套天气留空，今日页只显示日期不显示假天气。
+    val demoOutfit = if (isDemo) {
+        demoTodayOutfits.firstOrNull { demo ->
+            demo.items.map { it.id }.toSet() == itemIds.toSet()
+        }
+    } else {
+        null
+    }
+    return TodayOutfit(
+        id = demoOutfit?.id ?: "recommended-" + itemIds.joinToString("-"),
+        weatherLine = demoOutfit?.weatherLine
+            ?: if (isDemo) demoTodayOutfits.first().weatherLine else "",
+        reason = demoOutfit?.reason ?: reason,
+        items = todayItems,
+    )
+}

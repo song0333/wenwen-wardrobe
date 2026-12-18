@@ -35,8 +35,8 @@ class RecommendationRulesTest {
     )
 
     private fun wardrobe() = listOf(
-        item("top-worn", Category.TOP),
         item("top-idle", Category.TOP),
+        item("top-worn", Category.TOP),
         item("bottom", Category.BOTTOM),
         item("shoes", Category.SHOES),
         item("bag", Category.BAG),
@@ -250,6 +250,7 @@ class RecommendationRulesTest {
                 wearSignals = wearSignalsOf(emptyList()),
             ),
         ).single()
+        // 无信号时按候选池顺序，池首件 top-idle 先选
         assertEquals("top-idle", noSignal.itemIds.first())
 
         val records = listOf(
@@ -270,6 +271,44 @@ class RecommendationRulesTest {
             RecommendationRequest(candidateItems = items, wearSignals = signals),
         ).single()
         assertEquals("top-worn", withSignal.itemIds.first())
+    }
+
+    /**
+     * 外套与配饰补凑（Issue #132）：有外套补外套，包与配饰只取一件
+     * 且包优先；没有包时取配饰；已锁定配饰时不再加包。
+     */
+    @Test fun localRuleCompletesOuterwearAndAccessory() {
+        val withBag = listOf(
+            item("top", Category.TOP),
+            item("bottom", Category.BOTTOM),
+            item("outer", Category.OUTERWEAR),
+            item("shoes", Category.SHOES),
+            item("accessory", Category.ACCESSORY),
+            item("bag", Category.BAG),
+        )
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "bag"),
+            LocalRuleRecommender.recommend(
+                RecommendationRequest(candidateItems = withBag),
+            ).single().itemIds,
+        )
+        val accessoryOnly = withBag.filter { it.id != "bag" }
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "accessory"),
+            LocalRuleRecommender.recommend(
+                RecommendationRequest(candidateItems = accessoryOnly),
+            ).single().itemIds,
+        )
+        val lockedAccessory = LocalRuleRecommender.recommend(
+            RecommendationRequest(
+                candidateItems = withBag,
+                lockedItemIds = listOf("accessory"),
+            ),
+        ).single()
+        assertEquals(
+            listOf("top", "bottom", "outer", "shoes", "accessory"),
+            lockedAccessory.itemIds,
+        )
     }
 
     @Test fun callerCancellationIsNotSwallowed() {

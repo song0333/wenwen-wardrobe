@@ -73,8 +73,11 @@ object LocalRuleRecommender {
 
     /**
      * 本地规则凑套：只用未删除单品，锁定单品保留，
-     * 其余部位按季节匹配、穿得少、久未穿、id 顺序确定性挑选。
-     * 凑不齐上装或连衣裙时返回空，不硬凑。count 套之间轮换未锁定部位。
+     * 其余部位按季节匹配、穿得少、久未穿、候选池顺序确定性挑选。
+     * 候选池顺序是调用方给的优先级（演示池首件即设计初始套），
+     * 与搭配补全的池顺序口径一致。外套、包或配饰有就补一件，
+     * 包与配饰只取一件。凑不齐上装或连衣裙时返回空，不硬凑。
+     * count 套之间轮换未锁定部位。
      */
     fun recommend(request: RecommendationRequest): List<RecommendedOutfit> {
         if (request.count <= 0) return emptyList()
@@ -113,11 +116,12 @@ object LocalRuleRecommender {
         val hasDress = Category.DRESS in lockedCategories
         val hasTop = Category.TOP in lockedCategories
 
+        val poolOrder = eligible.withIndex().associate { (index, item) -> item.id to index }
         fun pick(category: Category): WardrobeItem? {
             if (category in lockedCategories) return null
             val options = eligible
                 .filter { it.category == category && it.id !in chosen.map { c -> c.id } }
-                .sortedWith(rankComparator(season, wearSignals))
+                .sortedWith(rankComparator(season, wearSignals, poolOrder))
             if (options.isEmpty()) return null
             return options[variant % options.size]
         }
@@ -140,8 +144,12 @@ object LocalRuleRecommender {
             val bottom = pick(Category.BOTTOM) ?: return null
             chosen += bottom
         }
+        pick(Category.OUTERWEAR)?.let { chosen += it }
         pick(Category.SHOES)?.let { chosen += it }
-        pick(Category.BAG)?.let { chosen += it }
+        // 包与配饰同属搭配页配饰部位，只取一件；已锁定其一不再加另一件。
+        if (chosen.none { it.category == Category.BAG || it.category == Category.ACCESSORY }) {
+            (pick(Category.BAG) ?: pick(Category.ACCESSORY))?.let { chosen += it }
+        }
 
         val ordered = chosen.sortedBy { OutfitSlotRules.SLOT_ORDER.indexOf(it.category) }
         return RecommendedOutfit(
@@ -151,15 +159,16 @@ object LocalRuleRecommender {
         )
     }
 
-    /** 季节匹配排前面，其次穿得少、久未穿的，再按 id 保证结果稳定。 */
+    /** 季节匹配排前面，其次穿得少、久未穿的，再按候选池顺序保证结果稳定。 */
     private fun rankComparator(
         season: Season?,
         wearSignals: Map<String, WearSignal>,
+        poolOrder: Map<String, Int>,
     ): Comparator<WardrobeItem> =
         compareBy<WardrobeItem> { item ->
             if (season == null || season in item.seasons || Season.ALL_SEASON in item.seasons) 0 else 1
         }.then(wearSignalComparator(wearSignals) { it.id })
-            .thenBy { it.id }
+            .thenBy { poolOrder[it.id] ?: Int.MAX_VALUE }
 }
 
 /**

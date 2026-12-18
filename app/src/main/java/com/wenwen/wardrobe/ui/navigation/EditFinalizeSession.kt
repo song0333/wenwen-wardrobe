@@ -18,7 +18,9 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * 20 编辑与 21 定版的宿主数据解析（Issue #126 线 A）。
@@ -68,7 +70,9 @@ data class SessionItem(
 class DemoSessionStore {
     private val items = linkedMapOf<String, SessionItem>()
     private val outfits = linkedMapOf<String, TodayOutfit>()
-    private val wearRecords = mutableListOf<WearRecord>()
+    // 穿着记录用 StateFlow 持有：详情或定版写一条，宿主推荐管线
+    // 立刻收到发射重新聚合信号，与真实 Room 仓储同一观察口径。
+    private val wearRecords = MutableStateFlow<List<WearRecord>>(emptyList())
 
     init {
         val detail = ItemDetailData()
@@ -170,20 +174,23 @@ class DemoSessionStore {
     }
 
     fun wearRecordsOf(itemId: String): List<WearRecord> =
-        wearRecords.filter { it.itemId == itemId }
+        wearRecords.value.filter { it.itemId == itemId }
 
-    fun allWearRecords(): List<WearRecord> = wearRecords.toList()
+    fun allWearRecords(): List<WearRecord> = wearRecords.value
+
+    /** 全部演示穿着记录的持续观察流，写记录即发射新列表。 */
+    fun observeWearRecords(): Flow<List<WearRecord>> = wearRecords.asStateFlow()
 
     internal fun addDemoWearRecords(records: List<WearRecord>) {
         records.forEach { record ->
             val item = items[record.itemId]
             check(item != null && !item.deleted) { "演示会话里没有这件单品" }
         }
-        wearRecords.addAll(records)
+        wearRecords.value = wearRecords.value + records
     }
 
     internal fun deleteDemoWearRecords(ids: List<String>) {
-        wearRecords.removeAll { it.id in ids }
+        wearRecords.value = wearRecords.value.filterNot { it.id in ids }
     }
 }
 
@@ -214,10 +221,11 @@ class DemoWearRecordRepository(
     private val store: DemoSessionStore,
 ) : WearRecordRepository {
     override fun observeWearRecords(itemId: String): Flow<List<WearRecord>> =
-        flowOf(store.wearRecordsOf(itemId))
+        store.observeWearRecords()
+            .map { records -> records.filter { it.itemId == itemId } }
 
     override fun observeAllWearRecords(): Flow<List<WearRecord>> =
-        flowOf(store.allWearRecords())
+        store.observeWearRecords()
 
     override suspend fun addWearRecord(record: WearRecord): WearRecord =
         addWearRecords(listOf(record)).first()

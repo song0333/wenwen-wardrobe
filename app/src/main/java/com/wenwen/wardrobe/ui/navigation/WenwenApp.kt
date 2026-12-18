@@ -36,7 +36,6 @@ import com.wenwen.wardrobe.domain.model.WearSource
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
-import com.wenwen.wardrobe.domain.rules.wearSignalsOf
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -95,7 +94,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -120,6 +119,8 @@ import com.wenwen.wardrobe.ui.flowedit.DEMO_LIKE_OUTFIT_IDS
 import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.TodayUiState
+import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 
 /**
@@ -175,6 +176,15 @@ fun WenwenApp(
     // 本地库没有且是已知演示 id 读演示会话（带演示徽标，只改内存，
     // 不写生产本地库）；都不是就明示缺失或空状态，不造假成功。
     val demoStore = remember { DemoSessionStore() }
+    // 演示穿着记录与真实仓储同一接口：详情、定版写演示记录，
+    // 宿主推荐管线持续观察其 Flow，与真实记录合并重聚合。
+    val demoWearRepository = remember(demoStore) { DemoWearRecordRepository(demoStore) }
+    // 今日推荐由宿主推荐管线产出（Issue #132）：初值演示套，
+    // 穿着记录发射后按后台信号重排；真实单品不足时走空状态。
+    var todayState by remember {
+        mutableStateOf<TodayUiState>(TodayUiState.Content(demoTodayOutfits))
+    }
+    var todayIsDemo by remember { mutableStateOf(true) }
     var demoVersion by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     demoVersion
@@ -214,13 +224,43 @@ fun WenwenApp(
         BackupService.clearLegacyBodyInfoPrefs(context)
         likedIds = LikedPrefs.load(context)
     }
-    // 穿了记录后台信号喂 03 搭配补全排序（Issue #132）：读穿着仓储
-    // 聚合后注入控制器，不展示数字。真实仓储为空时读演示会话记录；
-    // demoVersion/version 变化（定版确认、详情记录穿着）后重新聚合。
-    LaunchedEffect(wearRecordRepository, demoVersion, version) {
-        val records = wearRecordRepository?.observeAllWearRecords()?.first()
-            ?: demoStore.allWearRecords()
-        matchController.wearSignals = wearSignalsOf(records)
+    // 穿了记录后台信号真接线（Issue #132）：持续观察真实穿着仓储与
+    // 演示会话记录的 Flow，合并后每次发射都重新聚合信号、构造
+    // RecommendationRequest 走推荐规则产出今日推荐，并把同一信号
+    // 注入 03 搭配补全。候选池有真实单品用真实单品；没有真实单品
+    // 时用演示池，演示池也真走请求管线。真实单品不足以凑五部位时
+    // 今日走空状态引导录入，不拿演示套冒充真实推荐。
+    LaunchedEffect(wearRecordRepository, roomItems) {
+        val realItems = roomItems.orEmpty()
+        val isDemo = realItems.isEmpty()
+        val candidates = if (isDemo) demoCandidateItems() else realItems
+        val wearFlow = if (wearRecordRepository == null) {
+            demoWearRepository.observeAllWearRecords()
+        } else {
+            combine(
+                wearRecordRepository.observeAllWearRecords(),
+                demoWearRepository.observeAllWearRecords(),
+            ) { real, demo -> real + demo }
+        }
+        observeHostRecommendations(
+            wearRecords = wearFlow,
+            candidateItems = { candidates },
+            isDemo = { isDemo },
+            season = seasonOfMonth(LocalDate.now().monthValue),
+        ) { host ->
+            matchController.wearSignals = host.request.wearSignals
+            when {
+                host.todayOutfits.isNotEmpty() -> {
+                    todayState = TodayUiState.Content(host.todayOutfits)
+                    todayIsDemo = isDemo
+                }
+                !isDemo -> {
+                    todayState = TodayUiState.Empty(commonCount = realItems.size)
+                    todayIsDemo = false
+                }
+                // 演示池凑不齐不应发生；发生时保留上一份，不硬凑。
+            }
+        }
     }
     val settingsPrefs = remember {
         context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
@@ -864,7 +904,23 @@ fun WenwenApp(
                 }
             }
         } else {
+            // 演示单品记录穿着真写一条演示穿着记录，宿主观察到
+            // 发射后重新聚合信号重排推荐，不只改展示字段。
             demoStore.applyDetail(data, deleted = false)
+            scope.launch {
+                val result = runCatching {
+                    demoWearRepository.addWearRecord(
+                        WearRecord(
+                            itemId = data.id,
+                            wornDate = LocalDate.now().toEpochDay(),
+                            source = WearSource.MANUAL,
+                        ),
+                    )
+                }
+                detailExternalMessage = result.exceptionOrNull()?.let {
+                    "记录穿着失败，可重试"
+                }
+            }
             demoVersion++
         }
     }
@@ -929,10 +985,12 @@ fun WenwenApp(
         version++
     }
 
-    // 今日页组装（脚手架+底栏+内容）全在 WenwenShell.kt 并进截图指纹；
-    // 本文只分发，改其他页面接线不改变今日页整屏图、不触发重截。
+    // 今日页组装（脚手架+底栏+内容）在 WenwenShell.kt 并进截图指纹；
+    // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
     if (route == WenwenRoute.Today) {
         TodayRouteContent(
+            todayState = todayState,
+            isDemo = todayIsDemo,
             onNavigate = {
                 navigator.navigate(it)
                 version++

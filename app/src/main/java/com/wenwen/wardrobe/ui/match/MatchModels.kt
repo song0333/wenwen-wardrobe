@@ -3,8 +3,10 @@ package com.wenwen.wardrobe.ui.match
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
+import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.WearSignal
-import com.wenwen.wardrobe.domain.rules.wearSignalComparator
 import com.wenwen.wardrobe.ui.today.GarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
@@ -26,6 +28,18 @@ data class MatchItem(
     /** 图示配色档位，0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉，只引用令牌色。 */
     val colorTier: Int = 0,
     @DrawableRes val imageRes: Int? = null,
+)
+
+/**
+ * 搭配池单品转推荐候选单品。演示池与真实池同一形状进推荐请求，
+ * photoHash 用演示图资源或 id 占位，只作候选标识不入库。
+ */
+internal fun MatchItem.toCandidateItem(): WardrobeItem = WardrobeItem(
+    id = id,
+    name = name,
+    category = slot.category,
+    colorName = detail,
+    photoHash = imageRes?.toString() ?: id,
 )
 
 /** 搭配页状态互斥：加载、衣橱为空、补全失败保留已选、有内容。 */
@@ -67,8 +81,8 @@ class MatchController(
         private set
 
     /**
-     * 穿了记录的后台信号，宿主从穿着仓储聚合后注入（Issue #132）。
-     * 只影响 AI 补全排序，不在界面展示次数；为空时补全保持原轮换行为。
+     * 穿了记录的后台信号，宿主持续观察穿着仓储聚合后注入（Issue #132）。
+     * AI 补全构造推荐请求时传入，只影响排序，不在界面展示次数。
      */
     var wearSignals: Map<String, WearSignal> = emptyMap()
 
@@ -123,33 +137,43 @@ class MatchController(
     }
 
     /**
-     * AI 补全：空部位补一件，未锁定的已选部位换一件优化，锁定的原位不动。
-     * 有穿着后台信号时按穿得少、久未穿排序挑选（与推荐请求同一口径，
-     * 不展示数字）；没有信号时保持原轮换行为。fail 为真模拟补全失败，
-     * 已选全部保留，返回 false；什么都没改动（全锁定或无可换选项）
-     * 也返回 false，不清除已保存状态。
+     * AI 补全走推荐请求管线（Issue #132）：候选池转单品、锁定件进
+     * lockedItemIds、穿着后台信号进 wearSignals、当前已选集合进
+     * excludedOutfitKeys，本地规则产出一套后映射回五部位。
+     * 排除当前套保证已选最优时也轮换到下一套，不原地不动；
+     * 空部位由推荐套补齐。锁定的原位不动。fail 为真模拟补全失败，
+     * 已选全部保留，返回 false；全锁定、候选凑不齐一套或推荐套
+     * 与已选相同也返回 false，不清除已保存状态。
      */
     fun aiComplete(fail: Boolean = false): Boolean {
         if (fail) return false
+        if (MatchSlot.entries.all { it in locked }) return false
         val before = selections.toMap()
         val savedBefore = saved
+        val currentIds = selections.values.filterNotNull().map { it.id }
+        val request = RecommendationRequest(
+            candidateItems = pool.map { it.toCandidateItem() },
+            lockedItemIds = locked.mapNotNull { selections[it]?.id },
+            excludedOutfitKeys = if (currentIds.isEmpty()) {
+                emptySet()
+            } else {
+                setOf(currentIds.sorted().joinToString(","))
+            },
+            count = 1,
+            wearSignals = wearSignals,
+        )
+        val outfit = LocalRuleRecommender.recommend(request).firstOrNull()
+            ?: return false
+        val poolById = pool.associateBy { it.id }
+        val recommendedBySlot = outfit.itemIds
+            .mapNotNull { poolById[it] }
+            .associateBy { it.slot }
         MatchSlot.entries.forEach { slot ->
             if (slot in locked) return@forEach
-            val current = selections[slot]
-            if (wearSignals.isEmpty()) {
-                if (current == null) {
-                    selections[slot] = optionsOf(slot).firstOrNull()
-                } else {
-                    rotate(slot)
-                }
-            } else {
-                // 已选部位换到排序最优的另一件；只有一件可选时原位不动。
-                val ranked = optionsOf(slot).sortedWith(wearRankComparator)
-                selections[slot] = ranked.firstOrNull { it.id != current?.id }
-                    ?: current
-            }
+            recommendedBySlot[slot]?.let { selections[slot] = it }
         }
-        // 全锁定或无可换选项时搭配没变：不清除已保存，返回 false 让界面如实提示
+        // 推荐套与已选相同（无可换选项）时搭配没变：
+        // 不清除已保存，返回 false 让界面如实提示
         val changed = selections != before
         saved = if (changed) false else savedBefore
         return changed
@@ -162,11 +186,6 @@ class MatchController(
         } ?: return false
         return rotate(slot)
     }
-
-    /** 与推荐请求同一信号口径，再按候选池原顺序保证结果稳定。 */
-    private val wearRankComparator: Comparator<MatchItem>
-        get() = wearSignalComparator<MatchItem>(wearSignals) { it.id }
-            .thenBy { pool.indexOf(it) }
 
     /** 保存搭配。五个部位选齐才保存成功，没选齐返回 false。 */
     fun save(): Boolean {
