@@ -188,7 +188,10 @@ fun BackupSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "存储占用",
-            description = state.storage?.let { "照片 ${it.photoLabel} · 快照可清理" }
+            description = state.storage?.let {
+                "照片 ${it.photoLabel} · " +
+                    if (it.snapshotCleanable) "快照可清理" else "暂无快照"
+            }
                 ?: "暂无统计",
             showChevron = true,
             onClick = { toggle("storage") },
