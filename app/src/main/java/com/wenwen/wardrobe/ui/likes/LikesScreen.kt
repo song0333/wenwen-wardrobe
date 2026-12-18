@@ -46,16 +46,26 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
-private data class LikeOutfit(val img: Int, val name: String, val items: String, val date: String)
+private data class LikeOutfit(val outfitId: String, val img: Int, val name: String, val items: String, val date: String)
 private val outfits = listOf(
-    LikeOutfit(R.drawable.demo_item_coat, "柔和通勤", "羊绒大衣 · 直筒西裤 · 乐福鞋", "12月15日"),
-    LikeOutfit(R.drawable.demo_item_cardigan, "周末轻松", "针织开衫 · 牛仔裤 · 小白鞋", "12月12日"),
-    LikeOutfit(R.drawable.demo_item_skirt, "温柔约会", "碎花连衣裙 · 针织开衫 · 托特包", "12月8日"),
+    LikeOutfit("outfit-coat-commute", R.drawable.demo_item_coat, "柔和通勤", "羊绒大衣 · 直筒西裤 · 乐福鞋", "12月15日"),
+    LikeOutfit("outfit-weekend", R.drawable.demo_item_cardigan, "周末轻松", "针织开衫 · 牛仔裤 · 小白鞋", "12月12日"),
+    LikeOutfit("outfit-date", R.drawable.demo_item_skirt, "温柔约会", "碎花连衣裙 · 针织开衫 · 托特包", "12月8日"),
 )
 
-/** 15 喜欢。共12套洗牌喜欢的，与收藏双列表不合并，演示标签。 */
+/**
+ * 15 喜欢。共12套洗牌喜欢的，与收藏双列表不合并，演示标签。
+ * 正常卡保持不可点；失效套标需要调整，点击带 outfitId 进 22。
+ * 回调必填，不用默认空实现掩盖未接线。
+ */
 @Composable
-fun LikesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier: Modifier = Modifier) {
+fun LikesScreen(
+    onBack: () -> Unit,
+    onNavigate: (WenwenRoute) -> Unit,
+    invalidOutfitIds: Set<String>,
+    onOpenInvalidOutfit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalWenwenColors.current
     var tab by rememberSaveable { mutableStateOf("喜欢") }
     Column(
@@ -93,10 +103,22 @@ fun LikesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier:
         }
         Spacer(Modifier.height(16.dp))
         outfits.forEach { outfit ->
+            val needsAdjustment = outfit.outfitId in invalidOutfitIds
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
-                    .background(colors.pageBackground).padding(10.dp),
+                    .background(colors.pageBackground)
+                    .then(
+                        if (needsAdjustment) {
+                            Modifier.clickable { onOpenInvalidOutfit(outfit.outfitId) }
+                                .semantics {
+                                    contentDescription = "${outfit.name}，需要调整，点按处理"
+                                }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(10.dp),
             ) {
                 Image(painterResource(outfit.img), outfit.name, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(width = 150.dp, height = 170.dp)
@@ -114,9 +136,18 @@ fun LikesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier:
                         modifier = Modifier.padding(top = 6.dp))
                     Text(outfit.date, style = WenwenTokens.Typography.caption, color = colors.textSecondary,
                         modifier = Modifier.padding(top = 18.dp))
-                    Box(Modifier.padding(top = 8.dp).clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text("演示数据", style = WenwenTokens.Typography.label, color = colors.textSecondary)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.clip(WenwenTokens.Radius.capsule)
+                            .background(colors.surface).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text("演示数据", style = WenwenTokens.Typography.label, color = colors.textSecondary)
+                        }
+                        if (needsAdjustment) {
+                            Box(Modifier.clip(WenwenTokens.Radius.capsule)
+                                .background(colors.accentPink.copy(alpha = 0.35f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                Text("需要调整", style = WenwenTokens.Typography.label, color = colors.textPrimary)
+                            }
+                        }
                     }
                 }
             }
@@ -126,6 +157,6 @@ fun LikesScreen(onBack: () -> Unit, onNavigate: (WenwenRoute) -> Unit, modifier:
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
-@Composable private fun LikesLightPreview() { WenwenWardrobeTheme(false) { LikesScreen({}, {}) } }
+@Composable private fun LikesLightPreview() { WenwenWardrobeTheme(false) { LikesScreen({}, {}, emptySet(), {}) } }
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
-@Composable private fun LikesDarkPreview() { WenwenWardrobeTheme(true) { LikesScreen({}, {}) } }
+@Composable private fun LikesDarkPreview() { WenwenWardrobeTheme(true) { LikesScreen({}, {}, emptySet(), {}) } }

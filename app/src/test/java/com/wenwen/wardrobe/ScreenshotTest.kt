@@ -132,7 +132,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 WeekPlanScreen(
-                    onBack = {}, onNavigate = {},
+                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
                     initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
                 )
             }
@@ -144,7 +144,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 WeekPlanScreen(
-                    onBack = {}, onNavigate = {},
+                    onBack = {}, onNavigate = {}, onOpenInvalidOutfit = {},
                     initialState = demoWeekPlanState, aiCandidates = demoAiCandidates,
                 )
             }
@@ -155,14 +155,14 @@ class ScreenshotTest {
 
     @Test fun likesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
         }
         capture("src/test/screenshots/likes-light.png")
     }
 
     @Test fun likesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
         }
         capture("src/test/screenshots/likes-dark.png")
     }
@@ -170,14 +170,14 @@ class ScreenshotTest {
 
     @Test fun favoritesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
         }
         capture("src/test/screenshots/favorites-light.png")
     }
 
     @Test fun favoritesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, invalidOutfitIds = emptySet(), onOpenInvalidOutfit = {}) }
         }
         capture("src/test/screenshots/favorites-dark.png")
     }

@@ -233,7 +233,7 @@ class FlowEditScreenTest {
     @Test fun invalidDesignContentAndKeepWaiting() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = invalidState())
+                InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
             }
         }
         composeRule.onNodeWithText("搭配需要调整").assertIsDisplayed()
@@ -244,42 +244,81 @@ class FlowEditScreenTest {
         composeRule.onNodeWithText("已保留这套，等米白针织洗好后恢复可用").assertIsDisplayed()
     }
 
-    @Test fun invalidReplaceOneRepairsOutfit() {
+    @Test fun invalidReplaceOneRequestsSelectorAndRepairedStateShows() {
+        var replaceRequestedFor: String? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 InvalidOutfitScreen(
                     onBack = {},
                     initialState = invalidState(),
-                    onReplaceItem = { "燕麦色毛衣" },
+                    onReplaceItem = { replaceRequestedFor = it.id },
+                    onAiFill = {},
+                    onKeepWaiting = {},
                 )
             }
         }
+        // 换一件只发意图给宿主进选择器，页面不自己回写。
         composeRule.onNodeWithContentDescription("换一件，替换米白针织").performClick()
+        org.junit.Assert.assertEquals("b", replaceRequestedFor)
+    }
+
+    @Test fun invalidRepairedStateListsRepairAndUsable() {
+        val repaired = InvalidUiState.Content(
+            items = listOf(
+                InvalidOutfitItem("a", "驼色大衣", ItemStatus.WEARABLE),
+                InvalidOutfitItem("d", "燕麦色毛衣", ItemStatus.WEARABLE),
+                InvalidOutfitItem("c", "直筒牛仔裤", ItemStatus.WEARABLE),
+            ),
+            affectedLabels = listOf("周三计划", "收藏 1 套"),
+            repairs = listOf(
+                com.wenwen.wardrobe.ui.flowedit.InvalidRepair(
+                    "b", "米白针织", "d", "燕麦色毛衣",
+                ),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                InvalidOutfitScreen(
+                    onBack = {},
+                    initialState = repaired,
+                    onReplaceItem = {},
+                    onAiFill = {},
+                    onKeepWaiting = {},
+                )
+            }
+        }
         composeRule.onNodeWithText("已修复：米白针织换成「燕麦色毛衣」").assertIsDisplayed()
         composeRule.onNodeWithText("仍不可用：无，这套恢复可用").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("AI 补一件相近的").assertIsNotEnabled()
     }
 
     @Test fun invalidAiFillFailureKeepsOriginal() {
+        var aiFillRequested = false
+        val failed = invalidState().copy(
+            notice = "AI 没找到相近的，已保留原搭配，可重试或自己换一件",
+        )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 InvalidOutfitScreen(
                     onBack = {},
-                    initialState = invalidState(),
-                    onAiFill = { null },
+                    initialState = failed,
+                    onReplaceItem = {},
+                    onAiFill = { aiFillRequested = true },
+                    onKeepWaiting = {},
                 )
             }
         }
-        composeRule.onNodeWithText("AI 补一件相近的").performClick()
         composeRule.onNodeWithText("AI 没找到相近的，已保留原搭配", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("换一件，替换米白针织").assertIsDisplayed()
+        composeRule.onNodeWithText("AI 补一件相近的").performClick()
+        org.junit.Assert.assertTrue(aiFillRequested)
     }
 
     @Test fun invalidOutfitMissingReturnsToSource() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = InvalidUiState.OutfitMissing)
+                InvalidOutfitScreen(onBack = {}, initialState = InvalidUiState.OutfitMissing, onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
             }
         }
         composeRule.onNodeWithText("这套搭配已经不在了", substring = true).assertIsDisplayed()
@@ -289,7 +328,7 @@ class FlowEditScreenTest {
     @Test fun touchTargetsAtLeast44dp() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                InvalidOutfitScreen(onBack = {}, initialState = invalidState())
+                InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
             }
         }
         // 361dp 宽视口下密度为 1，bounds 即 dp。
@@ -394,10 +433,10 @@ class FlowEditScreenTest {
     }
 
     @Test fun captureInvalidLight() = captureEvidence("invalid", false) {
-        InvalidOutfitScreen(onBack = {}, initialState = invalidState())
+        InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
     }
 
     @Test fun captureInvalidDark() = captureEvidence("invalid", true) {
-        InvalidOutfitScreen(onBack = {}, initialState = invalidState())
+        InvalidOutfitScreen(onBack = {}, initialState = invalidState(), onReplaceItem = {}, onAiFill = {}, onKeepWaiting = {})
     }
 }

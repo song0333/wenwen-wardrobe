@@ -48,22 +48,27 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 @Composable
 fun InvalidOutfitScreen(
     onBack: () -> Unit,
-    initialState: InvalidUiState = InvalidUiState.Loading,
-    onReplaceItem: (InvalidOutfitItem) -> String? = { null },
-    onAiFill: () -> String? = { null },
-    /** 修复或保留后回调当前搭配件，父层据此落本机存储。 */
-    onOutfitChanged: (List<InvalidOutfitItem>, Boolean) -> Unit = { _, _ -> },
+    initialState: InvalidUiState,
+    /** 换一件：宿主进 18 选择器，回写由宿主的会话真源完成，本页不双写。 */
+    onReplaceItem: (InvalidOutfitItem) -> Unit,
+    /** AI 补一件：宿主从同品类可穿候选补位并回写，无候选回填失败提示。 */
+    onAiFill: () -> Unit,
+    /** 先保留等恢复：宿主记录保留态，不删搭配、不假装已修复。 */
+    onKeepWaiting: () -> Unit,
+    /** 演示会话数据时副题带演示标记，不把内存回写说成已持久化。 */
+    isDemo: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val subtitle = if (isDemo) "有单品不能穿了 · 演示数据" else "有单品不能穿了"
     Box(modifier) {
         when (val state = initialState) {
             InvalidUiState.Loading -> FlowEditScaffold(
-                title = "搭配需要调整", subtitle = "有单品不能穿了", onBack = onBack, bottom = {},
+                title = "搭配需要调整", subtitle = subtitle, onBack = onBack, bottom = {},
             ) {
                 FlowMessageCard(message = "正在看看这套哪里不能穿…", actionText = null, onAction = {})
             }
             InvalidUiState.OutfitMissing -> FlowEditScaffold(
-                title = "搭配需要调整", subtitle = "有单品不能穿了", onBack = onBack, bottom = {},
+                title = "搭配需要调整", subtitle = subtitle, onBack = onBack, bottom = {},
             ) {
                 FlowMessageCard(
                     message = "这套搭配已经不在了，回到刚才的列表看看别的。",
@@ -72,16 +77,17 @@ fun InvalidOutfitScreen(
                 )
             }
             is InvalidUiState.Error -> FlowEditScaffold(
-                title = "搭配需要调整", subtitle = "有单品不能穿了", onBack = onBack, bottom = {},
+                title = "搭配需要调整", subtitle = subtitle, onBack = onBack, bottom = {},
             ) {
                 FlowMessageCard(message = state.message, actionText = "返回", onAction = onBack)
             }
             is InvalidUiState.Content -> InvalidOutfitContent(
                 state = state,
+                subtitle = subtitle,
                 onBack = onBack,
                 onReplaceItem = onReplaceItem,
                 onAiFill = onAiFill,
-                onOutfitChanged = onOutfitChanged,
+                onKeepWaiting = onKeepWaiting,
             )
         }
     }
@@ -90,27 +96,35 @@ fun InvalidOutfitScreen(
 @Composable
 private fun InvalidOutfitContent(
     state: InvalidUiState.Content,
+    subtitle: String,
     onBack: () -> Unit,
-    onReplaceItem: (InvalidOutfitItem) -> String?,
-    onAiFill: () -> String?,
-    onOutfitChanged: (List<InvalidOutfitItem>, Boolean) -> Unit,
+    onReplaceItem: (InvalidOutfitItem) -> Unit,
+    onAiFill: () -> Unit,
+    onKeepWaiting: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val controller = remember(state.items, state.affectedLabels) {
-        InvalidOutfitController(state.items, state.affectedLabels)
+    // 宿主真源每次回写都重解析 state，控制器按新 state 重建，
+    // 已修复/保留/提示都从 state 来，不在页面里留第二份搭配状态。
+    val controller = remember(
+        state.items, state.affectedLabels, state.repairs,
+        state.keptWaiting, state.notice,
+    ) {
+        InvalidOutfitController(
+            initialItems = state.items,
+            affectedLabels = state.affectedLabels,
+            initialRepairs = state.repairs,
+            initialKeptWaiting = state.keptWaiting,
+            initialMessage = state.notice,
+        )
     }
     var version by remember { mutableStateOf(0) }
-    fun refresh() {
-        version++
-        onOutfitChanged(controller.items, controller.keptWaiting)
-    }
     @Suppress("UNUSED_EXPRESSION") version
 
     val firstBroken = controller.brokenItems.firstOrNull()
 
     FlowEditScaffold(
         title = "搭配需要调整",
-        subtitle = "有单品不能穿了",
+        subtitle = subtitle,
         onBack = onBack,
         bottom = {
             // 双钮 y620/y684 h52 与设计图一致；状态在内容区末尾。
@@ -118,17 +132,15 @@ private fun InvalidOutfitContent(
             FlowPrimaryButton(
                 text = "AI 补一件相近的",
                 enabled = firstBroken != null,
-                onClick = {
-                    controller.aiFill(onAiFill())
-                    refresh()
-                },
+                onClick = { onAiFill() },
             )
             Spacer(Modifier.height(12.dp))
             FlowSecondaryButton(
                 text = firstBroken?.keepLabel ?: "先保留",
                 onClick = {
                     controller.keepWaiting()
-                    refresh()
+                    version++
+                    onKeepWaiting()
                 },
             )
             Spacer(Modifier.height(12.dp))
@@ -203,18 +215,10 @@ private fun InvalidOutfitContent(
                     )
                 }
                 if (!item.isUsable) {
-                    // 换一件进选择器（18 页，未接导航时回调返回空，保留原选择）。
+                    // 换一件进 18 选择器：宿主导航并回写，取消回来提示未改。
                     Box(
                         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                            .clickable(role = Role.Button) {
-                                val picked = onReplaceItem(item)
-                                if (picked != null) {
-                                    controller.replaceItem(item.id, picked)
-                                } else {
-                                    controller.noteReplaceCancelled(item)
-                                }
-                                refresh()
-                            }
+                            .clickable(role = Role.Button) { onReplaceItem(item) }
                             .semantics { contentDescription = "换一件，替换${item.name}" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -250,11 +254,11 @@ private fun InvalidOutfitContent(
         }
 
         // 已修复与仍不可用分列，全部修复才恢复可用。
-        if (controller.repairedItems.isNotEmpty()) {
+        if (controller.repairs.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
             Text(
-                "已修复：" + controller.repairedItems.joinToString("、") {
-                    "${it.name}换成「${it.replacedWith}」"
+                "已修复：" + controller.repairs.joinToString("、") {
+                    "${it.oldName}换成「${it.newName}」"
                 },
                 style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
                 color = colors.accentCamel,

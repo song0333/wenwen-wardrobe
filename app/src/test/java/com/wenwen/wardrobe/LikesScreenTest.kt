@@ -1,8 +1,11 @@
 package com.wenwen.wardrobe
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,8 +18,21 @@ import org.robolectric.annotation.GraphicsMode
 class LikesScreenTest {
     @get:Rule val composeRule = createComposeRule()
     @Test fun likesShowsOutfits() {
-        composeRule.setContent { WenwenWardrobeTheme(false) { LikesScreen({}, {}) } }
+        composeRule.setContent { WenwenWardrobeTheme(false) { LikesScreen({}, {}, emptySet(), {}) } }
         composeRule.onNodeWithText("柔和通勤").assertExists()
         composeRule.onNodeWithText("共 12 套 · 洗牌时喜欢的").assertExists()
+    }
+
+    @Test fun invalidOutfitCardOpensInvalidWithOutfitId() {
+        var opened: String? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                LikesScreen({}, {}, setOf("outfit-coat-commute"), { opened = it })
+            }
+        }
+        composeRule.onNodeWithText("需要调整").assertExists()
+        composeRule.onNodeWithContentDescription("柔和通勤，需要调整，点按处理")
+            .performClick()
+        assertEquals("outfit-coat-commute", opened)
     }
 }

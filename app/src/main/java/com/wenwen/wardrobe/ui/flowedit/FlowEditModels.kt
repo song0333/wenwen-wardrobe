@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.flowedit
 
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ItemStatus
 
 /**
@@ -410,7 +411,7 @@ class FinalizeController(
 
 // ---------------------------------------------------------------- 22 失效
 
-/** 失效搭配里的一件。deleted 为真表示单品已被删除。 */
+/** 失效搭配里的一件。deleted 为真表示单品已删除或查不到。 */
 data class InvalidOutfitItem(
     val id: String,
     val name: String,
@@ -418,6 +419,10 @@ data class InvalidOutfitItem(
     val deleted: Boolean = false,
     /** 已换成的新单品名。非空表示这一件已修复。 */
     val replacedWith: String? = null,
+    /** 已换成的新单品 id。身份走 id，名称只用于显示。 */
+    val replacedWithId: String? = null,
+    /** 品类，换一件进选择器定目标部位用。查不到单品时为空，不许猜品类。 */
+    val category: Category? = null,
 ) {
     val isUsable: Boolean
         get() = replacedWith != null || (!deleted && status == ItemStatus.WEARABLE)
@@ -446,8 +451,22 @@ sealed interface InvalidUiState {
         val items: List<InvalidOutfitItem>,
         /** 受影响明示，如「周三计划、收藏 1 套」。 */
         val affectedLabels: List<String> = emptyList(),
+        /** 本会话已完成的修复，回选择器/重进 22 后仍分列展示。 */
+        val repairs: List<InvalidRepair> = emptyList(),
+        /** 已选保留等恢复。保留不等于修复，失效徽标仍在。 */
+        val keptWaiting: Boolean = false,
+        /** 宿主回填的一次性提示，如选择器取消、AI 没补上。 */
+        val notice: String? = null,
     ) : InvalidUiState
 }
+
+/** 一次已完成的修复：旧单品换成新单品，id 与名称都留。 */
+data class InvalidRepair(
+    val oldItemId: String,
+    val oldName: String,
+    val newItemId: String,
+    val newName: String,
+)
 
 /**
  * 22 页控制器。失效不删搭配与计划；换一件、AI 补、保留三条路；
@@ -457,15 +476,21 @@ sealed interface InvalidUiState {
 class InvalidOutfitController(
     initialItems: List<InvalidOutfitItem>,
     val affectedLabels: List<String> = emptyList(),
+    initialRepairs: List<InvalidRepair> = emptyList(),
+    initialKeptWaiting: Boolean = false,
+    initialMessage: String? = null,
 ) {
     private val _items = initialItems.toMutableList()
     val items: List<InvalidOutfitItem> get() = _items.toList()
 
+    private val _repairs = initialRepairs.toMutableList()
+    val repairs: List<InvalidRepair> get() = _repairs.toList()
+
     /** 已选保留等恢复。保留不删搭配，恢复可穿后自动可用。 */
-    var keptWaiting: Boolean = false
+    var keptWaiting: Boolean = initialKeptWaiting
         private set
 
-    var message: String? = null
+    var message: String? = initialMessage
         private set
 
     val brokenItems: List<InvalidOutfitItem> get() = _items.filter { !it.isUsable }
@@ -492,14 +517,20 @@ class InvalidOutfitController(
         affectedLabels.takeIf { it.isNotEmpty() }?.joinToString("、")?.let { "受影响：$it" }
 
     /** 换一件：从选择器选回新单品后调用，只修这一件。 */
-    fun replaceItem(id: String, newItemName: String): Boolean {
+    fun replaceItem(id: String, newItemName: String, newItemId: String? = null): Boolean {
         if (newItemName.isBlank()) {
             message = "还没选新的，原搭配保留不改"
             return false
         }
         val index = _items.indexOfFirst { it.id == id }
         if (index < 0 || _items[index].isUsable) return false
-        _items[index] = _items[index].copy(replacedWith = newItemName)
+        _repairs.add(
+            InvalidRepair(id, _items[index].name, newItemId ?: "", newItemName),
+        )
+        _items[index] = _items[index].copy(
+            replacedWith = newItemName,
+            replacedWithId = newItemId,
+        )
         keptWaiting = false
         message = if (outfitUsable) {
             "已换成「$newItemName」，这套恢复可用"
@@ -513,13 +544,13 @@ class InvalidOutfitController(
      * AI 补相近一件：补第一件失效的。候选为空表示没补上，
      * 保留原搭配与原选择，可重试或改走换一件。
      */
-    fun aiFill(candidateName: String?): Boolean {
+    fun aiFill(candidateName: String?, candidateId: String? = null): Boolean {
         val target = brokenItems.firstOrNull() ?: return false
         if (candidateName.isNullOrBlank()) {
             message = "AI 没找到相近的，已保留原搭配，可重试或自己换一件"
             return false
         }
-        return replaceItem(target.id, candidateName)
+        return replaceItem(target.id, candidateName, candidateId)
     }
 
     /** 选择器返回没选：不改原搭配，保留原选择。 */
