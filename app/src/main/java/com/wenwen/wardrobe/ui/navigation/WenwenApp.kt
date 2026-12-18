@@ -108,7 +108,7 @@ import com.wenwen.wardrobe.ui.flowimport.ShotStatus
 import com.wenwen.wardrobe.ui.imports.ImportEntry
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
-import demoImportState
+import com.wenwen.wardrobe.ui.imports.demoImportState
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.BodyInfo

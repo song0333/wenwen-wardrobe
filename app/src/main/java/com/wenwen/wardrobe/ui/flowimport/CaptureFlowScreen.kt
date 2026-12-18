@@ -171,10 +171,10 @@ fun CaptureFlowScreen(
                     }
                     if (showRetryCamera) {
                         Spacer(Modifier.height(10.dp))
-                        FlowSecondaryButton("重新申请相机权限") {
+                        FlowSecondaryButton("重新申请相机权限", onClick = {
                             onRetryOpenCamera()
                             statusText = "正在申请相机权限，已拍的保留"
-                        }
+                        })
                     }
                 }
             }
