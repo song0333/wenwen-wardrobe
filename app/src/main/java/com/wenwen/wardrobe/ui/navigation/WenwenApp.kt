@@ -38,7 +38,7 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.size.SizeAdviceScreen
-import com.wenwen.wardrobe.ui.week.WeekPlanScreen
+import com.wenwen.wardrobe.ui.weekplan.WeekPlanScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
 import com.wenwen.wardrobe.ui.stats.StatsScreen
