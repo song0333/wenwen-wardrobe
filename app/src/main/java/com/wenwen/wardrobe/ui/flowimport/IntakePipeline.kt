@@ -356,9 +356,10 @@ class IntakeService(
                             failureReason = "照片还没存好，没有入库，再试一次",
                         )
                     } else {
-                        // 先定 id 再写库：写一半失败重试同 id 更新，不重复建行。
+                        // 单品 id 由 shot id 确定性派生：汇总末尾保存队列失败或
+                        // 写库后进程回收，重试同一 shot 仍是同 id 更新，不重复建行。
                         val withId = item.copy(
-                            id = shot.itemId ?: item.id.ifBlank { IdGenerator.newId() },
+                            id = shot.itemId ?: item.id.ifBlank { "item-${shot.id}" },
                         )
                         try {
                             val saved = itemRepository.upsertItem(withId)
@@ -414,9 +415,12 @@ class IntakeService(
         val wardrobeItem = item.toWardrobeItem()
             ?: throw IllegalStateException("品类、季节、状态填完并有照片才能入库")
         // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
-        // 写 Room 成功后才出队，失败时队列和已填选择原样保留。
+        // 写 Room 成功后才出队，失败时队列和已填选择原样保留。页面重试传的
+        // 可能是旧对象，先复用队列里已落盘的 id，再用待确认 id 确定性派生。
+        val queuedItemId = queueStore.loadPending()
+            .firstOrNull { it.id == item.id }?.itemId
         val withId = wardrobeItem.copy(
-            id = wardrobeItem.id.ifBlank { IdGenerator.newId() },
+            id = wardrobeItem.id.ifBlank { queuedItemId ?: "item-${item.id}" },
         )
         if (item.itemId != withId.id) {
             val queue = queueStore.loadPending().map {

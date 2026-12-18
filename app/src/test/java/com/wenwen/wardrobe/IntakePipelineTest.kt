@@ -232,6 +232,63 @@ class IntakePipelineTest {
         assertFalse(store.loadPending().isNotEmpty())
     }
 
+    @Test fun commitQueueSaveFailureRetryDoesNotDuplicateDirectImport() = runBlocking {
+        val repo = FakeItemRepository()
+        val dir = temp.newFolder("intake6")
+        val realStore = FileIntakeQueueStore(dir)
+        var failSave = true
+        val flaky = object : com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore {
+            override fun loadPending() = realStore.loadPending()
+            override fun savePending(items: List<PendingItem>) {
+                if (failSave) {
+                    failSave = false
+                    throw IllegalStateException("模拟队列保存失败")
+                }
+                realStore.savePending(items)
+            }
+            override fun loadDraft() = realStore.loadDraft()
+            override fun saveDraft(shots: List<CapturedShot>) = realStore.saveDraft(shots)
+        }
+        val service = IntakeService(repo, flaky)
+        val item = pending(id = "pending-direct", hash = "f".repeat(64))
+        val shots = listOf(
+            CapturedShot(
+                "s1", "第1件", ShotStatus.READY, 0.96f,
+                photoHash = item.photoHash, recognition = item,
+            ),
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { service.commitSummary(shots) }
+        }
+        assertEquals(1, repo.items.value.size)
+        // 原草稿重试（没有拿到上次生成的 id）仍不重复建行。
+        val retry = service.commitSummary(shots)
+        assertEquals(1, retry.directImported.size)
+        assertEquals(1, repo.items.value.size)
+    }
+
+    @Test fun confirmRetryWithStaleObjectReusesPersistedId() = runBlocking {
+        val repo = FakeItemRepository()
+        val store = FileIntakeQueueStore(temp.newFolder("intake7"))
+        val service = IntakeService(repo, store)
+        val item = pending()
+        store.savePending(listOf(item))
+        service.confirmPending(item)
+        // 页面旧对象（itemId 仍为 null）再次确认不重复建行。
+        store.savePending(listOf(item))
+        val again = service.confirmPending(item)
+        assertEquals(1, repo.items.value.size)
+        assertEquals(repo.items.value.single().id, again.id)
+    }
+
+    @Test fun zeroByteQueueFileIsCorruptNotEmpty() {
+        val dir = temp.newFolder("intake8")
+        File(dir, FileIntakeQueueStore.PENDING_FILE).writeText("")
+        assertThrows(IllegalArgumentException::class.java) {
+            FileIntakeQueueStore(dir).loadPending()
+        }
+    }
+
     @Test fun incompletePendingCannotBecomeWardrobeItem() {
         assertNull(pending().copy(category = null).toWardrobeItem())
         assertNull(pending().copy(seasons = emptySet()).toWardrobeItem())

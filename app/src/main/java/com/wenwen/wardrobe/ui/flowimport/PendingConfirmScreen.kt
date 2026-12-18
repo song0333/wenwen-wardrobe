@@ -240,7 +240,7 @@ fun PendingConfirmScreen(
                 Box(
                     Modifier.fillMaxWidth()
                         .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(enabled = remaining > 1, role = Role.Button) {
+                        .clickable(enabled = remaining > 1 && !confirming, role = Role.Button) {
                             if (controller.skipCurrent()) {
                                 queueChanged()
                                 refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")

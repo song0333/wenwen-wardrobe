@@ -246,6 +246,9 @@ fun WenwenApp(
     var intakeDraftRestored by remember { mutableStateOf(false) }
     var pendingSessionSeq by remember { mutableIntStateOf(0) }
     val intakeMutex = remember { Mutex() }
+    // 草稿与队列整表保存共用一把锁串行落盘，旧快照不许覆盖新快照。
+    val intakePersistMutex = remember { Mutex() }
+    var intakeDraftCorrupt by remember { mutableStateOf(false) }
     // 失败件的原始来源只在本次会话保留重试；照片已落盘的失败件靠哈希重试，
     // 不依赖相册临时授权。进程被回收后草稿里的失败件需重新选图，界面明示。
     val intakeSourceUris = remember { mutableMapOf<String, Uri>() }
@@ -263,11 +266,14 @@ fun WenwenApp(
         }
 
     fun persistDraft(shots: List<CapturedShot>) {
+        if (intakeDraftCorrupt) return
         scope.launch(Dispatchers.IO) {
-            try {
-                intakeStore.saveDraft(shots)
-            } catch (e: Exception) {
-                intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+            intakePersistMutex.withLock {
+                try {
+                    intakeStore.saveDraft(shots)
+                } catch (e: Exception) {
+                    intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+                }
             }
         }
     }
@@ -284,6 +290,16 @@ fun WenwenApp(
                 try {
                     val imported = withContext(Dispatchers.IO) {
                         store.importFromUri(context.contentResolver, uri)
+                    }
+                    // 照片三档一落盘先把哈希写回草稿，进程回收后可凭哈希恢复识别。
+                    val currentShot = intakeShots.firstOrNull { it.id == shotId }
+                    if (currentShot != null) {
+                        updateShot(
+                            currentShot.copy(
+                                photoHash = imported.photoHash,
+                                thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
+                            ),
+                        )
                     }
                     val outcome = recognizer.recognize(imported, source)
                     val recognition = outcome.pending.copy(id = "pending-$shotId")
@@ -340,6 +356,47 @@ fun WenwenApp(
                     )
                     processIntakeUri(uri, intakeSource, shot.label, shot.id)
                 }
+                shot.photoHash != null && shot.recognition == null -> {
+                    // 照片已落盘、识别被进程回收打断：凭哈希重跑识别。
+                    val store = photoStore
+                    if (store != null) {
+                        updateShot(
+                            shot.copy(status = ShotStatus.RECOGNIZING, failureReason = null),
+                        )
+                        scope.launch {
+                            intakeMutex.withLock {
+                                try {
+                                    val imported = com.wenwen.wardrobe.data.photo.ImportedPhoto(
+                                        photoHash = shot.photoHash,
+                                        cutoutHash = null,
+                                        files = PhotoTier.REQUIRED.associateWith {
+                                            store.resolve(shot.photoHash, it)
+                                        },
+                                        deduplicated = true,
+                                        totalBytes = 0,
+                                    )
+                                    val outcome = recognizer.recognize(imported, intakeSource)
+                                    updateShot(
+                                        shot.copy(
+                                            status = ShotStatus.READY,
+                                            confidence = outcome.confidence,
+                                            failureReason = null,
+                                            recognition = outcome.pending
+                                                .copy(id = "pending-${shot.id}"),
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    updateShot(
+                                        shot.copy(
+                                            status = ShotStatus.FAILED,
+                                            failureReason = "识别没完成，照片已保留，只重试这一件",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 shot.photoHash != null && shot.recognition != null -> {
                     // 照片和识别都在，失败在汇总写库：回到就绪，重新点拍完了提交，
                     // 同一单品 id 复用，不重复建行。
@@ -366,6 +423,8 @@ fun WenwenApp(
         uris.forEach { enqueueIntakeUri(it, CaptureSource.ALBUM) }
     }
     fun launchAlbum() {
+        // 切到相册替代路径后退出权限拒绝态，选图回来能继续汇总。
+        intakeCameraDenied = false
         try {
             albumLauncher.launch(
                 PickVisualMediaRequest(
@@ -384,7 +443,9 @@ fun WenwenApp(
         pendingRetakeItemId = null
         if (!success || uriText == null) {
             // 取消拍照不改原批次，清理无效临时文件。
-            uriText?.let { runCatching { File(Uri.parse(it).path ?: "").delete() } }
+            uriText?.let {
+                runCatching { context.contentResolver.delete(Uri.parse(it), null, null) }
+            }
             return
         }
         val uri = Uri.parse(uriText)
@@ -415,6 +476,7 @@ fun WenwenApp(
                         intakeQueue = queue
                         pendingState = PendingUiState.Content(queue)
                         pendingSessionSeq++
+                        runCatching { context.contentResolver.delete(uri, null, null) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -484,15 +546,36 @@ fun WenwenApp(
     LaunchedEffect(intakeReal, intakeStore) {
         if (intakeReal) {
             withContext(Dispatchers.IO) {
+                // 队列与草稿分开读：一边损坏不挡另一边，损坏原文件不覆盖。
                 try {
                     val queue = refreshPhotoPaths(intakeStore.loadPending())
+                    withContext(Dispatchers.Main) { intakeQueue = queue }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
+                    }
+                }
+                try {
                     val draft = intakeStore.loadDraft().map { shot ->
                         val hash = shot.photoHash
-                        if (hash != null && photoStore != null) {
+                        val recovered = if (shot.status == ShotStatus.RECOGNIZING) {
+                            // 处理中被进程回收打断：转可重试失败，不永久停在识别中。
                             shot.copy(
+                                status = ShotStatus.FAILED,
+                                failureReason = if (hash != null) {
+                                    "识别被打断，照片已保留，只重试这一件"
+                                } else {
+                                    "原图来源已失效，移除这一件后重新选图"
+                                },
+                            )
+                        } else {
+                            shot
+                        }
+                        if (hash != null && photoStore != null) {
+                            recovered.copy(
                                 thumbPath = photoStore.resolve(hash, PhotoTier.THUMB)
                                     .absolutePath,
-                                recognition = shot.recognition?.let { item ->
+                                recognition = recovered.recognition?.let { item ->
                                     item.copy(
                                         photoPath = photoStore
                                             .resolve(hash, PhotoTier.LIST).absolutePath,
@@ -500,20 +583,19 @@ fun WenwenApp(
                                 },
                             )
                         } else {
-                            shot
+                            recovered
                         }
                     }
                     withContext(Dispatchers.Main) {
-                        intakeQueue = queue
                         if (intakeShots.isEmpty() && draft.isNotEmpty()) {
                             intakeShots = draft
                             intakeDraftRestored = true
                         }
                     }
                 } catch (e: Exception) {
-                    // 队列文件损坏不覆盖原文件，明示错误，照片三档仍在应用目录。
                     withContext(Dispatchers.Main) {
-                        intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
+                        intakeDraftCorrupt = true
+                        intakeLoadError = "录入草稿读取失败，照片已保留，先别重复录入"
                     }
                 }
             }
@@ -1251,7 +1333,9 @@ fun WenwenApp(
                             scope.launch {
                                 try {
                                     val queue = withContext(Dispatchers.IO) {
-                                        intakeService.enqueueCorrection(item)
+                                        intakePersistMutex.withLock {
+                                            intakeService.enqueueCorrection(item)
+                                        }
                                     }
                                     intakeQueue = refreshPhotoPaths(queue)
                                     openPendingQueue()
@@ -1294,10 +1378,12 @@ fun WenwenApp(
                             scope.launch {
                                 try {
                                     val result = withContext(Dispatchers.IO) {
-                                        intakeService.commitSummary(
-                                            summary.directImported +
-                                                summary.pending + summary.failed,
-                                        )
+                                        intakePersistMutex.withLock {
+                                            intakeService.commitSummary(
+                                                summary.directImported +
+                                                    summary.pending + summary.failed,
+                                            )
+                                        }
                                     }
                                     intakeQueue = refreshPhotoPaths(
                                         withContext(Dispatchers.IO) {
@@ -1360,7 +1446,9 @@ fun WenwenApp(
                                 scope.launch {
                                     try {
                                         withContext(Dispatchers.IO) {
-                                            intakeService.confirmPending(item)
+                                            intakePersistMutex.withLock {
+                                                intakeService.confirmPending(item)
+                                            }
                                         }
                                         intakeQueue = intakeQueue.filterNot {
                                             it.id == item.id
@@ -1378,11 +1466,13 @@ fun WenwenApp(
                             { queue ->
                                 intakeQueue = queue
                                 scope.launch(Dispatchers.IO) {
-                                    try {
-                                        intakeStore.savePending(queue)
-                                    } catch (e: Exception) {
-                                        intakeLoadError =
-                                            "待确认选择没存上，照片和已填的先保留在本页"
+                                    intakePersistMutex.withLock {
+                                        try {
+                                            intakeStore.savePending(queue)
+                                        } catch (e: Exception) {
+                                            intakeLoadError =
+                                                "待确认选择没存上，照片和已填的先保留在本页"
+                                        }
                                     }
                                 }
                             }

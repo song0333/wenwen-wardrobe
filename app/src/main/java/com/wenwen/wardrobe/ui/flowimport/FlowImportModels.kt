@@ -254,6 +254,14 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
      * 确认入库，下一件。必填没齐返回 false，当前件留在队列，
      * 确认前不参与推荐、洗牌和计划。
      */
+    /** 按提交件 id 出队：确认期间队列顺序变化也不能移除另一件。 */
+    fun confirmById(id: String): Boolean {
+        val index = _queue.indexOfFirst { it.id == id }
+        if (index < 0 || !_queue[index].canConfirm) return false
+        _confirmed += _queue.removeAt(index)
+        return true
+    }
+
     fun confirmCurrent(): Boolean {
         val item = current ?: return false
         if (!item.canConfirm) return false
