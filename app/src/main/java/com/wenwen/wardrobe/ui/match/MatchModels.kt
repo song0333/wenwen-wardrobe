@@ -165,7 +165,7 @@ class MatchController(
 
     /** 与推荐请求同一信号口径，再按候选池原顺序保证结果稳定。 */
     private val wearRankComparator: Comparator<MatchItem>
-        get() = wearSignalComparator(wearSignals) { it.id }
+        get() = wearSignalComparator<MatchItem>(wearSignals) { it.id }
             .thenBy { pool.indexOf(it) }
 
     /** 保存搭配。五个部位选齐才保存成功，没选齐返回 false。 */
