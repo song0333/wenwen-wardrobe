@@ -15,8 +15,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** 试穿手动队列（Issue #134）：id、指令文本、导入匹配、频率和持久化。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TryOnManualQueueControllerTest {
 
     @get:Rule

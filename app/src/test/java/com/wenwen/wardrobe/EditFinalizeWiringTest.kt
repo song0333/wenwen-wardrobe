@@ -389,11 +389,6 @@ class EditFinalizeWiringTest {
                 runBlocking { items.getItem("coat") }?.name == "真实大衣"
             }
         } finally {
-            // 先卸载宿主并等观察流停稳再关库。直接关库时宿主的 Room
-            // 观察协程还可能查库，连接池已关会抛 IllegalStateException；
-            // 新增测试改变执行时序后这个竞态在 CI 稳定暴露（PR #135）。
-            composeRule.setContent {}
-            composeRule.waitForIdle()
             db.close()
         }
     }
