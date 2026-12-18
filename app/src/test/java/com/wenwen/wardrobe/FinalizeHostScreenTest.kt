@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -165,7 +166,10 @@ class FinalizeHostScreenTest {
             }
         }
         composeRule.onNodeWithText("就穿这套").performClick()
-        composeRule.waitForIdle()
+        // 写入走 Room IO 线程，等界面真正翻到已记入再断言库内记录。
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("已记入记录").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("已记入记录").assertIsDisplayed()
         runBlocking {
             assertEquals(1, wears.observeWearRecords(coat.id).first().size)
@@ -173,7 +177,9 @@ class FinalizeHostScreenTest {
         }
         composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
             .performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("就穿这套").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("就穿这套").assertIsDisplayed()
         runBlocking {
             assertTrue(wears.observeWearRecords(coat.id).first().isEmpty())
