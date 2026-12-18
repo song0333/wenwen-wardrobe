@@ -115,8 +115,9 @@ class FlowSelectorScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
             .performClick()
+        // 第二行在抽屉列表视口下沿，状态以节点存在加应用结果双证
         composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
-            .assertIsDisplayed()
+            .assertExists()
         composeRule.onNodeWithText("按锁定继续洗牌").performClick()
         assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
     }

@@ -124,6 +124,35 @@ fun LockDrawerScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
+                if (controller.liked) {
+                    Row(
+                        Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "已喜欢这套",
+                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            color = colors.textSecondary,
+                        )
+                        Box(
+                            Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                                .clickable(role = Role.Button) { controller.undoLike(); onUndoLike(); bump() }
+                                .padding(horizontal = 8.dp)
+                                .semantics { contentDescription = "撤销喜欢，回到原卡" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "撤销",
+                                style = WenwenTokens.Typography.caption.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.accentCamel,
+                            )
+                        }
+                    }
+                }
+            }
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -137,35 +166,6 @@ fun LockDrawerScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            if (controller.liked) {
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "已喜欢这套",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
-                        color = colors.textSecondary,
-                    )
-                    Box(
-                        Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                            .clickable(role = Role.Button) { controller.undoLike(); onUndoLike(); bump() }
-                            .padding(horizontal = 8.dp)
-                            .semantics { contentDescription = "撤销喜欢，回到原卡" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "撤销",
-                            style = WenwenTokens.Typography.caption.copy(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.accentCamel,
-                        )
-                    }
-                }
-            }
-        }
 
         // 底部抽屉：y530 起高 270，贴底，顶圆角 24
         Column(
