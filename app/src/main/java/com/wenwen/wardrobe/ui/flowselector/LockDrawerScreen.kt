@@ -120,7 +120,6 @@ fun LockDrawerScreen(
                             } else {
                                 controller.like(); likedSnapshot = true
                             }
-                            bump()
                         },
                         contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套",
                     )
