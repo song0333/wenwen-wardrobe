@@ -46,6 +46,8 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
+import com.wenwen.wardrobe.ui.style.StyleScreen
+import com.wenwen.wardrobe.ui.style.StyleUiState
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
@@ -723,5 +725,37 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/match-error-dark.png")
+    }
+
+    @Test fun styleContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { StyleScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/style-content-light.png")
+    }
+
+    @Test fun styleContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { StyleScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/style-content-dark.png")
+    }
+
+    @Test fun styleInsufficientLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                StyleScreen(onBack = {}, initialState = StyleUiState.Insufficient)
+            }
+        }
+        capture("src/test/screenshots/style-insufficient-light.png")
+    }
+
+    @Test fun styleInsufficientDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                StyleScreen(onBack = {}, initialState = StyleUiState.Insufficient)
+            }
+        }
+        capture("src/test/screenshots/style-insufficient-dark.png")
     }
 }
