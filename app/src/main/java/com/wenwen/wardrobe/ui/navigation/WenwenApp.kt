@@ -122,7 +122,8 @@ fun WenwenApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 11 尺码页身体信息（Issue #126 线C）：宿主读一次注入，页面变更回调落盘；
-    // 与 20 编辑页共用 BodyInfoStore 同一份本机真源，不预置演示身高体重。
+    // 键名在 BodyInfoStore 定版供 20 编辑页接线共用（20 宿主接线归线A，
+    // 当前仅 11 读写）；不预置演示身高体重。
     val bodyInfoStore = remember { SharedPrefsBodyInfoStore(context) }
     var bodyInfo by remember { mutableStateOf(bodyInfoStore.load()) }
     val settingsPrefs = remember {
