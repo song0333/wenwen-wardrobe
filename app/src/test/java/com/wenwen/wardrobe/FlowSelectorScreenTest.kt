@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToLog
 import com.wenwen.wardrobe.domain.model.ItemStatus
 import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
@@ -115,6 +117,7 @@ class FlowSelectorScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("米白针织，上衣，未锁定，点按锁定")
             .performClick()
+        composeRule.onRoot().printToLog("FLOWSELECTOR_DEBUG")
         // 第二行在抽屉列表视口下沿，状态以节点存在加应用结果双证
         composeRule.onNodeWithContentDescription("米白针织，上衣，已锁定，点按解除")
             .assertExists()
