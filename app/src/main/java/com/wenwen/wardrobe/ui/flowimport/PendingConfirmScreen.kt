@@ -369,6 +369,7 @@ private fun PendingForm(
             )
         }
     }
+    Spacer(Modifier.height(3.dp))
     Text(
         "更多标签可跳过，不必填",
         style = WenwenTokens.Typography.caption,
