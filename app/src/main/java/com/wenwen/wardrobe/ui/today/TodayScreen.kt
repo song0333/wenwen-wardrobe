@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -283,6 +286,19 @@ private fun TodayOutfitSection(
             liked = controller.liked,
             swapping = swapping,
             isDemo = isDemo,
+            // 大卡左右滑（Issue #137）：左滑下一套走换一套同一路径，
+            // 右滑上一套；已确认或换套动画中停用，首尾停住不循环。
+            onSwipe = { swipe ->
+                if (swapEnabled) {
+                    when (swipe) {
+                        TodaySwipe.NEXT -> onSwap()
+                        TodaySwipe.PREVIOUS -> {
+                            if (controller.previous()) version++
+                        }
+                        TodaySwipe.NONE -> Unit
+                    }
+                }
+            },
             onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
             onLikeClick = {
                 controller.toggleLike()
@@ -529,17 +545,35 @@ private fun TryOnHero(
     liked: Boolean,
     swapping: Boolean,
     isDemo: Boolean,
+    onSwipe: (TodaySwipe) -> Unit,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
+    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(356.dp)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.productCardBackground)
+            // 水平拖拽累计过阈值才切换，竖滑仍归页面滚动；
+            // 判定纯逻辑在 todaySwipeDecision，单测覆盖。
+            .pointerInput(swipeThresholdPx) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onDragEnd = {
+                        onSwipe(todaySwipeDecision(totalDrag, swipeThresholdPx))
+                        totalDrag = 0f
+                    },
+                    onDragCancel = { totalDrag = 0f },
+                ) { change, dragAmount ->
+                    totalDrag += dragAmount
+                    change.consume()
+                }
+            }
             .semantics {
                 contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
             },

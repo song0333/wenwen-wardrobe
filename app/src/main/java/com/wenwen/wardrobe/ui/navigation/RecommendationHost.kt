@@ -35,6 +35,24 @@ data class HostRecommendation(
     val todayOutfits: List<TodayOutfit>,
 )
 
+/** 今日页实际展示的套与演示标记，宿主按它给今日页状态。 */
+data class TodayDisplay(
+    val outfits: List<TodayOutfit>,
+    val isDemo: Boolean,
+)
+
+/**
+ * 今日页展示判定（Issue #137）：有推荐套就展示推荐套；
+ * 真实衣橱凑不齐五部位、推荐套为空时回退演示套并标演示，
+ * 穿搭卡不整张消失。真实单品凑齐后下一次发射自动切回真实套。
+ */
+fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay =
+    if (host.todayOutfits.isNotEmpty()) {
+        TodayDisplay(outfits = host.todayOutfits, isDemo = isDemo)
+    } else {
+        TodayDisplay(outfits = demoTodayOutfits, isDemo = true)
+    }
+
 /** 演示候选池转推荐候选，池顺序即设计初始套顺序。 */
 fun demoCandidateItems(): List<WardrobeItem> =
     demoMatchPool.map { it.toCandidateItem() }
@@ -50,7 +68,8 @@ fun seasonOfMonth(month: Int): Season = when (month) {
 /**
  * 用当前候选与穿着记录构造一次推荐请求并产出今日套。
  * 今日页固定展示五部位，只收恰好映射五部位的推荐套；
- * 候选不足凑不齐时 todayOutfits 为空，宿主走空状态，不硬凑演示套冒充。
+ * 候选不足凑不齐时 todayOutfits 为空，宿主经 todayDisplayFor
+ * 回退演示套显示穿搭卡（Issue #137），不冒充真实推荐。
  */
 fun buildHostRecommendation(
     candidateItems: List<WardrobeItem>,

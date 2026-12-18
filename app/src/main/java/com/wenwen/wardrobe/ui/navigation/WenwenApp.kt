@@ -212,7 +212,8 @@ fun WenwenApp(
     // 宿主推荐管线持续观察其 Flow，与真实记录合并重聚合。
     val demoWearRepository = remember(demoStore) { DemoWearRecordRepository(demoStore) }
     // 今日推荐由宿主推荐管线产出（Issue #132）：初值演示套，
-    // 穿着记录发射后按后台信号重排；真实单品不足时走空状态。
+    // 穿着记录发射后按后台信号重排；真实单品不足时回退演示套
+    // 显示穿搭卡（Issue #137），不整卡消失。
     var todayState by remember {
         mutableStateOf<TodayUiState>(TodayUiState.Content(demoTodayOutfits))
     }
@@ -1046,10 +1047,10 @@ fun WenwenApp(
     // RecommendationRequest 走推荐规则产出今日推荐，并把同一信号
     // 注入 03 搭配补全。候选池有真实单品用真实单品；没有真实单品
     // 时用演示池，演示池也真走请求管线。真实单品不足以凑五部位时
-    // 今日走空状态引导录入，不拿演示套冒充真实推荐。
+    // 回退演示套显示穿搭卡并标演示（Issue #137），不整卡消失，
+    // 也不冒充真实推荐；凑齐后自动切真实套。
     LaunchedEffect(wearRecordRepository, roomItems) {
-        // 演示模式只由数据源决定：真实仓储空库走空状态引导录入，
-        // 不拿演示套冒充；真实数据首帧未到时先不产出，避免闪空状态。
+        // 真实数据首帧未到时先不产出，避免演示套闪一下再切真实套。
         if (itemRepository != null && roomItems == null) return@LaunchedEffect
         val realItems = roomItems.orEmpty()
         val isDemo = itemRepository == null
@@ -1069,17 +1070,9 @@ fun WenwenApp(
             season = seasonOfMonth(LocalDate.now().monthValue),
         ) { host ->
             matchController.wearSignals = host.request.wearSignals
-            when {
-                host.todayOutfits.isNotEmpty() -> {
-                    todayState = TodayUiState.Content(host.todayOutfits)
-                    todayIsDemo = isDemo
-                }
-                !isDemo -> {
-                    todayState = TodayUiState.Empty(commonCount = realItems.size)
-                    todayIsDemo = false
-                }
-                // 演示池凑不齐不应发生；发生时保留上一份，不硬凑。
-            }
+            val display = todayDisplayFor(host, isDemo)
+            todayState = TodayUiState.Content(display.outfits)
+            todayIsDemo = display.isDemo
         }
     }
     val settingsPrefs = remember {

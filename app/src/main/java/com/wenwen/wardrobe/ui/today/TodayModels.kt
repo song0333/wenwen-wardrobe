@@ -26,7 +26,11 @@ data class TodayOutfit(
 sealed interface TodayUiState {
     data object Loading : TodayUiState
 
-    /** 常穿不足 30 件时引导录入，不硬凑推荐。 */
+    /**
+     * 常穿不足时引导录入。生产宿主在真实衣橱凑不齐五部位时回退演示套
+     * 显示穿搭卡（Issue #137），不再用本状态整卡消失；本状态只留作
+     * 界面预览与截图基准，文案口径与真实判定不一致的问题随之退役。
+     */
     data class Empty(val commonCount: Int, val targetCount: Int = 30) : TodayUiState
 
     /** 推荐失败保留上一套，没有上一套时只显示失败卡。 */
@@ -38,7 +42,9 @@ sealed interface TodayUiState {
 /**
  * 今日页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：换一套换到最后一套为止，换完提示就这几套并保留当前套；
- * 点就穿这套后进入已确认，不再重复推荐，换一套同时停用；
+ * 大卡左滑下一套、右滑上一套（Issue #137），首尾停住不循环，
+ * 与换一套按钮共用同一状态；点就穿这套后进入已确认，不再重复
+ * 推荐，换一套与左右滑同时停用；
  * 昨天穿什么同屏一键确认，确认后只显示记录结果。
  */
 class TodayController(outfits: List<TodayOutfit>) {
@@ -83,6 +89,17 @@ class TodayController(outfits: List<TodayOutfit>) {
         return true
     }
 
+    /** 回上一套（大卡右滑）。成功返回 true；已确认或已是第一套返回 false。 */
+    fun previous(): Boolean {
+        if (confirmed) return false
+        if (currentIndex <= 0) return false
+        currentIndex--
+        liked = false
+        favorited = false
+        swapExhausted = currentIndex >= outfits.lastIndex
+        return true
+    }
+
     /** 就穿这套。确认后不再重复推荐，重复点击不改变状态。 */
     fun confirm() {
         confirmed = true
@@ -98,6 +115,22 @@ class TodayController(outfits: List<TodayOutfit>) {
 
     fun confirmYesterday(wore: Boolean) {
         if (yesterdayWore == null) yesterdayWore = wore
+    }
+}
+
+/** 今日大卡滑动判定结果。左滑下一套、右滑上一套，未过阈值不切换。 */
+enum class TodaySwipe { NEXT, PREVIOUS, NONE }
+
+/**
+ * 按水平拖拽总位移判定切换方向。阈值由界面按 dp 换算传入，
+ * 纯逻辑方便单元测试；位移不足或阈值非法都不切换。
+ */
+fun todaySwipeDecision(totalDragPx: Float, thresholdPx: Float): TodaySwipe {
+    if (thresholdPx <= 0f) return TodaySwipe.NONE
+    return when {
+        totalDragPx <= -thresholdPx -> TodaySwipe.NEXT
+        totalDragPx >= thresholdPx -> TodaySwipe.PREVIOUS
+        else -> TodaySwipe.NONE
     }
 }
 

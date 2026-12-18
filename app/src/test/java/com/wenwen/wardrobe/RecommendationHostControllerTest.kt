@@ -12,6 +12,8 @@ import com.wenwen.wardrobe.ui.navigation.buildHostRecommendation
 import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
 import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
 import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
+import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
+import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -128,13 +130,25 @@ class RecommendationHostControllerTest {
         assertEquals("", first.weatherLine)
         assertTrue(first.reason.isNotBlank())
 
-        // 真实候选不足五部位：规则能凑的套也不冒充今日套，宿主走空状态
+        // 真实候选不足五部位：规则能凑的套也不冒充今日套
         val insufficient = buildHostRecommendation(
             candidateItems = full.take(2),
             records = emptyList(),
             isDemo = false,
         )
         assertTrue(insufficient.todayOutfits.isEmpty())
+
+        // Issue #137：不足时今日页回退演示套显示穿搭卡并标演示，
+        // 不整卡消失；凑齐时展示真实套且不标演示。
+        val fallback = todayDisplayFor(insufficient, isDemo = false)
+        assertEquals(demoTodayOutfits, fallback.outfits)
+        assertTrue(fallback.isDemo)
+        val real = todayDisplayFor(host, isDemo = false)
+        assertEquals(host.todayOutfits, real.outfits)
+        assertTrue(!real.isDemo)
+        // 空衣橱同口径回退演示套
+        val empty = buildHostRecommendation(emptyList(), emptyList(), isDemo = false)
+        assertEquals(demoTodayOutfits, todayDisplayFor(empty, isDemo = false).outfits)
     }
 
     @Test fun seasonOfMonthMapping() {
