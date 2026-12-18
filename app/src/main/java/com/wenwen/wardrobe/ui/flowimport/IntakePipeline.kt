@@ -196,7 +196,7 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
     private fun readLines(file: File): List<String> {
         if (!file.isFile) return emptyList()
         val lines = file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
-        if (lines.isEmpty()) return emptyList()
+        require(lines.isNotEmpty()) { "录入队列文件损坏：${file.name} 为空" }
         require(lines.first() == HEADER) { "录入队列文件格式不对" }
         return lines.drop(1)
     }

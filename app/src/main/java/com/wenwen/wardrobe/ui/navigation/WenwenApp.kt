@@ -246,8 +246,11 @@ fun WenwenApp(
     var intakeDraftRestored by remember { mutableStateOf(false) }
     var pendingSessionSeq by remember { mutableIntStateOf(0) }
     val intakeMutex = remember { Mutex() }
-    // 草稿与队列整表保存共用一把锁串行落盘，旧快照不许覆盖新快照。
-    val intakePersistMutex = remember { Mutex() }
+    // 草稿与队列整表保存走单线程有序写入：按事件提交顺序落盘，
+    // 旧快照不许覆盖新快照。所有队列/草稿文件写都经此调度器。
+    val intakePersistDispatcher = remember {
+        Dispatchers.IO.limitedParallelism(1)
+    }
     var intakeDraftCorrupt by remember { mutableStateOf(false) }
     // 失败件的原始来源只在本次会话保留重试；照片已落盘的失败件靠哈希重试，
     // 不依赖相册临时授权。进程被回收后草稿里的失败件需重新选图，界面明示。
@@ -267,13 +270,11 @@ fun WenwenApp(
 
     fun persistDraft(shots: List<CapturedShot>) {
         if (intakeDraftCorrupt) return
-        scope.launch(Dispatchers.IO) {
-            intakePersistMutex.withLock {
-                try {
-                    intakeStore.saveDraft(shots)
-                } catch (e: Exception) {
-                    intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
-                }
+        scope.launch(intakePersistDispatcher) {
+            try {
+                intakeStore.saveDraft(shots)
+            } catch (e: Exception) {
+                intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
             }
         }
     }
@@ -472,7 +473,7 @@ fun WenwenApp(
                                 item
                             }
                         }
-                        withContext(Dispatchers.IO) { intakeStore.savePending(queue) }
+                        withContext(intakePersistDispatcher) { intakeStore.savePending(queue) }
                         intakeQueue = queue
                         pendingState = PendingUiState.Content(queue)
                         pendingSessionSeq++
@@ -1332,10 +1333,8 @@ fun WenwenApp(
                                 .copy(itemId = shot.itemId)
                             scope.launch {
                                 try {
-                                    val queue = withContext(Dispatchers.IO) {
-                                        intakePersistMutex.withLock {
-                                            intakeService.enqueueCorrection(item)
-                                        }
+                                    val queue = withContext(intakePersistDispatcher) {
+                                        intakeService.enqueueCorrection(item)
                                     }
                                     intakeQueue = refreshPhotoPaths(queue)
                                     openPendingQueue()
@@ -1377,21 +1376,25 @@ fun WenwenApp(
                         { summary, done ->
                             scope.launch {
                                 try {
-                                    val result = withContext(Dispatchers.IO) {
-                                        intakePersistMutex.withLock {
-                                            intakeService.commitSummary(
-                                                summary.directImported +
-                                                    summary.pending + summary.failed,
-                                            )
-                                        }
+                                    val result = withContext(intakePersistDispatcher) {
+                                        intakeService.commitSummary(
+                                            summary.directImported +
+                                                summary.pending + summary.failed,
+                                        )
                                     }
                                     intakeQueue = refreshPhotoPaths(
                                         withContext(Dispatchers.IO) {
                                             intakeService.loadQueue()
                                         },
                                     )
-                                    // 已分流的件离开草稿，失败件保留草稿可重试。
-                                    intakeShots = result.failed
+                                    // 已分流的件离开草稿，失败件保留草稿可重试；
+                                    // 提交期间新选的照片不在本批，保留不动。
+                                    val submittedIds = (
+                                        summary.directImported + summary.pending +
+                                            summary.failed
+                                        ).map { it.id }.toSet()
+                                    intakeShots = result.failed +
+                                        intakeShots.filter { it.id !in submittedIds }
                                     persistDraft(intakeShots)
                                     done(
                                         com.wenwen.wardrobe.ui.flowimport.IntakeSummary(
@@ -1445,10 +1448,8 @@ fun WenwenApp(
                             { item, done ->
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) {
-                                            intakePersistMutex.withLock {
-                                                intakeService.confirmPending(item)
-                                            }
+                                        withContext(intakePersistDispatcher) {
+                                            intakeService.confirmPending(item)
                                         }
                                         intakeQueue = intakeQueue.filterNot {
                                             it.id == item.id
@@ -1465,14 +1466,12 @@ fun WenwenApp(
                         onQueueChange = if (intakeReal) {
                             { queue ->
                                 intakeQueue = queue
-                                scope.launch(Dispatchers.IO) {
-                                    intakePersistMutex.withLock {
-                                        try {
-                                            intakeStore.savePending(queue)
-                                        } catch (e: Exception) {
-                                            intakeLoadError =
-                                                "待确认选择没存上，照片和已填的先保留在本页"
-                                        }
+                                scope.launch(intakePersistDispatcher) {
+                                    try {
+                                        intakeStore.savePending(queue)
+                                    } catch (e: Exception) {
+                                        intakeLoadError =
+                                            "待确认选择没存上，照片和已填的先保留在本页"
                                     }
                                 }
                             }

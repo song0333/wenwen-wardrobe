@@ -257,7 +257,7 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     /** 按提交件 id 出队：确认期间队列顺序变化也不能移除另一件。 */
     fun confirmById(id: String): Boolean {
         val index = _queue.indexOfFirst { it.id == id }
-        if (index < 0 || !_queue[index].canConfirm) return false
+        if (index < 0) return false
         _confirmed += _queue.removeAt(index)
         return true
     }

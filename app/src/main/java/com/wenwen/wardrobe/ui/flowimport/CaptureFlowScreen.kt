@@ -221,14 +221,18 @@ fun CaptureFlowScreen(
                 ThumbnailRow(
                     shots = shots,
                     onRemove = { shot ->
-                        onRemoveShot?.invoke(shot)
-                        if (controller.removeShot(shot.id)) {
-                            refresh("已移除${shot.label}")
+                        if (!committing) {
+                            onRemoveShot?.invoke(shot)
+                            if (controller.removeShot(shot.id)) {
+                                refresh("已移除${shot.label}")
+                            }
                         }
                     },
                     onAdd = {
-                        onAlbumImport()
-                        statusText = "从相册选多张，一次导入多件"
+                        if (!committing) {
+                            onAlbumImport()
+                            statusText = "从相册选多张，一次导入多件"
+                        }
                     },
                 )
                 if (controller.hasFailure) {
@@ -252,8 +256,10 @@ fun CaptureFlowScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextAction("相册", Modifier.weight(1f)) {
-                        onAlbumImport()
-                        statusText = "从相册选多张，一次导入多件"
+                        if (!committing) {
+                            onAlbumImport()
+                            statusText = "从相册选多张，一次导入多件"
+                        }
                     }
                     ShutterButton(enabled = !committing) {
                         if (onShutterRequest != null) {

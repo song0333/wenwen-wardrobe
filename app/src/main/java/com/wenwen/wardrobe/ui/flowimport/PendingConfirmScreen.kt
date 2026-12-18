@@ -164,28 +164,34 @@ fun PendingConfirmScreen(
                 PendingForm(
                     item = item,
                     onRetake = {
-                        onRetake(item)
+                        if (!confirming) onRetake(item)
                         statusText = "重拍${item.name}，原来的选择保留"
                     },
                     onCropRotate = {
-                        onCropRotate(item)
+                        if (!confirming) onCropRotate(item)
                         statusText = "裁剪旋转${item.name}，原来的选择保留"
                     },
                     onCategory = {
-                        val next = nextCategory(item.category)
-                        controller.updateCategory(next.first, next.second)
-                        queueChanged()
-                        refresh("品类已改成${next.second}")
+                        if (!confirming) {
+                            val next = nextCategory(item.category)
+                            controller.updateCategory(next.first, next.second)
+                            queueChanged()
+                            refresh("品类已改成${next.second}")
+                        }
                     },
                     onSeason = { season ->
-                        controller.toggleSeason(season)
-                        queueChanged()
-                        refresh(null)
+                        if (!confirming) {
+                            controller.toggleSeason(season)
+                            queueChanged()
+                            refresh(null)
+                        }
                     },
                     onStatus = { status ->
-                        controller.updateStatus(status)
-                        queueChanged()
-                        refresh(null)
+                        if (!confirming) {
+                            controller.updateStatus(status)
+                            queueChanged()
+                            refresh(null)
+                        }
                     },
                 )
                 // 低置信原因行占高时收紧留白，主按钮仍在 361x800 首屏内。
@@ -199,7 +205,7 @@ fun PendingConfirmScreen(
                     enabled = item.canConfirm && !confirming,
                     onClick = {
                         fun afterConfirm() {
-                            if (controller.confirmCurrent()) {
+                            if (controller.confirmById(item.id)) {
                                 onConfirmed(item)
                                 queueChanged()
                                 refresh(
