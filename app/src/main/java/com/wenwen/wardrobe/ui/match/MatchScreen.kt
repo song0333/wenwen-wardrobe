@@ -108,6 +108,7 @@ fun MatchScreen(
             isDemo = isDemo,
             onBack = onBack,
             onShareClick = { onNavigate(WenwenRoute.Share) },
+            onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
         )
         Spacer(Modifier.height(18.dp))
         when (val state = uiState) {
@@ -136,9 +137,14 @@ fun MatchScreen(
 }
 
 @Composable
-private fun MatchHeader(isDemo: Boolean, onBack: () -> Unit, onShareClick: () -> Unit) {
+private fun MatchHeader(
+    isDemo: Boolean,
+    onBack: () -> Unit,
+    onShareClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
-    var moreNotice by remember { mutableStateOf(false) }
+    var moreExpanded by remember { mutableStateOf(false) }
     Column {
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -174,18 +180,41 @@ private fun MatchHeader(isDemo: Boolean, onBack: () -> Unit, onShareClick: () ->
                     iconSize = 19.dp,
                     iconRes = R.drawable.ic_more,
                     description = "更多操作",
-                    onClick = { moreNotice = !moreNotice },
+                    onClick = { moreExpanded = !moreExpanded },
                     modifier = Modifier.offset(x = 8.dp),
                 )
             }
         }
-        if (moreNotice) {
-            Text(
-                "更多操作后续接入，先用下面的保存和随机换一件。",
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        if (moreExpanded) {
+            // 洗牌页的真实入口：首屏版式与设计图一致，展开后才出现，
+            // 保证 05 洗牌和 19 锁定抽屉能从用户路径到达。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(WenwenTokens.Radius.cardSmall)
+                    .background(colors.surface)
+                    .clickable { onShuffleClick() }
+                    .padding(horizontal = 14.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "洗牌搭配，滑动发现新组合"
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "洗牌搭配",
+                    style = WenwenTokens.Typography.body,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
