@@ -49,12 +49,12 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
-import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -106,9 +106,10 @@ fun WenwenApp(
 ) {
     val navigator = remember { WenwenNavigator() }
     var version by remember { mutableIntStateOf(0) }
-    // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页，
-    // 直达待确认入口时用演示队列。真实识别服务接线后由数据层替换演示数据。
-    var pendingState by remember { mutableStateOf<PendingUiState>(demoPendingState) }
+    // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
+    // 生产导航不预置演示数据：录入页空队列进入，待确认直达为空队列，
+    // 演示数据只用于 Preview、截图基准与测试。真实识别接线后由数据层替换。
+    var pendingState by remember { mutableStateOf<PendingUiState>(PendingUiState.Empty) }
     // 读一次 version，让返回栈变化触发重组
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -301,6 +302,7 @@ fun WenwenApp(
             )
         } else if (route == WenwenRoute.CaptureFlow) {
             CaptureFlowScreen(
+                initialState = CaptureUiState.Content(emptyList()),
                 onBack = {
                     navigator.goBack()
                     version++
