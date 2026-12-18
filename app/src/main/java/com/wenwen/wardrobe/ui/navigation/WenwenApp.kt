@@ -205,6 +205,8 @@ fun WenwenApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(context) {
+        // 11 尺码建议已退役（Issue #132）：旧版身高体重偏好升级后清掉，不留存。
+        BackupService.clearLegacyBodyInfoPrefs(context)
         likedIds = LikedPrefs.load(context)
         // 收藏/喜欢移除记录本机持久化，重启后不复现（Issue #132）。
         removedFavoriteIds = RemovedOutfitPrefs.loadFavorites(context)
