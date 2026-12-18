@@ -89,8 +89,11 @@ fun ReminderSettingsScreen(
             showChevron = true,
             onClick = onOpenSystemNotificationSettings,
         )
-        if (state.reminderBlockedByPermission) {
-            SettingsStatusText("通知权限被关，每日提醒发不出去。去系统设置开启后恢复。")
+        if (state.notificationPermission == NotificationPermission.DENIED) {
+            SettingsStatusText(
+                "通知权限被关，提醒发不出去。站内备份提醒不受影响，" +
+                    "点通知权限去系统设置开启后恢复。",
+            )
         }
         SettingsFootnote("权限被关时这里明示，可去系统设置开启。")
     }

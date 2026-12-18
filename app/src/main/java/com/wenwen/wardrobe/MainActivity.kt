@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
                         appearance = mode
                         AppearancePrefs.save(this, mode)
                     },
+                    // 23-29 备份/恢复/清空与三仓储共用同一数据库实例，
+                    // 恢复后观察列表立刻刷新，不另开第二个 Room 实例。
+                    database = database,
                     itemRepository = itemRepository,
                     outfitRepository = outfitRepository,
                     wearRecordRepository = wearRecordRepository,
