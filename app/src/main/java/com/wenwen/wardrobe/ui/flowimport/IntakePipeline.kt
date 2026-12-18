@@ -1,0 +1,931 @@
+package com.wenwen.wardrobe.ui.flowimport
+
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
+import com.wenwen.wardrobe.data.photo.PhotoTier
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.IdGenerator
+import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.repository.ItemRepository
+import java.io.File
+import java.io.IOException
+import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * 录入/识别适配层（Refs #57 线 C）。
+ *
+ * 照片三档复制压缩走 data/photo 的 PhotoStore（主 1600、列表 600、缩略 200，
+ * 全部 WebP，内容哈希命名）。本文件负责照片落盘之后的部分：
+ * 识别（当前模拟、带演示标签，真 AI 服务后续替换同一接口）、
+ * 待确认队列与录入草稿的本机持久化、结束汇总时直入库与确认入库写 Room。
+ *
+ * 批次语义按 docs/FLOW-DESIGN-SPEC.md 16 节：连拍过程只复制照片和识别，
+ * 拍完进汇总才分流——高置信直入库、低置信进待确认、失败单列。
+ * 汇总前移除一件只是不录这一件，不动衣橱已有数据。
+ */
+
+/** 识别结果。pending 是待确认表单的预填，confidence 决定汇总分流。 */
+data class RecognitionOutcome(
+    val pending: PendingItem,
+    val confidence: Float,
+)
+
+/** 识别接口。真 AI 服务接线时换实现，界面和分流逻辑不变。 */
+interface ClothingRecognizer {
+    suspend fun recognize(photo: ImportedPhoto, source: CaptureSource): RecognitionOutcome
+}
+
+/**
+ * 模拟识别：按照片内容哈希确定性选模板，同一张照片每次结果一致。
+ * 置信度由哈希派生，一部分达到直入库门槛，一部分进待确认并标原因。
+ * 结果一律带演示标签，不冒充真 AI。必填只预填品类、季节、状态三项，
+ * 其余标签可跳过，不进校验。
+ */
+class MockClothingRecognizer : ClothingRecognizer {
+    override suspend fun recognize(
+        photo: ImportedPhoto,
+        source: CaptureSource,
+    ): RecognitionOutcome {
+        val hash = photo.photoHash
+        val seed = hash.fold(0) { acc, c -> acc * 31 + c.code }
+        val template = TEMPLATES[Math.floorMod(seed, TEMPLATES.size)]
+        // 置信度 0.72..0.97：哈希决定，约四成达到 0.90 直入库门槛。
+        val confidence = 0.72f + Math.floorMod(seed / 7, 26) / 100f
+        val percent = (confidence * 100).toInt()
+        val direct = confidence >= FlowImportController.HIGH_CONFIDENCE
+        val uncertain = if (direct) {
+            emptySet()
+        } else {
+            setOf(template.uncertainField)
+        }
+        val reason = if (direct) {
+            null
+        } else {
+            "演示识别置信度 $percent%，${template.uncertainField.reasonText}，请核对"
+        }
+        val pending = PendingItem(
+            id = "pending-${hash.take(16)}",
+            name = template.name,
+            aiLine = if (source == CaptureSource.OUTFIT_SPLIT) {
+                "演示识别：穿搭拆分未接真 AI，先按一件确认"
+            } else {
+                "演示识别：${template.name}，${template.seasonLine}"
+            },
+            confidencePercent = percent,
+            categoryLabel = template.categoryLabel,
+            category = template.category,
+            seasons = template.seasons,
+            status = ItemStatus.WEARABLE,
+            uncertainFields = uncertain,
+            photoHash = hash,
+            photoPath = photo.files[PhotoTier.LIST]?.absolutePath,
+            lowConfidenceReason = reason,
+            isDemoRecognition = true,
+            colorName = template.colorName,
+            colorHex = template.colorHex,
+            tags = template.tags,
+        )
+        return RecognitionOutcome(pending = pending, confidence = confidence)
+    }
+
+    private data class Template(
+        val name: String,
+        val category: Category,
+        val categoryLabel: String,
+        val seasons: Set<Season>,
+        val seasonLine: String,
+        val colorName: String,
+        val colorHex: String,
+        val tags: List<String>,
+        val uncertainField: PendingField,
+    )
+
+    private companion object {
+        val TEMPLATES = listOf(
+            Template(
+                "米白针织开衫", Category.TOP, "上衣 · 针织衫",
+                setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
+                "米白", "#E8DFD2", listOf("针织"), PendingField.SEASON,
+            ),
+            Template(
+                "黑色直筒裤", Category.BOTTOM, "下装 · 长裤",
+                setOf(Season.SPRING, Season.AUTUMN, Season.WINTER), "春秋冬可穿",
+                "黑色", "#232323", listOf("直筒"), PendingField.CATEGORY,
+            ),
+            Template(
+                "碎花连衣裙", Category.DRESS, "连衣裙",
+                setOf(Season.SUMMER), "夏季可穿",
+                "碎花", "#E9C7C7", listOf("碎花"), PendingField.SEASON,
+            ),
+            Template(
+                "驼色长大衣", Category.OUTERWEAR, "外套 · 大衣",
+                setOf(Season.WINTER), "冬季可穿",
+                "驼色", "#B98A5E", listOf("长款"), PendingField.STATUS,
+            ),
+            Template(
+                "白色运动鞋", Category.SHOES, "鞋子",
+                setOf(Season.ALL_SEASON), "四季可穿",
+                "白色", "#F5F5F5", listOf("运动"), PendingField.CATEGORY,
+            ),
+            Template(
+                "浅蓝牛仔外套", Category.OUTERWEAR, "外套 · 牛仔",
+                setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
+                "浅蓝", "#A9C3DE", listOf("牛仔"), PendingField.SEASON,
+            ),
+        )
+    }
+}
+
+private val PendingField.reasonText: String
+    get() = when (this) {
+        PendingField.CATEGORY -> "品类拿不准"
+        PendingField.SEASON -> "季节拿不准"
+        PendingField.STATUS -> "状态拿不准"
+    }
+
+/** 待确认一件转衣橱单品。必填没齐或没有照片哈希时返回 null，不许入库。 */
+fun PendingItem.toWardrobeItem(): WardrobeItem? {
+    val hash = photoHash?.takeIf { it.isNotBlank() } ?: return null
+    val cat = category ?: return null
+    val st = status ?: return null
+    if (seasons.isEmpty()) return null
+    return WardrobeItem(
+        id = itemId ?: "",
+        name = name.take(30).ifBlank { "未命名单品" },
+        category = cat,
+        colorName = colorName,
+        colorHex = colorHex,
+        seasons = seasons.toList(),
+        status = st,
+        photoHash = hash,
+        tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
+    )
+}
+
+/**
+ * 待确认队列与录入草稿的本机存储。
+ *
+ * 队列不进 Room 新表：本线文件所有权不含共享数据库迁移，队列和草稿存
+ * app 私有文件作为队列的唯一数据源，衣橱单品仍以 Room 为唯一数据源；
+ * 后续可把队列迁入 Room 表，接口不变。照片三档已在应用目录，队列只存
+ * 哈希与表单选择，杀应用、重启后队列和草稿都在，确认后才写 Room。
+ * 照片路径只是显示缓存，读取时按哈希重新解析，不依赖旧绝对路径。
+ * 文件损坏时 load 抛错，调用方明示错误且不覆盖原文件，不静默丢队列。
+ */
+interface IntakeQueueStore {
+    fun loadPending(): List<PendingItem>
+    fun savePending(items: List<PendingItem>)
+    fun loadDraft(): List<CapturedShot>
+    fun saveDraft(shots: List<CapturedShot>)
+
+    /** 汇总提交状态登记：shot id 到提交状态，重启对账靠它，不迁 Room。 */
+    fun loadCommitStates(): Map<String, ShotCommitState>
+    fun saveCommitStates(states: Map<String, ShotCommitState>)
+}
+
+/**
+ * 汇总提交状态。COMMITTING 是写去向之前先登记的意向，中途被杀后
+ * 重提交续完去向；COMMITTED 是去向已落定，旧草稿再提交不复活、
+ * 不覆盖用户之后纠正确认的结果。
+ */
+enum class ShotCommitState { COMMITTING, COMMITTED }
+
+class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
+    override fun loadPending(): List<PendingItem> =
+        readLines(File(dir, PENDING_FILE)).map { IntakeCodec.decodePending(it) }
+
+    override fun savePending(items: List<PendingItem>) =
+        writeLines(File(dir, PENDING_FILE), items.map { IntakeCodec.encodePending(it) })
+
+    override fun loadDraft(): List<CapturedShot> =
+        readLines(File(dir, DRAFT_FILE)).map { IntakeCodec.decodeShot(it) }
+
+    override fun saveDraft(shots: List<CapturedShot>) =
+        writeLines(File(dir, DRAFT_FILE), shots.map { IntakeCodec.encodeShot(it) })
+
+    override fun loadCommitStates(): Map<String, ShotCommitState> =
+        readLines(File(dir, COMMIT_FILE)).associate { IntakeCodec.decodeCommitState(it) }
+
+    override fun saveCommitStates(states: Map<String, ShotCommitState>) =
+        writeLines(
+            File(dir, COMMIT_FILE),
+            states.entries.sortedBy { it.key }
+                .map { IntakeCodec.encodeCommitState(it.key, it.value) },
+        )
+
+    private fun readLines(file: File): List<String> {
+        if (!file.isFile) return emptyList()
+        val lines = file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
+        require(lines.isNotEmpty()) { "录入队列文件损坏：${file.name} 为空" }
+        require(lines.first() == HEADER) { "录入队列文件格式不对" }
+        return lines.drop(1)
+    }
+
+    /** 先写临时文件再改名，进程中途被杀不留写一半的队列。 */
+    private fun writeLines(file: File, lines: List<String>) {
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+            throw IOException("建不了录入队列目录")
+        }
+        val temp = File(dir, ".tmp-${file.name}-${System.nanoTime()}")
+        try {
+            temp.writeText((listOf(HEADER) + lines).joinToString("\n") + "\n", Charsets.UTF_8)
+            if (!temp.renameTo(file)) {
+                // 个别文件系统改名不覆盖已有文件，删旧再改。
+                if (file.exists() && !file.delete()) throw IOException("录入队列保存失败")
+                if (!temp.renameTo(file)) throw IOException("录入队列保存失败")
+            }
+        } finally {
+            if (temp.isFile) temp.delete()
+        }
+    }
+
+    companion object {
+        const val HEADER = "wenwen-intake-v1"
+        const val PENDING_FILE = "pending-queue.txt"
+        const val DRAFT_FILE = "capture-draft.txt"
+        const val COMMIT_FILE = "commit-states.txt"
+    }
+}
+
+/** 字段逐个 Base64 编码后用点连接，中文、逗号、换行都不会串字段。 */
+object IntakeCodec {
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
+
+    private fun enc(value: String?): String =
+        if (value == null) "" else encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    private fun dec(value: String): String? =
+        if (value.isEmpty()) null else String(decoder.decode(value), Charsets.UTF_8)
+
+    private fun encList(values: Collection<String>): String =
+        enc(values.joinToString(","))
+
+    private fun decList(value: String): List<String> =
+        dec(value)?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun encodePending(item: PendingItem): String = listOf(
+        enc(item.id),
+        enc(item.name),
+        enc(item.aiLine),
+        enc(item.confidencePercent.toString()),
+        enc(item.categoryLabel),
+        enc(item.category?.name),
+        encList(item.seasons.map { it.name }),
+        enc(item.status?.name),
+        encList(item.uncertainFields.map { it.name }),
+        enc(item.photoHash),
+        enc(item.photoPath),
+        enc(item.lowConfidenceReason),
+        enc(item.isDemoRecognition.toString()),
+        enc(item.itemId),
+        enc(item.colorName),
+        enc(item.colorHex),
+        encList(item.tags),
+    ).joinToString(".")
+
+    fun decodePending(line: String): PendingItem {
+        val f = line.split(".")
+        require(f.size == 17) { "待确认记录字段数不对" }
+        return PendingItem(
+            id = dec(f[0]) ?: throw IllegalArgumentException("待确认记录缺 id"),
+            name = dec(f[1]) ?: "",
+            aiLine = dec(f[2]) ?: "",
+            confidencePercent = dec(f[3])?.toIntOrNull() ?: 0,
+            categoryLabel = dec(f[4]) ?: "",
+            category = dec(f[5])?.let { Category.valueOf(it) },
+            seasons = decList(f[6]).map { Season.valueOf(it) }.toSet(),
+            status = dec(f[7])?.let { ItemStatus.valueOf(it) },
+            uncertainFields = decList(f[8]).map { PendingField.valueOf(it) }.toSet(),
+            photoHash = dec(f[9]),
+            photoPath = dec(f[10]),
+            lowConfidenceReason = dec(f[11]),
+            isDemoRecognition = dec(f[12]) == "true",
+            itemId = dec(f[13]),
+            colorName = dec(f[14]),
+            colorHex = dec(f[15]),
+            tags = decList(f[16]),
+        )
+    }
+
+    fun encodeShot(shot: CapturedShot): String = listOf(
+        enc(shot.id),
+        enc(shot.label),
+        enc(shot.status.name),
+        enc(shot.confidence?.toString()),
+        enc(shot.failureReason),
+        enc(shot.photoHash),
+        enc(shot.thumbPath),
+        enc(shot.itemId),
+        enc(shot.recognition?.let { encodePending(it) }),
+        enc(shot.sourceUri),
+    ).joinToString(".")
+
+    fun decodeShot(line: String): CapturedShot {
+        val f = line.split(".")
+        // 9 字段是加来源 Uri 之前的旧草稿，升级后照常恢复，来源为空。
+        require(f.size == 9 || f.size == 10) { "录入草稿记录字段数不对" }
+        return CapturedShot(
+            id = dec(f[0]) ?: throw IllegalArgumentException("录入草稿缺 id"),
+            label = dec(f[1]) ?: "",
+            status = ShotStatus.valueOf(dec(f[2]) ?: ShotStatus.FAILED.name),
+            confidence = dec(f[3])?.toFloatOrNull(),
+            failureReason = dec(f[4]),
+            photoHash = dec(f[5]),
+            thumbPath = dec(f[6]),
+            itemId = dec(f[7]),
+            recognition = dec(f[8])?.let { decodePending(it) },
+            sourceUri = if (f.size == 10) dec(f[9]) else null,
+        )
+    }
+
+    fun encodeCommitState(shotId: String, state: ShotCommitState): String =
+        listOf(enc(shotId), enc(state.name)).joinToString(".")
+
+    fun decodeCommitState(line: String): Pair<String, ShotCommitState> {
+        val f = line.split(".")
+        require(f.size == 2) { "提交状态记录字段数不对" }
+        val id = dec(f[0]) ?: throw IllegalArgumentException("提交状态缺 shot id")
+        return id to ShotCommitState.valueOf(
+            dec(f[1]) ?: throw IllegalArgumentException("提交状态缺状态"),
+        )
+    }
+}
+
+/**
+ * 启动恢复门禁：草稿和队列读完之前到达的新输入先暂存，恢复完成后
+ * 按到达顺序放行。新输入不许基于空列表整表保存覆盖旧草稿，
+ * 恢复也不许因为内存已有新输入就放弃旧草稿。
+ */
+class IntakeRestoreBuffer<E> {
+    private val buffered = mutableListOf<E>()
+
+    var restored: Boolean = false
+        private set
+
+    /** 恢复完成前暂存返回 true；恢复后返回 false，调用方直接处理。 */
+    fun offer(event: E): Boolean {
+        if (restored) return false
+        buffered += event
+        return true
+    }
+
+    /** 标记恢复完成并按顺序交出暂存输入，只交一次。 */
+    fun markRestored(): List<E> {
+        restored = true
+        val drained = buffered.toList()
+        buffered.clear()
+        return drained
+    }
+}
+
+/**
+ * 恢复屏障：合并草稿的保存可等待，保存完成（成功或已明示失败）
+ * 之前不标记恢复完成、不放行暂存输入。保存等待期间到达的新输入
+ * 继续暂存，放行后的写任务序号都比恢复写任务大，旧合并快照
+ * 不可能覆盖放行后写入的新快照，不依赖调度器队列顺序。
+ * 保存失败仍放行：错误已由调用方明示，放行输入的后续保存带
+ * 更大序号整表重试，暂存输入不许永久堵在门禁里。
+ */
+suspend fun <E> IntakeRestoreBuffer<E>.drainAfterPersist(
+    persistMerged: suspend () -> Boolean,
+    handle: (E) -> Unit,
+): Boolean {
+    val persisted = persistMerged()
+    markRestored().forEach(handle)
+    return persisted
+}
+
+/** 清理来源原图的结果：删了、保存失败没删、或落盘草稿仍引用来源没删。 */
+enum class SourceCleanupResult { DELETED, PERSIST_FAILED, SOURCE_STILL_REFERENCED }
+
+/**
+ * 草稿整表保存的序号门禁。每次快照在生成时领一个递增序号，
+ * 真正写盘在互斥锁内串行：序号不大于已成功落盘序号的旧快照
+ * 直接跳过，异步保存乱序完成也不会让旧快照覆盖新快照。
+ * 保存失败不推进已落盘序号并返回 false。
+ *
+ * 序号分配、持久化完成/失败/取消、删除判定走同一套
+ * pending-sequence 协议，状态都由同一把状态锁保护：
+ * nextSequence 在锁内领号并登记为 issued-but-unresolved，
+ * persist 成功、被更新快照取代、保存失败、协程取消或调用方
+ * 主动 abandonSequence 都在锁内把序号解除 pending。
+ * persistAndDeleteSource 的删除判定与删除回调也在状态锁内
+ * 执行，判定和删除之间另一线程领不到更高序号，不存在
+ * 「检查时没有更新快照、删除前却领了更高序号准备保存带
+ * sourceUri 快照」的窗口。删除前确认没有高于已落盘序号的
+ * issued-but-unresolved 序号；失败或取消的序号已解除
+ * pending，不永久阻塞后续清理。
+ *
+ * 注意 persist 返回 true 只表示这份或更新的快照已落盘，
+ * 更新的快照里对应 shot 可能仍带 sourceUri（例如失败恢复
+ * 把来源引用加了回来），也可能已移除这一件或清掉来源。
+ * 删相机缓存原图不许只看这个 true，必须走
+ * persistAndDeleteSource 按实际落盘快照确认；开始复制导入
+ * 前确认来源引用已落盘不许只看这个 true，必须走
+ * persistAndConfirmSourceReference 按实际落盘快照确认。
+ */
+class IntakeDraftPersister(
+    private val save: (List<CapturedShot>) -> Unit,
+) {
+    /** 写盘串行锁：同一时刻只有一份快照在真正写文件。 */
+    private val mutex = Mutex()
+
+    /**
+     * pending-sequence 状态锁：序号计数、pending 集合、已落盘
+     * 序号与快照、删除判定都只在这把锁内读写。nextSequence
+     * 是普通函数不能挂起，所以用普通监视器锁不用协程 Mutex；
+     * 锁内只做状态变更和删除回调，写文件本身不在锁内，
+     * 领号不会被整段写盘堵住，只会被删除判定那一瞬间堵住。
+     * 锁顺序固定为 mutex 在外、状态锁在内，领号只拿状态锁，
+     * 不反过来拿 mutex，不死锁。
+     */
+    private val stateLock = Any()
+    private var issuedSequence = 0L
+    private val pendingSequences = mutableSetOf<Long>()
+    private var lastPersistedSequence = 0L
+
+    /** 实际成功落盘的最新快照，删来源和导入门禁都以它为准。 */
+    private var lastPersistedShots: List<CapturedShot>? = null
+
+    /**
+     * 快照生成时领序号并登记 pending，序号顺序即状态新旧顺序。
+     * 领了号就必须让它解除 pending：调用 persist /
+     * persistAndDeleteSource / persistAndConfirmSourceReference
+     * 任一完成、失败或取消都会解除；任务在调用保存之前就被
+     * 取消或放弃时，调用方必须 abandonSequence，否则这个
+     * 序号会一直按「内容未知可能引用来源」阻塞删除清理。
+     */
+    fun nextSequence(): Long = synchronized(stateLock) {
+        val sequence = ++issuedSequence
+        pendingSequences += sequence
+        sequence
+    }
+
+    /**
+     * 解除一个序号的 pending：保存任务在真正调用保存之前被
+     * 取消、或调用方决定放弃这份快照时调用。已解除的序号
+     * 重复调用无副作用。放弃后不许再拿这个序号保存，
+     * 要保存重新领号，快照内容按放弃之后的状态重新生成。
+     */
+    fun abandonSequence(sequence: Long) {
+        synchronized(stateLock) { pendingSequences.remove(sequence) }
+    }
+
+    private fun resolveSequence(sequence: Long) = abandonSequence(sequence)
+
+    /**
+     * 可等待地保存一份快照。返回 true 表示这份或更新的快照
+     * 已确认落盘；返回 false 表示保存失败，磁盘仍是旧草稿。
+     * 成功、被更新快照取代、保存失败、等待写盘锁时被取消，
+     * 四条路径都解除这个序号的 pending。
+     */
+    suspend fun persist(sequence: Long, shots: List<CapturedShot>): Boolean =
+        try {
+            mutex.withLock { persistLocked(sequence, shots) }
+        } catch (e: CancellationException) {
+            // 等锁期间被取消时 persistLocked 没机会执行，
+            // 在这里解除 pending，取消的序号不阻塞清理。
+            resolveSequence(sequence)
+            throw e
+        }
+
+    /** 调用方已持 mutex。写盘在状态锁外，状态变更在状态锁内。 */
+    private fun persistLocked(sequence: Long, shots: List<CapturedShot>): Boolean {
+        synchronized(stateLock) {
+            if (sequence <= lastPersistedSequence) {
+                // 已被更新快照取代落盘：这份旧快照不写盘，
+                // 序号到此解除 pending。
+                pendingSequences.remove(sequence)
+                return true
+            }
+        }
+        try {
+            save(shots)
+        } catch (e: CancellationException) {
+            resolveSequence(sequence)
+            throw e
+        } catch (e: Exception) {
+            // 保存失败解除 pending：失败快照不会落盘，
+            // 不永久阻塞删除清理，磁盘仍是旧草稿。
+            resolveSequence(sequence)
+            return false
+        }
+        synchronized(stateLock) {
+            // 写盘由 mutex 串行，期间已落盘序号不会被别的
+            // 保存推进，这里直接登记为实际落盘的最新快照。
+            lastPersistedSequence = sequence
+            lastPersistedShots = shots
+            pendingSequences.remove(sequence)
+        }
+        return true
+    }
+
+    /**
+     * 保存快照并确认实际落盘的最新快照里 [shotId] 仍带
+     * [sourceUri] 来源引用，确认后才许开始复制导入。
+     *
+     * 不能只看 persist 的 true：本份快照被更新快照取代时
+     * persist 也返回 true，但更新快照可能已移除这一件或清掉
+     * sourceUri，此时开始导入、复制中途进程被杀，重启没有
+     * 来源引用可恢复，唯一原图失联。本方法在状态锁内按实际
+     * 落盘快照逐项校验：这一件存在且 sourceUri 与待导入的
+     * 来源一致才返回 true；保存失败、这一件不存在、来源已清
+     * 或已换成别的来源都返回 false，调用方不导入、留可重试。
+     * retrySourceUri 是派生字段（无哈希时等于 sourceUri），
+     * 不是独立持久化字段，sourceUri 对上即恢复引用对上。
+     */
+    suspend fun persistAndConfirmSourceReference(
+        sequence: Long,
+        shots: List<CapturedShot>,
+        shotId: String,
+        sourceUri: String,
+    ): Boolean = try {
+        mutex.withLock {
+            if (!persistLocked(sequence, shots)) {
+                false
+            } else {
+                synchronized(stateLock) {
+                    lastPersistedShots
+                        ?.firstOrNull { it.id == shotId }
+                        ?.sourceUri == sourceUri
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        resolveSequence(sequence)
+        throw e
+    }
+
+    /**
+     * 保存快照并在确认可删后执行 [onSourceSafeToDelete]（删除相机缓存原图）。
+     *
+     * 删除判定与删除回调都在状态锁内原子执行：判定期间另一
+     * 线程领不到新序号，检查与删除之间不插入 issued-but-
+     * unresolved 的更新快照。删除条件：本次保存成功（或已被
+     * 更新快照取代落盘）、实际落盘的最新快照里 [shotId]
+     * 不存在或 sourceUri 与 retrySourceUri 都已清、且没有
+     * 高于已落盘序号的 issued-but-unresolved 序号（它的内容
+     * 未知，可能仍引用来源；不高于已落盘序号的 pending 是
+     * 旧快照，执行时只会被取代跳过，不阻塞）。任一条件不
+     * 满足都不删：保存失败返回 PERSIST_FAILED，落盘草稿仍
+     * 引用或有未解除的更新序号返回 SOURCE_STILL_REFERENCED，
+     * 来源文件与引用都保留，调用方把来源引用恢复回内存并
+     * 重新持久化，内存与磁盘不分叉。失败或取消的序号已解除
+     * pending，不会让清理永久被拦。宁可缓存文件多留一会儿，
+     * 不留指向已删文件的恢复引用。
+     * 回调在状态锁内执行，必须快且不许反过来调用本 persister。
+     * retrySourceUri 是派生字段（无哈希时等于 sourceUri），
+     * 不是独立持久化字段；判定同时检查它，恢复引用口径与
+     * 重试入口一致，哪天它变成独立字段也不会漏删。
+     */
+    suspend fun persistAndDeleteSource(
+        sequence: Long,
+        shots: List<CapturedShot>,
+        shotId: String,
+        onSourceSafeToDelete: () -> Unit,
+    ): SourceCleanupResult = try {
+        mutex.withLock {
+            if (!persistLocked(sequence, shots)) {
+                SourceCleanupResult.PERSIST_FAILED
+            } else {
+                synchronized(stateLock) {
+                    val latest = lastPersistedShots
+                    val persistedShot = latest?.firstOrNull { it.id == shotId }
+                    val stillReferenced = latest == null ||
+                        persistedShot?.sourceUri != null ||
+                        persistedShot?.retrySourceUri != null
+                    val newerSequencePending = pendingSequences
+                        .any { it > lastPersistedSequence }
+                    if (stillReferenced || newerSequencePending) {
+                        SourceCleanupResult.SOURCE_STILL_REFERENCED
+                    } else {
+                        onSourceSafeToDelete()
+                        SourceCleanupResult.DELETED
+                    }
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        resolveSequence(sequence)
+        throw e
+    }
+}
+
+/**
+ * 导入门禁：带来源 Uri 的初始草稿确认落盘后才开始复制导入。
+ * [persistSourceDraft] 必须走带 shot 校验的
+ * IntakeDraftPersister.persistAndConfirmSourceReference，
+ * 按实际落盘快照确认这一件仍带待导入的来源引用，不许只看
+ * persist 的 Boolean——更新快照已移除这一件或清掉来源时
+ * persist 仍返回 true，照常导入会在杀进程后无恢复引用。
+ * 确认失败时不导入，调用 [onPersistFailed] 把这一件留在可重试
+ * 状态并明示——先导入再补保存的话，复制中途进程被回收，
+ * 重启没有来源引用可恢复，唯一原图可能就此失联。
+ */
+suspend fun <T> importAfterSourcePersisted(
+    persistSourceDraft: suspend () -> Boolean,
+    onPersistFailed: () -> Unit,
+    import: suspend () -> T,
+): T? {
+    if (!persistSourceDraft()) {
+        onPersistFailed()
+        return null
+    }
+    return import()
+}
+
+/**
+ * 恢复草稿与内存新输入按 id 合并：旧草稿顺序保留，同 id 以内存
+ * 新状态为准，新输入追加在后。任一边都不整表覆盖另一边。
+ */
+fun mergeDraftShots(
+    restored: List<CapturedShot>,
+    current: List<CapturedShot>,
+): List<CapturedShot> {
+    val currentById = current.associateBy { it.id }
+    val restoredIds = restored.map { it.id }.toSet()
+    return restored.map { currentById[it.id] ?: it } +
+        current.filter { it.id !in restoredIds }
+}
+
+/** 汇总提交结果：每件的去向与失败原因，失败件照片和识别结果保留可重试。 */
+data class IntakeCommitResult(
+    val directImported: List<CapturedShot>,
+    val pending: List<CapturedShot>,
+    val failed: List<CapturedShot>,
+)
+
+/**
+ * 录入提交服务：汇总分流写 Room / 入待确认队列，17 页确认写 Room。
+ * 所有写操作失败都抛错或记入 failed，绝不先出队再写库。
+ */
+/**
+ * 队列编辑合并：以落盘最新队列为准按 id 合并页面编辑。
+ * 页面快照生成后新入队的件保留，已确认出队的件不回队列，
+ * 编辑件的相对顺序（跳过）保留。整表快照不许无条件覆盖。
+ */
+fun mergePendingQueue(
+    latest: List<PendingItem>,
+    edited: List<PendingItem>,
+    confirmedIds: Set<String>,
+): List<PendingItem> {
+    val latestById = latest.associateBy { it.id }
+    val merged = edited
+        .filter { it.id !in confirmedIds }
+        .map { item ->
+            // 编辑件不在最新队列且未确认：可能是纠正新入队，保留；
+            // 在最新队列的用编辑版（用户选择优先）。
+            if (item.id in latestById) item else item
+        }
+        .toMutableList()
+    val mergedIds = merged.map { it.id }.toSet()
+    latest.filter { it.id !in mergedIds && it.id !in confirmedIds }
+        .forEach { merged += it }
+    return merged
+}
+
+class IntakeService(
+    private val itemRepository: ItemRepository,
+    private val queueStore: IntakeQueueStore,
+) {
+    // 提交、确认、纠正、队列编辑与启动对账在 service 内串行：
+    // 不依赖宿主调用方有没有持锁，两个入口并发也不会读改写交错。
+    private val serviceMutex = Mutex()
+
+    /**
+     * 拍完汇总提交。高置信且必填齐的直入库写 Room；低置信或识别未完的
+     * 进待确认队列并落盘；识别失败的单列。单件写库失败只记这一件失败，
+     * 成功件保留，不整批回滚。提交状态登记见 ShotCommitState：已分流
+     * 落定的旧草稿重提交只报去向，不再写 Room、不再入队。
+     */
+    suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult =
+        serviceMutex.withLock { commitSummaryLocked(shots) }
+
+    private suspend fun commitSummaryLocked(shots: List<CapturedShot>): IntakeCommitResult {
+        // 照片哈希只做文件复用，不当单品唯一键：同一张照片可以录成两件。
+        // 幂等靠 shot 自带 id：重试同一 shot 复用已生成的单品 id，不重复建行。
+        // 提交状态先登记 COMMITTING 再写去向，全部落定后登记 COMMITTED：
+        // 队列保存后、草稿清理前被杀，重启对账和旧草稿重提交都靠登记
+        // 判断已分流，不复活已确认件、不覆盖纠正结果。
+        val states = queueStore.loadCommitStates().toMutableMap()
+        val submitting = shots.filter { it.status != ShotStatus.FAILED }
+        var statesChanged = false
+        for (shot in submitting) {
+            if (states[shot.id] == null) {
+                states[shot.id] = ShotCommitState.COMMITTING
+                statesChanged = true
+            }
+        }
+        if (statesChanged) queueStore.saveCommitStates(states)
+
+        val queue = queueStore.loadPending().toMutableList()
+        val queuedIds = queue.map { it.id }.toMutableSet()
+        val direct = mutableListOf<CapturedShot>()
+        val pending = mutableListOf<CapturedShot>()
+        val failed = mutableListOf<CapturedShot>()
+        val divertedIds = mutableSetOf<String>()
+
+        for (shot in shots) {
+            val alreadyCommitted = states[shot.id] == ShotCommitState.COMMITTED
+            when {
+                shot.status == ShotStatus.FAILED -> failed += shot
+                shot.isDirectImport && shot.recognition?.canConfirm == true -> {
+                    val item = shot.recognition.toWardrobeItem()
+                    if (item == null) {
+                        failed += shot.copy(
+                            status = ShotStatus.FAILED,
+                            failureReason = "照片还没存好，没有入库，再试一次",
+                        )
+                    } else {
+                        // 单品 id 由 shot id 确定性派生：汇总末尾保存队列失败或
+                        // 写库后进程回收，重试同一 shot 仍是同 id 更新，不重复建行。
+                        val withId = item.copy(
+                            id = shot.itemId ?: item.id.ifBlank { "item-${shot.id}" },
+                        )
+                        when {
+                            alreadyCommitted -> {
+                                // 已分流落定：旧草稿重提交不许再写 Room，
+                                // 用户纠正确认的结果不被旧识别覆盖。
+                                direct += shot.copy(itemId = withId.id)
+                                divertedIds += shot.id
+                            }
+                            states[shot.id] == ShotCommitState.COMMITTING &&
+                                itemRepository.getItem(withId.id) != null -> {
+                                // 上次提交写库后被杀：单品已在 Room，不重写。
+                                direct += shot.copy(itemId = withId.id)
+                                divertedIds += shot.id
+                            }
+                            else -> try {
+                                val saved = itemRepository.upsertItem(withId)
+                                direct += shot.copy(itemId = saved.id)
+                                divertedIds += shot.id
+                            } catch (e: Exception) {
+                                failed += shot.copy(
+                                    status = ShotStatus.FAILED,
+                                    failureReason = "入库没成功，照片已保留，再试一次",
+                                    itemId = withId.id,
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    val recognition = shot.recognition
+                    val pendingItem = recognition ?: PendingItem(
+                        // 识别还没出结果：照片已落盘，先进队列等核对，不丢件。
+                        id = "pending-${shot.id}",
+                        name = shot.label,
+                        aiLine = "识别还没完成，先核对三项",
+                        confidencePercent = 0,
+                        categoryLabel = "请选择品类",
+                        uncertainFields = PendingField.entries.toSet(),
+                        photoHash = shot.photoHash,
+                        photoPath = shot.thumbPath,
+                        lowConfidenceReason = "识别还没完成，请核对三项",
+                        isDemoRecognition = true,
+                    )
+                    if (!alreadyCommitted && queuedIds.add(pendingItem.id)) {
+                        // COMMITTING 续提交时队列里没有就补入队；已在队列的
+                        // 保留队列里那份，用户已改的选择不被旧草稿覆盖。
+                        // COMMITTED 的旧草稿不补入队，已确认出队的件不复活。
+                        queue += pendingItem
+                    }
+                    pending += shot.copy(recognition = pendingItem)
+                    divertedIds += shot.id
+                }
+            }
+        }
+        queueStore.savePending(queue)
+        // 去向全部落定后才登记 COMMITTED。保存队列抛错时登记停在
+        // COMMITTING，重提交按上面规则续完，不重复建行、不重复排队。
+        var finalized = false
+        for (id in divertedIds) {
+            if (states[id] != ShotCommitState.COMMITTED) {
+                states[id] = ShotCommitState.COMMITTED
+                finalized = true
+            }
+        }
+        if (finalized) queueStore.saveCommitStates(states)
+        return IntakeCommitResult(direct, pending, failed)
+    }
+
+    /**
+     * 启动对账：草稿里已分流的件不再作为可提交输入恢复。
+     * COMMITTED 直接剔除；COMMITTING 且去向已有证据（待确认队列里
+     * 有这一件，或直入库单品已在 Room）登记为 COMMITTED 后剔除；
+     * COMMITTING 无证据保留，重提交时续完去向。没有登记但队列里
+     * 已有这一件的旧草稿（登记机制上线前的中断）同样剔除并补登记。
+     * 返回仍可继续录入的草稿，调用方把结果写回草稿文件。
+     */
+    suspend fun reconcileDraft(draft: List<CapturedShot>): List<CapturedShot> =
+        serviceMutex.withLock { reconcileDraftLocked(draft) }
+
+    private suspend fun reconcileDraftLocked(draft: List<CapturedShot>): List<CapturedShot> {
+        if (draft.isEmpty()) return draft
+        val states = queueStore.loadCommitStates().toMutableMap()
+        // 队列文件损坏不挡草稿恢复：登记表仍能剔除已分流件，
+        // 队列证据缺失时 COMMITTING 件保留待重提交续完。
+        val queuedIds = runCatching { queueStore.loadPending() }
+            .getOrDefault(emptyList()).map { it.id }.toSet()
+        var statesChanged = false
+        val kept = mutableListOf<CapturedShot>()
+        for (shot in draft) {
+            val pendingId = shot.recognition?.id ?: "pending-${shot.id}"
+            val diverted = when (states[shot.id]) {
+                ShotCommitState.COMMITTED -> true
+                ShotCommitState.COMMITTING, null -> {
+                    val inQueue = pendingId in queuedIds
+                    val directItemId = shot.itemId
+                        ?: shot.recognition?.itemId
+                        ?: "item-${shot.id}"
+                    val inRoom = shot.isDirectImport &&
+                        itemRepository.getItem(directItemId) != null
+                    if (inQueue || inRoom) {
+                        states[shot.id] = ShotCommitState.COMMITTED
+                        statesChanged = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (!diverted) kept += shot
+        }
+        if (statesChanged) queueStore.saveCommitStates(states)
+        return kept
+    }
+
+    /**
+     * 17 页确认入库：先写 Room，成功后才从队列移除并落盘。
+     * 写库失败抛错，队列和用户已填选择原样保留。直入库纠正带 itemId，
+     * 同 id 更新，不重复建行。
+     */
+    suspend fun confirmPending(item: PendingItem): WardrobeItem =
+        serviceMutex.withLock { confirmPendingLocked(item) }
+
+    private suspend fun confirmPendingLocked(item: PendingItem): WardrobeItem {
+        val wardrobeItem = item.toWardrobeItem()
+            ?: throw IllegalStateException("品类、季节、状态填完并有照片才能入库")
+        // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
+        // 写 Room 成功后才出队，失败时队列和已填选择原样保留。页面重试传的
+        // 可能是旧对象，先复用队列里已落盘的 id，再用待确认 id 确定性派生。
+        val queuedItemId = queueStore.loadPending()
+            .firstOrNull { it.id == item.id }?.itemId
+        val withId = wardrobeItem.copy(
+            id = wardrobeItem.id.ifBlank { queuedItemId ?: "item-${item.id}" },
+        )
+        if (item.itemId != withId.id) {
+            val queue = queueStore.loadPending().map {
+                if (it.id == item.id) it.copy(itemId = withId.id) else it
+            }
+            queueStore.savePending(queue)
+        }
+        val saved = itemRepository.upsertItem(withId)
+        val queue = queueStore.loadPending().filterNot { it.id == item.id }
+        queueStore.savePending(queue)
+        return saved
+    }
+
+    /** 直入库纠正：已入库件放回待确认队首，确认时同 id 更新。 */
+    suspend fun enqueueCorrection(item: PendingItem): List<PendingItem> =
+        serviceMutex.withLock {
+            val queue = queueStore.loadPending().filterNot { it.id == item.id }
+            val next = listOf(item) + queue
+            queueStore.savePending(next)
+            next
+        }
+
+    /** 队列编辑/跳过后落盘，顺序和选择都保留。 */
+    suspend fun saveQueue(items: List<PendingItem>) {
+        serviceMutex.withLock { queueStore.savePending(items) }
+    }
+
+    /**
+     * 读队列也在 service 互斥内：与提交、确认、编辑串行，
+     * 不读到写一半的队列，也不拿旧快照覆盖期间的新更新。
+     */
+    suspend fun loadQueue(): List<PendingItem> =
+        serviceMutex.withLock { queueStore.loadPending() }
+
+    /**
+     * 队列原子编辑：互斥内以落盘最新队列为准读改写并返回落盘结果。
+     * 页面编辑合并走这里，不在锁外 load 再 save，
+     * 并发编辑不互相覆盖丢更新。[transform] 在锁内执行，必须快。
+     */
+    suspend fun editQueue(
+        transform: (List<PendingItem>) -> List<PendingItem>,
+    ): List<PendingItem> = serviceMutex.withLock {
+        val next = transform(queueStore.loadPending())
+        queueStore.savePending(next)
+        next
+    }
+
+    companion object {
+        fun newShotId(): String = "shot-${IdGenerator.newId()}"
+    }
+}

@@ -7,4 +7,8 @@
     <cache-path
         name="share"
         path="share/" />
+    <!-- 16 连拍系统相机临时文件：复制三档进应用目录后删除，不留全尺寸副本。 -->
+    <cache-path
+        name="camera"
+        path="camera/" />
 </paths>

@@ -10,7 +10,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -106,14 +109,35 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
+import com.wenwen.wardrobe.data.photo.PhotoImportException
+import com.wenwen.wardrobe.data.photo.PhotoStore
+import com.wenwen.wardrobe.data.photo.PhotoTier
+import com.wenwen.wardrobe.data.photo.importFromUri
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
+import com.wenwen.wardrobe.ui.flowimport.ClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeDraftPersister
+import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
+import com.wenwen.wardrobe.ui.flowimport.IntakeService
+import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
+import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
+import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
+import com.wenwen.wardrobe.ui.flowimport.mergeDraftShots
+import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.imports.ImportEntry
 import com.wenwen.wardrobe.ui.imports.ImportScreen
+import com.wenwen.wardrobe.ui.imports.ImportUiState
+import com.wenwen.wardrobe.ui.imports.demoImportState
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.BodyInfo
@@ -158,6 +182,12 @@ fun WenwenApp(
     itemRepository: ItemRepository? = null,
     outfitRepository: OutfitRepository? = null,
     wearRecordRepository: WearRecordRepository? = null,
+    /** 06/16/17 录入照片仓库。生产由 MainActivity 注入；为空保持演示接线。 */
+    photoStore: PhotoStore? = null,
+    /** 识别适配层。当前模拟识别带演示标签，真 AI 后续换实现。 */
+    recognizer: ClothingRecognizer = MockClothingRecognizer(),
+    /** 待确认队列存储注入点，测试用；生产默认 app 私有文件。 */
+    intakeQueueStore: IntakeQueueStore? = null,
     /** 起始路由，测试与预览用；生产默认今日页。 */
     initialEntry: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today),
 ) {
@@ -229,6 +259,743 @@ fun WenwenApp(
     // 时 executionWired=false，页面明示未接线，不报成功。
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 06/16/17 真数据接线（Refs #57 线 C）：相册选图/系统相机拍照后逐张
+    // 复制压缩三档 WebP 进应用目录，模拟识别带演示标签，拍完汇总高置信
+    // 直入库 Room、低置信进待确认队列落盘，17 页确认后真写 Room。
+    // itemRepository 或 photoStore 为空时（预览/旧测试）保持原演示接线。
+    val intakeReal = itemRepository != null && photoStore != null
+    val intakeStore = remember(context, intakeQueueStore) {
+        intakeQueueStore ?: FileIntakeQueueStore(File(context.filesDir, "intake"))
+    }
+    val intakeService = remember(itemRepository, intakeStore) {
+        itemRepository?.let { IntakeService(it, intakeStore) }
+    }
+    var intakeQueue by remember { mutableStateOf<List<PendingItem>>(emptyList()) }
+    var intakeLoadError by remember { mutableStateOf<String?>(null) }
+    var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
+    var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
+    var intakeCameraDenied by remember { mutableStateOf(false) }
+    var intakeDraftRestored by remember { mutableStateOf(false) }
+    var pendingSessionSeq by remember { mutableIntStateOf(0) }
+    val intakeMutex = remember { Mutex() }
+    // 草稿与队列整表保存走单线程有序写入：按事件提交顺序落盘，
+    // 旧快照不许覆盖新快照。所有队列/草稿文件写都经此调度器。
+    val intakePersistDispatcher = remember {
+        Dispatchers.IO.limitedParallelism(1)
+    }
+    // 互斥覆盖完整读改写（含 Room 写库挂起点），调度器保证取锁顺序即事件顺序。
+    val intakePersistMutex = remember { Mutex() }
+    // 草稿保存序号门禁：旧快照不覆盖新快照，清理相机缓存前可等待确认落盘。
+    val intakeDraftPersister = remember(intakeStore) {
+        IntakeDraftPersister { shots -> intakeStore.saveDraft(shots) }
+    }
+    // 已确认出队的件 id：旧会话整表回写时过滤，防已入库件回队列。
+    val intakeConfirmedIds = remember { mutableSetOf<String>() }
+    var intakeDraftCorrupt by remember { mutableStateOf(false) }
+    // 原图恢复引用持久化在草稿 shot 的 sourceUri 里：相机缓存文件在
+    // 照片复制拿到哈希之前一直可凭它重试，进程重启不丢唯一原图。
+    var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRetakeItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 启动恢复门禁：草稿和队列读完前到达的相机/相册结果先暂存，
+    // 恢复合并后按顺序放行，不整表覆盖旧草稿、不放弃旧草稿。
+    val intakeRestoreBuffer = remember { IntakeRestoreBuffer<() -> Unit>() }
+    // 17 页重拍失败反馈：权限拒绝、相机启动失败、照片没存上都在 17 页
+    // 明示并给相册替换/重新申请权限，不只改 16 页的拒绝状态。
+    var intakeRetakeNotice by remember { mutableStateOf<String?>(null) }
+
+    fun deleteCameraCache(uri: Uri) {
+        // 只删应用自己的相机缓存文件，相册原图永远不动。
+        if (uri.authority == "${context.packageName}.fileprovider") {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+        }
+    }
+
+    fun deleteShotSource(shot: CapturedShot) {
+        shot.sourceUri?.let { deleteCameraCache(Uri.parse(it)) }
+    }
+
+    fun refreshPhotoPaths(items: List<PendingItem>): List<PendingItem> =
+        items.map { item ->
+            val hash = item.photoHash
+            if (hash != null && photoStore != null) {
+                item.copy(photoPath = photoStore.resolve(hash, PhotoTier.LIST).absolutePath)
+            } else {
+                item
+            }
+        }
+
+    fun persistDraft(shots: List<CapturedShot>) {
+        if (intakeDraftCorrupt) return
+        // 恢复完成前不许整表保存：新输入已暂存，恢复合并后统一落盘。
+        if (intakeReal && !intakeRestoreBuffer.restored) return
+        val sequence = intakeDraftPersister.nextSequence()
+        val job = scope.launch(intakePersistDispatcher) {
+            if (!intakeDraftPersister.persist(sequence, shots)) {
+                intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+            }
+        }
+        // 任务在真正保存之前被取消时 persist 没机会解除序号
+        // pending，在这里放弃序号，取消的快照不永久阻塞
+        // 来源清理；已保存完的序号重复放弃无副作用。
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                intakeDraftPersister.abandonSequence(sequence)
+            }
+        }
+    }
+
+    /**
+     * 可等待的草稿保存：返回 true 表示这份或更新的快照已落盘，
+     * 不表示这份快照本身在磁盘上。删相机缓存原图走
+     * persistDraftAndDeleteSource、导入前确认来源引用走
+     * persistSourceDraftAwait，都按实际落盘快照校验，
+     * 不许只看这个 Boolean。失败明示错误并返回 false，
+     * 来源文件与 sourceUri 都保留。恢复合并保存也走这里，
+     * 不受恢复门禁拦截——它就是放行前的屏障本身。
+     * 等待期间被取消时放弃序号，取消不阻塞后续清理。
+     */
+    suspend fun persistDraftAwait(shots: List<CapturedShot>): Boolean {
+        if (intakeDraftCorrupt) return false
+        val sequence = intakeDraftPersister.nextSequence()
+        val persisted = try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persist(sequence, shots)
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
+        }
+        if (!persisted) {
+            intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+        }
+        return persisted
+    }
+
+    /**
+     * 导入前来源门禁：保存草稿并按实际落盘的最新快照确认
+     * [shotId] 仍带 [sourceUri]，确认后才许开始复制导入。
+     * 更新快照已移除这一件或清掉来源时返回 false 不导入，
+     * 不拿 persist 的 Boolean 当恢复引用已落盘的证据，
+     * 杀进程后重启仍有来源可恢复才开始复制。失败明示由
+     * 调用方按这一件的状态处理，这里不先报草稿错误。
+     */
+    suspend fun persistSourceDraftAwait(
+        shots: List<CapturedShot>,
+        shotId: String,
+        sourceUri: String,
+    ): Boolean {
+        if (intakeDraftCorrupt) return false
+        val sequence = intakeDraftPersister.nextSequence()
+        return try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persistAndConfirmSourceReference(
+                    sequence, shots, shotId, sourceUri,
+                )
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
+        }
+    }
+
+    /**
+     * 保存草稿并在实际落盘的最新快照确认 [shotId] 不再引用来源、
+     * 且没有未解除的更新序号后，才执行 [deleteSource] 删相机
+     * 缓存原图。清理被仍带 sourceUri 的更新快照取代或被
+     * pending 序号拦截时不删，调用方把来源引用恢复回内存并
+     * 可等待地重新持久化，内存与磁盘不分叉；保存失败明示
+     * 错误，来源文件与引用都保留。等待期间被取消时放弃序号。
+     */
+    suspend fun persistDraftAndDeleteSource(
+        shots: List<CapturedShot>,
+        shotId: String,
+        deleteSource: () -> Unit,
+    ): SourceCleanupResult {
+        if (intakeDraftCorrupt) return SourceCleanupResult.PERSIST_FAILED
+        val sequence = intakeDraftPersister.nextSequence()
+        val result = try {
+            withContext(intakePersistDispatcher) {
+                intakeDraftPersister.persistAndDeleteSource(
+                    sequence, shots, shotId, deleteSource,
+                )
+            }
+        } catch (e: CancellationException) {
+            intakeDraftPersister.abandonSequence(sequence)
+            throw e
+        }
+        if (result == SourceCleanupResult.PERSIST_FAILED) {
+            intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+        }
+        return result
+    }
+
+    fun updateShot(shot: CapturedShot) {
+        intakeShots = intakeShots.map { if (it.id == shot.id) shot else it }
+        persistDraft(intakeShots)
+    }
+
+    fun processIntakeUri(uri: Uri, source: CaptureSource, label: String, shotId: String) {
+        val store = photoStore ?: return
+        scope.launch {
+            intakeMutex.withLock {
+                try {
+                    // 复制之前先把带来源 Uri 的草稿落盘，并按实际
+                    // 落盘的最新快照确认这一件仍带这个来源引用：
+                    // 复制失败或进程被回收后，重启仍能凭草稿里的
+                    // 来源重试同一张原图。只看保存 Boolean 不够，
+                    // 更新快照已移除这一件或清掉来源时保存仍报
+                    // 成功，照常导入会在杀进程后无恢复引用。
+                    // 确认失败就停止本次导入：这一件还在且没哈希
+                    // 时转可重试失败并明示，来源文件不动；这一件
+                    // 已被移除或已有哈希可恢复时不误报失败。
+                    val imported = importAfterSourcePersisted(
+                        persistSourceDraft = {
+                            persistSourceDraftAwait(
+                                intakeShots, shotId, uri.toString(),
+                            )
+                        },
+                        onPersistFailed = {
+                            val current = intakeShots
+                                .firstOrNull { it.id == shotId }
+                            if (current != null && current.photoHash == null) {
+                                updateShot(
+                                    current.copy(
+                                        status = ShotStatus.FAILED,
+                                        confidence = null,
+                                        failureReason =
+                                            "草稿没存上，这张先没导入，" +
+                                            "照片已保留，只重试这一件",
+                                        sourceUri = current.sourceUri
+                                            ?: uri.toString(),
+                                    ),
+                                )
+                                intakeLoadError =
+                                    "录入草稿没存上，这张先没导入，" +
+                                    "照片已保留，只重试这一件"
+                            }
+                        },
+                    ) {
+                        withContext(Dispatchers.IO) {
+                            store.importFromUri(context.contentResolver, uri)
+                        }
+                    } ?: return@withLock
+                    // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
+                    // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
+                    val currentShot = intakeShots.firstOrNull { it.id == shotId }
+                    if (currentShot != null) {
+                        intakeShots = intakeShots.map {
+                            if (it.id == shotId) {
+                                it.copy(
+                                    photoHash = imported.photoHash,
+                                    thumbPath = imported.files[PhotoTier.THUMB]
+                                        ?.absolutePath,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                        persistDraftAwait(intakeShots)
+                    }
+                    val outcome = recognizer.recognize(imported, source)
+                    val recognition = outcome.pending.copy(id = "pending-$shotId")
+                    val readyShot = CapturedShot(
+                        id = shotId,
+                        label = label,
+                        status = ShotStatus.READY,
+                        confidence = outcome.confidence,
+                        photoHash = imported.photoHash,
+                        thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
+                        recognition = recognition,
+                        // 哈希已落盘，来源引用清理，凭哈希恢复。
+                        sourceUri = null,
+                    )
+                    intakeShots = intakeShots.map {
+                        if (it.id == shotId) readyShot else it
+                    }
+                    // 带哈希、清来源的草稿确认落盘、且实际落盘的
+                    // 最新快照不再引用来源后才删相机缓存原图：
+                    // 保存失败或清理快照被带来源的更新快照取代时
+                    // 不删，重启可凭哈希或来源恢复，不丢唯一原图。
+                    val cleanup = persistDraftAndDeleteSource(
+                        intakeShots, shotId,
+                    ) { deleteCameraCache(uri) }
+                    if (cleanup != SourceCleanupResult.DELETED) {
+                        // 没删成（被 pending 序号拦截或保存失败）：
+                        // 来源引用恢复回内存，并可等待地重新持久化
+                        // 确认落盘，内存与磁盘不分叉；重新持久化
+                        // 的序号更高，pending 的旧快照之后只会被
+                        // 取代跳过，不把已清来源的草稿写回来。
+                        // 后续清理确认前不删缓存。
+                        intakeShots = intakeShots.map {
+                            if (it.id == shotId) {
+                                it.copy(sourceUri = uri.toString())
+                            } else {
+                                it
+                            }
+                        }
+                        persistDraftAwait(intakeShots)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 失败不丢照片：来源 Uri 留在草稿里落盘，只重试这一件，
+                    // 进程重启后仍能重试同一张相机原图。
+                    val current = intakeShots.firstOrNull { it.id == shotId }
+                    updateShot(
+                        (current ?: CapturedShot(id = shotId, label = label)).copy(
+                            status = ShotStatus.FAILED,
+                            confidence = null,
+                            failureReason = (e as? PhotoImportException)?.message
+                                ?: if (uri.authority ==
+                                    "${context.packageName}.fileprovider"
+                                ) {
+                                    "这张没处理成功，照片已保留，只重试这一件"
+                                } else {
+                                    // 相册 Uri 不是可靠恢复源：授权可能随
+                                    // 进程重启失效，明示重新选图路径。
+                                    "这张没处理成功，只重试这一件；" +
+                                        "相册原图失效时移除这一件后重新选图"
+                                },
+                            sourceUri = current?.sourceUri ?: uri.toString(),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun enqueueIntakeUri(uri: Uri, source: CaptureSource) {
+        // 同一张相机缓存图不重复入队：恢复回收与相机回调先后到达时只录一次。
+        if (uri.authority == "${context.packageName}.fileprovider" &&
+            intakeShots.any { it.sourceUri == uri.toString() }
+        ) {
+            return
+        }
+        val shotId = IntakeService.newShotId()
+        val label = "第${intakeShots.size + 1}件"
+        intakeShots = intakeShots + CapturedShot(
+            id = shotId,
+            label = label,
+            sourceUri = uri.toString(),
+        )
+        persistDraft(intakeShots)
+        processIntakeUri(uri, source, label, shotId)
+    }
+
+    fun retryFailedIntake() {
+        intakeShots.filter { it.status == ShotStatus.FAILED }.forEach { shot ->
+            val uri = shot.retrySourceUri?.let { Uri.parse(it) }
+            when {
+                uri != null -> {
+                    updateShot(
+                        shot.copy(status = ShotStatus.RECOGNIZING, failureReason = null),
+                    )
+                    processIntakeUri(uri, intakeSource, shot.label, shot.id)
+                }
+                shot.photoHash != null && shot.recognition == null -> {
+                    // 照片已落盘、识别被进程回收打断：凭哈希重跑识别。
+                    val store = photoStore
+                    if (store != null) {
+                        updateShot(
+                            shot.copy(status = ShotStatus.RECOGNIZING, failureReason = null),
+                        )
+                        scope.launch {
+                            intakeMutex.withLock {
+                                try {
+                                    val imported = com.wenwen.wardrobe.data.photo.ImportedPhoto(
+                                        photoHash = shot.photoHash,
+                                        cutoutHash = null,
+                                        files = PhotoTier.REQUIRED.associateWith {
+                                            store.resolve(shot.photoHash, it)
+                                        },
+                                        deduplicated = true,
+                                        totalBytes = 0,
+                                    )
+                                    val outcome = recognizer.recognize(imported, intakeSource)
+                                    val readyShot = shot.copy(
+                                        status = ShotStatus.READY,
+                                        confidence = outcome.confidence,
+                                        failureReason = null,
+                                        recognition = outcome.pending
+                                            .copy(id = "pending-${shot.id}"),
+                                        sourceUri = null,
+                                    )
+                                    intakeShots = intakeShots.map {
+                                        if (it.id == shot.id) readyShot else it
+                                    }
+                                    // 清来源的草稿确认落盘、且落盘最新
+                                    // 快照不再引用来源、没有未解除的
+                                    // 更新序号后才删相机缓存；没删成
+                                    // 把来源引用恢复回内存并可等待地
+                                    // 重新持久化，内存与磁盘不分叉，
+                                    // 来源文件与引用都保留。
+                                    val cleanup = persistDraftAndDeleteSource(
+                                        intakeShots, shot.id,
+                                    ) { deleteShotSource(shot) }
+                                    if (cleanup != SourceCleanupResult.DELETED) {
+                                        intakeShots = intakeShots.map {
+                                            if (it.id == shot.id) {
+                                                it.copy(sourceUri = shot.sourceUri)
+                                            } else {
+                                                it
+                                            }
+                                        }
+                                        persistDraftAwait(intakeShots)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    updateShot(
+                                        shot.copy(
+                                            status = ShotStatus.FAILED,
+                                            failureReason = "识别没完成，照片已保留，只重试这一件",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                shot.photoHash != null && shot.recognition != null -> {
+                    // 照片和识别都在，失败在汇总写库：回到就绪，重新点拍完了提交，
+                    // 同一单品 id 复用，不重复建行。
+                    updateShot(
+                        shot.copy(
+                            status = ShotStatus.READY,
+                            confidence = shot.recognition.confidencePercent / 100f,
+                            failureReason = null,
+                        ),
+                    )
+                }
+                else -> updateShot(
+                    shot.copy(
+                        failureReason = "原图来源已失效，移除这一件后重新选图",
+                    ),
+                )
+            }
+        }
+    }
+
+    val albumLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30),
+    ) { uris ->
+        // 恢复完成前选图结果先暂存，旧草稿合并后再按顺序入队。
+        if (intakeRestoreBuffer.offer {
+                uris.forEach { enqueueIntakeUri(it, CaptureSource.ALBUM) }
+            }
+        ) {
+            return@rememberLauncherForActivityResult
+        }
+        uris.forEach { enqueueIntakeUri(it, CaptureSource.ALBUM) }
+    }
+    fun launchAlbum() {
+        // 切到相册替代路径后退出权限拒绝态，选图回来能继续汇总。
+        intakeCameraDenied = false
+        try {
+            albumLauncher.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            intakeLoadError = "相册打不开，换个方式录入，已拍的保留"
+        }
+    }
+
+    /**
+     * 17 页换照片：重拍或相册选一张，三档落盘后只换队列里这一件的
+     * 照片字段，用户已填的品类、季节、状态保留，不另录一件。
+     * 失败在 17 页明示并保留恢复入口；相机缓存文件用完清理，
+     * 相册原图不动。
+     */
+    fun replacePendingPhoto(uri: Uri, retakeId: String) {
+        val store = photoStore ?: return
+        scope.launch {
+            intakeMutex.withLock {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        store.importFromUri(context.contentResolver, uri)
+                    }
+                    // 锁内以最新落盘队列为准，只换目标的照片字段；
+                    // 目标已确认出队则不写回，已确认件不回队列。
+                    val queue = withContext(intakePersistDispatcher) {
+                        intakePersistMutex.withLock {
+                            val latest = intakeStore.loadPending()
+                                .filterNot { it.id in intakeConfirmedIds }
+                            val merged = latest.map { item ->
+                                if (item.id == retakeId) {
+                                    item.copy(
+                                        photoHash = imported.photoHash,
+                                        photoPath = imported.files[PhotoTier.LIST]
+                                            ?.absolutePath,
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                            intakeStore.savePending(merged)
+                            merged
+                        }
+                    }
+                    intakeQueue = queue
+                    pendingState = PendingUiState.Content(queue)
+                    pendingSessionSeq++
+                    intakeRetakeNotice = null
+                    deleteCameraCache(uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    deleteCameraCache(uri)
+                    intakeRetakeNotice =
+                        "这张照片没存上，原来的照片和选择保留。" +
+                        "可以从相册选一张替换，或再拍一次。"
+                }
+            }
+        }
+    }
+
+    fun handleCameraResultNow(success: Boolean, uriText: String?, retakeId: String?) {
+        if (!success || uriText == null) {
+            // 取消拍照不改原批次，清理无效临时文件。
+            uriText?.let { deleteCameraCache(Uri.parse(it)) }
+            return
+        }
+        val uri = Uri.parse(uriText)
+        if (retakeId == null) {
+            enqueueIntakeUri(uri, intakeSource)
+        } else {
+            replacePendingPhoto(uri, retakeId)
+        }
+    }
+    fun handleCameraResult(success: Boolean) {
+        val uriText = pendingCameraUri
+        val retakeId = pendingRetakeItemId
+        // 恢复完成前到达的相机结果先暂存，pending 引用不清：
+        // 暂存期间进程被回收，重启恢复后凭 pending 引用回收这张原图。
+        if (intakeRestoreBuffer.offer {
+                pendingCameraUri = null
+                pendingRetakeItemId = null
+                handleCameraResultNow(success, uriText, retakeId)
+            }
+        ) {
+            return
+        }
+        pendingCameraUri = null
+        pendingRetakeItemId = null
+        handleCameraResultNow(success, uriText, retakeId)
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success -> handleCameraResult(success) }
+
+    // 17 页相册替代重拍：单选一张替换当前件照片，不走批量录入。
+    val retakeAlbumLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val retakeId = pendingRetakeItemId
+        if (uri != null && retakeId != null) {
+            if (intakeRestoreBuffer.offer {
+                    pendingRetakeItemId = null
+                    replacePendingPhoto(uri, retakeId)
+                }
+            ) {
+                return@rememberLauncherForActivityResult
+            }
+            pendingRetakeItemId = null
+            replacePendingPhoto(uri, retakeId)
+        }
+    }
+    fun launchRetakeAlbum(retakeItemId: String) {
+        pendingRetakeItemId = retakeItemId
+        try {
+            retakeAlbumLauncher.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            pendingRetakeItemId = null
+            intakeRetakeNotice =
+                "相册打不开，原来的照片和选择保留。" +
+                "可以再试一次，或重新申请相机权限。"
+        }
+    }
+
+    fun launchCamera(retakeItemId: String? = null) {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "intake-${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            pendingCameraUri = uri.toString()
+            pendingRetakeItemId = retakeItemId
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            // 无相机应用或启动失败：16 页走相册导入替代路径；
+            // 17 页重拍在本页明示失败并给相册替换/重新申请权限。
+            pendingCameraUri = null
+            pendingRetakeItemId = null
+            if (retakeItemId != null) {
+                intakeRetakeNotice =
+                    "相机打不开，重拍没成功。原来的照片和选择保留，" +
+                    "可以从相册选一张替换，或重新申请相机权限。"
+            } else {
+                intakeCameraDenied = true
+            }
+        }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            intakeCameraDenied = false
+            launchCamera(pendingRetakeItemId)
+        } else if (pendingRetakeItemId != null) {
+            // 17 页重拍权限被拒：在 17 页明示，不只改 16 页拒绝状态。
+            pendingRetakeItemId = null
+            intakeRetakeNotice =
+                "相机权限没开，重拍没成功。原来的照片和选择保留，" +
+                "可以从相册选一张替换，或重新申请相机权限。"
+        } else {
+            intakeCameraDenied = true
+        }
+    }
+    fun requestCamera(retakeItemId: String? = null) {
+        pendingRetakeItemId = retakeItemId
+        if (retakeItemId != null) intakeRetakeNotice = null
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            intakeCameraDenied = false
+            launchCamera(retakeItemId)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun openPendingQueue() {
+        pendingState = when {
+            intakeLoadError != null && intakeQueue.isEmpty() ->
+                PendingUiState.Error(intakeLoadError!!)
+            intakeQueue.isEmpty() -> PendingUiState.Empty
+            else -> PendingUiState.Content(intakeQueue)
+        }
+        pendingSessionSeq++
+        navigator.navigate(WenwenRoute.PendingConfirm)
+        version++
+    }
+
+    LaunchedEffect(intakeReal, intakeStore) {
+        if (!intakeReal) return@LaunchedEffect
+        // 启动恢复与新输入互斥协议：队列与草稿在持久化单线程加互斥锁内
+        // 读取和对账，期间到达的相机/相册结果由 intakeRestoreBuffer
+        // 暂存；恢复结果与内存新输入按 id 合并，旧草稿不被整表覆盖、
+        // 也不因内存非空被放弃；合并落盘后才按顺序放行暂存输入。
+        var loadedQueue: List<PendingItem> = emptyList()
+        var loadedDraft: List<CapturedShot> = emptyList()
+        var queueFailed = false
+        var draftFailed = false
+        withContext(intakePersistDispatcher) {
+            intakePersistMutex.withLock {
+                // 队列与草稿分开读：一边损坏不挡另一边，损坏原文件不覆盖。
+                try {
+                    loadedQueue = refreshPhotoPaths(intakeStore.loadPending())
+                } catch (e: Exception) {
+                    queueFailed = true
+                }
+                try {
+                    val rawDraft = intakeStore.loadDraft()
+                    // 对账剔除已分流草稿：队列已保存、草稿清理前被杀时，
+                    // 已分流件不再次成为可提交输入。剔除结果写回草稿。
+                    val reconciled = intakeService?.reconcileDraft(rawDraft)
+                        ?: rawDraft
+                    if (reconciled.size != rawDraft.size) {
+                        intakeStore.saveDraft(reconciled)
+                    }
+                    loadedDraft = reconciled.map { shot ->
+                        val hash = shot.photoHash
+                        val recovered = if (shot.status == ShotStatus.RECOGNIZING) {
+                            // 处理中被进程回收打断：转可重试失败，不永久停在识别中。
+                            // 有哈希凭哈希重跑识别，有来源 Uri 凭原图重试复制。
+                            shot.copy(
+                                status = ShotStatus.FAILED,
+                                failureReason = when {
+                                    hash != null ->
+                                        "识别被打断，照片已保留，只重试这一件"
+                                    shot.sourceUri != null ->
+                                        "照片复制被打断，照片已保留，只重试这一件"
+                                    else -> "原图来源已失效，移除这一件后重新选图"
+                                },
+                            )
+                        } else {
+                            shot
+                        }
+                        if (hash != null && photoStore != null) {
+                            recovered.copy(
+                                thumbPath = photoStore.resolve(hash, PhotoTier.THUMB)
+                                    .absolutePath,
+                                recognition = recovered.recognition?.let { item ->
+                                    item.copy(
+                                        photoPath = photoStore
+                                            .resolve(hash, PhotoTier.LIST).absolutePath,
+                                    )
+                                },
+                            )
+                        } else {
+                            recovered
+                        }
+                    }
+                } catch (e: Exception) {
+                    draftFailed = true
+                }
+            }
+        }
+        // 回到主线程合并：内存里可能已有恢复期间的新输入，按 id 合并。
+        if (queueFailed) {
+            intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
+        } else {
+            val loadedIds = loadedQueue.map { it.id }.toSet()
+            intakeQueue = loadedQueue + intakeQueue.filter { it.id !in loadedIds }
+        }
+        if (draftFailed) {
+            intakeDraftCorrupt = true
+            intakeLoadError = "录入草稿读取失败，照片已保留，先别重复录入"
+        } else {
+            intakeShots = mergeDraftShots(loadedDraft, intakeShots)
+            if (loadedDraft.isNotEmpty()) intakeDraftRestored = true
+        }
+        // 恢复屏障：合并草稿等确认落盘后才放行暂存输入。等待期间
+        // 到达的新输入继续暂存，放行后的保存序号更大，恢复的旧
+        // 合并快照不可能覆盖新输入的快照。
+        intakeRestoreBuffer.drainAfterPersist(
+            persistMerged = { persistDraftAwait(intakeShots) },
+            handle = { it() },
+        )
+        // 相机结果暂存期间进程被回收、或相机打开期间被回收后回调未到：
+        // pending 引用还在且缓存文件已有照片，回收这张原图继续录入。
+        // 文件为空是取消拍照留下的，不回收，等回调清理。
+        val pendingUriText = pendingCameraUri
+        if (pendingUriText != null) {
+            val pendingUri = Uri.parse(pendingUriText)
+            val cameraFile = pendingUri.lastPathSegment?.let {
+                File(File(context.cacheDir, "camera"), it)
+            }
+            if (cameraFile != null && cameraFile.length() > 0) {
+                val retakeId = pendingRetakeItemId
+                pendingCameraUri = null
+                pendingRetakeItemId = null
+                if (retakeId == null) {
+                    enqueueIntakeUri(pendingUri, intakeSource)
+                } else {
+                    replacePendingPhoto(pendingUri, retakeId)
+                }
+            }
+        }
+    }
     // 身体信息（线 C BodyInfoStore 定版）：11 尺码页与 20 编辑页共用同一
     // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
     // 真实单品喜欢状态读本机偏好，重启后仍在。
@@ -1117,6 +1884,66 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    // 真数据模式件数读 Room 与待确认队列；演示模式保持原演示数。
+                    initialState = if (intakeReal) {
+                        if (roomItems == null) {
+                            ImportUiState.Loading
+                        } else if (intakeCameraDenied) {
+                            ImportUiState.CameraDenied
+                        } else {
+                            ImportUiState.Content(
+                                importedCount = roomItems?.size ?: 0,
+                                pendingCount = intakeQueue.size,
+                            )
+                        }
+                    } else {
+                        demoImportState
+                    },
+                    onEntrySelected = if (intakeReal) {
+                        { entry ->
+                            when (entry) {
+                                ImportEntry.BURST -> {
+                                    intakeSource = CaptureSource.BURST
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                }
+                                ImportEntry.ALBUM -> {
+                                    intakeSource = CaptureSource.ALBUM
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                    launchAlbum()
+                                }
+                                ImportEntry.OUTFIT_PHOTO -> {
+                                    intakeSource = CaptureSource.OUTFIT_SPLIT
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                    requestCamera()
+                                }
+                                ImportEntry.PENDING -> openPendingQueue()
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onPrimaryAction = if (intakeReal) {
+                        {
+                            intakeSource = CaptureSource.BURST
+                            navigator.navigate(WenwenRoute.CaptureFlow)
+                            version++
+                        }
+                    } else {
+                        null
+                    },
+                    onAlbumImport = if (intakeReal) {
+                        {
+                            intakeSource = CaptureSource.ALBUM
+                            navigator.navigate(WenwenRoute.CaptureFlow)
+                            version++
+                            launchAlbum()
+                        }
+                    } else {
+                        null
+                    },
                 )
             } else if (route == WenwenRoute.Match) {
                 MatchScreen(
@@ -1274,34 +2101,241 @@ fun WenwenApp(
                 )
             } else if (route == WenwenRoute.CaptureFlow) {
                 CaptureFlowScreen(
-                    initialState = CaptureUiState.Content(emptyList()),
+                    initialState = CaptureUiState.Content(
+                        shots = emptyList(),
+                        source = intakeSource,
+                        draftRestored = intakeReal && intakeDraftRestored,
+                    ),
                     onBack = {
                         navigator.goBack()
                         version++
                     },
+                    onAlbumImport = { if (intakeReal) launchAlbum() },
                     onGoPending = { summary ->
-                        pendingState = PendingUiState.Content(
-                            summary.pending.map { it.toPendingItem() },
-                        )
-                        navigator.navigate(WenwenRoute.PendingConfirm)
-                        version++
+                        if (intakeReal) {
+                            openPendingQueue()
+                        } else {
+                            pendingState = PendingUiState.Content(
+                                summary.pending.map { it.toPendingItem() },
+                            )
+                            navigator.navigate(WenwenRoute.PendingConfirm)
+                            version++
+                        }
                     },
                     onCorrectDirectImported = { shot ->
-                        pendingState = PendingUiState.Content(listOf(shot.toPendingItem()))
-                        navigator.navigate(WenwenRoute.PendingConfirm)
-                        version++
+                        if (intakeReal && intakeService != null) {
+                            // 直入库纠正沿用同一单品 id 回队首，确认时原位更新。
+                            val item = (shot.recognition ?: shot.toPendingItem())
+                                .copy(itemId = shot.itemId)
+                            scope.launch {
+                                try {
+                                    val queue = withContext(intakePersistDispatcher) {
+                                        intakePersistMutex.withLock {
+                                            intakeService.enqueueCorrection(item)
+                                        }
+                                    }
+                                    intakeQueue = refreshPhotoPaths(queue)
+                                    openPendingQueue()
+                                } catch (e: Exception) {
+                                    intakeLoadError = "纠正入口没打开，已入库的件不受影响"
+                                }
+                            }
+                        } else {
+                            pendingState = PendingUiState.Content(
+                                listOf(shot.toPendingItem()),
+                            )
+                            navigator.navigate(WenwenRoute.PendingConfirm)
+                            version++
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
+                    externalShots = if (intakeReal) intakeShots else null,
+                    cameraDenied = if (intakeReal) intakeCameraDenied else null,
+                    onShutterRequest = if (intakeReal) {
+                        { requestCamera() }
+                    } else {
+                        null
+                    },
+                    onRemoveShot = if (intakeReal) {
+                        { shot ->
+                            intakeShots = intakeShots.filterNot { it.id == shot.id }
+                            // 移除后的草稿确认落盘、且落盘最新快照里
+                            // 这一件已不存在、没有未解除的更新序号
+                            // 才清理相机缓存原图；相册原图不动。
+                            // 清理被 pending 序号或仍引用来源的落盘
+                            // 快照拦截时不删，并把当前内存（这一件
+                            // 已移除）可等待地重新持久化：新序号
+                            // 更高，pending 的旧快照之后只会被取代
+                            // 跳过，不把已移除的件写回磁盘，内存与
+                            // 磁盘不分叉。保存失败时不重持久化，
+                            // 磁盘旧草稿保留这一件与来源，重启仍可
+                            // 凭来源重试，错误已明示。
+                            scope.launch {
+                                val cleanup = persistDraftAndDeleteSource(
+                                    intakeShots, shot.id,
+                                ) { deleteShotSource(shot) }
+                                if (cleanup ==
+                                    SourceCleanupResult.SOURCE_STILL_REFERENCED
+                                ) {
+                                    persistDraftAwait(intakeShots)
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onRetryFailedExternal = if (intakeReal) {
+                        { retryFailedIntake() }
+                    } else {
+                        null
+                    },
+                    onFinishRequest = if (intakeReal && intakeService != null) {
+                        { summary, done ->
+                            scope.launch {
+                                try {
+                                    val result = withContext(intakePersistDispatcher) {
+                                        intakePersistMutex.withLock {
+                                            intakeService.commitSummary(
+                                                summary.directImported +
+                                                    summary.pending + summary.failed,
+                                            )
+                                        }
+                                    }
+                                    intakeQueue = refreshPhotoPaths(
+                                        withContext(Dispatchers.IO) {
+                                            intakeService.loadQueue()
+                                        },
+                                    )
+                                    // 已分流的件离开草稿，失败件保留草稿可重试；
+                                    // 提交期间新选的照片不在本批，保留不动。
+                                    val submittedIds = (
+                                        summary.directImported + summary.pending +
+                                            summary.failed
+                                        ).map { it.id }.toSet()
+                                    intakeShots = result.failed +
+                                        intakeShots.filter { it.id !in submittedIds }
+                                    persistDraft(intakeShots)
+                                    done(
+                                        com.wenwen.wardrobe.ui.flowimport.IntakeSummary(
+                                            directImported = result.directImported,
+                                            pending = result.pending,
+                                            failed = result.failed,
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    done(null)
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onRetryOpenCamera = { if (intakeReal) requestCamera() },
+                    showRetryCamera = intakeReal,
                 )
             } else if (route == WenwenRoute.PendingConfirm) {
-                PendingConfirmScreen(
-                    onBack = {
-                        navigator.goBack()
-                        version++
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    initialState = pendingState,
-                )
+                key(pendingSessionSeq) {
+                    PendingConfirmScreen(
+                        onBack = {
+                            navigator.goBack()
+                            version++
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        initialState = pendingState,
+                        onRetake = { item ->
+                            if (intakeReal) requestCamera(retakeItemId = item.id)
+                        },
+                        retakeNotice = if (intakeReal) intakeRetakeNotice else null,
+                        onRetakeAlbum = if (intakeReal) {
+                            { item -> launchRetakeAlbum(item.id) }
+                        } else {
+                            null
+                        },
+                        onCropRotate = { },
+                        onRetryLoad = {
+                            if (intakeReal) {
+                                scope.launch {
+                                    try {
+                                        // 走 service 互斥内读队列，与提交/
+                                        // 确认/编辑串行，不读旧快照。
+                                        val queue = withContext(Dispatchers.IO) {
+                                            refreshPhotoPaths(
+                                                intakeService?.loadQueue()
+                                                    ?: intakeStore.loadPending(),
+                                            )
+                                        }
+                                        intakeQueue = queue
+                                        intakeLoadError = null
+                                        openPendingQueue()
+                                    } catch (e: Exception) {
+                                        intakeLoadError =
+                                            "待确认队列读取失败，照片已保留，先别重复录入"
+                                    }
+                                }
+                            }
+                        },
+                        onConfirmRequest = if (intakeReal && intakeService != null) {
+                            { item, done ->
+                                scope.launch {
+                                    try {
+                                        withContext(intakePersistDispatcher) {
+                                            intakePersistMutex.withLock {
+                                                intakeService.confirmPending(item)
+                                                // 标记在锁内更新，排队中的编辑合并
+                                                // 取锁后能看到，不把已入库件写回。
+                                                intakeConfirmedIds += item.id
+                                            }
+                                        }
+                                        intakeQueue = intakeQueue.filterNot {
+                                            it.id == item.id
+                                        }
+                                        done(true)
+                                    } catch (e: Exception) {
+                                        done(false)
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        onQueueChange = if (intakeReal && intakeService != null) {
+                            val sessionAtEntry = pendingSessionSeq
+                            { queue ->
+                                // 失效会话（返回再进入前的旧页面）整表回写直接拒绝；
+                                // 已确认出队的件过滤掉，不许回队列。
+                                if (sessionAtEntry == pendingSessionSeq) {
+                                    scope.launch(intakePersistDispatcher) {
+                                        intakePersistMutex.withLock {
+                                            try {
+                                                // service 互斥内原子读改写：
+                                                // 以最新落盘队列合并编辑，期间
+                                                // 新入队的件保留，已确认件不回
+                                                // 队列，并发提交/确认不丢更新。
+                                                val merged = intakeService.editQueue {
+                                                    latest ->
+                                                    mergePendingQueue(
+                                                        latest = latest,
+                                                        edited = queue,
+                                                        confirmedIds =
+                                                            intakeConfirmedIds,
+                                                    )
+                                                }
+                                                withContext(Dispatchers.Main) {
+                                                    intakeQueue = merged
+                                                }
+                                            } catch (e: Exception) {
+                                                intakeLoadError =
+                                                    "待确认选择没存上，照片和已填的先保留在本页"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
             } else if (route == WenwenRoute.ItemSelector) {
                 when (val selector = selectorContext) {
                     null -> {

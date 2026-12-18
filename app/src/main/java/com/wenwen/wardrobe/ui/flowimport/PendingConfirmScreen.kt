@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.ui.flowimport
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +75,20 @@ fun PendingConfirmScreen(
     onCropRotate: (PendingItem) -> Unit = {},
     onConfirmed: (PendingItem) -> Unit = {},
     onRetryLoad: () -> Unit = {},
+    /**
+     * 真数据模式（Refs #57 线 C）：宿主先写 Room，成功回调 true 后本页才出队；
+     * 失败回调 false，当前件和已填选择原样保留。为空保持演示行为。
+     */
+    onConfirmRequest: ((PendingItem, (Boolean) -> Unit) -> Unit)? = null,
+    /** 队列编辑、跳过、确认后通知宿主落盘，重启不丢。 */
+    onQueueChange: ((List<PendingItem>) -> Unit)? = null,
+    /**
+     * 重拍失败反馈：权限拒绝、相机启动失败、重拍照片没存上时宿主传入，
+     * 本页明示并给恢复操作，不只改宿主内部状态。为空不显示。
+     */
+    retakeNotice: String? = null,
+    /** 相册替代重拍：选一张替换当前件的照片，不另录一件。 */
+    onRetakeAlbum: ((PendingItem) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -87,9 +105,13 @@ fun PendingConfirmScreen(
     var showSummary by remember {
         mutableStateOf(initialState is PendingUiState.Summary)
     }
+    var confirming by remember { mutableStateOf(false) }
     fun refresh(message: String? = null) {
         version++
         if (message != null) statusText = message
+    }
+    fun queueChanged() {
+        onQueueChange?.invoke(controller.queue)
     }
 
     val remaining = if (version >= 0) controller.remaining else 0
@@ -146,44 +168,90 @@ fun PendingConfirmScreen(
             }
             else -> {
                 val item = controller.current!!
+                if (retakeNotice != null) {
+                    FlowMessageCard(
+                        retakeNotice,
+                        if (onRetakeAlbum != null) "从相册选一张替换" else null,
+                    ) {
+                        if (!confirming) onRetakeAlbum?.invoke(item)
+                        statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    FlowSecondaryButton("重新申请相机权限", onClick = {
+                        if (!confirming) onRetake(item)
+                        statusText = "正在申请相机权限，原来的照片和选择保留"
+                    })
+                    Spacer(Modifier.height(14.dp))
+                }
                 PendingForm(
                     item = item,
                     onRetake = {
-                        onRetake(item)
+                        if (!confirming) onRetake(item)
                         statusText = "重拍${item.name}，原来的选择保留"
                     },
                     onCropRotate = {
-                        onCropRotate(item)
+                        if (!confirming) onCropRotate(item)
                         statusText = "裁剪旋转${item.name}，原来的选择保留"
                     },
                     onCategory = {
-                        val next = nextCategory(item.category)
-                        controller.updateCategory(next.first, next.second)
-                        refresh("品类已改成${next.second}")
+                        if (!confirming) {
+                            val next = nextCategory(item.category)
+                            controller.updateCategory(next.first, next.second)
+                            queueChanged()
+                            refresh("品类已改成${next.second}")
+                        }
                     },
                     onSeason = { season ->
-                        controller.toggleSeason(season)
-                        refresh(null)
+                        if (!confirming) {
+                            controller.toggleSeason(season)
+                            queueChanged()
+                            refresh(null)
+                        }
                     },
                     onStatus = { status ->
-                        controller.updateStatus(status)
-                        refresh(null)
+                        if (!confirming) {
+                            controller.updateStatus(status)
+                            queueChanged()
+                            refresh(null)
+                        }
                     },
                 )
-                Spacer(Modifier.height(184.dp))
+                // 低置信原因行占高时收紧留白，主按钮仍在 361x800 首屏内。
+                Spacer(Modifier.height(if (item.lowConfidenceReason != null) 96.dp else 184.dp))
                 FlowPrimaryButton(
-                    text = if (remaining > 1) "确认入库，下一件" else "确认入库",
-                    enabled = item.canConfirm,
+                    text = when {
+                        confirming -> "正在入库…"
+                        remaining > 1 -> "确认入库，下一件"
+                        else -> "确认入库"
+                    },
+                    enabled = item.canConfirm && !confirming,
                     onClick = {
-                        if (controller.confirmCurrent()) {
-                            onConfirmed(item)
-                            refresh(
-                                if (controller.current == null) {
-                                    "都确认完了"
+                        fun afterConfirm() {
+                            if (controller.confirmById(item.id)) {
+                                onConfirmed(item)
+                                queueChanged()
+                                refresh(
+                                    if (controller.current == null) {
+                                        "都确认完了"
+                                    } else {
+                                        "已入库，还剩 ${controller.remaining} 件"
+                                    },
+                                )
+                            }
+                        }
+                        if (onConfirmRequest != null) {
+                            confirming = true
+                            statusText = "正在入库，照片和已填的都保留"
+                            onConfirmRequest(item) { ok ->
+                                confirming = false
+                                if (ok) {
+                                    afterConfirm()
                                 } else {
-                                    "已入库，还剩 ${controller.remaining} 件"
-                                },
-                            )
+                                    refresh("入库没成功，这件和已填的都保留，再试一次")
+                                }
+                            }
+                        } else {
+                            afterConfirm()
                         }
                     },
                 )
@@ -200,8 +268,9 @@ fun PendingConfirmScreen(
                 Box(
                     Modifier.fillMaxWidth()
                         .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(enabled = remaining > 1, role = Role.Button) {
+                        .clickable(enabled = remaining > 1 && !confirming, role = Role.Button) {
                             if (controller.skipCurrent()) {
+                                queueChanged()
                                 refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
                             }
                         }
@@ -268,19 +337,31 @@ private fun PendingForm(
                 .semantics { contentDescription = "${item.name}的照片" },
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_dress),
-                    contentDescription = null,
-                    tint = colors.accentCamel,
-                    modifier = Modifier.size(56.dp),
+            val bitmap = remember(item.photoPath) {
+                item.photoPath?.let { BitmapFactory.decodeFile(it) }
+            }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "${item.name}的照片",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(Modifier.height(36.dp))
-                Text(
-                    item.name,
-                    style = WenwenTokens.Typography.micro,
-                    color = WenwenTokens.lightColors.textSecondary,
-                )
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dress),
+                        contentDescription = null,
+                        tint = colors.accentCamel,
+                        modifier = Modifier.size(56.dp),
+                    )
+                    Spacer(Modifier.height(36.dp))
+                    Text(
+                        item.name,
+                        style = WenwenTokens.Typography.micro,
+                        color = WenwenTokens.lightColors.textSecondary,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(16.dp))
@@ -300,10 +381,19 @@ private fun PendingForm(
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                "置信度 ${item.confidencePercent}% · 不确定处已标出",
+                "置信度 ${item.confidencePercent}% · 不确定处已标出" +
+                    if (item.isDemoRecognition) " · 演示识别" else "",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
+            if (item.lowConfidenceReason != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    item.lowConfidenceReason,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.accentCamel,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
                 FlowChip(label = "裁剪旋转", selected = false, onClick = onCropRotate)
