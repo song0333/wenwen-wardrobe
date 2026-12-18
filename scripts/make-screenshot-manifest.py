@@ -36,8 +36,8 @@ def main():
         print("截图期间输入已变化，中止生成 manifest，重截")
         return 1
     manifest = {
-        "schema": 1,
-        "input_fingerprint": before,
+        "schema": 2,
+        "today_input_fingerprint": before,
         "size": [1264, 2800],
         "density_dpi": 560,
         "captured_at": datetime.now(timezone.utc).isoformat(),
