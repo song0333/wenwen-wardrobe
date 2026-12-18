@@ -89,7 +89,7 @@ fun LockDrawerScreen(
     }
     val (lockedSnapshot, _, statusSnapshot) = snapshot
     // 喜欢状态由界面直接持有，保证点击后立刻重组；控制器同步记录
-    var likedSnapshot by remember(initialState, initialLockedIds) { mutableStateOf(false) }
+    var likedSnapshot by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
