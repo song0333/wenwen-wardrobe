@@ -504,15 +504,15 @@ fun WenwenApp(
         bodyInfo = nextBodyInfo
         bodyInfoStore.save(nextBodyInfo)
         editSnapshotById[editable.id] = EditUiState.Content(editable, nextBodyInfo)
-        // 已落库删除状态只在回写成功后更新：恢复失败时保留恢复意图，
-        // 后续改字段仍走恢复分支，不静默空操作清掉错误。
-        val wasDeleted = editWasDeletedById[editable.id] == true
+        // 已落库删除状态只在回写成功后更新，且在锁内读取：恢复失败保留
+        // 恢复意图，快速删除后撤销也按前序任务落定后的状态决定恢复。
         val persistedItem = roomItems?.firstOrNull { it.id == editable.id }
         val persisted = persistedItem != null || editDemoById[editable.id] == false
         if (persisted && itemRepository != null) {
             editDemoById[editable.id] = false
             editJobs += scope.launch {
                 editMutex.withLock {
+                    val wasDeleted = editWasDeletedById[editable.id] == true
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
                             when {
