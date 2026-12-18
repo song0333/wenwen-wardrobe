@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 /**
  * 备份包读写与校验（docs/BACKUP-SETTINGS.md 一、二节）。
- * ZIP 扩展名 .wenwen-backup：manifest.json + data/*.json + photos/ +
+ * ZIP 扩展名 .wenwen-backup：manifest.json + data 目录 JSON + photos 目录 +
  * checksums.json（除自身外每文件 SHA-256）。
  * 读取先全量校验后才返回，任一不过整包拒绝，调用方原数据不动。
  */
