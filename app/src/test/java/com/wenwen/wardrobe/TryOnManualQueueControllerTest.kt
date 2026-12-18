@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /** 试穿手动队列（Issue #134）：id、指令文本、导入匹配、频率和持久化。 */
-class TryOnManualQueueTest {
+class TryOnManualQueueControllerTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
