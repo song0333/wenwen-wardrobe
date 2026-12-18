@@ -192,6 +192,9 @@ fun WenwenApp(
     val editSnapshotById = remember { mutableMapOf<String, EditUiState.Content>() }
     val editWasDeletedById = remember { mutableMapOf<String, Boolean>() }
     val editMutex = remember { Mutex() }
+    // 编辑回写任务登记：点完成/返回先等回写落定，失败留在编辑页可见可重试，
+    // 不让失败提示落在已离开的页面。
+    val editJobs = remember { mutableListOf<kotlinx.coroutines.Job>() }
     // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
@@ -506,7 +509,7 @@ fun WenwenApp(
         val persisted = persistedItem != null || editDemoById[editable.id] == false
         if (persisted && itemRepository != null) {
             editDemoById[editable.id] = false
-            scope.launch {
+            editJobs += scope.launch {
                 editMutex.withLock {
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
@@ -1052,7 +1055,17 @@ fun WenwenApp(
                 )
             } else if (route == WenwenRoute.EditItem) {
                 val itemId = navigator.currentEntry.itemId
-                val resolution = resolveItem(itemId, roomItems, demoStore)
+                val rawResolution = resolveItem(itemId, roomItems, demoStore)
+                // 来源固定：真实单品删除后从观察列表消失，同 id 演示单品不能
+                // 顶上来切换来源，否则撤销删除只改演示会话、真实单品仍删着。
+                val resolution = if (
+                    rawResolution is ItemResolution.Demo &&
+                    itemId?.let { editDemoById[it] } == false
+                ) {
+                    ItemResolution.Missing
+                } else {
+                    rawResolution
+                }
                 val resolvedState = when (resolution) {
                     ItemResolution.Loading -> EditUiState.Loading
                     ItemResolution.Missing -> null
@@ -1067,7 +1080,10 @@ fun WenwenApp(
                 LaunchedEffect(itemId, resolvedState) {
                     if (resolvedState is EditUiState.Content && itemId != null) {
                         editSnapshotById[itemId] = resolvedState
-                        editDemoById[itemId] = resolution is ItemResolution.Demo
+                        // 来源只登记一次或由演示升级为真实，绝不反向翻回演示。
+                        if (editDemoById[itemId] != false) {
+                            editDemoById[itemId] = resolution is ItemResolution.Demo
+                        }
                     }
                 }
                 // 删除后解析不到单品时用会话快照保留撤销入口，不顶成缺失态。
@@ -1076,8 +1092,16 @@ fun WenwenApp(
                     ?: EditUiState.Missing
                 EditItemScreen(
                     onBack = {
-                        navigator.goBack()
-                        version++
+                        // 先等全部待回写落定：成功才离页，失败留在编辑页
+                        // 显示失败提示并保留修改可重试。
+                        scope.launch {
+                            editJobs.toList().forEach { it.join() }
+                            editJobs.clear()
+                            if (editExternalMessage == null) {
+                                navigator.goBack()
+                                version++
+                            }
+                        }
                     },
                     initialState = editState,
                     onItemChanged = ::applyEditChange,

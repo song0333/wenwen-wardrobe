@@ -90,6 +90,9 @@ class DemoSessionStore {
     private val items = linkedMapOf<String, SessionItem>()
     private val outfits = linkedMapOf<String, TodayOutfit>()
     private val wearRecords = mutableListOf<WearRecord>()
+    // 种子最近穿着基线：定版纠正删记录后按剩余记录重算，无剩余回基线，
+    // 不把撤销后的单品留成今天穿过。
+    private val seedLastWornById = mutableMapOf<String, Int?>()
 
     init {
         val detail = ItemDetailData()
@@ -179,7 +182,10 @@ class DemoSessionStore {
     }
 
     private fun put(item: SessionItem) {
-        if (item.id !in items) items[item.id] = item
+        if (item.id !in items) {
+            items[item.id] = item
+            seedLastWornById[item.id] = item.lastWornDaysAgo
+        }
     }
 
     fun item(id: String): SessionItem? = items[id]?.takeIf { !it.deleted }
@@ -251,8 +257,13 @@ class DemoSessionStore {
         wearRecords.removeAll { it.id in ids }
         removed.forEach { record ->
             val item = items[record.itemId] ?: return@forEach
+            val remaining = wearRecords.filter { it.itemId == record.itemId }
+            val lastWorn = remaining.maxOfOrNull { it.wornDate }?.let {
+                (java.time.LocalDate.now().toEpochDay() - it).toInt().coerceAtLeast(0)
+            } ?: seedLastWornById[record.itemId]
             items[record.itemId] = item.copy(
                 wearCount = (item.wearCount - 1).coerceAtLeast(0),
+                lastWornDaysAgo = lastWorn,
             )
         }
     }

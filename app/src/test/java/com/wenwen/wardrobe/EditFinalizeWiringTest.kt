@@ -181,6 +181,7 @@ class EditFinalizeWiringTest {
         assertEquals(listOf("外套", "上衣", "下装", "鞋", "包"), slots.map { it.partLabel })
         assertTrue(slots.all { it.itemId.isNotBlank() })
         val countsBefore = slots.associate { it.itemId to store.item(it.itemId)!!.wearCount }
+        val lastWornBefore = slots.associate { it.itemId to store.item(it.itemId)!!.lastWornDaysAgo }
         val recorder = FinalizeWearRecorder(DemoWearRecordRepository(store))
         assertTrue(recorder.confirm(slots))
         slots.forEach { slot ->
@@ -195,6 +196,8 @@ class EditFinalizeWiringTest {
         slots.forEach { slot ->
             assertTrue(store.wearRecordsOf(slot.itemId).isEmpty())
             assertEquals(countsBefore.getValue(slot.itemId), store.item(slot.itemId)!!.wearCount)
+            // 纠正后最近穿着回种子基线，不留今天穿过。
+            assertEquals(lastWornBefore.getValue(slot.itemId), store.item(slot.itemId)!!.lastWornDaysAgo)
         }
         assertFalse(recorder.correct())
     } }
@@ -316,6 +319,56 @@ class EditFinalizeWiringTest {
                 composeRule.onAllNodesWithText("真实改名大衣").fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals("真实改名大衣", runBlocking { items.getItem("real-coat") }!!.name)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun hostSameIdPersistedDeleteUndoRestoresRoomNotDemo() {
+        val db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            WardrobeDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        try {
+            val items = RoomItemRepository(db)
+            // 真实单品与演示种子同 id coat：来源必须固定为真实，
+            // 删除后观察流消失也不能回退演示会话。
+            runBlocking { items.upsertItem(persistedItem("coat")) }
+            composeRule.setContent {
+                WenwenWardrobeTheme(darkTheme = false) {
+                    WenwenApp(
+                        itemRepository = items,
+                        initialEntry = WenwenNavEntry(
+                            WenwenRoute.ItemDetail, itemId = "coat",
+                        ),
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("真实大衣").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("编辑信息").performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("编辑单品").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("删除").performScrollTo().performClick()
+            // 弹窗确认钮是最后一个「删除」。
+            composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().last()
+            composeRule.onAllNodesWithText("删除")[
+                composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().lastIndex
+            ].performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("撤销删除").fetchSemanticsNodes().isNotEmpty()
+            }
+            // 等 Room 观察流把已删单品移出列表，再撤销。
+            composeRule.waitUntil(5_000) {
+                runBlocking { items.getItem("coat") } == null
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("撤销删除").performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { items.getItem("coat") }?.name == "真实大衣"
+            }
         } finally {
             db.close()
         }
