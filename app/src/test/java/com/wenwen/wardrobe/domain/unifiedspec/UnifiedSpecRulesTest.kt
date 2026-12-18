@@ -50,6 +50,8 @@ class UnifiedSpecRulesTest {
         assertEquals(5, long.length)
         assertTrue(long.endsWith("…"))
         assertEquals("原文案", ShareCopyRules.onGenerateFailure("原文案"))
+        // 表情代理对不切半：按码点截断
+        assertEquals("😀😀…", ShareCopyRules.truncate("😀😀😀😀", 3))
     }
 
     @Test fun styleManualEvictsInferredButInferredNeverEvictsManual() {
@@ -70,6 +72,16 @@ class UnifiedSpecRulesTest {
             "a", StyleTagSource.MANUAL, maxSelected = 3,
         )
         assertEquals(StyleTagSource.MANUAL, upgraded.single().source)
+        // 输入已超限先收敛，手选优先保留
+        val over = StyleTagRules.add(
+            listOf(
+                SelectedStyleTag("x", StyleTagSource.INFERRED),
+                SelectedStyleTag("y", StyleTagSource.MANUAL),
+                SelectedStyleTag("z", StyleTagSource.INFERRED),
+            ),
+            "w", StyleTagSource.INFERRED, maxSelected = 2,
+        )
+        assertEquals(listOf("x", "y"), over.map { it.tagId })
     }
 
     @Test fun collectionDedupeAndCountsSync() {
@@ -99,7 +111,10 @@ class UnifiedSpecRulesTest {
         assertEquals(BodySizeRules.ParseResult.Ok(48.5), BodySizeRules.parseWeightKg("48.5 kg"))
         assertTrue(BodySizeRules.parseHeightCm("1.65m") is BodySizeRules.ParseResult.Error)
         assertTrue(BodySizeRules.parseWeightKg("abc") is BodySizeRules.ParseResult.Error)
-        assertTrue(BodySizeRules.parseHeightCm("999") is BodySizeRules.ParseResult.Error)
+        // 范围未定版不写死门槛：不传 range 只校验单位与正数，传了才拦
+        assertEquals(BodySizeRules.ParseResult.Ok(999.0), BodySizeRules.parseHeightCm("999"))
+        assertTrue(BodySizeRules.parseHeightCm("999", 100.0..220.0) is BodySizeRules.ParseResult.Error)
+        assertTrue(BodySizeRules.parseWeightKg("0") is BodySizeRules.ParseResult.Error)
         assertTrue(BodySizeRules.parseHeightCm("") is BodySizeRules.ParseResult.Error)
     }
 }

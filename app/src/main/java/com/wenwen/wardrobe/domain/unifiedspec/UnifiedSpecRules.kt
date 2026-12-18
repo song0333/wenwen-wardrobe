@@ -89,12 +89,15 @@ object ShareCopyRules {
      * 长文案截断：超过上限保留前段加省略号，总长不超上限。
      * 上限由调用方按版式给，这里不写死产品数值。
      */
+    /** 按码点截断，表情等代理对字符不切半。maxChars 按码点计。 */
     fun truncate(copy: String, maxChars: Int): String {
         require(maxChars >= 1) { "文案上限至少 1 字" }
         val trimmed = copy.trim()
-        if (trimmed.length <= maxChars) return trimmed
+        val codePoints = trimmed.codePointCount(0, trimmed.length)
+        if (codePoints <= maxChars) return trimmed
         if (maxChars == 1) return "…"
-        return trimmed.take(maxChars - 1).trimEnd() + "…"
+        val end = trimmed.offsetByCodePoints(0, maxChars - 1)
+        return trimmed.substring(0, end).trimEnd() + "…"
     }
 
     /** 生成失败保留原输入，用户改完可直接重试，不清空。 */
@@ -118,21 +121,33 @@ object StyleTagRules {
         maxSelected: Int,
     ): List<SelectedStyleTag> {
         require(maxSelected >= 1) { "风格标签上限至少 1" }
-        val existing = selected.firstOrNull { it.tagId == tagId }
+        // 输入已超限时先收敛：从尾部先丢推断、再丢手选，结果不超上限。
+        val normalized = normalize(selected, maxSelected)
+        val existing = normalized.firstOrNull { it.tagId == tagId }
         if (existing != null) {
             // 同标签手选确认推断结果：升级为手选，位置不变。
             return if (existing.source == StyleTagSource.INFERRED && source == StyleTagSource.MANUAL) {
-                selected.map { if (it.tagId == tagId) it.copy(source = StyleTagSource.MANUAL) else it }
+                normalized.map { if (it.tagId == tagId) it.copy(source = StyleTagSource.MANUAL) else it }
             } else {
-                selected
+                normalized
             }
         }
-        if (selected.size < maxSelected) return selected + SelectedStyleTag(tagId, source)
-        if (source == StyleTagSource.INFERRED) return selected
-        val firstInferred = selected.indexOfFirst { it.source == StyleTagSource.INFERRED }
-        if (firstInferred < 0) return selected
-        return selected.filterIndexed { index, _ -> index != firstInferred } +
+        if (normalized.size < maxSelected) return normalized + SelectedStyleTag(tagId, source)
+        if (source == StyleTagSource.INFERRED) return normalized
+        val firstInferred = normalized.indexOfFirst { it.source == StyleTagSource.INFERRED }
+        if (firstInferred < 0) return normalized
+        return normalized.filterIndexed { index, _ -> index != firstInferred } +
             SelectedStyleTag(tagId, source)
+    }
+
+    /** 收敛到上限：保留手选优先，超限从尾部先丢推断标签。 */
+    fun normalize(selected: List<SelectedStyleTag>, maxSelected: Int): List<SelectedStyleTag> {
+        require(maxSelected >= 1) { "风格标签上限至少 1" }
+        if (selected.size <= maxSelected) return selected
+        val manual = selected.filter { it.source == StyleTagSource.MANUAL }
+        val inferred = selected.filter { it.source == StyleTagSource.INFERRED }
+        return (manual + inferred).take(maxSelected)
+            .sortedBy { selected.indexOf(it) }
     }
 
     fun remove(selected: List<SelectedStyleTag>, tagId: String): List<SelectedStyleTag> =
@@ -170,19 +185,25 @@ object CollectionSyncRules {
 
 /** 尺码编辑弹层单位校验。只认 cm/kg，写错单位明示，不静默换算。 */
 object BodySizeRules {
-    // 待裁决：合理范围设计包未定死，先用宽松防误填范围，定版后改这一处。
-    val HEIGHT_CM_RANGE = 100.0..220.0
-    val WEIGHT_KG_RANGE = 30.0..200.0
+    // 待裁决：合理范围设计包未定死，不写死门槛；调用方定版后传 range 才拦范围。
 
     sealed interface ParseResult {
         data class Ok(val value: Double) : ParseResult
         data class Error(val message: String) : ParseResult
     }
 
-    fun parseHeightCm(raw: String): ParseResult = parse(raw, "cm", HEIGHT_CM_RANGE, "身高")
-    fun parseWeightKg(raw: String): ParseResult = parse(raw, "kg", WEIGHT_KG_RANGE, "体重")
+    fun parseHeightCm(raw: String, range: ClosedFloatingPointRange<Double>? = null): ParseResult =
+        parse(raw, "cm", range, "身高")
 
-    private fun parse(raw: String, unit: String, range: ClosedFloatingPointRange<Double>, label: String): ParseResult {
+    fun parseWeightKg(raw: String, range: ClosedFloatingPointRange<Double>? = null): ParseResult =
+        parse(raw, "kg", range, "体重")
+
+    private fun parse(
+        raw: String,
+        unit: String,
+        range: ClosedFloatingPointRange<Double>?,
+        label: String,
+    ): ParseResult {
         val text = raw.trim().lowercase()
         if (text.isEmpty()) return ParseResult.Error("${label}不能为空")
         val numberPart = text.removeSuffix(unit).trim()
@@ -191,7 +212,8 @@ object BodySizeRules {
         }
         val value = numberPart.toDoubleOrNull()
             ?: return ParseResult.Error("${label}请输入数字")
-        if (value !in range) {
+        if (value <= 0.0) return ParseResult.Error("${label}必须大于 0")
+        if (range != null && value !in range) {
             return ParseResult.Error("${label}应在 ${range.start.toInt()} 到 ${range.endInclusive.toInt()} $unit 之间")
         }
         return ParseResult.Ok(value)
