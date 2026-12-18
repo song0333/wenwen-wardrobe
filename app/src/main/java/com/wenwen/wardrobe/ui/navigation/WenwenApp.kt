@@ -1,14 +1,19 @@
 package com.wenwen.wardrobe.ui.navigation
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -56,13 +63,26 @@ import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
+import com.wenwen.wardrobe.data.backup.BackupConflictChoice
+import com.wenwen.wardrobe.data.backup.BackupException
+import com.wenwen.wardrobe.data.backup.BackupService
+import com.wenwen.wardrobe.data.backup.BackupSettings
+import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.settings.ReminderScheduler
 import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.BackupPhase
 import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.ClearAllStep
+import com.wenwen.wardrobe.ui.settingsdetail.ConflictChoice
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationPermission
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.RecycleItem
 import com.wenwen.wardrobe.ui.settingsdetail.ReminderSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.RestoreConflict
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
+import com.wenwen.wardrobe.ui.settingsdetail.SettingsOperationResult
+import com.wenwen.wardrobe.ui.settingsdetail.StorageBreakdown
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
@@ -73,6 +93,9 @@ import com.wenwen.wardrobe.update.UpdateInstaller
 import com.wenwen.wardrobe.update.UpdateManifest
 import com.wenwen.wardrobe.update.UpdateNotes
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +150,8 @@ private sealed interface SelectorContext {
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
+    /** 23-29 备份/恢复/清空共用同一数据库实例；为空时执行入口明示未接线。 */
+    database: WardrobeDatabase? = null,
     /** 20/21 本地库仓储。生产由 MainActivity 同一数据库注入；为空时只走演示会话。 */
     itemRepository: ItemRepository? = null,
     outfitRepository: OutfitRepository? = null,
@@ -198,7 +223,8 @@ fun WenwenApp(
     var editLeaving by remember { mutableStateOf(false) }
     // 23–29 设置二级共享同一状态真源（Issue #88 集成）：初值读现有偏好键，
     // 变更即时落盘；09 与七页共用，23/28 同一开关、27 外观即时生效。
-    // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
+    // 备份/恢复/导出/清空走 BackupService 真执行；database 为空（预览/测试）
+    // 时 executionWired=false，页面明示未接线，不报成功。
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 身体信息（线 C BodyInfoStore 定版）：11 尺码页与 20 编辑页共用同一
@@ -225,8 +251,15 @@ fun WenwenApp(
             PackageManager.PERMISSION_GRANTED
         ) {
             NotificationPermission.GRANTED
+        } else if (settingsPrefs.getBoolean("notification-permission-asked", false) &&
+            (context as? Activity)?.shouldShowRequestPermissionRationale(
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != true
+        ) {
+            // 问过且系统不再弹框，视为已被关闭，引导去系统设置。
+            NotificationPermission.DENIED
         } else {
-            // 未授权分不清从未询问与被拒，不谎称已被系统关闭。
+            // 从未询问或可再次询问，不谎称已被系统关闭。
             NotificationPermission.UNKNOWN
         }
     fun cachedNotes(channel: UpdateChannel): CachedUpdateNotes? =
@@ -253,8 +286,23 @@ fun WenwenApp(
                     1f,
                 ) == 0f,
                 appearance = appearance,
+                executionWired = database != null,
             ),
         )
+    }
+    // 从系统设置改完通知权限回来，ON_RESUME 刷新权限态，不显示旧值。
+    val lifecycleOwner = context as? androidx.activity.ComponentActivity
+    DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner == null) return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                settingsDetailState = settingsDetailState.copy(
+                    notificationPermission = notificationPermission(),
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var updateApk by remember { mutableStateOf<File?>(null) }
@@ -263,7 +311,57 @@ fun WenwenApp(
     // 请求代次：取消/重下/切渠道后，旧任务迟到回填一律丢弃（codex 评审 P1）。
     var checkGeneration by remember { mutableIntStateOf(0) }
     var downloadGeneration by remember { mutableIntStateOf(0) }
+    val backupService = remember(database) {
+        database?.let {
+            BackupService(context, it, UpdateInstaller.currentVersion(context).first)
+        }
+    }
+    // 打开通知类开关但没权限：先申请，被拒开关回弹并明示去系统设置；
+    // 站内备份提醒不依赖通知权限，是权限拒绝时的替代路径。
+    var pendingPermissionIntent by remember {
+        mutableStateOf<SettingsDetailState?>(null)
+    }
+    // 权限回调与 applySettingsDetail 互相引用，用持有者打破声明顺序。
+    val applySettingsDetailRef = remember {
+        mutableStateOf<(SettingsDetailState) -> Unit>({})
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val intended = pendingPermissionIntent
+        pendingPermissionIntent = null
+        if (granted && intended != null) {
+            applySettingsDetailRef.value(
+                intended.copy(notificationPermission = NotificationPermission.GRANTED),
+            )
+        } else {
+            settingsDetailState = settingsDetailState.copy(
+                notificationPermission = NotificationPermission.DENIED,
+            )
+        }
+    }
     fun applySettingsDetail(next: SettingsDetailState) {
+        val prev = settingsDetailState
+        val turningOnNotification =
+            (next.dailyReminder && !prev.dailyReminder) ||
+                (next.notifyUpdateAvailable && !prev.notifyUpdateAvailable) ||
+                (next.notifyBackup && !prev.notifyBackup)
+        if (turningOnNotification &&
+            notificationPermission() != NotificationPermission.GRANTED
+        ) {
+            val reverted = next.copy(
+                dailyReminder = prev.dailyReminder,
+                notifyUpdateAvailable = prev.notifyUpdateAvailable,
+                notifyBackup = prev.notifyBackup,
+            )
+            settingsDetailState = reverted
+            settingsPrefs.edit()
+                .putBoolean("notification-permission-asked", true)
+                .apply()
+            pendingPermissionIntent = next
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
         settingsDetailState = next
         settingsPrefs.edit()
             .putBoolean("reminder", next.dailyReminder)
@@ -275,7 +373,15 @@ fun WenwenApp(
             .putBoolean("reduce-motion", next.reduceMotionManual)
             .apply()
         if (next.appearance != appearance) onAppearanceChange(next.appearance)
+        if (next.dailyReminder != prev.dailyReminder ||
+            next.notifyBackup != prev.notifyBackup ||
+            next.reminderHour != prev.reminderHour ||
+            next.reminderMinute != prev.reminderMinute
+        ) {
+            ReminderScheduler.reschedule(context)
+        }
     }
+    applySettingsDetailRef.value = ::applySettingsDetail
     // 09 分段改外观后，27 的选中态跟随同一真源。
     LaunchedEffect(appearance) {
         if (settingsDetailState.appearance != appearance) {
@@ -310,6 +416,10 @@ fun WenwenApp(
                 val newer = manifest.isNewerThan(
                     UpdateInstaller.currentVersion(context).second,
                 )
+                if (newer) {
+                    // 28 更新可用开关开且有权限且当天没发过才推送。
+                    ReminderScheduler.notifyUpdateAvailable(context, manifest.versionName)
+                }
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = if (newer) {
                         UpdatePhase.Available(manifest.versionName, "刚刚")
@@ -429,6 +539,286 @@ fun WenwenApp(
             changelogSummary = cachedNotes(next)?.let { UpdateNotes.summary(it.releaseNotes) },
             changelogCachedLabel = null,
         )
+    }
+
+
+    // ---- 23-29 真执行接线（Issue #88 线 B）：备份/恢复/存储/隐私/提醒 ----
+    fun settingsDateLabel(millis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(millis))
+    fun settingsBytesLabel(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
+        bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
+        else -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
+    }
+    fun refreshSettingsData() {
+        val service = backupService ?: return
+        scope.launch {
+            val refreshed = withContext(Dispatchers.IO) {
+                val data = service.loadData()
+                val storage = service.storageBytes()
+                val deleted = service.deletedItems()
+                Triple(data, storage, deleted)
+            }
+            val (data, storage, deleted) = refreshed
+            settingsDetailState = settingsDetailState.copy(
+                executionWired = true,
+                storage = StorageBreakdown(
+                    photoLabel = settingsBytesLabel(storage.photoBytes),
+                    dataLabel = settingsBytesLabel(storage.dataBytes),
+                    snapshotLabel = settingsBytesLabel(storage.snapshotBytes),
+                    snapshotCleanable = storage.dailySnapshotBytes > 0,
+                    totalLabel = settingsBytesLabel(
+                        storage.photoBytes + storage.dataBytes + storage.snapshotBytes,
+                    ),
+                ),
+                recycleCount = deleted.size,
+                recycleItems = deleted.map { item ->
+                    RecycleItem(
+                        id = item.id,
+                        label = item.name,
+                        deletedLabel = "删除于 " +
+                            settingsDateLabel(item.deletedAt ?: 0L) + " · 三十天内找回",
+                    )
+                },
+                lastBackupLabel = service.lastBackupAtMillis()
+                    ?.let { settingsDateLabel(it) },
+                backupOverdueDot = settingsDetailState.backupReminderInApp &&
+                    service.backupOverdue(data.aliveItemCount),
+                undoRestoreAvailable = service.undoAvailable(),
+                bodyInfoPresent = service.bodyInfoPresent(),
+                overwriteClearCount = data.aliveItemCount,
+            )
+        }
+    }
+    fun syncAppliedSettings(applied: BackupSettings?) {
+        if (applied == null) return
+        val mode = AppearanceMode.fromStorage(applied.appearance)
+        settingsDetailState = settingsDetailState.copy(
+            dailyReminder = applied.dailyReminder,
+            reminderHour = applied.reminderHour,
+            reminderMinute = applied.reminderMinute,
+            backupReminderInApp = applied.backupReminderInApp,
+            notifyUpdateAvailable = applied.notifyUpdateAvailable,
+            notifyBackup = applied.notifyBackup,
+            reduceMotionManual = applied.reduceMotionManual,
+            appearance = mode,
+            bodyInfoPresent = applied.bodyHeightCm != null ||
+                applied.bodyWeightKg != null,
+        )
+        if (mode != appearance) onAppearanceChange(mode)
+        bodyInfo = bodyInfoStore.load()
+        likedIds = applied.likedItemIds
+        ReminderScheduler.reschedule(context)
+    }
+    // 启动先处理未完成恢复日志，再留每日快照、刷真数据、按偏好排提醒。
+    LaunchedEffect(backupService) {
+        ReminderScheduler.reschedule(context)
+        val service = backupService ?: return@LaunchedEffect
+        val recoveryMessage = withContext(Dispatchers.IO) {
+            val message = service.recoverIfNeeded()
+            service.purgeExpiredDeleted()
+            service.ensureDailySnapshot()
+            message
+        }
+        if (recoveryMessage != null) {
+            settingsDetailState = settingsDetailState.copy(
+                restoreMessage = recoveryMessage,
+            )
+        }
+        refreshSettingsData()
+    }
+    var pendingExportFromPrivacy by remember { mutableStateOf(false) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        // octet-stream 避免系统给 .wenwen-backup 文件名再加 .zip 后缀。
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri: Uri? ->
+        val service = backupService
+        if (uri == null || service == null) {
+            // 用户取消选位置：不记上次备份，备份与隐私导出状态都回到空闲。
+            pendingExportFromPrivacy = false
+            settingsDetailState = settingsDetailState.copy(
+                backupPhase = BackupPhase.Idle,
+                exportResult = SettingsOperationResult.IDLE,
+            )
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val manifest = context.contentResolver.openOutputStream(uri)
+                        ?.use { output -> service.exportTo(output) }
+                        ?: throw BackupException.IoFailed("打不开选中的位置")
+                    // 写完并关闭成功才记上次备份时间。
+                    service.markExported(manifest.exportedAtMillis)
+                    manifest
+                }
+            }
+            result.onSuccess { manifest ->
+                settingsDetailState = settingsDetailState.copy(
+                    backupPhase = BackupPhase.Done(
+                        settingsDateLabel(manifest.exportedAtMillis),
+                    ),
+                    lastBackupLabel = settingsDateLabel(manifest.exportedAtMillis),
+                    backupOverdueDot = false,
+                    exportResult = if (pendingExportFromPrivacy) {
+                        SettingsOperationResult.COMPLETED
+                    } else {
+                        settingsDetailState.exportResult
+                    },
+                )
+                refreshSettingsData()
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                settingsDetailState = settingsDetailState.copy(
+                    backupPhase = BackupPhase.Failed(
+                        error.message ?: "备份失败，原数据保留，可重试",
+                    ),
+                    exportResult = if (pendingExportFromPrivacy) {
+                        SettingsOperationResult.FAILED
+                    } else {
+                        settingsDetailState.exportResult
+                    },
+                )
+            }
+        }
+    }
+    fun startExport(fromPrivacy: Boolean) {
+        val service = backupService
+        if (service == null) {
+            settingsDetailState = settingsDetailState.copy(
+                backupPhase = BackupPhase.Failed("备份执行未接线，尚未备份。"),
+                exportResult = SettingsOperationResult.NOT_WIRED,
+            )
+            return
+        }
+        pendingExportFromPrivacy = fromPrivacy
+        if (fromPrivacy) {
+            settingsDetailState = settingsDetailState.copy(
+                exportResult = SettingsOperationResult.IN_PROGRESS,
+            )
+        }
+        exportLauncher.launch(service.exportFileName())
+    }
+    val restorePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        val service = backupService
+        if (uri == null || service == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw BackupException.IoFailed("打不开选中的文件")
+                    service.prepareRestore(input)
+                }
+            }
+            result.onSuccess { preview ->
+                settingsDetailState = settingsDetailState.copy(
+                    restorePreviewLabel = "备份于 " +
+                        settingsDateLabel(preview.manifest.exportedAtMillis) +
+                        " · ${preview.aliveItemCount} 件单品 · " +
+                        "${preview.manifest.photoCount} 张照片，校验已通过",
+                    restoreConflicts = preview.conflicts.map { conflict ->
+                        RestoreConflict(
+                            id = conflict.key,
+                            label = conflict.label,
+                            detail = "本机" +
+                                (if (conflict.localDeleted) "已删除" else "在用") +
+                                "，改于 " + settingsDateLabel(conflict.localUpdatedAt) +
+                                "；备份" +
+                                (if (conflict.backupDeleted) "已删除" else "在用") +
+                                "，改于 " + settingsDateLabel(conflict.backupUpdatedAt),
+                            choice = if (
+                                conflict.defaultChoice == BackupConflictChoice.USE_BACKUP
+                            ) {
+                                ConflictChoice.USE_BACKUP
+                            } else {
+                                ConflictChoice.KEEP_LOCAL
+                            },
+                        )
+                    },
+                    overwriteClearCount = preview.overwriteClearCount,
+                    restoreMessage = null,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                settingsDetailState = settingsDetailState.copy(
+                    restorePreviewLabel = null,
+                    restoreConflicts = emptyList(),
+                    restoreMessage = error.message
+                        ?: "这个备份文件没通过校验，原数据没有动。",
+                )
+            }
+        }
+    }
+    fun applyRestore(overwrite: Boolean, conflicts: List<RestoreConflict>) {
+        val service = backupService ?: return
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    if (overwrite) {
+                        service.applyOverwrite()
+                    } else {
+                        service.applyMerge(
+                            conflicts.associate { conflict ->
+                                conflict.id to if (
+                                    conflict.choice == ConflictChoice.USE_BACKUP
+                                ) {
+                                    BackupConflictChoice.USE_BACKUP
+                                } else {
+                                    BackupConflictChoice.KEEP_LOCAL
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            result.onSuccess { restored ->
+                settingsDetailState = settingsDetailState.copy(
+                    restoreConflicts = emptyList(),
+                    restorePreviewLabel = null,
+                    restoreMessage = "恢复完成：${restored.aliveItemCount} 件单品、" +
+                        "${restored.outfitCount} 套搭配" +
+                        if (restored.keptLocalConflicts > 0) {
+                            "，${restored.keptLocalConflicts} 处冲突保留了本机版本"
+                        } else {
+                            ""
+                        } + "。七天内可撤销。",
+                    undoRestoreAvailable = true,
+                )
+                syncAppliedSettings(restored.appliedSettings)
+                refreshSettingsData()
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                settingsDetailState = settingsDetailState.copy(
+                    restoreMessage = error.message
+                        ?: "恢复没完成，原数据保留，可重试。",
+                )
+                refreshSettingsData()
+            }
+        }
+    }
+    fun undoRestore() {
+        val service = backupService ?: return
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { service.undoRestore() }
+            }
+            result.onSuccess { restored ->
+                settingsDetailState = settingsDetailState.copy(
+                    restoreMessage = "已撤销上次恢复，回到恢复前的数据。",
+                    undoRestoreAvailable = false,
+                )
+                syncAppliedSettings(restored.appliedSettings)
+                refreshSettingsData()
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                settingsDetailState = settingsDetailState.copy(
+                    restoreMessage = error.message ?: "撤销没完成，可重试。",
+                )
+            }
+        }
     }
 
     // ---- 20/21 接线辅助（Issue #126 线 A） ----
@@ -630,6 +1020,10 @@ fun WenwenApp(
                     reminderTimeLabel = (if (settingsDetailState.reminderHour < 12) "早上 " else "下午 ") +
                         "${settingsDetailState.reminderHour}:" +
                         "%02d".format(settingsDetailState.reminderMinute),
+                    backupSummary = settingsDetailState.lastBackupLabel
+                        ?.let { "上次备份 $it" },
+                    storageSummary = settingsDetailState.storage
+                        ?.totalLabel?.takeIf { it.isNotEmpty() },
                 )
             } else if (route == WenwenRoute.TryOn) {
                 TryOnScreen(
@@ -1277,6 +1671,51 @@ fun WenwenApp(
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
+                    onBackupNow = { startExport(fromPrivacy = false) },
+                    onPickRestoreFile = {
+                        restorePickerLauncher.launch(arrayOf("*/*"))
+                    },
+                    onCancelRestorePreview = {
+                        backupService?.cancelPreview()
+                        settingsDetailState = settingsDetailState.copy(
+                            restorePreviewLabel = null,
+                            restoreConflicts = emptyList(),
+                            restoreMessage = null,
+                        )
+                    },
+                    onRestoreMerge = { conflicts ->
+                        applyRestore(overwrite = false, conflicts = conflicts)
+                    },
+                    onRestoreOverwrite = {
+                        applyRestore(overwrite = true, conflicts = emptyList())
+                    },
+                    onCleanSnapshot = {
+                        val service = backupService
+                        if (service == null) {
+                            false
+                        } else {
+                            service.cleanDailySnapshots()
+                            refreshSettingsData()
+                            true
+                        }
+                    },
+                    onUndoRestore = ::undoRestore,
+                    onRestoreRecycleItem = { id ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                backupService?.restoreDeletedItem(id)
+                            }
+                            refreshSettingsData()
+                        }
+                    },
+                    onPurgeRecycleItem = { id ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                backupService?.purgeDeletedItem(id)
+                            }
+                            refreshSettingsData()
+                        }
+                    },
                 )
             } else if (route == WenwenRoute.ThemeSettings) {
                 ThemeSettingsScreen(
@@ -1307,6 +1746,63 @@ fun WenwenApp(
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
+                    onClearBodyInfo = {
+                        val service = backupService
+                        if (service == null) {
+                            false
+                        } else {
+                            service.clearBodyInfo()
+                            bodyInfo = bodyInfoStore.load()
+                            true
+                        }
+                    },
+                    onExportData = { startExport(fromPrivacy = true) },
+                    onClearAllData = {
+                        val service = backupService
+                        if (service == null) {
+                            settingsDetailState = settingsDetailState.copy(
+                                clearAllStep = ClearAllStep.IDLE,
+                                clearAllMessage = "清空执行未接线，数据没有动。",
+                            )
+                        } else {
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        service.clearAllData()
+                                    }
+                                }
+                                result.onSuccess { partialMessage ->
+                                    ReminderScheduler.clearGate(context)
+                                    likedIds = emptySet()
+                                    bodyInfo = bodyInfoStore.load()
+                                    settingsDetailState = settingsDetailState.copy(
+                                        clearAllStep = if (partialMessage == null) {
+                                            ClearAllStep.DONE
+                                        } else {
+                                            ClearAllStep.IDLE
+                                        },
+                                        clearAllMessage = partialMessage,
+                                        bodyInfoPresent = false,
+                                        recycleCount = 0,
+                                        recycleItems = emptyList(),
+                                        restorePreviewLabel = null,
+                                        restoreConflicts = emptyList(),
+                                        undoRestoreAvailable = false,
+                                        lastBackupLabel = null,
+                                        backupOverdueDot = false,
+                                    )
+                                    refreshSettingsData()
+                                }.onFailure { error ->
+                                    if (error is CancellationException) throw error
+                                    settingsDetailState = settingsDetailState.copy(
+                                        clearAllStep = ClearAllStep.IDLE,
+                                        clearAllMessage = error.message
+                                            ?: "清空没完成，数据保留，可重试。",
+                                    )
+                                }
+                            }
+                        }
+                    },
                     onBackupFirst = {
                         navigator.navigate(WenwenRoute.BackupSettings)
                         version++

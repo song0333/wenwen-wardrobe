@@ -81,6 +81,17 @@ class SettingsDetailHostScreenTest {
         composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 
+    @Test fun backupPageShowsPickFileEntryAndHonestUnwiredWithoutDatabase() {
+        // 宿主测试不注入 database：执行未接线必须明示，不假装可恢复。
+        launchToSettings()
+        composeRule.onNodeWithText("备份衣橱").performScrollTo().performClick()
+        composeRule.onNodeWithText("照片和记录都在本机").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("从备份恢复，默认合并，可选覆盖")
+            .performClick()
+        composeRule.onNodeWithText("备份恢复执行未接线，尚未恢复。").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+    }
+
     @Test fun allSevenSettingsEntriesOpenAndReturn() {
         launchToSettings()
         openAndBack("提醒时间", "每天最多一条，不催不愧疚")

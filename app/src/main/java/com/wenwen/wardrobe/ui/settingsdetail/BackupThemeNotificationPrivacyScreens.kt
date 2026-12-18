@@ -7,6 +7,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,22 +28,30 @@ fun BackupSettingsScreen(
     onStateChange: (SettingsDetailState) -> Unit = {},
     /** 接线方执行真实备份/恢复/清理并回填状态。 */
     onBackupNow: () -> Unit = {},
-    /** 执行回调返回 true 才进入完成态；false 不报成功，结果经状态回填。 */
-    onRestoreMerge: (List<RestoreConflict>) -> Boolean = { false },
-    onRestoreOverwrite: () -> Boolean = { false },
+    /** 打开系统文件选择器选备份包，校验与冲突预览经状态回填。 */
+    onPickRestoreFile: () -> Unit = {},
+    onCancelRestorePreview: () -> Unit = {},
+    /** 异步执行，结果经 initialState 回填；页面不先报成功。 */
+    onRestoreMerge: (List<RestoreConflict>) -> Unit = {},
+    onRestoreOverwrite: () -> Unit = {},
+    /** 清理快照同步执行，返回 true 才更新明细。 */
     onCleanSnapshot: () -> Boolean = { false },
-    onUndoRestore: () -> Boolean = { false },
+    onUndoRestore: () -> Unit = {},
+    onRestoreRecycleItem: (String) -> Unit = {},
+    onPurgeRecycleItem: (String) -> Unit = {},
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
     val controller = binding.controller
     val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmOverwrite by remember { mutableStateOf(false) }
+    var purgeTarget by remember { mutableStateOf<RecycleItem?>(null) }
     fun apply(next: SettingsDetailState) = binding.apply(next)
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
     }
     fun startBackup() {
+        if (!state.executionWired) return
         val next = controller.startBackup()
         if (next != state) {
             apply(next)
@@ -85,50 +94,63 @@ fun BackupSettingsScreen(
             onClick = { toggle("restore") },
         )
         if (expanded == "restore") {
-            if (state.restoreConflicts.isEmpty()) {
-                SettingsStatusText("没有冲突。恢复默认合并，恢复前会自动临时备份，七天内可撤销。")
+            if (!state.executionWired) {
+                SettingsStatusText("备份恢复执行未接线，尚未恢复。")
+            } else if (state.restorePreviewLabel == null) {
+                SettingsStatusText(
+                    "先选备份文件校验，再预览冲突逐项选择。默认合并，恢复前自动临时备份，七天内可撤销。",
+                )
+                Row {
+                    SettingsSmallButton("选择备份文件", filled = true, onClick = onPickRestoreFile)
+                }
             } else {
-                SettingsStatusText("先预览冲突，逐项选择，不整包覆盖：")
-                state.restoreConflicts.forEach { conflict ->
-                    SettingsCardRow(
-                        title = conflict.label,
-                        description = conflict.detail +
-                            if (conflict.choice == ConflictChoice.KEEP_LOCAL) {
-                                " · 保留本机"
-                            } else {
-                                " · 用备份"
+                SettingsStatusText(state.restorePreviewLabel)
+                if (state.restoreConflicts.isEmpty()) {
+                    SettingsStatusText("没有冲突，可以直接合并恢复。")
+                } else {
+                    SettingsStatusText("先预览冲突，逐项选择，不整包覆盖：")
+                    state.restoreConflicts.forEach { conflict ->
+                        SettingsCardRow(
+                            title = conflict.label,
+                            description = conflict.detail +
+                                if (conflict.choice == ConflictChoice.KEEP_LOCAL) {
+                                    " · 保留本机"
+                                } else {
+                                    " · 用备份"
+                                },
+                            showCheck = conflict.choice == ConflictChoice.USE_BACKUP,
+                            onClick = {
+                                apply(
+                                    controller.setConflictChoice(
+                                        conflict.id,
+                                        if (conflict.choice == ConflictChoice.KEEP_LOCAL) {
+                                            ConflictChoice.USE_BACKUP
+                                        } else {
+                                            ConflictChoice.KEEP_LOCAL
+                                        },
+                                    ),
+                                )
                             },
-                        showCheck = conflict.choice == ConflictChoice.USE_BACKUP,
-                        onClick = {
-                            apply(
-                                controller.setConflictChoice(
-                                    conflict.id,
-                                    if (conflict.choice == ConflictChoice.KEEP_LOCAL) {
-                                        ConflictChoice.USE_BACKUP
-                                    } else {
-                                        ConflictChoice.KEEP_LOCAL
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                    SettingsRowGap()
+                        )
+                        SettingsRowGap()
+                    }
+                }
+                Row {
+                    SettingsSmallButton("合并恢复", filled = true, onClick = {
+                        onRestoreMerge(state.restoreConflicts)
+                    })
+                    Spacer(Modifier.width(10.dp))
+                    SettingsSmallButton("覆盖恢复", onClick = { confirmOverwrite = true })
+                    Spacer(Modifier.width(10.dp))
+                    SettingsSmallButton("取消预览", onClick = onCancelRestorePreview)
                 }
             }
-            Row {
-                SettingsSmallButton("合并恢复", filled = true, onClick = {
-                    if (onRestoreMerge(state.restoreConflicts)) {
-                        apply(controller.restoreDone())
-                    }
-                })
-                Spacer(Modifier.width(10.dp))
-                SettingsSmallButton("覆盖恢复", onClick = { confirmOverwrite = true })
+            if (state.restoreMessage != null) {
+                SettingsStatusText(state.restoreMessage)
             }
             if (state.undoRestoreAvailable) {
                 Row {
-                    SettingsSmallButton("撤销上次恢复", onClick = {
-                        if (onUndoRestore()) apply(controller.undoRestoreDone())
-                    })
+                    SettingsSmallButton("撤销上次恢复", onClick = onUndoRestore)
                 }
             }
         }
@@ -144,12 +166,32 @@ fun BackupSettingsScreen(
             onClick = { toggle("recycle") },
         )
         if (expanded == "recycle") {
-            SettingsStatusText("删除的单品三十天内可找回，超过自动彻底删除。")
+            if (state.recycleItems.isEmpty()) {
+                SettingsStatusText("删除的单品三十天内可找回，超过自动彻底删除。")
+            } else {
+                state.recycleItems.forEach { item ->
+                    SettingsCardRow(
+                        title = item.label,
+                        description = item.deletedLabel,
+                    )
+                    Row {
+                        SettingsSmallButton("找回", filled = true, onClick = {
+                            onRestoreRecycleItem(item.id)
+                        })
+                        Spacer(Modifier.width(10.dp))
+                        SettingsSmallButton("彻底删除", onClick = { purgeTarget = item })
+                    }
+                    SettingsRowGap()
+                }
+            }
         }
         SettingsRowGap()
         SettingsCardRow(
             title = "存储占用",
-            description = state.storage?.let { "照片 ${it.photoLabel} · 快照可清理" }
+            description = state.storage?.let {
+                "照片 ${it.photoLabel} · " +
+                    if (it.snapshotCleanable) "快照可清理" else "暂无快照"
+            }
                 ?: "暂无统计",
             showChevron = true,
             onClick = { toggle("storage") },
@@ -161,7 +203,8 @@ fun BackupSettingsScreen(
             } else {
                 SettingsStatusText(
                     "照片 ${storage.photoLabel}，数据 ${storage.dataLabel}，" +
-                        "快照 ${storage.snapshotLabel}。只能清理快照，不清理衣服照片。",
+                        "快照 ${storage.snapshotLabel}（含恢复撤销临时备份）。" +
+                        "只能清理每日快照，不清理衣服照片和撤销备份。",
                 )
                 Row {
                     SettingsSmallButton(
@@ -182,18 +225,34 @@ fun BackupSettingsScreen(
             title = { Text("覆盖恢复？") },
             text = {
                 Text(
-                    "覆盖会清除本机 ${state.overwriteClearCount} 件与备份不一致的记录，" +
-                        "恢复前会自动临时备份，七天内可撤销。",
+                    "覆盖会清掉本机现在的 ${state.overwriteClearCount} 件单品和全部记录，" +
+                        "换成备份里的。恢复前会自动临时备份，七天内可撤销。",
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOverwrite = false
-                    if (onRestoreOverwrite()) apply(controller.restoreDone())
+                    onRestoreOverwrite()
                 }) { Text("确认覆盖") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmOverwrite = false }) { Text("取消") }
+            },
+        )
+    }
+    purgeTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { purgeTarget = null },
+            title = { Text("彻底删除？") },
+            text = { Text("「${target.label}」会彻底删除，照片没有其他单品在用时一起删，不可找回。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    purgeTarget = null
+                    onPurgeRecycleItem(target.id)
+                }) { Text("确认删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { purgeTarget = null }) { Text("取消") }
             },
         )
     }
@@ -290,7 +349,7 @@ fun NotificationSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "备份提醒",
-            description = "站内为主",
+            description = "超期时每月最多一条",
             switchChecked = state.notifyBackup,
             onSwitchChange = { apply(controller.setNotifyBackup(it)) },
         )
@@ -317,11 +376,12 @@ fun PrivacySettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
     onStateChange: (SettingsDetailState) -> Unit = {},
-    /** 执行回调返回 true 才进入完成态；false 不报成功，结果经状态回填。 */
+    /** 清空身体信息同步执行，返回 true 才更新页面。 */
     onClearBodyInfo: () -> Boolean = { false },
-    /** 结果写入状态呈现；异步完成经 initialState.exportResult 回填。 */
-    onExportData: () -> SettingsOperationResult = { SettingsOperationResult.NOT_WIRED },
-    onClearAllData: () -> Boolean = { false },
+    /** 异步导出，结果经 initialState.exportResult 回填。 */
+    onExportData: () -> Unit = {},
+    /** 异步清空，结果经 initialState.clearAllStep 回填。 */
+    onClearAllData: () -> Unit = {},
     onBackupFirst: () -> Unit = {},
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
@@ -330,6 +390,13 @@ fun PrivacySettingsScreen(
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmClearBody by remember { mutableStateOf(false) }
     var confirmExport by remember { mutableStateOf(false) }
+    var clearingInProgress by remember { mutableStateOf(false) }
+    // 宿主回填完成或失败后复位，失败可再次确认重试。
+    LaunchedEffect(state.clearAllStep) {
+        if (state.clearAllStep != ClearAllStep.SECOND_CONFIRM) {
+            clearingInProgress = false
+        }
+    }
     fun apply(next: SettingsDetailState) = binding.apply(next)
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
@@ -397,6 +464,9 @@ fun PrivacySettingsScreen(
             enabled = state.clearAllStep != ClearAllStep.DONE,
             onClick = { apply(controller.requestClearAll()) },
         )
+        if (state.clearAllMessage != null) {
+            SettingsStatusText(state.clearAllMessage)
+        }
         SettingsFootnote("清空前建议先备份；导出不含账号凭据。")
     }
     if (confirmClearBody) {
@@ -419,11 +489,13 @@ fun PrivacySettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmExport = false },
             title = { Text("导出我的数据？") },
-            text = { Text("打包衣橱与记录，导出包不含账号凭据。") },
+            text = {
+                Text("打包衣橱、记录、设置与身体信息，导出包不含账号凭据。存到自己放心的地方。")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmExport = false
-                    apply(state.copy(exportResult = onExportData()))
+                    onExportData()
                 }) { Text("开始导出") }
             },
             dismissButton = {
@@ -437,8 +509,9 @@ fun PrivacySettingsScreen(
             title = { Text("清空全部数据？") },
             text = {
                 Text(
-                    "将清空衣橱单品、搭配记录、身体信息与回收站，不可恢复。" +
-                        "清空前建议先备份。",
+                    "将清空衣橱单品、搭配、穿着记录、周计划、照片、回收站、" +
+                        "身体信息、喜欢和备份快照，不可恢复。" +
+                        "外观与提醒设置保留。清空前建议先备份。",
                 )
             },
             confirmButton = {
@@ -465,14 +538,14 @@ fun PrivacySettingsScreen(
             title = { Text("再次确认清空") },
             text = { Text("清空后不可恢复，照片和记录都会删除。确定要清空吗？") },
             confirmButton = {
-                TextButton(onClick = {
-                    // 先执行、成功才写已清空；失败回到空闲，数据不动。
-                    if (onClearAllData()) {
-                        apply(controller.confirmClearAllSecond())
-                    } else {
-                        apply(controller.cancelClearAll())
-                    }
-                }) { Text("确认清空") }
+                TextButton(
+                    enabled = !clearingInProgress,
+                    onClick = {
+                        // 异步执行，结果经状态回填；完成前不写已清空。
+                        clearingInProgress = true
+                        onClearAllData()
+                    },
+                ) { Text(if (clearingInProgress) "清空中…" else "确认清空") }
             },
             dismissButton = {
                 TextButton(onClick = { apply(controller.cancelClearAll()) }) {

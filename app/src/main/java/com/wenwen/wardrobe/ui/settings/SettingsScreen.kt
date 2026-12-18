@@ -86,6 +86,9 @@ fun SettingsScreen(
     sharedReduceMotion: Boolean? = null,
     onReduceMotionChange: ((Boolean) -> Unit)? = null,
     reminderTimeLabel: String = "早上 7:30",
+    /** 宿主真数据摘要（26 备份页同一数据源）；为空显示暂无，不冒充已统计。 */
+    backupSummary: String? = null,
+    storageSummary: String? = null,
 ) {
     val context = LocalContext.current
     val colors = LocalWenwenColors.current
@@ -218,7 +221,7 @@ fun SettingsScreen(
         Group("数据") {
             ValueRow(
                 "备份衣橱",
-                screenshotFixture?.backupSummary ?: "暂无备份",
+                screenshotFixture?.backupSummary ?: backupSummary ?: "暂无备份",
                 chevron = true,
                 demoValue = screenshotFixture != null,
                 onClick = { onNavigate(WenwenRoute.BackupSettings) },
@@ -233,7 +236,7 @@ fun SettingsScreen(
             Divider()
             ValueRow(
                 "存储占用",
-                screenshotFixture?.storageSummary ?: "暂无统计",
+                screenshotFixture?.storageSummary ?: storageSummary ?: "暂无统计",
                 demoValue = screenshotFixture != null,
                 onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
