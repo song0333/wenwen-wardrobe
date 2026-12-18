@@ -116,227 +116,234 @@ fun WenwenApp(
         version++
     }
 
-    // 脚手架（整屏底色加底栏叠加）在 WenwenShell，本文只做路由分发。
-    WenwenShell(
-        showsBottomBar = route.showsBottomBar,
-        selectedTab = navigator.currentTab,
-        onSelectTab = {
-            navigator.selectTab(it)
-            version++
-        },
-    ) {
-        if (route == WenwenRoute.Settings) {
-            SettingsScreen(
-                appearance = appearance,
-                onAppearanceChange = onAppearanceChange,
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Today) {
-            TodayRouteContent(
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-            )
-        } else if (route == WenwenRoute.TryOn) {
-            TryOnScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Wardrobe) {
-            WardrobeScreen(
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Shuffle) {
-            ShuffleScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Import) {
-            ImportScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Match) {
-            MatchScreen(
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                onBack = {
-                    if (navigator.canGoBack) {
-                        navigator.goBack()
-                    } else {
-                        navigator.selectTab(WenwenRoute.Today)
-                    }
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.ItemDetail) {
-            ItemDetailScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.SizeAdvice) {
-            SizeAdviceScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.WeekPlan) {
-            WeekPlanScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Likes) {
-            LikesScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Favorites) {
-            FavoritesScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Stats) {
-            StatsScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Share) {
-            ShareScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onNavigate = {
-                    navigator.navigate(it)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.Style) {
-            StyleScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.CaptureFlow) {
-            CaptureFlowScreen(
-                initialState = CaptureUiState.Content(emptyList()),
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                onGoPending = { summary ->
-                    pendingState = PendingUiState.Content(
-                        summary.pending.map { it.toPendingItem() },
-                    )
-                    navigator.navigate(WenwenRoute.PendingConfirm)
-                    version++
-                },
-                onCorrectDirectImported = { shot ->
-                    pendingState = PendingUiState.Content(listOf(shot.toPendingItem()))
-                    navigator.navigate(WenwenRoute.PendingConfirm)
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (route == WenwenRoute.PendingConfirm) {
-            PendingConfirmScreen(
-                onBack = {
-                    navigator.goBack()
-                    version++
-                },
-                modifier = Modifier.fillMaxSize(),
-                initialState = pendingState,
-            )
-        } else PlaceholderScreen(
-            route = route,
-            canGoBack = navigator.canGoBack,
-            onBack = {
-                navigator.goBack()
-                version++
-            },
+    // 今日页组装（脚手架+底栏+内容）全在 WenwenShell.kt 并进截图指纹；
+    // 本文只分发，改其他页面接线不改变今日页整屏图、不触发重截。
+    if (route == WenwenRoute.Today) {
+        TodayRouteContent(
             onNavigate = {
                 navigator.navigate(it)
                 version++
             },
-            modifier = Modifier.fillMaxSize(),
+            onSelectTab = {
+                navigator.selectTab(it)
+                version++
+            },
         )
+    } else {
+        WenwenShell(
+            showsBottomBar = route.showsBottomBar,
+            selectedTab = navigator.currentTab,
+            onSelectTab = {
+                navigator.selectTab(it)
+                version++
+            },
+        ) {
+            if (route == WenwenRoute.Settings) {
+                SettingsScreen(
+                    appearance = appearance,
+                    onAppearanceChange = onAppearanceChange,
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.TryOn) {
+                TryOnScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Wardrobe) {
+                WardrobeScreen(
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Shuffle) {
+                ShuffleScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Import) {
+                ImportScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Match) {
+                MatchScreen(
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    onBack = {
+                        if (navigator.canGoBack) {
+                            navigator.goBack()
+                        } else {
+                            navigator.selectTab(WenwenRoute.Today)
+                        }
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.ItemDetail) {
+                ItemDetailScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.SizeAdvice) {
+                SizeAdviceScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.WeekPlan) {
+                WeekPlanScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Likes) {
+                LikesScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Favorites) {
+                FavoritesScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Stats) {
+                StatsScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Share) {
+                ShareScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onNavigate = {
+                        navigator.navigate(it)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.Style) {
+                StyleScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.CaptureFlow) {
+                CaptureFlowScreen(
+                    initialState = CaptureUiState.Content(emptyList()),
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    onGoPending = { summary ->
+                        pendingState = PendingUiState.Content(
+                            summary.pending.map { it.toPendingItem() },
+                        )
+                        navigator.navigate(WenwenRoute.PendingConfirm)
+                        version++
+                    },
+                    onCorrectDirectImported = { shot ->
+                        pendingState = PendingUiState.Content(listOf(shot.toPendingItem()))
+                        navigator.navigate(WenwenRoute.PendingConfirm)
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.PendingConfirm) {
+                PendingConfirmScreen(
+                    onBack = {
+                        navigator.goBack()
+                        version++
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    initialState = pendingState,
+                )
+            } else PlaceholderScreen(
+                route = route,
+                canGoBack = navigator.canGoBack,
+                onBack = {
+                    navigator.goBack()
+                    version++
+                },
+                onNavigate = {
+                    navigator.navigate(it)
+                    version++
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

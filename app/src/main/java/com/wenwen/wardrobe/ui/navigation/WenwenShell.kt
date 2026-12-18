@@ -51,9 +51,20 @@ fun WenwenShell(
  * 改今日页组装必触发今日页重截，改其他页面接线不触发。
  */
 @Composable
-fun TodayRouteContent(onNavigate: (WenwenRoute) -> Unit) {
-    TodayScreen(
-        onNavigate = onNavigate,
-        modifier = Modifier.fillMaxSize(),
-    )
+fun TodayRouteContent(
+    onNavigate: (WenwenRoute) -> Unit,
+    onSelectTab: (WenwenRoute) -> Unit,
+) {
+    // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
+    // 不能改变今日页整屏图；改这里必触发今日页重截。
+    WenwenShell(
+        showsBottomBar = true,
+        selectedTab = WenwenRoute.Today,
+        onSelectTab = onSelectTab,
+    ) {
+        TodayScreen(
+            onNavigate = onNavigate,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
