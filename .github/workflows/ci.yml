@@ -136,7 +136,7 @@ jobs:
       - name: Prefetch Robolectric android-all
         id: prefetch-robolectric
         # 步级超时兜底：主干冷缓存时 Maven 挂起曾拖满 job 15 分钟被取消（run 50228781305）
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           VER="14-robolectric-10818077-i6"
@@ -146,11 +146,11 @@ jobs:
             "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/$VER"
           )
           mkdir -p "$DIR"
-          download() { # download <文件名> <输出>：主源失败切 Google 镜像，低速中止防挂起
+          download() { # download <文件名> <输出> <单次秒数>：主源失败切镜像，预算留给镜像
             local base
             for base in "${BASES[@]}"; do
-              if curl -fL --retry 2 --retry-all-errors --retry-delay 5 \
-                   --connect-timeout 10 --max-time 90 \
+              if curl -fL --retry 1 --retry-all-errors --retry-delay 5 \
+                   --connect-timeout 10 --max-time "$3" \
                    --speed-limit 10240 --speed-time 20 \
                    -o "$2.tmp" "$base/$1"; then
                 mv "$2.tmp" "$2"
@@ -161,8 +161,11 @@ jobs:
             return 1
           }
           fetch() { # fetch <文件名>：下载构件与校验和并校验，失败即退出
-            download "$1" "$DIR/$1"
-            download "$1.sha512" "$DIR/$1.sha512"
+            # jar 144M 单次 60 秒，两源两试最坏约 4 分钟；小文件 20 秒
+            local budget=20
+            case "$1" in *.jar) budget=60 ;; esac
+            download "$1" "$DIR/$1" "$budget"
+            download "$1.sha512" "$DIR/$1.sha512" 20
             echo "$(cat "$DIR/$1.sha512")  $DIR/$1" | sha512sum -c -
           }
           FETCHED=false
