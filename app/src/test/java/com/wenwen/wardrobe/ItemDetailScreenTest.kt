@@ -55,14 +55,14 @@ class ItemDetailScreenTest {
             .fetchSemanticsNode().boundsInRoot
         val last = composeRule.onNodeWithContentDescription("待修补")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(17f, first.left, 1f)
-        assertEquals(344f, last.right, 1f)
+        assertEquals(20f, first.left, 1f)
+        assertEquals(341f, last.right, 1f)
         assertEquals(first.width, last.width, 1f)
         val button = composeRule.onNodeWithContentDescription("用它搭一套")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(17f, button.left, 1f)
+        assertEquals(20f, button.left, 1f)
         assertEquals(714f, button.top, 1f)
-        assertEquals(327f, button.width, 1f)
+        assertEquals(321f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
         assertEquals(492f, first.top, 1f)
     }
