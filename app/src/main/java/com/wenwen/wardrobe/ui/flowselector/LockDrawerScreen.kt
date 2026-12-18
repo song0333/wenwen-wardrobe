@@ -109,13 +109,36 @@ fun LockDrawerScreen(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 )
                 Box(
-                    Modifier.align(Alignment.TopEnd)
-                        .size(WenwenTokens.Spacing.minTouchTarget)
+                    Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .height(WenwenTokens.Spacing.minTouchTarget)
                         .semantics(mergeDescendants = true) {
                             contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套"
                             selected = likedSnapshot
                         }
                         .clickable(role = Role.Button) {
+                            if (likedSnapshot) { controller.undoLike(); onUndoLike() } else controller.like()
+                            bump()
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(
+                                if (likedSnapshot) R.drawable.ic_like_filled else R.drawable.ic_like,
+                            ),
+                            contentDescription = null,
+                            tint = if (likedSnapshot) colors.accentPink else colors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            if (likedSnapshot) "已喜欢" else "喜欢",
+                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
                             if (likedSnapshot) { controller.undoLike(); onUndoLike() } else controller.like()
                             bump()
                         },
