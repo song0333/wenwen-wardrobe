@@ -62,7 +62,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * 衣物占位用共享集 dress 语义图标、闪光用文字入口，形状差待补齐，不冒充。
  * 取景框亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
  * 因此固定引用 darkColors 的 surface/productCardBackground 令牌，不写死色值。
- * 本 PR 不接导航，接线待 #103 合入后串行补。
+ * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
 @Composable
 fun CaptureFlowScreen(
@@ -75,6 +75,7 @@ fun CaptureFlowScreen(
     onCorrectDirectImported: (CapturedShot) -> Unit = {},
     onRetryOpenCamera: () -> Unit = {},
     onShotCaptured: (CapturedShot) -> Unit = {},
+    onGoPending: (IntakeSummary) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -108,7 +109,7 @@ fun CaptureFlowScreen(
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(bottom = navigationBarBottom + 16.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(20.dp))
         FlowHeader(
             title = "连拍录入",
             subtitle = "拍一件，点快门；可连拍多件",
@@ -150,6 +151,7 @@ fun CaptureFlowScreen(
                         summary = null
                         refresh("只重试失败的 $retried 件，成功件保留")
                     },
+                    onGoPending = { onGoPending(summary!!) },
                     onCorrectDirect = { shot ->
                         onCorrectDirectImported(shot)
                         statusText = "打开${shot.label}查看并修改"
@@ -163,7 +165,7 @@ fun CaptureFlowScreen(
                     FlowStatusText("草稿已恢复，接着上次的拍")
                 }
                 Viewfinder()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(13.dp))
                 Text(
                     if (shots.isEmpty()) {
                         "还没拍，先拍一件常穿的"
@@ -175,7 +177,7 @@ fun CaptureFlowScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(13.dp))
                 ThumbnailRow(
                     shots = shots,
                     onRemove = { shot ->
@@ -198,7 +200,7 @@ fun CaptureFlowScreen(
                         refresh("只重试失败的 $retried 件，成功件保留")
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(28.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -226,7 +228,7 @@ fun CaptureFlowScreen(
                         statusText = if (flashOn) "闪光已开" else "闪光已关"
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(24.dp))
                 FlowPrimaryButton(
                     text = "拍完了，去确认（${shots.size}）",
                     enabled = shots.isNotEmpty(),
@@ -408,6 +410,7 @@ private fun TextAction(
 private fun CaptureSummary(
     summary: IntakeSummary,
     onRetryFailed: () -> Unit,
+    onGoPending: () -> Unit,
     onCorrectDirect: (CapturedShot) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -460,6 +463,13 @@ private fun CaptureSummary(
                 Spacer(Modifier.height(4.dp))
             }
             FlowSecondaryButton("只重试失败件", onRetryFailed)
+        }
+        if (summary.pending.isNotEmpty()) {
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            FlowPrimaryButton(
+                text = "去确认待确认的 ${summary.pending.size} 件",
+                onClick = onGoPending,
+            )
         }
     }
 }

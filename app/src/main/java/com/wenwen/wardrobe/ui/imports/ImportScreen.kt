@@ -157,16 +157,14 @@ fun ImportScreen(
                 EntryGrid(
                     pendingCount = controller.pendingCount,
                     onEntry = { entry ->
-                        statusText = when (entry) {
-                            ImportEntry.BURST -> "连拍准备中，一张接一张拍，拍完统一处理"
-                            ImportEntry.ALBUM -> "从相册选多张，一次导入多件"
-                            ImportEntry.OUTFIT_PHOTO -> "拍下上身效果，AI 自动拆解单品"
+                        // 二级流程接线（Issue #85）：连拍/相册/拍今日穿搭进 16，
+                        // 待确认进 17。真实相机与相册选择在 16 页内回调占位。
+                        when (entry) {
+                            ImportEntry.BURST, ImportEntry.ALBUM,
+                            ImportEntry.OUTFIT_PHOTO ->
+                                onNavigate(WenwenRoute.CaptureFlow)
                             ImportEntry.PENDING ->
-                                if (controller.pendingCount > 0) {
-                                    "有 ${controller.pendingCount} 件待确认，核对后加入衣橱"
-                                } else {
-                                    "暂时没有待确认的单品"
-                                }
+                                onNavigate(WenwenRoute.PendingConfirm)
                         }
                     },
                 )
@@ -177,7 +175,7 @@ fun ImportScreen(
                         if (controller.isComplete) {
                             onNavigate(WenwenRoute.Today)
                         } else {
-                            statusText = "连拍准备中，一张接一张拍，拍完统一处理"
+                            onNavigate(WenwenRoute.CaptureFlow)
                         }
                     },
                 )

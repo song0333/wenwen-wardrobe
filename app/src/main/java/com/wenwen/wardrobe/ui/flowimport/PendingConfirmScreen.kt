@@ -60,7 +60,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * 用文字胶囊入口，不拿别的图标顶替；衣物占位用共享集 dress 语义图标。
  * 照片卡亮暗都保持浅米底，固定引用 darkColors.productCardBackground 令牌。
  * 品类行点按在本页内轮换候选品类，18 单品选择器接线待后续串行补。
- * 本 PR 不接导航，接线待 #103 合入后串行补。
+ * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
 @Composable
 fun PendingConfirmScreen(
@@ -102,7 +102,7 @@ fun PendingConfirmScreen(
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(bottom = navigationBarBottom + 16.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(20.dp))
         FlowHeader(
             title = "待确认",
             subtitle = when {
@@ -170,7 +170,7 @@ fun PendingConfirmScreen(
                         refresh(null)
                     },
                 )
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(164.dp))
                 FlowPrimaryButton(
                     text = if (remaining > 1) "确认入库，下一件" else "确认入库",
                     enabled = item.canConfirm,

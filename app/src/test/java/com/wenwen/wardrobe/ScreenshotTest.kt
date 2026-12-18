@@ -45,6 +45,8 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
+import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.style.StyleScreen
@@ -714,6 +716,35 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/match-error-dark.png")
+    }
+
+
+    @Test fun flowImportCaptureLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/flow-import-capture-light.png")
+    }
+
+    @Test fun flowImportCaptureDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/flow-import-capture-dark.png")
+    }
+
+    @Test fun flowImportPendingLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/flow-import-pending-light.png")
+    }
+
+    @Test fun flowImportPendingDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}) }
+        }
+        capture("src/test/screenshots/flow-import-pending-dark.png")
     }
 
     @Test fun importContentLight() {

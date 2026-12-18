@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 16 录入过程 + 17 待确认表单，361x800 同设计图定义。
- * 本 PR 不接 ScreenshotTest 截图基准，像素对齐未验证，不冒充通过。
+ * 截图基准见 ScreenshotTest 的 flow-import 四张，元素量测见 docs/pr-evidence。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,6 +54,7 @@ class FlowImportScreenTest {
             substring = true,
         ).assertIsDisplayed()
         composeRule.onNodeWithText("查看并修改").assertIsDisplayed()
+        composeRule.onNodeWithText("去确认待确认的 2 件").assertIsDisplayed()
     }
 
     @Test fun captureEmptyDisablesFinishAndDeniedOffersAlbum() {

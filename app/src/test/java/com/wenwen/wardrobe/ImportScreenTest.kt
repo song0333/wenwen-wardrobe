@@ -23,8 +23,11 @@ class ImportScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test fun designContentIsShownAndEntriesRespond() {
+        var navigated: com.wenwen.wardrobe.ui.navigation.WenwenRoute? = null
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(onBack = {}, onNavigate = { navigated = it })
+            }
         }
         composeRule.onNodeWithText("录入衣服").assertIsDisplayed()
         composeRule.onNodeWithText("常穿24/30件").assertIsDisplayed()
@@ -33,9 +36,13 @@ class ImportScreenTest {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         composeRule.onNodeWithText("开始连拍").assertIsDisplayed()
+        // 二级流程接线（Issue #85）：待确认入口进 17 待确认表单。
         composeRule.onNodeWithContentDescription("待确认，AI 识别待核对，确认后加入衣橱")
             .performClick()
-        composeRule.onNodeWithText("暂时没有待确认的单品").assertIsDisplayed()
+        org.junit.Assert.assertEquals(
+            com.wenwen.wardrobe.ui.navigation.WenwenRoute.PendingConfirm,
+            navigated,
+        )
     }
 
     @Test fun cameraDeniedOffersAlbumFallback() {
