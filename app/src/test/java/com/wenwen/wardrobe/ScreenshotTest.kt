@@ -746,6 +746,8 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/import-camera-denied-dark.png")
+    }
+
     @Test fun styleContentLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { StyleScreen(onBack = {}) }
