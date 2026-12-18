@@ -123,12 +123,18 @@ jobs:
       # Robolectric 运行时把 android-all 构件下载到 ~/.m2，不进 Gradle 缓存；
       # 冷下载遇网络抖动会让全部 Robolectric 用例同因失败（#106 main、#35）。
       # 缓存该目录并在测试前带重试预下载，升级 Robolectric 或 SDK 时同步改版本。
-      - name: Cache Robolectric android-all
-        uses: actions/cache@v6
+      # restore/save 分离：固定 key 缓存不可覆盖，损坏缓存修复后须存新 key，
+      # 下次 restore-keys 前缀匹配取最近一份。只在实际重下时保存，命中不 churn。
+      - name: Restore Robolectric android-all cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-android-all-14-robolectric-10818077-i6
+          key: robolectric-android-all-14-robolectric-10818077-i6-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            robolectric-android-all-14-robolectric-10818077-i6-
+            robolectric-android-all-14-robolectric-10818077-i6
       - name: Prefetch Robolectric android-all
+        id: prefetch-robolectric
         run: |
           set -euo pipefail
           VER="14-robolectric-10818077-i6"
@@ -145,16 +151,25 @@ jobs:
               -o "$DIR/$1.sha512" "$BASE/$1.sha512"
             echo "$(cat "$DIR/$1.sha512")  $DIR/$1" | sha512sum -c -
           }
+          FETCHED=false
           for f in "android-all-instrumented-$VER.jar" "android-all-instrumented-$VER.pom"; do
             if [ -s "$DIR/$f" ] && [ -s "$DIR/$f.sha512" ] \
                && echo "$(cat "$DIR/$f.sha512")  $DIR/$f" | sha512sum -c -; then
               echo "缓存命中且校验通过：$f"
             else
-              # 缺失、缓存损坏或无校验和：重新下载自愈，不让固定 key 的坏缓存持续
+              # 缺失、缓存损坏或无校验和：重新下载自愈，修复后存新 key
               fetch "$f"
+              FETCHED=true
             fi
           done
+          echo "fetched=$FETCHED" >> "$GITHUB_OUTPUT"
           ls -lh "$DIR"
+      - name: Save Robolectric android-all cache
+        if: steps.prefetch-robolectric.outputs.fetched == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Unit tests and coverage gate
         # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据。
         # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
