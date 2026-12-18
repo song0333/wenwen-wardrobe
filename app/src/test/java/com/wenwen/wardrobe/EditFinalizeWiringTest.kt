@@ -6,7 +6,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import org.junit.Assume.assumeTrue
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
@@ -381,5 +385,112 @@ class EditFinalizeWiringTest {
         } finally {
             db.close()
         }
+    }
+
+    // ------------------------------------------------------------ 证据录制
+    // 设 EDIT_FINALIZE_EVIDENCE_DIR 后本地录制 361x800 亮暗，CI 不设自动跳过。
+    // 流程与 hostDetailEditSaveWritesBackToDetail / hostTryOnFinalizeConfirmAndCorrect
+    // 同一路径：08 详情 -> 20 编辑对应单品 -> 保存回写详情；04 -> 21 完整清单 -> 确认态。
+
+    private fun captureEvidence(name: String, dark: Boolean, flow: () -> Unit) {
+        val dir = System.getenv("EDIT_FINALIZE_EVIDENCE_DIR")
+        assumeTrue("未设 EDIT_FINALIZE_EVIDENCE_DIR，跳过证据录制", !dir.isNullOrBlank())
+        flow()
+        composeRule.waitForIdle()
+        val outDir = File(dir!!).apply { mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            filePath = File(
+                outDir, "edit-finalize-$name-${if (dark) "dark" else "light"}.png",
+            ).absolutePath,
+        )
+    }
+
+    private fun launchDetail(dark: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = dark) {
+                WenwenApp(
+                    initialEntry = WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "coat"),
+                )
+            }
+        }
+        composeRule.onNodeWithText("羊绒大衣").assertExists()
+    }
+
+    private fun launchEdit(dark: Boolean) {
+        launchDetail(dark)
+        composeRule.onNodeWithText("编辑信息").performScrollTo().performClick()
+        composeRule.onNodeWithText("编辑单品").assertExists()
+    }
+
+    private fun launchFinalize(dark: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = dark) {
+                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
+            }
+        }
+        composeRule.onNodeWithContentDescription("就穿这套").performClick()
+        composeRule.onNodeWithText("定版确认").assertExists()
+    }
+
+    @Test fun captureDetailLight() = captureEvidence("detail", false) { launchDetail(false) }
+    @Test fun captureDetailDark() = captureEvidence("detail", true) { launchDetail(true) }
+    @Test fun captureEditLight() = captureEvidence("edit", false) { launchEdit(false) }
+    @Test fun captureEditDark() = captureEvidence("edit", true) { launchEdit(true) }
+
+    @Test fun captureSavedLight() = captureEvidence("saved", false) {
+        launchEdit(false)
+        composeRule.onNodeWithContentDescription("单品名称")
+            .performTextReplacement("驼色羊绒大衣")
+        composeRule.onNodeWithText("完成").performClick()
+        composeRule.onNodeWithText("单品详情").assertExists()
+        composeRule.onNodeWithText("驼色羊绒大衣").assertExists()
+    }
+
+    @Test fun captureSavedDark() = captureEvidence("saved", true) {
+        launchEdit(true)
+        composeRule.onNodeWithContentDescription("单品名称")
+            .performTextReplacement("驼色羊绒大衣")
+        composeRule.onNodeWithText("完成").performClick()
+        composeRule.onNodeWithText("单品详情").assertExists()
+        composeRule.onNodeWithText("驼色羊绒大衣").assertExists()
+    }
+
+    @Test fun captureFinalizeLight() =
+        captureEvidence("finalize", false) { launchFinalize(false) }
+    @Test fun captureFinalizeDark() =
+        captureEvidence("finalize", true) { launchFinalize(true) }
+
+    @Test fun captureConfirmedLight() = captureEvidence("confirmed", false) {
+        launchFinalize(false)
+        listOf(
+            "外套 羊绒大衣，未核对",
+            "上衣 针织打底，未核对",
+            "下装 直筒西裤，未核对",
+            "鞋 乐福鞋，未核对",
+            "包 小号托特包，未核对",
+        ).forEach { description ->
+            composeRule.onNodeWithContentDescription(description)
+                .performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText("就穿这套").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("已记入记录").assertExists()
+    }
+
+    @Test fun captureConfirmedDark() = captureEvidence("confirmed", true) {
+        launchFinalize(true)
+        listOf(
+            "外套 羊绒大衣，未核对",
+            "上衣 针织打底，未核对",
+            "下装 直筒西裤，未核对",
+            "鞋 乐福鞋，未核对",
+            "包 小号托特包，未核对",
+        ).forEach { description ->
+            composeRule.onNodeWithContentDescription(description)
+                .performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText("就穿这套").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("已记入记录").assertExists()
     }
 }
