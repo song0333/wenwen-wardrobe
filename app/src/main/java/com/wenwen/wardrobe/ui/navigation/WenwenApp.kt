@@ -1048,8 +1048,11 @@ fun WenwenApp(
     // 时用演示池，演示池也真走请求管线。真实单品不足以凑五部位时
     // 今日走空状态引导录入，不拿演示套冒充真实推荐。
     LaunchedEffect(wearRecordRepository, roomItems) {
+        // 演示模式只由数据源决定：真实仓储空库走空状态引导录入，
+        // 不拿演示套冒充；真实数据首帧未到时先不产出，避免闪空状态。
+        if (itemRepository != null && roomItems == null) return@LaunchedEffect
         val realItems = roomItems.orEmpty()
-        val isDemo = realItems.isEmpty()
+        val isDemo = itemRepository == null
         val candidates = if (isDemo) demoCandidateItems() else realItems
         val wearFlow = if (wearRecordRepository == null) {
             demoWearRepository.observeAllWearRecords()
@@ -2711,6 +2714,8 @@ fun WenwenApp(
                                     likedIds = emptySet()
                                     removedFavoriteIds = emptySet()
                                     removedLikeIds = emptySet()
+                                    RemovedOutfitPrefs.saveFavorites(context, emptySet())
+                                    RemovedOutfitPrefs.saveLikes(context, emptySet())
                                                                 settingsDetailState = settingsDetailState.copy(
                                         clearAllStep = if (partialMessage == null) {
                                             ClearAllStep.DONE
