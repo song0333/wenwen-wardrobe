@@ -100,6 +100,7 @@ import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
@@ -1463,9 +1464,11 @@ fun WenwenApp(
                                         withContext(intakePersistDispatcher) {
                                             intakePersistMutex.withLock {
                                                 intakeService.confirmPending(item)
+                                                // 标记在锁内更新，排队中的编辑合并
+                                                // 取锁后能看到，不把已入库件写回。
+                                                intakeConfirmedIds += item.id
                                             }
                                         }
-                                        intakeConfirmedIds += item.id
                                         intakeQueue = intakeQueue.filterNot {
                                             it.id == item.id
                                         }
@@ -1484,14 +1487,20 @@ fun WenwenApp(
                                 // 失效会话（返回再进入前的旧页面）整表回写直接拒绝；
                                 // 已确认出队的件过滤掉，不许回队列。
                                 if (sessionAtEntry == pendingSessionSeq) {
-                                    val filtered = queue.filterNot {
-                                        it.id in intakeConfirmedIds
-                                    }
-                                    intakeQueue = filtered
                                     scope.launch(intakePersistDispatcher) {
                                         intakePersistMutex.withLock {
                                             try {
-                                                intakeStore.savePending(filtered)
+                                                // 锁内以最新落盘队列合并编辑：
+                                                // 期间新入队的件保留，已确认件不回队列。
+                                                val merged = mergePendingQueue(
+                                                    latest = intakeStore.loadPending(),
+                                                    edited = queue,
+                                                    confirmedIds = intakeConfirmedIds,
+                                                )
+                                                intakeStore.savePending(merged)
+                                                withContext(Dispatchers.Main) {
+                                                    intakeQueue = merged
+                                                }
                                             } catch (e: Exception) {
                                                 intakeLoadError =
                                                     "待确认选择没存上，照片和已填的先保留在本页"

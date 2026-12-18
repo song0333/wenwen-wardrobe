@@ -327,6 +327,31 @@ data class IntakeCommitResult(
  * 录入提交服务：汇总分流写 Room / 入待确认队列，17 页确认写 Room。
  * 所有写操作失败都抛错或记入 failed，绝不先出队再写库。
  */
+/**
+ * 队列编辑合并：以落盘最新队列为准按 id 合并页面编辑。
+ * 页面快照生成后新入队的件保留，已确认出队的件不回队列，
+ * 编辑件的相对顺序（跳过）保留。整表快照不许无条件覆盖。
+ */
+fun mergePendingQueue(
+    latest: List<PendingItem>,
+    edited: List<PendingItem>,
+    confirmedIds: Set<String>,
+): List<PendingItem> {
+    val latestById = latest.associateBy { it.id }
+    val merged = edited
+        .filter { it.id !in confirmedIds }
+        .map { item ->
+            // 编辑件不在最新队列且未确认：可能是纠正新入队，保留；
+            // 在最新队列的用编辑版（用户选择优先）。
+            if (item.id in latestById) item else item
+        }
+        .toMutableList()
+    val mergedIds = merged.map { it.id }.toSet()
+    latest.filter { it.id !in mergedIds && it.id !in confirmedIds }
+        .forEach { merged += it }
+    return merged
+}
+
 class IntakeService(
     private val itemRepository: ItemRepository,
     private val queueStore: IntakeQueueStore,

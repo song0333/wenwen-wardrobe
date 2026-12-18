@@ -15,6 +15,7 @@ import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.toWardrobeItem
 import java.io.File
 import kotlinx.coroutines.flow.Flow
@@ -287,6 +288,21 @@ class IntakePipelineTest {
         assertThrows(IllegalArgumentException::class.java) {
             FileIntakeQueueStore(dir).loadPending()
         }
+    }
+
+    @Test fun mergeQueueKeepsNewArrivalsAndDropsConfirmed() {
+        val a = pending(id = "a")
+        val b = pending(id = "b", hash = "b".repeat(64))
+        val c = pending(id = "c", hash = "c".repeat(64))
+        // 页面快照只有 A、B（B 已编辑），期间 C 新入队、A 已确认出队。
+        val editedB = b.copy(name = "改名")
+        val merged = mergePendingQueue(
+            latest = listOf(b, c),
+            edited = listOf(a, editedB),
+            confirmedIds = setOf("a"),
+        )
+        assertEquals(listOf("b", "c"), merged.map { it.id })
+        assertEquals("改名", merged.first().name)
     }
 
     @Test fun incompletePendingCannotBecomeWardrobeItem() {
