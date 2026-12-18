@@ -99,7 +99,7 @@ class DemoSessionStore {
                 name = detail.name,
                 category = Category.OUTERWEAR,
                 meta = detail.meta,
-                imageRes = detail.imageRes,
+                imageRes = detail.imageRes ?: R.drawable.demo_item_coat,
                 wearCount = detail.wearCount,
                 lastWornDaysAgo = detail.lastWornDaysAgo,
                 storageLocation = detail.storageLocation,
