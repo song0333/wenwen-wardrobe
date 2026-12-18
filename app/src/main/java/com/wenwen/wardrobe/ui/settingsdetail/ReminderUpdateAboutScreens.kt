@@ -422,7 +422,17 @@ fun AboutSettingsScreen(
                 }
                 BasicTextField(
                     value = feedback,
-                    onValueChange = { feedback = it },
+                    onValueChange = {
+                        feedback = it
+                        // 编辑新内容后旧结果不再代表当前反馈。
+                        if (state.feedbackResult != SettingsOperationResult.IDLE) {
+                            binding.apply(
+                                state.copy(
+                                    feedbackResult = SettingsOperationResult.IDLE,
+                                ),
+                            )
+                        }
+                    },
                     textStyle = WenwenTokens.Typography.caption.copy(
                         fontSize = 13.sp,
                         color = colors.textPrimary,
