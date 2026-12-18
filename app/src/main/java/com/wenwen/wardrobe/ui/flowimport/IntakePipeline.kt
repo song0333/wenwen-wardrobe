@@ -400,12 +400,19 @@ suspend fun <E> IntakeRestoreBuffer<E>.drainAfterPersist(
     return persisted
 }
 
+/** 清理来源原图的结果：删了、保存失败没删、或落盘草稿仍引用来源没删。 */
+enum class SourceCleanupResult { DELETED, PERSIST_FAILED, SOURCE_STILL_REFERENCED }
+
 /**
  * 草稿整表保存的序号门禁。每次快照在生成时领一个递增序号，
  * 真正写盘在互斥锁内串行：序号不大于已成功落盘序号的旧快照
  * 直接跳过，异步保存乱序完成也不会让旧快照覆盖新快照。
- * 保存失败不推进已落盘序号并返回 false，调用方据此决定
- * 能不能清理相机缓存原图——失败时来源文件与 sourceUri 都保留。
+ * 保存失败不推进已落盘序号并返回 false。
+ *
+ * 注意 persist 返回 true 只表示这份或更新的快照已落盘，
+ * 更新的快照里对应 shot 可能仍带 sourceUri（例如失败恢复
+ * 把来源引用加了回来）。删相机缓存原图不许只看这个 true，
+ * 必须走 persistAndDeleteSource 按实际落盘快照确认。
  */
 class IntakeDraftPersister(
     private val save: (List<CapturedShot>) -> Unit,
@@ -413,6 +420,9 @@ class IntakeDraftPersister(
     private val mutex = Mutex()
     private val sequence = AtomicLong(0)
     private var lastPersistedSequence = 0L
+
+    /** 实际成功落盘的最新快照，删来源前以它为准，不以待保存快照为准。 */
+    private var lastPersistedShots: List<CapturedShot>? = null
 
     /** 快照生成时领序号，序号顺序即状态新旧顺序。 */
     fun nextSequence(): Long = sequence.incrementAndGet()
@@ -422,32 +432,72 @@ class IntakeDraftPersister(
      * 已确认落盘；返回 false 表示保存失败，磁盘仍是旧草稿。
      */
     suspend fun persist(sequence: Long, shots: List<CapturedShot>): Boolean =
-        mutex.withLock {
-            if (sequence <= lastPersistedSequence) return@withLock true
-            try {
-                save(shots)
-                lastPersistedSequence = sequence
-                true
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                false
-            }
+        mutex.withLock { persistLocked(sequence, shots) }
+
+    private fun persistLocked(sequence: Long, shots: List<CapturedShot>): Boolean {
+        if (sequence <= lastPersistedSequence) return true
+        return try {
+            save(shots)
+            lastPersistedSequence = sequence
+            lastPersistedShots = shots
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
+    }
 
     /**
-     * 保存确认落盘后才执行 [onPersisted]（如删除相机缓存原图）。
-     * 保存失败或等待被取消时不执行，来源原图保留可重试。
+     * 保存快照并在确认可删后执行 [onSourceSafeToDelete]（删除相机缓存原图）。
+     *
+     * 删除条件在互斥锁内原子确认，确认与删除之间不许插入新的落盘：
+     * 本次保存成功（或已被更新快照取代落盘）、实际落盘的最新快照里
+     * [shotId] 不存在或 sourceUri 已清、且没有已领序号未落盘的更新
+     * 快照（它的内容未知，可能仍引用来源）。任一条件不满足都不删：
+     * 保存失败返回 PERSIST_FAILED，落盘草稿仍引用或有未落盘更新快照
+     * 返回 SOURCE_STILL_REFERENCED，来源文件与引用都保留可重试，
+     * 宁可缓存文件多留一会儿，不留指向已删文件的恢复引用。
+     * 回调在锁内执行，必须快且不许反过来调用本 persister。
      */
-    suspend fun persistAndThen(
+    suspend fun persistAndDeleteSource(
         sequence: Long,
         shots: List<CapturedShot>,
-        onPersisted: () -> Unit,
-    ): Boolean {
-        val persisted = persist(sequence, shots)
-        if (persisted) onPersisted()
-        return persisted
+        shotId: String,
+        onSourceSafeToDelete: () -> Unit,
+    ): SourceCleanupResult = mutex.withLock {
+        if (!persistLocked(sequence, shots)) {
+            return@withLock SourceCleanupResult.PERSIST_FAILED
+        }
+        val latest = lastPersistedShots
+            ?: return@withLock SourceCleanupResult.SOURCE_STILL_REFERENCED
+        val stillReferenced = latest.firstOrNull { it.id == shotId }
+            ?.sourceUri != null
+        val newerSnapshotPending = this.sequence.get() > lastPersistedSequence
+        if (stillReferenced || newerSnapshotPending) {
+            return@withLock SourceCleanupResult.SOURCE_STILL_REFERENCED
+        }
+        onSourceSafeToDelete()
+        SourceCleanupResult.DELETED
     }
+}
+
+/**
+ * 导入门禁：带来源 Uri 的初始草稿确认落盘后才开始复制导入。
+ * 落盘失败时不导入，调用 [onPersistFailed] 把这一件留在可重试
+ * 状态并明示——先导入再补保存的话，复制中途进程被回收，
+ * 重启没有来源引用可恢复，唯一原图可能就此失联。
+ */
+suspend fun <T> importAfterSourcePersisted(
+    persistSourceDraft: suspend () -> Boolean,
+    onPersistFailed: () -> Unit,
+    import: suspend () -> T,
+): T? {
+    if (!persistSourceDraft()) {
+        onPersistFailed()
+        return null
+    }
+    return import()
 }
 
 /**
@@ -716,7 +766,25 @@ class IntakeService(
         serviceMutex.withLock { queueStore.savePending(items) }
     }
 
-    fun loadQueue(): List<PendingItem> = queueStore.loadPending()
+    /**
+     * 读队列也在 service 互斥内：与提交、确认、编辑串行，
+     * 不读到写一半的队列，也不拿旧快照覆盖期间的新更新。
+     */
+    suspend fun loadQueue(): List<PendingItem> =
+        serviceMutex.withLock { queueStore.loadPending() }
+
+    /**
+     * 队列原子编辑：互斥内以落盘最新队列为准读改写并返回落盘结果。
+     * 页面编辑合并走这里，不在锁外 load 再 save，
+     * 并发编辑不互相覆盖丢更新。[transform] 在锁内执行，必须快。
+     */
+    suspend fun editQueue(
+        transform: (List<PendingItem>) -> List<PendingItem>,
+    ): List<PendingItem> = serviceMutex.withLock {
+        val next = transform(queueStore.loadPending())
+        queueStore.savePending(next)
+        next
+    }
 
     companion object {
         fun newShotId(): String = "shot-${IdGenerator.newId()}"

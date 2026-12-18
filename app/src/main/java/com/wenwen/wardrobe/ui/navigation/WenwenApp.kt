@@ -122,7 +122,9 @@ import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
 import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
+import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
 import com.wenwen.wardrobe.ui.flowimport.mergeDraftShots
 import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
@@ -350,6 +352,30 @@ fun WenwenApp(
         return persisted
     }
 
+    /**
+     * 保存草稿并在实际落盘的最新快照确认 [shotId] 不再引用来源后，
+     * 才执行 [deleteSource] 删相机缓存原图。清理快照被仍带
+     * sourceUri 的更新快照取代时不删，恢复引用不失效；
+     * 保存失败明示错误，来源文件与引用都保留。
+     */
+    suspend fun persistDraftAndDeleteSource(
+        shots: List<CapturedShot>,
+        shotId: String,
+        deleteSource: () -> Unit,
+    ): SourceCleanupResult {
+        if (intakeDraftCorrupt) return SourceCleanupResult.PERSIST_FAILED
+        val sequence = intakeDraftPersister.nextSequence()
+        val result = withContext(intakePersistDispatcher) {
+            intakeDraftPersister.persistAndDeleteSource(
+                sequence, shots, shotId, deleteSource,
+            )
+        }
+        if (result == SourceCleanupResult.PERSIST_FAILED) {
+            intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+        }
+        return result
+    }
+
     fun updateShot(shot: CapturedShot) {
         intakeShots = intakeShots.map { if (it.id == shot.id) shot else it }
         persistDraft(intakeShots)
@@ -362,12 +388,36 @@ fun WenwenApp(
                 try {
                     // 复制之前先把带来源 Uri 的草稿落盘并等确认：复制
                     // 失败或进程被回收后，重启仍能凭草稿里的来源重试
-                    // 同一张原图。落盘失败已明示，继续复制，删缓存仍
-                    // 要等清理后的草稿确认落盘，不会先删唯一原图。
-                    persistDraftAwait(intakeShots)
-                    val imported = withContext(Dispatchers.IO) {
-                        store.importFromUri(context.contentResolver, uri)
-                    }
+                    // 同一张原图。落盘失败就停止本次导入：这一件转
+                    // 可重试失败并明示，来源文件不动；先导入的话
+                    // 中途被回收后重启没有来源引用可恢复。
+                    val imported = importAfterSourcePersisted(
+                        persistSourceDraft = { persistDraftAwait(intakeShots) },
+                        onPersistFailed = {
+                            val current = intakeShots
+                                .firstOrNull { it.id == shotId }
+                            updateShot(
+                                (current ?: CapturedShot(
+                                    id = shotId, label = label,
+                                )).copy(
+                                    status = ShotStatus.FAILED,
+                                    confidence = null,
+                                    failureReason =
+                                        "草稿没存上，这张先没导入，" +
+                                        "照片已保留，只重试这一件",
+                                    sourceUri = current?.sourceUri
+                                        ?: uri.toString(),
+                                ),
+                            )
+                            intakeLoadError =
+                                "录入草稿没存上，这张先没导入，" +
+                                "照片已保留，只重试这一件"
+                        },
+                    ) {
+                        withContext(Dispatchers.IO) {
+                            store.importFromUri(context.contentResolver, uri)
+                        }
+                    } ?: return@withLock
                     // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
                     // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
                     val currentShot = intakeShots.firstOrNull { it.id == shotId }
@@ -401,13 +451,16 @@ fun WenwenApp(
                     intakeShots = intakeShots.map {
                         if (it.id == shotId) readyShot else it
                     }
-                    // 带哈希、清来源的草稿确认落盘后才删相机缓存原图：
-                    // 保存失败或中途被杀时磁盘仍是带来源的草稿且缓存
-                    // 还在，重启可凭哈希或来源恢复，不丢唯一原图。
-                    if (persistDraftAwait(intakeShots)) {
-                        deleteCameraCache(uri)
-                    } else {
-                        // 保存失败保留来源引用，后续保存成功前不删缓存。
+                    // 带哈希、清来源的草稿确认落盘、且实际落盘的
+                    // 最新快照不再引用来源后才删相机缓存原图：
+                    // 保存失败或清理快照被带来源的更新快照取代时
+                    // 不删，重启可凭哈希或来源恢复，不丢唯一原图。
+                    val cleanup = persistDraftAndDeleteSource(
+                        intakeShots, shotId,
+                    ) { deleteCameraCache(uri) }
+                    if (cleanup != SourceCleanupResult.DELETED) {
+                        // 没删成保留来源引用，内存与落盘草稿一致，
+                        // 后续清理确认前不删缓存。
                         intakeShots = intakeShots.map {
                             if (it.id == shotId) {
                                 it.copy(sourceUri = uri.toString())
@@ -505,11 +558,13 @@ fun WenwenApp(
                                     intakeShots = intakeShots.map {
                                         if (it.id == shot.id) readyShot else it
                                     }
-                                    // 清来源的草稿确认落盘后才删相机缓存，
-                                    // 保存失败保留来源文件与引用。
-                                    if (persistDraftAwait(intakeShots)) {
-                                        deleteShotSource(shot)
-                                    } else {
+                                    // 清来源的草稿确认落盘、且落盘最新
+                                    // 快照不再引用来源后才删相机缓存，
+                                    // 没删成保留来源文件与引用。
+                                    val cleanup = persistDraftAndDeleteSource(
+                                        intakeShots, shot.id,
+                                    ) { deleteShotSource(shot) }
+                                    if (cleanup != SourceCleanupResult.DELETED) {
                                         intakeShots = intakeShots.map {
                                             if (it.id == shot.id) {
                                                 it.copy(sourceUri = shot.sourceUri)
@@ -2002,13 +2057,14 @@ fun WenwenApp(
                     onRemoveShot = if (intakeReal) {
                         { shot ->
                             intakeShots = intakeShots.filterNot { it.id == shot.id }
-                            // 移除后的草稿确认落盘才清理相机缓存原图，
-                            // 保存失败或中途被杀时重启仍可凭来源重试；
-                            // 相册原图不动。
+                            // 移除后的草稿确认落盘、且落盘最新快照里
+                            // 这一件已不存在才清理相机缓存原图；保存
+                            // 失败或被带来源的更新快照取代时不删，
+                            // 重启仍可凭来源重试；相册原图不动。
                             scope.launch {
-                                if (persistDraftAwait(intakeShots)) {
-                                    deleteShotSource(shot)
-                                }
+                                persistDraftAndDeleteSource(
+                                    intakeShots, shot.id,
+                                ) { deleteShotSource(shot) }
                             }
                         }
                     } else {
@@ -2086,8 +2142,13 @@ fun WenwenApp(
                             if (intakeReal) {
                                 scope.launch {
                                     try {
+                                        // 走 service 互斥内读队列，与提交/
+                                        // 确认/编辑串行，不读旧快照。
                                         val queue = withContext(Dispatchers.IO) {
-                                            refreshPhotoPaths(intakeStore.loadPending())
+                                            refreshPhotoPaths(
+                                                intakeService?.loadQueue()
+                                                    ?: intakeStore.loadPending(),
+                                            )
                                         }
                                         intakeQueue = queue
                                         intakeLoadError = null
@@ -2123,7 +2184,7 @@ fun WenwenApp(
                         } else {
                             null
                         },
-                        onQueueChange = if (intakeReal) {
+                        onQueueChange = if (intakeReal && intakeService != null) {
                             val sessionAtEntry = pendingSessionSeq
                             { queue ->
                                 // 失效会话（返回再进入前的旧页面）整表回写直接拒绝；
@@ -2132,14 +2193,19 @@ fun WenwenApp(
                                     scope.launch(intakePersistDispatcher) {
                                         intakePersistMutex.withLock {
                                             try {
-                                                // 锁内以最新落盘队列合并编辑：
-                                                // 期间新入队的件保留，已确认件不回队列。
-                                                val merged = mergePendingQueue(
-                                                    latest = intakeStore.loadPending(),
-                                                    edited = queue,
-                                                    confirmedIds = intakeConfirmedIds,
-                                                )
-                                                intakeStore.savePending(merged)
+                                                // service 互斥内原子读改写：
+                                                // 以最新落盘队列合并编辑，期间
+                                                // 新入队的件保留，已确认件不回
+                                                // 队列，并发提交/确认不丢更新。
+                                                val merged = intakeService.editQueue {
+                                                    latest ->
+                                                    mergePendingQueue(
+                                                        latest = latest,
+                                                        edited = queue,
+                                                        confirmedIds =
+                                                            intakeConfirmedIds,
+                                                    )
+                                                }
                                                 withContext(Dispatchers.Main) {
                                                     intakeQueue = merged
                                                 }
