@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.photo.PhotoStores
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
 import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
             val itemRepository = remember { RoomItemRepository(database) }
             val outfitRepository = remember { RoomOutfitRepository(database) }
             val wearRecordRepository = remember { RoomWearRecordRepository(database) }
+            // 06/16/17 录入照片仓库：三档 WebP 复制进应用目录。
+            val photoStore = remember { PhotoStores.create(this) }
             WenwenWardrobeTheme(darkTheme = appearance.isDark(isSystemInDarkTheme())) {
                 WenwenApp(
                     appearance = appearance,
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
                     itemRepository = itemRepository,
                     outfitRepository = outfitRepository,
                     wearRecordRepository = wearRecordRepository,
+                    photoStore = photoStore,
                 )
             }
         }

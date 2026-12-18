@@ -1,0 +1,449 @@
+package com.wenwen.wardrobe.ui.flowimport
+
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
+import com.wenwen.wardrobe.data.photo.PhotoTier
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.IdGenerator
+import com.wenwen.wardrobe.domain.model.ItemStatus
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.repository.ItemRepository
+import java.io.File
+import java.io.IOException
+import java.util.Base64
+
+/**
+ * 录入/识别适配层（Refs #57 线 C）。
+ *
+ * 照片三档复制压缩走 data/photo 的 PhotoStore（主 1600、列表 600、缩略 200，
+ * 全部 WebP，内容哈希命名）。本文件负责照片落盘之后的部分：
+ * 识别（当前模拟、带演示标签，真 AI 服务后续替换同一接口）、
+ * 待确认队列与录入草稿的本机持久化、结束汇总时直入库与确认入库写 Room。
+ *
+ * 批次语义按 docs/FLOW-DESIGN-SPEC.md 16 节：连拍过程只复制照片和识别，
+ * 拍完进汇总才分流——高置信直入库、低置信进待确认、失败单列。
+ * 汇总前移除一件只是不录这一件，不动衣橱已有数据。
+ */
+
+/** 识别结果。pending 是待确认表单的预填，confidence 决定汇总分流。 */
+data class RecognitionOutcome(
+    val pending: PendingItem,
+    val confidence: Float,
+)
+
+/** 识别接口。真 AI 服务接线时换实现，界面和分流逻辑不变。 */
+interface ClothingRecognizer {
+    suspend fun recognize(photo: ImportedPhoto, source: CaptureSource): RecognitionOutcome
+}
+
+/**
+ * 模拟识别：按照片内容哈希确定性选模板，同一张照片每次结果一致。
+ * 置信度由哈希派生，一部分达到直入库门槛，一部分进待确认并标原因。
+ * 结果一律带演示标签，不冒充真 AI。必填只预填品类、季节、状态三项，
+ * 其余标签可跳过，不进校验。
+ */
+class MockClothingRecognizer : ClothingRecognizer {
+    override suspend fun recognize(
+        photo: ImportedPhoto,
+        source: CaptureSource,
+    ): RecognitionOutcome {
+        val hash = photo.photoHash
+        val seed = hash.fold(0) { acc, c -> acc * 31 + c.code }
+        val template = TEMPLATES[Math.floorMod(seed, TEMPLATES.size)]
+        // 置信度 0.72..0.97：哈希决定，约四成达到 0.90 直入库门槛。
+        val confidence = 0.72f + Math.floorMod(seed / 7, 26) / 100f
+        val percent = (confidence * 100).toInt()
+        val direct = confidence >= FlowImportController.HIGH_CONFIDENCE
+        val uncertain = if (direct) {
+            emptySet()
+        } else {
+            setOf(template.uncertainField)
+        }
+        val reason = if (direct) {
+            null
+        } else {
+            "演示识别置信度 $percent%，${template.uncertainField.reasonText}，请核对"
+        }
+        val pending = PendingItem(
+            id = "pending-${hash.take(16)}",
+            name = template.name,
+            aiLine = if (source == CaptureSource.OUTFIT_SPLIT) {
+                "演示识别：穿搭拆分未接真 AI，先按一件确认"
+            } else {
+                "演示识别：${template.name}，${template.seasonLine}"
+            },
+            confidencePercent = percent,
+            categoryLabel = template.categoryLabel,
+            category = template.category,
+            seasons = template.seasons,
+            status = ItemStatus.WEARABLE,
+            uncertainFields = uncertain,
+            photoHash = hash,
+            photoPath = photo.files[PhotoTier.LIST]?.absolutePath,
+            lowConfidenceReason = reason,
+            isDemoRecognition = true,
+            colorName = template.colorName,
+            colorHex = template.colorHex,
+            tags = template.tags,
+        )
+        return RecognitionOutcome(pending = pending, confidence = confidence)
+    }
+
+    private data class Template(
+        val name: String,
+        val category: Category,
+        val categoryLabel: String,
+        val seasons: Set<Season>,
+        val seasonLine: String,
+        val colorName: String,
+        val colorHex: String,
+        val tags: List<String>,
+        val uncertainField: PendingField,
+    )
+
+    private companion object {
+        val TEMPLATES = listOf(
+            Template(
+                "米白针织开衫", Category.TOP, "上衣 · 针织衫",
+                setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
+                "米白", "#E8DFD2", listOf("针织"), PendingField.SEASON,
+            ),
+            Template(
+                "黑色直筒裤", Category.BOTTOM, "下装 · 长裤",
+                setOf(Season.SPRING, Season.AUTUMN, Season.WINTER), "春秋冬可穿",
+                "黑色", "#232323", listOf("直筒"), PendingField.CATEGORY,
+            ),
+            Template(
+                "碎花连衣裙", Category.DRESS, "连衣裙",
+                setOf(Season.SUMMER), "夏季可穿",
+                "碎花", "#E9C7C7", listOf("碎花"), PendingField.SEASON,
+            ),
+            Template(
+                "驼色长大衣", Category.OUTERWEAR, "外套 · 大衣",
+                setOf(Season.WINTER), "冬季可穿",
+                "驼色", "#B98A5E", listOf("长款"), PendingField.STATUS,
+            ),
+            Template(
+                "白色运动鞋", Category.SHOES, "鞋子",
+                setOf(Season.ALL_SEASON), "四季可穿",
+                "白色", "#F5F5F5", listOf("运动"), PendingField.CATEGORY,
+            ),
+            Template(
+                "浅蓝牛仔外套", Category.OUTERWEAR, "外套 · 牛仔",
+                setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
+                "浅蓝", "#A9C3DE", listOf("牛仔"), PendingField.SEASON,
+            ),
+        )
+    }
+}
+
+private val PendingField.reasonText: String
+    get() = when (this) {
+        PendingField.CATEGORY -> "品类拿不准"
+        PendingField.SEASON -> "季节拿不准"
+        PendingField.STATUS -> "状态拿不准"
+    }
+
+/** 待确认一件转衣橱单品。必填没齐或没有照片哈希时返回 null，不许入库。 */
+fun PendingItem.toWardrobeItem(): WardrobeItem? {
+    val hash = photoHash?.takeIf { it.isNotBlank() } ?: return null
+    val cat = category ?: return null
+    val st = status ?: return null
+    if (seasons.isEmpty()) return null
+    return WardrobeItem(
+        id = itemId ?: "",
+        name = name.take(30).ifBlank { "未命名单品" },
+        category = cat,
+        colorName = colorName,
+        colorHex = colorHex,
+        seasons = seasons.toList(),
+        status = st,
+        photoHash = hash,
+        tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
+    )
+}
+
+/**
+ * 待确认队列与录入草稿的本机存储。
+ *
+ * 队列不进 Room 新表：本线文件所有权不含共享数据库迁移，队列和草稿存
+ * app 私有文件作为队列的唯一数据源，衣橱单品仍以 Room 为唯一数据源；
+ * 后续可把队列迁入 Room 表，接口不变。照片三档已在应用目录，队列只存
+ * 哈希与表单选择，杀应用、重启后队列和草稿都在，确认后才写 Room。
+ * 照片路径只是显示缓存，读取时按哈希重新解析，不依赖旧绝对路径。
+ * 文件损坏时 load 抛错，调用方明示错误且不覆盖原文件，不静默丢队列。
+ */
+interface IntakeQueueStore {
+    fun loadPending(): List<PendingItem>
+    fun savePending(items: List<PendingItem>)
+    fun loadDraft(): List<CapturedShot>
+    fun saveDraft(shots: List<CapturedShot>)
+}
+
+class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
+    override fun loadPending(): List<PendingItem> =
+        readLines(File(dir, PENDING_FILE)).map { IntakeCodec.decodePending(it) }
+
+    override fun savePending(items: List<PendingItem>) =
+        writeLines(File(dir, PENDING_FILE), items.map { IntakeCodec.encodePending(it) })
+
+    override fun loadDraft(): List<CapturedShot> =
+        readLines(File(dir, DRAFT_FILE)).map { IntakeCodec.decodeShot(it) }
+
+    override fun saveDraft(shots: List<CapturedShot>) =
+        writeLines(File(dir, DRAFT_FILE), shots.map { IntakeCodec.encodeShot(it) })
+
+    private fun readLines(file: File): List<String> {
+        if (!file.isFile) return emptyList()
+        val lines = file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
+        if (lines.isEmpty()) return emptyList()
+        require(lines.first() == HEADER) { "录入队列文件格式不对" }
+        return lines.drop(1)
+    }
+
+    /** 先写临时文件再改名，进程中途被杀不留写一半的队列。 */
+    private fun writeLines(file: File, lines: List<String>) {
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+            throw IOException("建不了录入队列目录")
+        }
+        val temp = File(dir, ".tmp-${file.name}-${System.nanoTime()}")
+        try {
+            temp.writeText((listOf(HEADER) + lines).joinToString("\n") + "\n", Charsets.UTF_8)
+            if (!temp.renameTo(file)) {
+                // 个别文件系统改名不覆盖已有文件，删旧再改。
+                if (file.exists() && !file.delete()) throw IOException("录入队列保存失败")
+                if (!temp.renameTo(file)) throw IOException("录入队列保存失败")
+            }
+        } finally {
+            if (temp.isFile) temp.delete()
+        }
+    }
+
+    companion object {
+        const val HEADER = "wenwen-intake-v1"
+        const val PENDING_FILE = "pending-queue.txt"
+        const val DRAFT_FILE = "capture-draft.txt"
+    }
+}
+
+/** 字段逐个 Base64 编码后用点连接，中文、逗号、换行都不会串字段。 */
+object IntakeCodec {
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
+
+    private fun enc(value: String?): String =
+        if (value == null) "" else encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    private fun dec(value: String): String? =
+        if (value.isEmpty()) null else String(decoder.decode(value), Charsets.UTF_8)
+
+    private fun encList(values: Collection<String>): String =
+        enc(values.joinToString(","))
+
+    private fun decList(value: String): List<String> =
+        dec(value)?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun encodePending(item: PendingItem): String = listOf(
+        enc(item.id),
+        enc(item.name),
+        enc(item.aiLine),
+        enc(item.confidencePercent.toString()),
+        enc(item.categoryLabel),
+        enc(item.category?.name),
+        encList(item.seasons.map { it.name }),
+        enc(item.status?.name),
+        encList(item.uncertainFields.map { it.name }),
+        enc(item.photoHash),
+        enc(item.photoPath),
+        enc(item.lowConfidenceReason),
+        enc(item.isDemoRecognition.toString()),
+        enc(item.itemId),
+        enc(item.colorName),
+        enc(item.colorHex),
+        encList(item.tags),
+    ).joinToString(".")
+
+    fun decodePending(line: String): PendingItem {
+        val f = line.split(".")
+        require(f.size == 17) { "待确认记录字段数不对" }
+        return PendingItem(
+            id = dec(f[0]) ?: throw IllegalArgumentException("待确认记录缺 id"),
+            name = dec(f[1]) ?: "",
+            aiLine = dec(f[2]) ?: "",
+            confidencePercent = dec(f[3])?.toIntOrNull() ?: 0,
+            categoryLabel = dec(f[4]) ?: "",
+            category = dec(f[5])?.let { Category.valueOf(it) },
+            seasons = decList(f[6]).map { Season.valueOf(it) }.toSet(),
+            status = dec(f[7])?.let { ItemStatus.valueOf(it) },
+            uncertainFields = decList(f[8]).map { PendingField.valueOf(it) }.toSet(),
+            photoHash = dec(f[9]),
+            photoPath = dec(f[10]),
+            lowConfidenceReason = dec(f[11]),
+            isDemoRecognition = dec(f[12]) == "true",
+            itemId = dec(f[13]),
+            colorName = dec(f[14]),
+            colorHex = dec(f[15]),
+            tags = decList(f[16]),
+        )
+    }
+
+    fun encodeShot(shot: CapturedShot): String = listOf(
+        enc(shot.id),
+        enc(shot.label),
+        enc(shot.status.name),
+        enc(shot.confidence?.toString()),
+        enc(shot.failureReason),
+        enc(shot.photoHash),
+        enc(shot.thumbPath),
+        enc(shot.itemId),
+        enc(shot.recognition?.let { encodePending(it) }),
+    ).joinToString(".")
+
+    fun decodeShot(line: String): CapturedShot {
+        val f = line.split(".")
+        require(f.size == 9) { "录入草稿记录字段数不对" }
+        return CapturedShot(
+            id = dec(f[0]) ?: throw IllegalArgumentException("录入草稿缺 id"),
+            label = dec(f[1]) ?: "",
+            status = ShotStatus.valueOf(dec(f[2]) ?: ShotStatus.FAILED.name),
+            confidence = dec(f[3])?.toFloatOrNull(),
+            failureReason = dec(f[4]),
+            photoHash = dec(f[5]),
+            thumbPath = dec(f[6]),
+            itemId = dec(f[7]),
+            recognition = dec(f[8])?.let { decodePending(it) },
+        )
+    }
+}
+
+/** 汇总提交结果：每件的去向与失败原因，失败件照片和识别结果保留可重试。 */
+data class IntakeCommitResult(
+    val directImported: List<CapturedShot>,
+    val pending: List<CapturedShot>,
+    val failed: List<CapturedShot>,
+)
+
+/**
+ * 录入提交服务：汇总分流写 Room / 入待确认队列，17 页确认写 Room。
+ * 所有写操作失败都抛错或记入 failed，绝不先出队再写库。
+ */
+class IntakeService(
+    private val itemRepository: ItemRepository,
+    private val queueStore: IntakeQueueStore,
+) {
+    /**
+     * 拍完汇总提交。高置信且必填齐的直入库写 Room；低置信或识别未完的
+     * 进待确认队列并落盘；识别失败的单列。单件写库失败只记这一件失败，
+     * 成功件保留，不整批回滚。同一照片哈希已在衣橱或队列里时不重复建行。
+     */
+    suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult {
+        // 照片哈希只做文件复用，不当单品唯一键：同一张照片可以录成两件。
+        // 幂等靠 shot 自带 id：重试同一 shot 复用已生成的单品 id，不重复建行。
+        val queue = queueStore.loadPending().toMutableList()
+        val queuedIds = queue.map { it.id }.toMutableSet()
+        val direct = mutableListOf<CapturedShot>()
+        val pending = mutableListOf<CapturedShot>()
+        val failed = mutableListOf<CapturedShot>()
+
+        for (shot in shots) {
+            when {
+                shot.status == ShotStatus.FAILED -> failed += shot
+                shot.isDirectImport && shot.recognition?.canConfirm == true -> {
+                    val item = shot.recognition.toWardrobeItem()
+                    if (item == null) {
+                        failed += shot.copy(
+                            status = ShotStatus.FAILED,
+                            failureReason = "照片还没存好，没有入库，再试一次",
+                        )
+                    } else {
+                        // 先定 id 再写库：写一半失败重试同 id 更新，不重复建行。
+                        val withId = item.copy(
+                            id = shot.itemId ?: item.id.ifBlank { IdGenerator.newId() },
+                        )
+                        try {
+                            val saved = itemRepository.upsertItem(withId)
+                            direct += shot.copy(itemId = saved.id)
+                        } catch (e: Exception) {
+                            failed += shot.copy(
+                                status = ShotStatus.FAILED,
+                                failureReason = "入库没成功，照片已保留，再试一次",
+                                itemId = withId.id,
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    val recognition = shot.recognition
+                    if (recognition == null) {
+                        // 识别还没出结果：照片已落盘，先进队列等核对，不丢件。
+                        val placeholder = PendingItem(
+                            id = "pending-${shot.id}",
+                            name = shot.label,
+                            aiLine = "识别还没完成，先核对三项",
+                            confidencePercent = 0,
+                            categoryLabel = "请选择品类",
+                            uncertainFields = PendingField.entries.toSet(),
+                            photoHash = shot.photoHash,
+                            photoPath = shot.thumbPath,
+                            lowConfidenceReason = "识别还没完成，请核对三项",
+                            isDemoRecognition = true,
+                        )
+                        if (queuedIds.add(placeholder.id)) {
+                            queue += placeholder
+                        }
+                        pending += shot.copy(recognition = placeholder)
+                    } else {
+                        if (queuedIds.add(recognition.id)) {
+                            queue += recognition
+                        }
+                        pending += shot
+                    }
+                }
+            }
+        }
+        queueStore.savePending(queue)
+        return IntakeCommitResult(direct, pending, failed)
+    }
+
+    /**
+     * 17 页确认入库：先写 Room，成功后才从队列移除并落盘。
+     * 写库失败抛错，队列和用户已填选择原样保留。直入库纠正带 itemId，
+     * 同 id 更新，不重复建行。
+     */
+    suspend fun confirmPending(item: PendingItem): WardrobeItem {
+        val wardrobeItem = item.toWardrobeItem()
+            ?: throw IllegalStateException("品类、季节、状态填完并有照片才能入库")
+        // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
+        // 写 Room 成功后才出队，失败时队列和已填选择原样保留。
+        val withId = wardrobeItem.copy(
+            id = wardrobeItem.id.ifBlank { IdGenerator.newId() },
+        )
+        if (item.itemId != withId.id) {
+            val queue = queueStore.loadPending().map {
+                if (it.id == item.id) it.copy(itemId = withId.id) else it
+            }
+            queueStore.savePending(queue)
+        }
+        val saved = itemRepository.upsertItem(withId)
+        val queue = queueStore.loadPending().filterNot { it.id == item.id }
+        queueStore.savePending(queue)
+        return saved
+    }
+
+    /** 直入库纠正：已入库件放回待确认队首，确认时同 id 更新。 */
+    fun enqueueCorrection(item: PendingItem): List<PendingItem> {
+        val queue = queueStore.loadPending().filterNot { it.id == item.id }
+        val next = listOf(item) + queue
+        queueStore.savePending(next)
+        return next
+    }
+
+    /** 队列编辑/跳过后落盘，顺序和选择都保留。 */
+    fun saveQueue(items: List<PendingItem>) = queueStore.savePending(items)
+
+    fun loadQueue(): List<PendingItem> = queueStore.loadPending()
+
+    companion object {
+        fun newShotId(): String = "shot-${IdGenerator.newId()}"
+    }
+}

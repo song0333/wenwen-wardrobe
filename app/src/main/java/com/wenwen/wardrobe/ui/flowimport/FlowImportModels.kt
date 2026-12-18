@@ -27,6 +27,14 @@ data class CapturedShot(
     val status: ShotStatus = ShotStatus.RECOGNIZING,
     val confidence: Float? = null,
     val failureReason: String? = null,
+    /** 照片三档已复制进应用目录后的内容哈希；为空表示照片还没落盘。 */
+    val photoHash: String? = null,
+    /** 缩略图档文件路径，16 页缩略图显示真实照片。 */
+    val thumbPath: String? = null,
+    /** 汇总直入库成功后对应的衣橱单品 id。 */
+    val itemId: String? = null,
+    /** 识别预填结果，汇总分流和待确认表单共用同一份。 */
+    val recognition: PendingItem? = null,
 ) {
     /** 高置信才直入库；识别中、失败、低置信都不算直入库。 */
     val isDirectImport: Boolean
@@ -85,6 +93,12 @@ class FlowImportController(
     fun capture(shot: CapturedShot) {
         require(_shots.none { it.id == shot.id }) { "同一件不许重复入队" }
         _shots += shot.copy(status = ShotStatus.RECOGNIZING, confidence = null, failureReason = null)
+    }
+
+    /** 外部真数据模式同步宿主队列：宿主是真源，页面只镜像显示。 */
+    fun syncExternal(shots: List<CapturedShot>) {
+        _shots.clear()
+        _shots += shots
     }
 
     fun recognitionSucceeded(id: String, confidence: Float) {
@@ -160,6 +174,20 @@ data class PendingItem(
     val seasons: Set<Season> = emptySet(),
     val status: ItemStatus? = null,
     val uncertainFields: Set<PendingField> = emptySet(),
+    /** 照片三档内容哈希，确认入库时写进单品；为空不许入库。 */
+    val photoHash: String? = null,
+    /** 列表图档文件路径，17 页显示真实照片。 */
+    val photoPath: String? = null,
+    /** 低置信度进待确认的原因，界面明示，不只标颜色。 */
+    val lowConfidenceReason: String? = null,
+    /** 模拟识别结果带演示标签，真 AI 接线后为 false。 */
+    val isDemoRecognition: Boolean = false,
+    /** 直入库纠正时对应的已入库单品 id，确认时同 id 更新。 */
+    val itemId: String? = null,
+    val colorName: String? = null,
+    val colorHex: String? = null,
+    /** 可选标签，不进必填校验，最多 3 个。 */
+    val tags: List<String> = emptyList(),
 ) {
     /** 必填三项齐了才许确认入库。更多标签可跳过，不进校验。 */
     val canConfirm: Boolean

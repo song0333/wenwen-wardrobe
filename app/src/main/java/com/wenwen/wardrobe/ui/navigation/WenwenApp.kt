@@ -6,7 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,14 +87,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
+import com.wenwen.wardrobe.data.photo.PhotoImportException
+import com.wenwen.wardrobe.data.photo.PhotoStore
+import com.wenwen.wardrobe.data.photo.PhotoTier
+import com.wenwen.wardrobe.data.photo.importFromUri
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
+import com.wenwen.wardrobe.ui.flowimport.ClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeService
+import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.imports.ImportEntry
 import com.wenwen.wardrobe.ui.imports.ImportScreen
+import com.wenwen.wardrobe.ui.imports.ImportUiState
+import demoImportState
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.BodyInfo
@@ -131,6 +151,12 @@ fun WenwenApp(
     itemRepository: ItemRepository? = null,
     outfitRepository: OutfitRepository? = null,
     wearRecordRepository: WearRecordRepository? = null,
+    /** 06/16/17 录入照片仓库。生产由 MainActivity 注入；为空保持演示接线。 */
+    photoStore: PhotoStore? = null,
+    /** 识别适配层。当前模拟识别带演示标签，真 AI 后续换实现。 */
+    recognizer: ClothingRecognizer = MockClothingRecognizer(),
+    /** 待确认队列存储注入点，测试用；生产默认 app 私有文件。 */
+    intakeQueueStore: IntakeQueueStore? = null,
     /** 起始路由，测试与预览用；生产默认今日页。 */
     initialEntry: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today),
 ) {
@@ -201,6 +227,298 @@ fun WenwenApp(
     // 备份/恢复/导出/清空执行服务未接，页面按未接线诚实呈现，不报成功。
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 06/16/17 真数据接线（Refs #57 线 C）：相册选图/系统相机拍照后逐张
+    // 复制压缩三档 WebP 进应用目录，模拟识别带演示标签，拍完汇总高置信
+    // 直入库 Room、低置信进待确认队列落盘，17 页确认后真写 Room。
+    // itemRepository 或 photoStore 为空时（预览/旧测试）保持原演示接线。
+    val intakeReal = itemRepository != null && photoStore != null
+    val intakeStore = remember(context, intakeQueueStore) {
+        intakeQueueStore ?: FileIntakeQueueStore(File(context.filesDir, "intake"))
+    }
+    val intakeService = remember(itemRepository, intakeStore) {
+        itemRepository?.let { IntakeService(it, intakeStore) }
+    }
+    var intakeQueue by remember { mutableStateOf<List<PendingItem>>(emptyList()) }
+    var intakeLoadError by remember { mutableStateOf<String?>(null) }
+    var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
+    var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
+    var intakeCameraDenied by remember { mutableStateOf(false) }
+    var intakeDraftRestored by remember { mutableStateOf(false) }
+    var pendingSessionSeq by remember { mutableIntStateOf(0) }
+    val intakeMutex = remember { Mutex() }
+    // 失败件的原始来源只在本次会话保留重试；照片已落盘的失败件靠哈希重试，
+    // 不依赖相册临时授权。进程被回收后草稿里的失败件需重新选图，界面明示。
+    val intakeSourceUris = remember { mutableMapOf<String, Uri>() }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRetakeItemId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun refreshPhotoPaths(items: List<PendingItem>): List<PendingItem> =
+        items.map { item ->
+            val hash = item.photoHash
+            if (hash != null && photoStore != null) {
+                item.copy(photoPath = photoStore.resolve(hash, PhotoTier.LIST).absolutePath)
+            } else {
+                item
+            }
+        }
+
+    fun persistDraft(shots: List<CapturedShot>) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                intakeStore.saveDraft(shots)
+            } catch (e: Exception) {
+                intakeLoadError = "录入草稿没存上，照片已保留，退出前先确认完"
+            }
+        }
+    }
+
+    fun updateShot(shot: CapturedShot) {
+        intakeShots = intakeShots.map { if (it.id == shot.id) shot else it }
+        persistDraft(intakeShots)
+    }
+
+    fun processIntakeUri(uri: Uri, source: CaptureSource, label: String, shotId: String) {
+        val store = photoStore ?: return
+        scope.launch {
+            intakeMutex.withLock {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        store.importFromUri(context.contentResolver, uri)
+                    }
+                    val outcome = recognizer.recognize(imported, source)
+                    val recognition = outcome.pending.copy(id = "pending-$shotId")
+                    updateShot(
+                        CapturedShot(
+                            id = shotId,
+                            label = label,
+                            status = ShotStatus.READY,
+                            confidence = outcome.confidence,
+                            photoHash = imported.photoHash,
+                            thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
+                            recognition = recognition,
+                        ),
+                    )
+                    intakeSourceUris.remove(shotId)
+                    // 系统相机临时原图复制完就删，不在缓存留全尺寸副本。
+                    if (uri.authority == "${context.packageName}.fileprovider") {
+                        runCatching { context.contentResolver.delete(uri, null, null) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 失败不丢照片：原始来源保留在本会话，只重试这一件。
+                    intakeSourceUris[shotId] = uri
+                    val current = intakeShots.firstOrNull { it.id == shotId }
+                    updateShot(
+                        (current ?: CapturedShot(id = shotId, label = label)).copy(
+                            status = ShotStatus.FAILED,
+                            confidence = null,
+                            failureReason = (e as? PhotoImportException)?.message
+                                ?: "这张没处理成功，照片已保留，只重试这一件",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun enqueueIntakeUri(uri: Uri, source: CaptureSource) {
+        val shotId = IntakeService.newShotId()
+        val label = "第${intakeShots.size + 1}件"
+        intakeShots = intakeShots + CapturedShot(id = shotId, label = label)
+        persistDraft(intakeShots)
+        processIntakeUri(uri, source, label, shotId)
+    }
+
+    fun retryFailedIntake() {
+        intakeShots.filter { it.status == ShotStatus.FAILED }.forEach { shot ->
+            val uri = intakeSourceUris[shot.id]
+            when {
+                uri != null -> {
+                    updateShot(
+                        shot.copy(status = ShotStatus.RECOGNIZING, failureReason = null),
+                    )
+                    processIntakeUri(uri, intakeSource, shot.label, shot.id)
+                }
+                shot.photoHash != null && shot.recognition != null -> {
+                    // 照片和识别都在，失败在汇总写库：回到就绪，重新点拍完了提交，
+                    // 同一单品 id 复用，不重复建行。
+                    updateShot(
+                        shot.copy(
+                            status = ShotStatus.READY,
+                            confidence = shot.recognition.confidencePercent / 100f,
+                            failureReason = null,
+                        ),
+                    )
+                }
+                else -> updateShot(
+                    shot.copy(
+                        failureReason = "原图来源已失效，移除这一件后重新选图",
+                    ),
+                )
+            }
+        }
+    }
+
+    val albumLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30),
+    ) { uris ->
+        uris.forEach { enqueueIntakeUri(it, CaptureSource.ALBUM) }
+    }
+    fun launchAlbum() {
+        try {
+            albumLauncher.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            intakeLoadError = "相册打不开，换个方式录入，已拍的保留"
+        }
+    }
+
+    fun handleCameraResult(success: Boolean) {
+        val uriText = pendingCameraUri
+        val retakeId = pendingRetakeItemId
+        pendingCameraUri = null
+        pendingRetakeItemId = null
+        if (!success || uriText == null) {
+            // 取消拍照不改原批次，清理无效临时文件。
+            uriText?.let { runCatching { File(Uri.parse(it).path ?: "").delete() } }
+            return
+        }
+        val uri = Uri.parse(uriText)
+        if (retakeId == null) {
+            enqueueIntakeUri(uri, intakeSource)
+        } else {
+            // 17 页重拍：新照片三档落盘后换掉队列里这一件的照片，
+            // 用户已填的品类、季节、状态保留。
+            val store = photoStore ?: return
+            scope.launch {
+                intakeMutex.withLock {
+                    try {
+                        val imported = withContext(Dispatchers.IO) {
+                            store.importFromUri(context.contentResolver, uri)
+                        }
+                        val queue = intakeQueue.map { item ->
+                            if (item.id == retakeId) {
+                                item.copy(
+                                    photoHash = imported.photoHash,
+                                    photoPath = imported.files[PhotoTier.LIST]
+                                        ?.absolutePath,
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                        withContext(Dispatchers.IO) { intakeStore.savePending(queue) }
+                        intakeQueue = queue
+                        pendingState = PendingUiState.Content(queue)
+                        pendingSessionSeq++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        intakeLoadError = "重拍的照片没存上，原来的照片和选择保留"
+                    }
+                }
+            }
+        }
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success -> handleCameraResult(success) }
+
+    fun launchCamera(retakeItemId: String? = null) {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "intake-${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            pendingCameraUri = uri.toString()
+            pendingRetakeItemId = retakeItemId
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            // 无相机应用或启动失败：走权限拒绝同款替代路径，相册导入。
+            pendingCameraUri = null
+            pendingRetakeItemId = null
+            intakeCameraDenied = true
+        }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            intakeCameraDenied = false
+            launchCamera(pendingRetakeItemId)
+        } else {
+            intakeCameraDenied = true
+        }
+    }
+    fun requestCamera(retakeItemId: String? = null) {
+        pendingRetakeItemId = retakeItemId
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            intakeCameraDenied = false
+            launchCamera(retakeItemId)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun openPendingQueue() {
+        pendingState = when {
+            intakeLoadError != null && intakeQueue.isEmpty() ->
+                PendingUiState.Error(intakeLoadError!!)
+            intakeQueue.isEmpty() -> PendingUiState.Empty
+            else -> PendingUiState.Content(intakeQueue)
+        }
+        pendingSessionSeq++
+        navigator.navigate(WenwenRoute.PendingConfirm)
+        version++
+    }
+
+    LaunchedEffect(intakeReal, intakeStore) {
+        if (intakeReal) {
+            withContext(Dispatchers.IO) {
+                try {
+                    val queue = refreshPhotoPaths(intakeStore.loadPending())
+                    val draft = intakeStore.loadDraft().map { shot ->
+                        val hash = shot.photoHash
+                        if (hash != null && photoStore != null) {
+                            shot.copy(
+                                thumbPath = photoStore.resolve(hash, PhotoTier.THUMB)
+                                    .absolutePath,
+                                recognition = shot.recognition?.let { item ->
+                                    item.copy(
+                                        photoPath = photoStore
+                                            .resolve(hash, PhotoTier.LIST).absolutePath,
+                                    )
+                                },
+                            )
+                        } else {
+                            shot
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        intakeQueue = queue
+                        if (intakeShots.isEmpty() && draft.isNotEmpty()) {
+                            intakeShots = draft
+                            intakeDraftRestored = true
+                        }
+                    }
+                } catch (e: Exception) {
+                    // 队列文件损坏不覆盖原文件，明示错误，照片三档仍在应用目录。
+                    withContext(Dispatchers.Main) {
+                        intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
+                    }
+                }
+            }
+        }
+    }
     // 身体信息（线 C BodyInfoStore 定版）：11 尺码页与 20 编辑页共用同一
     // body-info 偏好与同一宿主状态，任一页变更另一页即时看到并落盘。
     // 真实单品喜欢状态读本机偏好，重启后仍在。
@@ -687,6 +1005,66 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
+                    // 真数据模式件数读 Room 与待确认队列；演示模式保持原演示数。
+                    initialState = if (intakeReal) {
+                        if (roomItems == null) {
+                            ImportUiState.Loading
+                        } else if (intakeCameraDenied) {
+                            ImportUiState.CameraDenied
+                        } else {
+                            ImportUiState.Content(
+                                importedCount = roomItems?.size ?: 0,
+                                pendingCount = intakeQueue.size,
+                            )
+                        }
+                    } else {
+                        demoImportState
+                    },
+                    onEntrySelected = if (intakeReal) {
+                        { entry ->
+                            when (entry) {
+                                ImportEntry.BURST -> {
+                                    intakeSource = CaptureSource.BURST
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                }
+                                ImportEntry.ALBUM -> {
+                                    intakeSource = CaptureSource.ALBUM
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                    launchAlbum()
+                                }
+                                ImportEntry.OUTFIT_PHOTO -> {
+                                    intakeSource = CaptureSource.OUTFIT_SPLIT
+                                    navigator.navigate(WenwenRoute.CaptureFlow)
+                                    version++
+                                    requestCamera()
+                                }
+                                ImportEntry.PENDING -> openPendingQueue()
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onPrimaryAction = if (intakeReal) {
+                        {
+                            intakeSource = CaptureSource.BURST
+                            navigator.navigate(WenwenRoute.CaptureFlow)
+                            version++
+                        }
+                    } else {
+                        null
+                    },
+                    onAlbumImport = if (intakeReal) {
+                        {
+                            intakeSource = CaptureSource.ALBUM
+                            navigator.navigate(WenwenRoute.CaptureFlow)
+                            version++
+                            launchAlbum()
+                        }
+                    } else {
+                        null
+                    },
                 )
             } else if (route == WenwenRoute.Match) {
                 MatchScreen(
@@ -844,34 +1222,175 @@ fun WenwenApp(
                 )
             } else if (route == WenwenRoute.CaptureFlow) {
                 CaptureFlowScreen(
-                    initialState = CaptureUiState.Content(emptyList()),
+                    initialState = CaptureUiState.Content(
+                        shots = emptyList(),
+                        source = intakeSource,
+                        draftRestored = intakeReal && intakeDraftRestored,
+                    ),
                     onBack = {
                         navigator.goBack()
                         version++
                     },
+                    onAlbumImport = { if (intakeReal) launchAlbum() },
                     onGoPending = { summary ->
-                        pendingState = PendingUiState.Content(
-                            summary.pending.map { it.toPendingItem() },
-                        )
-                        navigator.navigate(WenwenRoute.PendingConfirm)
-                        version++
+                        if (intakeReal) {
+                            openPendingQueue()
+                        } else {
+                            pendingState = PendingUiState.Content(
+                                summary.pending.map { it.toPendingItem() },
+                            )
+                            navigator.navigate(WenwenRoute.PendingConfirm)
+                            version++
+                        }
                     },
                     onCorrectDirectImported = { shot ->
-                        pendingState = PendingUiState.Content(listOf(shot.toPendingItem()))
-                        navigator.navigate(WenwenRoute.PendingConfirm)
-                        version++
+                        if (intakeReal && intakeService != null) {
+                            // 直入库纠正沿用同一单品 id 回队首，确认时原位更新。
+                            val item = (shot.recognition ?: shot.toPendingItem())
+                                .copy(itemId = shot.itemId)
+                            scope.launch {
+                                try {
+                                    val queue = withContext(Dispatchers.IO) {
+                                        intakeService.enqueueCorrection(item)
+                                    }
+                                    intakeQueue = refreshPhotoPaths(queue)
+                                    openPendingQueue()
+                                } catch (e: Exception) {
+                                    intakeLoadError = "纠正入口没打开，已入库的件不受影响"
+                                }
+                            }
+                        } else {
+                            pendingState = PendingUiState.Content(
+                                listOf(shot.toPendingItem()),
+                            )
+                            navigator.navigate(WenwenRoute.PendingConfirm)
+                            version++
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
+                    externalShots = if (intakeReal) intakeShots else null,
+                    cameraDenied = if (intakeReal) intakeCameraDenied else null,
+                    onShutterRequest = if (intakeReal) {
+                        { requestCamera() }
+                    } else {
+                        null
+                    },
+                    onRemoveShot = if (intakeReal) {
+                        { shot ->
+                            intakeShots = intakeShots.filterNot { it.id == shot.id }
+                            intakeSourceUris.remove(shot.id)
+                            persistDraft(intakeShots)
+                        }
+                    } else {
+                        null
+                    },
+                    onRetryFailedExternal = if (intakeReal) {
+                        { retryFailedIntake() }
+                    } else {
+                        null
+                    },
+                    onFinishRequest = if (intakeReal && intakeService != null) {
+                        { summary, done ->
+                            scope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        intakeService.commitSummary(
+                                            summary.directImported +
+                                                summary.pending + summary.failed,
+                                        )
+                                    }
+                                    intakeQueue = refreshPhotoPaths(
+                                        withContext(Dispatchers.IO) {
+                                            intakeService.loadQueue()
+                                        },
+                                    )
+                                    // 已分流的件离开草稿，失败件保留草稿可重试。
+                                    intakeShots = result.failed
+                                    persistDraft(intakeShots)
+                                    done(
+                                        com.wenwen.wardrobe.ui.flowimport.IntakeSummary(
+                                            directImported = result.directImported,
+                                            pending = result.pending,
+                                            failed = result.failed,
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    done(null)
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onRetryOpenCamera = { if (intakeReal) requestCamera() },
+                    showRetryCamera = intakeReal,
                 )
             } else if (route == WenwenRoute.PendingConfirm) {
-                PendingConfirmScreen(
-                    onBack = {
-                        navigator.goBack()
-                        version++
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    initialState = pendingState,
-                )
+                key(pendingSessionSeq) {
+                    PendingConfirmScreen(
+                        onBack = {
+                            navigator.goBack()
+                            version++
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        initialState = pendingState,
+                        onRetake = { item ->
+                            if (intakeReal) requestCamera(retakeItemId = item.id)
+                        },
+                        onCropRotate = { },
+                        onRetryLoad = {
+                            if (intakeReal) {
+                                scope.launch {
+                                    try {
+                                        val queue = withContext(Dispatchers.IO) {
+                                            refreshPhotoPaths(intakeStore.loadPending())
+                                        }
+                                        intakeQueue = queue
+                                        intakeLoadError = null
+                                        openPendingQueue()
+                                    } catch (e: Exception) {
+                                        intakeLoadError =
+                                            "待确认队列读取失败，照片已保留，先别重复录入"
+                                    }
+                                }
+                            }
+                        },
+                        onConfirmRequest = if (intakeReal && intakeService != null) {
+                            { item, done ->
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            intakeService.confirmPending(item)
+                                        }
+                                        intakeQueue = intakeQueue.filterNot {
+                                            it.id == item.id
+                                        }
+                                        done(true)
+                                    } catch (e: Exception) {
+                                        done(false)
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        onQueueChange = if (intakeReal) {
+                            { queue ->
+                                intakeQueue = queue
+                                scope.launch(Dispatchers.IO) {
+                                    try {
+                                        intakeStore.savePending(queue)
+                                    } catch (e: Exception) {
+                                        intakeLoadError =
+                                            "待确认选择没存上，照片和已填的先保留在本页"
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
             } else if (route == WenwenRoute.ItemSelector) {
                 when (val selector = selectorContext) {
                     null -> {

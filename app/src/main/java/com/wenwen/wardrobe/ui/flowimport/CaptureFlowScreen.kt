@@ -26,9 +26,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,6 +81,18 @@ fun CaptureFlowScreen(
     onRetryOpenCamera: () -> Unit = {},
     onShotCaptured: (CapturedShot) -> Unit = {},
     onGoPending: (IntakeSummary) -> Unit = {},
+    /**
+     * 真数据模式（Refs #57 线 C）：宿主持有队列真源并启动系统相机/相册，
+     * 页面镜像显示。为空时保持演示行为，截图基准不变。
+     */
+    externalShots: List<CapturedShot>? = null,
+    cameraDenied: Boolean? = null,
+    onShutterRequest: (() -> Unit)? = null,
+    onRemoveShot: ((CapturedShot) -> Unit)? = null,
+    onRetryFailedExternal: (() -> Unit)? = null,
+    /** 汇总提交：宿主写 Room/入队后回结果汇总，传 null 表示提交失败保留本页。 */
+    onFinishRequest: ((IntakeSummary, (IntakeSummary?) -> Unit) -> Unit)? = null,
+    showRetryCamera: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -95,6 +112,16 @@ fun CaptureFlowScreen(
     }
     // 控制器是普通类，界面靠版本号刷新。
     var version by remember { mutableStateOf(0) }
+    var committing by remember { mutableStateOf(false) }
+    LaunchedEffect(externalShots) {
+        if (externalShots != null) {
+            controller.syncExternal(externalShots)
+            version++
+        }
+    }
+    LaunchedEffect(cameraDenied) {
+        if (cameraDenied != null) permissionDenied = cameraDenied
+    }
     fun refresh(message: String? = null) {
         version++
         if (message != null) statusText = message
@@ -134,22 +161,35 @@ fun CaptureFlowScreen(
                 }
             }
             permissionDenied -> {
-                FlowMessageCard(
-                    "相机用来拍衣服录入。不开相机也能从相册批量导入，已拍的不会丢。",
-                    "从相册批量导入",
-                ) {
-                    permissionDenied = false
-                    onAlbumImport()
-                    statusText = "已切换到相册批量导入"
+                Column(Modifier.fillMaxWidth()) {
+                    FlowMessageCard(
+                        "相机用来拍衣服录入。不开相机也能从相册批量导入，已拍的不会丢。",
+                        "从相册批量导入",
+                    ) {
+                        onAlbumImport()
+                        statusText = "已切换到相册批量导入"
+                    }
+                    if (showRetryCamera) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowSecondaryButton("重新申请相机权限") {
+                            onRetryOpenCamera()
+                            statusText = "正在申请相机权限，已拍的保留"
+                        }
+                    }
                 }
             }
             summary != null -> {
                 CaptureSummary(
                     summary = summary!!,
                     onRetryFailed = {
-                        val retried = controller.retryFailed()
                         summary = null
-                        refresh("只重试失败的 $retried 件，成功件保留")
+                        if (onRetryFailedExternal != null) {
+                            onRetryFailedExternal()
+                            refresh("只重试失败件，成功件保留")
+                        } else {
+                            val retried = controller.retryFailed()
+                            refresh("只重试失败的 $retried 件，成功件保留")
+                        }
                     },
                     onGoPending = { onGoPending(summary!!) },
                     onCorrectDirect = { shot ->
@@ -181,8 +221,9 @@ fun CaptureFlowScreen(
                 ThumbnailRow(
                     shots = shots,
                     onRemove = { shot ->
+                        onRemoveShot?.invoke(shot)
                         if (controller.removeShot(shot.id)) {
-                            refresh("已移除${shot.label}")
+                            refresh("已移除${shot.label}，这一件不录入")
                         }
                     },
                     onAdd = {
@@ -196,8 +237,13 @@ fun CaptureFlowScreen(
                         "${controller.failedShots.size} 件没识别成功，成功件已保留，只重试失败件。",
                         "只重试失败件",
                     ) {
-                        val retried = controller.retryFailed()
-                        refresh("只重试失败的 $retried 件，成功件保留")
+                        if (onRetryFailedExternal != null) {
+                            onRetryFailedExternal()
+                            refresh("只重试失败件，成功件保留")
+                        } else {
+                            val retried = controller.retryFailed()
+                            refresh("只重试失败的 $retried 件，成功件保留")
+                        }
                     }
                 }
                 Spacer(Modifier.height(28.dp))
@@ -209,37 +255,79 @@ fun CaptureFlowScreen(
                         onAlbumImport()
                         statusText = "从相册选多张，一次导入多件"
                     }
-                    ShutterButton(enabled = true) {
-                        val next = controller.shotCount + 1
-                        val shot = CapturedShot(
-                            id = "shot-new-$next-${version}",
-                            label = "第${next}件",
-                        )
-                        controller.capture(shot)
-                        onShotCaptured(shot)
-                        refresh("已拍第 $next 件，识别中")
+                    ShutterButton(enabled = !committing) {
+                        if (onShutterRequest != null) {
+                            onShutterRequest()
+                            statusText = "正在打开相机，拍完自动接着录"
+                        } else {
+                            val next = controller.shotCount + 1
+                            val shot = CapturedShot(
+                                id = "shot-new-$next-${version}",
+                                label = "第${next}件",
+                            )
+                            controller.capture(shot)
+                            onShotCaptured(shot)
+                            refresh("已拍第 $next 件，识别中")
+                        }
                     }
                     TextAction(
                         if (flashOn) "闪光开" else "闪光",
                         Modifier.weight(1f),
                         selected = flashOn,
                     ) {
-                        flashOn = !flashOn
-                        statusText = if (flashOn) "闪光已开" else "闪光已关"
+                        if (onShutterRequest != null) {
+                            // 系统相机接管拍摄，闪光在系统相机里调，不假装本页能控制。
+                            statusText = "闪光在系统相机里调，点快门打开相机"
+                        } else {
+                            flashOn = !flashOn
+                            statusText = if (flashOn) "闪光已开" else "闪光已关"
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
                 FlowPrimaryButton(
-                    text = "拍完了，去确认（${shots.size}）",
-                    enabled = shots.isNotEmpty(),
+                    text = if (committing) {
+                        "正在入库…"
+                    } else {
+                        "拍完了，去确认（${shots.size}）"
+                    },
+                    enabled = shots.isNotEmpty() && !committing &&
+                        (externalShots == null || controller.recognizingCount == 0),
                     onClick = {
                         val result = controller.finish()
-                        summary = result
-                        onFinish(result)
-                        statusText = "直入库 ${result.directImported.size} 件，" +
-                            "待确认 ${result.pending.size} 件，失败 ${result.failed.size} 件"
+                        if (onFinishRequest != null) {
+                            committing = true
+                            statusText = "正在分流：高置信直入库，拿不准进待确认"
+                            onFinishRequest(result) { committed ->
+                                committing = false
+                                if (committed == null) {
+                                    statusText = "入库没成功，照片和已拍的都保留，再试一次"
+                                } else {
+                                    summary = committed
+                                    onFinish(committed)
+                                    statusText = "直入库 ${committed.directImported.size} 件，" +
+                                        "待确认 ${committed.pending.size} 件，" +
+                                        "失败 ${committed.failed.size} 件"
+                                }
+                            }
+                        } else {
+                            summary = result
+                            onFinish(result)
+                            statusText = "直入库 ${result.directImported.size} 件，" +
+                                "待确认 ${result.pending.size} 件，失败 ${result.failed.size} 件"
+                        }
                     },
                 )
+                if (externalShots != null && controller.recognizingCount > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "还有 ${controller.recognizingCount} 件在处理，处理完就能确认",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -313,12 +401,27 @@ private fun ThumbnailRow(
                                 .copy(fontWeight = FontWeight.SemiBold),
                             color = WenwenTokens.lightColors.textPrimary,
                         )
-                        ShotStatus.READY -> Icon(
-                            painter = painterResource(R.drawable.ic_dress),
-                            contentDescription = null,
-                            tint = colors.accentCamel,
-                            modifier = Modifier.size(40.dp),
-                        )
+                        ShotStatus.READY -> {
+                            val bitmap = remember(shot.thumbPath) {
+                                shot.thumbPath?.let { BitmapFactory.decodeFile(it) }
+                            }
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "${shot.label}的照片",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp)),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_dress),
+                                    contentDescription = null,
+                                    tint = colors.accentCamel,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
@@ -439,7 +542,12 @@ private fun CaptureSummary(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${shot.label} · 已直入库",
+                        "${shot.label} · 已直入库" +
+                            if (shot.recognition?.isDemoRecognition == true) {
+                                " · 演示识别"
+                            } else {
+                                ""
+                            },
                         style = WenwenTokens.Typography.body,
                         color = colors.textPrimary,
                         modifier = Modifier.weight(1f),
