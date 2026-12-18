@@ -194,11 +194,25 @@ fun WenwenApp(
     var roomOutfits by remember {
         mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
     }
+    // 本地库观察失败保留上一份列表，不让后台观察把宿主带崩；
+    // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
     LaunchedEffect(itemRepository) {
-        itemRepository?.observeItems()?.collect { roomItems = it }
+        try {
+            itemRepository?.observeItems()?.collect { roomItems = it }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 保留上一份单品列表
+        }
     }
     LaunchedEffect(outfitRepository) {
-        outfitRepository?.observeOutfits()?.collect { roomOutfits = it }
+        try {
+            outfitRepository?.observeOutfits()?.collect { roomOutfits = it }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 保留上一份搭配列表
+        }
     }
     var editExternalMessage by remember { mutableStateOf<String?>(null) }
     var detailExternalMessage by remember { mutableStateOf<String?>(null) }
