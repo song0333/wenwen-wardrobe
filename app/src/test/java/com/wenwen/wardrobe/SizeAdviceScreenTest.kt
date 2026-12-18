@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -91,7 +92,11 @@ class SizeAdviceScreenTest {
         composeRule.onNodeWithContentDescription("身高 165cm 体重 48kg，点按编辑").performClick()
         composeRule.onNodeWithContentDescription("清空").performClick()
         composeRule.onNodeWithText("清空身体信息？").assertExists()
-        composeRule.onNodeWithText("清空").performClick()
+        // 编辑区清空胶囊与对话框确认钮同名，取对话框里后出现的那个
+        composeRule.onAllNodesWithText("清空").fetchSemanticsNodes().let { nodes ->
+            assertEquals(2, nodes.size)
+        }
+        composeRule.onAllNodesWithText("清空")[1].performClick()
         composeRule.onNodeWithText("已清空，尺码建议停用").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣偏大").assertDoesNotExist()
         assertEquals(BodyInfo(), saved)
