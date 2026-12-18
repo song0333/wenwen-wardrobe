@@ -76,7 +76,7 @@ fun ItemSelectorScreen(
     val colors = LocalWenwenColors.current
     // initialState 与 initialSelectedId 是一次性初始值，参数变化重建内部状态
     var state by remember(initialState) { mutableStateOf(initialState) }
-    val controller = remember(targetSlotLabel, lockedItemIds, initialState) {
+    val controller = remember(targetSlotLabel, lockedItemIds, initialState, initialSelectedId) {
         ItemSelectorController(
             items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
             targetSlotLabel = targetSlotLabel,

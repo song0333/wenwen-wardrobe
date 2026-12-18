@@ -181,7 +181,7 @@ fun LockDrawerScreen(
         ) {
             var dragTotal by remember { mutableStateOf(0f) }
             Box(
-                Modifier.fillMaxWidth().height(24.dp)
+                Modifier.fillMaxWidth().height(20.dp)
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta -> dragTotal += delta },
@@ -215,7 +215,7 @@ fun LockDrawerScreen(
                 style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
             when (val s = state) {
                 LockUiState.Loading -> {
                     SelectorMessageCard(message = "正在打开锁定抽屉…", actionText = null, onAction = {})
@@ -225,7 +225,12 @@ fun LockDrawerScreen(
                     SelectorMessageCard(
                         message = s.message,
                         actionText = "重试",
-                        onAction = { state = onRetry(); bump() },
+                        onAction = {
+                            val next = onRetry()
+                            if (next is LockUiState.Content) controller.updateItems(next.items)
+                            state = next
+                            bump()
+                        },
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -253,7 +258,12 @@ fun LockDrawerScreen(
                     }
                 }
             }
-            SelectorStatusText(controller.noCombinationHint ?: controller.statusMessage)
+            val statusText = controller.noCombinationHint ?: controller.statusMessage
+            if (statusText != null) {
+                SelectorStatusText(statusText)
+            } else {
+                Spacer(Modifier.height(4.dp))
+            }
             SelectorPrimaryButton(
                 text = "按锁定继续洗牌",
                 heightDp = 48,

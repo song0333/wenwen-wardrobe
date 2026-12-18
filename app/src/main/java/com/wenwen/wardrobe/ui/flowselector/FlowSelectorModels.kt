@@ -205,11 +205,21 @@ sealed interface LockUiState {
  * canCombine 由调用方按真实候选池判定，本类不复制搭配规则。
  */
 class LockDrawerController(
-    val items: List<LockItem>,
+    items: List<LockItem>,
     initialLockedIds: Set<String> = emptySet(),
     private val canCombine: (lockedIds: Set<String>) -> Boolean = { true },
 ) {
-    private val itemIds: Set<String> = items.map { it.id }.toSet()
+    var items: List<LockItem> = items
+        private set
+    private var itemIds: Set<String> = items.map { it.id }.toSet()
+
+    /** 重试或刷新拿到新列表时同步，仍在列表里的勾选保留。 */
+    fun updateItems(newItems: List<LockItem>) {
+        items = newItems
+        itemIds = newItems.map { it.id }.toSet()
+        _lockedIds.retainAll(itemIds)
+        appliedLockedIds = appliedLockedIds.intersect(itemIds)
+    }
 
     private val _lockedIds: MutableSet<String> =
         initialLockedIds.filter { it in itemIds }.toMutableSet()
