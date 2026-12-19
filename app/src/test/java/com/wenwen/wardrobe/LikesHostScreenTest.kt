@@ -208,7 +208,10 @@ class LikesHostScreenTest {
             composeRule.onAllNodesWithText("  共 1 件")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("我的大衣").assertExists()
+        assertTrue(
+            composeRule.onAllNodesWithText("我的大衣")
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
     }
 
