@@ -212,6 +212,8 @@ class WardrobeHostScreenTest {
         }
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .performTextInput("大衣")
+        // 全部筛选下衬衫已被搜索挡住，单独证明搜索作用于结果集。
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("外套").performClick()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
@@ -255,6 +257,7 @@ class WardrobeHostScreenTest {
         // 清空搜索后衬衫仍被外套筛选挡住；切全部后衬衫出现，
         // 证明搜索与筛选分别作用于结果集，不是任一条件冒充。
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
+        composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("全部").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
