@@ -118,8 +118,7 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
                 contentDescription = buildString {
                     append("${field.label}，${field.value.ifBlank { "未填写" }}")
                     if (field.source == MuseFieldSource.USER) append("，你已修改")
-                    else if (field.band != MuseConfidenceBand.HIGH) append("，请核对")
-                    if (highlight) append("，请核对")
+                    else if (highlight || field.band != MuseConfidenceBand.HIGH) append("，请核对")
                     if (field.missingRequired) append("，必填未填")
                 }
             }
