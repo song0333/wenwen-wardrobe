@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe.ui.flowselector
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
@@ -162,6 +164,126 @@ fun selectorFiltersFor(
         }
     }
 }
+
+
+/** 筛选胶囊稳定键：分类/季节枚举名优先，演示子品类用 label，全部为空串。 */
+fun selectorFilterKey(filter: SelectorFilter): String = when {
+    filter.category != null -> "cat:" + filter.category.name
+    filter.season != null -> "season:" + filter.season.name
+    filter.categoryLabel != null -> "label:" + filter.categoryLabel
+    else -> ""
+}
+
+/**
+ * 选择器单部位可保存草稿（Issue #187）。宿主按部位键控保存多份，
+ * 不同部位搜索、选中、滚动互不串。取消保留草稿不改搭配，
+ * 确认提交成功后宿主清该部位草稿。恢复等权威池到达再校验，
+ * 已删选中清空可重挑，筛选按稳定键匹配不存在回全部。
+ */
+data class SelectorSavedState(
+    val schemaVersion: Int = 1,
+    val targetSlot: String = "",
+    val selectedItemId: String? = null,
+    val query: String = "",
+    val filterKey: String = "",
+    val anchorItemId: String? = null,
+    val scrollIndex: Int = 0,
+    val scrollOffset: Int = 0,
+) {
+    fun validated(): SelectorSavedState? {
+        if (schemaVersion != 1) return null
+        return copy(
+            selectedItemId = selectedItemId?.takeIf { it.isNotEmpty() },
+            anchorItemId = anchorItemId?.takeIf { it.isNotEmpty() },
+            scrollIndex = scrollIndex.coerceAtLeast(0),
+            scrollOffset = scrollOffset.coerceAtLeast(0),
+        )
+    }
+}
+
+/** 草稿 Saver：全字符串列表，字段原样存不拼分隔符。 */
+val SelectorSavedStateSaver: Saver<SelectorSavedState, Any> = listSaver(
+    save = { state ->
+        listOf(
+            state.schemaVersion.toString(), state.targetSlot,
+            state.selectedItemId.orEmpty(), state.query, state.filterKey,
+            state.anchorItemId.orEmpty(), state.scrollIndex.toString(),
+            state.scrollOffset.toString(),
+        )
+    },
+    restore = { saved ->
+        runCatching {
+            SelectorSavedState(
+                schemaVersion = saved[0].toInt(), targetSlot = saved[1],
+                selectedItemId = saved[2].takeIf { it.isNotEmpty() },
+                query = saved[3], filterKey = saved[4],
+                anchorItemId = saved[5].takeIf { it.isNotEmpty() },
+                scrollIndex = saved[6].toInt(), scrollOffset = saved[7].toInt(),
+            ).validated()
+        }.getOrNull() ?: SelectorSavedState()
+    },
+)
+
+/** 多部位草稿表 Saver：部位名与草稿字段交替存，部位隔离的单一保存源。 */
+val SelectorDraftsSaver: Saver<Map<String, SelectorSavedState>, Any> = listSaver(
+    save = { drafts ->
+        drafts.entries.sortedBy { it.key }.flatMap { (slot, state) ->
+            listOf(
+                slot, state.schemaVersion.toString(),
+                state.selectedItemId.orEmpty(), state.query, state.filterKey,
+                state.anchorItemId.orEmpty(), state.scrollIndex.toString(),
+                state.scrollOffset.toString(),
+            )
+        }
+    },
+    restore = { saved ->
+        runCatching {
+            require(saved.size % 8 == 0)
+            saved.chunked(8).mapNotNull { f ->
+                SelectorSavedState(
+                    schemaVersion = f[1].toInt(), targetSlot = f[0],
+                    selectedItemId = f[2].takeIf { it.isNotEmpty() },
+                    query = f[3], filterKey = f[4],
+                    anchorItemId = f[5].takeIf { it.isNotEmpty() },
+                    scrollIndex = f[6].toInt(), scrollOffset = f[7].toInt(),
+                ).validated()?.let { f[0] to it }
+            }.toMap()
+        }.getOrDefault(emptyMap())
+    },
+)
+
+/**
+ * 锁定抽屉未应用草稿（Issue #187）。同时存编辑基线与当前勾选：
+ * 恢复时基线仍与宿主锁定一致才恢复草稿，基线变了宿主最新值胜出，
+ * 旧草稿不覆盖新洗牌会话。已应用锁定归洗牌会话，草稿不是已应用态。
+ */
+data class LockDrawerSavedState(
+    val schemaVersion: Int = 1,
+    val baselineIds: Set<String> = emptySet(),
+    val draftIds: Set<String> = emptySet(),
+)
+
+val LockDrawerSavedStateSaver: Saver<LockDrawerSavedState, Any> = listSaver(
+    save = { state ->
+        buildList {
+            add(state.schemaVersion.toString())
+            add(state.baselineIds.size.toString())
+            addAll(state.baselineIds.sorted())
+            addAll(state.draftIds.sorted())
+        }
+    },
+    restore = { saved ->
+        runCatching {
+            val baselineCount = saved[1].toInt()
+            require(baselineCount >= 0 && 2 + baselineCount <= saved.size)
+            LockDrawerSavedState(
+                schemaVersion = saved[0].toInt(),
+                baselineIds = saved.subList(2, 2 + baselineCount).toSet(),
+                draftIds = saved.drop(2 + baselineCount).toSet(),
+            ).takeIf { it.schemaVersion == 1 }
+        }.getOrNull() ?: LockDrawerSavedState()
+    },
+)
 
 /** 提交结果：选中的单品加原样带回的锁定集合，锁定部位不动。 */
 data class SelectorSubmitResult(
@@ -340,6 +462,53 @@ class ItemSelectorController(
 
     fun saveScrollPosition(index: Int, offset: Int) {
         scrollPosition = SelectorScrollPosition(index.coerceAtLeast(0), offset.coerceAtLeast(0))
+    }
+
+    /** 当前草稿快照，锚点取滚动位置处的可见单品。 */
+    fun savedState(): SelectorSavedState {
+        val visible = visibleItems()
+        return SelectorSavedState(
+            targetSlot = targetSlotLabel,
+            selectedItemId = selectedId,
+            query = query,
+            filterKey = selectorFilterKey(filters[filterIndex]),
+            anchorItemId = visible.getOrNull(scrollPosition.index)?.id,
+            scrollIndex = scrollPosition.index,
+            scrollOffset = scrollPosition.offset,
+        )
+    }
+
+    /**
+     * 恢复草稿。只在权威池到达后调用（内容态，含真实空池）：
+     * 部位不符整份丢弃；筛选按稳定键匹配不存在回全部；
+     * 选中已删或部位不符清空并提示可重挑；滚动按锚点定位，
+     * 锚点不在可见集时按保存序号安全回退。
+     */
+    fun restoreSavedState(state: SelectorSavedState) {
+        val valid = state.validated() ?: return
+        if (valid.targetSlot != targetSlotLabel) return
+        query = valid.query
+        filterIndex = filters.indexOfFirst {
+            selectorFilterKey(it) == valid.filterKey
+        }.takeIf { it >= 0 } ?: 0
+        val wanted = valid.selectedItemId
+        selectedId = wanted?.takeIf { id ->
+            pool.any { it.id == id && it.slotLabel == targetSlotLabel }
+        }
+        statusMessage = if (wanted != null && selectedId == null) {
+            "之前选的这件不在衣橱里了，换一件吧"
+        } else {
+            null
+        }
+        val visible = visibleItems()
+        val anchorIndex = valid.anchorItemId?.let { anchor ->
+            visible.indexOfFirst { it.id == anchor }
+        }?.takeIf { it >= 0 }
+        scrollPosition = SelectorScrollPosition(
+            index = (anchorIndex ?: valid.scrollIndex)
+                .coerceIn(0, maxOf(0, visible.size - 1)),
+            offset = valid.scrollOffset,
+        )
     }
 
     /**

@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +111,12 @@ fun MatchScreen(
     photoFileFor: (String) -> File? = { null },
     /** 部位行换件入口：宿主提供时进 18 单品选择器，不再用内联选择。 */
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
+    /** 更多菜单展开态：宿主提供时进搭配保存态，缺省本页可保存持有。 */
+    menuExpanded: Boolean? = null,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
 ) {
+    var localMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val moreExpanded = menuExpanded ?: localMenuExpanded
     val colors = LocalWenwenColors.current
 
     val navigationBarBottom =
@@ -138,6 +144,11 @@ fun MatchScreen(
             isDemo = isDemo,
             onBack = onBack,
             onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
+            moreExpanded = moreExpanded,
+            onMoreExpandedChange = { expanded ->
+                localMenuExpanded = expanded
+                onMenuExpandedChange(expanded)
+            },
         )
         Spacer(Modifier.height(18.dp))
         when (state) {
@@ -192,9 +203,10 @@ private fun MatchHeader(
     isDemo: Boolean,
     onBack: () -> Unit,
     onShuffleClick: () -> Unit,
+    moreExpanded: Boolean,
+    onMoreExpandedChange: (Boolean) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    var moreExpanded by remember { mutableStateOf(false) }
     Column {
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -223,7 +235,7 @@ private fun MatchHeader(
                     iconSize = 19.dp,
                     iconRes = R.drawable.ic_more,
                     description = "更多操作",
-                    onClick = { moreExpanded = !moreExpanded },
+                    onClick = { onMoreExpandedChange(!moreExpanded) },
                     modifier = Modifier.offset(x = 8.dp),
                 )
             }

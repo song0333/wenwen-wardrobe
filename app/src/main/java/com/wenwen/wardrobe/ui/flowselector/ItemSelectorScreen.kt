@@ -104,6 +104,12 @@ fun ItemSelectorScreen(
     onRetry: () -> Unit = {},
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
     photoFileFor: (String) -> java.io.File? = { null },
+    /**
+     * 本部位未提交草稿（Issue #187）：宿主按部位键控保存，取消保留、
+     * 确认成功清。缺省无草稿，页面行为与旧版一致。
+     */
+    savedDraft: SelectorSavedState? = null,
+    onDraftChange: (SelectorSavedState) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val state = initialState
@@ -129,6 +135,14 @@ fun ItemSelectorScreen(
         controller.updateItems(contentItems)
         syncedItems = contentItems
     }
+    // 草稿只在权威池到达后恢复一次（Issue #187）：加载或失败态
+    // 不拿空池误判选中已删；筛选胶囊同步后再恢复，稳定键才匹配得上。
+    var draftRestored by remember(targetSlotLabel) { mutableStateOf(false) }
+    if (!draftRestored && contentItems != null) {
+        if (filters != controller.filters) controller.updateFilters(filters)
+        savedDraft?.let { controller.restoreSavedState(it) }
+        draftRestored = true
+    }
     if (filters != controller.filters) controller.updateFilters(filters)
     if (lockedItemIds != controller.lockedItemIds) {
         controller.updateLockedIds(lockedItemIds)
@@ -146,6 +160,8 @@ fun ItemSelectorScreen(
         snapshot = listOf(
             controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage,
         )
+        // 草稿同步回宿主按部位保存，取消返回再进同部位原样恢复
+        if (draftRestored) onDraftChange(controller.savedState())
     }
     @Suppress("UNUSED_EXPRESSION") snapshot
     var submitError by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
@@ -267,6 +283,9 @@ fun ItemSelectorScreen(
                             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
                         }.collect { (index, offset) ->
                             controller.saveScrollPosition(index, offset)
+                            if (draftRestored) {
+                                onDraftChange(controller.savedState())
+                            }
                         }
                     }
                     LazyVerticalGrid(

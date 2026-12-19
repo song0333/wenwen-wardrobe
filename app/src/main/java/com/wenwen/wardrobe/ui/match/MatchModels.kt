@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.IdGenerator
@@ -120,6 +122,60 @@ fun matchUiState(
 }
 
 /**
+ * 搭配页可保存状态（Issue #187）。只存部位到单品 id、锁定部位、
+ * 菜单展开与是否亲手改过，切 Tab、进选择器、杀进程后恢复。
+ * userTouched 区分合法留空与尚未恢复：亲手留空不被自动补全填满。
+ * 恢复时按真实候选池校验，单品已删或部位不符的部位清空解锁。
+ */
+data class MatchSavedState(
+    val schemaVersion: Int = 1,
+    val selectedBySlot: Map<String, String> = emptyMap(),
+    val lockedSlots: Set<String> = emptySet(),
+    val menuExpanded: Boolean = false,
+    val userTouched: Boolean = false,
+) {
+    /** 未知 schema 整份回退（null）；未知部位名只丢该项。 */
+    fun validated(): MatchSavedState? {
+        if (schemaVersion != 1) return null
+        val slots = MatchSlot.entries.map { it.name }.toSet()
+        val selected = selectedBySlot.filterKeys { it in slots }
+            .filterValues { it.isNotEmpty() }
+        return copy(
+            selectedBySlot = selected,
+            lockedSlots = lockedSlots.intersect(selected.keys),
+        )
+    }
+}
+
+/** 保存态 Saver：全部转字符串列表，部位与 id 交替存，不拼分隔符防碰撞。 */
+val MatchSavedStateSaver: Saver<MatchSavedState, Any> = listSaver(
+    save = { state ->
+        buildList {
+            add(state.schemaVersion.toString())
+            add(if (state.menuExpanded) "1" else "0")
+            add(if (state.userTouched) "1" else "0")
+            add(state.lockedSlots.sorted().joinToString(","))
+            state.selectedBySlot.entries.sortedBy { it.key }.forEach { (slot, id) ->
+                add(slot); add(id)
+            }
+        }
+    },
+    restore = { saved ->
+        runCatching {
+            val pairs = saved.drop(4)
+            require(pairs.size % 2 == 0)
+            MatchSavedState(
+                schemaVersion = saved[0].toInt(),
+                menuExpanded = saved[1] == "1",
+                userTouched = saved[2] == "1",
+                lockedSlots = saved[3].split(",").filter { it.isNotEmpty() }.toSet(),
+                selectedBySlot = pairs.chunked(2).associate { it[0] to it[1] },
+            ).validated()
+        }.getOrNull() ?: MatchSavedState()
+    },
+)
+
+/**
  * 保存搭配请求。outfitId 在同一次收藏的失败/取消重试间固定，
  * 复用不重复建收藏；attemptId 每次发起保存都新生成，
  * 回执和取消通知只认当前 attemptId，旧尝试的延迟通知
@@ -212,6 +268,63 @@ class MatchController(
     private var userTouched: Boolean = false
 
     /**
+     * 待恢复保存态（Issue #187）。真实池到达前只挂起不应用，
+     * reconcilePool 先应用恢复再决定自动补全，恢复不被首轮补全覆盖。
+     */
+    private var pendingRestore: MatchSavedState? = null
+
+    /** 是否有待恢复状态，宿主同步保存态时不拿空选择覆盖它。 */
+    val hasPendingRestore: Boolean get() = pendingRestore != null
+
+    /**
+     * 当前选择快照。待恢复未应用时原样返回待恢复态，
+     * 池到达前宿主回写不会把恢复内容冲成空搭配。
+     */
+    fun savedState(menuExpanded: Boolean): MatchSavedState =
+        pendingRestore?.copy(menuExpanded = menuExpanded) ?: MatchSavedState(
+            selectedBySlot = MatchSlot.entries.mapNotNull { slot ->
+                selections[slot]?.let { slot.name to it.id }
+            }.toMap(),
+            lockedSlots = locked.map { it.name }.toSet(),
+            menuExpanded = menuExpanded,
+            userTouched = userTouched,
+        )
+
+    /**
+     * 恢复保存态。池已到立即按池校验应用；池未到挂 pending，
+     * 等 reconcilePool 拿到权威池再应用。演示会话不调用。
+     */
+    fun restoreSavedState(state: MatchSavedState) {
+        val valid = state.validated() ?: return
+        if (poolItems.isEmpty() &&
+            (valid.selectedBySlot.isNotEmpty() || valid.userTouched)
+        ) {
+            pendingRestore = valid
+            userTouched = valid.userTouched
+            return
+        }
+        applySavedState(valid, poolItems)
+    }
+
+    private fun applySavedState(state: MatchSavedState, pool: List<MatchItem>) {
+        val byId = pool.associateBy { it.id }
+        MatchSlot.entries.forEach { slot ->
+            val id = state.selectedBySlot[slot.name]
+            val item = id?.let { byId[it] }?.takeIf { it.slot == slot }
+            selections[slot] = item
+        }
+        locked.clear()
+        locked.addAll(
+            state.lockedSlots.mapNotNull { name ->
+                MatchSlot.entries.firstOrNull { it.name == name }
+            }.filter { selections[it] != null },
+        )
+        userTouched = state.userTouched || selectedCount > 0
+        pendingRestore = null
+        revision++
+    }
+
+    /**
      * 穿了记录的后台信号，宿主持续观察穿着仓储聚合后注入（Issue #132）。
      * AI 补全构造推荐请求时传入，只影响排序，不在界面展示次数。
      */
@@ -269,6 +382,19 @@ class MatchController(
      * 不拿第一件冒充推荐。保存中删掉已选靠 completeSave 一致性判定收口。
      */
     fun reconcilePool(newPool: List<MatchItem>) {
+        // 待恢复先于自动补全应用（Issue #187）：权威池到达一次性
+        // 校验恢复 id，亲手留空或已恢复选择都不被首轮补全覆盖。
+        pendingRestore?.let { pending ->
+            poolItems = newPool.toList()
+            applySavedState(pending, newPool)
+            if (!userTouched && selectedCount == 0 &&
+                poolItems.isNotEmpty() && !isSaving
+            ) {
+                aiCompleteInternal(fail = false)
+            }
+            revision++
+            return
+        }
         val byId = newPool.associateBy { it.id }
         var selectionCleared = false
         MatchSlot.entries.forEach { slot ->

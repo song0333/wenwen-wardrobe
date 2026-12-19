@@ -69,11 +69,15 @@ import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
 import com.wenwen.wardrobe.ui.flowselector.LockItem
 import com.wenwen.wardrobe.ui.flowselector.LockUiState
+import com.wenwen.wardrobe.ui.flowselector.SelectorDraftsSaver
+import com.wenwen.wardrobe.ui.flowselector.SelectorSavedState
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
 import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
 import com.wenwen.wardrobe.ui.flowselector.selectorUiState
 import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchSavedState
+import com.wenwen.wardrobe.ui.match.MatchSavedStateSaver
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -283,7 +287,30 @@ fun WenwenApp(
     val matchController = remember(demoSession) {
         if (demoSession) demoMatchController() else MatchController(emptyList())
     }
-    var selectorContext by remember { mutableStateOf<SelectorContext?>(null) }
+    // 搭配选择/锁定/菜单保存态（Issue #187）：杀进程后恢复，
+    // 真实池到达前挂 pending 不被自动补全覆盖；演示会话不恢复不回写。
+    var matchSavedState by rememberSaveable(stateSaver = MatchSavedStateSaver) {
+        mutableStateOf(MatchSavedState())
+    }
+    var matchRestoreApplied by remember(demoSession) { mutableStateOf(false) }
+    if (!demoSession && !matchRestoreApplied) {
+        matchController.restoreSavedState(matchSavedState)
+        matchRestoreApplied = true
+    }
+    LaunchedEffect(matchController.revision, demoSession) {
+        if (!demoSession) {
+            matchSavedState = matchController.savedState(matchSavedState.menuExpanded)
+        }
+    }
+    // 选择器上下文与按部位草稿（Issue #187）：上下文存部位名杀进程可恢复，
+    // 草稿按部位键控，取消保留、确认成功清该部位。
+    var selectorSlotName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectorContext: SelectorContext? = selectorSlotName
+        ?.let { name -> MatchSlot.entries.firstOrNull { it.name == name } }
+        ?.let { SelectorContext.MatchEdit(it) }
+    var selectorDrafts by rememberSaveable(stateSaver = SelectorDraftsSaver) {
+        mutableStateOf<Map<String, SelectorSavedState>>(emptyMap())
+    }
     // 收藏/喜欢会话真源：判定引用已删单品，卡上直接提示移除（Issue #132）。
     val outfitStore = remember { demoOutfitSessionStore() }
     // 收藏移除走 Room isFavorite 落库（Issue #167）、喜欢移除走 Room
@@ -2716,7 +2743,7 @@ fun WenwenApp(
     // 衣橱和搭配根页栈深为 1，手势返回会直接退出桌面。
     BackHandler(enabled = navigator.canHandleSystemBack) {
         // 系统返回与页面返回同一清理口径：选择器取消不改搭配。
-        if (route == WenwenRoute.ItemSelector) selectorContext = null
+        if (route == WenwenRoute.ItemSelector) selectorSlotName = null
         navigator.goBack()
     }
 
@@ -3054,8 +3081,14 @@ fun WenwenApp(
                         }
                     },
                     photoFileFor = photoFileFor,
+                    menuExpanded = if (demoSession) null else matchSavedState.menuExpanded,
+                    onMenuExpandedChange = { expanded ->
+                        if (!demoSession) {
+                            matchSavedState = matchSavedState.copy(menuExpanded = expanded)
+                        }
+                    },
                     onOpenSelector = { slot ->
-                        selectorContext = SelectorContext.MatchEdit(slot)
+                        selectorSlotName = slot.name
                         navigator.navigate(WenwenRoute.ItemSelector)
                     },
                     onBack = {
@@ -3583,7 +3616,8 @@ fun WenwenApp(
                                 ?: emptyList()
                         ItemSelectorScreen(
                             onBack = {
-                                selectorContext = null
+                                // 取消保留该部位草稿，只清上下文不改搭配
+                                selectorSlotName = null
                                 navigator.goBack()
                             },
                             modifier = Modifier.fillMaxSize(),
@@ -3607,6 +3641,10 @@ fun WenwenApp(
                             targetLocked = matchController.isLocked(slot),
                             filters = selectorFiltersFor(selectorItems, slot.label),
                             isDemo = demoSession,
+                            savedDraft = selectorDrafts[slot.name],
+                            onDraftChange = { draft ->
+                                selectorDrafts = selectorDrafts + (slot.name to draft)
+                            },
                             onSubmit = { result ->
                                 // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示；
                                 // 生产选中件还须仍在 Room 未删除列表里，删了不回写。
@@ -3629,7 +3667,9 @@ fun WenwenApp(
                                     stillInWardrobe &&
                                     matchController.replace(slot, item)
                                 if (ok) {
-                                    selectorContext = null
+                                    // 确认成功才清该部位草稿，失败保留
+                                    selectorDrafts = selectorDrafts - slot.name
+                                    selectorSlotName = null
                                     navigator.goBack()
                                 }
                                 ok
