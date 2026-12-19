@@ -22,7 +22,11 @@ import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
+import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
+import com.wenwen.wardrobe.ui.favorites.FavoriteOutfitEntry
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
+import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
+import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.match.MatchController
@@ -147,18 +151,117 @@ class ScreenshotTest {
     }
 
 
+    // 收藏内容态基准显式注入演示条目（Issue #167）：生产宿主已接 Room
+    // 真实收藏，截图基准仍是同一套演示卡加演示徽标，定义不变。
     @Test fun favoritesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
+            WenwenWardrobeTheme(darkTheme = false) {
+                FavoritesScreen(
+                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
+                    state = FavoritesUiState.Content(demoFavoriteEntries),
+                    isDemo = true,
+                )
+            }
         }
         capture("src/test/screenshots/favorites-light.png")
     }
 
     @Test fun favoritesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { FavoritesScreen(onBack = {}, onNavigate = {}, missingItemOutfitIds = setOf(DEMO_MISSING_ITEM_OUTFIT_ID), onRemoveFavorite = {}) }
+            WenwenWardrobeTheme(darkTheme = true) {
+                FavoritesScreen(
+                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
+                    state = FavoritesUiState.Content(demoFavoriteEntries),
+                    isDemo = true,
+                )
+            }
         }
         capture("src/test/screenshots/favorites-dark.png")
+    }
+
+    /** 生产真实态（Issue #167）：真实搭配名和照片、无演示徽标，缺图占位。 */
+    private fun setFavoritesReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("favorites-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val entries = listOf(
+            FavoriteOutfitEntry(
+                id = "real-fav-1",
+                name = "我的搭配",
+                dateLabel = "12月19日",
+                detailLine = "我的针织衫 · 我的直筒裤 · 我的大衣 · 我的乐福鞋",
+                coverPhotoHash = "hash-real-outer",
+                items = listOf(
+                    FavoriteItemThumb("real-top", "我的针织衫", photoHash = "hash-real-top"),
+                    FavoriteItemThumb("real-bottom", "我的直筒裤", photoHash = "hash-real-bottom"),
+                    FavoriteItemThumb("real-outer", "我的大衣", photoHash = "hash-real-outer"),
+                    FavoriteItemThumb("real-shoes", "我的乐福鞋", photoHash = "hash-real-shoes"),
+                ),
+            ),
+            FavoriteOutfitEntry(
+                id = "real-fav-2",
+                name = "周末轻松",
+                dateLabel = "12月18日",
+                detailLine = "我的针织衫 · 我的直筒裤",
+                coverPhotoHash = "hash-missing-photo",
+                items = listOf(
+                    FavoriteItemThumb("real-top", "我的针织衫", photoHash = "hash-real-top"),
+                    FavoriteItemThumb("real-bottom", "我的直筒裤", photoHash = "hash-real-bottom"),
+                ),
+                missingItemCount = 1,
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                FavoritesScreen(
+                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
+                    state = FavoritesUiState.Content(entries),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-missing-photo") null else photoFile
+                    },
+                )
+            }
+        }
+    }
+
+    @Test fun favoritesRealLight() {
+        setFavoritesReal(darkTheme = false)
+        capture("src/test/screenshots/favorites-real-light.png")
+    }
+
+    @Test fun favoritesRealDark() {
+        setFavoritesReal(darkTheme = true)
+        capture("src/test/screenshots/favorites-real-dark.png")
+    }
+
+    @Test fun favoritesEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                FavoritesScreen(
+                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
+                    state = FavoritesUiState.Empty,
+                )
+            }
+        }
+        capture("src/test/screenshots/favorites-empty-light.png")
+    }
+
+    @Test fun favoritesEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                FavoritesScreen(
+                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
+                    state = FavoritesUiState.Empty,
+                )
+            }
+        }
+        capture("src/test/screenshots/favorites-empty-dark.png")
     }
 
     @Test fun settingsLight() {

@@ -44,6 +44,16 @@ class PhotoStoreTest {
     }
 
     @Test
+    fun `列表解析优先 LIST 档缺失时回退 MAIN 档`() {
+        val hash = "a".repeat(64)
+        val main = File(root, "$hash-main.webp").apply { writeBytes(byteArrayOf(1)) }
+        // 试穿图只存 MAIN 档：收藏封面回退 MAIN，不变占位图（Issue #167）。
+        assertEquals(main, store().resolveListOrMain(hash))
+        val list = File(root, "$hash-list.webp").apply { writeBytes(byteArrayOf(2)) }
+        assertEquals(list, store().resolveListOrMain(hash))
+    }
+
+    @Test
     fun `导入复制三档进应用目录并按哈希命名`() {
         val source = "fake-jpeg-bytes".toByteArray()
         val result = store().importPhoto(source)
