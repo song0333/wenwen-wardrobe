@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.settingsdetail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.update.UpdateSourceConfig
+import com.wenwen.wardrobe.update.UpdateSourceKind
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
@@ -190,7 +193,10 @@ fun UpdateSettingsScreen(
     onInstallUpdate: () -> Unit = {},
     /** 渠道切换由接线方持久化并回填 channelLabel；忙碌时接线方拒绝切换。 */
     onChannelChange: () -> Unit = {},
+    /** 更新源保存由接线方持久化；忙碌时接线方拒绝并回填提示。 */
+    onUpdateSourceChange: (UpdateSourceConfig) -> Unit = {},
 ) {
+    var pickingSource by remember { mutableStateOf(false) }
     // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
     // 再次发起下载时清除守卫。
     var cancelledVersion by remember { mutableStateOf<String?>(null) }
@@ -279,6 +285,14 @@ fun UpdateSettingsScreen(
         )
         SettingsRowGap()
         SettingsCardRow(
+            title = "更新源",
+            description = updateSourceLabel(state.updateSourceConfig),
+            showChevron = true,
+            onClick = { pickingSource = true },
+        )
+        state.updateSourceNotice?.let { SettingsStatusText(it) }
+        SettingsRowGap()
+        SettingsCardRow(
             title = "检查更新",
             description = when (phase) {
                 is UpdatePhase.NotChecked ->
@@ -336,6 +350,132 @@ fun UpdateSettingsScreen(
         }
         SettingsFootnote("下载校验失败保留旧版，可重试；安装需系统确认。")
     }
+    if (pickingSource) {
+        UpdateSourceDialog(
+            current = state.updateSourceConfig,
+            onCancel = { pickingSource = false },
+            onConfirm = { config ->
+                pickingSource = false
+                onUpdateSourceChange(config)
+            },
+        )
+    }
+}
+
+/** 更新源行说明：自定义只显示域名，不展示完整前缀路径。 */
+internal fun updateSourceLabel(config: UpdateSourceConfig): String = when (config.kind) {
+    UpdateSourceKind.Primary -> "主源 · 点按切换"
+    UpdateSourceKind.Github -> "GitHub · 点按切换"
+    UpdateSourceKind.Custom -> {
+        val host = config.customPrefix
+            ?.substringAfter("://")?.substringBefore('/') ?: ""
+        "自定义 $host · 点按切换"
+    }
+}
+
+/**
+ * 更新源三选弹窗（Issue #184）：单选行 48dp，自定义前缀保存前校验，
+ * 无效显示原因且保存不可用，旧配置不提前写入。
+ */
+@Composable
+private fun UpdateSourceDialog(
+    current: UpdateSourceConfig,
+    onCancel: () -> Unit,
+    onConfirm: (UpdateSourceConfig) -> Unit,
+) {
+    var picked by remember { mutableStateOf(current.kind) }
+    var prefix by remember { mutableStateOf(current.customPrefix.orEmpty()) }
+    val candidate = UpdateSourceConfig(picked, prefix.ifBlank { null })
+    val error = if (picked == UpdateSourceKind.Custom) {
+        runCatching { candidate.normalized() }.exceptionOrNull()?.message
+    } else {
+        null
+    }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("更新源") },
+        text = {
+            Column {
+                listOf(
+                    UpdateSourceKind.Primary to "主源（不开代理优先）",
+                    UpdateSourceKind.Github to "GitHub 直连",
+                    UpdateSourceKind.Custom to "自定义反代前缀",
+                ).forEach { (kind, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp)
+                            .selectable(
+                                selected = picked == kind,
+                                role = Role.RadioButton,
+                            ) { picked = kind }
+                            .semantics {
+                                contentDescription = "更新源选项 $label"
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (picked == kind) "●" else "○",
+                            style = WenwenTokens.Typography.body,
+                            color = LocalWenwenColors.current.accentCamel,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, style = WenwenTokens.Typography.body)
+                    }
+                }
+                if (picked == UpdateSourceKind.Custom) {
+                    val colors = LocalWenwenColors.current
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface).padding(14.dp),
+                    ) {
+                        if (prefix.isEmpty()) {
+                            Text(
+                                "https://example.com/prefix",
+                                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                                color = colors.textSecondary,
+                            )
+                        }
+                        BasicTextField(
+                            value = prefix,
+                            onValueChange = { prefix = it },
+                            singleLine = true,
+                            textStyle = WenwenTokens.Typography.caption.copy(
+                                fontSize = 13.sp,
+                                color = colors.textPrimary,
+                            ),
+                            cursorBrush = SolidColor(colors.accentCamel),
+                            modifier = Modifier.fillMaxWidth()
+                                .semantics { contentDescription = "自定义更新源前缀" },
+                        )
+                    }
+                    error?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            it,
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.accentPink,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "更新清单和安装包本身公开；主源站长可见访问 IP 与升级时间，" +
+                        "域名可公开解析。安装仍校验签名、哈希、包名与证书，" +
+                        "校验失败不会安装；主源不可用时自动切 GitHub。",
+                    style = WenwenTokens.Typography.caption,
+                    color = LocalWenwenColors.current.textSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = error == null,
+                onClick = { onConfirm(candidate.normalized()) },
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text("取消") }
+        },
+    )
 }
 
 @Composable
