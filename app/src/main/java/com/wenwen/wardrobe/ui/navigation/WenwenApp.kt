@@ -143,6 +143,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
@@ -1560,7 +1561,7 @@ fun WenwenApp(
                             val buffer = ByteArray(64 * 1024)
                             var total = 0L
                             while (true) {
-                                kotlinx.coroutines.ensureActive()
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                 val read = stream.read(buffer)
                                 if (read < 0) break
                                 total += read
