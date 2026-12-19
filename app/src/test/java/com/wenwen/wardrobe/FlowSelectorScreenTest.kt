@@ -256,7 +256,9 @@ class FlowSelectorScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("已喜欢这套").assertExists()
         composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsEnabled()
-        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        // 喜欢行出现后按钮在视口下沿，用语义点击验证应用回调
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
     }
 
