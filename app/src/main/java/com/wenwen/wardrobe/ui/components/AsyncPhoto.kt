@@ -123,7 +123,9 @@ class PhotoBitmapCache<T>(
 /**
  * 缓存优先的照片加载。命中直接返回不重解码；未命中才解码并回填；
  * 解码失败返回空且不缓存失败，文件后来补上还能再试。
- * 取消由调用方协程负责，取消后结果不回填缓存。
+ * 取消由调用方协程负责：解码期间取消（回填前的 ensureActive 检查点
+ * 之前）结果不回填缓存；检查点之后取消时回填是同步写入、仍可能完成，
+ * 键为内容哈希或文件身份，结果正确无害，不承诺取消后绝不回填。
  */
 class PhotoLoader<T>(
     private val cache: PhotoBitmapCache<T>,
@@ -176,7 +178,9 @@ class PhotoLoader<T>(
         cache.get(key)?.let { return it }
         val file = resolver.resolve(key.contentHash, key.variant) ?: return null
         val decoded = decode(file, key.variant) ?: return null
-        // 解码器吞掉取消仍返回结果时也不回填缓存。
+        // 解码期间取消不回填：解码器吞掉取消仍返回结果时，
+        // 在此检查点抛 CancellationException，不进缓存。
+        // 检查点之后取消则回填仍可能完成，见类注释口径。
         currentCoroutineContext().ensureActive()
         cache.put(key, decoded)
         return decoded
@@ -312,6 +316,56 @@ fun rememberAsyncItemPhoto(
         }
         value = key to null
         val resolver = LambdaPhotoResolver { photoFile }
+        val loaded = try {
+            SharedPhotoLoader.loader.load(key, resolver)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        value = key to loaded
+    }
+    return result.second.takeIf { result.first == key }
+}
+
+/**
+ * 本地文件身份：规范化路径加修改时间和大小。不是内容哈希，
+ * 只给没有内容哈希的本地文件（试穿导入结果图）作缓存键；
+ * 应用目录内照片写入后不原地修改，同路径替换且大小时间都不变时
+ * 可能命中旧缓存，此约束由调用方文件不可变保证。
+ */
+internal fun localFileIdentity(file: File): String =
+    "file:${file.absolutePath}:${file.lastModified()}:${file.length()}"
+
+/**
+ * 按本地文件异步加载照片（Issue #190）：有内容哈希时用哈希作缓存键，
+ * 没有时退回本地文件身份；解码走共享缓存 IO 线程，组合期不解码。
+ * 文件为空或解码失败返回空，调用方走原占位，几何不变。
+ */
+@Composable
+fun rememberAsyncPhotoByFile(
+    photoHash: String?,
+    file: File?,
+    variant: PhotoVariant,
+): ImageBitmap? {
+    val identity = photoHash?.takeIf { it.isNotBlank() }
+        ?: file?.let { localFileIdentity(it) }
+    val key = identity?.let { PhotoCacheKey(it, variant) }
+    val result by produceState<Pair<PhotoCacheKey?, ImageBitmap?>>(
+        initialValue = key to key?.let { SharedPhotoLoader.loader.peek(it) },
+        key,
+        file?.absolutePath,
+    ) {
+        if (key == null || file == null) {
+            value = key to null
+            return@produceState
+        }
+        SharedPhotoLoader.loader.peek(key)?.let {
+            value = key to it
+            return@produceState
+        }
+        value = key to null
+        val resolver = LambdaPhotoResolver { file }
         val loaded = try {
             SharedPhotoLoader.loader.load(key, resolver)
         } catch (e: CancellationException) {

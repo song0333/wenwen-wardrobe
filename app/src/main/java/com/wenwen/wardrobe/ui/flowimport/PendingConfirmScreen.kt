@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe.ui.flowimport
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.components.PhotoVariant
+import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel
@@ -351,12 +351,14 @@ private fun PendingForm(
                 .semantics { contentDescription = "${item.name}的照片" },
             contentAlignment = Alignment.Center,
         ) {
-            val bitmap = remember(item.photoPath) {
-                item.photoPath?.let { BitmapFactory.decodeFile(it) }
-            }
+            val bitmap = rememberAsyncPhotoByFile(
+                photoHash = item.photoHash,
+                file = item.photoPath?.let { java.io.File(it) },
+                variant = PhotoVariant.List600,
+            )
             if (bitmap != null) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bitmap,
                     contentDescription = "${item.name}的照片",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
