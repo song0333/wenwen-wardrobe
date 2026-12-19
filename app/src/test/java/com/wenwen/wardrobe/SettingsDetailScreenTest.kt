@@ -27,6 +27,9 @@ import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.demoSettingsDetailState
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.update.UpdateSourceConfig
+import com.wenwen.wardrobe.update.UpdateSourceKind
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -151,6 +154,52 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("更新日志，暂无缓存日志").performClick()
         composeRule.onNodeWithText("还没有缓存的更新日志，检查更新后这里显示本版变化。")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun updateSourceRowDialogSaveAndCustomValidation() {
+        var saved: UpdateSourceConfig? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateSettingsScreen(
+                    onBack = {},
+                    initialState = demoSettingsDetailState.copy(
+                        updateSourceNotice = "正在使用备用更新源检查",
+                    ),
+                    onUpdateSourceChange = { saved = it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("更新源，GitHub · 点按切换")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText("正在使用备用更新源检查").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("更新源选项 主源（不开代理优先）")
+            .performClick()
+        composeRule.onNodeWithText("保存").performClick()
+        assertEquals(UpdateSourceKind.Primary, saved?.kind)
+    }
+
+    @Test
+    fun updateSourceCustomInvalidPrefixDisablesSave() {
+        var saved: UpdateSourceConfig? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                UpdateSettingsScreen(
+                    onBack = {},
+                    initialState = demoSettingsDetailState,
+                    onUpdateSourceChange = { saved = it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("更新源，GitHub · 点按切换")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("更新源选项 自定义反代前缀")
+            .performClick()
+        composeRule.onNodeWithContentDescription("自定义更新源前缀")
+            .performTextInput("http://127.0.0.1/x")
+        composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
+        composeRule.onNodeWithText("保存").assertIsNotEnabled()
+        assertEquals(null, saved)
     }
 
     @Test

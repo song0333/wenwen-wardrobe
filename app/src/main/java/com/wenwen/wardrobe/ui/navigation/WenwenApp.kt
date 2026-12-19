@@ -130,7 +130,10 @@ import com.wenwen.wardrobe.update.UpdateInstaller
 import com.wenwen.wardrobe.update.UpdateManifest
 import com.wenwen.wardrobe.ui.update.UpdateDialog
 import com.wenwen.wardrobe.update.UpdateNotes
+import com.wenwen.wardrobe.update.UpdateDownloadResult
+import com.wenwen.wardrobe.update.UpdateFetchResult
 import com.wenwen.wardrobe.update.UpdatePromptPolicy
+import com.wenwen.wardrobe.update.UpdateSourceConfig
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1927,6 +1930,12 @@ fun WenwenApp(
             UpdateChannel.fromId(updatePrefs.getString("channel", "stable") ?: "stable"),
         )
     }
+    // 更新源（Issue #184）：无存量偏好回退 GitHub，主源未通验不自动启用。
+    var updateSourceConfig by remember {
+        mutableStateOf(UpdateSourceConfig.decode(updatePrefs.getString("source", null)))
+    }
+    // 本次检查实际成功的源，下载首选它，不重新用用户选源猜。
+    var updateSuccessSource by remember { mutableStateOf<UpdateSourceConfig?>(null) }
     fun notificationPermission(): NotificationPermission =
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
@@ -1957,6 +1966,7 @@ fun WenwenApp(
                 notifyBackup = settingsPrefs.getBoolean("notify-backup", false),
                 versionName = UpdateInstaller.currentVersion(context).first,
                 channelLabel = "${updateChannel.label} · 点按切换",
+                updateSourceConfig = updateSourceConfig,
                 changelogSummary = cachedNotes(updateChannel)?.let {
                     UpdateNotes.summary(it.releaseNotes)
                 },
@@ -2094,16 +2104,37 @@ fun WenwenApp(
             return
         }
         val channel = updateChannel
+        val sourceConfig = updateSourceConfig
         val generation = ++checkGeneration
         checkJob?.cancel()
         checkJob = scope.launch {
-            runCatching {
+            val result = try {
                 withContext(Dispatchers.IO) {
-                    UpdateClient().fetchManifest(channel, Build.VERSION.SDK_INT)
+                    UpdateClient().fetch(channel, Build.VERSION.SDK_INT, sourceConfig)
                 }
-            }.onSuccess { manifest ->
-                if (generation != checkGeneration || channel != updateChannel) return@onSuccess
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // 核心层已分类传输/校验失败，这里只兜未预期异常，平静文案不露细节。
+                if (generation == checkGeneration && channel == updateChannel &&
+                    sourceConfig == updateSourceConfig && !auto
+                ) {
+                    settingsDetailState = settingsDetailState.copy(
+                        updatePhase = UpdatePhase.Failed("暂时没连上更新服务，稍后可重试"),
+                    )
+                }
+                return@launch
+            }
+            if (generation != checkGeneration || channel != updateChannel ||
+                sourceConfig != updateSourceConfig
+            ) {
+                return@launch
+            }
+            when (result) {
+                is UpdateFetchResult.Success -> {
+                val manifest = result.manifest
                 updateManifest = manifest
+                updateSuccessSource = result.config
                 updatePrefs.edit()
                     .putString(
                         "notes-${channel.id}",
@@ -2132,6 +2163,11 @@ fun WenwenApp(
                         },
                         changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
                         changelogCachedLabel = "刚刚",
+                        updateSourceNotice = if (result.source != sourceConfig.kind) {
+                            "正在使用备用更新源检查"
+                        } else {
+                            null
+                        },
                     )
                 }
                 // 已在应用更新页或下载安装进行中不弹窗打断，只更新页面状态。
@@ -2152,20 +2188,63 @@ fun WenwenApp(
                 ) {
                     updatePromptManifest = manifest
                 }
-            }.onFailure { error ->
-                if (error is CancellationException) throw error
-                if (generation != checkGeneration || channel != updateChannel) return@onFailure
-                // 自动检查失败不弹窗、不写失败态，用户没主动查就不打扰；
-                // 设置页手动检查仍如实显示失败可重试。
-                if (!auto) {
-                    settingsDetailState = settingsDetailState.copy(
-                        updatePhase = UpdatePhase.Failed(
-                            error.message ?: "检查更新失败，可重试",
-                        ),
-                    )
+                }
+                is UpdateFetchResult.TransportFailure -> {
+                    // 都连不上：平静文案不露状态码，上次日志缓存不动。
+                    if (!auto) {
+                        settingsDetailState = settingsDetailState.copy(
+                            updatePhase = UpdatePhase.Failed(
+                                "暂时没连上更新服务，稍后可重试",
+                            ),
+                        )
+                    }
+                }
+                is UpdateFetchResult.ValidationFailure -> {
+                    // 校验失败不切源掩盖，原因来自核心层中文文案。
+                    if (!auto) {
+                        settingsDetailState = settingsDetailState.copy(
+                            updatePhase = UpdatePhase.Failed(result.reason),
+                        )
+                    }
                 }
             }
         }
+    }
+    /** 切换更新源：忙碌拒绝不改偏好；空闲才持久化并清旧清单与成功源。 */
+    fun changeUpdateSource(config: UpdateSourceConfig) {
+        val phase = settingsDetailState.updatePhase
+        if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
+            phase is UpdatePhase.Verifying || phase is UpdatePhase.InstallPendingAuth ||
+            phase is UpdatePhase.InstallSystemConfirm
+        ) {
+            settingsDetailState = settingsDetailState.copy(
+                updateSourceNotice = "更新进行中，暂不能切换更新源",
+            )
+            return
+        }
+        val normalized = try {
+            config.normalized()
+        } catch (error: IllegalArgumentException) {
+            settingsDetailState = settingsDetailState.copy(
+                updateSourceNotice = error.message ?: "更新源配置无效",
+            )
+            return
+        }
+        checkGeneration++
+        downloadGeneration++
+        checkJob?.cancel()
+        downloadJob?.cancel()
+        updateSourceConfig = normalized
+        updatePrefs.edit().putString("source", normalized.encode()).apply()
+        updateManifest = null
+        updateSuccessSource = null
+        updatePromptManifest = null
+        updateApk = null
+        settingsDetailState = settingsDetailState.copy(
+            updateSourceConfig = normalized,
+            updateSourceNotice = null,
+            updatePhase = UpdatePhase.NotChecked(),
+        )
     }
     // 启动自动检查一次（Issue #157）；只在生产入口开启，
     // 截图测试与 Preview 不碰网络。失败静默，有新版才弹窗。
@@ -2184,24 +2263,62 @@ fun WenwenApp(
         updatePromptManifest = null
     }
     fun downloadUpdate() {
-        val manifest = updateManifest
-        if (manifest == null) {
-            settingsDetailState = settingsDetailState.copy(
-                updatePhase = UpdatePhase.Failed("请先检查更新"),
-            )
-            return
-        }
         val generation = ++downloadGeneration
         downloadJob?.cancel()
         downloadJob = scope.launch {
             try {
+                // 重启后清单不在内存：先按当前源重新检查，取本次成功源再下载，
+                // 不凭旧状态或旧成功源直接下包。
+                val manifest = updateManifest ?: run {
+                    val channel = updateChannel
+                    val sourceConfig = updateSourceConfig
+                    when (
+                        val fetched = withContext(Dispatchers.IO) {
+                            UpdateClient().fetch(
+                                channel,
+                                Build.VERSION.SDK_INT,
+                                sourceConfig,
+                            )
+                        }
+                    ) {
+                        is UpdateFetchResult.Success -> {
+                            if (generation != downloadGeneration) return@launch
+                            updateManifest = fetched.manifest
+                            updateSuccessSource = fetched.config
+                            fetched.manifest
+                        }
+                        is UpdateFetchResult.TransportFailure -> {
+                            if (generation == downloadGeneration) {
+                                settingsDetailState = settingsDetailState.copy(
+                                    updatePhase = UpdatePhase.Failed(
+                                        "暂时没连上更新服务，稍后可重试",
+                                    ),
+                                )
+                            }
+                            return@launch
+                        }
+                        is UpdateFetchResult.ValidationFailure -> {
+                            if (generation == downloadGeneration) {
+                                settingsDetailState = settingsDetailState.copy(
+                                    updatePhase = UpdatePhase.Failed(fetched.reason),
+                                )
+                            }
+                            return@launch
+                        }
+                    }
+                }
                 // 每代次独立文件，取消后重下不与旧任务同文件并发写。
                 val destination = File(
                     File(context.cacheDir, "updates"),
                     "wenwen-wardrobe-v${manifest.versionName}-$generation.apk",
                 )
-                val apk = withContext(Dispatchers.IO) {
-                    UpdateClient().downloadApk(manifest, destination) { downloaded, total ->
+                val downloadConfig = updateSuccessSource ?: updateSourceConfig
+                val downloadResult = withContext(Dispatchers.IO) {
+                    UpdateClient().downloadApk(
+                        manifest,
+                        downloadConfig,
+                        destination,
+                    ) { downloaded, total ->
                         scope.launch {
                             val phase = settingsDetailState.updatePhase
                             if (generation == downloadGeneration &&
@@ -2222,6 +2339,34 @@ fun WenwenApp(
                     }
                 }
                 if (generation != downloadGeneration) return@launch
+                val apk = when (downloadResult) {
+                    is UpdateDownloadResult.Success -> {
+                        updateSuccessSource = downloadResult.config
+                        if (downloadResult.source != downloadConfig.kind) {
+                            settingsDetailState = settingsDetailState.copy(
+                                updateSourceNotice = "正在使用备用更新源检查",
+                            )
+                        }
+                        downloadResult.file
+                    }
+                    is UpdateDownloadResult.TransportFailure -> {
+                        settingsDetailState = settingsDetailState.copy(
+                            updatePhase = UpdatePhase.Failed(
+                                "暂时没连上更新服务，稍后可重试",
+                            ),
+                        )
+                        return@launch
+                    }
+                    is UpdateDownloadResult.ValidationFailure -> {
+                        settingsDetailState = settingsDetailState.copy(
+                            updatePhase = UpdatePhase.VerifyFailed(
+                                manifest.versionName,
+                                downloadResult.reason,
+                            ),
+                        )
+                        return@launch
+                    }
+                }
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = UpdatePhase.Verifying(manifest.versionName),
                 )
@@ -2290,10 +2435,12 @@ fun WenwenApp(
         updateChannel = next
         updatePrefs.edit().putString("channel", next.id).apply()
         updateManifest = null
+        updateSuccessSource = null
         updatePromptManifest = null
         updateApk = null
         settingsDetailState = settingsDetailState.copy(
             channelLabel = "${next.label} · 点按切换",
+            updateSourceNotice = null,
             updatePhase = UpdatePhase.NotChecked(),
             changelogSummary = cachedNotes(next)?.let { UpdateNotes.summary(it.releaseNotes) },
             changelogCachedLabel = null,
@@ -3921,6 +4068,7 @@ fun WenwenApp(
                         }
                     },
                     onChannelChange = ::toggleUpdateChannel,
+                    onUpdateSourceChange = ::changeUpdateSource,
                 )
             } else if (route == WenwenRoute.AboutSettings) {
                 AboutSettingsScreen(

@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.settingsdetail
 
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.update.UpdateSourceConfig
 
 /**
  * 23–29 设置二级菜单的状态与纯逻辑（Issue #88）。
@@ -109,6 +110,10 @@ data class SettingsDetailState(
     // 24 应用更新 / 25 关于
     val versionName: String = "",
     val channelLabel: String = "",
+    /** 当前更新源（Issue #184）：默认 GitHub，主源未通验不自动启用。 */
+    val updateSourceConfig: UpdateSourceConfig = UpdateSourceConfig.Github,
+    /** 备用源切换或切源被拒的一次性提示，不持久化。 */
+    val updateSourceNotice: String? = null,
     val updatePhase: UpdatePhase = UpdatePhase.NotChecked(),
     /** 更新日志缓存摘要与时间；为空显示空占位，不造假。 */
     val changelogSummary: String? = null,
