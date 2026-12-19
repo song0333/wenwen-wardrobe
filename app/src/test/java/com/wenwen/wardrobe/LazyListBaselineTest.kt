@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -72,15 +76,23 @@ class LazyListBaselineTest {
                     key = { it },
                     contentType = { WenwenLazyContentType.ITEM_CARD },
                 ) { id ->
-                    Box(Modifier.fillMaxWidth().height(80.dp)) { Text("件 $id") }
+                    // 状态只在首组合时按业务 id 初始化；key 串位时标记会跟错行。
+                    var marker by remember { mutableStateOf(id) }
+                    Box(Modifier.fillMaxWidth().height(80.dp)) { Text("件 $id 标记 $marker") }
                 }
             }
         }
         composeRule.waitForIdle()
         ids.remove(2)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("件 3").assertExists()
-        composeRule.onNodeWithText("件 2").assertDoesNotExist()
+        composeRule.onNodeWithText("件 3 标记 3").assertExists()
+        composeRule.onNodeWithText("件 2 标记 2").assertDoesNotExist()
+        // 重排后状态仍跟随业务 key，不跟随下标位置。
+        ids.reverse()
+        composeRule.waitForIdle()
+        for (id in listOf(1, 3, 4, 5)) {
+            composeRule.onNodeWithText("件 $id 标记 $id").assertExists()
+        }
     }
 
     private fun uiSourceRoot(): File {
@@ -101,7 +113,7 @@ class LazyListBaselineTest {
             "wardrobe/WardrobeScreen.kt" to listOf("LazyVerticalGrid", "key = { it.id }"),
             "flowselector/ItemSelectorScreen.kt" to listOf("LazyVerticalGrid", "key = { it.id }"),
             "flowselector/LockDrawerScreen.kt" to listOf("LazyColumn", "key = { it.id }"),
-            "tagparams/TagParamsComponents.kt" to listOf("LazyColumn"),
+            "tagparams/TagParamsComponents.kt" to listOf("LazyColumn", "key = { it.key }", "key = { it.name }"),
         )
         for ((rel, needles) in expectations) {
             val source = File(root, rel).readText()
@@ -127,7 +139,8 @@ class LazyListBaselineTest {
             val source = File(root, rel).readText()
             assertTrue(
                 "$rel 已接 Lazy 或结构变化，请同步更新 192b 清单与基线文档",
-                "verticalScroll" in source,
+                "verticalScroll(rememberScrollState())" in source &&
+                    "WenwenLazyColumn" !in source,
             )
         }
     }
