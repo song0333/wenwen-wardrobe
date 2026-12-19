@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,8 +137,36 @@ fun LockDrawerScreen(
     var snapshot by remember {
         mutableStateOf(Triple(controller.lockedIds, controller.liked, controller.statusMessage))
     }
+    // 未应用勾选草稿（Issue #187）：基线仍与宿主锁定一致才恢复，
+    // 基线变了宿主最新值胜出，旧草稿不覆盖新洗牌会话。
+    var drawerDraft by rememberSaveable(stateSaver = LockDrawerSavedStateSaver) {
+        mutableStateOf(LockDrawerSavedState())
+    }
+    var draftChecked by remember { mutableStateOf(false) }
+    if (!draftChecked && contentItems != null) {
+        // 空勾选也是有效草稿（全部取消锁定），基线非空时照样恢复
+        if (drawerDraft.baselineIds == initialLockedIds &&
+            (drawerDraft.draftIds.isNotEmpty() || drawerDraft.baselineIds.isNotEmpty())
+        ) {
+            controller.syncExternalState(
+                drawerDraft.draftIds.intersect(contentItems.map { it.id }.toSet()),
+                initialLiked,
+            )
+            snapshot = Triple(
+                controller.lockedIds, controller.liked, controller.statusMessage,
+            )
+        } else if (drawerDraft.baselineIds != initialLockedIds) {
+            // 基线失配丢弃旧草稿，旧基线再出现也不复活旧勾选
+            drawerDraft = LockDrawerSavedState()
+        }
+        draftChecked = true
+    }
     fun bump() {
         snapshot = Triple(controller.lockedIds, controller.liked, controller.statusMessage)
+        drawerDraft = LockDrawerSavedState(
+            baselineIds = initialLockedIds,
+            draftIds = controller.lockedIds,
+        )
     }
     val (lockedSnapshot, _, statusSnapshot) = snapshot
     // 喜欢状态界面直接持有保证点击立刻重组，初始值与洗牌会话一致，
