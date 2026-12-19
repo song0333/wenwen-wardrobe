@@ -24,6 +24,7 @@ data class WenwenNavState(
             require(stack.isNotEmpty()) { "$tab 栈不能为空" }
             require(stack.first() == WenwenNavEntry(tab)) { "$tab 栈底必须是该 Tab 根页" }
             require(stack.drop(1).none { it.route.isTab }) { "$tab 栈里不能再压 Tab 页" }
+            require(stack.distinct().size == stack.size) { "$tab 栈里不能有重复页面" }
         }
     }
 
@@ -137,9 +138,15 @@ data class WenwenNavState(
                         entries.firstOrNull() == WenwenNavEntry(tab) &&
                         entries.drop(1).none { it.route.isTab }
                     ) {
-                        // 相邻同页去重，与 navigate 不重复压栈同口径
+                        // 重复同页截断到首次出现，与 navigate 退回已有层同口径，
+                        // 保证恢复后同栈页面实例唯一、holder key 不串用
                         entries.fold(mutableListOf()) { acc, entry ->
-                            if (acc.lastOrNull() != entry) acc += entry
+                            val existing = acc.indexOf(entry)
+                            if (existing >= 0) {
+                                while (acc.size > existing + 1) acc.removeAt(acc.lastIndex)
+                            } else {
+                                acc += entry
+                            }
                             acc
                         }
                     } else {

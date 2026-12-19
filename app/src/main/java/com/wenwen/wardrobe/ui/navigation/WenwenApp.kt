@@ -35,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -242,6 +243,10 @@ fun WenwenApp(
     var navState by rememberSaveable(stateSaver = WenwenNavStateSaver) {
         mutableStateOf(WenwenNavState.fromInitialEntry(initialEntry))
     }
+    // 待清理的 holder key：导航移除页面后先记下，等新页面组合完成
+    // 再 removeState。组合完成前旧 provider 还在，直接删会被它
+    // 离开组合时重新保存回来，旧滚动就复活了。
+    var pendingHolderRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
     val navigator = remember {
         WenwenNavigator(navState) { next ->
             // 栈里明确移除的页面清掉 holder 状态，再进同页不复活旧滚动；
@@ -252,8 +257,19 @@ fun WenwenApp(
             val newKeys = next.tabStacks.flatMap { (tab, stack) ->
                 stack.map { wenwenSaveableStateKey(tab, it) }
             }.toSet()
-            (oldKeys - newKeys).forEach { saveableStateHolder.removeState(it) }
+            pendingHolderRemoval = pendingHolderRemoval + (oldKeys - newKeys)
             navState = next
+        }
+    }
+    SideEffect {
+        if (pendingHolderRemoval.isNotEmpty()) {
+            val currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
+                stack.map { wenwenSaveableStateKey(tab, it) }
+            }.toSet()
+            (pendingHolderRemoval - currentKeys).forEach {
+                saveableStateHolder.removeState(it)
+            }
+            pendingHolderRemoval = emptySet()
         }
     }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。

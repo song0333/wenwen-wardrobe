@@ -218,6 +218,29 @@ class NavigationTest {
         )
     }
 
+    @Test fun decodeTruncatesNonAdjacentDuplicateEntries() {
+        // 恢复数据里 A→B→A 截断到首次 A，同栈页面实例唯一
+        val fields = listOf(
+            "1", "Wardrobe",
+            "1", "Today", "", "",
+            "4", "Wardrobe", "", "",
+            "ItemDetail", "a", "",
+            "EditItem", "a", "",
+            "ItemDetail", "a", "",
+            "1", "Match", "", "",
+        )
+        val restored = WenwenNavState.decodeOrDefault(
+            fields.joinToString("") { "${it.length}:$it" },
+        )
+        assertEquals(
+            listOf(
+                WenwenNavEntry(WenwenRoute.Wardrobe),
+                WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "a"),
+            ),
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe),
+        )
+    }
+
     @Test fun navigateToTabLandsOnItsRoot() {
         // 程序化跳 Tab 落根页，不落在该 Tab 保留的二级页上
         val navigator = WenwenNavigator()
