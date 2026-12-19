@@ -807,6 +807,13 @@ private fun TryOnHero(
                     )
                 },
         ) {
+            // 角标按试穿图实际解码状态写（Issue #169 终审 P2）：
+            // 文件缺失解码失败回退拼图时写「本套单品」不冒充试穿。
+            val tryOnBitmap = if (isDemo) {
+                null
+            } else {
+                rememberItemPhoto(outfit.tryOnPhotoHash, photoFileFor)
+            }
             if (isDemo) {
                 Image(
                     painterResource(R.drawable.today_hero_demo),
@@ -819,7 +826,6 @@ private fun TryOnHero(
             } else {
                 // 真实套不拿演示模特图冒充试穿（Issue #169）：有真人
                 // 试穿照片显示它，没有就拼五件真实单品照片，缺图占位。
-                val tryOnBitmap = rememberItemPhoto(outfit.tryOnPhotoHash, photoFileFor)
                 if (tryOnBitmap != null) {
                     Image(
                         bitmap = tryOnBitmap,
@@ -876,7 +882,7 @@ private fun TryOnHero(
                     // 普通界面也明示演示，不冒充真实推荐。
                     if (isDemo) {
                         "试穿效果 · 演示"
-                    } else if (outfit.tryOnPhotoHash != null) {
+                    } else if (tryOnBitmap != null) {
                         "试穿效果"
                     } else {
                         "本套单品"

@@ -359,6 +359,11 @@ fun WenwenApp(
             ?: return "本地库还没接好，这套还没存上，可以再试一次。"
         return todayFlagMutex.withLock {
             try {
+                // 已保存搭配还没读到时不猜：先明示稍后再试，
+                // 避免 upsert 覆盖已有行的锁定与试穿照片。
+                if (roomOutfits == null) {
+                    return@withLock "本地搭配还没读完，这套还没存上，可以再试一次。"
+                }
                 val itemIds = outfit.items.map { it.id }
                 val existing = roomOutfits.orEmpty().firstOrNull {
                     it.deletedAt == null &&
@@ -372,7 +377,7 @@ fun WenwenApp(
                         } else {
                             repository.updateLiked(existing.id, target)
                         }
-                        if (updated == null && target) {
+                        if (updated == null) {
                             "这套已经不在衣橱搭配里了，没存上。"
                         } else {
                             null
@@ -386,6 +391,7 @@ fun WenwenApp(
                                 name = "今日搭配",
                                 itemIds = itemIds,
                                 aiReason = outfit.reason,
+                                tryOnPhotoHash = outfit.tryOnPhotoHash,
                                 isFavorite = favorite ?: outfit.isFavorite,
                                 isLiked = liked ?: outfit.isLiked,
                             ),
