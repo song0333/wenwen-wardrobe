@@ -23,20 +23,24 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +117,35 @@ fun TodayScreen(
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
+    // 今日状态可保存（Issue #185）：保存态与滚动锚点放在稳定组合
+    // 位置，内容/加载/失败分支切换不丢；宿主 SaveableStateHolder
+    // 由 Issue #183 接入后切 Tab 与杀进程都从这里恢复，本页不碰导航。
+    // 滚动偏移单独保存，采样写入不连带业务保存态触发全屏重组。
+    var savedState by rememberSaveable(stateSaver = TodaySavedStateSaver) {
+        mutableStateOf(TodaySavedState())
+    }
+    var scrollAnchor by rememberSaveable { mutableIntStateOf(0) }
+    // 滚动只用本页锚点恢复，不叠 rememberScrollState 的内置恢复，
+    // 两个恢复来源不互相覆盖（同衣橱页 Issue #186 口径）。
+    val scrollState = remember { ScrollState(0) }
+    // 首次真实内容到达才恢复滚动：加载与失败态不消费锚点，临时
+    // 短内容不把待恢复位置钳掉；恢复落位后才开采样，采样不把
+    // 恢复前的旧位置写回锚点。非内容态不采样，不覆盖锚点。
+    var scrollRestoreConsumed by remember { mutableStateOf(false) }
+    val isContent = uiState is TodayUiState.Content
+    LaunchedEffect(isContent) {
+        if (isContent && !scrollRestoreConsumed) {
+            if (scrollAnchor > 0) scrollState.scrollTo(scrollAnchor)
+            scrollRestoreConsumed = true
+        }
+    }
+    val latestIsContent by rememberUpdatedState(isContent)
+    LaunchedEffect(scrollState, scrollRestoreConsumed) {
+        if (!scrollRestoreConsumed) return@LaunchedEffect
+        snapshotFlow { scrollState.value }.collect { offset ->
+            if (latestIsContent) scrollAnchor = offset
+        }
+    }
     val weatherLine = when (val state = uiState) {
         is TodayUiState.Content -> state.outfits.firstOrNull()?.weatherLine
         is TodayUiState.Error -> state.retainedOutfit?.weatherLine
@@ -132,7 +165,7 @@ fun TodayScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(
                 top = 6.dp,
@@ -182,6 +215,8 @@ fun TodayScreen(
                 subtitle = subtitle,
                 isDemo = isDemo,
                 showHeader = true,
+                savedState = savedState,
+                onSavedStateChange = { savedState = it },
                 onNavigate = onNavigate,
                 onOpenItem = onOpenItem,
                 onPreference = onPreference,
@@ -279,6 +314,12 @@ private fun TodayOutfitSection(
     subtitle: String,
     isDemo: Boolean,
     showHeader: Boolean,
+    /**
+     * 内容态传入可保存状态（Issue #185）；失败保留单套段传 null，
+     * 不读不写保存态，单套不覆盖完整牌组的索引与确认锚点。
+     */
+    savedState: TodaySavedState? = null,
+    onSavedStateChange: (TodaySavedState) -> Unit = {},
     onNavigate: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit,
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
@@ -288,12 +329,40 @@ private fun TodayOutfitSection(
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
 ) {
     val colors = LocalWenwenColors.current
-    val controller = remember(outfits) { TodayController(outfits) }
-    // 收藏/喜欢回写失败提示：状态不翻，当前套保留可重试（Issue #169）
-    var toggleError by remember(outfits) { mutableStateOf<String?>(null) }
-    var toggleBusy by remember(outfits) { mutableStateOf(false) }
-    var version by remember(outfits) { mutableIntStateOf(0) }
-    var swapping by remember(outfits) { mutableStateOf(false) }
+    // 控制器不按 outfits 对象身份重建（Issue #185）：宿主每次发射
+    // 都新建列表，按身份重建会丢索引与确认。内容态每轮按保存态
+    // 对齐牌组，换批或锚点失效在控制器内解析合法落点；失败保留
+    // 单套段维持原有按列表重建的临时控制器，不碰保存态。
+    val controller = if (savedState != null) {
+        remember { TodayController(outfits) }.also { controller ->
+            controller.reconcileOutfits(
+                outfits,
+                todayDeckKey(outfits, isDemo),
+                savedState,
+            )
+        }
+    } else {
+        remember(outfits) { TodayController(outfits) }
+    }
+    // 索引、确认、昨日确认变化后同步写保存态；收藏/喜欢以 Room
+    // 为准不进保存态。滚动偏移镜像取保存态现值，真实锚点单独保存。
+    fun persistSavedState() {
+        if (savedState != null) {
+            onSavedStateChange(
+                todaySavedStateOf(
+                    controller,
+                    todayDeckKey(outfits, isDemo),
+                    savedState.scrollOffset,
+                ),
+            )
+        }
+    }
+    // 收藏/喜欢回写失败提示：状态不翻，当前套保留可重试（Issue #169）。
+    // 临时状态不按 outfits 重置，宿主发射不打断回写中的提示与忙碌态。
+    var toggleError by remember { mutableStateOf<String?>(null) }
+    var toggleBusy by remember { mutableStateOf(false) }
+    var version by remember { mutableIntStateOf(0) }
+    var swapping by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -304,6 +373,7 @@ private fun TodayOutfitSection(
     val recordSwipe: (Boolean) -> Unit = { liked ->
         controller.swipePreference(liked)?.let { swiped ->
             onPreference(swiped, liked)
+            persistSavedState()
         }
         version++
     }
@@ -451,6 +521,7 @@ private fun TodayOutfitSection(
                 )
                 .clickable(enabled = !controller.confirmed && !swapping) {
                     controller.confirm()
+                    persistSavedState()
                     version++
                 }
                 .semantics {
@@ -525,6 +596,7 @@ private fun TodayOutfitSection(
             wore = controller.yesterdayWore,
             onConfirm = {
                 controller.confirmYesterday(it)
+                persistSavedState()
                 version++
             },
         )
