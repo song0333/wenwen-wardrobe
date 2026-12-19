@@ -781,7 +781,7 @@ class UpdateSourceTest {
         assertTrue(transport.visited.isEmpty())
     }
 
-    // 本地读回算哈希失败归校验失败不切源：下载后半包被换成目录。
+    // 本地读回算哈希失败归校验失败不切源：下载后半包不可读。
     @Test
     fun localReadBackFailureDoesNotFallBack() {
         val manifest = UpdateManifest.parse(manifestJson())
@@ -793,8 +793,8 @@ class UpdateSourceTest {
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                 val read = delegate.read(buffer, offset, length)
                 if (read < 0) {
-                    partial.delete()
-                    partial.mkdirs()
+                    // 长度仍等于清单，读回算哈希时才失败。
+                    partial.setReadable(false, false)
                 }
                 return read
             }
