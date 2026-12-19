@@ -63,6 +63,12 @@ class RoomOutfitRepository(
     override fun observeOutfits(): Flow<List<Outfit>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
 
+    override fun observeFavoriteOutfits(): Flow<List<Outfit>> =
+        dao.observeFavorites().map { list -> list.map { it.toDomain() } }
+
+    override fun observeLikedOutfits(): Flow<List<Outfit>> =
+        dao.observeLikes().map { list -> list.map { it.toDomain() } }
+
     override suspend fun getOutfit(id: String): Outfit? = dao.getById(id)?.toDomain()
 
     override suspend fun upsertOutfit(outfit: Outfit): Outfit {
@@ -75,6 +81,10 @@ class RoomOutfitRepository(
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
             deletedAt = null,
+            // 已有搭配保留库中收藏/喜欢标记，旧快照整体保存不清掉后来改的标记；
+            // 新建保留调用方传入值（Issue #163）。改标记只走 updateFavorite/updateLiked。
+            isFavorite = existing?.isFavorite ?: outfit.isFavorite,
+            isLiked = existing?.isLiked ?: outfit.isLiked,
         )
         dao.upsert(saved.toEntity())
         return saved
@@ -83,6 +93,16 @@ class RoomOutfitRepository(
     override suspend fun deleteOutfit(id: String) {
         dao.softDelete(id, clock())
     }
+
+    override suspend fun updateFavorite(id: String, value: Boolean): Outfit? =
+        db.withTransaction {
+            if (dao.updateFavorite(id, value, clock()) == 0) null else getOutfit(id)
+        }
+
+    override suspend fun updateLiked(id: String, value: Boolean): Outfit? =
+        db.withTransaction {
+            if (dao.updateLiked(id, value, clock()) == 0) null else getOutfit(id)
+        }
 }
 
 class RoomWearRecordRepository(

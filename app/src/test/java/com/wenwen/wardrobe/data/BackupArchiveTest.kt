@@ -203,6 +203,12 @@ class BackupArchiveTest {
     private fun repackItems(
         source: File,
         transform: (org.json.JSONArray) -> Unit,
+    ): File = repackJsonArray(source, "data/items.json", transform)
+
+    private fun repackJsonArray(
+        source: File,
+        entryName: String,
+        transform: (org.json.JSONArray) -> Unit,
     ): File {
         val entries = mutableMapOf<String, ByteArray>()
         ZipFile(source).use { zip ->
@@ -210,9 +216,9 @@ class BackupArchiveTest {
                 entries[entry.name] = zip.getInputStream(entry).readBytes()
             }
         }
-        val items = org.json.JSONArray(String(entries.getValue("data/items.json")))
-        transform(items)
-        entries["data/items.json"] = items.toString().toByteArray()
+        val array = org.json.JSONArray(String(entries.getValue(entryName)))
+        transform(array)
+        entries[entryName] = array.toString().toByteArray()
         val checksums = org.json.JSONObject()
         entries.keys.filter { it != "checksums.json" }.forEach { name ->
             checksums.put(
@@ -263,6 +269,31 @@ class BackupArchiveTest {
         val legacyParsed = BackupArchive.read(legacy)
         assertEquals(2, legacyParsed.data.items.size)
         assertTrue(legacyParsed.data.items.all { it.tagParams == null })
+    }
+
+    @Test
+    fun outfitFavoriteLikeRoundTripAndLegacyPackageDefaultsFalse() {
+        val data = sampleData().let { base ->
+            base.copy(
+                outfits = base.outfits.map {
+                    it.copy(isFavorite = true, isLiked = false)
+                },
+            )
+        }
+        val parsed = BackupArchive.read(writePackage(data))
+        assertEquals(true, parsed.data.outfits.single().isFavorite)
+        assertEquals(false, parsed.data.outfits.single().isLiked)
+
+        // 旧备份没有两键：恢复为否，搭配照常打开。
+        val legacy = repackJsonArray(writePackage(data), "data/outfits.json") { outfits ->
+            for (i in 0 until outfits.length()) {
+                outfits.getJSONObject(i).remove("isFavorite").remove("isLiked")
+            }
+        }
+        val legacyParsed = BackupArchive.read(legacy)
+        assertEquals(1, legacyParsed.data.outfits.size)
+        assertEquals(false, legacyParsed.data.outfits.single().isFavorite)
+        assertEquals(false, legacyParsed.data.outfits.single().isLiked)
     }
 
     @Test

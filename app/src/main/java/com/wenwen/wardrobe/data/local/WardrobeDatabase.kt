@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * 本地库是唯一数据源。版本 3（Issue #144 结构化标签参数）。
+ * 本地库是唯一数据源。版本 4（Issue #163 搭配收藏/喜欢标记）。
  * 表结构改动升版本并在 Migrations 里加迁移步骤，不许删库重建，
  * 所以这里不调 fallbackToDestructiveMigration，缺迁移就报错暴露问题。
  */
@@ -29,7 +29,7 @@ abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun wearRecordDao(): WearRecordDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
@@ -91,5 +91,20 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /**
+     * 3 到 4（Issue #163）：搭配表加收藏/喜欢两列，只增列默认值 0，
+     * 旧搭配两标记均为否，不重建表、不动单品引用与索引。
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `outfits` ADD COLUMN `is_favorite` INTEGER NOT NULL DEFAULT 0",
+            )
+            db.execSQL(
+                "ALTER TABLE `outfits` ADD COLUMN `is_liked` INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

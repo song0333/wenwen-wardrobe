@@ -24,9 +24,25 @@ interface ItemRepository {
 
 interface OutfitRepository {
     fun observeOutfits(): Flow<List<Outfit>>
+
+    /** 收藏列表：只含收藏标记的未删除搭配，与喜欢列表独立（Issue #163）。 */
+    fun observeFavoriteOutfits(): Flow<List<Outfit>>
+
+    /** 喜欢列表：只含喜欢标记的未删除搭配，与收藏列表独立（Issue #163）。 */
+    fun observeLikedOutfits(): Flow<List<Outfit>>
+
     suspend fun getOutfit(id: String): Outfit?
     suspend fun upsertOutfit(outfit: Outfit): Outfit
     suspend fun deleteOutfit(id: String)
+
+    /**
+     * 只改收藏标记，返回更新后的搭配；搭配不存在或已删除返回 null，
+     * 调用方据此如实提示，不假装成功。
+     */
+    suspend fun updateFavorite(id: String, value: Boolean): Outfit?
+
+    /** 只改喜欢标记；不存在或已删除返回 null，同 [updateFavorite]。 */
+    suspend fun updateLiked(id: String, value: Boolean): Outfit?
 }
 
 interface WearRecordRepository {

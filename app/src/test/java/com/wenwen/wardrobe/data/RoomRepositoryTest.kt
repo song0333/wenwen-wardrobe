@@ -61,9 +61,136 @@ class RoomRepositoryTest {
         tags = listOf("通勤", "百搭"),
     )
 
-    @Test fun databaseVersionThreeWithMigrations() {
-        assertEquals(3, WardrobeDatabase.VERSION)
-        assertEquals(2, Migrations.ALL.size)
+    @Test fun databaseVersionFourWithMigrations() {
+        assertEquals(4, WardrobeDatabase.VERSION)
+        assertEquals(3, Migrations.ALL.size)
+    }
+
+    @Test fun migration3To4AddsFavoriteLikeColumnsDefaultZero() {
+        // 还原 v3 搭配表与旧数据（含已删除行），跑迁移后两标记默认否、旧字段不动。
+        val sqlite = db.openHelper.writableDatabase
+        sqlite.execSQL("DROP TABLE IF EXISTS `outfits`")
+        sqlite.execSQL(
+            "CREATE TABLE `outfits` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "`item_ids` TEXT NOT NULL, `locked_item_ids` TEXT NOT NULL, " +
+                "`ai_reason` TEXT, `try_on_photo_hash` TEXT, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                "`deleted_at` INTEGER, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL(
+            "CREATE INDEX `index_outfits_deleted_at` ON `outfits` (`deleted_at`)",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `outfits` VALUES ('o1', '旧搭配', 'i1,i2', 'i1', '理由', " +
+                "NULL, 100, 200, NULL, 'SYNCED')",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `outfits` VALUES ('o2', '删掉的搭配', 'i1', '', NULL, " +
+                "NULL, 100, 300, 300, 'SYNCED')",
+        )
+
+        Migrations.MIGRATION_3_4.migrate(sqlite)
+
+        val columns = mutableListOf<String>()
+        sqlite.query("PRAGMA table_info(`outfits`)").use { cursor ->
+            while (cursor.moveToNext()) columns += cursor.getString(1)
+        }
+        assertTrue("is_favorite" in columns && "is_liked" in columns)
+        sqlite.query(
+            "SELECT `name`, `item_ids`, `is_favorite`, `is_liked` FROM `outfits` " +
+                "ORDER BY `id` ASC",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("旧搭配", cursor.getString(0))
+            assertEquals("i1,i2", cursor.getString(1))
+            assertEquals(0, cursor.getInt(2))
+            assertEquals(0, cursor.getInt(3))
+            assertTrue(cursor.moveToNext())
+            assertEquals("删掉的搭配", cursor.getString(0))
+            assertEquals(0, cursor.getInt(2))
+            assertEquals(0, cursor.getInt(3))
+        }
+        sqlite.query(
+            "SELECT name FROM sqlite_master WHERE type = 'index' " +
+                "AND name = 'index_outfits_deleted_at'",
+        ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+    }
+
+    @Test fun favoriteAndLikedFilterIndependently() = runBlocking {
+        val item = items.upsertItem(sampleItem())
+        fun outfit(name: String, favorite: Boolean, liked: Boolean) = Outfit(
+            name = name, itemIds = listOf(item.id),
+            isFavorite = favorite, isLiked = liked,
+        )
+        val both = outfits.upsertOutfit(outfit("两者", true, true))
+        now += 1_000
+        val favOnly = outfits.upsertOutfit(outfit("只收藏", true, false))
+        now += 1_000
+        val likeOnly = outfits.upsertOutfit(outfit("只喜欢", false, true))
+        now += 1_000
+        outfits.upsertOutfit(outfit("都否", false, false))
+
+        // 双列表独立：两者都在，只收藏不在喜欢，只喜欢不在收藏，都否两边都不在。
+        // 排序按 updated_at 倒序（后更新的在前）。
+        assertEquals(
+            listOf(favOnly.id, both.id),
+            outfits.observeFavoriteOutfits().first().map { it.id },
+        )
+        assertEquals(
+            listOf(likeOnly.id, both.id),
+            outfits.observeLikedOutfits().first().map { it.id },
+        )
+
+        // 已删除的收藏搭配不进列表。
+        outfits.deleteOutfit(favOnly.id)
+        assertEquals(
+            listOf(both.id),
+            outfits.observeFavoriteOutfits().first().map { it.id },
+        )
+    }
+
+    @Test fun updateFavoriteAndLikedIndependently() = runBlocking {
+        val item = items.upsertItem(sampleItem())
+        val saved = outfits.upsertOutfit(
+            Outfit(name = "通勤一套", itemIds = listOf(item.id)),
+        )
+        assertEquals(false, saved.isFavorite)
+        assertEquals(false, saved.isLiked)
+
+        now += 1_000
+        val favored = outfits.updateFavorite(saved.id, true)
+        assertEquals(true, favored!!.isFavorite)
+        assertEquals(false, favored.isLiked)
+        assertEquals(now, favored.updatedAt)
+        assertEquals(saved.createdAt, favored.createdAt)
+
+        now += 1_000
+        val liked = outfits.updateLiked(saved.id, true)
+        assertEquals(true, liked!!.isFavorite)
+        assertEquals(true, liked.isLiked)
+        assertEquals(now, liked.updatedAt)
+
+        // 取消收藏不动喜欢，反之亦然。
+        val unfavored = outfits.updateFavorite(saved.id, false)
+        assertEquals(false, unfavored!!.isFavorite)
+        assertEquals(true, unfavored.isLiked)
+        assertEquals(1, outfits.observeLikedOutfits().first().size)
+        assertTrue(outfits.observeFavoriteOutfits().first().isEmpty())
+
+        // 旧快照整体保存不清掉后来改的标记：saved 两标记皆否，库中喜欢为真。
+        val renamed = outfits.upsertOutfit(saved.copy(name = "改名一套"))
+        assertEquals(false, renamed.isFavorite)
+        assertEquals(true, renamed.isLiked)
+        assertEquals(true, outfits.getOutfit(saved.id)!!.isLiked)
+
+        // 不存在或已删除：返回 null 如实失败，不复活已删除行。
+        assertNull(outfits.updateFavorite("不存在", true))
+        assertNull(outfits.updateLiked("不存在", true))
+        outfits.deleteOutfit(saved.id)
+        assertNull(outfits.updateFavorite(saved.id, true))
+        assertNull(outfits.updateLiked(saved.id, false))
+        assertNull(outfits.getOutfit(saved.id))
+        assertNotNull(db.outfitDao().getByIdIncludingDeleted(saved.id)!!.deletedAt)
     }
 
     @Test fun migration2To3AddsTagParamsColumnKeepingOldRows() {

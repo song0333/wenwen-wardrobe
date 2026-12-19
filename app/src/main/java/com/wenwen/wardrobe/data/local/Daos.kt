@@ -47,6 +47,34 @@ interface OutfitDao {
     @Query("SELECT * FROM outfits WHERE deleted_at IS NULL ORDER BY created_at DESC")
     fun observeAll(): Flow<List<OutfitEntity>>
 
+    /** 收藏列表（Issue #163）：只看收藏标记，与喜欢列表独立。 */
+    @Query(
+        "SELECT * FROM outfits WHERE deleted_at IS NULL AND is_favorite = 1 " +
+            "ORDER BY updated_at DESC, id ASC",
+    )
+    fun observeFavorites(): Flow<List<OutfitEntity>>
+
+    /** 喜欢列表（Issue #163）：只看喜欢标记，与收藏列表独立。 */
+    @Query(
+        "SELECT * FROM outfits WHERE deleted_at IS NULL AND is_liked = 1 " +
+            "ORDER BY updated_at DESC, id ASC",
+    )
+    fun observeLikes(): Flow<List<OutfitEntity>>
+
+    /** 只改收藏标记并推进修改时间；已删除行不更新，返回受影响行数。 */
+    @Query(
+        "UPDATE outfits SET is_favorite = :value, updated_at = :now " +
+            "WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun updateFavorite(id: String, value: Boolean, now: Long): Int
+
+    /** 只改喜欢标记并推进修改时间；已删除行不更新，返回受影响行数。 */
+    @Query(
+        "UPDATE outfits SET is_liked = :value, updated_at = :now " +
+            "WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun updateLiked(id: String, value: Boolean, now: Long): Int
+
     @Query("SELECT * FROM outfits WHERE id = :id AND deleted_at IS NULL")
     suspend fun getById(id: String): OutfitEntity?
 
