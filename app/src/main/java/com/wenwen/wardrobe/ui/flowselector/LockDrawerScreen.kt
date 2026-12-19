@@ -198,7 +198,7 @@ fun LockDrawerScreen(
 
         // 底部抽屉：y530 起高 270，贴底，顶圆角 24
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navigationBarBottom + 270.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(colors.pageBackground)
                 .border(
@@ -311,7 +311,8 @@ fun LockDrawerScreen(
                     bump()
                 },
             )
-            Spacer(Modifier.height(36.dp))
+            // 抽屉高固定 270dp 顶边不动；底部留白至少导航栏高加 12dp，手势条不压按钮
+            Spacer(Modifier.height(maxOf(36.dp, navigationBarBottom + 12.dp)))
         }
     }
 }

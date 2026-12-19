@@ -54,13 +54,17 @@ class SafeAreaAuditTest {
                 failures += "$page 登记文件不存在：$rel"
                 continue
             }
-            val source = file.readText()
-            if ("WindowInsets.safeDrawing" !in source ||
-                "WindowInsetsSides.Top" !in source
-            ) {
+            // 去掉行注释，注释里写了词串不算数；必须真作用到 modifier 上
+            val source = file.readLines()
+                .joinToString("\n") { it.substringBefore("//") }
+            val topApplied = ".windowInsetsPadding(" in source ||
+                Regex("""\.padding\(\s*WindowInsets\.safeDrawing""").containsMatchIn(source)
+            if (!topApplied || "WindowInsetsSides.Top" !in source) {
                 failures += "$page 缺顶部 safeDrawing 避让：$rel"
             }
-            if ("WindowInsets.navigationBars" !in source) {
+            val bottomApplied = Regex("""navigationBarBottom\s*\+""").containsMatchIn(source) ||
+                Regex("""\+\s*WindowInsets\.navigationBars""").containsMatchIn(source)
+            if (!bottomApplied) {
                 failures += "$page 底部留白未叠加 navigationBars 高度：$rel"
             }
         }
