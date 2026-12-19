@@ -88,6 +88,8 @@ data class MusePackageItem(
 }
 
 data class MusePackage(
+    /** 来源标记，固定 muse；只标来源，不代表可信签发方。 */
+    val source: String,
     val packageId: String,
     val createdAt: String,
     val producerVersion: String,
@@ -127,15 +129,19 @@ private val IGNORED_PARAM_FIELDS = setOf(
     "photoHash", "lastRecognizedAt", "lastUserEditedAt",
 )
 
-fun parseMusePackage(bytes: ByteArray): MusePackageResult = try {
-    MusePackageResult.Success(MusePackageParser(bytes).parse())
-} catch (e: Reject) {
-    MusePackageResult.Failure(e.reason, e.message ?: "结果包校验失败")
-} catch (e: Exception) {
-    MusePackageResult.Failure(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+object MusePackageParser {
+    fun parse(bytes: ByteArray): MusePackageResult = try {
+        MusePackageResult.Success(Parser(bytes).parse())
+    } catch (e: Reject) {
+        MusePackageResult.Failure(e.reason, e.message ?: "结果包校验失败")
+    } catch (e: Exception) {
+        MusePackageResult.Failure(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+    }
 }
 
-private class MusePackageParser(private val bytes: ByteArray) {
+fun parseMusePackage(bytes: ByteArray): MusePackageResult = MusePackageParser.parse(bytes)
+
+private class Parser(private val bytes: ByteArray) {
 
     fun parse(): MusePackage {
         val central = readCentralDirectory()
@@ -146,6 +152,7 @@ private class MusePackageParser(private val bytes: ByteArray) {
         verifyChecksums(jsonObject(entries, "checksums.json"), entries)
         verifySignature(jsonObject(entries, "signature.json"), entries, manifest)
         return MusePackage(
+            source = "muse",
             packageId = manifest.packageId,
             createdAt = manifest.createdAt,
             producerVersion = manifest.producerVersion,
@@ -287,8 +294,64 @@ private class MusePackageParser(private val bytes: ByteArray) {
 
     // ---- JSON 严格读取 ----
 
+
+    /** JSONObject 会静默覆盖重复键，词法层先扫一遍拒绝同对象重复键。 */
+    private fun rejectDuplicateJsonKeys(text: String, name: String) {
+        val stack = mutableListOf<MutableSet<String>?>()
+        var i = 0
+        fun readString(): String {
+            val sb = StringBuilder()
+            i++ // opening quote
+            while (i < text.length) {
+                val c = text[i]
+                when {
+                    c == '\\' && i + 1 < text.length -> {
+                        val esc = text[i + 1]
+                        if (esc == 'u' && i + 5 < text.length) {
+                            sb.append(text.substring(i + 2, i + 6).toIntOrNull(16)?.toChar() ?: '?')
+                            i += 6
+                        } else {
+                            sb.append(esc)
+                            i += 2
+                        }
+                    }
+                    c == '"' -> {
+                        i++
+                        return sb.toString()
+                    }
+                    else -> {
+                        sb.append(c)
+                        i++
+                    }
+                }
+            }
+            return sb.toString()
+        }
+        while (i < text.length) {
+            when (text[i]) {
+                '{' -> { stack.add(mutableSetOf()); i++ }
+                '[' -> { stack.add(null); i++ }
+                '}', ']' -> { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex); i++ }
+                '"' -> {
+                    val value = readString()
+                    var j = i
+                    while (j < text.length && text[j].isWhitespace()) j++
+                    val top = stack.lastOrNull()
+                    if (top != null && j < text.length && text[j] == ':') {
+                        if (!top.add(value)) {
+                            reject(MusePackageFailure.NOT_A_PACKAGE, "$name 有重复字段：$value")
+                        }
+                    }
+                }
+                else -> i++
+            }
+        }
+    }
+
     private fun jsonObject(entries: Map<String, ByteArray>, name: String): JSONObject = try {
-        JSONObject(String(entries.getValue(name), Charsets.UTF_8))
+        val text = String(entries.getValue(name), Charsets.UTF_8)
+        rejectDuplicateJsonKeys(text, name)
+        JSONObject(text)
     } catch (e: JSONException) {
         reject(MusePackageFailure.NOT_A_PACKAGE, "$name 不是合法 JSON")
     }
@@ -300,7 +363,8 @@ private class MusePackageParser(private val bytes: ByteArray) {
     }
 
     private fun JSONObject.optStringOrNull(key: String, reason: MusePackageFailure): String? {
-        if (!has(key) || isNull(key)) return null
+        if (!has(key)) return null
+        if (isNull(key)) reject(reason, "字段 $key 不能为 null")
         val value = opt(key)
         if (value !is String) reject(reason, "字段 $key 不合法")
         return value
@@ -423,7 +487,8 @@ private class MusePackageParser(private val bytes: ByteArray) {
         val seasons = parseSeasons(json)
 
         val paramsJson = when {
-            !json.has("params") || json.isNull("params") -> JSONObject()
+            !json.has("params") -> JSONObject()
+            json.isNull("params") -> reject(reason, "参数不能为 null")
             else -> json.optJSONObject("params") ?: reject(reason, "参数不合法")
         }
         val (params, ignored) = parseParams(paramsJson, category)
@@ -548,6 +613,29 @@ private class MusePackageParser(private val bytes: ByteArray) {
             reject(MusePackageFailure.INVALID_LABELS, "子品类和品类对不上")
         }
 
+        // 字段适用品类（TAG-PARAMS-SPEC 字段表）：不适用的参数整包拒绝。
+        val clothing = setOf(Category.TOP, Category.BOTTOM, Category.DRESS, Category.OUTERWEAR)
+        val upper = setOf(Category.TOP, Category.DRESS, Category.OUTERWEAR)
+        val applicability = mapOf(
+            TagParamField.SLEEVE_LENGTH to upper,
+            TagParamField.SLEEVE_SHAPE to upper,
+            TagParamField.NECKLINE to upper,
+            TagParamField.CLOSURE to upper,
+            TagParamField.WAISTLINE to setOf(Category.BOTTOM, Category.DRESS),
+            TagParamField.BOTTOM_SHAPE to setOf(Category.BOTTOM),
+            TagParamField.SHOE_SHAPE to setOf(Category.SHOES),
+            TagParamField.BAG_SHAPE to setOf(Category.BAG),
+            TagParamField.BAG_SIZE to setOf(Category.BAG),
+            TagParamField.SHEERNESS to clothing,
+            TagParamField.PAIRS_WITH_BOTTOM to upper,
+            TagParamField.PAIRS_WITH_TOP_LENGTH to setOf(Category.BOTTOM, Category.DRESS),
+        )
+        applicability.forEach { (field, allowed) ->
+            if (json.has(field) && category !in allowed) {
+                reject(MusePackageFailure.INVALID_LABELS, "参数 $field 不适用于该品类")
+            }
+        }
+
         val secondaryColors = if (!json.has(TagParamField.SECONDARY_COLORS)) {
             emptyList()
         } else {
@@ -559,6 +647,9 @@ private class MusePackageParser(private val bytes: ByteArray) {
             (0 until array.length()).map { index ->
                 val obj = array.optJSONObject(index)
                     ?: reject(MusePackageFailure.INVALID_LABELS, "辅色不合法")
+                if (obj.keys().asSequence().toSet() - setOf("name", "hex") != emptySet<String>()) {
+                    reject(MusePackageFailure.INVALID_LABELS, "辅色字段不认识")
+                }
                 SecondaryColor(
                     name = obj.reqString("name", MusePackageFailure.INVALID_LABELS),
                     hex = obj.reqString("hex", MusePackageFailure.INVALID_LABELS),
@@ -571,6 +662,9 @@ private class MusePackageParser(private val bytes: ByteArray) {
         } else {
             val obj = json.optJSONObject(TagParamField.TEMP_RANGE)
                 ?: reject(MusePackageFailure.INVALID_LABELS, "温度区间不合法")
+            if (obj.keys().asSequence().toSet() - setOf("minC", "maxC") != emptySet<String>()) {
+                reject(MusePackageFailure.INVALID_LABELS, "温度区间字段不认识")
+            }
             TempRange(
                 minC = obj.reqInt("minC", MusePackageFailure.INVALID_LABELS),
                 maxC = obj.reqInt("maxC", MusePackageFailure.INVALID_LABELS),
@@ -659,10 +753,21 @@ private class MusePackageParser(private val bytes: ByteArray) {
 
     private fun parseConfidence(item: JSONObject, paramsJson: JSONObject): Map<String, Double> {
         val provided = mutableMapOf<String, Double>()
-        if (item.has("confidence") && !item.isNull("confidence")) {
+        if (item.has("confidence") && item.isNull("confidence")) {
+            reject(MusePackageFailure.INVALID_LABELS, "置信度不能为 null")
+        }
+        if (item.has("confidence")) {
             val obj = item.optJSONObject("confidence")
                 ?: reject(MusePackageFailure.INVALID_LABELS, "置信度不合法")
+            val allowedKeys = setOf(
+                TagParamField.CATEGORY, TagParamField.NAME, TagParamField.SEASONS,
+            ) + TagParamField.PARAM_FIELDS.filter {
+                paramsJson.has(it) && !paramsJson.isNull(it)
+            }
             obj.keys().forEach { key ->
+                if (key !in allowedKeys) {
+                    reject(MusePackageFailure.INVALID_LABELS, "置信度字段不认识：$key")
+                }
                 val value = obj.opt(key)
                 val number = (value as? Number)?.toDouble()
                     ?: reject(MusePackageFailure.INVALID_LABELS, "置信度不合法")
@@ -718,7 +823,9 @@ private class MusePackageParser(private val bytes: ByteArray) {
         ) {
             reject(reason, "完整性校验对不上")
         }
-        parseIsoTime(json.reqString("createdAt", reason), reason)
+        val createdAt = json.reqString("createdAt", reason)
+        parseIsoTime(createdAt, reason)
+        if (createdAt != manifest.createdAt) reject(reason, "包时间对不上")
     }
 
     private fun sha256Hex(data: ByteArray): String =

@@ -298,4 +298,116 @@ class MusePackageParserTest {
         assertTrue(patched)
         assertEquals(MusePackageFailure.UNSAFE_ENTRY, failure(bytes).reason)
     }
+
+    @Test fun nullKnownFieldsRejected() {
+        val nullParams = JSONObject().put(
+            "items", JSONArray().put(item().put("params", JSONObject.NULL)),
+        )
+        assertEquals(
+            MusePackageFailure.INVALID_LABELS,
+            failure(buildPackage(labelsJson = nullParams)).reason,
+        )
+        assertEquals(
+            MusePackageFailure.INVALID_MANIFEST,
+            failure(buildPackage(manifestJson = manifest().put("modelVersion", JSONObject.NULL))).reason,
+        )
+    }
+
+    @Test fun confidenceUnknownKeyRejected() {
+        val labels = JSONObject().put(
+            "items",
+            JSONArray().put(item().put("confidence", JSONObject().put("brand", 0.9))),
+        )
+        assertEquals(
+            MusePackageFailure.INVALID_LABELS,
+            failure(buildPackage(labelsJson = labels)).reason,
+        )
+    }
+
+    @Test fun signatureTimeMismatchRejected() {
+        // 重打 signature 时间与 manifest 不一致的包：借 extraEntries 覆盖不了，
+        // 直接改字节里的签名时间字符串（长度相同），checksum 不覆盖 signature。
+        val valid = buildPackage()
+        val text = String(valid, Charsets.ISO_8859_1)
+        val idx = text.lastIndexOf("2026-12-19T22:00:00+08:00")
+        assertTrue(idx > 0)
+        val mutated = valid.copyOf()
+        mutated[idx + 11] = '3'.code.toByte() // 22 -> 32 时，仍合法 ISO? 改分钟位
+        mutated[idx + 11] = '2'.code.toByte()
+        mutated[idx + 14] = '1'.code.toByte() // 22:00 -> 22:10
+        assertEquals(MusePackageFailure.SIGNATURE_MISMATCH, failure(mutated).reason)
+    }
+
+    @Test fun inapplicableParamRejected() {
+        val labels = JSONObject().put(
+            "items",
+            JSONArray().put(
+                item().put("category", "BAG")
+                    .put("params", JSONObject().put("sleeveLength", "LONG_SLEEVE")),
+            ),
+        )
+        assertEquals(
+            MusePackageFailure.INVALID_LABELS,
+            failure(buildPackage(labelsJson = labels)).reason,
+        )
+    }
+
+    @Test fun strictIntegerTypeRejected() {
+        assertEquals(
+            MusePackageFailure.INVALID_MANIFEST,
+            failure(buildPackage(manifestJson = manifest().put("itemCount", 1.0))).reason,
+        )
+        assertEquals(
+            MusePackageFailure.INVALID_MANIFEST,
+            failure(buildPackage(manifestJson = manifest().put("formatVersion", "1"))).reason,
+        )
+    }
+
+    @Test fun entryLimitRejected() {
+        val many = (1..101).associate { "photos/x$it.jpg" to jpeg }
+        assertEquals(
+            MusePackageFailure.LIMIT_EXCEEDED,
+            failure(buildPackage(extraEntries = many)).reason,
+        )
+    }
+
+    @Test fun oversizedPhotoRejected() {
+        val big = ByteArray(25 * 1024 * 1024 + 1)
+        jpeg.copyInto(big)
+        assertEquals(
+            MusePackageFailure.LIMIT_EXCEEDED,
+            failure(buildPackage(photos = mapOf("photos/item-001.jpg" to big))).reason,
+        )
+    }
+
+    @Test fun duplicateJsonKeyRejected() {
+        // 手工拼 manifest 重复键字节，其余文件按最终字节算 checksum。
+        val manifestBytes = (
+            "{\"format\":\"wenwen-muse-import\",\"format\":\"wenwen-muse-import\"," +
+                "\"formatVersion\":1,\"packageId\":\"$packageId\"," +
+                "\"createdAt\":\"2026-12-19T22:00:00+08:00\"," +
+                "\"producer\":{\"name\":\"muse\",\"version\":\"t\"}," +
+                "\"itemCount\":1,\"tagSchemaVersion\":1}"
+            ).toByteArray()
+        val labelsBytes = JSONObject().put("items", JSONArray().put(item()))
+            .toString().toByteArray()
+        val files = linkedMapOf(
+            "manifest.json" to manifestBytes,
+            "labels.json" to labelsBytes,
+            "photos/item-001.jpg" to jpeg,
+        )
+        val checksums = JSONObject().put("algorithm", "sha256").put(
+            "files",
+            JSONObject().apply { files.forEach { (n, d) -> put(n, sha256(d)) } },
+        )
+        val checksumsBytes = checksums.toString().toByteArray()
+        val signature = JSONObject()
+            .put("algorithm", "sha256-integrity").put("source", "muse")
+            .put("packageId", packageId)
+            .put("checksumsSha256", sha256(checksumsBytes))
+            .put("createdAt", "2026-12-19T22:00:00+08:00")
+        files["checksums.json"] = checksumsBytes
+        files["signature.json"] = signature.toString().toByteArray()
+        assertEquals(MusePackageFailure.NOT_A_PACKAGE, failure(zipOf(files)).reason)
+    }
 }
