@@ -65,6 +65,7 @@ fun TodayRouteContent(
     /** 左右滑喜好回调，宿主持久化并喂后续推荐排序（Issue #137）。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onRetry: () -> Unit = {},
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
@@ -84,6 +85,7 @@ fun TodayRouteContent(
             isDemo = isDemo,
             onPreference = onPreference,
             photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
             onRetry = onRetry,
             onToggleFavorite = onToggleFavorite,
             onToggleLike = onToggleLike,

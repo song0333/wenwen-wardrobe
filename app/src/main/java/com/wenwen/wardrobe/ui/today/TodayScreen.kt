@@ -103,6 +103,8 @@ fun TodayScreen(
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     /** 真实照片按哈希解析文件，宿主传 PhotoStore 口径（Issue #169）。 */
     photoFileFor: (String) -> File? = { null },
+    /** 试穿照片按主图档解析（终审 P2），缺省同单品照片口径。 */
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     /** 失败重试重新读真实数据，宿主重订 Room，不塞演示套（Issue #169）。 */
     onRetry: () -> Unit = {},
     /** 收藏/喜欢回写 Room：成功返回 null，失败返回提示且不翻状态。 */
@@ -169,6 +171,7 @@ fun TodayScreen(
                         onOpenItem = onOpenItem,
                         onPreference = onPreference,
                         photoFileFor = photoFileFor,
+                        tryOnPhotoFileFor = tryOnPhotoFileFor,
                         onToggleFavorite = onToggleFavorite,
                         onToggleLike = onToggleLike,
                     )
@@ -183,6 +186,7 @@ fun TodayScreen(
                 onOpenItem = onOpenItem,
                 onPreference = onPreference,
                 photoFileFor = photoFileFor,
+                tryOnPhotoFileFor = tryOnPhotoFileFor,
                 onToggleFavorite = onToggleFavorite,
                 onToggleLike = onToggleLike,
             )
@@ -279,6 +283,7 @@ private fun TodayOutfitSection(
     onOpenItem: (String) -> Unit,
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
 ) {
@@ -326,6 +331,7 @@ private fun TodayOutfitSection(
             swapping = swapping,
             isDemo = isDemo,
             photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
             // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
             // 都进下一套；已确认、刷完或换套动画中停用。
             onSwipe = { swipe ->
@@ -349,7 +355,7 @@ private fun TodayOutfitSection(
                     scope.launch {
                         val error = onToggleLike(current, target)
                         if (error == null) {
-                            controller.setLiked(target)
+                            controller.setLikedFor(current.id, target)
                             toggleError = null
                         } else {
                             toggleError = error
@@ -485,7 +491,7 @@ private fun TodayOutfitSection(
                     scope.launch {
                         val error = onToggleFavorite(current, target)
                         if (error == null) {
-                            controller.setFavorited(target)
+                            controller.setFavoritedFor(current.id, target)
                             toggleError = null
                         } else {
                             toggleError = error
@@ -691,6 +697,7 @@ private fun TryOnHero(
     swapping: Boolean,
     isDemo: Boolean,
     photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onSwipe: (TodaySwipe) -> Unit,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
@@ -812,7 +819,7 @@ private fun TryOnHero(
             val tryOnBitmap = if (isDemo) {
                 null
             } else {
-                rememberItemPhoto(outfit.tryOnPhotoHash, photoFileFor)
+                rememberItemPhoto(outfit.tryOnPhotoHash, tryOnPhotoFileFor)
             }
             if (isDemo) {
                 Image(

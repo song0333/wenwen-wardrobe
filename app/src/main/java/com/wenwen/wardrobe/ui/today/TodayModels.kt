@@ -155,6 +155,17 @@ class TodayController(outfits: List<TodayOutfit>) {
         favoritedByIndex[currentIndex] = value
     }
 
+    /** 异步回写按套 id 落状态（终审 P1）：期间滑到别的套不串卡。 */
+    fun setLikedFor(outfitId: String, value: Boolean) {
+        val index = outfits.indexOfFirst { it.id == outfitId }
+        if (index >= 0) likedByIndex[index] = value
+    }
+
+    fun setFavoritedFor(outfitId: String, value: Boolean) {
+        val index = outfits.indexOfFirst { it.id == outfitId }
+        if (index >= 0) favoritedByIndex[index] = value
+    }
+
     /** 试穿页沿用内存切换（其真回写在治假试穿子项）；今日页不走这里。 */
     fun toggleLike() = setLiked(!liked)
 

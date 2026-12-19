@@ -431,6 +431,12 @@ fun WenwenApp(
             runCatching { store.resolveListOrMain(hash) }.getOrNull()
         }
     }
+    // 试穿照片只存主图档（终审 P2），今日大卡按 MAIN 解析。
+    val tryOnPhotoFileFor: (String) -> java.io.File? = { hash ->
+        photoStore?.let { store ->
+            runCatching { store.resolve(hash, PhotoTier.MAIN) }.getOrNull()
+        }
+    }
     // 05 洗牌真实牌组（Issue #166）：生产只用 Room 未删除单品走
     // 推荐管线产出五部位套，带真实 id 与照片哈希；凑不齐一套
     // 诚实空状态引导录入，不回退演示牌组。演示会话才用演示牌组。
@@ -2521,6 +2527,7 @@ fun WenwenApp(
                 }
             },
             photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
             onRetry = { retryRoomItems() },
             onToggleFavorite = { outfit, target ->
                 writeTodayOutfitFlag(outfit, favorite = target)
