@@ -6,7 +6,7 @@
     2800
   ],
   "density_dpi": 560,
-  "captured_at": "2026-12-18T23:52:44.817757+00:00",
+  "captured_at": "2026-12-19T00:38:09+00:00",
   "images": {
     "light": {
       "file": "after-light.png",
@@ -17,5 +17,5 @@
       "sha256": "8490572626558404fb1c63aaa43feba4148d49ba4c5014f1ae57773ddd69df63"
     }
   },
-  "fingerprint_note": "2026-12-19 评审修复只改爱心点击行为与演示喜好隔离，今日页视觉几何零变化（CI 像素差 0.0000%）；截图未重录，captured_at 为原 ins 实截时间，指纹按当前代码刷新，待 codex 复评确认。"
+  "fingerprint_note": "2026-12-19 在 ins（redroid 361x800dp）以 head 2bb5323 的 debug 包真重截亮暗整屏与左右滑，产物与原图逐字节一致（sha256 相同），manifest 按重截时间更新；其后仅 manifest 提交，代码指纹不变。"
 }
