@@ -155,6 +155,9 @@ fun LockDrawerScreen(
             snapshot = Triple(
                 controller.lockedIds, controller.liked, controller.statusMessage,
             )
+        } else if (drawerDraft.baselineIds != initialLockedIds) {
+            // 基线失配丢弃旧草稿，旧基线再出现也不复活旧勾选
+            drawerDraft = LockDrawerSavedState()
         }
         draftChecked = true
     }

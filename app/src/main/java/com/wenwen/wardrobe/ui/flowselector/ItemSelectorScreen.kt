@@ -142,6 +142,9 @@ fun ItemSelectorScreen(
         if (filters != controller.filters) controller.updateFilters(filters)
         savedDraft?.let { controller.restoreSavedState(it) }
         draftRestored = true
+        // 校验后状态立即回写草稿：已删选中清掉后不操作退出，
+        // 再进不从旧 id 重复恢复提示
+        if (savedDraft != null) onDraftChange(controller.savedState())
     }
     if (filters != controller.filters) controller.updateFilters(filters)
     if (lockedItemIds != controller.lockedItemIds) {
