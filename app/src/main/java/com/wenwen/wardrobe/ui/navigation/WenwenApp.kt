@@ -305,6 +305,7 @@ fun WenwenApp(
     // 已确认出队的件 id：旧会话整表回写时过滤，防已入库件回队列。
     val intakeConfirmedIds = remember { mutableSetOf<String>() }
     var intakeDraftCorrupt by remember { mutableStateOf(false) }
+    var intakeQueueLoadFailed by remember { mutableStateOf(false) }
     // 原图恢复引用持久化在草稿 shot 的 sourceUri 里：相机缓存文件在
     // 照片复制拿到哈希之前一直可凭它重试，进程重启不丢唯一原图。
     var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -764,6 +765,11 @@ fun WenwenApp(
             zipImportNotice = "衣橱还在读取，稍后再选压缩包"
             return
         }
+        if (intakeQueueLoadFailed || intakeDraftCorrupt) {
+            // 已有照片引用没读全，去重不完整，先别重复录入。
+            zipImportNotice = "待确认或草稿读取失败，先别重复录入，重启 App 再试"
+            return
+        }
         zipImporting = true
         zipImportNotice = "正在解压导入，照片逐张存好…"
         scope.launch {
@@ -1108,6 +1114,7 @@ fun WenwenApp(
         }
         // 回到主线程合并：内存里可能已有恢复期间的新输入，按 id 合并。
         if (queueFailed) {
+            intakeQueueLoadFailed = true
             intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
         } else {
             val loadedIds = loadedQueue.map { it.id }.toSet()
