@@ -219,11 +219,6 @@ fun WenwenApp(
         mutableStateOf<TodayUiState>(TodayUiState.Content(demoDailyOutfits))
     }
     var todayIsDemo by remember { mutableStateOf(true) }
-    // 左右滑喜好分启动时读一次喂推荐排序（Issue #137）；
-    // 本轮滑动只落盘不重排今日牌组，下次打开生效。
-    val todayPreferenceScores = remember {
-        TodayPreferenceStore.load(context).itemScores
-    }
     var demoVersion by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     demoVersion
@@ -1074,7 +1069,12 @@ fun WenwenApp(
             candidateItems = { candidates },
             isDemo = { isDemo },
             season = seasonOfMonth(LocalDate.now().monthValue),
-            preferenceScores = { todayPreferenceScores },
+            preferenceScores = {
+                // 每次推荐重算时现读喜好分（Issue #137）：清空全部
+                // 数据后同进程重新录入，旧喜好不许再进排序；
+                // 滑动本身不触发重算，本轮牌组不重洗。
+                TodayPreferenceStore.load(context).itemScores
+            },
         ) { host ->
             matchController.wearSignals = host.request.wearSignals
             val display = todayDisplayFor(host, isDemo)

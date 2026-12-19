@@ -180,6 +180,12 @@ class BackupServiceTest {
             .putStringSet("removed-favorite-ids", setOf("outfit-a"))
             .putStringSet("removed-like-ids", setOf("outfit-b"))
             .commit()
+        // 今日左右滑喜好偏好，清空后不许留存（Issue #137）。
+        context.getSharedPreferences("today-preference", Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet("liked-outfit-keys", setOf("a,b,c"))
+            .putStringSet("item-scores", setOf("a:1"))
+            .commit()
         val message = service.clearAllData()
         assertNull(message)
         assertEquals(WardrobeData(), service.loadData())
@@ -191,6 +197,10 @@ class BackupServiceTest {
         )
         assertTrue(
             context.getSharedPreferences("outfit-lists", Context.MODE_PRIVATE)
+                .all.isEmpty(),
+        )
+        assertTrue(
+            context.getSharedPreferences("today-preference", Context.MODE_PRIVATE)
                 .all.isEmpty(),
         )
     }

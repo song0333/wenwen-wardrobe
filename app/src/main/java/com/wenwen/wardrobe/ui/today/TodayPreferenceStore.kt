@@ -21,7 +21,9 @@ fun todayOutfitKey(outfit: TodayOutfit): String =
 
 /**
  * 把一次滑动并入喜好状态（纯逻辑方便单测）：
- * 喜欢与跳过互斥，后滑的覆盖先滑的；单品分随滑增减并钳制。
+ * 喜欢与跳过互斥，后滑覆盖先滑。同一套重复同向滑动不重复计分；
+ * 反向滑动先撤销旧方向再计新方向（净变化两分），
+ * 单品分始终与套级记录方向一致，并钳制在 -5 到 5。
  */
 fun applyTodayPreference(
     state: TodayPreferenceState,
@@ -29,7 +31,15 @@ fun applyTodayPreference(
     liked: Boolean,
 ): TodayPreferenceState {
     val key = todayOutfitKey(outfit)
-    val delta = if (liked) 1 else -1
+    val wasLiked = key in state.likedOutfitKeys
+    val wasSkipped = key in state.skippedOutfitKeys
+    if ((liked && wasLiked) || (!liked && wasSkipped)) return state
+    val delta = when {
+        liked && wasSkipped -> 2
+        !liked && wasLiked -> -2
+        liked -> 1
+        else -> -1
+    }
     val scores = state.itemScores.toMutableMap()
     outfit.items.forEach { item ->
         if (item.id.isNotBlank()) {

@@ -71,6 +71,16 @@ class TodayControllerTest {
         assertEquals(TodaySwipe.NONE, todaySwipeDecision(-200f, 0f))
     }
 
+    @Test fun singleOutfitStillCollectsPreferenceAndFinishes() {
+        // 真实组合只有一套时也能左右滑收集喜好，不被套数门控禁用
+        val controller = TodayController(listOf(demoDailyOutfits.first()))
+        assertTrue(controller.canSwap)
+        assertEquals(demoDailyOutfits.first(), controller.swipePreference(liked = true))
+        assertTrue(controller.finished)
+        assertEquals(1, controller.likedCount)
+        assertEquals("1 / 1", controller.pageLabel)
+    }
+
     @Test fun preferenceStateCollectsLikeSkipAndItemScores() {
         val outfit = demoDailyOutfits.first()
         val key = todayOutfitKey(outfit)
@@ -78,14 +88,24 @@ class TodayControllerTest {
         assertEquals(setOf(key), state.likedOutfitKeys)
         assertTrue(state.skippedOutfitKeys.isEmpty())
         outfit.items.forEach { assertEquals(1, state.itemScores[it.id]) }
-        // 后滑覆盖先滑：同一套改跳过，喜欢记录移除、分数回落
+        // 同一套重复喜欢不重复计分
+        state = applyTodayPreference(state, outfit, liked = true)
+        outfit.items.forEach { assertEquals(1, state.itemScores[it.id]) }
+        // 后滑覆盖先滑：同一套改跳过，喜欢记录移除、分数净为负一
         state = applyTodayPreference(state, outfit, liked = false)
         assertTrue(state.likedOutfitKeys.isEmpty())
         assertEquals(setOf(key), state.skippedOutfitKeys)
-        assertTrue(state.itemScores.isEmpty())
-        // 分数钳制与编码往返，坏行跳过
-        repeat(8) { state = applyTodayPreference(state, outfit, liked = true) }
-        outfit.items.forEach { assertEquals(5, state.itemScores[it.id]) }
+        outfit.items.forEach { assertEquals(-1, state.itemScores[it.id]) }
+        // 再改回喜欢净为正一；分数钳制与编码往返，坏行跳过
+        state = applyTodayPreference(state, outfit, liked = true)
+        outfit.items.forEach { assertEquals(1, state.itemScores[it.id]) }
+        val capped = applyTodayPreference(
+            TodayPreferenceState(itemScores = outfit.items.associate { it.id to 5 }),
+            outfit,
+            liked = true,
+        )
+        outfit.items.forEach { assertEquals(5, capped.itemScores[it.id]) }
+        state = capped
         assertEquals(
             state.itemScores,
             decodeTodayItemScores(encodeTodayItemScores(state.itemScores) + "坏行"),
