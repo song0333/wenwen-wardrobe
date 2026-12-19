@@ -941,6 +941,8 @@ fun WenwenApp(
     var intakeLoadError by remember { mutableStateOf<String?>(null) }
     var zipImportNotice by remember { mutableStateOf<String?>(null) }
     var zipImporting by remember { mutableStateOf(false) }
+    var museImporting by remember { mutableStateOf(false) }
+    var museImportJob by remember { mutableStateOf<Job?>(null) }
     var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
     var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
     var intakeCameraDenied by remember { mutableStateOf(false) }
@@ -1518,6 +1520,140 @@ fun WenwenApp(
             importZipFromUri(uri)
         }
     }
+
+    /**
+     * Muse 标签包导入（Issue #222）：有界流式读包，压缩包上限先于整包
+     * 驻留内存校验；整包校验在数据层先行，拒绝零副作用。取消不回滚：
+     * 已进待确认的保留，重新导入同一包按 partial 续导。导入后重读
+     * 持久化队列再跳转，不拿旧队列开待确认页。
+     */
+    fun importMuseFromUri(uri: Uri) {
+        val store = photoStore ?: return
+        val service = intakeService ?: run {
+            zipImportNotice = "本地库还没接好，标签包还没导入"
+            return
+        }
+        if (museImporting) return
+        if (roomItems == null) {
+            zipImportNotice = "衣橱还在读取，稍后再选标签包"
+            return
+        }
+        if (wardrobeLoadFailed || intakeQueueLoadFailed || intakeDraftCorrupt) {
+            zipImportNotice = "衣橱、待确认或草稿读取失败，先别重复录入，重启 App 再试"
+            return
+        }
+        museImporting = true
+        zipImportNotice = "正在校验标签包，整包通过才导入…"
+        museImportJob = scope.launch {
+            try {
+                val summary = intakeMutex.withLock {
+                    if (roomItems == null || wardrobeLoadFailed ||
+                        intakeQueueLoadFailed || intakeDraftCorrupt
+                    ) {
+                        return@withLock null
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("标签包打不开")
+                        input.use { stream ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MUSE_PACKAGE_MAX_BYTES) {
+                                    error("标签包太大了，换个小一点的包再导入")
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.toByteArray()
+                        }
+                    }
+                    withContext(Dispatchers.IO) {
+                        service.importMusePackage(bytes) { store.importPhoto(it) }
+                    }
+                }
+                if (summary == null) {
+                    zipImportNotice = "衣橱、待确认或草稿读取失败，先别重复录入"
+                    return@launch
+                }
+                // 重读持久化队列刷新状态，失败不拿旧队列跳转。
+                val queue = withContext(intakePersistDispatcher) {
+                    runCatching { refreshPhotoPaths(intakeStore.loadPending()) }
+                        .getOrNull()
+                }
+                if (queue == null) {
+                    zipImportNotice = "标签包已处理，但待确认读取失败，重启 App 再看"
+                    return@launch
+                }
+                intakeQueue = queue
+                zipImportNotice = when {
+                    summary.state.name == "REJECTED" ->
+                        summary.message ?: "这个标签包没通过校验，没有导入"
+                    summary.alreadyImported ->
+                        "这个标签包已经导入过了，去待确认核对"
+                    summary.queued > 0 ->
+                        "已导入 ${summary.queued} 件到待确认" +
+                            (if (summary.skippedDuplicates > 0) {
+                                "，跳过重复 ${summary.skippedDuplicates} 件"
+                            } else {
+                                ""
+                            }) +
+                            (if (summary.failed > 0) {
+                                "，${summary.failed} 件没存上，重新导入同一包可续上"
+                            } else {
+                                ""
+                            })
+                    summary.skippedDuplicates > 0 ->
+                        "这些衣服已经有了，跳过重复 ${summary.skippedDuplicates} 件"
+                    else -> summary.message ?: "标签包里没有可导入的衣服"
+                }
+                if (summary.queued > 0 || summary.alreadyImported) {
+                    openPendingQueue()
+                }
+            } catch (e: CancellationException) {
+                val queue = withContext(intakePersistDispatcher) {
+                    runCatching { refreshPhotoPaths(intakeStore.loadPending()) }
+                        .getOrNull()
+                }
+                if (queue != null) intakeQueue = queue
+                zipImportNotice = "已取消导入，已导入的留在待确认，重新导入同一包可续上"
+            } catch (e: Exception) {
+                zipImportNotice = e.message?.takeIf { it.contains("标签包") }
+                    ?: "标签包没导入成功，换个包再试，已录的保留"
+            } finally {
+                museImporting = false
+                museImportJob = null
+            }
+        }
+    }
+
+    val museLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            if (intakeRestoreBuffer.offer { importMuseFromUri(uri) }) {
+                return@rememberLauncherForActivityResult
+            }
+            importMuseFromUri(uri)
+        }
+    }
+    fun launchMuse() {
+        try {
+            museLauncher.launch(
+                arrayOf(
+                    "application/zip",
+                    "application/x-zip-compressed",
+                    "application/octet-stream",
+                ),
+            )
+        } catch (e: Exception) {
+            zipImportNotice = "文件选择打不开，换个方式录入，已拍的保留"
+        }
+    }
+
     fun launchZip() {
         try {
             zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed"))
@@ -3261,6 +3397,13 @@ fun WenwenApp(
                     } else {
                         null
                     },
+                    onMuseImport = if (intakeReal) {
+                        { launchMuse() }
+                    } else {
+                        null
+                    },
+                    museImporting = museImporting,
+                    onCancelMuseImport = { museImportJob?.cancel() },
                     notice = zipImportNotice,
                 )
             } else if (route == WenwenRoute.Match) {
@@ -4333,3 +4476,6 @@ private fun CapturedShot.toPendingItem(): PendingItem {
         ),
     )
 }
+
+/** Muse 标签包压缩包字节上限：解压累计上限 300MB 之上留余量，有界读防整包驻留失控。 */
+private const val MUSE_PACKAGE_MAX_BYTES = 320L * 1024 * 1024
