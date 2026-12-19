@@ -337,6 +337,7 @@ private fun FavoriteCard(
                 )
                 Box(
                     Modifier.padding(top = 8.dp)
+                        .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink.copy(alpha = 0.35f))
                         .clickable(enabled = !removing) { onRemove() }

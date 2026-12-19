@@ -353,10 +353,11 @@ fun WenwenApp(
             wardrobeReloadKey++
         }
     }
-    // 真实照片统一按 LIST 档解析，衣橱、搭配和选择器同一口径。
+    // 真实照片统一按 LIST 档解析，衣橱、搭配和选择器同一口径；
+    // 试穿图只存 MAIN 档，LIST 缺失回退 MAIN（Issue #167 收藏封面）。
     val photoFileFor: (String) -> java.io.File? = { hash ->
         photoStore?.let { store ->
-            runCatching { store.resolve(hash, PhotoTier.LIST) }.getOrNull()
+            runCatching { store.resolveListOrMain(hash) }.getOrNull()
         }
     }
     // 05 洗牌真实牌组（Issue #166）：生产只用 Room 未删除单品走
