@@ -20,6 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -104,16 +111,24 @@ fun ShuffleScreen(
     onOpenLockDrawer: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.pageBackground)
+            // 沉浸铺满后标题避开状态栏和挖孔，底色照常铺到顶（与今日/搭配页同口径，Issue #142）
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                ),
+            )
             .verticalScroll(rememberScrollState())
             // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
             .padding(horizontal = 16.dp)
             // 纵向预算 361x800：顶2+顶栏52+间距8+主卡约582+间距14+三圆67
             // +间距14+滑动提示14+底留白12 约765，三圆标签提示全露
-            .padding(top = 2.dp, bottom = 12.dp),
+            .padding(top = 2.dp, bottom = navigationBarBottom + 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ShuffleHeader(onBack = onBack)
