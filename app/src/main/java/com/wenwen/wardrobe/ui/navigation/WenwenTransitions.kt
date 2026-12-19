@@ -3,7 +3,7 @@ package com.wenwen.wardrobe.ui.navigation
 /**
  * 页面转场与预测性返回的纯逻辑（Issue #194）。
  *
- * 口径：二级页短淡入淡出、无横向滑入，避免与今日叠卡和洗牌
+ * 口径：二级页短淡入、无横向滑入，避免与今日叠卡和洗牌
  * 左右滑手势混淆；预测性返回进度只驱动当前页轻微缩放与变淡，
  * 取消手势不改栈；减少动效（系统动画缩放为 0 或应用内开关）
  * 时静态切换。数值与设计令牌 durationStandard 对齐取短档。
@@ -12,8 +12,6 @@ object WenwenTransitions {
     /** 进入淡入时长毫秒。 */
     const val ENTER_FADE_MS: Int = 180
 
-    /** 退出淡出时长毫秒，比进入短，避免两页长时间叠影。 */
-    const val EXIT_FADE_MS: Int = 120
 
     /** 预测返回拖满时当前页最小缩放。 */
     const val PREDICTIVE_MIN_SCALE: Float = 0.94f
@@ -35,8 +33,6 @@ object WenwenTransitions {
     fun enterDurationMs(reduceMotion: Boolean): Int =
         if (reduceMotion) 0 else ENTER_FADE_MS
 
-    fun exitDurationMs(reduceMotion: Boolean): Int =
-        if (reduceMotion) 0 else EXIT_FADE_MS
 
     /** 预测返回进度（0..1，越界钳制）映射到当前页缩放。 */
     fun predictiveScale(progress: Float, reduceMotion: Boolean): Float {
