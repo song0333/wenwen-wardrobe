@@ -166,7 +166,6 @@ import com.wenwen.wardrobe.ui.flowedit.DEMO_LIKE_OUTFIT_IDS
 import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
-import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
