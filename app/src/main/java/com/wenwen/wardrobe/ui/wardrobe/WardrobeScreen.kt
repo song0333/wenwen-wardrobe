@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.layout.wenwenBottomContentPadding
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -227,8 +226,11 @@ fun WardrobeScreen(
                 start = 13.dp,
                 end = 13.dp,
                 top = 9.dp,
-                bottom = WenwenTokens.BottomBar.contentBottomPadding +
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                // 收起为底栏留白 92+导航栏；键盘打开改取 ime+16，不留底栏空洞
+                bottom = wenwenBottomContentPadding(
+                    bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
+                    imeBottomSpacing = 16.dp,
+                ),
             ),
             horizontalArrangement = Arrangement.spacedBy(11.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -411,8 +413,10 @@ fun WardrobeScreen(
                     .padding(
                         start = WenwenTokens.Spacing.pageMargin,
                         end = WenwenTokens.Spacing.pageMargin,
-                        bottom = WenwenTokens.BottomBar.contentBottomPadding +
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        bottom = wenwenBottomContentPadding(
+                            bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
+                            imeBottomSpacing = 16.dp,
+                        ),
                     ),
             )
         }

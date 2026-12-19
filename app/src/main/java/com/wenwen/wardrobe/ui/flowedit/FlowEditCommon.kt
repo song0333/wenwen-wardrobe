@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.flowimport.FlowHeader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -61,8 +61,6 @@ internal fun FlowEditScaffold(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = Modifier.fillMaxSize()
             .background(colors.pageBackground)
@@ -72,7 +70,8 @@ internal fun FlowEditScaffold(
                 ).asPaddingValues(),
             )
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(bottom = navigationBarBottom + 16.dp),
+            // 键盘避让统一走共享 Modifier：收起为导航栏+16，与迁移前一致
+            .wenwenScrollableContent(bottomOccupied = 16.dp),
     ) {
         Spacer(Modifier.height(20.dp))
         FlowHeader(title = title, subtitle = subtitle, onBack = onBack)

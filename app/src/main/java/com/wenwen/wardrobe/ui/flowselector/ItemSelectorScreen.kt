@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -59,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
+import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -151,8 +150,6 @@ fun ItemSelectorScreen(
     @Suppress("UNUSED_EXPRESSION") snapshot
     var submitError by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
 
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             // 沉浸铺满后标题避开状态栏和挖孔，底色照常铺到顶（与今日/搭配页同口径，Issue #142）
@@ -161,7 +158,9 @@ fun ItemSelectorScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin),
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            // 键盘避让统一走共享 Modifier：收起为导航栏+48，与原底部 Spacer 一致
+            .wenwenScrollableContent(bottomOccupied = 48.dp),
     ) {
         Spacer(Modifier.height(20.dp))
         SelectorHeader(
@@ -318,7 +317,6 @@ fun ItemSelectorScreen(
                 }
             },
         )
-        Spacer(Modifier.height(navigationBarBottom + 48.dp))
     }
 }
 
