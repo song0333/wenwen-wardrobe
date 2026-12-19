@@ -241,7 +241,7 @@ class ShuffleSelectorHostScreenTest {
         composeRule.onNodeWithText("还没有下装，录入一件或去衣橱看看")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
-        composeRule.onNodeWithText("去录入衣服").performClick()
-        waitForText("录入衣服")
+        composeRule.onNodeWithContentDescription("去录入衣服").performClick()
+        waitForText("添加更多单品 · 建立你的衣橱")
     }
 }
