@@ -145,7 +145,8 @@ fun favoritesUiState(
         favoriteOutfits.isEmpty() && refreshing -> FavoritesUiState.Loading
         favoriteOutfits.isEmpty() -> FavoritesUiState.Empty
         else -> {
-            val itemsById = items.associateBy { it.id }
+            // 已删单品不进映射：封面与小图只请求存活单品照片（Issue #191），与喜欢页同口径。
+            val itemsById = items.filter { it.deletedAt == null }.associateBy { it.id }
             val entries = favoriteOutfits.map { it.toFavoriteEntry(itemsById, zoneId) }
             when {
                 loadFailed -> FavoritesUiState.Content(

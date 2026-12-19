@@ -139,4 +139,29 @@ class FavoritesModelsTest {
         assertEquals("收藏没能更新，显示的是上次读到的", content.warning)
         assertTrue(content.canRetryWarning)
     }
+
+    @Test
+    fun deletedItemPhotoHashNeverEntersEntry() {
+        val alive = item("a", "奶白针织")
+        val deleted = item("b", "已删外套").copy(deletedAt = 2L)
+        // 已删项排首位：封面须回退存活单品，不请求已删哈希。
+        val state = favoritesUiState(
+            listOf(outfit(itemIds = listOf("b", "a"))), listOf(deleted, alive), false, false,
+        )
+        val entry = (state as FavoritesUiState.Content).entries.single()
+        assertEquals(1, entry.missingItemCount)
+        assertEquals("hash-a", entry.coverPhotoHash)
+        assertEquals(listOf("hash-a"), entry.items.map { it.photoHash })
+    }
+
+    @Test
+    fun tryOnCoverKeptWhenItemDeleted() {
+        val alive = item("a", "奶白针织")
+        val deleted = item("b", "已删外套").copy(deletedAt = 2L)
+        val withTryOn = outfit(itemIds = listOf("b", "a")).copy(tryOnPhotoHash = "hash-tryon")
+        val state = favoritesUiState(listOf(withTryOn), listOf(deleted, alive), false, false)
+        val entry = (state as FavoritesUiState.Content).entries.single()
+        assertEquals("hash-tryon", entry.coverPhotoHash)
+        assertEquals(listOf("hash-a"), entry.items.map { it.photoHash })
+    }
 }

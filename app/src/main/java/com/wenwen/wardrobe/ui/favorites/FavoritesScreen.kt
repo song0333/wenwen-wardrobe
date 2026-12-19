@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
@@ -247,6 +249,7 @@ fun FavoritesScreen(
                         modifier = Modifier.padding(vertical = 32.dp))
                 }
                 shown.forEach { entry ->
+                  key(entry.id) {
                     FavoriteCard(
                         entry = entry,
                         isDemo = isDemo,
@@ -255,6 +258,7 @@ fun FavoritesScreen(
                         removing = entry.id in removingIds,
                         onRemove = { onRemoveFavorite(entry.id) },
                     )
+                  }
                     Spacer(Modifier.height(14.dp))
                 }
             }
@@ -293,6 +297,7 @@ private fun FavoriteCard(
             .padding(10.dp),
     ) {
         FavoritePhoto(
+            variant = PhotoVariant.List600,
             photoHash = entry.coverPhotoHash,
             imageRes = entry.coverImageRes,
             isDemo = isDemo,
@@ -353,7 +358,9 @@ private fun FavoriteCard(
             if (entry.items.isNotEmpty()) {
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     entry.items.forEach { item ->
+                      key(item.id) {
                         FavoritePhoto(
+                            variant = PhotoVariant.Thumbnail200,
                             photoHash = item.photoHash,
                             imageRes = item.imageRes,
                             isDemo = isDemo,
@@ -362,6 +369,7 @@ private fun FavoriteCard(
                             modifier = Modifier.size(width = 42.dp, height = 52.dp)
                                 .clip(RoundedCornerShape(8.dp)),
                         )
+                      }
                     }
                 }
             }
@@ -375,6 +383,7 @@ private fun FavoriteCard(
  */
 @Composable
 private fun FavoritePhoto(
+    variant: PhotoVariant,
     photoHash: String?,
     imageRes: Int?,
     isDemo: Boolean,
@@ -383,7 +392,7 @@ private fun FavoritePhoto(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    val photoBitmap = rememberItemPhoto(photoHash, photoFileFor)
+    val photoBitmap = rememberItemPhoto(photoHash, photoFileFor, variant)
     Box(modifier.background(colors.productCardBackground)) {
         when {
             photoBitmap != null -> Image(

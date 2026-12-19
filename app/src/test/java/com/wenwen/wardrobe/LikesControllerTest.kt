@@ -69,6 +69,20 @@ class LikesControllerTest {
         assertEquals("hash-a", entry.photoHash)
     }
 
+
+    @Test fun softDeletedItemPhotoHashNeverEntersLikeEntry() {
+        val deleted = item("gone", "已删大衣").copy(deletedAt = 9L)
+        val state = likesUiState(
+            outfits = listOf(outfit("liked", listOf("gone", "a"))),
+            items = listOf(deleted, item("a", "开衫")),
+            loadFailed = false,
+        )
+        val entry = (state as LikesUiState.Content).entries.single()
+        assertTrue(entry.hasMissingItem)
+        assertEquals("hash-a", entry.photoHash)
+        assertEquals("开衫", entry.itemNames)
+    }
+
     @Test fun loadingEmptyAndErrorBranches() {
         assertEquals(LikesUiState.Loading, likesUiState(null, null, false))
         assertEquals(

@@ -52,12 +52,21 @@ interface PhotoResolver {
     suspend fun resolve(hash: String, variant: PhotoVariant): File?
 }
 
-/** 旧页面只有「哈希找文件」一个函数，先适配成 resolver，迁移时再换真实现。 */
+/**
+ * 旧页面只有「哈希找文件」一个函数，先适配成 resolver。
+ * 宿主统一给 LIST/MAIN 文件，这里按档位在同目录选落盘档文件
+ * （命名 `$hash-<suffix>.webp`，Issue #191）：Thumbnail200 真读 THUMB 档，
+ * 不对 LIST 文件只做采样冒充。目标档缺失时回退宿主文件，不闪占位。
+ */
 class LambdaPhotoResolver(
     private val photoFileFor: (String) -> File?,
 ) : PhotoResolver {
-    override suspend fun resolve(hash: String, variant: PhotoVariant): File? =
-        runCatching { photoFileFor(hash) }.getOrNull()?.takeIf { it.isFile }
+    override suspend fun resolve(hash: String, variant: PhotoVariant): File? {
+        val base = runCatching { photoFileFor(hash) }.getOrNull()?.takeIf { it.isFile }
+            ?: return null
+        val tierFile = base.parentFile?.let { File(it, "$hash-${variant.tier.suffix}.webp") }
+        return tierFile?.takeIf { it.isFile } ?: base
+    }
 }
 
 /**
@@ -293,9 +302,10 @@ fun AsyncPhoto(
 fun rememberAsyncItemPhoto(
     photoHash: String?,
     photoFileFor: (String) -> File?,
+    variant: PhotoVariant = PhotoVariant.ListItem360x450,
 ): ImageBitmap? {
     val hash = photoHash?.takeIf { it.isNotBlank() }
-    val key = hash?.let { PhotoCacheKey(it, PhotoVariant.ListItem360x450) }
+    val key = hash?.let { PhotoCacheKey(it, variant) }
     // 每次重组都按哈希解析文件：照片仓库晚到时文件从空变有，
     // 以文件路径为 key 重新加载，不停留在旧占位图。
     val photoFile = hash

@@ -58,6 +58,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -418,7 +419,7 @@ private fun SelectorCard(
                 ),
         ) {
             // 真实照片优先，演示图只在显式演示态用，缺图占位不顶替（Issue #165）。
-            val photoBitmap = rememberItemPhoto(item.photoHash, photoFileFor)
+            val photoBitmap = rememberItemPhoto(item.photoHash, photoFileFor, PhotoVariant.List600)
             when {
                 photoBitmap != null -> Image(
                     bitmap = photoBitmap,
