@@ -78,6 +78,7 @@
     },
     "labels": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "items"
       ],
@@ -94,6 +95,7 @@
     },
     "item": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "id",
         "photo",
@@ -276,22 +278,7 @@
           "enum": [
             "LIGHT",
             "MEDIUM",
-            "DARK",
-            "COLD",
-            "WARM",
-            "NEUTRAL",
-            "LOW",
-            "MEDIUM",
-            "HIGH",
-            "SOLID",
-            "STRIPES",
-            "PLAID",
-            "FLORAL",
-            "POLKA_DOT",
-            "PRINT",
-            "COLOR_BLOCK",
-            "EMBROIDERY",
-            "OTHER_PATTERN"
+            "DARK"
           ]
         },
         "temperature": {
@@ -299,19 +286,7 @@
           "enum": [
             "COLD",
             "WARM",
-            "NEUTRAL",
-            "LOW",
-            "MEDIUM",
-            "HIGH",
-            "SOLID",
-            "STRIPES",
-            "PLAID",
-            "FLORAL",
-            "POLKA_DOT",
-            "PRINT",
-            "COLOR_BLOCK",
-            "EMBROIDERY",
-            "OTHER_PATTERN"
+            "NEUTRAL"
           ]
         },
         "saturation": {
@@ -319,16 +294,7 @@
           "enum": [
             "LOW",
             "MEDIUM",
-            "HIGH",
-            "SOLID",
-            "STRIPES",
-            "PLAID",
-            "FLORAL",
-            "POLKA_DOT",
-            "PRINT",
-            "COLOR_BLOCK",
-            "EMBROIDERY",
-            "OTHER_PATTERN"
+            "HIGH"
           ]
         },
         "pattern": {
@@ -487,16 +453,7 @@
           "enum": [
             "SMALL",
             "MEDIUM",
-            "LARGE",
-            "KNIT",
-            "DENIM",
-            "TULLE",
-            "CHIFFON",
-            "LEATHER",
-            "FUR",
-            "COTTON",
-            "SATIN",
-            "DOWN"
+            "LARGE"
           ]
         },
         "materialLook": {
@@ -545,12 +502,7 @@
           "enum": [
             "OPAQUE",
             "SEMI_SHEER",
-            "SHEER",
-            "WINDPROOF",
-            "WATER_RESISTANT",
-            "SPORTY",
-            "HOME",
-            "FORMAL"
+            "SHEER"
           ]
         },
         "traits": {
@@ -835,6 +787,9 @@
         "files": {
           "type": "object",
           "minProperties": 3,
+          "propertyNames": {
+            "pattern": "^(manifest\\.json|labels\\.json|photos/[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|heic|heif))$"
+          },
           "additionalProperties": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
