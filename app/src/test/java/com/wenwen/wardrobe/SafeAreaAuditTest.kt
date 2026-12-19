@@ -133,7 +133,7 @@ class SafeAreaAuditTest {
             }
         }
         // 共享件本体：唯一允许读 ime/navigationBars 并消费 inset 的地方
-        val shared = File(root, "components/SharedComponents.kt")
+        val shared = File(root, "layout/WenwenInsets.kt")
         val sharedSource = if (shared.isFile) codeOnly(shared) else ""
         for (token in listOf(
             "fun Modifier.wenwenScrollableContent(",
@@ -143,7 +143,7 @@ class SafeAreaAuditTest {
             "consumeWindowInsets(",
         )) {
             if (token !in sharedSource) {
-                failures += "共享件缺 $token：components/SharedComponents.kt"
+                failures += "共享件缺 $token：layout/WenwenInsets.kt"
             }
         }
         // 弹层例外：只许 sheet 自带 inset，禁叠手写避让防双算

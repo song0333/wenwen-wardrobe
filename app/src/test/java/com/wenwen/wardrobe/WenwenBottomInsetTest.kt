@@ -1,7 +1,7 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.unit.dp
-import com.wenwen.wardrobe.ui.components.wenwenBottomInsetDp
+import com.wenwen.wardrobe.ui.layout.wenwenBottomInsetDp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

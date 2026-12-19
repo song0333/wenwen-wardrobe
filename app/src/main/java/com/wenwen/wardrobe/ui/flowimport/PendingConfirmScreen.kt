@@ -49,7 +49,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
-import com.wenwen.wardrobe.ui.components.wenwenScrollableContent
+import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel

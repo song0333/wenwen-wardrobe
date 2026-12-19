@@ -60,7 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
-import com.wenwen.wardrobe.ui.components.wenwenBottomContentPadding
+import com.wenwen.wardrobe.ui.layout.wenwenBottomContentPadding
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
