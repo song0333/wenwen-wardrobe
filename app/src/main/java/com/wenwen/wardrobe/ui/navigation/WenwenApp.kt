@@ -228,6 +228,7 @@ fun WenwenApp(
     var roomItems by remember {
         mutableStateOf<List<WardrobeItem>?>(if (itemRepository == null) emptyList() else null)
     }
+    var wardrobeLoadFailed by remember { mutableStateOf(false) }
     var roomOutfits by remember {
         mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
     }
@@ -235,11 +236,16 @@ fun WenwenApp(
     // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
     LaunchedEffect(itemRepository) {
         try {
-            itemRepository?.observeItems()?.collect { roomItems = it }
+            itemRepository?.observeItems()?.collect {
+                roomItems = it
+                wardrobeLoadFailed = false
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            // 保留上一份单品列表
+            // 保留上一份单品列表，并记读取失败：去重集合可能不完整，
+            // 压缩包导入据此阻止，不拿旧列表判重。
+            wardrobeLoadFailed = true
         }
     }
     LaunchedEffect(outfitRepository) {
@@ -765,26 +771,28 @@ fun WenwenApp(
             zipImportNotice = "衣橱还在读取，稍后再选压缩包"
             return
         }
-        if (intakeQueueLoadFailed || intakeDraftCorrupt) {
+        if (wardrobeLoadFailed || intakeQueueLoadFailed || intakeDraftCorrupt) {
             // 已有照片引用没读全，去重不完整，先别重复录入。
-            zipImportNotice = "待确认或草稿读取失败，先别重复录入，重启 App 再试"
+            zipImportNotice = "衣橱、待确认或草稿读取失败，先别重复录入，重启 App 再试"
             return
         }
         zipImporting = true
         zipImportNotice = "正在解压导入，照片逐张存好…"
         scope.launch {
             try {
+              val registered = mutableListOf<Triple<String, String, ImportedPhoto>>()
+              // 与相册录入共用 intakeMutex，去重集合与草稿追加不并发交错。
+              val summary = intakeMutex.withLock {
                 val knownHashes = buildSet {
                     roomItems?.forEach { add(it.photoHash) }
                     intakeQueue.forEach { it.photoHash?.let(::add) }
                     intakeShots.forEach { it.photoHash?.let(::add) }
                 }
-                val registered = mutableListOf<Triple<String, String, ImportedPhoto>>()
                 val input = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)
                 } ?: error("压缩包打不开")
                 // 解压与哈希在 IO 线程，登记草稿切回主线程改状态。
-                val summary = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     input.use { stream ->
                         importZipPhotos(stream, knownHashes) { bytes ->
                             // 逐张落照片并确认草稿落盘后才计成功，进程退出
@@ -819,6 +827,7 @@ fun WenwenApp(
                         }
                     }
                 }
+              }
                 registered.forEach { (shotId, label, imported) ->
                     recognizeImportedPhoto(shotId, label, imported)
                 }
@@ -854,7 +863,7 @@ fun WenwenApp(
     }
     fun launchZip() {
         try {
-            zipLauncher.launch(arrayOf("application/zip"))
+            zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed"))
         } catch (e: Exception) {
             zipImportNotice = "文件选择打不开，换个方式录入，已拍的保留"
         }
