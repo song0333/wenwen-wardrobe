@@ -358,6 +358,10 @@ object BackupArchive {
                     .put("lockedItemIds", JSONArray(outfit.lockedItemIds))
                     .put("aiReason", outfit.aiReason ?: JSONObject.NULL)
                     .put("tryOnPhotoHash", outfit.tryOnPhotoHash ?: JSONObject.NULL)
+                    // 收藏/喜欢标记（Issue #163）：可选键，旧备份没有时恢复为否；
+                    // 备份格式版本不变，旧实现忽略未知键。
+                    .put("isFavorite", outfit.isFavorite)
+                    .put("isLiked", outfit.isLiked)
                     .put("createdAt", outfit.createdAt)
                     .put("updatedAt", outfit.updatedAt)
                     .put("deletedAt", outfit.deletedAt ?: JSONObject.NULL)
@@ -484,6 +488,8 @@ object BackupArchive {
                         ?: emptyList(),
                     aiReason = json.optNullableString("aiReason"),
                     tryOnPhotoHash = json.optNullableString("tryOnPhotoHash"),
+                    isFavorite = json.optBoolean("isFavorite", false),
+                    isLiked = json.optBoolean("isLiked", false),
                     createdAt = json.getLong("createdAt"),
                     updatedAt = json.getLong("updatedAt"),
                     deletedAt = json.optNullableLong("deletedAt"),

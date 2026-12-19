@@ -46,7 +46,8 @@ class MapperConverterTest {
         val outfit = Outfit(
             id = "outfit-1", name = "通勤一套", itemIds = listOf("item-1", "item-2"),
             lockedItemIds = listOf("item-1"), aiReason = "白色百搭",
-            tryOnPhotoHash = "try.webp", createdAt = 100L, updatedAt = 200L,
+            tryOnPhotoHash = "try.webp", isFavorite = true, isLiked = false,
+            createdAt = 100L, updatedAt = 200L,
         )
         assertEquals(outfit, outfit.toEntity().toDomain())
 
@@ -59,13 +60,15 @@ class MapperConverterTest {
     }
 
     @Test fun databaseVersionAndMigrations() {
-        // Issue #144：版本 3，1 到 2 删展示列，2 到 3 加结构化参数列
-        assertEquals(3, WardrobeDatabase.VERSION)
+        // Issue #163：版本 4，3 到 4 加搭配收藏/喜欢两列
+        assertEquals(4, WardrobeDatabase.VERSION)
         assertEquals("wenwen-wardrobe.db", WardrobeDatabase.NAME)
-        assertEquals(2, Migrations.ALL.size)
+        assertEquals(3, Migrations.ALL.size)
         assertEquals(1, Migrations.ALL[0].startVersion)
         assertEquals(2, Migrations.ALL[0].endVersion)
         assertEquals(2, Migrations.ALL[1].startVersion)
         assertEquals(3, Migrations.ALL[1].endVersion)
+        assertEquals(3, Migrations.ALL[2].startVersion)
+        assertEquals(4, Migrations.ALL[2].endVersion)
     }
 }

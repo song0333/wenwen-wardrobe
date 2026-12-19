@@ -56,6 +56,9 @@ data class OutfitEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     @ColumnInfo(name = "sync_state") val syncState: SyncState,
+    /** 收藏/喜欢独立标记（Issue #163），旧行迁移默认 0。追加在表尾与迁移增列列序一致。 */
+    @ColumnInfo(name = "is_favorite", defaultValue = "0") val isFavorite: Boolean = false,
+    @ColumnInfo(name = "is_liked", defaultValue = "0") val isLiked: Boolean = false,
 )
 
 @Entity(
@@ -118,13 +121,19 @@ fun ItemEntity.toDomain() = WardrobeItem(
 )
 
 fun Outfit.toEntity() = OutfitEntity(
-    id, name, itemIds, lockedItemIds, aiReason, tryOnPhotoHash,
-    createdAt, updatedAt, deletedAt, syncState,
+    id = id, name = name, itemIds = itemIds, lockedItemIds = lockedItemIds,
+    aiReason = aiReason, tryOnPhotoHash = tryOnPhotoHash,
+    isFavorite = isFavorite, isLiked = isLiked,
+    createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
+    syncState = syncState,
 )
 
 fun OutfitEntity.toDomain() = Outfit(
-    id, name, itemIds, lockedItemIds, aiReason, tryOnPhotoHash,
-    createdAt, updatedAt, deletedAt, syncState,
+    id = id, name = name, itemIds = itemIds, lockedItemIds = lockedItemIds,
+    aiReason = aiReason, tryOnPhotoHash = tryOnPhotoHash,
+    isFavorite = isFavorite, isLiked = isLiked,
+    createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
+    syncState = syncState,
 )
 
 fun WearRecord.toEntity() = WearRecordEntity(

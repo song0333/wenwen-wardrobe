@@ -49,6 +49,10 @@ data class Outfit(
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
     val syncState: SyncState = SyncState.SYNCED,
+    /** 收藏与喜欢是两个独立标记，双列表不合并（Issue #163）。追加在末尾，
+     * 不打乱既有位置参数，迁移增列也在表尾，两边列序一致。 */
+    val isFavorite: Boolean = false,
+    val isLiked: Boolean = false,
 )
 
 /** 穿着记录。wornDate 是 LocalDate.toEpochDay()，不带时区。 */
