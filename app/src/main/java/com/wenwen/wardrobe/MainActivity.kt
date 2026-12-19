@@ -21,6 +21,14 @@ import com.wenwen.wardrobe.ui.theme.AppearancePrefs
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /**
+         * 启动自动检查升级的开关（Issue #157）。生产默认开；
+         * 单元测试启动 MainActivity 时显式传 false，测试不访问网络。
+         */
+        const val EXTRA_AUTO_CHECK_UPDATE = "auto-check-update"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 沉浸铺满：页面底色延伸到系统栏后面。
@@ -58,6 +66,12 @@ class MainActivity : ComponentActivity() {
                     outfitRepository = outfitRepository,
                     wearRecordRepository = wearRecordRepository,
                     photoStore = photoStore,
+                    // 启动自动检查升级，有新版弹窗（Issue #157）；
+                    // 测试入口传 false 关闭，单元测试不访问网络。
+                    autoCheckUpdate = intent?.getBooleanExtra(
+                        EXTRA_AUTO_CHECK_UPDATE,
+                        true,
+                    ) ?: true,
                 )
             }
         }

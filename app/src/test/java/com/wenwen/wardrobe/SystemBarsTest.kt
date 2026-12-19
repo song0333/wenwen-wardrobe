@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import androidx.core.view.WindowCompat
 import org.junit.Assert.assertEquals
@@ -24,6 +25,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SystemBarsTest {
 
+    /** 启动 MainActivity 时关闭升级自动检查，单元测试不访问网络（Issue #157）。 */
+    private fun launchMainActivity(): MainActivity {
+        val intent = Intent(
+            RuntimeEnvironment.getApplication(),
+            MainActivity::class.java,
+        ).putExtra(MainActivity.EXTRA_AUTO_CHECK_UPDATE, false)
+        return Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
+    }
+
     private fun setAppearance(value: String) {
         RuntimeEnvironment.getApplication()
             .getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
@@ -31,7 +41,7 @@ class SystemBarsTest {
     }
 
     @Test fun lightThemeTransparentBarsWithDarkIcons() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = launchMainActivity()
         val window = activity.window
         assertEquals(Color.TRANSPARENT, window.statusBarColor)
         assertEquals(Color.TRANSPARENT, window.navigationBarColor)
@@ -44,7 +54,7 @@ class SystemBarsTest {
 
     @Test fun darkThemeTransparentBarsWithLightIcons() {
         RuntimeEnvironment.setQualifiers("+night")
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = launchMainActivity()
         val window = activity.window
         assertEquals(Color.TRANSPARENT, window.statusBarColor)
         assertEquals(Color.TRANSPARENT, window.navigationBarColor)
@@ -57,7 +67,7 @@ class SystemBarsTest {
 
     @Test fun manualDarkOnLightSystemLeavesNoLightTrack() {
         setAppearance("dark")
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = launchMainActivity()
         val window = activity.window
         assertEquals("手动暗色时导航栏必须透明，不能留亮色轨道", Color.TRANSPARENT, window.navigationBarColor)
         assertEquals(Color.TRANSPARENT, window.statusBarColor)
@@ -68,7 +78,7 @@ class SystemBarsTest {
     @Test fun manualLightOnDarkSystemLeavesNoDarkTrack() {
         RuntimeEnvironment.setQualifiers("+night")
         setAppearance("light")
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = launchMainActivity()
         val window = activity.window
         assertEquals("手动亮色时导航栏必须透明，不能留白色轨道", Color.TRANSPARENT, window.navigationBarColor)
         assertEquals(Color.TRANSPARENT, window.statusBarColor)
