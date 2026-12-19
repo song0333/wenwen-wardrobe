@@ -545,7 +545,8 @@ fun WenwenApp(
     }
     val favoritesState = remember(
         favoriteOutfits, roomItems, favoritesLoadFailed, wardrobeLoadFailed,
-        favoritesRefreshing, demoSession, demoRemovedFavoriteIds, outfitRepository,
+        favoritesRefreshing, wardrobeRefreshing, demoSession, demoRemovedFavoriteIds,
+        outfitRepository, itemRepository,
     ) {
         when {
             demoSession -> FavoritesUiState.Content(
