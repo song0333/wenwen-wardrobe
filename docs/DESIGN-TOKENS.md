@@ -27,6 +27,7 @@
 | bottomBarPillPressed | 底栏药丸按下 | #B98A5E 18% | #F2A7B8 26% | 按下态透明度加深一档 |
 | chipSelected / onChipSelected | 分类胶囊选中底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 分类和状态选中 |
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
+| imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
 | tabSelectedCapsule | 旧 Tab 选中胶囊 | #F0F0F0 | #B98A5E | 后期主题形态一兼容，现版 D2 不使用 |
 
 照片不随模式变暗。界面低饱和，颜色留给衣服。正文和次级文字对比度不低于 4.5:1，自动检查。

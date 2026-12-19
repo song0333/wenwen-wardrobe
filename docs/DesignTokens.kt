@@ -54,6 +54,8 @@ object WenwenTokens {
         val settingsCardSurface: Color, // 设置页卡面，亮白卡暗暖棕
         val settingsSegmentTrack: Color,// 设置页分段轨，亮米底暗暖棕
         val settingsSwitchThumb: Color, // 设置页开关钮，亮白暗奶油
+        val imageBadgeBackground: Color, // 图片上页码/提示胶囊底，亮暗同值
+        val onImageBadge: Color,        // 图片上页码/提示胶囊文字，亮暗同值
     )
 
     val lightColors = ColorTokens(
@@ -80,6 +82,8 @@ object WenwenTokens {
         settingsCardSurface = Color(0xFFFFFFFF),
         settingsSegmentTrack = Color(0xFFF3EEE6),
         settingsSwitchThumb = Color(0xFFFFFFFF),
+        imageBadgeBackground = Color(0x52000000), // 黑 32%
+        onImageBadge = Color(0xEBFFFFFF),         // 白 92%
     )
 
     val darkColors = ColorTokens(
@@ -106,6 +110,8 @@ object WenwenTokens {
         settingsCardSurface = Color(0xFF2A211B),
         settingsSegmentTrack = Color(0xFF3A3129),
         settingsSwitchThumb = Color(0xFFF0E6D6),
+        imageBadgeBackground = Color(0x52000000), // 黑 32%
+        onImageBadge = Color(0xEBFFFFFF),         // 白 92%
     )
 
     // ---------- 字号五档 ----------
