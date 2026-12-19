@@ -123,7 +123,9 @@ class PhotoBitmapCache<T>(
 /**
  * 缓存优先的照片加载。命中直接返回不重解码；未命中才解码并回填；
  * 解码失败返回空且不缓存失败，文件后来补上还能再试。
- * 取消由调用方协程负责，取消后结果不回填缓存。
+ * 取消由调用方协程负责：解码期间取消（回填前的 ensureActive 检查点
+ * 之前）结果不回填缓存；检查点之后取消时回填是同步写入、仍可能完成，
+ * 键为内容哈希或文件身份，结果正确无害，不承诺取消后绝不回填。
  */
 class PhotoLoader<T>(
     private val cache: PhotoBitmapCache<T>,
@@ -176,7 +178,9 @@ class PhotoLoader<T>(
         cache.get(key)?.let { return it }
         val file = resolver.resolve(key.contentHash, key.variant) ?: return null
         val decoded = decode(file, key.variant) ?: return null
-        // 解码器吞掉取消仍返回结果时也不回填缓存。
+        // 解码期间取消不回填：解码器吞掉取消仍返回结果时，
+        // 在此检查点抛 CancellationException，不进缓存。
+        // 检查点之后取消则回填仍可能完成，见类注释口径。
         currentCoroutineContext().ensureActive()
         cache.put(key, decoded)
         return decoded

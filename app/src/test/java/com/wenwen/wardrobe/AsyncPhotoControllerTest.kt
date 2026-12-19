@@ -8,6 +8,7 @@ import com.wenwen.wardrobe.ui.components.PhotoResolver
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -179,6 +180,59 @@ class AsyncPhotoControllerTest {
             // 预期：结果不回填。
         }
         assertNull(loader.peek(key("e".repeat(64))))
+    }
+
+    @Test
+    fun `首个请求解码期间取消等待者重试成功并回填`() = runBlocking {
+        // 取消回填竞态边界（Issue #190 遗留评审项）：解码期间取消不回填，
+        // 但同键等待者不被连带取消，应重试解码并回填缓存。
+        var decodes = 0
+        val decodeStarted = CompletableDeferred<Unit>()
+        val loader = PhotoLoader(cache()) { _, _ ->
+            decodes++
+            decodeStarted.complete(Unit)
+            delay(200)
+            "bitmap:retry"
+        }
+        val owner = async { loader.load(key("e".repeat(64)), resolver) }
+        decodeStarted.await()
+        val waiter = async { loader.load(key("e".repeat(64)), resolver) }
+        delay(50)
+        owner.cancel()
+        try {
+            owner.await()
+            fail("取消应抛 CancellationException")
+        } catch (expected: CancellationException) {
+            // 预期：首个请求解码期间取消，自身不回填。
+        }
+        assertEquals("bitmap:retry", waiter.await())
+        assertEquals("bitmap:retry", loader.peek(key("e".repeat(64))))
+        assertEquals(2, decodes)
+    }
+
+    @Test
+    fun `等待者取消不影响首个请求回填`() = runBlocking {
+        // 取消回填竞态边界：等待者取消只退自己，
+        // 首个请求解码完成后照常回填缓存。
+        val decodeStarted = CompletableDeferred<Unit>()
+        val loader = PhotoLoader(cache()) { _, _ ->
+            decodeStarted.complete(Unit)
+            delay(200)
+            "bitmap:owner"
+        }
+        val owner = async { loader.load(key("e".repeat(64)), resolver) }
+        decodeStarted.await()
+        val waiter = async { loader.load(key("e".repeat(64)), resolver) }
+        delay(50)
+        waiter.cancel()
+        try {
+            waiter.await()
+            fail("取消应抛 CancellationException")
+        } catch (expected: CancellationException) {
+            // 预期：等待者退出，不连带首个请求。
+        }
+        assertEquals("bitmap:owner", owner.await())
+        assertEquals("bitmap:owner", loader.peek(key("e".repeat(64))))
     }
 
     @Test
