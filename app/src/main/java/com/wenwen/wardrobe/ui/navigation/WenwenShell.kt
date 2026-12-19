@@ -68,6 +68,8 @@ fun TodayRouteContent(
     onRetry: () -> Unit = {},
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    /** 进试穿带当前套（Issue #233）。 */
+    onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -88,6 +90,7 @@ fun TodayRouteContent(
             onRetry = onRetry,
             onToggleFavorite = onToggleFavorite,
             onToggleLike = onToggleLike,
+            onOpenTryOn = onOpenTryOn,
         )
     }
 }

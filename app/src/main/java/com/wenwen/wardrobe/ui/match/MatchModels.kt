@@ -16,6 +16,9 @@ import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
+import java.security.MessageDigest
 import com.wenwen.wardrobe.ui.wardrobe.toGarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
@@ -344,6 +347,35 @@ class MatchController(
     val isComplete: Boolean get() = selectedCount == MatchSlot.entries.size
 
     /** 当前已选单品，按部位顺序。 */
+    /**
+     * 当前已选套转试穿套（Issue #233）：搭配预览进试穿必须带当前套，
+     * 不拿今日牌组顶替。一件没选返回空，调用方明示先选。
+     * id 按单品集合确定性生成，同一套重复进试穿/收藏不建重复行；
+     * 理由留空，不造假 AI 理由；照片哈希原样带过去。
+     */
+    fun currentTryOnOutfit(): TodayOutfit? {
+        val items = selectedItems()
+        if (items.isEmpty()) return null
+        val key = items.map { it.id }.sorted().joinToString(",")
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+        return TodayOutfit(
+            id = "match-" + digest.joinToString("") { "%02x".format(it) }.take(32),
+            weatherLine = "",
+            reason = "",
+            items = items.map { item ->
+                TodayItem(
+                    name = item.name,
+                    detail = item.detail,
+                    kind = item.kind,
+                    colorTier = item.colorTier,
+                    id = item.id,
+                    photoHash = item.photoHash,
+                )
+            },
+        )
+    }
+
     fun selectedItems(): List<MatchItem> =
         MatchSlot.entries.mapNotNull { selections[it] }
 

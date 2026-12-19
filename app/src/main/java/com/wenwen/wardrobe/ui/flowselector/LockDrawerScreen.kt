@@ -228,9 +228,61 @@ fun LockDrawerScreen(
                     .clip(RoundedCornerShape(14.dp))
                     .background(colors.productCardBackground),
             ) {
-                GarmentPlaceholder(Modifier.size(72.dp).align(Alignment.Center))
+                // 真拼图（Issue #233）：本套真实单品照片分格，缺图占位，
+                // 不再拿假预览占半屏；一件没有才显示占位图标。
+                val previewItems = contentItems.orEmpty()
+                if (previewItems.isEmpty()) {
+                    GarmentPlaceholder(Modifier.size(72.dp).align(Alignment.Center))
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        previewItems.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                rowItems.forEach { item ->
+                                    val bitmap = rememberItemPhoto(
+                                        item.photoHash, photoFileFor,
+                                    )
+                                    Box(
+                                        modifier = Modifier.weight(1f).fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (bitmap != null) {
+                                            Image(
+                                                bitmap = bitmap,
+                                                contentDescription = item.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                                    .clip(RoundedCornerShape(10.dp)),
+                                            )
+                                        } else if (isDemo && item.imageRes != null) {
+                                            Image(
+                                                painter = painterResource(item.imageRes),
+                                                contentDescription = item.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                                    .clip(RoundedCornerShape(10.dp)),
+                                            )
+                                        } else {
+                                            GarmentPlaceholder(Modifier.size(48.dp))
+                                        }
+                                    }
+                                }
+                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
                 Text(
-                    "整套预览",
+                    if (previewItems.isEmpty()) {
+                        "整套预览"
+                    } else {
+                        "整套预览 · 共 ${previewItems.size} 件"
+                    },
                     style = WenwenTokens.Typography.micro,
                     color = colors.textSecondary,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),

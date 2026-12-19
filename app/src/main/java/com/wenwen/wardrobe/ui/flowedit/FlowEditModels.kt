@@ -201,6 +201,8 @@ data class FinalizeSlot(
     val checked: Boolean = false,
     /** 真实单品 id。为空表示未关联真实单品，确认时不许写入穿着记录。 */
     val itemId: String = "",
+    /** 真实照片哈希（Issue #233），定版预览拼真照片，缺图给补照片入口。 */
+    val photoHash: String? = null,
 )
 
 /** 试穿生成状态。失败保留平铺，定版确认不受试穿失败拖累。 */

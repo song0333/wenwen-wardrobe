@@ -118,6 +118,8 @@ fun TodayScreen(
     /** 收藏/喜欢回写 Room：成功返回 null，失败返回提示且不翻状态。 */
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    /** 进试穿带当前滑到的套（Issue #233），宿主存所选套再导航。 */
+    onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -214,6 +216,7 @@ fun TodayScreen(
                         onToggleLike = onToggleLike,
                         onWeatherClick = onWeatherClick,
                         weatherNotice = weatherNotice,
+                        onOpenTryOn = onOpenTryOn,
                     )
                 }
             }
@@ -245,6 +248,7 @@ fun TodayScreen(
                 onToggleLike = onToggleLike,
                 onWeatherClick = onWeatherClick,
                 weatherNotice = weatherNotice,
+                onOpenTryOn = onOpenTryOn,
             )
         }
     }
@@ -406,6 +410,7 @@ private fun TodayOutfitSection(
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onWeatherClick: () -> Unit = {},
     weatherNotice: String? = null,
+    onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -620,7 +625,14 @@ private fun TodayOutfitSection(
             Row(
                 modifier = Modifier
                     .height(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable { onNavigate(WenwenRoute.TryOn) }
+                    .clickable {
+                        onOpenTryOn(
+                            controller.current.copy(
+                                isFavorite = controller.favorited,
+                                isLiked = controller.liked,
+                            ),
+                        )
+                    }
                     .semantics {
                         role = Role.Button
                         contentDescription = "查看搭配详情"

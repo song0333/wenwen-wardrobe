@@ -360,6 +360,7 @@ fun persistedFinalizeSlots(items: List<WardrobeItem>): List<FinalizeSlot> = item
         partLabel = item.category.flowLabel(),
         itemName = item.name,
         itemId = item.id,
+        photoHash = item.photoHash.takeIf { it.isNotBlank() },
     )
 }
 
@@ -370,6 +371,7 @@ fun demoFinalizeSlots(outfit: TodayOutfit): List<FinalizeSlot> =
             partLabel = item.kind.toCategory().flowLabel(),
             itemName = item.name,
             itemId = item.id,
+            photoHash = item.photoHash,
         )
     }
 

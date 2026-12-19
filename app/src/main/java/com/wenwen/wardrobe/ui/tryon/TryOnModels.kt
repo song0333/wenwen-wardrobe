@@ -124,6 +124,11 @@ class TryOnController(
 
     fun toggleFavorite() = today.toggleFavorite()
 
+    /** 宿主落库成功后才翻状态（Issue #233），失败不翻。 */
+    fun setLiked(value: Boolean) = today.setLikedFor(current.id, value)
+
+    fun setFavorited(value: Boolean) = today.setFavoritedFor(current.id, value)
+
     /** 发起生成。已经在生成中时不重复发起。 */
     fun startGeneration() {
         if (isGenerating) return

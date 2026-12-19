@@ -163,6 +163,8 @@ class FlowEditScreenTest {
                     initialState = finalizeState(TryOnState.Failed("生成服务无响应")),
                     onConfirmed = { true },
                     onConfirmationCorrected = { true },
+                    // 重试只在生成服务真接通时出现（Issue #233）。
+                    tryOnGenerator = { true },
                 )
             }
         }
