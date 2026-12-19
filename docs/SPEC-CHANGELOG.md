@@ -1,5 +1,14 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-19 Muse 标签包入口接线与四图标入共享集
+
+- 改了什么：06 录入页新增 Muse 标签包导入行，系统文件选择、有界读包、整包校验进待确认、进度取消续导、汇总跳转待确认；import/warning/batch/select-all 四图标按共享集风格补齐 SVG 与 drawable，共享集 41 增至 45。
+- 为什么改：Issue #222 入口接线收口，用户 2026-12-19 确认设计修正版；缺图标不顶替，确认后生成入仓。
+- 影响页面：06 录入亮暗双份新增一行，主按钮下移；待确认组件图标后续接入。
+- 确认：用户 2026-12-19 裁决季节四类、整包拒绝、门槛 0.9/0.7 并确认设计修正版落码。
+- 关联 PR：本 PR（Closes #222）。
+- 包大小上限：入口有界读上限 128MB（codex 终审内存 P2，整包驻留加解压缓冲，320MB 峰值风险），契约同步 128MB。
+
 ## 2026-12-19 Muse 结果包导入契约定版（Issue #218，父 #198）
 
 - 改了什么：新增 docs/MUSE-IMPORT-SPEC.md 定版 .wenwen-muse 结果包契约：五类条目、manifest 与 labels 字段、词表键与 TAG-PARAMS-SPEC 及 ItemTagParams.kt 枚举完全一致、置信三档、checksums 逐文件 SHA-256、signature 只作完整性校验加来源标记、限额与路径规范化、判重幂等、朋友改值不被覆盖。新增 docs/schemas/muse-import-v1.schema.json 机器可读定义与 docs/schemas/examples/ 一件衣服最小包样例（照片不入仓、哈希占位）。不改代码、不改界面。

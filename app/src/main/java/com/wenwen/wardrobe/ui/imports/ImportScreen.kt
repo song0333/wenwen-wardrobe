@@ -76,6 +76,11 @@ fun ImportScreen(
     onAlbumImport: (() -> Unit)? = null,
     /** 压缩包批量导入（Issue #144）：宿主拉起文件选择并逐张解压去重。 */
     onZipImport: (() -> Unit)? = null,
+    /** Muse 标签包导入（Issue #222）：宿主选 .wenwen-muse 包整包校验进待确认。 */
+    onMuseImport: (() -> Unit)? = null,
+    /** Muse 包导入进行中：行内显示进度与取消。 */
+    museImporting: Boolean = false,
+    onCancelMuseImport: (() -> Unit)? = null,
     /** 宿主导入汇总或失败提示，显示在底部状态行。 */
     notice: String? = null,
 ) {
@@ -222,6 +227,20 @@ fun ImportScreen(
                         }
                     },
                 )
+                Spacer(Modifier.height(12.dp))
+                MuseImportRow(
+                    importing = museImporting,
+                    onClick = {
+                        if (museImporting) {
+                            onCancelMuseImport?.invoke()
+                        } else if (onMuseImport != null) {
+                            onMuseImport()
+                        } else {
+                            statusText = "选 Muse 打好标签的包，导入后逐件核对"
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth().height(16.dp)
@@ -580,5 +599,77 @@ private fun ZipImportRow(onClick: () -> Unit) {
             tint = colors.textSecondary,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/** Muse 标签包导入行：整包校验进待确认，低置信逐件核对先说清。 */
+@Composable
+private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).clip(shape)
+            .background(colors.settingsCardSurface)
+            .border(1.dp, colors.bottomBarBorder, shape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (importing) "取消导入" else "Muse 标签包导入",
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp)
+            .semantics {
+                contentDescription = if (importing) {
+                    "正在导入 Muse 标签包，点按取消，已导入的留在待确认"
+                } else {
+                    "Muse 标签包导入，整包校验后进待确认，低置信逐件核对"
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(WenwenTokens.Radius.capsule)
+                .background(colors.iconBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_import),
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Muse 标签包导入",
+                style = WenwenTokens.Typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
+            Text(
+                if (importing) "正在校验导入…点按取消" else "打好标签的包，导入后逐件核对",
+                style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+        if (importing) {
+            Text(
+                "取消",
+                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
