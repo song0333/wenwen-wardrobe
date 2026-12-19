@@ -181,6 +181,42 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         }
     }
 
+    /**
+     * 喜欢指定套（落库回调专用）：只记这一套，不误伤届时当前套。
+     * 指定套仍是当前套时才进下一张；已经切走只补记喜欢不推进。
+     */
+    fun likeOutfit(outfit: TodayOutfit): Boolean {
+        if (liked.none { sameOutfit(it, outfit) }) liked.add(outfit)
+        consecutiveSkips = 0
+        return if (!finished && sameOutfit(current, outfit)) advance() else false
+    }
+
+    /**
+     * 把指定套的喜欢状态设为目标值（落库回调专用），
+     * 不操作届时当前套。返回设置后的状态。
+     */
+    fun setLiked(outfit: TodayOutfit, target: Boolean): Boolean {
+        val existing = liked.indexOfFirst { sameOutfit(it, outfit) }
+        if (target && existing < 0) {
+            liked.add(outfit)
+            consecutiveSkips = 0
+        } else if (!target && existing >= 0) {
+            liked.removeAt(existing)
+        }
+        return target
+    }
+
+    /**
+     * 用 Room 已存喜欢同步会话（重进页面或 Room 发射后恢复）：
+     * 爱心状态与完成页计数以已存标记为准，不只靠本次会话记忆。
+     */
+    fun setLikedOutfits(newLiked: List<TodayOutfit>) {
+        liked.clear()
+        newLiked.forEach { outfit ->
+            if (liked.none { sameOutfit(it, outfit) }) liked.add(outfit)
+        }
+    }
+
     /** 跳过当前套。成功进下一张返回 true；刷完进入完成态返回 false。 */
     fun skip(): Boolean {
         if (finished) return false

@@ -297,7 +297,7 @@ private fun ShuffleDeck(
                         }.getOrDefault(false)
                         likeBusy = false
                         if (ok) {
-                            controller.like()
+                            controller.likeOutfit(outfitToLike)
                             notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
                         } else {
                             notice = "喜欢没存上，这套还在，可以再试一次。"
@@ -311,7 +311,11 @@ private fun ShuffleDeck(
     }
 
     fun advance(decision: SwipeDecision) {
-        if (animating || controller.finished || decision == SwipeDecision.NONE) return
+        // 喜欢落库期间不切卡：跳过/再喜欢都等写入结果，
+        // 避免回调作用到错误的搭配。
+        if (likeBusy || animating || controller.finished ||
+            decision == SwipeDecision.NONE
+        ) return
         if (reducedMotion || cardWidthPx <= 0) {
             applyDecision(decision)
             return
@@ -413,7 +417,7 @@ private fun ShuffleDeck(
                                 },
                             ) { change, dragAmount ->
                                 change.consume()
-                                if (!animating) {
+                                if (!animating && !likeBusy) {
                                     scope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
                                 }
                             }
@@ -452,7 +456,7 @@ private fun ShuffleDeck(
                                 }.getOrDefault(false)
                                 likeBusy = false
                                 if (ok) {
-                                    val saved = controller.toggleSaveCurrent()
+                                    val saved = controller.setLiked(outfitToToggle, target)
                                     notice = if (saved) {
                                         "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
                                     } else {
@@ -526,7 +530,9 @@ private fun ShuffleDeck(
                 bordered = !selectedLocked,
                 selected = selectedLocked,
                 onClick = {
-                    if (onOpenLockDrawer != null) {
+                    if (likeBusy) {
+                        // 落库期间不进抽屉不改锁定，等写入结果
+                    } else if (onOpenLockDrawer != null) {
                         onOpenLockDrawer()
                     } else {
                         val locked = controller.toggleLockSelected()

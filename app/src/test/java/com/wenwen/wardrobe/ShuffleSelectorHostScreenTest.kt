@@ -229,6 +229,35 @@ class ShuffleSelectorHostScreenTest {
     }
 
     @Test
+    fun hostShuffleRestoresStoredLike() {
+        // Room 已有喜欢记录：重进洗牌爱心直接是已喜欢，不靠会话记忆
+        val outfits = FakeOutfitRepository().apply {
+            outfits.value = listOf("r-top", "r-top-2").mapIndexed { index, top ->
+                Outfit(
+                    id = "stored-like-$index",
+                    name = "洗牌搭配",
+                    itemIds = listOf("r-outer", top, "r-bottom", "r-shoes", "r-bag"),
+                    isLiked = true,
+                )
+            } + listOf("r-bottom-2").map { bottom ->
+                Outfit(
+                    id = "stored-like-bottom",
+                    name = "洗牌搭配",
+                    itemIds = listOf("r-outer", "r-top", bottom, "r-shoes", "r-bag"),
+                    isLiked = true,
+                )
+            }
+        }
+        setHost(WenwenRoute.Shuffle, realItems(), outfits)
+        waitForText("我的针织衫")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithContentDescription("已喜欢，点按取消喜欢")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun hostSelectorSlotEmptyGuidesImport() {
         setHost(
             WenwenRoute.Match,

@@ -58,12 +58,15 @@ import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
+import com.wenwen.wardrobe.ui.match.matchSlotFor
 import com.wenwen.wardrobe.ui.match.matchUiState
 import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
@@ -372,6 +375,45 @@ fun WenwenApp(
                     availableItemIds = roomItems.orEmpty().map { it.id }.toSet(),
                 )
             }
+        }
+    }
+    // 洗牌喜欢状态以 Room 已存标记为准（重进页面、Room 发射后恢复），
+    // 不只靠本次会话记忆；爱心与完成页计数都从这里同步。
+    LaunchedEffect(realShuffleController, roomOutfits, roomItems, demoSession) {
+        val controller = realShuffleController
+        val items = roomItems
+        val outfits = roomOutfits
+        if (!demoSession && controller != null && items != null && outfits != null) {
+            val itemById = items.associateBy { it.id }
+            val likedOutfits = outfits
+                .filter { it.isLiked && it.deletedAt == null }
+                .mapNotNull { outfit ->
+                    val members = outfit.itemIds.mapNotNull { itemById[it] }
+                    if (members.size != outfit.itemIds.size || members.isEmpty()) {
+                        null
+                    } else {
+                        TodayOutfit(
+                            id = outfit.id,
+                            weatherLine = "",
+                            reason = outfit.aiReason ?: "",
+                            items = members.map { item ->
+                                TodayItem(
+                                    name = item.name,
+                                    color = item.color,
+                                    kind = when (matchSlotFor(item.category)) {
+                                        MatchSlot.TOP -> GarmentKind.TOP
+                                        MatchSlot.BOTTOM -> GarmentKind.BOTTOM
+                                        MatchSlot.OUTERWEAR -> GarmentKind.COAT
+                                        MatchSlot.SHOES -> GarmentKind.SHOES
+                                        MatchSlot.ACCESSORY -> GarmentKind.BAG
+                                    },
+                                    id = item.id,
+                                )
+                            },
+                        )
+                    }
+                }
+            controller.setLikedOutfits(likedOutfits)
         }
     }
     val shuffleState = remember(

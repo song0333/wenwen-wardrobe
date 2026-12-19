@@ -241,4 +241,42 @@ class ShuffleControllerTest {
         assertTrue(c.lockedSlots.isEmpty())
         assertEquals("b-outer", c.current.items[0].id)
     }
+
+    @Test fun likeOutfitAfterSkipDoesNotLikeCurrent() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        val captured = c.current
+        assertTrue(c.skip())
+        // 落库回调晚到：只记捕获套，不喜欢届时当前套、不推进
+        c.likeOutfit(captured)
+        assertEquals(1, c.currentIndex)
+        assertEquals(listOf("o1"), c.likedOutfits.map { it.id })
+        assertTrue(!c.currentLiked)
+    }
+
+    @Test fun setLikedTargetsCapturedOutfitOnly() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        assertTrue(c.setLiked(first, true))
+        assertTrue(c.skip())
+        assertTrue(!c.currentLiked)
+        assertTrue(!c.setLiked(first, false))
+        assertTrue(c.likedOutfits.isEmpty())
+        assertTrue(!c.currentLiked)
+    }
+
+    @Test fun setLikedOutfitsRestoresStoredLikes() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        // Room 已存喜欢恢复：当前套爱心与计数以已存标记为准，去重
+        c.setLikedOutfits(listOf(first, first, second))
+        assertTrue(c.currentLiked)
+        assertEquals(2, c.likedOutfits.size)
+        c.setLikedOutfits(emptyList())
+        assertTrue(!c.currentLiked)
+        assertTrue(c.likedOutfits.isEmpty())
+    }
 }
