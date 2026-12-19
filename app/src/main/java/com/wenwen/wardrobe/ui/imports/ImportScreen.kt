@@ -214,19 +214,6 @@ fun ImportScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(12.dp))
-                MuseImportRow(
-                    importing = museImporting,
-                    onClick = {
-                        if (museImporting) {
-                            onCancelMuseImport?.invoke()
-                        } else if (onMuseImport != null) {
-                            onMuseImport()
-                        } else {
-                            statusText = "选 Muse 打好标签的包，导入后逐件核对"
-                        }
-                    },
-                )
                 Spacer(Modifier.height(18.dp))
                 PrimaryAction(
                     text = if (controller.isComplete) "去看今日搭配" else "开始连拍",
@@ -240,6 +227,20 @@ fun ImportScreen(
                         }
                     },
                 )
+                Spacer(Modifier.height(12.dp))
+                MuseImportRow(
+                    importing = museImporting,
+                    onClick = {
+                        if (museImporting) {
+                            onCancelMuseImport?.invoke()
+                        } else if (onMuseImport != null) {
+                            onMuseImport()
+                        } else {
+                            statusText = "选 Muse 打好标签的包，导入后逐件核对"
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth().height(16.dp)
