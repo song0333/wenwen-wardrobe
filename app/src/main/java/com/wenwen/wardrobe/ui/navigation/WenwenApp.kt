@@ -2924,15 +2924,10 @@ fun WenwenApp(
     val reduceMotion = settingsDetailState.reduceMotionEffective
     var backProgress by remember { mutableStateOf(0f) }
     val backGuard = remember { BackGestureGuard() }
-    // 落到新页后闸门重置：只拦同页重复触发，不拦逐级返回。
-    LaunchedEffect(route) { backGuard.reset() }
     val requestSystemBack: () -> Unit = {
-        if (backGuard.tryAccept(System.currentTimeMillis())) {
+        if (backGuard.tryAccept(System.currentTimeMillis(), wenwenSaveableStateKey(navState.activeTab, navState.currentEntry))) {
             if (route == WenwenRoute.ItemSelector) selectorSlotName = null
             navigator.goBack()
-            // 提交后立即重置：闸门只拦同帧重复触发，
-            // 不拦逐级返回（系统返回测试证据）。
-            backGuard.reset()
         }
         backProgress = 0f
     }

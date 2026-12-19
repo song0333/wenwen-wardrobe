@@ -63,18 +63,26 @@ class BackGestureGuard(
     private val debounceMs: Long = WenwenTransitions.BACK_DEBOUNCE_MS,
 ) {
     private var lastAcceptedAtMs: Long? = null
+    private var lastAcceptedKey: String? = null
 
-    /** 是否放行本次返回；放行时记录时刻。 */
-    fun tryAccept(nowMs: Long): Boolean {
+    /**
+     * 是否放行本次返回：同一页面（key 相同）窗口内重复触发拒绝，
+     * 落到新页（key 不同）立即放行，逐级返回不被吞。
+     */
+    fun tryAccept(nowMs: Long, key: String = ""): Boolean {
         val last = lastAcceptedAtMs
-        if (last != null && nowMs - last < debounceMs) return false
+        if (last != null && key == lastAcceptedKey && nowMs - last < debounceMs) {
+            return false
+        }
         lastAcceptedAtMs = nowMs
+        lastAcceptedKey = key
         return true
     }
 
-    /** 测试与页面切换后重置。 */
+    /** 测试重置。 */
     fun reset() {
         lastAcceptedAtMs = null
+        lastAcceptedKey = null
     }
 }
 

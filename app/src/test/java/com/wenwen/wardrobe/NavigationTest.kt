@@ -608,5 +608,11 @@ class NavigationTest {
         assertTrue(guard.tryAccept(1_350))
         guard.reset()
         assertTrue(guard.tryAccept(1_360))
+        // 同页重复拒绝、落到新页立即放行（逐级返回不被吞）
+        val keyed = BackGestureGuard(debounceMs = 350)
+        assertTrue(keyed.tryAccept(2_000, "page-c"))
+        assertFalse(keyed.tryAccept(2_010, "page-c"))
+        assertTrue(keyed.tryAccept(2_020, "page-b"))
+        assertFalse(keyed.tryAccept(2_030, "page-b"))
     }
 }
