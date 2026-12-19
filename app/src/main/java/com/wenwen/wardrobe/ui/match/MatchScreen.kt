@@ -438,6 +438,9 @@ private fun MatchBuilderSection(
                                 val result = try {
                                     onSaveOutfit(request)
                                 } catch (error: CancellationException) {
+                                    // 离开页面取消保存协程时先结束尝试，
+                                    // 宿主持有的控制器不卡在保存中（终审 P1）。
+                                    controller.cancelSave(request)
                                     throw error
                                 } catch (error: Exception) {
                                     SaveOutfitResult.Failure(

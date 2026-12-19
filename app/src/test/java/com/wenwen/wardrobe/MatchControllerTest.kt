@@ -416,4 +416,26 @@ class MatchControllerTest {
         assertFalse(controller.failSave(request, "保存失败"))
         assertTrue(controller.isSaved)
     }
+
+    /** codex 终审 P1：保存协程取消后不卡保存中，返回可重试且复用尝试 id。 */
+    @Test
+    fun cancelSaveReturnsToIdleAndRetryReusesAttemptId() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()!!
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+
+        // 过期取消通知不改状态
+        assertFalse(controller.cancelSave(request.copy(outfitId = "stale-id")))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+
+        assertTrue(controller.cancelSave(request))
+        assertEquals(MatchSaveState.Idle, controller.saveState)
+        assertEquals(5, controller.selectedCount)
+
+        val retry = controller.beginSave()!!
+        assertEquals(request.outfitId, retry.outfitId)
+        assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(retry))
+        assertTrue(controller.isSaved)
+    }
 }

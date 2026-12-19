@@ -429,6 +429,22 @@ class MatchController(
     }
 
     /**
+     * 保存协程被取消（离开页面等）时结束当前尝试（Issue #165 终审）：
+     * 回到未保存不卡在保存中，选择原样保留；尝试 id 不清，
+     * 返回后重试复用同一 id，落库其实已完成时 upsert 同一套不重复建收藏。
+     * 只接受当前保存尝试，过期取消通知忽略并返回 false。
+     */
+    fun cancelSave(request: SaveOutfitRequest): Boolean {
+        if (saveState !is MatchSaveState.Saving ||
+            request.outfitId != pendingAttemptId
+        ) {
+            return false
+        }
+        saveState = MatchSaveState.Idle
+        return true
+    }
+
+    /**
      * 落库失败回执。只接受当前保存尝试的回执，过期或重复回执忽略并
      * 返回 false；接受时不显示已保存，选择原样保留，同一尝试 id 可重试。
      */
