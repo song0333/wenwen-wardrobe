@@ -279,7 +279,9 @@ fun WenwenApp(
         )
     }
     var todayIsDemo by remember { mutableStateOf(itemRepository == null) }
-    val todayFlagMutex = remember { Mutex() }
+    // 今日收藏/爱心、右滑喜欢、洗牌喜欢共用一把锁串行化
+    // （Issue #169 复评 P2）：跨入口同一套不建成两行。
+    val likeMutex = remember { Mutex() }
     var demoVersion by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     demoVersion
@@ -295,6 +297,10 @@ fun WenwenApp(
     // 单品列表与旧列表相等时 roomItems 不产生状态变化，推荐
     // 协程不会重启；成功发射时递增此序号显式触发今日重算。
     var todayReloadKey by remember { mutableIntStateOf(0) }
+    // 全量搭配首次读取失败（复评 P1）：记失败并可重订，
+    // 今日进错误态可重试，不永久加载。
+    var outfitLoadFailed by remember { mutableStateOf(false) }
+    var outfitReloadKey by remember { mutableIntStateOf(0) }
     // 衣橱删除/撤销状态机在宿主，落库成功才报已删除，切页不丢撤销窗口。
     val wardrobeDeleteController = remember { WardrobeDeleteController() }
     var roomOutfits by remember {
@@ -382,6 +388,7 @@ fun WenwenApp(
     // 衣橱和搭配共用重新读取：递增序号真重订 Room Flow；
     // 未接仓储时观察不会发射，如实保持错误态，不切成永久加载。
     fun retryRoomItems() {
+        outfitReloadKey++
         if (itemRepository == null) {
             wardrobeLoadFailed = true
             wardrobeRefreshing = false
@@ -403,7 +410,7 @@ fun WenwenApp(
         if (todayIsDemo) return "演示搭配不能收藏，录入真实衣服后就能收藏。"
         val repository = outfitRepository
             ?: return "本地库还没接好，这套还没存上，可以再试一次。"
-        return todayFlagMutex.withLock {
+        return likeMutex.withLock {
             try {
                 // 已保存搭配还没读到时不猜：先明示稍后再试，
                 // 避免 upsert 覆盖已有行的锁定与试穿照片。
@@ -411,7 +418,9 @@ fun WenwenApp(
                     return@withLock "本地搭配还没读完，这套还没存上，可以再试一次。"
                 }
                 val itemIds = outfit.items.map { it.id }
-                val existing = roomOutfits.orEmpty().firstOrNull {
+                // 锁内现读数据库判重（复评 P2）：缓存可能滞后，
+                // 与右滑/洗牌同口径，同一套不建成两行。
+                val existing = repository.observeOutfits().first().firstOrNull {
                     it.deletedAt == null &&
                         (it.id == outfit.id || it.itemIds.toSet() == itemIds.toSet())
                 }
@@ -568,9 +577,6 @@ fun WenwenApp(
     }
     val activeShuffleController =
         if (demoSession) demoShuffleController else realShuffleController
-    // 今日与洗牌喜欢写入共用一把锁串行化（Issue #168 终审 P2），
-    // 跨入口读改写不互相覆盖。
-    val likeMutex = remember { Mutex() }
     /**
      * 洗牌喜欢落库（Issue #166）：同一组合固定搭配 id，喜欢与撤销
      * 只改 isLiked 标记，与收藏双列表不合并；已有记录保留收藏标记。
@@ -628,16 +634,25 @@ fun WenwenApp(
         } }
     }
     var likesMessage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(outfitRepository) {
+    LaunchedEffect(outfitRepository, outfitReloadKey) {
         try {
             outfitRepository?.observeOutfits()?.collect {
                 roomOutfits = it
+                outfitLoadFailed = false
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            // 全量搭配流供洗牌同步与喜欢判重；失败保留上一份，
-            // 喜欢/收藏页各有独立流记失败，不在这里冒充成功。
+            // 首次读取失败记失败（复评 P1）：今日守卫等 roomOutfits，
+            // 不记失败会永久加载；重试递增 outfitReloadKey 真重订。
+            outfitLoadFailed = true
+            if (roomOutfits == null && todayState !is TodayUiState.Error) {
+                todayState = TodayUiState.Error(
+                    message = "本地搭配没读出来，点重试重新读取。",
+                    retainedOutfit = null,
+                )
+                todayIsDemo = false
+            }
         }
     }
     // 喜欢页只读 observeLikedOutfits 的 isLiked 真实搭配，与收藏
