@@ -31,6 +31,7 @@ class UpdateDialogScreenTest {
             WenwenWardrobeTheme(darkTheme = false) {
                 UpdateDialog(
                     versionName = "0.1.0-test.21",
+                    channelLabel = "测试版",
                     releaseNotes = "多了什么：\n- 打开 App 有新版会弹窗。",
                     onUpdateNow = { action = "update" },
                     onLater = { action = "later" },
@@ -52,6 +53,7 @@ class UpdateDialogScreenTest {
             WenwenWardrobeTheme(darkTheme = true) {
                 UpdateDialog(
                     versionName = "0.1.0",
+                    channelLabel = "稳定版",
                     releaseNotes = "  ",
                     onUpdateNow = {},
                     onLater = {},

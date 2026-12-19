@@ -1476,11 +1476,18 @@ fun WenwenApp(
                         changelogCachedLabel = "刚刚",
                     )
                 }
-                if (auto && UpdatePromptPolicy.shouldPrompt(
+                // 已在应用更新页或下载安装进行中不弹窗打断，只更新页面状态。
+                val busy = currentPhase is UpdatePhase.Downloading ||
+                    currentPhase is UpdatePhase.Verifying ||
+                    currentPhase is UpdatePhase.InstallPendingAuth ||
+                    currentPhase is UpdatePhase.InstallSystemConfirm
+                if (auto && !busy &&
+                    navigator.current != WenwenRoute.UpdateSettings &&
+                    UpdatePromptPolicy.shouldPrompt(
                         manifestVersionCode = manifest.versionCode,
                         currentVersionCode = currentVersionCode,
                         dismissedVersionCode = updatePrefs.getLong(
-                            UpdatePromptPolicy.DISMISSED_VERSION_CODE_KEY,
+                            UpdatePromptPolicy.dismissedVersionCodeKey(channel),
                             0L,
                         ),
                     )
@@ -1507,11 +1514,14 @@ fun WenwenApp(
     LaunchedEffect(autoCheckUpdate) {
         if (autoCheckUpdate) checkUpdate(auto = true)
     }
-    /** 弹窗点稍后或点外关闭：记下已忽略版本，同版本不再自动弹。 */
+    /** 弹窗点稍后或点外关闭：按渠道记下已忽略版本，同版本不再自动弹。 */
     fun dismissUpdatePrompt() {
         val manifest = updatePromptManifest ?: return
         updatePrefs.edit()
-            .putLong(UpdatePromptPolicy.DISMISSED_VERSION_CODE_KEY, manifest.versionCode)
+            .putLong(
+                UpdatePromptPolicy.dismissedVersionCodeKey(updateChannel),
+                manifest.versionCode,
+            )
             .apply()
         updatePromptManifest = null
     }
@@ -3042,6 +3052,7 @@ fun WenwenApp(
         UpdateDialog(
             versionName = manifest.versionName,
             releaseNotes = manifest.releaseNotes,
+            channelLabel = updateChannel.label,
             onUpdateNow = ::startUpdateFromPrompt,
             onLater = ::dismissUpdatePrompt,
         )

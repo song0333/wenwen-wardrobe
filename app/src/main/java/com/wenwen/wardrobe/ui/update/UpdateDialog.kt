@@ -31,6 +31,7 @@ import com.wenwen.wardrobe.update.UpdatePromptPolicy
 fun UpdateDialog(
     versionName: String,
     releaseNotes: String,
+    channelLabel: String,
     onUpdateNow: () -> Unit,
     onLater: () -> Unit,
 ) {
@@ -52,7 +53,7 @@ fun UpdateDialog(
         text = {
             Column {
                 Text(
-                    "有新版本啦，看看这次改了什么",
+                    "有新版本啦 · $channelLabel，升级详情可上下滑动",
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
                 )
@@ -66,6 +67,12 @@ fun UpdateDialog(
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
+                )
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                Text(
+                    "点稍后，这个版本不再自动弹出，可在设置里更新。",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
                 )
             }
         },

@@ -9,8 +9,12 @@ package com.wenwen.wardrobe.update
  * 设置页手动检查不受这个记录影响，随时可以更新。
  */
 object UpdatePromptPolicy {
-    /** 已忽略版本的 versionCode 存在 update-channel 偏好里的键名。 */
-    const val DISMISSED_VERSION_CODE_KEY = "prompt-dismissed-version-code"
+    /**
+     * 已忽略版本的 versionCode 存在 update-channel 偏好里的键名。
+     * 按渠道分开记：测试版忽略过某版，不挡稳定版同号版本提醒。
+     */
+    fun dismissedVersionCodeKey(channel: UpdateChannel): String =
+        "prompt-dismissed-${channel.id}-version-code"
 
     /** 弹窗标题：版本号，口径与 CHANGELOG 标题一致，如 v0.1.0-test.21。 */
     fun title(versionName: String): String {

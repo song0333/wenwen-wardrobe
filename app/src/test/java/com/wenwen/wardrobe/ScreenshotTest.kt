@@ -2,7 +2,6 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -837,6 +836,7 @@ class ScreenshotTest {
         )
         UpdateDialog(
             versionName = "0.1.0-test.21",
+            channelLabel = "测试版",
             releaseNotes = "多了什么：\n" +
                 "- 有新版本时打开 App 会弹窗告诉你，标题就是版本号，" +
                 "弹窗里能看完这个版本改了什么。点立即更新就开始下载，" +
