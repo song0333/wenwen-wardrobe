@@ -243,7 +243,9 @@ class MatchController(
      * 不复用旧尝试 id 覆盖可能部分写入的记录。
      */
     private fun resetSaveAfterMutation() {
-        if (saveState is MatchSaveState.Failed) {
+        // 失败或取消后改了选择都不是同一次重试，清尝试 id 新建收藏；
+        // 没改选择直接重试仍复用，防重复建。保存中不许变更，不会走到这。
+        if (saveState !is MatchSaveState.Saving) {
             pendingAttemptId = null
         }
         if (saveState is MatchSaveState.Saved || saveState is MatchSaveState.Failed) {

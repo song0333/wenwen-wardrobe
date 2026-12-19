@@ -438,4 +438,16 @@ class MatchControllerTest {
         assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(retry))
         assertTrue(controller.isSaved)
     }
+
+    /** 取消后改选择再保存是新尝试，不复用旧尝试 id。 */
+    @Test
+    fun cancelThenMutateStartsNewAttemptId() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()!!
+        assertTrue(controller.cancelSave(request))
+        assertTrue(controller.toggleLock(MatchSlot.TOP))
+        val next = controller.beginSave()!!
+        assertTrue(next.outfitId != request.outfitId)
+    }
 }
