@@ -42,15 +42,18 @@ data class ZipImportSummary(
         if (badImages > 0) parts += "坏图跳过 $badImages 张"
         if (tooLarge > 0) parts += "太大跳过 $tooLarge 张"
         if (skippedNonImage > 0) parts += "非图片跳过 $skippedNonImage 个"
-        if (truncated) parts += "包太大，后面的没处理"
+        if (truncated) parts += "后面的没处理"
         val summary = parts.joinToString("，")
-        return if (fatalMessage != null) {
-            "$fatalMessage（$summary）"
-        } else {
-            "$summary。照片已存好，后台识别中"
+        return when {
+            fatalMessage != null -> "$fatalMessage（$summary）"
+            importedCount > 0 -> "$summary。照片已存本地草稿，后台演示识别中"
+            else -> summary
         }
     }
 }
+
+/** 宿主侧致命失败（草稿落盘失败等）：中止整包，已确认草稿保留。 */
+class ZipImportFatal(message: String) : Exception(message)
 
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
 
@@ -62,11 +65,11 @@ private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif
  * @param knownHashes 已有单品与待确认草稿的照片哈希，去重口径同上。
  * @param importPhoto 落盘一张照片并返回哈希，抛 PhotoImportException 分类。
  */
-fun importZipPhotos(
+suspend fun importZipPhotos(
     input: InputStream,
     knownHashes: Set<String>,
     limits: ZipImportLimits = ZipImportLimits(),
-    importPhoto: (ByteArray) -> String,
+    importPhoto: suspend (ByteArray) -> String,
 ): ZipImportSummary {
     val pushback = PushbackInputStream(input, 4)
     val magic = ByteArray(4)
@@ -174,6 +177,9 @@ fun importZipPhotos(
                     badImages++
                 } catch (e: PhotoImportException.SourceTooLarge) {
                     tooLarge++
+                } catch (e: ZipImportFatal) {
+                    fatalMessage = "${e.message}。已导入 ${imported.size} 张，后面的没处理"
+                    break
                 } catch (e: PhotoImportException) {
                     // 存储不足、读写失败：中止整包，已导入保留，不误记坏图。
                     fatalMessage = "${e.message}。已导入 ${imported.size} 张，后面的没处理"

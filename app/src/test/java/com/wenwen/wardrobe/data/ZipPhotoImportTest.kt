@@ -32,9 +32,11 @@ class ZipPhotoImportTest {
         known: Set<String> = emptySet(),
         limits: ZipImportLimits = ZipImportLimits(),
         failOn: (ByteArray) -> Exception? = { null },
-    ) = importZipPhotos(ByteArrayInputStream(zip), known, limits) { bytes ->
-        failOn(bytes)?.let { throw it }
-        PhotoHash.of(bytes)
+    ) = kotlinx.coroutines.runBlocking {
+        importZipPhotos(ByteArrayInputStream(zip), known, limits) { bytes ->
+            failOn(bytes)?.let { throw it }
+            PhotoHash.of(bytes)
+        }
     }
 
     @Test fun importsImagesAndSkipsNonImages() {
@@ -139,10 +141,12 @@ class ZipPhotoImportTest {
             "c.jpg" to byteArrayOf(3),
         )
         var calls = 0
-        val summary = importZipPhotos(ByteArrayInputStream(zip), emptySet()) { bytes ->
+        val summary = kotlinx.coroutines.runBlocking {
+            importZipPhotos(ByteArrayInputStream(zip), emptySet()) { bytes ->
             calls++
-            if (calls == 2) throw PhotoImportException.StorageFull(10, 0)
-            PhotoHash.of(bytes)
+                if (calls == 2) throw PhotoImportException.StorageFull(10, 0)
+                PhotoHash.of(bytes)
+            }
         }
         assertEquals(1, summary.importedCount)
         assertEquals(0, summary.badImages)

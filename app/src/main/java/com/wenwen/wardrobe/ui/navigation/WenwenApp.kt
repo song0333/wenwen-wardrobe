@@ -105,6 +105,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
+import com.wenwen.wardrobe.data.imports.ZipImportFatal
 import com.wenwen.wardrobe.data.imports.importZipPhotos
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoImportException
@@ -719,16 +720,8 @@ fun WenwenApp(
      * 照片先落本地草稿，后台演示识别明示不冒充真 AI。去重按原始字节
      * 哈希对已有单品、待确认队列与录入草稿。
      */
-    fun enqueueImportedPhoto(imported: ImportedPhoto) {
-        val shotId = IntakeService.newShotId()
-        val label = "第${intakeShots.size + 1}件"
-        intakeShots = intakeShots + CapturedShot(
-            id = shotId,
-            label = label,
-            photoHash = imported.photoHash,
-            thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
-        )
-        persistDraft(intakeShots)
+    /** 已登记草稿的照片后台演示识别，识别结果回填同一件。 */
+    fun recognizeImportedPhoto(shotId: String, label: String, imported: ImportedPhoto) {
         scope.launch {
             intakeMutex.withLock {
                 try {
@@ -766,6 +759,11 @@ fun WenwenApp(
     fun importZipFromUri(uri: Uri) {
         val store = photoStore ?: return
         if (zipImporting) return
+        if (roomItems == null) {
+            // 衣橱还没读完时去重集合不完整，不按空集合继续导入。
+            zipImportNotice = "衣橱还在读取，稍后再选压缩包"
+            return
+        }
         zipImporting = true
         zipImportNotice = "正在解压导入，照片逐张存好…"
         scope.launch {
@@ -775,23 +773,41 @@ fun WenwenApp(
                     intakeQueue.forEach { it.photoHash?.let(::add) }
                     intakeShots.forEach { it.photoHash?.let(::add) }
                 }
-                val importedByHash = mutableMapOf<String, ImportedPhoto>()
-                val summary = withContext(Dispatchers.IO) {
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: error("压缩包打不开")
-                    input.use { stream ->
-                        importZipPhotos(stream, knownHashes) { bytes ->
-                            val imported = store.importPhoto(bytes)
-                            importedByHash[imported.photoHash] = imported
-                            imported.photoHash
+                val registered = mutableListOf<Triple<String, String, ImportedPhoto>>()
+                val input = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                } ?: error("压缩包打不开")
+                val summary = input.use { stream ->
+                    importZipPhotos(stream, knownHashes) { bytes ->
+                        // 逐张落照片并确认草稿落盘后才计成功，进程退出
+                        // 不留没有恢复记录的照片；草稿失败中止整包。
+                        val imported = withContext(Dispatchers.IO) {
+                            store.importPhoto(bytes)
                         }
+                        val shotId = IntakeService.newShotId()
+                        val label = "第${intakeShots.size + 1}件"
+                        intakeShots = intakeShots + CapturedShot(
+                            id = shotId,
+                            label = label,
+                            photoHash = imported.photoHash,
+                            thumbPath = imported.files[PhotoTier.THUMB]
+                                ?.absolutePath,
+                        )
+                        if (!persistDraftAwait(intakeShots)) {
+                            throw ZipImportFatal("草稿没存上")
+                        }
+                        registered += Triple(shotId, label, imported)
+                        imported.photoHash
                     }
                 }
-                summary.importedHashes.forEach { hash ->
-                    importedByHash[hash]?.let { enqueueImportedPhoto(it) }
+                registered.forEach { (shotId, label, imported) ->
+                    recognizeImportedPhoto(shotId, label, imported)
                 }
                 zipImportNotice = summary.message()
-                if (summary.importedCount > 0) {
+                // 部分成功或中止时留在本页看汇总，不跳页藏原因。
+                if (summary.importedCount > 0 && summary.fatalMessage == null &&
+                    !summary.truncated
+                ) {
                     intakeSource = CaptureSource.ZIP
                     navigator.navigate(WenwenRoute.CaptureFlow)
                     version++
@@ -809,7 +825,13 @@ fun WenwenApp(
     val zipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) importZipFromUri(uri)
+        if (uri != null) {
+            // 与相册同一恢复门禁：草稿恢复完成前先暂存，合并后导入。
+            if (intakeRestoreBuffer.offer { importZipFromUri(uri) }) {
+                return@rememberLauncherForActivityResult
+            }
+            importZipFromUri(uri)
+        }
     }
     fun launchZip() {
         try {
