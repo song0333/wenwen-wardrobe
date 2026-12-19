@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -69,6 +71,8 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -317,6 +321,30 @@ private fun TodayOutfitSection(
                 version++
             },
         )
+        Spacer(Modifier.height(8.dp))
+        // 底部不喜欢/喜欢按钮与左右滑等价（Issue #150），手势不方便时也能收集喜好。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            PreferenceButton(
+                iconRes = R.drawable.ic_skip,
+                label = "不喜欢",
+                description = "不喜欢这套，左滑同义",
+                enabled = swapEnabled,
+                tintPink = false,
+                onClick = { if (swapEnabled) recordSwipe(false) },
+            )
+            Spacer(Modifier.width(28.dp))
+            PreferenceButton(
+                iconRes = R.drawable.ic_like_filled,
+                label = "喜欢",
+                description = "喜欢这套，右滑同义",
+                enabled = swapEnabled,
+                tintPink = true,
+                onClick = { if (swapEnabled) recordSwipe(true) },
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(20.dp),
@@ -419,7 +447,7 @@ private fun TodayOutfitSection(
                 "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
             controller.lastSwipeLiked == true ->
                 "已记下喜欢，共喜欢 ${controller.likedCount} 套，继续滑。"
-            controller.lastSwipeLiked == false -> "已跳过，继续滑。"
+            controller.lastSwipeLiked == false -> "已记下不喜欢，继续滑。"
             else -> null
         }
         if (notice != null) {
@@ -438,6 +466,48 @@ private fun TodayOutfitSection(
                 controller.confirmYesterday(it)
                 version++
             },
+        )
+    }
+}
+
+/** 今日喜好按钮：胶囊形，高 44 满足触摸目标，与左右滑等价。 */
+@Composable
+private fun PreferenceButton(
+    iconRes: Int,
+    label: String,
+    description: String,
+    enabled: Boolean,
+    tintPink: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier
+            .width(104.dp)
+            .height(WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(colors.surface.copy(alpha = if (enabled) 1f else 0.45f))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .clickable(enabled = enabled) { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            tint = if (tintPink) colors.accentPink else colors.accentCamel,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textPrimary,
+            maxLines = 1,
         )
     }
 }
@@ -550,9 +620,13 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
 }
 
 /**
- * 真人试穿大图。演示素材照片不随暗色变暗，亮暗共用同一张。
- * 高 356：设计图约 422，整屏状态栏和底栏占用下，
- * 压到 356 才能让四入口首屏全露、不被底栏遮挡，差值登记超差。
+ * 真人试穿大图，叠卡左右滑（Issue #150，用户确认参考类似产品后按现有风格落地）：
+ * 背后两层卡片露边，前面卡片跟手移动并轻微倾斜；
+ * 左滑渐显驼棕「不喜欢」标记，右滑渐显蜜桃粉「喜欢」标记；
+ * 松手未过阈值回弹，过阈值飞出并收集喜好。静止时标记不挡图。
+ * 演示素材照片不随暗色变暗，亮暗共用同一张。
+ * 外框高 356，前面卡片高 344，背层在底部露边；
+ * 设计图约 422，整屏占用下压到 356 保首屏入口全露，差值登记超差。
  */
 @Composable
 private fun TryOnHero(
@@ -567,153 +641,276 @@ private fun TryOnHero(
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
-    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 56.dp.toPx() }
+    val flyOutPx = with(density) { 420.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    var dragOffsetPx by remember(outfit.id) { mutableFloatStateOf(0f) }
+    var flying by remember(outfit.id) { mutableStateOf(false) }
+    val progress = (dragOffsetPx / swipeThresholdPx).coerceIn(-1f, 1f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(356.dp)
-            .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.productCardBackground)
-            // 水平拖拽累计过阈值才切换，竖滑仍归页面滚动；
-            // 判定纯逻辑在 todaySwipeDecision，单测覆盖。
-            .pointerInput(swipeThresholdPx) {
-                var totalDrag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDrag = 0f },
-                    onDragEnd = {
-                        onSwipe(todaySwipeDecision(totalDrag, swipeThresholdPx))
-                        totalDrag = 0f
-                    },
-                    onDragCancel = { totalDrag = 0f },
-                ) { change, dragAmount ->
-                    totalDrag += dragAmount
-                    change.consume()
-                }
-            }
-            .semantics {
-                contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
-                // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
-                customActions = listOf(
-                    CustomAccessibilityAction("跳过这套") {
-                        onSwipe(TodaySwipe.SKIP)
-                        true
-                    },
-                    CustomAccessibilityAction("喜欢这套") {
-                        onSwipe(TodaySwipe.LIKE)
-                        true
-                    },
-                )
-            },
+            .height(356.dp),
     ) {
-        Image(
-            painterResource(R.drawable.today_hero_demo),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
-            alignment = BiasAlignment(0f, 0.35f),
-            modifier = Modifier.fillMaxSize(),
-        )
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(12.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    if (dark) colors.iconBackground.copy(alpha = 0.88f)
-                    else colors.pageBackground.copy(alpha = 0.88f),
-                )
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_ai_sparkle),
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(13.dp),
-            )
-            Text(
-                // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
-                // 普通界面也明示演示，不冒充真实推荐。
-                if (isDemo) "试穿效果 · 演示" else "试穿效果",
-                style = WenwenTokens.Typography.label,
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-        }
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
-        ) {
-            HeroCircleButton(
-                iconRes = R.drawable.ic_expand,
-                description = "全屏看试穿效果",
-                dark = dark,
-                onClick = onFullscreenClick,
-            )
-            HeroCircleButton(
-                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
-                description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
-                dark = dark,
-                tintPink = liked,
-                filled = liked,
-                onClick = onLikeClick,
-            )
-        }
+        // 叠卡背层：两层露边，颜色只用现有令牌，不加新点缀色。
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 8.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.imageBadgeBackground)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                .graphicsLayer { rotationZ = 2f }
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(colors.iconBackground.copy(alpha = 0.55f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 8.dp, end = 8.dp, top = 6.dp)
+                .graphicsLayer { rotationZ = -1.5f }
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(colors.productCardBackground)
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(344.dp)
+                .graphicsLayer {
+                    translationX = dragOffsetPx
+                    rotationZ = (progress * 5f).coerceIn(-8f, 8f)
+                }
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(colors.productCardBackground)
+                // 跟手水平拖拽，竖滑仍归页面滚动；判定纯逻辑在
+                // todaySwipeDecision，单测覆盖。松手回弹或飞出。
+                .pointerInput(swipeThresholdPx, outfit.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { if (!flying) dragOffsetPx = 0f },
+                        onDragEnd = {
+                            if (!flying) {
+                                val decision =
+                                    todaySwipeDecision(dragOffsetPx, swipeThresholdPx)
+                                val from = dragOffsetPx
+                                scope.launch {
+                                    if (decision == TodaySwipe.NONE) {
+                                        animate(from, 0f, animationSpec = tween(180)) { v, _ ->
+                                            dragOffsetPx = v
+                                        }
+                                    } else {
+                                        flying = true
+                                        val target =
+                                            if (decision == TodaySwipe.LIKE) flyOutPx else -flyOutPx
+                                        animate(from, target, animationSpec = tween(180)) { v, _ ->
+                                            dragOffsetPx = v
+                                        }
+                                        onSwipe(decision)
+                                        dragOffsetPx = 0f
+                                        flying = false
+                                    }
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            if (!flying) {
+                                val from = dragOffsetPx
+                                scope.launch {
+                                    animate(from, 0f, animationSpec = tween(180)) { v, _ ->
+                                        dragOffsetPx = v
+                                    }
+                                }
+                            }
+                        },
+                    ) { change, dragAmount ->
+                        if (!flying) dragOffsetPx += dragAmount
+                        change.consume()
+                    }
+                }
                 .semantics {
-                    contentDescription = "左滑跳过，右滑喜欢，每天推荐十套"
+                    contentDescription =
+                        (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
+                    // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
+                    customActions = listOf(
+                        CustomAccessibilityAction("跳过这套") {
+                            onSwipe(TodaySwipe.SKIP)
+                            true
+                        },
+                        CustomAccessibilityAction("喜欢这套") {
+                            onSwipe(TodaySwipe.LIKE)
+                            true
+                        },
+                    )
                 },
         ) {
-            Text(
-                "左滑跳过 · 右滑喜欢",
-                style = WenwenTokens.Typography.label,
-                color = colors.onImageBadge,
-                maxLines = 1,
+            Image(
+                painterResource(R.drawable.today_hero_demo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
+                alignment = BiasAlignment(0f, 0.35f),
+                modifier = Modifier.fillMaxSize(),
             )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 8.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.imageBadgeBackground)
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-        ) {
-            Text(
-                pageLabel,
-                style = WenwenTokens.Typography.label,
-                color = colors.onImageBadge,
-                maxLines = 1,
-            )
-        }
-        if (swapping) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.surface.copy(alpha = 0.94f))
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CircularProgressIndicator(
-                    color = colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    "正在换一套…",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textPrimary,
+            // 拖动标记：左滑不喜欢、右滑喜欢，随位移渐显，静止不显示。
+            if (progress < -0.02f) {
+                SwipeMarker(
+                    iconRes = R.drawable.ic_skip,
+                    label = "不喜欢",
+                    alpha = -progress,
+                    rotation = -8f,
+                    background = colors.accentCamel,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 14.dp),
                 )
             }
+            if (progress > 0.02f) {
+                SwipeMarker(
+                    iconRes = R.drawable.ic_like_filled,
+                    label = "喜欢",
+                    alpha = progress,
+                    rotation = 8f,
+                    background = colors.accentPink,
+                    modifier = Modifier.align(Alignment.TopStart).padding(top = 52.dp, start = 14.dp),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(
+                        if (dark) colors.iconBackground.copy(alpha = 0.88f)
+                        else colors.pageBackground.copy(alpha = 0.88f),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_ai_sparkle),
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
+                    // 普通界面也明示演示，不冒充真实推荐。
+                    if (isDemo) "试穿效果 · 演示" else "试穿效果",
+                    style = WenwenTokens.Typography.label,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
+            ) {
+                HeroCircleButton(
+                    iconRes = R.drawable.ic_expand,
+                    description = "全屏看试穿效果",
+                    dark = dark,
+                    onClick = onFullscreenClick,
+                )
+                HeroCircleButton(
+                    iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
+                    description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
+                    dark = dark,
+                    tintPink = liked,
+                    filled = liked,
+                    onClick = onLikeClick,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 8.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.imageBadgeBackground)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .semantics {
+                        contentDescription = "左滑不喜欢，右滑喜欢，每天推荐十套"
+                    },
+            ) {
+                Text(
+                    "左滑不喜欢 · 右滑喜欢",
+                    style = WenwenTokens.Typography.label,
+                    color = colors.onImageBadge,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 8.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.imageBadgeBackground)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    pageLabel,
+                    style = WenwenTokens.Typography.label,
+                    color = colors.onImageBadge,
+                    maxLines = 1,
+                )
+            }
+            if (swapping) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.surface.copy(alpha = 0.94f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        "正在换一套…",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textPrimary,
+                    )
+                }
+            }
         }
+    }
+}
+
+/** 拖动时的喜好标记：胶囊加现有图标，颜色只用驼棕和蜜桃粉令牌。 */
+@Composable
+private fun SwipeMarker(
+    iconRes: Int,
+    label: String,
+    alpha: Float,
+    rotation: Float,
+    background: Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                this.alpha = alpha.coerceIn(0f, 1f)
+                rotationZ = rotation
+            }
+            .clip(WenwenTokens.Radius.capsule)
+            .background(background)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            label,
+            style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textPrimary,
+            maxLines = 1,
+        )
     }
 }
 
