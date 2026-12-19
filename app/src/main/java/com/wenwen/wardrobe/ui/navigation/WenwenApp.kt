@@ -4489,4 +4489,4 @@ private fun CapturedShot.toPendingItem(): PendingItem {
 }
 
 /** Muse 标签包压缩包字节上限：解压累计上限 300MB 之上留余量，有界读防整包驻留失控。 */
-private const val MUSE_PACKAGE_MAX_BYTES = 320L * 1024 * 1024
+private const val MUSE_PACKAGE_MAX_BYTES = 128L * 1024 * 1024
