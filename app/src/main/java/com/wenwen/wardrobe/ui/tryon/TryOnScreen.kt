@@ -883,7 +883,7 @@ private fun TryOnHero(
     val colors = LocalWenwenColors.current
     // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充。
     val importedBitmap = importedResultFile?.let { file ->
-        rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.List600)
+        rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.Main1600)
     }
     val tryOnBitmap = if (useDemoPhoto) {
         null
