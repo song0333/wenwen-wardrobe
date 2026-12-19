@@ -302,12 +302,18 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         if (selectedSlot !in 0..4) selectedSlot = 0
     }
 
+    /** 是否全新会话：宿主进程重建新建 controller 时为真，进抽屉回来为假。 */
+    val isFreshSession: Boolean
+        get() = currentIndex == 0 && skippedCount == 0 && !finished &&
+            lockedItems.isEmpty() && liked.isEmpty()
+
     /** 保存当前会话快照（Issue #188）：游标按套 id 加单品 id 集合锚定。 */
     fun snapshot(): ShuffleSavedState = ShuffleSavedState(
         cursorOutfitId = outfits[currentIndex].id.takeIf { it.isNotBlank() },
         cursorIndex = currentIndex,
         cursorItemIds = outfits[currentIndex].items.map { it.id }.filter { it.isNotBlank() }.toSet(),
         lockedItemIdsBySlot = lockedItems.mapValues { it.value.id },
+        lockedSlots = lockedItems.keys.toSet(),
         likedOutfitIds = liked.map { it.id }.filter { it.isNotBlank() }.toSet(),
         skippedCount = skippedCount,
         consecutiveSkips = consecutiveSkips,
@@ -336,10 +342,15 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         currentIndex = (byId ?: byItems ?: valid.cursorIndex)
             .coerceIn(0, outfits.lastIndex)
         lockedItems.clear()
-        valid.lockedItemIdsBySlot.forEach { (slot, itemId) ->
-            outfits.firstNotNullOfOrNull { outfit ->
-                outfit.items.firstOrNull { it.id == itemId }
-            }?.let { lockedItems[slot] = it }
+        valid.lockedSlots.forEach { slot ->
+            val itemId = valid.lockedItemIdsBySlot[slot]
+            val item = itemId?.takeIf { it.isNotBlank() }?.let { id ->
+                outfits.firstNotNullOfOrNull { outfit ->
+                    outfit.items.firstOrNull { it.id == id }
+                }
+            } ?: outfits[currentIndex].items.getOrNull(slot)
+                ?.takeIf { itemId.isNullOrBlank() }
+            item?.let { lockedItems[slot] = it }
         }
         liked.clear()
         outfits.filter { it.id in valid.likedOutfitIds }.forEach { liked.add(it) }
@@ -448,6 +459,7 @@ data class ShuffleSavedState(
     val cursorIndex: Int = 0,
     val cursorItemIds: Set<String> = emptySet(),
     val lockedItemIdsBySlot: Map<Int, String> = emptyMap(),
+    val lockedSlots: Set<Int> = emptySet(),
     val likedOutfitIds: Set<String> = emptySet(),
     val skippedCount: Int = 0,
     val consecutiveSkips: Int = 0,
@@ -467,6 +479,8 @@ fun ShuffleSavedState.validated(): ShuffleSavedState? {
         lockedItemIdsBySlot = lockedItemIdsBySlot
             .filterKeys { it in 0..4 }
             .filterValues { it.isNotBlank() },
+        lockedSlots = (lockedSlots + lockedItemIdsBySlot.keys)
+            .filter { it in 0..4 }.toSet(),
         likedOutfitIds = likedOutfitIds.filter { it.isNotBlank() }.toSet(),
         skippedCount = skippedCount.coerceAtLeast(0),
         consecutiveSkips = consecutiveSkips.coerceAtLeast(0),
@@ -489,6 +503,7 @@ val ShuffleSavedStateSaver: Saver<ShuffleSavedState, Any> = listSaver(
             state.consecutiveSkips.toString(),
             state.finished.toString(),
             state.selectedSlot.toString(),
+            state.lockedSlots.sorted().joinToString(","),
         )
     },
     restore = { saved ->
@@ -507,6 +522,8 @@ val ShuffleSavedStateSaver: Saver<ShuffleSavedState, Any> = listSaver(
                 consecutiveSkips = saved[7].toInt(),
                 finished = saved[8].toBoolean(),
                 selectedSlot = saved[9].toInt(),
+                lockedSlots = saved.getOrNull(10)?.split(",")
+                    ?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty(),
             ).validated()
         }.getOrNull() ?: ShuffleSavedState()
     },

@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedState
 import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedStateSaver
+import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
@@ -94,6 +95,7 @@ class ShuffleTryOnSavedStateTest {
             cursorIndex = 2,
             cursorItemIds = setOf("c-item-0", "c-item-1"),
             lockedItemIdsBySlot = mapOf(2 to "c-item-2"),
+            lockedSlots = setOf(2),
             likedOutfitIds = setOf("outfit-1"),
             skippedCount = 1,
             finished = false,
@@ -105,6 +107,17 @@ class ShuffleTryOnSavedStateTest {
         val restored = ShuffleController(deck)
         restored.restoreSavedState(saved.copy(schemaVersion = 99))
         assertEquals("1 / 4", restored.pageLabel)
+    }
+
+    @Test fun demoLockWithBlankItemIdRestoresBySlot() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.selectSlot(1)
+        assertTrue(controller.toggleLockSelected())
+        val restored = ShuffleController(demoShuffleOutfits)
+        assertTrue(restored.isFreshSession)
+        restored.restoreSavedState(controller.snapshot())
+        assertEquals(setOf(1), restored.lockedSlots)
+        assertFalse(restored.isFreshSession)
     }
 
     @Test fun tryOnGeneratingRestoresAsRetryableFailure() {

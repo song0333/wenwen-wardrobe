@@ -250,10 +250,14 @@ private fun ShuffleDeck(
         mutableStateOf(ShuffleSavedState())
     }
     val controller = remember(outfits, initialFinished, initialController) {
-        initialController ?: ShuffleController(outfits).also { deck ->
+        (initialController ?: ShuffleController(outfits)).also { deck ->
+            // 宿主 controller 进程重建后是全新会话，同样要吃快照；
+            // 进抽屉回来的活跃会话不覆盖。
             when {
-                initialFinished -> while (!deck.finished) deck.skip()
-                !savedState.isDefault -> deck.restoreSavedState(savedState)
+                initialFinished && deck.isFreshSession ->
+                    while (!deck.finished) deck.skip()
+                !savedState.isDefault && deck.isFreshSession ->
+                    deck.restoreSavedState(savedState)
             }
         }
     }
