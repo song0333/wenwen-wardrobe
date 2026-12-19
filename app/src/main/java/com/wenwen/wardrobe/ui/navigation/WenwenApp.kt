@@ -116,7 +116,6 @@ import com.wenwen.wardrobe.ui.update.UpdateDialog
 import com.wenwen.wardrobe.update.UpdateNotes
 import com.wenwen.wardrobe.update.UpdatePromptPolicy
 import java.io.File
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -469,6 +468,9 @@ fun WenwenApp(
      * 洗牌喜欢落库（Issue #166）：同一组合固定搭配 id，喜欢与撤销
      * 只改 isLiked 标记，与收藏双列表不合并；已有记录保留收藏标记。
      * 落库失败返回 false，界面停在当前卡不报已存到喜欢。
+     * 与今日右滑共用 likedOutfitId 规范 id 并先按同组单品查找
+     * （Issue #168 终审 P1）：跨入口喜欢同一套不重复建卡，
+     * 旧 shuffle-like- 记录也按同组复用。
      */
     suspend fun persistShuffleLike(outfit: TodayOutfit, liked: Boolean): Boolean {
         val repository = outfitRepository ?: return false
@@ -487,15 +489,14 @@ fun WenwenApp(
                     .mapNotNull { slot -> controller.current.items.getOrNull(slot)?.id }
             }
             .orEmpty()
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(itemIds.sorted().joinToString(",").toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val outfitId = "shuffle-like-" + digest.take(32)
+        val outfitId = likedOutfitId(itemIds)
         return try {
-            val existing = repository.getOutfit(outfitId)
+            val existing = repository.observeOutfits().first()
+                .firstOrNull { sameItemSet(it.itemIds, itemIds) }
+                ?: repository.getOutfit(outfitId)
             when {
                 existing != null ->
-                    repository.updateLiked(outfitId, liked) != null
+                    repository.updateLiked(existing.id, liked) != null
                 !liked -> true
                 else -> {
                     repository.upsertOutfit(
