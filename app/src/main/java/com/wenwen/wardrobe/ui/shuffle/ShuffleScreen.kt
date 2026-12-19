@@ -34,11 +34,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,10 +244,20 @@ private fun ShuffleDeck(
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
+    // Issue #188：游标、锁定、喜欢/跳过计数进程被杀后恢复。
+    // 宿主上提会话优先；无上提时从保存快照恢复，initialFinished 兼容旧入口。
+    var savedState by rememberSaveable(stateSaver = ShuffleSavedStateSaver) {
+        mutableStateOf(ShuffleSavedState())
+    }
     val controller = remember(outfits, initialFinished, initialController) {
-        initialController ?: ShuffleController(outfits).also { deck ->
-            if (initialFinished) {
-                while (!deck.finished) deck.skip()
+        (initialController ?: ShuffleController(outfits)).also { deck ->
+            // 宿主 controller 进程重建后是全新会话，同样要吃快照；
+            // 进抽屉回来的活跃会话不覆盖。
+            when {
+                initialFinished && deck.isFreshSession ->
+                    while (!deck.finished) deck.skip()
+                !savedState.isDefault && deck.isFreshSession ->
+                    deck.restoreSavedState(savedState)
             }
         }
     }
@@ -265,6 +277,10 @@ private fun ShuffleDeck(
     }
     @Suppress("UNUSED_EXPRESSION")
     version
+    // 每次会话变更后回写快照；进抽屉回来外部改动也同步一次。
+    LaunchedEffect(version, controller) {
+        savedState = controller.snapshot()
+    }
 
     var likeBusy by remember(initialFinished) { mutableStateOf(false) }
 

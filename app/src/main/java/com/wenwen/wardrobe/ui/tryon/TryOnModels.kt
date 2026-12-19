@@ -2,6 +2,8 @@ package com.wenwen.wardrobe.ui.tryon
 
 import com.wenwen.wardrobe.ui.today.TodayController
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 
 /** 试穿页三段：上身看真人效果，分解看单品平铺，图层看穿搭层次。 */
 enum class TryOnViewMode(val label: String) {
@@ -165,9 +167,117 @@ class TryOnController(
         generation = TryOnGenerationState.Ready
     }
 
+    /** 保存分段与生成状态快照（Issue #188），生成中只记种类不记计时。 */
+    fun snapshot(): TryOnSavedState = TryOnSavedState(
+        segment = mode.name,
+        outfitId = current.id.takeIf { it.isNotBlank() },
+        outfitItemIds = current.items.map { it.id }.filter { it.isNotBlank() }.toSet(),
+        generationKind = when (generation) {
+            is TryOnGenerationState.Ready -> TryOnSavedState.KIND_READY
+            is TryOnGenerationState.Generating -> TryOnSavedState.KIND_GENERATING
+            is TryOnGenerationState.Failed -> TryOnSavedState.KIND_FAILED
+        },
+        failureMessage = (generation as? TryOnGenerationState.Failed)?.message,
+    )
+
+    /**
+     * 从快照恢复（Issue #188）：分段原样恢复；生成中进程被杀后没有任务在跑，
+     * 落可重试失败态并切分解视图，不恢复成永久转圈；手动队列请求状态以
+     * 队列存储为准，本快照不双写。套 id 对不上当前套时只恢复分段。
+     */
+    fun restoreSavedState(saved: TryOnSavedState) {
+        val valid = saved.validated() ?: return
+        mode = TryOnViewMode.entries.firstOrNull { it.name == valid.segment } ?: mode
+        if (valid.outfitId != null && valid.outfitId != current.id) return
+        if (valid.outfitId == null && valid.outfitItemIds.isNotEmpty() &&
+            valid.outfitItemIds != current.items.map { it.id }.toSet()
+        ) return
+        when (valid.generationKind) {
+            TryOnSavedState.KIND_GENERATING -> {
+                generation = TryOnGenerationState.Failed(
+                    "上次生成中断了，先看分解图，点重试再生成。",
+                )
+                mode = TryOnViewMode.EXPLODED
+            }
+            TryOnSavedState.KIND_FAILED -> {
+                generation = TryOnGenerationState.Failed(
+                    valid.failureMessage ?: "试穿图没生成成功，先看分解图。",
+                )
+                mode = TryOnViewMode.EXPLODED
+            }
+            else -> Unit
+        }
+    }
+
     /** 失败后重试，重新发起生成。 */
     fun retryGeneration() {
         if (generation !is TryOnGenerationState.Failed) return
         startGeneration()
     }
 }
+
+/**
+ * 试穿可保存状态（Issue #188）。只存分段、套 id 与生成种类；
+ * 生成中不持久化为加载中，恢复映射可重试失败；手动队列不双写。
+ */
+data class TryOnSavedState(
+    val schemaVersion: Int = 1,
+    val segment: String = TryOnViewMode.ON_BODY.name,
+    val outfitId: String? = null,
+    val outfitItemIds: Set<String> = emptySet(),
+    val generationKind: String = KIND_READY,
+    val failureMessage: String? = null,
+) {
+    val isDefault: Boolean get() = this == TryOnSavedState()
+
+    companion object {
+        const val KIND_READY: String = "ready"
+        const val KIND_GENERATING: String = "generating"
+        const val KIND_FAILED: String = "failed"
+    }
+}
+
+/** 恢复校验：未知 schema 整份回退；未知分段回上身，未知种类回就绪。 */
+fun TryOnSavedState.validated(): TryOnSavedState? {
+    if (schemaVersion != 1) return null
+    return copy(
+        segment = TryOnViewMode.entries.firstOrNull { it.name == segment }?.name
+            ?: TryOnViewMode.ON_BODY.name,
+        outfitId = outfitId?.takeIf { it.isNotBlank() },
+        outfitItemIds = outfitItemIds.filter { it.isNotBlank() }.toSet(),
+        generationKind = generationKind.takeIf {
+            it in setOf(
+                TryOnSavedState.KIND_READY,
+                TryOnSavedState.KIND_GENERATING,
+                TryOnSavedState.KIND_FAILED,
+            )
+        } ?: TryOnSavedState.KIND_READY,
+    )
+}
+
+/** 保存态 Saver，全部转 Bundle 可存字符串。 */
+val TryOnSavedStateSaver: Saver<TryOnSavedState, Any> = listSaver(
+    save = { state ->
+        listOf(
+            state.schemaVersion.toString(),
+            state.segment,
+            state.outfitId.orEmpty(),
+            state.generationKind,
+            state.failureMessage.orEmpty(),
+            state.outfitItemIds.sorted().joinToString(","),
+        )
+    },
+    restore = { saved ->
+        runCatching {
+            TryOnSavedState(
+                schemaVersion = saved[0].toInt(),
+                segment = saved[1],
+                outfitId = saved[2].takeIf { it.isNotEmpty() },
+                generationKind = saved[3],
+                failureMessage = saved[4].takeIf { it.isNotEmpty() },
+                outfitItemIds = saved.getOrNull(5)?.split(",")
+                    ?.filter { it.isNotEmpty() }?.toSet().orEmpty(),
+            ).validated()
+        }.getOrNull() ?: TryOnSavedState()
+    },
+)
