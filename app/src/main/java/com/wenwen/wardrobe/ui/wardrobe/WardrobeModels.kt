@@ -3,6 +3,8 @@ package com.wenwen.wardrobe.ui.wardrobe
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -15,6 +17,7 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.Silhouette
 import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import kotlinx.coroutines.CancellationException
@@ -297,6 +300,288 @@ data class WardrobeParamFilter(
 }
 
 /**
+ * 衣橱页可保存状态（Issue #186）。搜索、分类、季节与更多筛选加网格滚动锚点，
+ * 切 Tab、进详情返回、进程被杀后原样恢复。宿主 SaveableStateHolder 由
+ * Issue #183 接入，本页只用 rememberSaveable 保存，不自创导航接口。
+ *
+ * 字段口径：category 是 WardrobeFilter 的枚举名，全部为 null；seasons 是
+ * Season 枚举名集合；moreFilters 键是 TagParamField 稳定键，值是枚举名集合
+ * （保暖度、正式度是 1 到 5 的数字字符串），单选维度只存一个值。
+ * firstVisibleIndex 是网格元素序号（含标题、搜索等结构项），不是单品序号；
+ * anchorItemId 是首个可见网格元素为单品时的该单品 id，首个可见元素是
+ * 结构项时为 null，此时只按序号加偏移恢复。恢复先按筛选重算结果集，
+ * 再以 anchorItemId 定位滚动，锚点已删或不在结果集时落最近合法位置。
+ */
+data class WardrobeSavedState(
+    val schemaVersion: Int = 1,
+    val query: String = "",
+    val category: String? = null,
+    val seasons: Set<String> = emptySet(),
+    val moreFilters: Map<String, Set<String>> = emptyMap(),
+    val anchorItemId: String? = null,
+    val firstVisibleIndex: Int = 0,
+    val firstVisibleOffset: Int = 0,
+) {
+    /** 滚动锚点投影。页面把筛选态与滚动态分开保存，滚动写入不触发全屏重组。 */
+    fun scrollAnchor(): WardrobeScrollAnchor = WardrobeScrollAnchor(
+        anchorItemId = anchorItemId,
+        firstVisibleIndex = firstVisibleIndex,
+        firstVisibleOffset = firstVisibleOffset,
+    )
+
+    fun withScrollAnchor(anchor: WardrobeScrollAnchor): WardrobeSavedState = copy(
+        anchorItemId = anchor.anchorItemId,
+        firstVisibleIndex = anchor.firstVisibleIndex,
+        firstVisibleOffset = anchor.firstVisibleOffset,
+    )
+}
+
+/** 网格滚动锚点，语义与 WardrobeSavedState 的滚动三字段一致。 */
+data class WardrobeScrollAnchor(
+    val anchorItemId: String? = null,
+    val firstVisibleIndex: Int = 0,
+    val firstVisibleOffset: Int = 0,
+)
+
+/** 当前筛选加锚点编成可保存状态，枚举一律存稳定名不存序号。 */
+fun wardrobeSavedStateOf(
+    query: String,
+    filter: WardrobeFilter,
+    paramFilter: WardrobeParamFilter,
+    anchor: WardrobeScrollAnchor = WardrobeScrollAnchor(),
+): WardrobeSavedState {
+    val more = linkedMapOf<String, Set<String>>()
+    paramFilter.colorFamily?.let { more[TagParamField.COLOR_FAMILY] = setOf(it.name) }
+    paramFilter.subcategory?.let { more[TagParamField.SUBCATEGORY] = setOf(it.name) }
+    paramFilter.pattern?.let { more[TagParamField.PATTERN] = setOf(it.name) }
+    paramFilter.length?.let { more[TagParamField.LENGTH] = setOf(it.name) }
+    paramFilter.silhouette?.let { more[TagParamField.SILHOUETTE] = setOf(it.name) }
+    paramFilter.warmth?.let { more[TagParamField.WARMTH] = setOf(it.toString()) }
+    paramFilter.styleTag?.let { more[TagParamField.STYLE_TAGS] = setOf(it.name) }
+    paramFilter.occasion?.let { more[TagParamField.OCCASIONS] = setOf(it.name) }
+    paramFilter.formality?.let { more[TagParamField.FORMALITY] = setOf(it.toString()) }
+    return WardrobeSavedState(
+        query = query,
+        category = filter.takeIf { it != WardrobeFilter.ALL }?.name,
+        seasons = paramFilter.seasons.map { it.name }.toSet(),
+        moreFilters = more,
+        anchorItemId = anchor.anchorItemId,
+        firstVisibleIndex = anchor.firstVisibleIndex,
+        firstVisibleOffset = anchor.firstVisibleOffset,
+    )
+}
+
+/**
+ * 恢复校验：未知 schema 整份回退默认（返回 null）；未知分类、季节、筛选字段
+ * 与枚举值只丢该项，筛选词表演进不让旧状态崩页面。单选维度混入多值时
+ * 按枚举顺序取第一个合法值，数字维度只认 1 到 5。
+ */
+fun WardrobeSavedState.validated(): WardrobeSavedState? {
+    if (schemaVersion != 1) return null
+    fun <T : Enum<T>> pick(values: Array<T>, raw: Set<String>?): T? =
+        values.firstOrNull { it.name in raw.orEmpty() }
+    // 数字单选维度混入多值时取最小合法值，结果不依赖集合迭代顺序。
+    fun score(raw: Set<String>?): Int? =
+        raw.orEmpty().mapNotNull { it.toIntOrNull() }.filter { it in 1..5 }.minOrNull()
+    val more = linkedMapOf<String, Set<String>>()
+    pick(ColorFamily.entries.toTypedArray(), moreFilters[TagParamField.COLOR_FAMILY])
+        ?.let { more[TagParamField.COLOR_FAMILY] = setOf(it.name) }
+    pick(Subcategory.entries.toTypedArray(), moreFilters[TagParamField.SUBCATEGORY])
+        ?.let { more[TagParamField.SUBCATEGORY] = setOf(it.name) }
+    pick(Pattern.entries.toTypedArray(), moreFilters[TagParamField.PATTERN])
+        ?.let { more[TagParamField.PATTERN] = setOf(it.name) }
+    pick(GarmentLength.entries.toTypedArray(), moreFilters[TagParamField.LENGTH])
+        ?.let { more[TagParamField.LENGTH] = setOf(it.name) }
+    pick(Silhouette.entries.toTypedArray(), moreFilters[TagParamField.SILHOUETTE])
+        ?.let { more[TagParamField.SILHOUETTE] = setOf(it.name) }
+    score(moreFilters[TagParamField.WARMTH])
+        ?.let { more[TagParamField.WARMTH] = setOf(it.toString()) }
+    pick(StyleTag.entries.toTypedArray(), moreFilters[TagParamField.STYLE_TAGS])
+        ?.let { more[TagParamField.STYLE_TAGS] = setOf(it.name) }
+    pick(Occasion.entries.toTypedArray(), moreFilters[TagParamField.OCCASIONS])
+        ?.let { more[TagParamField.OCCASIONS] = setOf(it.name) }
+    score(moreFilters[TagParamField.FORMALITY])
+        ?.let { more[TagParamField.FORMALITY] = setOf(it.toString()) }
+    return copy(
+        category = WardrobeFilter.entries
+            .firstOrNull { it.name == category && it != WardrobeFilter.ALL }?.name,
+        seasons = Season.entries.filter { it.name in seasons }.map { it.name }.toSet(),
+        moreFilters = more,
+        anchorItemId = anchorItemId?.takeIf { it.isNotEmpty() },
+        firstVisibleIndex = firstVisibleIndex.coerceAtLeast(0),
+        firstVisibleOffset = firstVisibleOffset.coerceAtLeast(0),
+    )
+}
+
+/** 保存态解回分类胶囊，未知值回全部。 */
+fun WardrobeSavedState.toWardrobeFilter(): WardrobeFilter =
+    WardrobeFilter.entries.firstOrNull { it.name == category } ?: WardrobeFilter.ALL
+
+/** 保存态解回参数筛选，先校验再解，未知值已在校验时丢弃。 */
+fun WardrobeSavedState.toParamFilter(): WardrobeParamFilter {
+    val valid = validated() ?: return WardrobeParamFilter()
+    fun <T : Enum<T>> pick(values: Array<T>, field: String): T? =
+        values.firstOrNull { it.name in valid.moreFilters[field].orEmpty() }
+    fun score(field: String): Int? =
+        valid.moreFilters[field].orEmpty().firstNotNullOfOrNull { it.toIntOrNull() }
+    return WardrobeParamFilter(
+        seasons = Season.entries.filter { it.name in valid.seasons }.toSet(),
+        colorFamily = pick(ColorFamily.entries.toTypedArray(), TagParamField.COLOR_FAMILY),
+        subcategory = pick(Subcategory.entries.toTypedArray(), TagParamField.SUBCATEGORY),
+        pattern = pick(Pattern.entries.toTypedArray(), TagParamField.PATTERN),
+        length = pick(GarmentLength.entries.toTypedArray(), TagParamField.LENGTH),
+        silhouette = pick(Silhouette.entries.toTypedArray(), TagParamField.SILHOUETTE),
+        warmth = score(TagParamField.WARMTH),
+        styleTag = pick(StyleTag.entries.toTypedArray(), TagParamField.STYLE_TAGS),
+        occasion = pick(Occasion.entries.toTypedArray(), TagParamField.OCCASIONS),
+        formality = score(TagParamField.FORMALITY),
+    )
+}
+
+/**
+ * 保存态 Saver。全部转成 Bundle 可存的字符串列表：筛选字段与值都是稳定键，
+ * 用等号拼接不碰撞；搜索词和锚点 id 原样存，不拼分隔符。恢复数据损坏
+ * 或未知 schema 回默认状态，不猜测恢复。
+ */
+val WardrobeSavedStateSaver: Saver<WardrobeSavedState, Any> = listSaver(
+    save = { state ->
+        listOf(
+            state.schemaVersion.toString(),
+            state.query,
+            state.category.orEmpty(),
+            state.seasons.sorted().joinToString(","),
+            state.moreFilters.entries.sortedBy { it.key }
+                .joinToString(";") { (field, values) ->
+                    "$field=${values.sorted().joinToString(",")}"
+                },
+            state.anchorItemId.orEmpty(),
+            state.firstVisibleIndex.toString(),
+            state.firstVisibleOffset.toString(),
+        )
+    },
+    restore = { saved ->
+        runCatching {
+            WardrobeSavedState(
+                schemaVersion = saved[0].toInt(),
+                query = saved[1],
+                category = saved[2].takeIf { it.isNotEmpty() },
+                seasons = saved[3].split(",").filter { it.isNotEmpty() }.toSet(),
+                moreFilters = saved[4].split(";").filter { it.isNotEmpty() }
+                    .associate { entry ->
+                        val field = entry.substringBefore("=")
+                        val values = entry.substringAfter("=", "")
+                            .split(",").filter { it.isNotEmpty() }.toSet()
+                        field to values
+                    },
+                anchorItemId = saved[5].takeIf { it.isNotEmpty() },
+                firstVisibleIndex = saved[6].toInt(),
+                firstVisibleOffset = saved[7].toInt(),
+            ).validated()
+        }.getOrNull() ?: WardrobeSavedState()
+    },
+)
+
+/** 滚动锚点 Saver，与筛选态分开保存，滚动采样写入不连带筛选态重组。 */
+val WardrobeScrollAnchorSaver: Saver<WardrobeScrollAnchor, Any> = listSaver(
+    save = { anchor ->
+        listOf(
+            anchor.anchorItemId.orEmpty(),
+            anchor.firstVisibleIndex.toString(),
+            anchor.firstVisibleOffset.toString(),
+        )
+    },
+    restore = { saved ->
+        runCatching {
+            WardrobeScrollAnchor(
+                anchorItemId = saved[0].takeIf { it.isNotEmpty() },
+                firstVisibleIndex = saved[1].toInt().coerceAtLeast(0),
+                firstVisibleOffset = saved[2].toInt().coerceAtLeast(0),
+            )
+        }.getOrNull() ?: WardrobeScrollAnchor()
+    },
+)
+
+/** 网格结构项数量：标题加搜索，旧数据警告出现时再加一行。 */
+fun wardrobeGridPrefixCount(hasWarning: Boolean): Int = if (hasWarning) 3 else 2
+
+/** 网格元素总数。空结果是无结果行加口行，有结果是单品加首屏六件后的入口行。 */
+fun wardrobeGridItemCount(visibleCount: Int, hasWarning: Boolean): Int =
+    wardrobeGridPrefixCount(hasWarning) + if (visibleCount == 0) 2 else visibleCount + 1
+
+/**
+ * 可见单品序号换网格元素序号。首屏六件在入口行之前，第七件起在入口行之后，
+ * 映射只在这里定一次，恢复和采样共用。
+ */
+fun wardrobeGridIndexOfVisible(visibleIndex: Int, hasWarning: Boolean): Int {
+    val prefix = wardrobeGridPrefixCount(hasWarning)
+    return if (visibleIndex < 6) {
+        prefix + visibleIndex
+    } else {
+        prefix + 6 + 1 + (visibleIndex - 6)
+    }
+}
+
+/** 网格元素序号换可见单品序号，结构项和越界返回 null。 */
+fun wardrobeVisibleIndexOfGrid(
+    gridIndex: Int,
+    visibleCount: Int,
+    hasWarning: Boolean,
+): Int? {
+    val prefix = wardrobeGridPrefixCount(hasWarning)
+    val visibleIndex = when {
+        gridIndex < prefix -> return null
+        gridIndex < prefix + 6 -> gridIndex - prefix
+        gridIndex == prefix + 6 -> return null
+        else -> gridIndex - prefix - 1
+    }
+    return visibleIndex.takeIf { it in 0 until visibleCount }
+}
+
+/**
+ * 采样当前滚动位置成锚点。首个可见元素是单品时锚定该单品，数据增删后
+ * 按 id 找回；是结构项时只记序号加偏移，恢复不跳过标题和搜索。
+ */
+fun captureWardrobeScrollAnchor(
+    firstVisibleGridIndex: Int,
+    firstVisibleOffset: Int,
+    visibleIds: List<String>,
+    hasWarning: Boolean,
+): WardrobeScrollAnchor {
+    val visibleIndex = wardrobeVisibleIndexOfGrid(
+        firstVisibleGridIndex, visibleIds.size, hasWarning,
+    )
+    return WardrobeScrollAnchor(
+        anchorItemId = visibleIndex?.let { visibleIds[it] },
+        firstVisibleIndex = firstVisibleGridIndex.coerceAtLeast(0),
+        firstVisibleOffset = firstVisibleOffset.coerceAtLeast(0),
+    )
+}
+
+/**
+ * 解析恢复目标（网格序号，偏移）。锚点单品还在结果集里就按当前结构重新
+ * 定位，导入排在锚点前、警告行出现消失都不错位；锚点已删或被筛选掉时
+ * 把原序号夹到合法范围，落最近合法位置不跳顶也不越界。
+ */
+fun resolveWardrobeScrollTarget(
+    anchor: WardrobeScrollAnchor,
+    visibleIds: List<String>,
+    hasWarning: Boolean,
+): Pair<Int, Int> {
+    val anchorVisibleIndex = anchor.anchorItemId
+        ?.let { visibleIds.indexOf(it) }
+        ?.takeIf { it >= 0 }
+    val targetIndex = if (anchorVisibleIndex != null) {
+        wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning)
+    } else {
+        anchor.firstVisibleIndex.coerceIn(
+            0,
+            (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
+        )
+    }
+    return targetIndex to anchor.firstVisibleOffset.coerceAtLeast(0)
+}
+
+/**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：搜索按名称、颜色、标签、子品类、风格匹配；分类、搜索、参数筛选叠加。
  * 删除落库与撤销走 WardrobeDeleteController，这里只管筛选。
@@ -360,6 +645,17 @@ class WardrobeController(entries: List<WardrobeEntry>) {
 
     fun setParamFilter(value: WardrobeParamFilter) {
         paramFilter = value
+    }
+
+    /**
+     * 按保存态恢复搜索和筛选（Issue #186）。保存态是唯一真源，控制器只是
+     * 派生计算；恢复先校验词表，未知值丢弃，结果集按恢复条件重算。
+     */
+    fun restoreSavedState(saved: WardrobeSavedState) {
+        val valid = saved.validated() ?: WardrobeSavedState()
+        query = valid.query
+        filter = valid.toWardrobeFilter()
+        paramFilter = valid.toParamFilter()
     }
 
     /** 一键清除搜索和全部筛选，回到全部单品。 */
