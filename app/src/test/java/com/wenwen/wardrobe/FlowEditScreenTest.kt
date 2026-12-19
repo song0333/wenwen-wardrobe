@@ -164,7 +164,7 @@ class FlowEditScreenTest {
                     onConfirmed = { true },
                     onConfirmationCorrected = { true },
                     // 重试只在生成服务真接通时出现（Issue #233）。
-                    tryOnGenerator = { true },
+                    tryOnGenerator = { kotlinx.coroutines.delay(60_000); true },
                 )
             }
         }

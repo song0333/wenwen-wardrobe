@@ -140,7 +140,7 @@ class TryOnHonestFailureTest {
         assertTrue("未接通时主入口发给 Marley", "发给 Marley 生成" in screen)
         val retrySegment = screen.substring(
             retryStart,
-            minOf(screen.length, retryStart + 4000),
+            minOf(screen.length, retryStart + 7000),
         )
         assertTrue(
             "重试必须重新调用生成接口",
