@@ -102,7 +102,12 @@ data class WenwenNavState(
                 val stacks = mutableMapOf<WenwenRoute, List<WenwenNavEntry>>()
                 for (tab in WenwenRoute.tabs) {
                     val size = next()?.toIntOrNull() ?: return default()
-                    if (size < 1 || size > MAX_STACK_SIZE) return default()
+                    if (size < 0 || size > MAX_STACK_SIZE) return default()
+                    if (size == 0) {
+                        // 空栈可定位：只重置本栈，其余栈继续解析保留
+                        stacks[tab] = listOf(WenwenNavEntry(tab))
+                        continue
+                    }
                     val entries = mutableListOf<WenwenNavEntry>()
                     var stackValid = true
                     repeat(size) {

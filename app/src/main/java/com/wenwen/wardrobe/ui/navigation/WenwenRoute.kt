@@ -126,7 +126,10 @@ class WenwenNavigator(
         val entry = WenwenNavEntry(route, itemId, outfitId)
         if (entry == currentEntry) return
         val stacks = state.tabStacks.toMutableMap()
-        stacks[state.activeTab] = entries + entry
+        // 同栈已存在相同页面时退回该层，不重复压栈：页面实例唯一，holder key 不串用
+        val existing = entries.indexOf(entry)
+        stacks[state.activeTab] =
+            if (existing >= 0) entries.take(existing + 1) else entries + entry
         update(state.copy(tabStacks = stacks))
     }
 

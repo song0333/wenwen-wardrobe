@@ -239,7 +239,7 @@ fun WenwenApp(
     // Tab 与二级页；恢复数据损坏回今日根页。initialEntry 只在没有
     // 恢复数据时作初值，测试与预览传二级页仍直达该页。
     val saveableStateHolder = rememberSaveableStateHolder()
-    var navState by rememberSaveable(saver = WenwenNavStateSaver) {
+    var navState by rememberSaveable(stateSaver = WenwenNavStateSaver) {
         mutableStateOf(WenwenNavState.fromInitialEntry(initialEntry))
     }
     val navigator = remember {

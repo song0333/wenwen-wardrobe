@@ -173,6 +173,51 @@ class NavigationTest {
         assertTrue(a != c)
     }
 
+    @Test fun navigatingToExistingEntryPopsBackInsteadOfDuplicating() {
+        // 同栈 A→B→A 不重复压栈，退回 A，保证 holder key 对应唯一页面实例
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
+        navigator.navigate(WenwenRoute.ItemEdit, itemId = "a")
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
+        assertEquals(WenwenRoute.ItemDetail, navigator.current)
+        assertEquals(2, navigator.snapshot().tabStacks.getValue(WenwenRoute.Wardrobe).size)
+    }
+
+    @Test fun emptyStackResetsOnlyThatStack() {
+        // 某栈编码为 0 条时只重置该栈，其余栈与 activeTab 照常恢复
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        // 长度前缀字段重组：把 Wardrobe 栈改成空栈
+        val fields = mutableListOf<String>()
+        var rest = navigator.snapshot().encode()
+        while (rest.isNotEmpty()) {
+            val colon = rest.indexOf(':')
+            val len = rest.substring(0, colon).toInt()
+            fields += rest.substring(colon + 1, colon + 1 + len)
+            rest = rest.substring(colon + 1 + len)
+        }
+        // 字段: 1, Wardrobe, Today栈大小2, Today,.., Favorites,.., Wardrobe栈大小2, ...
+        val wardrobeSizeIndex = 2 + 1 + 2 * 3
+        assertEquals("2", fields[wardrobeSizeIndex])
+        fields[wardrobeSizeIndex] = "0"
+        repeat(2 * 3) { fields.removeAt(wardrobeSizeIndex + 1) }
+        val restored = WenwenNavState.decodeOrDefault(
+            fields.joinToString("") { "${it.length}:$it" },
+        )
+        assertEquals(WenwenRoute.Wardrobe, restored.activeTab)
+        assertEquals(
+            listOf(WenwenNavEntry(WenwenRoute.Wardrobe)),
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe),
+        )
+        assertEquals(
+            WenwenRoute.Favorites,
+            restored.tabStacks.getValue(WenwenRoute.Today).last().route,
+        )
+    }
+
     @Test fun navigateToTabLandsOnItsRoot() {
         // 程序化跳 Tab 落根页，不落在该 Tab 保留的二级页上
         val navigator = WenwenNavigator()
