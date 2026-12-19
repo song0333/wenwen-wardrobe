@@ -135,7 +135,7 @@ class TryOnHonestFailureTest {
 
     @Test fun retryDoesNotDelayIntoFakeSuccess() {
         val screen = File(sourceRoot(), "ui/tryon/TryOnScreen.kt").readText()
-        val retryStart = screen.indexOf("onAction = {")
+        val retryStart = screen.indexOf("GenerationFailedBanner(")
         assertTrue("应有失败动作入口", retryStart >= 0)
         assertTrue("未接通时主入口发给 Marley", "发给 Marley 生成" in screen)
         val retrySegment = screen.substring(
