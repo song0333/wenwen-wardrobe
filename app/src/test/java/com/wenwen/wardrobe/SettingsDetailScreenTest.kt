@@ -29,7 +29,6 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.update.UpdateSourceConfig
 import com.wenwen.wardrobe.update.UpdateSourceKind
-import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -186,17 +185,18 @@ class SettingsDetailScreenTest {
             WenwenWardrobeTheme(darkTheme = true) {
                 UpdateSettingsScreen(
                     onBack = {},
-                    initialState = demoSettingsDetailState,
+                    initialState = demoSettingsDetailState.copy(
+                        updateSourceConfig = UpdateSourceConfig(
+                            UpdateSourceKind.Custom,
+                            "http://127.0.0.1/x",
+                        ),
+                    ),
                     onUpdateSourceChange = { saved = it },
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("更新源，GitHub · 点按切换")
+        composeRule.onNodeWithContentDescription("更新源，自定义 127.0.0.1 · 点按切换")
             .performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("更新源选项 自定义反代前缀")
-            .performClick()
-        composeRule.onNodeWithContentDescription("自定义更新源前缀")
-            .performTextInput("http://127.0.0.1/x")
         composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         assertEquals(null, saved)
