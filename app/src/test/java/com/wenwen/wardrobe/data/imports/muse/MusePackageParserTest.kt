@@ -60,6 +60,7 @@ class MusePackageParserTest {
         extraEntries: Map<String, ByteArray> = emptyMap(),
         breakChecksumFor: String? = null,
         breakSignature: Boolean = false,
+        signatureCreatedAt: String = "2026-12-19T22:00:00+08:00",
         omitEntries: Set<String> = emptySet(),
     ): ByteArray {
         val files = linkedMapOf<String, ByteArray>()
@@ -80,7 +81,7 @@ class MusePackageParserTest {
             .put("source", "muse")
             .put("packageId", packageId)
             .put("checksumsSha256", if (breakSignature) "0".repeat(64) else sha256(checksumsBytes))
-            .put("createdAt", "2026-12-19T22:00:00+08:00")
+            .put("createdAt", signatureCreatedAt)
         files["checksums.json"] = checksumsBytes
         files["signature.json"] = signature.toString().toByteArray()
         files.putAll(extraEntries)
@@ -325,17 +326,12 @@ class MusePackageParserTest {
     }
 
     @Test fun signatureTimeMismatchRejected() {
-        // 重打 signature 时间与 manifest 不一致的包：借 extraEntries 覆盖不了，
-        // 直接改字节里的签名时间字符串（长度相同），checksum 不覆盖 signature。
-        val valid = buildPackage()
-        val text = String(valid, Charsets.ISO_8859_1)
-        val idx = text.lastIndexOf("2026-12-19T22:00:00+08:00")
-        assertTrue(idx > 0)
-        val mutated = valid.copyOf()
-        mutated[idx + 11] = '3'.code.toByte() // 22 -> 32 时，仍合法 ISO? 改分钟位
-        mutated[idx + 11] = '2'.code.toByte()
-        mutated[idx + 14] = '1'.code.toByte() // 22:00 -> 22:10
-        assertEquals(MusePackageFailure.SIGNATURE_MISMATCH, failure(mutated).reason)
+        assertEquals(
+            MusePackageFailure.SIGNATURE_MISMATCH,
+            failure(
+                buildPackage(signatureCreatedAt = "2026-12-19T22:10:00+08:00"),
+            ).reason,
+        )
     }
 
     @Test fun inapplicableParamRejected() {
@@ -355,7 +351,7 @@ class MusePackageParserTest {
     @Test fun strictIntegerTypeRejected() {
         assertEquals(
             MusePackageFailure.INVALID_MANIFEST,
-            failure(buildPackage(manifestJson = manifest().put("itemCount", 1.0))).reason,
+            failure(buildPackage(manifestJson = manifest().put("itemCount", java.math.BigDecimal("1.0")))).reason,
         )
         assertEquals(
             MusePackageFailure.INVALID_MANIFEST,
@@ -405,7 +401,7 @@ class MusePackageParserTest {
             .put("algorithm", "sha256-integrity").put("source", "muse")
             .put("packageId", packageId)
             .put("checksumsSha256", sha256(checksumsBytes))
-            .put("createdAt", "2026-12-19T22:00:00+08:00")
+            .put("createdAt", signatureCreatedAt)
         files["checksums.json"] = checksumsBytes
         files["signature.json"] = signature.toString().toByteArray()
         assertEquals(MusePackageFailure.NOT_A_PACKAGE, failure(zipOf(files)).reason)
