@@ -171,6 +171,7 @@ class TryOnController(
     fun snapshot(): TryOnSavedState = TryOnSavedState(
         segment = mode.name,
         outfitId = current.id.takeIf { it.isNotBlank() },
+        outfitItemIds = current.items.map { it.id }.filter { it.isNotBlank() }.toSet(),
         generationKind = when (generation) {
             is TryOnGenerationState.Ready -> TryOnSavedState.KIND_READY
             is TryOnGenerationState.Generating -> TryOnSavedState.KIND_GENERATING
@@ -188,6 +189,9 @@ class TryOnController(
         val valid = saved.validated() ?: return
         mode = TryOnViewMode.entries.firstOrNull { it.name == valid.segment } ?: mode
         if (valid.outfitId != null && valid.outfitId != current.id) return
+        if (valid.outfitId == null && valid.outfitItemIds.isNotEmpty() &&
+            valid.outfitItemIds != current.items.map { it.id }.toSet()
+        ) return
         when (valid.generationKind) {
             TryOnSavedState.KIND_GENERATING -> {
                 generation = TryOnGenerationState.Failed(
@@ -220,6 +224,7 @@ data class TryOnSavedState(
     val schemaVersion: Int = 1,
     val segment: String = TryOnViewMode.ON_BODY.name,
     val outfitId: String? = null,
+    val outfitItemIds: Set<String> = emptySet(),
     val generationKind: String = KIND_READY,
     val failureMessage: String? = null,
 ) {
@@ -239,6 +244,7 @@ fun TryOnSavedState.validated(): TryOnSavedState? {
         segment = TryOnViewMode.entries.firstOrNull { it.name == segment }?.name
             ?: TryOnViewMode.ON_BODY.name,
         outfitId = outfitId?.takeIf { it.isNotBlank() },
+        outfitItemIds = outfitItemIds.filter { it.isNotBlank() }.toSet(),
         generationKind = generationKind.takeIf {
             it in setOf(
                 TryOnSavedState.KIND_READY,
@@ -258,6 +264,7 @@ val TryOnSavedStateSaver: Saver<TryOnSavedState, Any> = listSaver(
             state.outfitId.orEmpty(),
             state.generationKind,
             state.failureMessage.orEmpty(),
+            state.outfitItemIds.sorted().joinToString(","),
         )
     },
     restore = { saved ->
@@ -268,6 +275,8 @@ val TryOnSavedStateSaver: Saver<TryOnSavedState, Any> = listSaver(
                 outfitId = saved[2].takeIf { it.isNotEmpty() },
                 generationKind = saved[3],
                 failureMessage = saved[4].takeIf { it.isNotEmpty() },
+                outfitItemIds = saved.getOrNull(5)?.split(",")
+                    ?.filter { it.isNotEmpty() }?.toSet().orEmpty(),
             ).validated()
         }.getOrNull() ?: TryOnSavedState()
     },

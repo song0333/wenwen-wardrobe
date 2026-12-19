@@ -120,6 +120,12 @@ class ShuffleTryOnSavedStateTest {
         assertFalse(restored.isFreshSession)
     }
 
+    @Test fun freshSessionIgnoresRoomLikedSync() {
+        val restored = ShuffleController(deck)
+        restored.setLikedOutfits(listOf(deck[0]))
+        assertTrue(restored.isFreshSession)
+    }
+
     @Test fun tryOnGeneratingRestoresAsRetryableFailure() {
         val controller = TryOnController(deck)
         controller.selectMode(TryOnViewMode.LAYERS)

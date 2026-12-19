@@ -304,8 +304,9 @@ class ShuffleController(outfits: List<TodayOutfit>) {
 
     /** 是否全新会话：宿主进程重建新建 controller 时为真，进抽屉回来为假。 */
     val isFreshSession: Boolean
+        // 不看 liked：宿主恢复前可能先用 Room 喜欢同步新建 controller。
         get() = currentIndex == 0 && skippedCount == 0 && !finished &&
-            lockedItems.isEmpty() && liked.isEmpty()
+            lockedItems.isEmpty()
 
     /** 保存当前会话快照（Issue #188）：游标按套 id 加单品 id 集合锚定。 */
     fun snapshot(): ShuffleSavedState = ShuffleSavedState(
