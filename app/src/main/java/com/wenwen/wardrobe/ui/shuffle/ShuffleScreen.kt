@@ -73,7 +73,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -91,10 +93,11 @@ import kotlinx.coroutines.launch
  * 居中标题、真人卡含卡内下方 5 件单品、跳过喜欢锁定三个圆形按钮。设计图无底栏，
  * 三圆、标签和滑动提示首屏全露，不被底栏遮挡。
  * 左滑跳过、右滑喜欢，跟手旋转不超 8 度，滑过三成确认，下一张在下方预加载露出。
- * 锁定单品在后续洗牌里保留，其余继续换。数据先演示并带演示标签。
- * 第一套演示搭配有生成素材：真人图和五件单品图入仓在 drawable-nodpi，
- * 文件名带 demo 前缀，只在演示模式显示。其余五套暂无素材，保留图示占位。
- * 真数据接线后删演示素材和本页映射，照片走数据层三档 WebP。
+ * 锁定单品在后续洗牌里保留，其余继续换。生产牌组只含 Room 真实单品
+ * 与真实照片，凑不齐一套诚实空状态引导录入，不回退演示牌组；
+ * 喜欢经宿主落库成功才报已存到喜欢，失败停在当前卡可重试。
+ * 演示牌组只在显式演示会话、Preview、截图和测试注入并带演示徽标，
+ * 第一套演示搭配的生成素材只在演示模式显示。
  * 减少动效时关掉拖动位移，改按钮切换。所有滑动都有按钮替代。
  */
 @Composable
@@ -102,13 +105,24 @@ fun ShuffleScreen(
     onBack: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit,
     modifier: Modifier = Modifier,
-    initialState: ShuffleUiState = ShuffleUiState.Content(demoShuffleOutfits),
-    isDemo: Boolean = true,
+    initialState: ShuffleUiState = ShuffleUiState.Empty(availableCount = 0),
+    isDemo: Boolean = false,
     initialFinished: Boolean = false,
     /** 宿主上提的洗牌会话：进 19 抽屉再回来牌组、锁定、喜欢不重置。 */
     initialController: ShuffleController? = null,
     /** 锁定按钮入口：宿主提供时进 19 锁定抽屉多件锁定。 */
     onOpenLockDrawer: (() -> Unit)? = null,
+    /** 读取失败重试只触发宿主真重订，结果以宿主新状态为准。 */
+    onRetry: () -> Unit = {},
+    /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
+    photoFileFor: (String) -> java.io.File? = { null },
+    /** 按真实单品 id 查照片哈希，宿主从 Room 单品给；演示条目为空。 */
+    photoHashForItem: (String) -> String? = { null },
+    /**
+     * 喜欢或取消喜欢经宿主落库，返回是否成功。生产宿主必给；
+     * 为空只用于显式演示会话的内存喜欢，不报落库成功。
+     */
+    onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -131,7 +145,7 @@ fun ShuffleScreen(
             .padding(top = 2.dp, bottom = navigationBarBottom + 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShuffleHeader(onBack = onBack)
+        ShuffleHeader(onBack = onBack, isDemo = isDemo)
         when (val state = initialState) {
             ShuffleUiState.Loading -> ShuffleLoadingCard()
             is ShuffleUiState.Empty -> ShuffleEmptyCard(
@@ -139,20 +153,29 @@ fun ShuffleScreen(
                 onImportClick = { onNavigate(WenwenRoute.Import) },
                 onWardrobeClick = { onNavigate(WenwenRoute.Wardrobe) },
             )
+            is ShuffleUiState.Error -> ShuffleErrorCard(
+                message = state.message,
+                onRetryClick = onRetry,
+                onWardrobeClick = { onNavigate(WenwenRoute.Wardrobe) },
+            )
             is ShuffleUiState.Content -> ShuffleDeck(
                 outfits = state.outfits,
+                warning = state.warning,
                 initialFinished = initialFinished,
                 isDemo = isDemo,
                 onNavigate = onNavigate,
                 initialController = initialController,
                 onOpenLockDrawer = onOpenLockDrawer,
+                photoFileFor = photoFileFor,
+                photoHashForItem = photoHashForItem,
+                onToggleLikeOutfit = onToggleLikeOutfit,
             )
         }
     }
 }
 
 @Composable
-private fun ShuffleHeader(onBack: () -> Unit) {
+private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean = false) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -199,18 +222,24 @@ private fun ShuffleHeader(onBack: () -> Unit) {
                 maxLines = 1,
             )
         }
-        Box(modifier = Modifier.size(48.dp))
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.CenterEnd) {
+            if (isDemo) DemoBadge()
+        }
     }
 }
 
 @Composable
 private fun ShuffleDeck(
     outfits: List<TodayOutfit>,
+    warning: String? = null,
     initialFinished: Boolean,
     isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
     initialController: ShuffleController? = null,
     onOpenLockDrawer: (() -> Unit)? = null,
+    photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
+    onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(outfits, initialFinished, initialController) {
@@ -220,11 +249,11 @@ private fun ShuffleDeck(
             }
         }
     }
-    var version by remember(outfits, initialFinished) { mutableIntStateOf(0) }
-    var notice by remember(outfits, initialFinished) { mutableStateOf<String?>(null) }
-    var animating by remember(outfits, initialFinished) { mutableStateOf(false) }
+    var version by remember(initialFinished) { mutableIntStateOf(0) }
+    var notice by remember(initialFinished) { mutableStateOf<String?>(null) }
+    var animating by remember(initialFinished) { mutableStateOf(false) }
     var cardWidthPx by remember { mutableIntStateOf(0) }
-    val offsetX = remember(outfits, initialFinished) { Animatable(0f) }
+    val offsetX = remember(initialFinished) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val reducedMotion = remember(context) {
@@ -237,6 +266,8 @@ private fun ShuffleDeck(
     @Suppress("UNUSED_EXPRESSION")
     version
 
+    var likeBusy by remember(initialFinished) { mutableStateOf(false) }
+
     fun applyDecision(decision: SwipeDecision) {
         when (decision) {
             SwipeDecision.SKIP -> {
@@ -246,18 +277,49 @@ private fun ShuffleDeck(
                 } else {
                     null
                 }
+                version++
             }
             SwipeDecision.LIKE -> {
-                controller.like()
-                notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                val persist = onToggleLikeOutfit
+                if (persist == null) {
+                    // 显式演示会话内存喜欢，不报落库成功
+                    controller.like()
+                    notice = "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
+                    version++
+                } else if (!likeBusy) {
+                    // 落库成功才进下一套并报已存到喜欢；
+                    // 失败停在当前卡，当前选择保留可重试。
+                    likeBusy = true
+                    val outfitToLike = controller.current
+                    scope.launch {
+                        val ok = try {
+                            persist(outfitToLike, true)
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            false
+                        }
+                        likeBusy = false
+                        if (ok) {
+                            controller.likeOutfit(outfitToLike)
+                            notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                        } else {
+                            notice = "喜欢没存上，这套还在，可以再试一次。"
+                        }
+                        version++
+                    }
+                }
             }
             SwipeDecision.NONE -> Unit
         }
-        version++
     }
 
     fun advance(decision: SwipeDecision) {
-        if (animating || controller.finished || decision == SwipeDecision.NONE) return
+        // 喜欢落库期间不切卡：跳过/再喜欢都等写入结果，
+        // 避免回调作用到错误的搭配。
+        if (likeBusy || animating || controller.finished ||
+            decision == SwipeDecision.NONE
+        ) return
         if (reducedMotion || cardWidthPx <= 0) {
             applyDecision(decision)
             return
@@ -298,6 +360,15 @@ private fun ShuffleDeck(
 
     val outfit = controller.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (warning != null) {
+            Text(
+                warning,
+                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Box(modifier = Modifier.fillMaxWidth()) {
             if (controller.next != null) {
                 // 下一张预加载露出下沿，滑走当前张时从下方补上
@@ -350,7 +421,7 @@ private fun ShuffleDeck(
                                 },
                             ) { change, dragAmount ->
                                 change.consume()
-                                if (!animating) {
+                                if (!animating && !likeBusy) {
                                     scope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
                                 }
                             }
@@ -360,6 +431,8 @@ private fun ShuffleDeck(
                 ShuffleCard(
                     outfit = outfit,
                     isDemo = isDemo,
+                    photoFileFor = photoFileFor,
+                    photoHashForItem = photoHashForItem,
                     selectedSlot = controller.selectedSlot,
                     lockedSlots = controller.lockedSlots,
                     onItemClick = { slot ->
@@ -368,13 +441,45 @@ private fun ShuffleDeck(
                     },
                     liked = controller.currentLiked,
                     onLikeClick = {
-                        val saved = controller.toggleSaveCurrent()
-                        notice = if (saved) {
-                            "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
-                        } else {
-                            "已从喜欢里拿掉这一套。"
+                        val persist = onToggleLikeOutfit
+                        val target = !controller.currentLiked
+                        if (persist == null) {
+                            val saved = controller.toggleSaveCurrent()
+                            notice = if (saved) {
+                                "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
+                            } else {
+                                "已从演示喜欢里拿掉这一套。"
+                            }
+                            version++
+                        } else if (!likeBusy) {
+                            likeBusy = true
+                            val outfitToToggle = controller.current
+                            scope.launch {
+                                val ok = try {
+                                    persist(outfitToToggle, target)
+                                } catch (error: kotlinx.coroutines.CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    false
+                                }
+                                likeBusy = false
+                                if (ok) {
+                                    val saved = controller.setLiked(outfitToToggle, target)
+                                    notice = if (saved) {
+                                        "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                                    } else {
+                                        "已从喜欢里拿掉这一套。"
+                                    }
+                                } else {
+                                    notice = if (target) {
+                                        "喜欢没存上，这套还在，可以再试一次。"
+                                    } else {
+                                        "撤销没成功，这套还喜欢着，可以再试一次。"
+                                    }
+                                }
+                                version++
+                            }
                         }
-                        version++
                     },
                 )
             }
@@ -433,7 +538,9 @@ private fun ShuffleDeck(
                 bordered = !selectedLocked,
                 selected = selectedLocked,
                 onClick = {
-                    if (onOpenLockDrawer != null) {
+                    if (likeBusy) {
+                        // 落库期间不进抽屉不改锁定，等写入结果
+                    } else if (onOpenLockDrawer != null) {
                         onOpenLockDrawer()
                     } else {
                         val locked = controller.toggleLockSelected()
@@ -470,6 +577,8 @@ private fun ShuffleDeck(
 private fun ShuffleCard(
     outfit: TodayOutfit,
     isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
@@ -512,6 +621,8 @@ private fun ShuffleCard(
         ShuffleItemStrip(
             items = outfit.items,
             isDemo = isDemo,
+            photoFileFor = photoFileFor,
+            photoHashForItem = photoHashForItem,
             selectedSlot = selectedSlot,
             lockedSlots = lockedSlots,
             onItemClick = onItemClick,
@@ -548,10 +659,12 @@ private fun ShuffleHeroPhoto(
                 ),
             )
             .semantics {
-                contentDescription = if (demoHero != null) {
-                    "AI 试穿效果演示图，共 ${outfit.items.size} 件单品"
-                } else {
-                    "AI 生成试穿效果图示，共 ${outfit.items.size} 件单品"
+                contentDescription = when {
+                    demoHero != null ->
+                        "AI 试穿效果演示图，共 ${outfit.items.size} 件单品"
+                    isDemo -> "AI 试穿效果演示图示，共 ${outfit.items.size} 件单品"
+                    // 生产没有生成试穿图时只说搭配预览，不冒充 AI 试穿
+                    else -> "搭配预览图示，共 ${outfit.items.size} 件单品"
                 }
             },
     ) {
@@ -583,7 +696,7 @@ private fun ShuffleHeroPhoto(
                 modifier = Modifier.size(12.dp),
             )
             Text(
-                "AI 试穿效果",
+                if (isDemo) "AI 试穿效果" else "搭配预览",
                 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -859,6 +972,8 @@ private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
 private fun ShuffleItemStrip(
     items: List<TodayItem>,
     isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
@@ -907,8 +1022,17 @@ private fun ShuffleItemStrip(
                         )
                         // 设计图单品无选中边框，选中靠名称加粗和读屏状态
                 ) {
+                    // 真实照片优先，演示图只在显式演示态用，缺图走图示占位
+                    val photoBitmap = rememberItemPhoto(photoHashForItem(item.id), photoFileFor)
                     val demoImage = if (isDemo) demoItemImage(item.name) else null
-                    if (demoImage != null) {
+                    if (photoBitmap != null) {
+                        Image(
+                            bitmap = photoBitmap,
+                            contentDescription = "${item.name}的照片",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (demoImage != null) {
                         // 演示商品图浅灰底，暗色下不压暗，和设计图一致
                         Image(
                             painter = painterResource(demoImage),
@@ -1100,11 +1224,42 @@ private fun ShuffleEmptyCard(
             color = colors.textPrimary,
         )
         Text(
-            "现在有 $availableCount 件。先录几件常穿的，就能开始洗牌。",
+            "现在有 $availableCount 件，还凑不齐外套、上衣、下装、鞋、配饰各一件。" +
+                "先录几件常穿的，就能开始洗牌。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
         WenwenPrimaryButton(text = "去录入衣服", onClick = onImportClick)
+        WenwenSecondaryButton(text = "去衣橱看看", onClick = onWardrobeClick)
+    }
+}
+
+@Composable
+private fun ShuffleErrorCard(
+    message: String,
+    onRetryClick: () -> Unit,
+    onWardrobeClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .padding(WenwenTokens.Spacing.pageMargin),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+    ) {
+        Text(
+            "洗牌没读出来",
+            style = WenwenTokens.Typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Text(
+            message,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        WenwenPrimaryButton(text = "重新读取", onClick = onRetryClick)
         WenwenSecondaryButton(text = "去衣橱看看", onClick = onWardrobeClick)
     }
 }
@@ -1165,7 +1320,12 @@ private fun ShuffleFinishedCard(
 @Composable
 private fun ShuffleLightPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        ShuffleScreen(onBack = {}, onNavigate = {})
+        ShuffleScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = ShuffleUiState.Content(demoShuffleOutfits),
+            isDemo = true,
+        )
     }
 }
 
@@ -1173,7 +1333,12 @@ private fun ShuffleLightPreview() {
 @Composable
 private fun ShuffleDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {
-        ShuffleScreen(onBack = {}, onNavigate = {})
+        ShuffleScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = ShuffleUiState.Content(demoShuffleOutfits),
+            isDemo = true,
+        )
     }
 }
 
@@ -1181,6 +1346,12 @@ private fun ShuffleDarkPreview() {
 @Composable
 private fun ShuffleFinishedPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        ShuffleScreen(onBack = {}, onNavigate = {}, initialFinished = true)
+        ShuffleScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = ShuffleUiState.Content(demoShuffleOutfits),
+            isDemo = true,
+            initialFinished = true,
+        )
     }
 }

@@ -5,6 +5,9 @@ import com.wenwen.wardrobe.ui.shuffle.SwipeDecision
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.swipeDecision
 import com.wenwen.wardrobe.ui.shuffle.swipeRotationDegrees
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -178,5 +181,102 @@ class ShuffleControllerTest {
         // 已到末套再应用失败，锁定集合不被改写
         assertFalse(c.applyLockedSlotsAndContinue(setOf(1)))
         assertEquals(setOf(0), c.lockedSlots)
+    }
+
+    private fun realOutfit(id: String, prefix: String) = TodayOutfit(
+        id = id,
+        weatherLine = "",
+        reason = "真实搭配。",
+        items = listOf(
+            TodayItem("大衣$prefix", "驼色", GarmentKind.COAT, id = "$prefix-outer"),
+            TodayItem("针织$prefix", "奶白", GarmentKind.TOP, id = "$prefix-top"),
+            TodayItem("裤子$prefix", "浅灰", GarmentKind.BOTTOM, id = "$prefix-bottom"),
+            TodayItem("鞋$prefix", "黑色", GarmentKind.SHOES, id = "$prefix-shoes"),
+            TodayItem("包$prefix", "燕麦棕", GarmentKind.BAG, id = "$prefix-bag"),
+        ),
+    )
+
+    @Test fun reconcileKeepsCurrentLockAndLiked() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        c.selectSlot(0)
+        assertTrue(c.toggleLockSelected())
+        assertTrue(c.toggleSaveCurrent())
+        assertTrue(c.skip())
+        // 锁定大衣保留，当前是第二套其余部位
+        assertEquals("a-outer", c.current.items[0].id)
+        assertEquals("b-top", c.current.items[1].id)
+
+        // Room 发射新牌组顺序变化：当前套按原套定位，锁定与喜欢保留
+        val renamedSecond = second.copy(
+            items = second.items.map {
+                if (it.id == "b-top") it.copy(name = "改名针织") else it
+            },
+        )
+        c.reconcileOutfits(
+            listOf(renamedSecond, first),
+            availableItemIds = (first.items + second.items).map { it.id }.toSet(),
+        )
+        assertEquals(0, c.currentIndex)
+        assertEquals("a-outer", c.current.items[0].id)
+        assertEquals("改名针织", c.current.items[1].name)
+        assertEquals(setOf(0), c.lockedSlots)
+        assertEquals(1, c.likedOutfits.size)
+    }
+
+    @Test fun reconcileClearsDeletedLockAndClampsIndex() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        c.selectSlot(0)
+        assertTrue(c.toggleLockSelected())
+        assertTrue(c.skip())
+        // 锁定大衣被删：锁定清空，下标钳制不越界
+        c.reconcileOutfits(
+            listOf(second),
+            availableItemIds = second.items.map { it.id }.toSet(),
+        )
+        assertEquals(0, c.currentIndex)
+        assertTrue(c.lockedSlots.isEmpty())
+        assertEquals("b-outer", c.current.items[0].id)
+    }
+
+    @Test fun likeOutfitAfterSkipDoesNotLikeCurrent() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        val captured = c.current
+        assertTrue(c.skip())
+        // 落库回调晚到：只记捕获套，不喜欢届时当前套、不推进
+        c.likeOutfit(captured)
+        assertEquals(1, c.currentIndex)
+        assertEquals(listOf("o1"), c.likedOutfits.map { it.id })
+        assertTrue(!c.currentLiked)
+    }
+
+    @Test fun setLikedTargetsCapturedOutfitOnly() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        assertTrue(c.setLiked(first, true))
+        assertTrue(c.skip())
+        assertTrue(!c.currentLiked)
+        assertTrue(!c.setLiked(first, false))
+        assertTrue(c.likedOutfits.isEmpty())
+        assertTrue(!c.currentLiked)
+    }
+
+    @Test fun setLikedOutfitsRestoresStoredLikes() {
+        val first = realOutfit("o1", "a")
+        val second = realOutfit("o2", "b")
+        val c = ShuffleController(listOf(first, second))
+        // Room 已存喜欢恢复：当前套爱心与计数以已存标记为准，去重
+        c.setLikedOutfits(listOf(first, first, second))
+        assertTrue(c.currentLiked)
+        assertEquals(2, c.likedOutfits.size)
+        c.setLikedOutfits(emptyList())
+        assertTrue(!c.currentLiked)
+        assertTrue(c.likedOutfits.isEmpty())
     }
 }

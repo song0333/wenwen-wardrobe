@@ -45,26 +45,30 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
-import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
 import com.wenwen.wardrobe.ui.flowselector.LockItem
 import com.wenwen.wardrobe.ui.flowselector.LockUiState
-import com.wenwen.wardrobe.ui.flowselector.SelectorFilter
-import com.wenwen.wardrobe.ui.flowselector.SelectorItem
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
-import com.wenwen.wardrobe.ui.flowselector.selectorLabel
+import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
+import com.wenwen.wardrobe.ui.flowselector.selectorUiState
+import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
+import com.wenwen.wardrobe.ui.match.matchSlotFor
 import com.wenwen.wardrobe.ui.match.matchUiState
 import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
+import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
@@ -104,6 +108,7 @@ import com.wenwen.wardrobe.ui.update.UpdateDialog
 import com.wenwen.wardrobe.update.UpdateNotes
 import com.wenwen.wardrobe.update.UpdatePromptPolicy
 import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -238,7 +243,9 @@ fun WenwenApp(
         mutableStateOf(RemovedOutfitPrefs.loadLikes(context))
     }
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
-    val shuffleController = remember { ShuffleController(demoShuffleOutfits) }
+    // 演示牌组只在显式演示会话用；生产真实牌组在 roomItems 到达后
+    // 由推荐管线产出并 reconcile，见下方 shuffleState（Issue #166）。
+    val demoShuffleController = remember { ShuffleController(demoShuffleOutfits) }
     // 20 编辑与 21 定版宿主接线（Issue #126 线 A）：路由带单品或搭配 id，
     // 宿主按 id 解析数据。本地库有真实数据读本地库并回写本地库；
     // 本地库没有且是已知演示 id 读演示会话（带演示徽标，只改内存，
@@ -398,6 +405,162 @@ fun WenwenApp(
     val photoFileFor: (String) -> java.io.File? = { hash ->
         photoStore?.let { store ->
             runCatching { store.resolve(hash, PhotoTier.LIST) }.getOrNull()
+        }
+    }
+    // 05 洗牌真实牌组（Issue #166）：生产只用 Room 未删除单品走
+    // 推荐管线产出五部位套，带真实 id 与照片哈希；凑不齐一套
+    // 诚实空状态引导录入，不回退演示牌组。演示会话才用演示牌组。
+    val shuffleSeason = seasonOfMonth(LocalDate.now().monthValue)
+    val realShuffleDeck = remember(roomItems, demoSession, shuffleSeason) {
+        if (demoSession) {
+            emptyList()
+        } else {
+            roomItems?.let { items ->
+                buildHostRecommendation(
+                    candidateItems = items,
+                    records = emptyList(),
+                    isDemo = false,
+                    season = shuffleSeason,
+                    count = 6,
+                ).todayOutfits
+            } ?: emptyList()
+        }
+    }
+    var realShuffleController by remember {
+        mutableStateOf<ShuffleController?>(null)
+    }
+    LaunchedEffect(realShuffleDeck, roomItems, demoSession) {
+        if (!demoSession && realShuffleDeck.isNotEmpty()) {
+            val existing = realShuffleController
+            if (existing == null) {
+                realShuffleController = ShuffleController(realShuffleDeck)
+            } else {
+                existing.reconcileOutfits(
+                    realShuffleDeck,
+                    availableItemIds = roomItems.orEmpty().map { it.id }.toSet(),
+                )
+            }
+        }
+    }
+    // 洗牌喜欢状态以 Room 已存标记为准（重进页面、Room 发射后恢复），
+    // 不只靠本次会话记忆；爱心与完成页计数都从这里同步。
+    LaunchedEffect(realShuffleController, roomOutfits, roomItems, demoSession) {
+        val controller = realShuffleController
+        val items = roomItems
+        val outfits = roomOutfits
+        if (!demoSession && controller != null && items != null && outfits != null) {
+            val itemById = items.associateBy { it.id }
+            val likedOutfits = outfits
+                .filter { it.isLiked && it.deletedAt == null }
+                .mapNotNull { outfit ->
+                    val members = outfit.itemIds.mapNotNull { itemById[it] }
+                    if (members.size != outfit.itemIds.size || members.isEmpty()) {
+                        null
+                    } else {
+                        TodayOutfit(
+                            id = outfit.id,
+                            weatherLine = "",
+                            reason = outfit.aiReason ?: "",
+                            items = members.map { item ->
+                                TodayItem(
+                                    name = item.name,
+                                    detail = item.colorName ?: "",
+                                    kind = when (matchSlotFor(item.category)) {
+                                        MatchSlot.TOP -> GarmentKind.TOP
+                                        MatchSlot.BOTTOM -> GarmentKind.BOTTOM
+                                        MatchSlot.OUTERWEAR -> GarmentKind.COAT
+                                        MatchSlot.SHOES -> GarmentKind.SHOES
+                                        MatchSlot.ACCESSORY -> GarmentKind.BAG
+                                    },
+                                    id = item.id,
+                                )
+                            },
+                        )
+                    }
+                }
+            controller.setLikedOutfits(likedOutfits)
+        }
+    }
+    val shuffleState = remember(
+        roomItems, wardrobeLoadFailed, wardrobeRefreshing,
+        demoSession, itemRepository, realShuffleDeck,
+    ) {
+        when {
+            demoSession -> ShuffleUiState.Content(demoShuffleOutfits)
+            itemRepository == null -> ShuffleUiState.Error(
+                "本地库还没接好，重新打开 App 再试。",
+            )
+            roomItems == null && wardrobeLoadFailed -> ShuffleUiState.Error(
+                "衣橱没读出来，请再试一次。",
+            )
+            roomItems == null -> ShuffleUiState.Loading
+            realShuffleDeck.isEmpty() && wardrobeLoadFailed ->
+                ShuffleUiState.Error("衣橱没读出来，请再试一次。")
+            realShuffleDeck.isEmpty() && wardrobeRefreshing ->
+                ShuffleUiState.Loading
+            realShuffleDeck.isEmpty() ->
+                ShuffleUiState.Empty(availableCount = roomItems.orEmpty().size)
+            wardrobeLoadFailed -> ShuffleUiState.Content(
+                realShuffleDeck,
+                warning = "显示的是上次读到的单品",
+            )
+            else -> ShuffleUiState.Content(realShuffleDeck)
+        }
+    }
+    val activeShuffleController =
+        if (demoSession) demoShuffleController else realShuffleController
+    /**
+     * 洗牌喜欢落库（Issue #166）：同一组合固定搭配 id，喜欢与撤销
+     * 只改 isLiked 标记，与收藏双列表不合并；已有记录保留收藏标记。
+     * 落库失败返回 false，界面停在当前卡不报已存到喜欢。
+     */
+    suspend fun persistShuffleLike(outfit: TodayOutfit, liked: Boolean): Boolean {
+        val repository = outfitRepository ?: return false
+        val itemIds = outfit.items.map { it.id }
+        if (itemIds.any { it.isBlank() } ||
+            itemIds.distinct().size != itemIds.size
+        ) {
+            return false
+        }
+        val lockedIds = activeShuffleController
+            ?.takeIf { controller ->
+                controller.current.items.map { it.id }.toSet() == itemIds.toSet()
+            }
+            ?.let { controller ->
+                controller.lockedSlots
+                    .mapNotNull { slot -> controller.current.items.getOrNull(slot)?.id }
+            }
+            .orEmpty()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(itemIds.sorted().joinToString(",").toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val outfitId = "shuffle-like-" + digest.take(32)
+        return try {
+            val existing = repository.getOutfit(outfitId)
+            when {
+                existing != null ->
+                    repository.updateLiked(outfitId, liked) != null
+                !liked -> true
+                else -> {
+                    repository.upsertOutfit(
+                        Outfit(
+                            id = outfitId,
+                            name = "洗牌搭配",
+                            itemIds = itemIds,
+                            lockedItemIds = lockedIds,
+                            aiReason = outfit.reason.takeIf { it.isNotBlank() },
+                            isLiked = true,
+                        ),
+                    )
+                    true
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 不换随机 id 重试：撤销按固定 id 查询，随机记录会让
+            // 撤销查不到却报成功。固定 id 写不进去就如实失败可重试。
+            false
         }
     }
     LaunchedEffect(outfitRepository) {
@@ -2420,10 +2583,30 @@ fun WenwenApp(
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
-                    initialController = shuffleController,
+                    // 真实牌组到达但会话控制器还没建好时先加载，
+                    // 不拿演示牌组顶一帧（Issue #166）。
+                    initialState = if (shuffleState is ShuffleUiState.Content &&
+                        activeShuffleController == null
+                    ) {
+                        ShuffleUiState.Loading
+                    } else {
+                        shuffleState
+                    },
+                    isDemo = demoSession,
+                    initialController = activeShuffleController,
                     onOpenLockDrawer = {
                         navigator.navigate(WenwenRoute.LockDrawer)
                         version++
+                    },
+                    onRetry = { retryRoomItems() },
+                    photoFileFor = photoFileFor,
+                    photoHashForItem = { id ->
+                        roomItems?.firstOrNull { it.id == id }?.photoHash
+                    },
+                    onToggleLikeOutfit = if (demoSession) {
+                        null
+                    } else {
+                        { outfit, liked -> persistShuffleLike(outfit, liked) }
                     },
                 )
             } else if (route == WenwenRoute.Import) {
@@ -2885,42 +3068,46 @@ fun WenwenApp(
             } else if (route == WenwenRoute.ItemSelector) {
                 when (val selector = selectorContext) {
                     null -> {
-                        // 缺上下文不造演示请求，空状态加安全返回
+                        // 缺上下文不造演示请求，空状态加安全返回与录入引导
                         ItemSelectorScreen(
                             onBack = {
                                 navigator.goBack()
                                 version++
                             },
                             modifier = Modifier.fillMaxSize(),
+                            onGoWardrobe = {
+                                navigator.navigate(WenwenRoute.Wardrobe)
+                                version++
+                            },
+                            onGoImport = {
+                                navigator.navigate(WenwenRoute.Import)
+                                version++
+                            },
+                            onRetry = { retryRoomItems() },
                         )
                     }
                     is SelectorContext.MatchEdit -> {
                         val slot = selector.slot
-                        // 选择器候选和搭配页同一池（Issue #165）：生产只含
-                        // Room 未删除单品带真实照片和季节，演示会话才用演示池。
-                        fun selectorItems(): List<SelectorItem> {
-                            val roomById = roomItems.orEmpty().associateBy { it.id }
-                            return matchController.poolItems.map { item ->
-                                val roomItem = roomById[item.id]
-                                val seasons = roomItem?.seasons?.toSet().orEmpty()
-                                SelectorItem(
-                                    id = item.id,
-                                    name = item.name,
-                                    slotLabel = item.slot.label,
-                                    category = item.category,
-                                    categoryLabel = item.slot.label,
-                                    season = seasons.firstOrNull()
-                                        ?: Season.ALL_SEASON,
-                                    seasonLabel = seasons.takeIf { it.isNotEmpty() }
-                                        ?.joinToString("、") { it.selectorLabel() }
-                                        ?: "四季",
-                                    colorName = item.detail.substringBefore(" ·"),
-                                    photoHash = item.photoHash,
-                                    imageRes = item.imageRes,
-                                    seasons = seasons,
-                                )
-                            }
+                        // 选择器状态与搭配页同口径（Issue #166）：生产
+                        // 只含 Room 未删除单品带真实照片、分类和季节，
+                        // 首帧加载、读失败错误真重订、空衣橱引导录入；
+                        // 演示会话才用演示池并带演示徽标。
+                        val selectorState = when {
+                            demoSession -> SelectorUiState.Content(
+                                matchController.poolItems.map { it.toSelectorItem() },
+                            )
+                            itemRepository == null -> SelectorUiState.Error(
+                                "本地库还没接好，重新打开 App 再试。",
+                            )
+                            else -> selectorUiState(
+                                roomItems,
+                                wardrobeLoadFailed,
+                                wardrobeRefreshing,
+                            )
                         }
+                        val selectorItems =
+                            (selectorState as? SelectorUiState.Content)?.items
+                                ?: emptyList()
                         ItemSelectorScreen(
                             onBack = {
                                 selectorContext = null
@@ -2928,8 +3115,16 @@ fun WenwenApp(
                                 version++
                             },
                             modifier = Modifier.fillMaxSize(),
-                            initialState = SelectorUiState.Content(selectorItems()),
-                            freshItems = { selectorItems() },
+                            initialState = selectorState,
+                            freshItems = {
+                                if (demoSession) {
+                                    matchController.poolItems
+                                        .map { it.toSelectorItem() }
+                                } else {
+                                    roomItems.orEmpty()
+                                        .map(WardrobeItem::toSelectorItem)
+                                }
+                            },
                             photoFileFor = photoFileFor,
                             targetSlotLabel = slot.label,
                             lockedItemIds = MatchSlot.entries
@@ -2938,23 +3133,28 @@ fun WenwenApp(
                                 .toSet(),
                             initialSelectedId = matchController.itemOf(slot)?.id,
                             targetLocked = matchController.isLocked(slot),
-                            filters = listOf(
-                                SelectorFilter("全部"),
-                                SelectorFilter(slot.label, categoryLabel = slot.label),
-                                SelectorFilter("四季", season = Season.ALL_SEASON),
-                            ),
+                            filters = selectorFiltersFor(selectorItems, slot.label),
                             isDemo = demoSession,
                             onSubmit = { result ->
-                                // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示
+                                // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示；
+                                // 生产选中件还须仍在 Room 未删除列表里，删了不回写。
                                 val lockedNow = MatchSlot.entries
                                     .filter { matchController.isLocked(it) }
                                     .mapNotNull { matchController.itemOf(it)?.id }
                                     .toSet()
+                                // 候选与提交同一真实池：搭配池还没同步到
+                                // 最新 Room 发射时，按同一映射现算补齐，
+                                // 看得见的单品提交不许必然失败。
                                 val item = matchController.poolItems.firstOrNull {
                                     it.id == result.selectedId
-                                }
+                                } ?: roomItems?.firstOrNull {
+                                    it.id == result.selectedId
+                                }?.toMatchItem()
+                                val stillInWardrobe = demoSession ||
+                                    roomItems?.any { it.id == result.selectedId } == true
                                 val ok = result.lockedItemIds == lockedNow &&
                                     item != null &&
+                                    stillInWardrobe &&
                                     matchController.replace(slot, item)
                                 if (ok) {
                                     selectorContext = null
@@ -2967,57 +3167,103 @@ fun WenwenApp(
                                 navigator.navigate(WenwenRoute.Wardrobe)
                                 version++
                             },
+                            onGoImport = {
+                                navigator.navigate(WenwenRoute.Import)
+                                version++
+                            },
+                            onRetry = { retryRoomItems() },
                         )
                     }
                 }
             } else if (route == WenwenRoute.LockDrawer) {
-                val outfit = shuffleController.current
+                val controller = activeShuffleController
+                val outfit = controller?.current
                 val slotLabels = listOf("外套", "上衣", "下装", "鞋", "配饰")
-                LockDrawerScreen(
-                    onBack = {
-                        navigator.goBack()
-                        version++
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    initialState = LockUiState.Content(
-                        outfit.items.mapIndexed { index, item ->
-                            LockItem(
-                                id = "slot-$index",
-                                name = item.name,
-                                slotLabel = slotLabels.getOrElse(index) { "单品" },
-                            )
+                if (controller == null || outfit == null ||
+                    shuffleState !is ShuffleUiState.Content
+                ) {
+                    // 真实牌组已空或读失败时抽屉不拿旧套冒充，
+                    // 明示并可真重订，返回回洗牌看空状态。
+                    LockDrawerScreen(
+                        onBack = {
+                            navigator.goBack()
+                            version++
                         },
-                    ),
-                    initialLockedIds = shuffleController.lockedSlots
-                        .map { "slot-$it" }.toSet(),
-                    outfitName = outfit.items.joinToString(" + ") { it.name },
-                    canCombine = { ids ->
-                        shuffleController.canCombineWith(
-                            ids.mapNotNull { it.removePrefix("slot-").toIntOrNull() }.toSet(),
-                        )
-                    },
-                    applyLocks = { ids ->
-                        shuffleController.applyLockedSlotsAndContinue(
-                            ids.mapNotNull { it.removePrefix("slot-").toIntOrNull() }.toSet(),
-                        )
-                    },
-                    onApplied = {
-                        navigator.goBack()
-                        version++
-                    },
-                    initialLiked = shuffleController.currentLiked,
-                    onLikeChange = { liked ->
-                        if (liked != shuffleController.currentLiked) {
-                            shuffleController.toggleSaveCurrent()
-                        }
-                    },
-                    onUndoLike = {
-                        // 撤销喜欢回原卡：关抽屉回洗牌当前卡
-                        navigator.goBack()
-                        version++
-                    },
-                    isDemo = true,
-                )
+                        modifier = Modifier.fillMaxSize(),
+                        initialState = LockUiState.Error(
+                            "这套单品已经不在衣橱里了，返回洗牌看看。",
+                        ),
+                        isDemo = demoSession,
+                        onRetry = { retryRoomItems() },
+                        photoFileFor = photoFileFor,
+                    )
+                } else {
+                    // 抽屉条目是当前真实搭配单品 id 与照片（Issue #166）；
+                    // 演示套单品无 id 时才用位置 id，演示徽标明示。
+                    fun lockId(index: Int): String =
+                        outfit.items[index].id.ifBlank { "slot-$index" }
+                    fun slotsOf(ids: Set<String>): Set<Int> =
+                        ids.mapNotNull { id ->
+                            outfit.items.indices
+                                .firstOrNull { lockId(it) == id }
+                        }.toSet()
+                    LockDrawerScreen(
+                        onBack = {
+                            navigator.goBack()
+                            version++
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        initialState = LockUiState.Content(
+                            outfit.items.mapIndexed { index, item ->
+                                LockItem(
+                                    id = lockId(index),
+                                    name = item.name,
+                                    slotLabel = slotLabels
+                                        .getOrElse(index) { "单品" },
+                                    photoHash = roomItems
+                                        ?.firstOrNull { it.id == item.id }
+                                        ?.photoHash,
+                                )
+                            },
+                        ),
+                        initialLockedIds = controller.lockedSlots
+                            .map { lockId(it) }.toSet(),
+                        outfitName = outfit.items.joinToString(" + ") { it.name },
+                        canCombine = { ids ->
+                            controller.canCombineWith(slotsOf(ids))
+                        },
+                        applyLocks = { ids ->
+                            controller.applyLockedSlotsAndContinue(slotsOf(ids))
+                        },
+                        onApplied = {
+                            navigator.goBack()
+                            version++
+                        },
+                        initialLiked = controller.currentLiked,
+                        onLikeChange = { liked ->
+                            if (demoSession) {
+                                if (liked != controller.currentLiked) {
+                                    controller.toggleSaveCurrent()
+                                }
+                                true
+                            } else {
+                                val ok = persistShuffleLike(outfit, liked)
+                                if (ok && liked != controller.currentLiked) {
+                                    controller.toggleSaveCurrent()
+                                }
+                                ok
+                            }
+                        },
+                        onUndoLike = {
+                            // 撤销喜欢回原卡：关抽屉回洗牌当前卡
+                            navigator.goBack()
+                            version++
+                        },
+                        isDemo = demoSession,
+                        onRetry = { retryRoomItems() },
+                        photoFileFor = photoFileFor,
+                    )
+                }
             } else if (route == WenwenRoute.EditItem) {
                 val itemId = navigator.currentEntry.itemId
                 val rawResolution = resolveItem(itemId, roomItems, demoStore)

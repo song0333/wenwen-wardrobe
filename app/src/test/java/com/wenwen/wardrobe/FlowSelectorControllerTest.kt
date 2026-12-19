@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.flowselector.DemoSelectorFilters
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerController
 import com.wenwen.wardrobe.ui.flowselector.SelectorItem
@@ -38,7 +39,9 @@ class FlowSelectorControllerTest {
     }
 
     @Test fun searchByNameAndColorAndFilterChips() {
-        val c = ItemSelectorController(demoSelectorItems(), "上衣")
+        val c = ItemSelectorController(
+            demoSelectorItems(), "上衣", filters = DemoSelectorFilters,
+        )
         c.updateQuery("驼色")
         assertEquals(listOf("top-sweater-camel"), c.visibleItems().map { it.id })
         c.updateQuery("针织")
@@ -160,5 +163,18 @@ class FlowSelectorControllerTest {
         assertEquals("top-knit-cream", c.selectedId)
         assertNull(c.submit(demoSelectorItems()))
         assertTrue(c.statusMessage!!.contains("已锁定"))
+    }
+
+    @Test fun lockDrawerSyncsExternalState() {
+        val c = LockDrawerController(
+            items = demoLockItems(),
+            initialLockedIds = setOf(demoLockItems().first().id),
+            initialLiked = false,
+        )
+        val second = demoLockItems()[1].id
+        c.syncExternalState(setOf(second, "missing"), liked = true)
+        assertEquals(setOf(second), c.lockedIds)
+        assertEquals(setOf(second), c.appliedLockedIds)
+        assertTrue(c.liked)
     }
 }
