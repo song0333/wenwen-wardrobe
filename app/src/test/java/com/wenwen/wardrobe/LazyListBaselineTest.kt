@@ -127,8 +127,8 @@ class LazyListBaselineTest {
         val root = uiSourceRoot()
         // 192b 已接线：收藏、喜欢是无界整套集合，走 WenwenLazyColumn 稳定业务 key。
         val wired = mapOf(
-            "favorites/FavoritesScreen.kt" to listOf("WenwenLazyColumn", "key = { it.id }", "\"favorites-header\""),
-            "likes/LikesScreen.kt" to listOf("WenwenLazyColumn", "key = { it.outfitId }", "\"likes-header\""),
+            "favorites/FavoritesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:${it.id}\" }", "\"header:favorites\""),
+            "likes/LikesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:${it.outfitId}\" }", "\"header:likes\""),
         )
         for ((rel, needles) in wired) {
             val source = File(root, rel).readText()

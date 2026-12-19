@@ -102,7 +102,7 @@ fun LikesScreen(
     // 每卡后保留原 14dp Spacer 与改前几何一致，底部留白统一底栏令牌加导航栏。
     WenwenLazyColumn(
         items = (state as? LikesUiState.Content)?.entries.orEmpty(),
-        key = { it.outfitId },
+        key = { "outfit:${it.outfitId}" },
         contentType = { WenwenLazyContentType.OUTFIT_CARD },
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
@@ -113,7 +113,7 @@ fun LikesScreen(
             bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
         ),
         header = {
-            item(key = "likes-header", contentType = WenwenLazyContentType.HEADER) {
+            item(key = "header:likes", contentType = WenwenLazyContentType.HEADER) {
                 Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_chevron_left), "返回", tint = colors.textPrimary,

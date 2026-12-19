@@ -100,7 +100,7 @@ fun FavoritesScreen(
     // 每卡后保留原 14dp Spacer 与改前几何一致，底部留白统一底栏令牌加导航栏。
     WenwenLazyColumn(
         items = if (state is FavoritesUiState.Content) shown else emptyList(),
-        key = { it.id },
+        key = { "outfit:${it.id}" },
         contentType = { WenwenLazyContentType.OUTFIT_CARD },
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
@@ -111,7 +111,7 @@ fun FavoritesScreen(
             bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
         ),
         header = {
-            item(key = "favorites-header", contentType = WenwenLazyContentType.HEADER) {
+            item(key = "header:favorites", contentType = WenwenLazyContentType.HEADER) {
                 Column {
         Text("收藏", style = WenwenTokens.Typography.titleLarge.copy(fontSize = 32.sp), color = colors.textPrimary)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
