@@ -311,7 +311,16 @@ private class Parser(private val bytes: ByteArray) {
                             sb.append(text.substring(i + 2, i + 6).toIntOrNull(16)?.toChar() ?: '?')
                             i += 6
                         } else {
-                            sb.append(esc)
+                            sb.append(
+                                when (esc) {
+                                    'b' -> '\b'
+                                    'f' -> '\u000C'
+                                    'n' -> '\n'
+                                    'r' -> '\r'
+                                    't' -> '\t'
+                                    else -> esc
+                                },
+                            )
                             i += 2
                         }
                     }

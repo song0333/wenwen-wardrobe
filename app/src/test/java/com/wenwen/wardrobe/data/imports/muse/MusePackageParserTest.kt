@@ -401,7 +401,7 @@ class MusePackageParserTest {
             .put("algorithm", "sha256-integrity").put("source", "muse")
             .put("packageId", packageId)
             .put("checksumsSha256", sha256(checksumsBytes))
-            .put("createdAt", signatureCreatedAt)
+            .put("createdAt", "2026-12-19T22:00:00+08:00")
         files["checksums.json"] = checksumsBytes
         files["signature.json"] = signature.toString().toByteArray()
         assertEquals(MusePackageFailure.NOT_A_PACKAGE, failure(zipOf(files)).reason)
