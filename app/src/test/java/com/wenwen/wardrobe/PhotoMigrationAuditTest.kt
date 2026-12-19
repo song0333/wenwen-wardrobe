@@ -56,6 +56,14 @@ class PhotoMigrationAuditTest {
         }
         val tryOn = File(root, "tryon/TryOnScreen.kt").readText()
         assertTrue("试穿结果图须固定 72dp 槽位防跳行", ".size(72.dp)" in tryOn)
+        // 今日页治假阶段已走共享缓存：锁住入口不退回其他加载实现。
+        val today = File(root, "today/TodayScreen.kt").readText()
+        assertTrue("今日页未走 rememberItemPhoto 共享入口", "rememberItemPhoto(" in today)
+        val itemPhoto = File(root, "components/ItemPhoto.kt").readText()
+        assertTrue(
+            "rememberItemPhoto 未转发 rememberAsyncItemPhoto 共享缓存",
+            "rememberAsyncItemPhoto(" in itemPhoto,
+        )
     }
 
     @Test fun localFileIdentityChangesWithFileVersion() {
