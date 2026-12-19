@@ -42,7 +42,7 @@ private fun MuseImportPreviewContent() {
         MuseImportFilterBar(museImportCounts(previewItems), MuseImportFilter.ALL, {})
         Spacer(Modifier.height(16.dp))
         MusePackageDetail("Muse 标签包 · 2 件", previewItems, Modifier.weight(1f))
-        MuseBatchBar(selectedCount = 1, totalCount = 2, canUndo = true, {}, {}, {})
+        MuseBatchBar(selectedCount = 1, totalCount = 2, canUndo = true, onSelectAll = {}, onBatchEdit = {}, onUndo = {})
     }
 }
 

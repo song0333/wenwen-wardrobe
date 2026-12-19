@@ -10,6 +10,7 @@ import com.wenwen.wardrobe.ui.museimport.MuseImportSummaryKind
 import com.wenwen.wardrobe.ui.museimport.MuseFieldSource
 import com.wenwen.wardrobe.ui.museimport.applyMuseBatch
 import com.wenwen.wardrobe.ui.museimport.confidenceBand
+import com.wenwen.wardrobe.ui.museimport.isValidMuseSeasonValue
 import com.wenwen.wardrobe.ui.museimport.filterMuseImportItems
 import com.wenwen.wardrobe.ui.museimport.museBatchPreview
 import com.wenwen.wardrobe.ui.museimport.museImportCounts
@@ -79,6 +80,15 @@ class MuseImportUiModelsTest {
         assertEquals(MuseFieldSource.USER, result.items[0].fields[0].source)
         assertEquals("上装", result.items[1].fields[0].value)
         assertEquals(items, result.undoSnapshot)
+    }
+
+    @Test fun seasonValueLimitedToFourSeasons() {
+        assertTrue(isValidMuseSeasonValue("春 / 夏"))
+        assertTrue(isValidMuseSeasonValue("春/夏/秋/冬"))
+        assertTrue(!isValidMuseSeasonValue("四季"))
+        assertTrue(!isValidMuseSeasonValue("春 / 春"))
+        assertEquals(MuseConfidenceBand.LOW, confidenceBand(Float.NaN))
+        assertEquals(MuseConfidenceBand.HIGH, confidenceBand(1.5f))
     }
 
     @Test fun summaryCopyCoversStates() {

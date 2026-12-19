@@ -12,10 +12,21 @@ enum class MuseFieldSource { MUSE, USER }
 
 enum class MuseConfidenceBand { HIGH, CHECK, LOW }
 
-fun confidenceBand(confidence: Float): MuseConfidenceBand = when {
-    confidence >= 0.9f -> MuseConfidenceBand.HIGH
-    confidence >= 0.7f -> MuseConfidenceBand.CHECK
-    else -> MuseConfidenceBand.LOW
+fun confidenceBand(confidence: Float): MuseConfidenceBand {
+    val safe = if (confidence.isFinite()) confidence.coerceIn(0f, 1f) else 0f
+    return when {
+        safe >= 0.9f -> MuseConfidenceBand.HIGH
+        safe >= 0.7f -> MuseConfidenceBand.CHECK
+        else -> MuseConfidenceBand.LOW
+    }
+}
+
+/** 季节定版四类，用户裁决四季通用用四选表达，不设第五类。 */
+val MUSE_SEASONS = listOf("春", "夏", "秋", "冬")
+
+fun isValidMuseSeasonValue(value: String): Boolean {
+    val parts = value.split("/", "、", " ").map { it.trim() }.filter { it.isNotEmpty() }
+    return parts.isNotEmpty() && parts.all { it in MUSE_SEASONS } && parts.distinct().size == parts.size
 }
 
 data class MuseImportField(
