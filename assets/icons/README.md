@@ -7,7 +7,7 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 
 ## 口径
 
-- SVG 源文件在本目录，共 41 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
+- SVG 源文件在本目录，共 45 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
 - Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 32 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
@@ -59,3 +59,7 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 - lock-open：只有 #22 有候选；unlock 与它同形，换名不算补齐，
   两名都不进共享集。确认前未锁定不用闭合锁冒充开锁，
   靠文字标签、填充或底色和读屏状态区分。
+
+## Muse 导入四图标补齐（2026-12-19，Issue #222）
+
+- import、warning、batch、select-all 按共享集风格（24 网格、线宽 1.8、圆角线端、单一蜜桃粉强调）补齐 SVG 与 drawable，共享集增至 45 个 SVG。用户 2026-12-19 确认设计修正版后入仓，不顶替。
