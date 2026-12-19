@@ -13,7 +13,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayScreen
+import com.wenwen.wardrobe.ui.today.TodayUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -136,5 +140,48 @@ class TodayScreenTest {
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
         assertEquals(listOf(false, true), preferences)
+    }
+
+    @Test fun errorRetryCallsHostAndRealOutfitShowsPlaceholderNotDemo() {
+        // Issue #169：失败重试走宿主重读，不塞演示套；真实套缺图
+        // 显示占位与「本套单品」，不冒充试穿效果演示图。
+        var retries = 0
+        val realOutfit = TodayOutfit(
+            id = "recommended-real",
+            weatherLine = "",
+            reason = "真实理由一句话。",
+            items = listOf(
+                TodayItem("真外套", "驼色", GarmentKind.COAT, id = "r-outer"),
+                TodayItem("真上衣", "奶白", GarmentKind.TOP, id = "r-top"),
+                TodayItem("真下装", "浅灰", GarmentKind.BOTTOM, id = "r-bottom"),
+                TodayItem("真鞋", "黑色", GarmentKind.SHOES, id = "r-shoes"),
+                TodayItem("真包", "棕色", GarmentKind.BAG, id = "r-bag"),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Error(
+                        message = "衣橱读不出来了，刚才那套还在，重新读取试试。",
+                        retainedOutfit = realOutfit,
+                    ),
+                    isDemo = false,
+                    onRetry = { retries++ },
+                    onToggleFavorite = { _, _ -> "没存上，当前这套还在，可以再试一次。" },
+                )
+            }
+        }
+        composeRule.onNodeWithText("重试").performClick()
+        assertEquals(1, retries)
+        // 保留的真实套仍在，没有被演示套顶掉
+        composeRule.onNodeWithText("本套单品").assertIsDisplayed()
+        composeRule.onNodeWithText("真外套").assertIsDisplayed()
+        // 收藏回写失败：状态不翻，提示可见可重试
+        composeRule.onNodeWithContentDescription("收藏这套搭配").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("没存上，当前这套还在，可以再试一次。")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("收藏这套搭配").assertIsDisplayed()
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -157,6 +158,7 @@ import com.wenwen.wardrobe.ui.flowedit.DEMO_LIKE_OUTFIT_IDS
 import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
@@ -246,9 +248,17 @@ fun WenwenApp(
     // 穿着记录发射后按后台信号重排；真实单品不足时回退演示套
     // 显示穿搭卡（Issue #137），不整卡消失。
     var todayState by remember {
-        mutableStateOf<TodayUiState>(TodayUiState.Content(demoDailyOutfits))
+        // 生产首帧未到显示加载，不先闪演示套冒充真实推荐（Issue #169）
+        mutableStateOf<TodayUiState>(
+            if (itemRepository == null) {
+                TodayUiState.Content(demoDailyOutfits)
+            } else {
+                TodayUiState.Loading
+            },
+        )
     }
-    var todayIsDemo by remember { mutableStateOf(true) }
+    var todayIsDemo by remember { mutableStateOf(itemRepository == null) }
+    val todayFlagMutex = remember { Mutex() }
     var demoVersion by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     demoVersion
@@ -324,6 +334,61 @@ fun WenwenApp(
             wardrobeLoadFailed = false
             wardrobeRefreshing = true
             wardrobeReloadKey++
+        }
+    }
+    // 今日收藏/喜欢回写 Room（Issue #169）：串行写防并发交错；
+    // 同单品集合已保存过只改标记保留原行，第一次标记才建行，
+    // 取消标记且无行不建空记录。成功返回 null，失败返回提示，
+    // 界面不翻状态。演示套明示不能存，不写 Room。
+    suspend fun writeTodayOutfitFlag(
+        outfit: TodayOutfit,
+        favorite: Boolean? = null,
+        liked: Boolean? = null,
+    ): String? {
+        if (todayIsDemo) return "演示搭配不能收藏，录入真实衣服后就能收藏。"
+        val repository = outfitRepository
+            ?: return "本地库还没接好，这套还没存上，可以再试一次。"
+        return todayFlagMutex.withLock {
+            try {
+                val itemIds = outfit.items.map { it.id }
+                val existing = roomOutfits.orEmpty().firstOrNull {
+                    it.deletedAt == null &&
+                        (it.id == outfit.id || it.itemIds.toSet() == itemIds.toSet())
+                }
+                val target = favorite ?: liked ?: return@withLock null
+                when {
+                    existing != null -> {
+                        val updated = if (favorite != null) {
+                            repository.updateFavorite(existing.id, target)
+                        } else {
+                            repository.updateLiked(existing.id, target)
+                        }
+                        if (updated == null && target) {
+                            "这套已经不在衣橱搭配里了，没存上。"
+                        } else {
+                            null
+                        }
+                    }
+                    !target -> null
+                    else -> {
+                        repository.upsertOutfit(
+                            Outfit(
+                                id = outfit.id,
+                                name = "今日搭配",
+                                itemIds = itemIds,
+                                aiReason = outfit.reason,
+                                isFavorite = favorite ?: outfit.isFavorite,
+                                isLiked = liked ?: outfit.isLiked,
+                            ),
+                        )
+                        null
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                "没存上，当前这套还在，可以再试一次。"
+            }
         }
     }
     // 真实照片统一按 LIST 档解析，衣橱、搭配和选择器同一口径。
@@ -1302,6 +1367,8 @@ fun WenwenApp(
     // 时用演示池，演示池也真走请求管线。真实单品不足以凑五部位时
     // 回退演示套显示穿搭卡并标演示（Issue #137），不整卡消失，
     // 也不冒充真实推荐；凑齐后自动切真实套。
+    val wardrobeLoadFailedNow by rememberUpdatedState(wardrobeLoadFailed)
+    val roomOutfitsNow by rememberUpdatedState(roomOutfits)
     LaunchedEffect(wearRecordRepository, roomItems) {
         // 真实数据首帧未到时先不产出，避免演示套闪一下再切真实套。
         if (itemRepository != null && roomItems == null) return@LaunchedEffect
@@ -1327,11 +1394,29 @@ fun WenwenApp(
                 // 滑动本身不触发重算，本轮牌组不重洗。
                 TodayPreferenceStore.load(context).itemScores
             },
+            // 已保存搭配现读不作重算触发：收藏回写后不重洗本轮牌组，
+            // 下次推荐重算时标记初值与 Room 一致（Issue #169）。
+            savedOutfits = { roomOutfitsNow.orEmpty() },
         ) { host ->
             matchController.wearSignals = host.request.wearSignals
-            val display = todayDisplayFor(host, isDemo)
-            todayState = TodayUiState.Content(display.outfits)
-            todayIsDemo = display.isDemo
+            // 衣橱读取失败时保留错误态与上一套真实套，不被演示回退顶掉
+            if (!wardrobeLoadFailedNow) {
+                val display = todayDisplayFor(host, isDemo)
+                todayState = TodayUiState.Content(display.outfits)
+                todayIsDemo = display.isDemo
+            }
+        }
+    }
+    // 今日页失败态（Issue #169）：真实衣橱读不出来时明示并保留
+    // 上一套真实套，重试重订 Room 真重读，不塞演示套冒充恢复。
+    LaunchedEffect(wardrobeLoadFailed) {
+        if (wardrobeLoadFailed && itemRepository != null) {
+            val retained = (todayState as? TodayUiState.Content)
+                ?.outfits?.firstOrNull()?.takeIf { !todayIsDemo }
+            todayState = TodayUiState.Error(
+                message = "衣橱读不出来了，刚才那套还在，重新读取试试。",
+                retainedOutfit = retained,
+            )
         }
     }
     val settingsPrefs = remember {
@@ -2186,6 +2271,14 @@ fun WenwenApp(
                 if (!todayIsDemo) {
                     TodayPreferenceStore.record(context, outfit, liked)
                 }
+            },
+            photoFileFor = photoFileFor,
+            onRetry = { retryRoomItems() },
+            onToggleFavorite = { outfit, target ->
+                writeTodayOutfitFlag(outfit, favorite = target)
+            },
+            onToggleLike = { outfit, target ->
+                writeTodayOutfitFlag(outfit, liked = target)
             },
         )
     } else {

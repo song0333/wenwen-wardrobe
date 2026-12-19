@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.navigation
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -81,6 +82,8 @@ fun buildHostRecommendation(
     season: Season? = null,
     count: Int = DAILY_RECOMMENDATION_COUNT,
     preferenceScores: Map<String, Int> = emptyMap(),
+    /** Room 已保存搭配：同单品集合的推荐套复用其 id 与收藏/喜欢标记（Issue #169）。 */
+    savedOutfits: List<Outfit> = emptyList(),
 ): HostRecommendation {
     val request = RecommendationRequest(
         candidateItems = candidateItems,
@@ -94,7 +97,7 @@ fun buildHostRecommendation(
     return HostRecommendation(
         request = request,
         outfits = outfits,
-        todayOutfits = outfits.mapNotNull { it.toTodayOutfit(byId, isDemo) },
+        todayOutfits = outfits.mapNotNull { it.toTodayOutfit(byId, isDemo, savedOutfits) },
     )
 }
 
@@ -108,6 +111,7 @@ suspend fun observeHostRecommendations(
     isDemo: () -> Boolean,
     season: Season? = null,
     preferenceScores: () -> Map<String, Int> = { emptyMap() },
+    savedOutfits: () -> List<Outfit> = { emptyList() },
     onUpdate: (HostRecommendation) -> Unit,
 ) {
     try {
@@ -156,9 +160,14 @@ private val TODAY_SLOT_ORDER = listOf(
     MatchSlot.ACCESSORY,
 )
 
+/** 推荐套稳定 id：单品集合排序后拼接，顺序变化不重复建搭配（Issue #169）。 */
+fun recommendedOutfitId(itemIds: List<String>): String =
+    "recommended-" + itemIds.sorted().joinToString("-")
+
 private fun RecommendedOutfit.toTodayOutfit(
     candidateById: Map<String, WardrobeItem>,
     isDemo: Boolean,
+    savedOutfits: List<Outfit> = emptyList(),
 ): TodayOutfit? {
     val items = itemIds.map { candidateById[it] ?: return null }
     val bySlot = items.groupBy { it.category.toMatchSlot() ?: return null }
@@ -185,6 +194,8 @@ private fun RecommendedOutfit.toTodayOutfit(
                 detail = item.colorName ?: "",
                 kind = slot.toGarmentKind(),
                 id = item.id,
+                // 真实照片哈希原样传递，缺图为空走占位不冒充演示（Issue #169）
+                photoHash = item.photoHash.takeIf { it.isNotBlank() },
             )
         }
     }
@@ -197,11 +208,23 @@ private fun RecommendedOutfit.toTodayOutfit(
     } else {
         null
     }
+    // 同单品集合已保存过就复用那套的 id 与标记，收藏/喜欢回写
+    // 落在同一行，不重复建搭配覆盖锁定与试穿照片（Issue #169）。
+    val saved = if (isDemo) {
+        null
+    } else {
+        savedOutfits.firstOrNull {
+            it.deletedAt == null && it.itemIds.toSet() == itemIds.toSet()
+        }
+    }
     return TodayOutfit(
-        id = demoOutfit?.id ?: "recommended-" + itemIds.joinToString("-"),
+        id = demoOutfit?.id ?: saved?.id ?: recommendedOutfitId(itemIds),
         weatherLine = demoOutfit?.weatherLine
             ?: if (isDemo) demoTodayOutfits.first().weatherLine else "",
         reason = demoOutfit?.reason ?: reason,
         items = todayItems,
+        tryOnPhotoHash = saved?.tryOnPhotoHash?.takeIf { it.isNotBlank() },
+        isFavorite = saved?.isFavorite ?: false,
+        isLiked = saved?.isLiked ?: false,
     )
 }
