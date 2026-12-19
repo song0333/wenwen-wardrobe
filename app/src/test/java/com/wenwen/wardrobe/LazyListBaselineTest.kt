@@ -123,22 +123,36 @@ class LazyListBaselineTest {
         }
     }
 
-    @Test fun pendingCollectionScreensInventoriedFor192b() {
+    @Test fun wiredCollectionScreensUseLazyColumn() {
         val root = uiSourceRoot()
-        // 192b 接线清单：仍 verticalScroll 的集合页，逐页接 WenwenLazyColumn 后从此清单移除。
-        // 短表单页（设置/详情/风格/导入/编辑）不强改，不在此清单。
-        val pending = listOf(
-            "favorites/FavoritesScreen.kt",
-            "likes/LikesScreen.kt",
+        // 192b 已接线：收藏、喜欢是无界整套集合，走 WenwenLazyColumn 稳定业务 key。
+        val wired = mapOf(
+            "favorites/FavoritesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:\${it.id}\" }", "\"header:favorites\""),
+            "likes/LikesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:\${it.outfitId}\" }", "\"header:likes\""),
+        )
+        for ((rel, needles) in wired) {
+            val source = File(root, rel).readText()
+            for (needle in needles) {
+                assertTrue("$rel 缺 $needle，192b 接线不许退回全量组合", needle in source)
+            }
+            assertTrue("$rel 不应再 verticalScroll 全量组合", "verticalScroll" !in source)
+        }
+    }
+
+    @Test fun shortFormScreensEvaluatedNotForcedLazy() {
+        val root = uiSourceRoot()
+        // 192b 逐页评估不强改：洗牌/试穿/搭配是单套五件固定结构，待确认是单件确认表单，
+        // 无无界集合，强改 Lazy 只增嵌套滚动与状态风险，理由见 docs/LAZY-LIST-BASELINE.md。
+        val evaluated = listOf(
             "shuffle/ShuffleScreen.kt",
             "tryon/TryOnScreen.kt",
             "match/MatchScreen.kt",
             "flowimport/PendingConfirmScreen.kt",
         )
-        for (rel in pending) {
+        for (rel in evaluated) {
             val source = File(root, rel).readText()
             assertTrue(
-                "$rel 已接 Lazy 或结构变化，请同步更新 192b 清单与基线文档",
+                "$rel 结构变化，请重新评估 Lazy 并同步基线文档",
                 "verticalScroll(rememberScrollState())" in source &&
                     "WenwenLazyColumn" !in source,
             )

@@ -25,9 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -56,6 +55,8 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyColumn
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -95,13 +96,23 @@ fun FavoritesScreen(
     val shown = entries.filter { scene == "全部" || it.scene == scene }
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(
+    // Issue #192b：收藏是无界集合，改懒列首屏只组合可见卡；header 固定 key 与业务 id 不冲突，
+    // 每卡后保留原 14dp Spacer 与改前几何一致，底部留白统一底栏令牌加导航栏。
+    WenwenLazyColumn(
+        items = if (state is FavoritesUiState.Content) shown else emptyList(),
+        key = { "outfit:${it.id}" },
+        contentType = { WenwenLazyContentType.OUTFIT_CARD },
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(top = 10.dp, bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
-    ) {
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        contentPadding = PaddingValues(
+            start = WenwenTokens.Spacing.pageMargin,
+            end = WenwenTokens.Spacing.pageMargin,
+            top = 10.dp,
+            bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
+        ),
+        header = {
+            item(key = "header:favorites", contentType = WenwenLazyContentType.HEADER) {
+                Column {
         Text("收藏", style = WenwenTokens.Typography.titleLarge.copy(fontSize = 32.sp), color = colors.textPrimary)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("共 ${entries.size} 套", style = WenwenTokens.Typography.caption, color = colors.textSecondary)
@@ -248,20 +259,22 @@ fun FavoritesScreen(
                     Text("这个场景还没有收藏，去搭配看看。", style = WenwenTokens.Typography.body, color = colors.textSecondary,
                         modifier = Modifier.padding(vertical = 32.dp))
                 }
-                shown.forEach { entry ->
-                  key(entry.id) {
-                    FavoriteCard(
-                        entry = entry,
-                        isDemo = isDemo,
-                        photoFileFor = photoFileFor,
-                        onOpen = { onOpenFavorite(entry.id) },
-                        removing = entry.id in removingIds,
-                        onRemove = { onRemoveFavorite(entry.id) },
-                    )
-                  }
-                    Spacer(Modifier.height(14.dp))
                 }
             }
+                }
+            }
+        },
+    ) { entry ->
+        Column {
+            FavoriteCard(
+                entry = entry,
+                isDemo = isDemo,
+                photoFileFor = photoFileFor,
+                onOpen = { onOpenFavorite(entry.id) },
+                removing = entry.id in removingIds,
+                onRemove = { onRemoveFavorite(entry.id) },
+            )
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

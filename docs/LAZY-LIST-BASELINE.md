@@ -22,3 +22,11 @@
 - 通用测试：100 项首屏组合数远小于全量、稳定 key 增删不串位、底部留白等于令牌。
 - 真机抽检（192b 后）：大数据量快速滚动不跳动、首屏不全量解码、切 Tab 回来锚定原单品。荣耀 Magic6 先验，没过不推一加。
 - 回滚：逐页可单独回滚 Lazy 接线，不回滚导航与状态保存；192a 基础文件可整体移除不影响页面。
+
+## 192b 接线结果（Issue #192）
+
+- 已接线：收藏、喜欢改 `WenwenLazyColumn`，header 固定 key，卡片 key 用业务 id（收藏 `entry.id`、喜欢 `outfitId`），contentType `OUTFIT_CARD`，每卡后保留原 14dp 间距，底部留白统一 `BottomBar.contentBottomPadding` 92dp 加导航栏，滚到底最后一卡完整可点。
+- 逐页评估不强改：洗牌、试穿、搭配是单套五件固定结构页，待确认是单件确认表单（底部按钮固定），均无无界集合；强改 Lazy 只增嵌套滚动与状态恢复风险，收益为零。保持 verticalScroll，审计测试 `shortFormScreensEvaluatedNotForcedLazy` 锁住清单，结构变化时重新评估。
+- 短表单设置、详情、风格、录入、编辑、连拍维持不改，理由同上。
+- 待确认汇总段裁决：`SummaryContent` 的直入库与失败列表是导入后回执，行内只有文字无照片解码，规模受单批导入上限约束，且嵌在单件确认表单的滚动列内，嵌套 Lazy 需定高会改几何。192b 明确不属于接线范围；若后续汇总改带照片或规模无界，重新评估整页 Lazy 化。
+- key 命名空间：业务卡 key 统一 `outfit:<id>` 前缀，header 用 `header:<page>`，两类 key 永不碰撞。
