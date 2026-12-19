@@ -101,7 +101,7 @@ class SafeAreaAuditTest {
 
     /**
      * 去掉块注释、行注释与字符串字面量，注释或字符串里的词串不算数。
-     * 状态机扫描，避免 "image/*" 这类字符串被误判为块注释起点。
+     * 状态机扫描，避免字符串里的斜杠星号被误判为块注释起点。
      */
     private fun codeOnly(file: File): String {
         val text = file.readText()
