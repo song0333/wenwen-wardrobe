@@ -100,6 +100,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -154,7 +155,10 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteController
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
+import com.wenwen.wardrobe.ui.wardrobe.wardrobeUiState
 
 /**
  * 18 选择器的进入上下文：03 搭配换部位。
@@ -237,24 +241,43 @@ fun WenwenApp(
         mutableStateOf<List<WardrobeItem>?>(if (itemRepository == null) emptyList() else null)
     }
     var wardrobeLoadFailed by remember { mutableStateOf(false) }
+    // 衣橱页重新读取（Issue #164）：递增序号重订 Room Flow，
+    // 失败后旧订阅已结束，不重订重试只是视觉动作。
+    var wardrobeReloadKey by remember { mutableIntStateOf(0) }
+    var wardrobeRefreshing by remember { mutableStateOf(false) }
+    // 衣橱删除/撤销状态机在宿主，落库成功才报已删除，切页不丢撤销窗口。
+    val wardrobeDeleteController = remember { WardrobeDeleteController() }
     var roomOutfits by remember {
         mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
     }
     // 本地库观察失败保留上一份列表，不让后台观察把宿主带崩；
     // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
-    LaunchedEffect(itemRepository) {
+    LaunchedEffect(itemRepository, wardrobeReloadKey) {
         try {
             itemRepository?.observeItems()?.collect {
                 roomItems = it
                 wardrobeLoadFailed = false
+                wardrobeRefreshing = false
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             // 保留上一份单品列表，并记读取失败：去重集合可能不完整，
-            // 压缩包导入据此阻止，不拿旧列表判重。
+            // 压缩包导入据此阻止，不拿旧列表判重。衣橱页据此显示
+            // 错误态或旧数据警告，重试递增 wardrobeReloadKey 真重订。
             wardrobeLoadFailed = true
+            wardrobeRefreshing = false
         }
+    }
+    // 撤销窗口五秒，宿主计时切页也到期；只收起入口，不再删一次。
+    LaunchedEffect(wardrobeDeleteController.state) {
+        if (wardrobeDeleteController.state is WardrobeDeleteState.UndoAvailable) {
+            delay(5000)
+            wardrobeDeleteController.expireUndo()
+        }
+    }
+    val wardrobeState = remember(roomItems, wardrobeLoadFailed, wardrobeRefreshing) {
+        wardrobeUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing)
     }
     LaunchedEffect(outfitRepository) {
         try {
@@ -2180,6 +2203,51 @@ fun WenwenApp(
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
+                    // 生产传 Room 真实状态与照片，演示不进生产路径（Issue #164）。
+                    state = wardrobeState,
+                    isDemo = false,
+                    onRetry = {
+                        if (itemRepository == null) {
+                            // 未接仓储时观察不会发射，如实保持错误态，
+                            // 不把空态永久切成加载态。
+                            wardrobeLoadFailed = true
+                            wardrobeRefreshing = false
+                        } else {
+                            wardrobeLoadFailed = false
+                            wardrobeRefreshing = true
+                            wardrobeReloadKey++
+                        }
+                    },
+                    deleteState = wardrobeDeleteController.state,
+                    onDeleteRequested = { id ->
+                        val name = roomItems?.firstOrNull { it.id == id }?.name
+                            ?: "这件衣服"
+                        scope.launch {
+                            wardrobeDeleteController.delete(id, name) {
+                                val repository = itemRepository
+                                    ?: error("本地库还没接好")
+                                repository.deleteItem(id)
+                            }
+                        }
+                    },
+                    onUndoDelete = {
+                        scope.launch {
+                            wardrobeDeleteController.undo { id ->
+                                val repository = itemRepository
+                                    ?: error("本地库还没接好")
+                                repository.restoreItem(id)
+                            }
+                        }
+                    },
+                    onDismissDeleteNotice = {
+                        wardrobeDeleteController.dismissFailure()
+                    },
+                    photoFileFor = { hash ->
+                        photoStore?.let { store ->
+                            runCatching { store.resolve(hash, PhotoTier.LIST) }
+                                .getOrNull()
+                        }
+                    },
                 )
             } else if (route == WenwenRoute.Shuffle) {
                 ShuffleScreen(

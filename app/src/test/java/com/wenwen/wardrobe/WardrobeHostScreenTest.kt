@@ -1,0 +1,188 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.repository.ItemRepository
+import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.navigation.WenwenNavEntry
+import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 生产宿主衣橱接线（Issue #164）：Room 观察结果进衣橱页，
+ * 删除软删除落库、撤销恢复，读取失败重试真重订，不塞演示数据。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class WardrobeHostScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private fun realItem() = WardrobeItem(
+        id = "real-coat",
+        name = "我的大衣",
+        category = Category.OUTERWEAR,
+        colorName = "驼色",
+        photoHash = "hash-coat",
+        createdAt = 1L,
+        updatedAt = 1L,
+    )
+
+    private class FakeItemRepository(
+        initial: List<WardrobeItem>,
+    ) : ItemRepository {
+        val items = MutableStateFlow(initial)
+        val deletedIds = mutableListOf<String>()
+        val restoredIds = mutableListOf<String>()
+        var failNextObserve = false
+        var observeCount = 0
+
+        override fun observeItems(): Flow<List<WardrobeItem>> {
+            observeCount++
+            return if (failNextObserve) {
+                failNextObserve = false
+                flow { throw IllegalStateException("read failed") }
+            } else {
+                items
+            }
+        }
+
+        override suspend fun getItem(id: String): WardrobeItem? =
+            items.value.firstOrNull { it.id == id }
+
+        override suspend fun upsertItem(item: WardrobeItem): WardrobeItem {
+            items.value = items.value.filterNot { it.id == item.id } + item
+            return item
+        }
+
+        override suspend fun deleteItem(id: String) {
+            deletedIds += id
+            items.value = items.value.filterNot { it.id == id }
+        }
+
+        override suspend fun restoreItem(id: String) {
+            restoredIds += id
+            // 恢复后观察列表重新包含该件，和 Room 清删除标记后发射一致。
+            if (items.value.none { it.id == id }) {
+                items.value = items.value + WardrobeItem(
+                    id = id, name = "我的大衣", category = Category.OUTERWEAR,
+                    colorName = "驼色", photoHash = "hash-coat",
+                )
+            }
+        }
+    }
+
+    private fun setHost(repository: ItemRepository) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenApp(
+                    itemRepository = repository,
+                    initialEntry = WenwenNavEntry(WenwenRoute.Wardrobe),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hostShowsRealItemsAndDeleteUndoPersist() {
+        val repository = FakeItemRepository(listOf(realItem()))
+        setHost(repository)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("共 1 件").assertExists()
+        composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("我的大衣，驼色")
+            .performTouchInput { longClick() }
+        composeRule.onNodeWithText("删除这件").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            repository.deletedIds == listOf("real-coat")
+        }
+        composeRule.onNodeWithText("已删除「我的大衣」").assertExists()
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("撤销删除").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            repository.restoredIds == listOf("real-coat")
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(listOf("real-coat"), repository.deletedIds)
+        assertEquals(listOf("real-coat"), repository.restoredIds)
+    }
+
+    @Test
+    fun hostEmptyWardrobeShowsEmptyNotDemo() {
+        setHost(FakeItemRepository(emptyList()))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("衣橱还是空的")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
+    }
+
+    @Test
+    fun hostReadFailureRetryResubscribes() {
+        val repository = FakeItemRepository(listOf(realItem()))
+        repository.failNextObserve = true
+        setHost(repository)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("没能读出衣橱")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
+        val before = repository.observeCount
+        composeRule.onNodeWithText("重新读取").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(true, repository.observeCount > before)
+    }
+
+    @Test
+    fun hostStaleDataWarningKeepsEntries() {
+        // 先发射真实列表再抛错：页面保留旧条目并明示没能更新，不整页变空。
+        val repository = object : ItemRepository {
+            override fun observeItems(): Flow<List<WardrobeItem>> = flow {
+                emit(listOf(realItem()))
+                throw IllegalStateException("read failed after emit")
+            }
+            override suspend fun getItem(id: String): WardrobeItem? = realItem()
+            override suspend fun upsertItem(item: WardrobeItem): WardrobeItem = item
+            override suspend fun deleteItem(id: String) = Unit
+            override suspend fun restoreItem(id: String) = Unit
+        }
+        setHost(repository)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("衣橱没能更新，显示的是上次读到的")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").assertExists()
+        composeRule.onNodeWithContentDescription("重新读取衣橱").assertExists()
+    }
+}

@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -28,6 +29,7 @@ import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
@@ -38,6 +40,8 @@ import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowimport.demoPendingParams
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
@@ -164,31 +168,106 @@ class ScreenshotTest {
 
     // 衣橱页内容态：从 App 启动点衣橱 Tab，和改前占位图同一定义截。
 
+    // 内容态基准显式注入演示数据（Issue #164）：生产宿主已接 Room 真实数据，
+    // 截图基准仍是同一套演示条目加底栏，定义不变。
     @Test fun wardrobeContentLight() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
-        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                )
+            }
+        }
         capture("src/test/screenshots/wardrobe-content-light.png")
     }
 
     @Test fun wardrobeContentDark() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp() } }
-        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                )
+            }
+        }
         capture("src/test/screenshots/wardrobe-content-dark.png")
+    }
+
+    // 生产真实态（Issue #164）：真实条目加照片文件、缺图占位，无演示徽标。
+    @Test fun wardrobeRealLight() {
+        setWardrobeReal(darkTheme = false)
+        capture("src/test/screenshots/wardrobe-real-light.png")
+    }
+
+    @Test fun wardrobeRealDark() {
+        setWardrobeReal(darkTheme = true)
+        capture("src/test/screenshots/wardrobe-real-dark.png")
+    }
+
+    private fun setWardrobeReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("wardrobe-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val entries = listOf(
+            WardrobeEntry(
+                id = "real-coat", name = "我的大衣", colorName = "驼色",
+                category = Category.OUTERWEAR, kind = GarmentKind.COAT,
+                photoHash = "hash-coat",
+            ),
+            WardrobeEntry(
+                id = "real-shirt", name = "我的衬衫", colorName = "白色",
+                category = Category.TOP, kind = GarmentKind.TOP,
+                photoHash = "hash-missing",
+            ),
+            WardrobeEntry(
+                id = "real-skirt", name = "我的长裙", colorName = "黑色",
+                category = Category.DRESS, kind = GarmentKind.DRESS,
+                photoHash = null,
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(entries),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-coat") photoFile else null
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣的照片")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Composable
     private fun WardrobeWithBottomBar(
         state: WardrobeUiState,
         initialQuery: String = "",
+        isDemo: Boolean = false,
+        photoFileFor: (String) -> java.io.File? = { null },
     ) {
-        Scaffold(
-            bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Wardrobe, onSelectTab = {}) },
-        ) { padding ->
+        // 与生产宿主同一脚手架：底栏悬浮叠加，内容铺满整屏（Issue #164）。
+        WenwenShell(
+            showsBottomBar = true,
+            selectedTab = WenwenRoute.Wardrobe,
+            onSelectTab = {},
+        ) {
             WardrobeScreen(
                 onNavigate = {},
-                initialState = state,
+                state = state,
                 initialQuery = initialQuery,
-                modifier = Modifier.padding(padding),
+                isDemo = isDemo,
+                photoFileFor = photoFileFor,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -259,6 +338,7 @@ class ScreenshotTest {
                         demoWardrobeEntries,
                     ),
                     initialQuery = "不存在的词",
+                    isDemo = true,
                 )
             }
         }
@@ -273,6 +353,7 @@ class ScreenshotTest {
                         demoWardrobeEntries,
                     ),
                     initialQuery = "不存在的词",
+                    isDemo = true,
                 )
             }
         }
@@ -858,7 +939,8 @@ class ScreenshotTest {
         ) { padding ->
             WardrobeScreen(
                 onNavigate = {},
-                initialState = WardrobeUiState.Content(demoWardrobeEntries),
+                state = WardrobeUiState.Content(demoWardrobeEntries),
+                isDemo = true,
                 initialParamFilter = WardrobeParamFilter(
                     seasons = setOf(Season.SPRING),
                     colorFamily = ColorFamily.BEIGE_BROWN,

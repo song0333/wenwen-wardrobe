@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ColorFamily
@@ -12,7 +15,11 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.Silhouette
 import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.today.GarmentKind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 衣橱页分类胶囊。顺序和文案对基准图：全部、上衣、下装、外套、鞋包、配饰。
@@ -27,7 +34,7 @@ enum class WardrobeFilter(val label: String, val categories: Set<Category>?) {
     ACCESSORY("配饰", setOf(Category.ACCESSORY, Category.OTHER)),
 }
 
-/** 衣橱页单品展示模型。数据先模拟，接口形状按 B2 仓库预留，真照片接线后换图。 */
+/** 衣橱页单品展示模型。生产条目由 Room 单品映射，照片走 photoHash；imageRes 只给演示数据。 */
 data class WardrobeEntry(
     val id: String,
     val name: String,
@@ -38,6 +45,8 @@ data class WardrobeEntry(
     /** 图示配色档位，和今日页一致：0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉。 */
     val colorTier: Int = 0,
     @DrawableRes val imageRes: Int? = null,
+    /** 真实照片内容哈希，宿主按 LIST 档解析文件；演示条目为空。 */
+    val photoHash: String? = null,
     val seasons: Set<Season> = emptySet(),
     /** 结构化参数（Issue #144），筛选按参数匹配；旧单品为空。 */
     val tagParams: ItemTagParams? = null,
@@ -56,7 +65,185 @@ sealed interface WardrobeUiState {
     /** 读取失败。文案说日常话，界面给重试入口，不静默删数据。 */
     data class Error(val message: String) : WardrobeUiState
 
-    data class Content(val entries: List<WardrobeEntry>) : WardrobeUiState
+    data class Content(
+        val entries: List<WardrobeEntry>,
+        /** 有旧数据但这次没读成功/正在重读时的提示，内容仍是上次读到的真实单品。 */
+        val warning: String? = null,
+        /** warning 是否给「重新读取」入口，正在重读时不给，避免重复点。 */
+        val canRetryWarning: Boolean = false,
+    ) : WardrobeUiState
+}
+
+/** 分类到图示种类的唯一映射，只作占位图示种类，真实照片不依赖它。 */
+fun Category.toGarmentKind(): GarmentKind = when (this) {
+    Category.TOP -> GarmentKind.TOP
+    Category.BOTTOM -> GarmentKind.BOTTOM
+    Category.DRESS -> GarmentKind.DRESS
+    Category.OUTERWEAR -> GarmentKind.COAT
+    Category.SHOES -> GarmentKind.SHOES
+    Category.BAG, Category.ACCESSORY, Category.OTHER -> GarmentKind.BAG
+}
+
+/** Room 单品到衣橱页条目的唯一映射（Issue #164）。不补演示图，照片只带哈希。 */
+fun WardrobeItem.toWardrobeEntry(): WardrobeEntry = WardrobeEntry(
+    id = id,
+    name = name,
+    colorName = colorName.orEmpty(),
+    category = category,
+    tags = tags,
+    kind = category.toGarmentKind(),
+    photoHash = photoHash.takeIf { it.isNotBlank() },
+    seasons = seasons.toSet(),
+    tagParams = tagParams,
+)
+
+/**
+ * 生产衣橱状态判定（Issue #164）：首帧未到是加载，读失败且没有可用数据是错误，
+ * 有旧数据时保留内容并明示没更新，空库是空态。任何分支都不塞演示数据。
+ */
+fun wardrobeUiState(
+    items: List<WardrobeItem>?,
+    loadFailed: Boolean,
+    refreshing: Boolean = false,
+): WardrobeUiState = when {
+    items == null && loadFailed ->
+        WardrobeUiState.Error("衣橱没读出来，请再试一次")
+    items == null -> WardrobeUiState.Loading
+    items.isEmpty() && loadFailed ->
+        WardrobeUiState.Error("衣橱没读出来，请再试一次")
+    items.isEmpty() && refreshing -> WardrobeUiState.Loading
+    items.isEmpty() -> WardrobeUiState.Empty
+    loadFailed -> WardrobeUiState.Content(
+        entries = items.map(WardrobeItem::toWardrobeEntry),
+        warning = "衣橱没能更新，显示的是上次读到的",
+        canRetryWarning = true,
+    )
+    refreshing -> WardrobeUiState.Content(
+        entries = items.map(WardrobeItem::toWardrobeEntry),
+        warning = "正在重新读取衣橱…",
+    )
+    else -> WardrobeUiState.Content(items.map(WardrobeItem::toWardrobeEntry))
+}
+
+enum class WardrobeDeleteOperation { DELETE, UNDO }
+
+/**
+ * 删除/撤销状态（Issue #164）。落库成功前不报已删除，失败保留条目并可重试，
+ * 撤销窗口只控制入口显隐，不做第二次删除。
+ */
+sealed interface WardrobeDeleteState {
+    data object Idle : WardrobeDeleteState
+    data class Deleting(val id: String, val name: String) : WardrobeDeleteState
+    data class UndoAvailable(val id: String, val name: String) : WardrobeDeleteState
+    data class Restoring(val id: String, val name: String) : WardrobeDeleteState
+    data class Failed(
+        val id: String,
+        val name: String,
+        val operation: WardrobeDeleteOperation,
+        val message: String,
+    ) : WardrobeDeleteState
+}
+
+/**
+ * 删除/撤销串行状态机。宿主传入真落库操作，成功才进撤销态，
+ * 删除与撤销共用一把锁，重复点击不交错。
+ */
+class WardrobeDeleteController {
+    var state: WardrobeDeleteState by mutableStateOf(WardrobeDeleteState.Idle)
+        private set
+
+    private val mutex = Mutex()
+
+    /** 撤销/重试撤销要恢复的单品 id，没有可恢复目标时为空。 */
+    val undoTargetId: String?
+        get() = when (val current = state) {
+            is WardrobeDeleteState.UndoAvailable -> current.id
+            is WardrobeDeleteState.Failed ->
+                current.id.takeIf { current.operation == WardrobeDeleteOperation.UNDO }
+            else -> null
+        }
+
+    suspend fun delete(id: String, name: String, operation: suspend () -> Unit) {
+        // 撤销窗口未到期（或撤销失败待重试）时不启动新删除，
+        // 前一件的撤销入口不被静默顶掉；窗口到期或撤销后再删下一件。
+        if (state is WardrobeDeleteState.Deleting ||
+            state is WardrobeDeleteState.Restoring ||
+            undoTargetId != null
+        ) {
+            return
+        }
+        mutex.withLock {
+            if (state is WardrobeDeleteState.Deleting ||
+                state is WardrobeDeleteState.Restoring ||
+                undoTargetId != null
+            ) {
+                return
+            }
+            state = WardrobeDeleteState.Deleting(id, name)
+            try {
+                operation()
+                state = WardrobeDeleteState.UndoAvailable(id, name)
+            } catch (error: CancellationException) {
+                state = WardrobeDeleteState.Failed(
+                    id, name, WardrobeDeleteOperation.DELETE,
+                    "没能删除「$name」，衣服还在衣橱里",
+                )
+                throw error
+            } catch (error: Exception) {
+                state = WardrobeDeleteState.Failed(
+                    id, name, WardrobeDeleteOperation.DELETE,
+                    "没能删除「$name」，衣服还在衣橱里",
+                )
+            }
+        }
+    }
+
+    suspend fun undo(operation: suspend (String) -> Unit) {
+        val target = when (val current = state) {
+            is WardrobeDeleteState.UndoAvailable -> current.id to current.name
+            is WardrobeDeleteState.Failed ->
+                if (current.operation == WardrobeDeleteOperation.UNDO) {
+                    current.id to current.name
+                } else {
+                    return
+                }
+            else -> return
+        }
+        mutex.withLock {
+            // 等锁期间状态可能已被新删除顶掉，只恢复仍指向同一件的撤销。
+            if (undoTargetId != target.first) return
+            state = WardrobeDeleteState.Restoring(target.first, target.second)
+            try {
+                operation(target.first)
+                state = WardrobeDeleteState.Idle
+            } catch (error: CancellationException) {
+                state = WardrobeDeleteState.Failed(
+                    target.first, target.second, WardrobeDeleteOperation.UNDO,
+                    "没能恢复「${target.second}」，可以再试一次",
+                )
+                throw error
+            } catch (error: Exception) {
+                state = WardrobeDeleteState.Failed(
+                    target.first, target.second, WardrobeDeleteOperation.UNDO,
+                    "没能恢复「${target.second}」，可以再试一次",
+                )
+            }
+        }
+    }
+
+    /** 撤销窗口到期只收起入口，单品保持已软删除。 */
+    fun expireUndo() {
+        if (state is WardrobeDeleteState.UndoAvailable) {
+            state = WardrobeDeleteState.Idle
+        }
+    }
+
+    /** 关掉失败提示，条目状态以库里为准，不假装已处理。 */
+    fun dismissFailure() {
+        if (state is WardrobeDeleteState.Failed) {
+            state = WardrobeDeleteState.Idle
+        }
+    }
 }
 
 /** 网格为空的原因分开：搜索无结果、分类为空、筛选无结果，文案和出路各不同。 */
@@ -111,12 +298,11 @@ data class WardrobeParamFilter(
 
 /**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。
- * 规则：搜索按名称、颜色、标签、子品类、风格匹配；分类、搜索、参数筛选叠加；
- * 长按删除先移出列表并留撤销，撤销恢复原位置。
+ * 规则：搜索按名称、颜色、标签、子品类、风格匹配；分类、搜索、参数筛选叠加。
+ * 删除落库与撤销走 WardrobeDeleteController，这里只管筛选。
  */
 class WardrobeController(entries: List<WardrobeEntry>) {
     private var entries: List<WardrobeEntry> = entries.toList()
-    private var deleted: Pair<Int, WardrobeEntry>? = null
 
     var query: String = ""
         private set
@@ -126,8 +312,11 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         private set
 
     val totalCount: Int get() = entries.size
-    val hasDeletedToUndo: Boolean get() = deleted != null
-    val deletedName: String? get() = deleted?.second?.name
+
+    /** Room 发射新列表时换数据，搜索和筛选不重置（Issue #164）。 */
+    fun updateEntries(newEntries: List<WardrobeEntry>) {
+        entries = newEntries.toList()
+    }
 
     /** 当前条件叠加后的可见单品，顺序保持录入顺序。 */
     val visibleEntries: List<WardrobeEntry>
@@ -180,29 +369,9 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         paramFilter = WardrobeParamFilter()
     }
 
-    /** 删除先移出列表，撤销时限内可恢复，恢复回原位置。 */
-    fun delete(id: String): Boolean {
-        val index = entries.indexOfFirst { it.id == id }
-        if (index < 0) return false
-        deleted = index to entries[index]
-        entries = entries.filterNot { it.id == id }
-        return true
-    }
-
-    fun undoDelete(): Boolean {
-        val (index, entry) = deleted ?: return false
-        entries = entries.toMutableList().apply { add(index.coerceAtMost(size), entry) }
-        deleted = null
-        return true
-    }
-
-    /** 撤销时限过了就真删，不再留恢复入口。 */
-    fun confirmDelete() {
-        deleted = null
-    }
 }
 
-/** 演示数据共 24 件，带演示标签使用。首屏六件名称颜色对设计包 02，其余复用演示图补齐件数，真数据接线后删除。 */
+/** 演示数据共 24 件，只供 Preview 和截图显式注入并带演示标签，生产宿主不传。首屏六件名称颜色对设计包 02。 */
 val demoWardrobeEntries: List<WardrobeEntry> by lazy {
     demoWardrobeEntriesRaw.map { entry ->
         entry.copy(

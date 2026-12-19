@@ -7,8 +7,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,8 +86,30 @@ class SystemBackScreenTest {
     }
 
     @Test fun itemDetailSystemBackReturnsToPreviousPage() {
-        // 真实入口：衣橱点单品卡进详情，系统返回回衣橱，再返回回今日
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        // 真实入口：衣橱点单品卡进详情，系统返回回衣橱，再返回回今日。
+        // 衣橱已接 Room 真实数据（Issue #164），注入一件真实单品进详情。
+        val item = WardrobeItem(
+            id = "real-coat", name = "羊绒大衣", category = Category.OUTERWEAR,
+            colorName = "驼色", photoHash = "hash-coat",
+        )
+        val repository = object : ItemRepository {
+            private val items = MutableStateFlow(listOf(item))
+            override fun observeItems(): Flow<List<WardrobeItem>> = items
+            override suspend fun getItem(id: String): WardrobeItem? =
+                items.value.firstOrNull { it.id == id }
+            override suspend fun upsertItem(item: WardrobeItem): WardrobeItem = item
+            override suspend fun deleteItem(id: String) {
+                items.value = items.value.filterNot { it.id == id }
+            }
+            override suspend fun restoreItem(id: String) {
+                if (items.value.none { it.id == id }) items.value += item
+            }
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenApp(itemRepository = repository)
+            }
+        }
         composeRule.onNodeWithContentDescription("衣橱").performClick()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").performClick()
         composeRule.onNodeWithText("单品详情").assertExists()

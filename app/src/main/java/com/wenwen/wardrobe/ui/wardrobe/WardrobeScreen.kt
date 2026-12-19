@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -42,7 +41,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,11 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.offset
@@ -73,7 +70,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ColorFamily
 import com.wenwen.wardrobe.domain.model.GarmentLength
 import com.wenwen.wardrobe.domain.model.Occasion
@@ -92,16 +88,18 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
-import com.wenwen.wardrobe.ui.today.drawGarment
-import com.wenwen.wardrobe.ui.today.garmentColor
-import kotlinx.coroutines.delay
+import com.wenwen.wardrobe.data.photo.PhotoSizing
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
  * 标题和件数、右上角录入和设置、搜索框、分类胶囊、三列单品网格、
- * 我的风格入口（穿着统计已随减法删除，Issue #132）。数据先演示并带演示标签。
- * 四种状态互斥：加载、空、失败、有内容；搜索无结果、分类为空分开。
- * 长按单品删除，删除可撤销。
+ * 我的风格入口（穿着统计已随减法删除，Issue #132）。
+ * 生产宿主传 Room 真实状态（Issue #164）：空/加载/错误诚实显示，
+ * 删除软删除落库后才报已删除并给五秒撤销，失败保留条目可重试，
+ * 重试只回调宿主真读，不塞演示数据。演示只在 Preview/截图显式注入。
  */
 @Composable
 fun WardrobeScreen(
@@ -109,40 +107,54 @@ fun WardrobeScreen(
     /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
-    initialState: WardrobeUiState = WardrobeUiState.Content(demoWardrobeEntries),
+    /** 当前状态，生产由宿主按 Room 观察结果传入，默认空态不冒充有衣服。 */
+    state: WardrobeUiState = WardrobeUiState.Empty,
     initialQuery: String = "",
     initialFilter: WardrobeFilter = WardrobeFilter.ALL,
     initialParamFilter: WardrobeParamFilter = WardrobeParamFilter(),
-    isDemo: Boolean = true,
+    /** 只有 Preview/截图显式传演示数据时才为 true，生产恒 false。 */
+    isDemo: Boolean = false,
+    /** 错误态/旧数据警告的重新读取，宿主真重订 Room Flow。 */
+    onRetry: () -> Unit = {},
+    /** 删除/撤销状态，宿主落库后推进，页面只显示。 */
+    deleteState: WardrobeDeleteState = WardrobeDeleteState.Idle,
+    onDeleteRequested: (String) -> Unit = {},
+    onUndoDelete: () -> Unit = {},
+    onDismissDeleteNotice: () -> Unit = {},
+    /** 按照片哈希解析本地文件，宿主走 PhotoStore LIST 档；解析不到显示占位。 */
+    photoFileFor: (String) -> File? = { null },
 ) {
     val colors = LocalWenwenColors.current
-    var uiState by remember(initialState) { mutableStateOf(initialState) }
-    val entries = (uiState as? WardrobeUiState.Content)?.entries ?: emptyList()
-    val controller = remember(entries) {
+    val uiState = state
+    // 删除已落库但 Room 发射还没到时先藏起该件，件数同步减一；
+    // 删除失败不藏，条目保留。撤销失败仍是已删除，继续藏。
+    val hiddenDeletedId = when (val current = deleteState) {
+        is WardrobeDeleteState.UndoAvailable -> current.id
+        is WardrobeDeleteState.Restoring -> current.id
+        is WardrobeDeleteState.Failed ->
+            current.id.takeIf { current.operation == WardrobeDeleteOperation.UNDO }
+        else -> null
+    }
+    val entries = (uiState as? WardrobeUiState.Content)?.entries
+        ?.filterNot { it.id == hiddenDeletedId } ?: emptyList()
+    val controller = remember {
         WardrobeController(entries).apply {
             setQuery(initialQuery)
             setFilter(initialFilter)
             setParamFilter(initialParamFilter)
         }
     }
-    var version by remember(entries) { mutableIntStateOf(0) }
+    // Room 发射换数据不重建控制器，搜索和筛选保留。
+    controller.updateEntries(entries)
+    var version by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION")
     version
-    var query by remember(entries) { mutableStateOf(initialQuery) }
+    var query by remember { mutableStateOf(initialQuery) }
     // 可见列表在组合作用域里算，version 变化必重算；放进网格 DSL 里算会漏刷新
     val visibleEntries = controller.visibleEntries
     val emptyReason = controller.emptyReason
     val totalCount = controller.totalCount
     val activeFilter = controller.filter
-
-    // 删除撤销时限五秒，过了就真删，撤销入口收起
-    LaunchedEffect(controller.hasDeletedToUndo, version) {
-        if (controller.hasDeletedToUndo) {
-            delay(5000)
-            controller.confirmDelete()
-            version++
-        }
-    }
 
     Box(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -170,7 +182,7 @@ fun WardrobeScreen(
                         WardrobeUiState.Empty -> "还没有衣服，先录常穿的"
                         is WardrobeUiState.Error -> "衣橱没能读出来"
                         is WardrobeUiState.Content ->
-                            "共 $totalCount 件 · 按季节智能整理"
+                            "共 $totalCount 件"
                     },
                     isDemo = isDemo,
                     onImportClick = { onNavigate(WenwenRoute.Import) },
@@ -224,7 +236,7 @@ fun WardrobeScreen(
                             title = "没能读出衣橱",
                             message = state.message,
                             actionLabel = "重新读取",
-                            onAction = { uiState = WardrobeUiState.Content(demoWardrobeEntries) },
+                            onAction = onRetry,
                         )
                     }
                 }
@@ -249,6 +261,15 @@ fun WardrobeScreen(
                             },
                             enabled = true,
                         )
+                    }
+                    state.warning?.let { warning ->
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            WardrobeWarningBar(
+                                warning = warning,
+                                canRetry = state.canRetryWarning,
+                                onRetry = onRetry,
+                            )
+                        }
                     }
                     if (visibleEntries.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -288,11 +309,10 @@ fun WardrobeScreen(
                         items(visibleEntries.take(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
+                                isDemo = isDemo,
+                                photoFileFor = photoFileFor,
                                 onClick = { onOpenItem(entry.id) },
-                                onDelete = {
-                                    controller.delete(entry.id)
-                                    version++
-                                },
+                                onDelete = { onDeleteRequested(entry.id) },
                             )
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -303,24 +323,29 @@ fun WardrobeScreen(
                         items(visibleEntries.drop(6), key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
+                                isDemo = isDemo,
+                                photoFileFor = photoFileFor,
                                 onClick = { onOpenItem(entry.id) },
-                                onDelete = {
-                                    controller.delete(entry.id)
-                                    version++
-                                },
+                                onDelete = { onDeleteRequested(entry.id) },
                             )
                         }
                     }
                 }
             }
         }
-        if (controller.hasDeletedToUndo) {
-            WardrobeUndoBar(
-                itemName = controller.deletedName ?: "",
-                onUndo = {
-                    controller.undoDelete()
-                    version++
+        if (deleteState !is WardrobeDeleteState.Idle) {
+            WardrobeDeleteBar(
+                deleteState = deleteState,
+                onUndo = onUndoDelete,
+                onRetryAction = {
+                    val failed = deleteState as? WardrobeDeleteState.Failed
+                    if (failed?.operation == WardrobeDeleteOperation.DELETE) {
+                        onDeleteRequested(failed.id)
+                    } else {
+                        onUndoDelete()
+                    }
                 },
+                onDismiss = onDismissDeleteNotice,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(
@@ -846,6 +871,8 @@ private fun WardrobeChip(
 @Composable
 private fun WardrobeItemCell(
     entry: WardrobeEntry,
+    isDemo: Boolean,
+    photoFileFor: (String) -> File?,
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -873,20 +900,31 @@ private fun WardrobeItemCell(
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
-                if (entry.imageRes != null) {
-                    Image(
+                val photoBitmap = rememberWardrobePhoto(entry.photoHash, photoFileFor)
+                when {
+                    photoBitmap != null -> Image(
+                        bitmap = photoBitmap,
+                        contentDescription = "${entry.name}的照片",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // 演示图只在显式演示态用，生产条目不拿演示衣服冒充照片。
+                    isDemo && entry.imageRes != null -> Image(
                         painter = painterResource(entry.imageRes),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                } else {
-                    Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-                        if (entry.category == Category.ACCESSORY) {
-                            drawScarf(garmentColor(entry.colorTier))
-                        } else {
-                            drawGarment(entry.kind, garmentColor(entry.colorTier))
-                        }
+                    else -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_dress),
+                            contentDescription = "${entry.name}照片暂不可用",
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(40.dp),
+                        )
                     }
                 }
             }
@@ -916,38 +954,6 @@ private fun WardrobeItemCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-        )
-    }
-}
-
-/** 配饰演示图示：围巾两垂片加流苏。真照片接线后和单品图一起换。 */
-private fun DrawScope.drawScarf(color: Color) {
-    val w = size.width
-    val h = size.height
-    drawRoundRect(
-        color,
-        topLeft = Offset(w * 0.30f, h * 0.14f),
-        size = Size(w * 0.40f, h * 0.16f),
-        cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
-    )
-    drawRoundRect(
-        color.copy(alpha = 0.92f),
-        topLeft = Offset(w * 0.34f, h * 0.26f),
-        size = Size(w * 0.14f, h * 0.52f),
-        cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
-    )
-    drawRoundRect(
-        color,
-        topLeft = Offset(w * 0.54f, h * 0.26f),
-        size = Size(w * 0.14f, h * 0.44f),
-        cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
-    )
-    listOf(0.36f, 0.41f, 0.46f, 0.56f, 0.61f, 0.66f).forEach { x ->
-        drawLine(
-            color,
-            Offset(w * x, h * 0.78f),
-            Offset(w * x, h * 0.86f),
-            strokeWidth = w * 0.02f,
         )
     }
 }
@@ -1142,8 +1148,21 @@ private fun WardrobeEntryRow(
 }
 
 @Composable
-private fun WardrobeUndoBar(itemName: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+private fun WardrobeDeleteBar(
+    deleteState: WardrobeDeleteState,
+    onUndo: () -> Unit,
+    onRetryAction: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalWenwenColors.current
+    val message = when (deleteState) {
+        is WardrobeDeleteState.Deleting -> "正在删除「${deleteState.name}」…"
+        is WardrobeDeleteState.UndoAvailable -> "已删除「${deleteState.name}」"
+        is WardrobeDeleteState.Restoring -> "正在恢复「${deleteState.name}」…"
+        is WardrobeDeleteState.Failed -> deleteState.message
+        WardrobeDeleteState.Idle -> return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1154,41 +1173,162 @@ private fun WardrobeUndoBar(itemName: String, onUndo: () -> Unit, modifier: Modi
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
-            "已删除「$itemName」",
+            message,
             style = WenwenTokens.Typography.caption,
             color = colors.onPrimaryButton,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            modifier = Modifier
-                .height(WenwenTokens.Spacing.minTouchTarget)
-                .clickable { onUndo() }
-                .padding(horizontal = 8.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "撤销删除"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "撤销",
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.onPrimaryButton,
+        when (deleteState) {
+            is WardrobeDeleteState.UndoAvailable -> DeleteBarAction(
+                label = "撤销",
+                description = "撤销删除",
+                onClick = onUndo,
             )
+            is WardrobeDeleteState.Failed -> {
+                DeleteBarAction(
+                    label = "再试一次",
+                    description = "重试删除操作",
+                    onClick = onRetryAction,
+                )
+                DeleteBarAction(
+                    label = "知道了",
+                    description = "关闭删除提示",
+                    onClick = onDismiss,
+                )
+            }
+            else -> Unit
         }
     }
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
 @Composable
-private fun WardrobeLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { WardrobeScreen(onNavigate = {}) }
+private fun DeleteBarAction(label: String, description: String, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = Modifier
+            .height(WenwenTokens.Spacing.minTouchTarget)
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.onPrimaryButton,
+            maxLines = 1,
+        )
+    }
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
+/** 有旧数据但没读成功/正在重读的提示条，内容仍是上次读到的真实单品。 */
+@Composable
+private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.iconBackground)
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+    ) {
+        Text(
+            warning,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        if (canRetry) {
+            Box(
+                modifier = Modifier
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable { onRetry() }
+                    .padding(horizontal = 8.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "重新读取衣橱"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "重新读取",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 真实照片按哈希在 IO 线程采样解码，文件缺失或解码失败返回空走占位，
+ * 不阻塞网格滚动，也不拿演示图顶替（Issue #164）。
+ */
+@Composable
+private fun rememberWardrobePhoto(
+    photoHash: String?,
+    photoFileFor: (String) -> File?,
+): ImageBitmap? {
+    // 每次重组都按哈希解析文件：照片仓库晚到时文件从空变有，
+    // produceState 以文件路径为 key 重新解码，不停留在旧占位图。
+    val photoFile = photoHash?.takeIf { it.isNotBlank() }
+        ?.let { hash -> runCatching { photoFileFor(hash) }.getOrNull() }
+        ?.takeIf { it.isFile }
+    val bitmap by produceState<ImageBitmap?>(null, photoFile?.absolutePath) {
+        value = null
+        val file = photoFile ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = android.graphics.BitmapFactory.Options()
+                    .apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    android.graphics.BitmapFactory.decodeFile(
+                        file.absolutePath,
+                        android.graphics.BitmapFactory.Options().apply {
+                            inSampleSize = PhotoSizing.sampleSize(
+                                bounds.outWidth, bounds.outHeight, 360, 450,
+                            )
+                        },
+                    )?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+    return bitmap
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun WardrobeLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) {
+        WardrobeScreen(
+            onNavigate = {},
+            state = WardrobeUiState.Content(demoWardrobeEntries),
+            isDemo = true,
+        )
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun WardrobeDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { WardrobeScreen(onNavigate = {}) }
+    WenwenWardrobeTheme(darkTheme = true) {
+        WardrobeScreen(
+            onNavigate = {},
+            state = WardrobeUiState.Content(demoWardrobeEntries),
+            isDemo = true,
+        )
+    }
 }
