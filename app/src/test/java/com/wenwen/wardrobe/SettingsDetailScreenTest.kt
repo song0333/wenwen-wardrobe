@@ -198,7 +198,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("更新源，自定义 127.0.0.1 · 点按切换")
             .performScrollTo().performClick()
         composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
-        composeRule.onNodeWithText("保存").assertIsNotEnabled()
+        composeRule.onNodeWithText("保存").performClick()
         assertEquals(null, saved)
     }
 
