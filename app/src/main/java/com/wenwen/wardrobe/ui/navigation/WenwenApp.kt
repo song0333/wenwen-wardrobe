@@ -1616,7 +1616,9 @@ fun WenwenApp(
                     navigator.navigate(WenwenRoute.PendingConfirm)
                 }
             } catch (e: CancellationException) {
-                val queue = withContext(intakePersistDispatcher) {
+                val queue = withContext(
+                    kotlinx.coroutines.NonCancellable + intakePersistDispatcher,
+                ) {
                     runCatching { refreshPhotoPaths(intakeStore.loadPending()) }
                         .getOrNull()
                 }
