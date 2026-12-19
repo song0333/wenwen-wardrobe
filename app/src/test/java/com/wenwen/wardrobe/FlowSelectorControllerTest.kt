@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.flowselector.DefaultSelectorFilters
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerController
 import com.wenwen.wardrobe.ui.flowselector.SelectorItem
@@ -38,7 +39,9 @@ class FlowSelectorControllerTest {
     }
 
     @Test fun searchByNameAndColorAndFilterChips() {
-        val c = ItemSelectorController(demoSelectorItems(), "上衣")
+        val c = ItemSelectorController(
+            demoSelectorItems(), "上衣", filters = DefaultSelectorFilters,
+        )
         c.updateQuery("驼色")
         assertEquals(listOf("top-sweater-camel"), c.visibleItems().map { it.id })
         c.updateQuery("针织")
