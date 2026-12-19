@@ -303,13 +303,15 @@ fun WenwenApp(
             }
         }
     }
-    val matchState = remember(roomItems, wardrobeLoadFailed, demoSession, itemRepository) {
+    val matchState = remember(
+        roomItems, wardrobeLoadFailed, wardrobeRefreshing, demoSession, itemRepository,
+    ) {
         when {
             demoSession -> MatchUiState.Content()
             itemRepository == null -> MatchUiState.Error(
                 "本地库还没接好，重新打开 App 再试。",
             )
-            else -> matchUiState(roomItems, wardrobeLoadFailed)
+            else -> matchUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing)
         }
     }
     // 衣橱和搭配共用重新读取：递增序号真重订 Room Flow；

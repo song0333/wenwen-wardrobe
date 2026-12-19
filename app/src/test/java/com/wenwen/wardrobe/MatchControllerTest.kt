@@ -274,6 +274,10 @@ class MatchControllerTest {
         assertTrue(
             matchUiState(emptyList(), loadFailed = true) is MatchUiState.Error,
         )
+        assertEquals(
+            MatchUiState.Loading,
+            matchUiState(emptyList(), loadFailed = false, refreshing = true),
+        )
         val item = realItem("r-top", Category.TOP)
         assertEquals(
             MatchUiState.Content(),

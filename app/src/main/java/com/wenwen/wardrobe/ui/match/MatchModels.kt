@@ -104,12 +104,14 @@ sealed interface MatchUiState {
 fun matchUiState(
     items: List<WardrobeItem>?,
     loadFailed: Boolean,
+    refreshing: Boolean = false,
 ): MatchUiState = when {
     items == null && loadFailed ->
         MatchUiState.Error("请再试一次，已选的单品不会丢。")
     items == null -> MatchUiState.Loading
     items.isEmpty() && loadFailed ->
         MatchUiState.Error("请再试一次，已选的单品不会丢。")
+    items.isEmpty() && refreshing -> MatchUiState.Loading
     items.isEmpty() -> MatchUiState.EmptyWardrobe
     loadFailed -> MatchUiState.Content(
         warning = "显示的是上次读到的单品",
