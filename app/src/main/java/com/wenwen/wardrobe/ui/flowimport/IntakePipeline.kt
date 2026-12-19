@@ -443,10 +443,20 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
         val temp = File(dir, ".tmp-${file.name}-${System.nanoTime()}")
         try {
             temp.writeText((listOf(HEADER) + lines).joinToString("\n") + "\n", Charsets.UTF_8)
-            if (!temp.renameTo(file)) {
-                // 个别文件系统改名不覆盖已有文件，删旧再改。
-                if (file.exists() && !file.delete()) throw IOException("录入队列保存失败")
-                if (!temp.renameTo(file)) throw IOException("录入队列保存失败")
+            // 原子替换，绝不先删旧文件：删除与替换之间被杀会丢队列和墓碑。
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
             }
         } finally {
             if (temp.isFile) temp.delete()
