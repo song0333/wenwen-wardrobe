@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -436,8 +437,14 @@ private fun TryOnContent(
     importedResult: Pair<TryOnRequest, File>? = null,
 ) {
     val colors = LocalWenwenColors.current
+    // Issue #188：分段恢复，生成中杀进程回来落可重试失败不永久转圈。
+    var savedState by rememberSaveable(stateSaver = TryOnSavedStateSaver) {
+        mutableStateOf(TryOnSavedState())
+    }
     val controller = remember(state) {
-        TryOnController(state.outfits, state.initialMode, state.initialGeneration)
+        TryOnController(state.outfits, state.initialMode, state.initialGeneration).also {
+            if (!savedState.isDefault) it.restoreSavedState(savedState)
+        }
     }
     var version by remember(state) { mutableIntStateOf(0) }
     var swapping by remember(state) { mutableStateOf(false) }
@@ -446,6 +453,9 @@ private fun TryOnContent(
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
+    LaunchedEffect(version, controller) {
+        savedState = controller.snapshot()
+    }
     val outfit = controller.current
     val generation = controller.generation
     SideEffect { onOutfitChanged(outfit) }

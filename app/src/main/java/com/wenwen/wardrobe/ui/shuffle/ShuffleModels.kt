@@ -3,6 +3,8 @@ package com.wenwen.wardrobe.ui.shuffle
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 
 /** 洗牌页状态互斥，判定在宿主，界面只负责显示。 */
 sealed interface ShuffleUiState {
@@ -300,6 +302,53 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         if (selectedSlot !in 0..4) selectedSlot = 0
     }
 
+    /** 保存当前会话快照（Issue #188）：游标按套 id 加单品 id 集合锚定。 */
+    fun snapshot(): ShuffleSavedState = ShuffleSavedState(
+        cursorOutfitId = outfits[currentIndex].id.takeIf { it.isNotBlank() },
+        cursorIndex = currentIndex,
+        cursorItemIds = outfits[currentIndex].items.map { it.id }.filter { it.isNotBlank() }.toSet(),
+        lockedItemIdsBySlot = lockedItems.mapValues { it.value.id },
+        likedOutfitIds = liked.map { it.id }.filter { it.isNotBlank() }.toSet(),
+        skippedCount = skippedCount,
+        consecutiveSkips = consecutiveSkips,
+        finished = finished,
+        selectedSlot = selectedSlot,
+    )
+
+    /**
+     * 从快照恢复（Issue #188）：游标先按套 id、再按单品 id 集合定位，
+     * 都找不到钳制下标；锁定单品不在牌组里丢该锁；喜欢只恢复牌组内套，
+     * Room 已存标记仍是真相，宿主随后 setLikedOutfits 覆盖；
+     * 用完态只在游标落在末尾时恢复，不循环回第一套。
+     */
+    fun restoreSavedState(saved: ShuffleSavedState) {
+        val valid = saved.validated() ?: return
+        val byId = valid.cursorOutfitId?.let { id ->
+            outfits.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+        }
+        val byItems = if (valid.cursorItemIds.isNotEmpty()) {
+            outfits.indexOfFirst { outfit ->
+                outfit.items.map { it.id }.toSet() == valid.cursorItemIds
+            }.takeIf { it >= 0 }
+        } else {
+            null
+        }
+        currentIndex = (byId ?: byItems ?: valid.cursorIndex)
+            .coerceIn(0, outfits.lastIndex)
+        lockedItems.clear()
+        valid.lockedItemIdsBySlot.forEach { (slot, itemId) ->
+            outfits.firstNotNullOfOrNull { outfit ->
+                outfit.items.firstOrNull { it.id == itemId }
+            }?.let { lockedItems[slot] = it }
+        }
+        liked.clear()
+        outfits.filter { it.id in valid.likedOutfitIds }.forEach { liked.add(it) }
+        skippedCount = valid.skippedCount
+        consecutiveSkips = valid.consecutiveSkips
+        finished = valid.finished && currentIndex >= outfits.lastIndex
+        selectedSlot = valid.selectedSlot
+    }
+
     /** 两套是否同一组合：单品 id 齐全时按 id 集合判，演示套按条目判。 */
     private fun sameOutfit(a: TodayOutfit, b: TodayOutfit): Boolean {
         val aIds = a.items.map { it.id }
@@ -386,4 +435,79 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
             TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
         ),
     ),
+)
+
+/**
+ * 洗牌可保存状态（Issue #188）。切 Tab、进抽屉返回、进程被杀后恢复当前牌、
+ * 锁定与喜欢/跳过计数。喜欢真相仍是 Room 已存标记，本快照只保会话呈现，
+ * 不双写；宿主同步 Room 喜欢后覆盖。
+ */
+data class ShuffleSavedState(
+    val schemaVersion: Int = 1,
+    val cursorOutfitId: String? = null,
+    val cursorIndex: Int = 0,
+    val cursorItemIds: Set<String> = emptySet(),
+    val lockedItemIdsBySlot: Map<Int, String> = emptyMap(),
+    val likedOutfitIds: Set<String> = emptySet(),
+    val skippedCount: Int = 0,
+    val consecutiveSkips: Int = 0,
+    val finished: Boolean = false,
+    val selectedSlot: Int = 0,
+) {
+    val isDefault: Boolean get() = this == ShuffleSavedState()
+}
+
+/** 恢复校验：未知 schema 整份回退；越界字段钳制或丢弃，不崩页面。 */
+fun ShuffleSavedState.validated(): ShuffleSavedState? {
+    if (schemaVersion != 1) return null
+    return copy(
+        cursorOutfitId = cursorOutfitId?.takeIf { it.isNotBlank() },
+        cursorIndex = cursorIndex.coerceAtLeast(0),
+        cursorItemIds = cursorItemIds.filter { it.isNotBlank() }.toSet(),
+        lockedItemIdsBySlot = lockedItemIdsBySlot
+            .filterKeys { it in 0..4 }
+            .filterValues { it.isNotBlank() },
+        likedOutfitIds = likedOutfitIds.filter { it.isNotBlank() }.toSet(),
+        skippedCount = skippedCount.coerceAtLeast(0),
+        consecutiveSkips = consecutiveSkips.coerceAtLeast(0),
+        selectedSlot = selectedSlot.coerceIn(0, 4),
+    )
+}
+
+/** 保存态 Saver，全部转 Bundle 可存字符串；id 不含分隔符口径与衣橱页一致。 */
+val ShuffleSavedStateSaver: Saver<ShuffleSavedState, Any> = listSaver(
+    save = { state ->
+        listOf(
+            state.schemaVersion.toString(),
+            state.cursorOutfitId.orEmpty(),
+            state.cursorIndex.toString(),
+            state.cursorItemIds.sorted().joinToString(","),
+            state.lockedItemIdsBySlot.entries.sortedBy { it.key }
+                .joinToString(";") { "${it.key}=${it.value}" },
+            state.likedOutfitIds.sorted().joinToString(","),
+            state.skippedCount.toString(),
+            state.consecutiveSkips.toString(),
+            state.finished.toString(),
+            state.selectedSlot.toString(),
+        )
+    },
+    restore = { saved ->
+        runCatching {
+            ShuffleSavedState(
+                schemaVersion = saved[0].toInt(),
+                cursorOutfitId = saved[1].takeIf { it.isNotEmpty() },
+                cursorIndex = saved[2].toInt(),
+                cursorItemIds = saved[3].split(",").filter { it.isNotEmpty() }.toSet(),
+                lockedItemIdsBySlot = saved[4].split(";").filter { it.isNotEmpty() }
+                    .associate { entry ->
+                        entry.substringBefore("=").toInt() to entry.substringAfter("=")
+                    },
+                likedOutfitIds = saved[5].split(",").filter { it.isNotEmpty() }.toSet(),
+                skippedCount = saved[6].toInt(),
+                consecutiveSkips = saved[7].toInt(),
+                finished = saved[8].toBoolean(),
+                selectedSlot = saved[9].toInt(),
+            ).validated()
+        }.getOrNull() ?: ShuffleSavedState()
+    },
 )
