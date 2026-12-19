@@ -133,6 +133,16 @@ sealed interface SaveOutfitResult {
     data class Failure(val message: String) : SaveOutfitResult
 }
 
+/** 落库成功回执与当前选择的关系，界面按它给诚实提示。 */
+enum class MatchSaveCompletion {
+    /** 回执对应当前尝试且选择没变，已保存。 */
+    MATCHED,
+    /** 回执对应当前尝试但选择已变，上一套已保存、当前还没保存。 */
+    CHANGED,
+    /** 回执不对应当前保存尝试，忽略，不改状态。 */
+    STALE,
+}
+
 /** 保存状态互斥：未保存、保存中、已保存、保存失败保留选择可重试。 */
 sealed interface MatchSaveState {
     data object Idle : MatchSaveState
@@ -227,8 +237,15 @@ class MatchController(
 
     private val isSaving: Boolean get() = saveState is MatchSaveState.Saving
 
-    /** 选择真变更后已保存和失败态回未保存；保存中不许变更，见各入口守卫。 */
+    /**
+     * 选择真变更后已保存和失败态回未保存；保存中不许变更，见各入口守卫。
+     * 失败后改了选择就不再是同一次重试，清掉尝试 id，下次保存新建收藏，
+     * 不复用旧尝试 id 覆盖可能部分写入的记录。
+     */
     private fun resetSaveAfterMutation() {
+        if (saveState is MatchSaveState.Failed) {
+            pendingAttemptId = null
+        }
         if (saveState is MatchSaveState.Saved || saveState is MatchSaveState.Failed) {
             saveState = MatchSaveState.Idle
         }
@@ -390,11 +407,16 @@ class MatchController(
     }
 
     /**
-     * 落库成功回执。当前选择和锁定与请求一致才进已保存；
-     * 保存期间已选被删等原因变了样，回到未保存，界面如实提示，
-     * 不把新选择冒充已保存。返回是否与请求一致。
+     * 落库成功回执。只接受当前保存尝试的回执，过期或重复回执忽略。
+     * 当前选择和锁定与请求一致才进已保存；保存期间已选被删等原因
+     * 变了样，回到未保存，界面如实提示，不把新选择冒充已保存。
      */
-    fun completeSave(request: SaveOutfitRequest): Boolean {
+    fun completeSave(request: SaveOutfitRequest): MatchSaveCompletion {
+        if (saveState !is MatchSaveState.Saving ||
+            request.outfitId != pendingAttemptId
+        ) {
+            return MatchSaveCompletion.STALE
+        }
         pendingAttemptId = null
         val matched = selectedItemIds() == request.itemIds &&
             lockedItemIds() == request.lockedItemIds
@@ -403,12 +425,21 @@ class MatchController(
         } else {
             MatchSaveState.Idle
         }
-        return matched
+        return if (matched) MatchSaveCompletion.MATCHED else MatchSaveCompletion.CHANGED
     }
 
-    /** 落库失败：不显示已保存，选择原样保留，同一尝试 id 可直接重试。 */
-    fun failSave(message: String) {
+    /**
+     * 落库失败回执。只接受当前保存尝试的回执，过期或重复回执忽略并
+     * 返回 false；接受时不显示已保存，选择原样保留，同一尝试 id 可重试。
+     */
+    fun failSave(request: SaveOutfitRequest, message: String): Boolean {
+        if (saveState !is MatchSaveState.Saving ||
+            request.outfitId != pendingAttemptId
+        ) {
+            return false
+        }
         saveState = MatchSaveState.Failed(message)
+        return true
     }
 }
 

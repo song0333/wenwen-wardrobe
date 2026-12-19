@@ -446,15 +446,19 @@ private fun MatchBuilderSection(
                                 }
                                 notice = when (result) {
                                     is SaveOutfitResult.Success ->
-                                        if (controller.completeSave(request)) {
-                                            "已保存，可在收藏里查看。"
-                                        } else {
-                                            "上一套已保存，当前选择还没保存。"
+                                        when (controller.completeSave(request)) {
+                                            MatchSaveCompletion.MATCHED ->
+                                                "已保存，可在收藏里查看。"
+                                            MatchSaveCompletion.CHANGED ->
+                                                "上一套已保存，当前选择还没保存。"
+                                            MatchSaveCompletion.STALE -> notice
                                         }
-                                    is SaveOutfitResult.Failure -> {
-                                        controller.failSave(result.message)
-                                        result.message
-                                    }
+                                    is SaveOutfitResult.Failure ->
+                                        if (controller.failSave(request, result.message)) {
+                                            result.message
+                                        } else {
+                                            notice
+                                        }
                                 }
                                 version++
                             }

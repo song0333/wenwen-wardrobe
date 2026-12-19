@@ -4,6 +4,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchSaveCompletion
 import com.wenwen.wardrobe.ui.match.MatchSaveState
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
@@ -25,7 +26,7 @@ class MatchControllerTest {
     /** 走完保存状态机：beginSave 拿请求，落库成功回执 completeSave。 */
     private fun MatchController.saveSuccessfully(): Boolean {
         val request = beginSave() ?: return false
-        return completeSave(request)
+        return completeSave(request) == MatchSaveCompletion.MATCHED
     }
 
     private val MatchController.isSaved: Boolean
@@ -353,7 +354,7 @@ class MatchControllerTest {
         assertFalse(controller.aiComplete())
         assertFalse(controller.randomReplaceOne())
 
-        controller.failSave("保存失败，当前选择还在，可以再试一次。")
+        assertTrue(controller.failSave(request!!, "保存失败，当前选择还在，可以再试一次。"))
         assertTrue(controller.saveState is MatchSaveState.Failed)
         assertFalse(controller.isSaved)
         assertEquals(5, controller.selectedCount)
@@ -361,7 +362,7 @@ class MatchControllerTest {
         val retry = controller.beginSave()
         assertEquals(request?.outfitId, retry?.outfitId)
         assertEquals(request?.itemIds, retry?.itemIds)
-        assertTrue(controller.completeSave(retry!!))
+        assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(retry!!))
         assertTrue(controller.isSaved)
         assertNull(controller.beginSave())
 
@@ -380,8 +381,39 @@ class MatchControllerTest {
         controller.reconcilePool(realPool())
         val request = controller.beginSave()!!
         controller.reconcilePool(realPool().filterNot { it.id == "r-shoes" })
-        assertFalse(controller.completeSave(request))
+        assertEquals(MatchSaveCompletion.CHANGED, controller.completeSave(request))
         assertEquals(MatchSaveState.Idle, controller.saveState)
         assertNull(controller.itemOf(MatchSlot.SHOES))
+    }
+
+    /** codex 终审 P1：失败后改选择再保存是新尝试，不复用旧尝试 id。 */
+    @Test
+    fun failThenMutateStartsNewAttemptId() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()!!
+        assertTrue(controller.failSave(request, "保存失败"))
+        assertTrue(controller.toggleLock(MatchSlot.TOP))
+        val next = controller.beginSave()!!
+        assertTrue(next.outfitId != request.outfitId)
+    }
+
+    /** codex 终审 P2：过期或重复回执不改保存状态。 */
+    @Test
+    fun staleSaveReceiptsAreIgnored() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()!!
+        val stale = request.copy(outfitId = "stale-id")
+        assertEquals(MatchSaveCompletion.STALE, controller.completeSave(stale))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+        assertFalse(controller.failSave(stale, "保存失败"))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+
+        assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(request))
+        // 已保存后再来重复回执不改状态
+        assertEquals(MatchSaveCompletion.STALE, controller.completeSave(request))
+        assertFalse(controller.failSave(request, "保存失败"))
+        assertTrue(controller.isSaved)
     }
 }
