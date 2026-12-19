@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedState
 import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedStateSaver
@@ -18,6 +19,10 @@ import org.junit.Test
 
 /** Issue #188：洗牌游标/锁定/用完与试穿分段/生成恢复。 */
 class ShuffleTryOnSavedStateTest {
+
+    private val saverScope = object : SaverScope {
+        override fun canBeSaved(value: Any): Boolean = true
+    }
 
     private fun outfit(id: String, prefix: String): TodayOutfit = TodayOutfit(
         id = id,
@@ -94,7 +99,7 @@ class ShuffleTryOnSavedStateTest {
             finished = false,
             selectedSlot = 2,
         )
-        val encoded = with(ShuffleSavedStateSaver) { save(saved) }
+        val encoded = with(saverScope) { with(ShuffleSavedStateSaver) { save(saved) } }
         assertEquals(saved, ShuffleSavedStateSaver.restore(encoded!!))
 
         val restored = ShuffleController(deck)
@@ -137,7 +142,7 @@ class ShuffleTryOnSavedStateTest {
             generationKind = TryOnSavedState.KIND_FAILED,
             failureMessage = "没生成成功",
         )
-        val encoded = with(TryOnSavedStateSaver) { save(saved) }
+        val encoded = with(saverScope) { with(TryOnSavedStateSaver) { save(saved) } }
         assertEquals(saved, TryOnSavedStateSaver.restore(encoded!!))
 
         val restored = TryOnController(deck)
