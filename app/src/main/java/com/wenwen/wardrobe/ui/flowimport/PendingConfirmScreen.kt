@@ -235,7 +235,7 @@ fun PendingConfirmScreen(
                     )
                     if (lastDeleted != null) {
                         Spacer(Modifier.height(12.dp))
-                        FlowSecondaryButton("撤销删除${lastDeleted!!.item.name}") {
+                        FlowSecondaryButton("撤销删除${lastDeleted!!.item.name}", onClick = {
                             val deleted = lastDeleted!!
                             if (controller.undoDelete(deleted)) {
                                 deletedIds = deletedIds - deleted.item.id
@@ -245,7 +245,7 @@ fun PendingConfirmScreen(
                                 queueChanged()
                                 refresh("已恢复${deleted.item.name}")
                             }
-                        }
+                        })
                     }
                 }
             }
