@@ -66,8 +66,11 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
+import com.wenwen.wardrobe.ui.tryon.TryOnUiState
+import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.data.backup.BackupConflictChoice
 import com.wenwen.wardrobe.data.backup.BackupException
@@ -2322,6 +2325,12 @@ fun WenwenApp(
                         ?.totalLabel?.takeIf { it.isNotEmpty() },
                 )
             } else if (route == WenwenRoute.TryOn) {
+                // 试穿生产接线（Issue #170）：显式传今日管线搭配和演示
+                // 标记，真实套还没生成图时先看分解并诚实提示未接通，
+                // 不靠页面默认演示套冒充真实。演示回退套带演示标记。
+                val tryOnIsDemo = todayIsDemo || demoSession
+                val tryOnOutfits = (todayState as? TodayUiState.Content)
+                    ?.outfits.orEmpty()
                 TryOnScreen(
                     onBack = {
                         navigator.goBack()
@@ -2339,6 +2348,27 @@ fun WenwenApp(
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
+                    initialState = if (tryOnOutfits.isEmpty()) {
+                        TryOnUiState.Empty
+                    } else {
+                        TryOnUiState.Content(
+                            outfits = tryOnOutfits,
+                            initialMode = if (tryOnIsDemo) {
+                                TryOnViewMode.ON_BODY
+                            } else {
+                                TryOnViewMode.EXPLODED
+                            },
+                            initialGeneration = if (tryOnIsDemo) {
+                                TryOnGenerationState.Ready
+                            } else {
+                                TryOnGenerationState.Failed(
+                                    "自动试穿还没接好，先看分解图。" +
+                                        "可以用更多菜单发给 Marley 生成。",
+                                )
+                            },
+                        )
+                    },
+                    isDemo = tryOnIsDemo,
                     manualQueue = tryOnManualQueue,
                 )
             } else if (route == WenwenRoute.Wardrobe) {

@@ -532,7 +532,7 @@ class ScreenshotTest {
 
     @Composable
     private fun TryOn(state: TryOnUiState) {
-        TryOnScreen(onBack = {}, onNavigate = {}, initialState = state)
+        TryOnScreen(onBack = {}, onNavigate = {}, initialState = state, isDemo = true)
     }
 
     @Test fun tryOnContentLight() {
