@@ -1,0 +1,172 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.runtime.saveable.SaverScope
+import com.wenwen.wardrobe.ui.shuffle.ShuffleController
+import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedState
+import com.wenwen.wardrobe.ui.shuffle.ShuffleSavedStateSaver
+import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
+import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.tryon.TryOnController
+import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
+import com.wenwen.wardrobe.ui.tryon.TryOnSavedState
+import com.wenwen.wardrobe.ui.tryon.TryOnSavedStateSaver
+import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Issue #188：洗牌游标/锁定/用完与试穿分段/生成恢复。 */
+class ShuffleTryOnSavedStateTest {
+
+    private val saverScope = object : SaverScope {
+        override fun canBeSaved(value: Any): Boolean = true
+    }
+
+    private fun outfit(id: String, prefix: String): TodayOutfit = TodayOutfit(
+        id = id,
+        weatherLine = "测试",
+        reason = "测试理由。",
+        items = (0..4).map { slot ->
+            TodayItem(
+                name = "$prefix-$slot",
+                detail = "米白",
+                kind = GarmentKind.TOP,
+                id = "$prefix-item-$slot",
+            )
+        },
+    )
+
+    private val deck = listOf(
+        outfit("outfit-1", "a"),
+        outfit("outfit-2", "b"),
+        outfit("outfit-3", "c"),
+        outfit("outfit-4", "d"),
+    )
+
+    @Test fun shuffleCursorLockAndCountsRestore() {
+        val controller = ShuffleController(deck)
+        controller.like()
+        controller.skip()
+        controller.selectSlot(2)
+        assertTrue(controller.toggleLockSelected())
+        val saved = controller.snapshot()
+
+        val restored = ShuffleController(deck)
+        restored.restoreSavedState(saved)
+        assertEquals("3 / 4", restored.pageLabel)
+        assertEquals(setOf(2), restored.lockedSlots)
+        assertEquals("c-item-2", restored.current.items[2].id)
+        assertEquals(1, restored.likedOutfits.size)
+        assertEquals(1, restored.skippedCount)
+        assertFalse(restored.finished)
+    }
+
+    @Test fun shuffleFinishedRestoresWithoutLooping() {
+        val controller = ShuffleController(deck)
+        repeat(4) { controller.skip() }
+        assertTrue(controller.finished)
+        val restored = ShuffleController(deck)
+        restored.restoreSavedState(controller.snapshot())
+        assertTrue(restored.finished)
+        assertEquals("4 / 4", restored.pageLabel)
+        assertFalse(restored.skip())
+    }
+
+    @Test fun shuffleCursorClampsWhenDeckShrinksAndDropsMissingLock() {
+        val saved = ShuffleSavedState(
+            cursorOutfitId = "gone",
+            cursorIndex = 9,
+            lockedItemIdsBySlot = mapOf(1 to "gone-item"),
+            finished = true,
+        )
+        val restored = ShuffleController(deck.take(2))
+        restored.restoreSavedState(saved)
+        assertEquals("2 / 2", restored.pageLabel)
+        assertTrue(restored.lockedSlots.isEmpty())
+        assertTrue(restored.finished)
+    }
+
+    @Test fun shuffleSaverRoundTripsAndUnknownSchemaFallsBack() {
+        val saved = ShuffleSavedState(
+            cursorOutfitId = "outfit-3",
+            cursorIndex = 2,
+            cursorItemIds = setOf("c-item-0", "c-item-1"),
+            lockedItemIdsBySlot = mapOf(2 to "c-item-2"),
+            lockedSlots = setOf(2),
+            likedOutfitIds = setOf("outfit-1"),
+            skippedCount = 1,
+            finished = false,
+            selectedSlot = 2,
+        )
+        val encoded = with(saverScope) { with(ShuffleSavedStateSaver) { save(saved) } }
+        assertEquals(saved, ShuffleSavedStateSaver.restore(encoded!!))
+
+        val restored = ShuffleController(deck)
+        restored.restoreSavedState(saved.copy(schemaVersion = 99))
+        assertEquals("1 / 4", restored.pageLabel)
+    }
+
+    @Test fun demoLockWithBlankItemIdRestoresBySlot() {
+        val controller = ShuffleController(demoShuffleOutfits)
+        controller.selectSlot(1)
+        assertTrue(controller.toggleLockSelected())
+        val restored = ShuffleController(demoShuffleOutfits)
+        assertTrue(restored.isFreshSession)
+        restored.restoreSavedState(controller.snapshot())
+        assertEquals(setOf(1), restored.lockedSlots)
+        assertFalse(restored.isFreshSession)
+    }
+
+    @Test fun freshSessionIgnoresRoomLikedSync() {
+        val restored = ShuffleController(deck)
+        restored.setLikedOutfits(listOf(deck[0]))
+        assertTrue(restored.isFreshSession)
+    }
+
+    @Test fun tryOnGeneratingRestoresAsRetryableFailure() {
+        val controller = TryOnController(deck)
+        controller.selectMode(TryOnViewMode.LAYERS)
+        controller.startGeneration()
+        val saved = controller.snapshot()
+        assertEquals(TryOnSavedState.KIND_GENERATING, saved.generationKind)
+
+        val restored = TryOnController(deck)
+        restored.restoreSavedState(saved)
+        assertFalse(restored.isGenerating)
+        assertTrue(restored.generation is TryOnGenerationState.Failed)
+        assertEquals(TryOnViewMode.EXPLODED, restored.mode)
+        restored.retryGeneration()
+        assertTrue(restored.isGenerating)
+    }
+
+    @Test fun tryOnSegmentRestoresAndMismatchedOutfitKeepsGeneration() {
+        val saved = TryOnSavedState(
+            segment = TryOnViewMode.LAYERS.name,
+            outfitId = "other-outfit",
+            generationKind = TryOnSavedState.KIND_GENERATING,
+        )
+        val restored = TryOnController(deck)
+        restored.restoreSavedState(saved)
+        assertEquals(TryOnViewMode.LAYERS, restored.mode)
+        assertTrue(restored.generation is TryOnGenerationState.Ready)
+    }
+
+    @Test fun tryOnSaverRoundTripsAndUnknownSchemaFallsBack() {
+        val saved = TryOnSavedState(
+            segment = TryOnViewMode.EXPLODED.name,
+            outfitId = "outfit-1",
+            generationKind = TryOnSavedState.KIND_FAILED,
+            failureMessage = "没生成成功",
+        )
+        val encoded = with(saverScope) { with(TryOnSavedStateSaver) { save(saved) } }
+        assertEquals(saved, TryOnSavedStateSaver.restore(encoded!!))
+
+        val restored = TryOnController(deck)
+        restored.restoreSavedState(saved.copy(schemaVersion = 99))
+        assertEquals(TryOnViewMode.ON_BODY, restored.mode)
+        assertTrue(restored.generation is TryOnGenerationState.Ready)
+    }
+}
