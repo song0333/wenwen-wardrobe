@@ -45,6 +45,8 @@ import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowimport.demoPendingParams
 import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
@@ -475,6 +477,57 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/today-error-dark.png")
+    }
+
+    @Test fun todayRealLight() {
+        setTodayReal(darkTheme = false)
+        capture("src/test/screenshots/today-real-light.png")
+    }
+
+    @Test fun todayRealDark() {
+        setTodayReal(darkTheme = true)
+        capture("src/test/screenshots/today-real-dark.png")
+    }
+
+    /** 生产真实态（Issue #169）：五件真照片拼图加缺图占位，无演示徽标。 */
+    private fun setTodayReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("today-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val outfit = TodayOutfit(
+            id = "recommended-real",
+            weatherLine = "",
+            reason = "我的大衣配直筒裤，保暖又利落。",
+            items = listOf(
+                TodayItem("我的大衣", "驼色", GarmentKind.COAT, id = "r-outer", photoHash = "hash-outer"),
+                TodayItem("我的针织衫", "奶白", GarmentKind.TOP, id = "r-top", photoHash = "hash-top"),
+                TodayItem("我的直筒裤", "浅灰", GarmentKind.BOTTOM, id = "r-bottom"),
+                TodayItem("我的乐福鞋", "黑色", GarmentKind.SHOES, id = "r-shoes", photoHash = "hash-shoes"),
+                TodayItem("我的托特包", "燕麦棕", GarmentKind.BAG, id = "r-bag"),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Scaffold(
+                    bottomBar = {
+                        WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {})
+                    },
+                ) { padding ->
+                    TodayScreen(
+                        onNavigate = {},
+                        initialState = TodayUiState.Content(listOf(outfit)),
+                        isDemo = false,
+                        photoFileFor = { photoFile },
+                        modifier = Modifier.padding(padding),
+                    )
+                }
+            }
+        }
     }
 
     @Composable
