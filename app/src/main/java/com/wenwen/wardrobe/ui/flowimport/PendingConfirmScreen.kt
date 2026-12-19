@@ -120,14 +120,18 @@ fun PendingConfirmScreen(
     }
 
     val remaining = if (version >= 0) controller.remaining else 0
+    // 主按钮与跳过行固定在底部：参数区再长也不把跳过推出首屏。
+    val showActions = initialState !is PendingUiState.Loading &&
+        !(initialState is PendingUiState.Error && controller.current == null) &&
+        !(showSummary && initialState is PendingUiState.Summary) &&
+        controller.current != null
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(bottom = navigationBarBottom + 16.dp),
+            .padding(bottom = navigationBarBottom + 12.dp),
     ) {
         Spacer(Modifier.height(20.dp))
         FlowHeader(
@@ -141,6 +145,9 @@ fun PendingConfirmScreen(
         )
         Spacer(Modifier.height(14.dp))
 
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        ) {
         when {
             initialState is PendingUiState.Loading -> {
                 FlowMessageCard("正在读取待确认的件…", null) {}
@@ -234,82 +241,86 @@ fun PendingConfirmScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(24.dp))
-                FlowPrimaryButton(
-                    text = when {
-                        confirming -> "正在入库…"
-                        remaining > 1 -> "确认入库，下一件"
-                        else -> "确认入库"
-                    },
-                    enabled = item.canConfirm && !confirming,
-                    onClick = {
-                        fun afterConfirm() {
-                            if (controller.confirmById(item.id)) {
-                                onConfirmed(item)
-                                queueChanged()
-                                refresh(
-                                    if (controller.current == null) {
-                                        "都确认完了"
-                                    } else {
-                                        "已入库，还剩 ${controller.remaining} 件"
-                                    },
-                                )
-                            }
-                        }
-                        if (onConfirmRequest != null) {
-                            confirming = true
-                            statusText = "正在入库，照片和已填的都保留"
-                            onConfirmRequest(item) { ok ->
-                                confirming = false
-                                if (ok) {
-                                    afterConfirm()
-                                } else {
-                                    refresh("入库没成功，这件和已填的都保留，再试一次")
-                                }
-                            }
-                        } else {
-                            afterConfirm()
-                        }
-                    },
-                )
-                if (!item.canConfirm) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "还差${item.missingFields.joinToString("、") { it.label }}，填完就能入库",
-                        style = WenwenTokens.Typography.caption,
-                        color = colors.accentCamel,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Box(
-                    Modifier.fillMaxWidth()
-                        .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(enabled = remaining > 1 && !confirming, role = Role.Button) {
-                            if (controller.skipCurrent()) {
-                                queueChanged()
-                                refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
-                            }
-                        }
-                        .semantics {
-                            contentDescription = if (remaining > 1) {
-                                "跳过这件，稍后再确认"
-                            } else {
-                                "只剩这一件，不能跳过，确认完就结束"
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (remaining > 1) "跳过这件 · 稍后再确认" else "只剩这一件，确认完就结束",
-                        style = WenwenTokens.Typography.caption,
-                        color = colors.textSecondary,
-                    )
-                }
             }
         }
         Spacer(Modifier.height(8.dp))
         FlowStatusText(statusText)
+        }
+        if (showActions) {
+            val item = controller.current!!
+            Spacer(Modifier.height(12.dp))
+            FlowPrimaryButton(
+                text = when {
+                    confirming -> "正在入库…"
+                    remaining > 1 -> "确认入库，下一件"
+                    else -> "确认入库"
+                },
+                enabled = item.canConfirm && !confirming,
+                onClick = {
+                    fun afterConfirm() {
+                        if (controller.confirmById(item.id)) {
+                            onConfirmed(item)
+                            queueChanged()
+                            refresh(
+                                if (controller.current == null) {
+                                    "都确认完了"
+                                } else {
+                                    "已入库，还剩 ${controller.remaining} 件"
+                                },
+                            )
+                        }
+                    }
+                    if (onConfirmRequest != null) {
+                        confirming = true
+                        statusText = "正在入库，照片和已填的都保留"
+                        onConfirmRequest(item) { ok ->
+                            confirming = false
+                            if (ok) {
+                                afterConfirm()
+                            } else {
+                                refresh("入库没成功，这件和已填的都保留，再试一次")
+                            }
+                        }
+                    } else {
+                        afterConfirm()
+                    }
+                },
+            )
+            if (!item.canConfirm) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "还差${item.missingFields.joinToString("、") { it.label }}，填完就能入库",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.accentCamel,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(
+                Modifier.fillMaxWidth()
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable(enabled = remaining > 1 && !confirming, role = Role.Button) {
+                        if (controller.skipCurrent()) {
+                            queueChanged()
+                            refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
+                        }
+                    }
+                    .semantics {
+                        contentDescription = if (remaining > 1) {
+                            "跳过这件，稍后再确认"
+                        } else {
+                            "只剩这一件，不能跳过，确认完就结束"
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (remaining > 1) "跳过这件 · 稍后再确认" else "只剩这一件，确认完就结束",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+        }
     }
 }
 

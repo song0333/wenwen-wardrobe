@@ -141,8 +141,21 @@ object TagParamsCodec {
 
     fun decodeJson(json: JSONObject): ItemTagParams {
         val uncertain = mutableSetOf<String>()
-        val schemaVersion = json.optInt("schemaVersion", ItemTagParams.CURRENT_SCHEMA_VERSION)
-            .takeIf { it >= 1 } ?: ItemTagParams.CURRENT_SCHEMA_VERSION
+        val schemaVersion = run {
+            if (!json.has("schemaVersion") || json.isNull("schemaVersion")) {
+                return@run ItemTagParams.CURRENT_SCHEMA_VERSION
+            }
+            val raw = json.opt("schemaVersion") as? Number
+            val value = raw?.toDouble()
+            when {
+                value == null || value % 1.0 != 0.0 || value < 1 ->
+                    ItemTagParams.CURRENT_SCHEMA_VERSION
+                // 超出 Int 范围的高版本不能截断回落，按最高版本标记，
+                // 备份层据此整包拒绝。
+                value > Int.MAX_VALUE -> Int.MAX_VALUE
+                else -> value.toInt()
+            }
+        }
 
         fun <T : Enum<T>> enumField(field: String, values: Array<T>): T? {
             if (!json.has(field) || json.isNull(field)) return null
@@ -179,13 +192,13 @@ object TagParamsCodec {
 
         fun intField(field: String, range: IntRange): Int? {
             if (!json.has(field) || json.isNull(field)) return null
-            val raw = json.opt(field)
-            val value = (raw as? Number)?.toInt()
-            if (value == null || value !in range || (raw is Double && raw % 1.0 != 0.0)) {
+            val raw = (json.opt(field) as? Number)?.toDouble()
+            // 先验整数性与原始范围再转换，溢出值不许截断成可信值。
+            if (raw == null || raw % 1.0 != 0.0 || raw < range.first || raw > range.last) {
                 uncertain += field
                 return null
             }
-            return value
+            return raw.toInt()
         }
 
         fun boolField(field: String): Boolean? {
@@ -223,10 +236,15 @@ object TagParamsCodec {
             val field = TagParamField.TEMP_RANGE
             if (!json.has(field) || json.isNull(field)) return@run null
             val array = json.optJSONArray(field)
-            val min = (array?.opt(0) as? Number)?.toInt()
-            val max = (array?.opt(1) as? Number)?.toInt()
+            fun strictInt(index: Int): Int? {
+                val raw = (array?.opt(index) as? Number)?.toDouble() ?: return null
+                if (raw % 1.0 != 0.0 || raw < -40 || raw > 50) return null
+                return raw.toInt()
+            }
+            val min = strictInt(0)
+            val max = strictInt(1)
             if (array == null || array.length() != 2 || min == null || max == null ||
-                min > max || min !in -40..50 || max !in -40..50
+                min > max
             ) {
                 uncertain += field
                 null

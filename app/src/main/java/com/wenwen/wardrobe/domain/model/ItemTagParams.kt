@@ -340,10 +340,18 @@ data class ItemTagParams(
         lastUserEditedAt = editedAt,
     )
 
+    /** 身份层（品类、名称、季节）朋友改过：记来源，重新识别不覆盖。 */
+    fun withIdentityEdit(field: String, editedAt: Long): ItemTagParams = copy(
+        source = source + (field to ParamSource.USER),
+        confidence = confidence - field,
+        uncertainFields = uncertainFields - field,
+        lastUserEditedAt = editedAt,
+    )
+
     fun validate() {
-        require(schemaVersion in 1..CURRENT_SCHEMA_VERSION) {
-            "参数结构版本不认识：$schemaVersion"
-        }
+        // 高于当前版本的参数来自更新的 App：本地记录照常可编辑保存，
+        // 不认识的字段在保存时丢弃并已标不确定；备份导入仍整包拒绝。
+        require(schemaVersion >= 1) { "参数结构版本不合法：$schemaVersion" }
         require(secondaryColors.size <= MAX_SECONDARY_COLORS) { "辅色最多 $MAX_SECONDARY_COLORS 个" }
         secondaryColors.forEach {
             require(it.name.isNotBlank() && it.name.length <= 12) { "辅色名称不合法" }
@@ -496,3 +504,7 @@ fun mergeRecognizedParams(old: ItemTagParams?, recognized: ItemTagParams): ItemT
         lastUserEditedAt = old.lastUserEditedAt,
     )
 }
+
+/** 参数为空时新建只记身份层来源的对象，朋友改过品类、名称、季节不丢标记。 */
+fun ItemTagParams?.markIdentityEdited(field: String, editedAt: Long): ItemTagParams =
+    (this ?: ItemTagParams()).withIdentityEdit(field, editedAt)

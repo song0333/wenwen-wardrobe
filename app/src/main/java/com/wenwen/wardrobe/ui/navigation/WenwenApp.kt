@@ -1767,11 +1767,16 @@ fun WenwenApp(
                                         restored.copy(
                                             name = editable.name,
                                             category = editable.category ?: restored.category,
-                                            seasons = editable.seasons
-                                                .takeIf { it.isNotEmpty() }?.toList()
-                                                ?: restored.seasons,
-                                            tagParams = editable.tagParams
-                                                ?: restored.tagParams,
+                                            seasons = if (editable.hasSeasons) {
+                                                editable.seasons.toList()
+                                            } else {
+                                                restored.seasons
+                                            },
+                                            tagParams = if (editable.hasTagParams) {
+                                                editable.tagParams
+                                            } else {
+                                                restored.tagParams
+                                            },
                                         ),
                                     )
                                 }
@@ -1783,11 +1788,16 @@ fun WenwenApp(
                                         current.copy(
                                             name = editable.name,
                                             category = editable.category ?: current.category,
-                                            seasons = editable.seasons
-                                                .takeIf { it.isNotEmpty() }?.toList()
-                                                ?: current.seasons,
-                                            tagParams = editable.tagParams
-                                                ?: current.tagParams,
+                                            seasons = if (editable.hasSeasons) {
+                                                editable.seasons.toList()
+                                            } else {
+                                                current.seasons
+                                            },
+                                            tagParams = if (editable.hasTagParams) {
+                                                editable.tagParams
+                                            } else {
+                                                current.tagParams
+                                            },
                                         ),
                                     )
                                 }

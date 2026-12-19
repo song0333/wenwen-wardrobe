@@ -5,6 +5,7 @@ import com.wenwen.wardrobe.domain.model.Closure
 import com.wenwen.wardrobe.domain.model.ColorFamily
 import com.wenwen.wardrobe.domain.model.GarmentLength
 import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.markIdentityEdited
 import com.wenwen.wardrobe.domain.model.LayerRole
 import com.wenwen.wardrobe.domain.model.Lightness
 import com.wenwen.wardrobe.domain.model.MaterialLook
@@ -282,6 +283,7 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         val params = (item.tagParams ?: ItemTagParams()).withUserEdit(
             TagParamField.SUBCATEGORY, editedAt,
         ) { it.copy(subcategory = subcategory) }
+            .withIdentityEdit(TagParamField.CATEGORY, editedAt)
         item.copy(
             category = category,
             categoryLabel = label,
@@ -292,7 +294,13 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
 
     /** 名称填框修改。清空保留空名，确认按钮按必填拦住并就近提示。 */
     fun updateName(name: String) = updateCurrent {
-        it.copy(name = name.take(30))
+        it.copy(
+            name = name.take(30),
+            tagParams = it.tagParams.markIdentityEdited(
+                TagParamField.NAME, System.currentTimeMillis(),
+            ),
+            uncertainFields = it.uncertainFields - PendingField.NAME,
+        )
     }
 
     /** 自动标签胶囊或更多参数改一项，来源记朋友修改。 */
@@ -303,7 +311,13 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     /** 季节多选切换。改过季节就清掉季节的不确定标记。 */
     fun toggleSeason(season: Season) = updateCurrent {
         val next = if (season in it.seasons) it.seasons - season else it.seasons + season
-        it.copy(seasons = next, uncertainFields = it.uncertainFields - PendingField.SEASON)
+        it.copy(
+            seasons = next,
+            tagParams = it.tagParams.markIdentityEdited(
+                TagParamField.SEASONS, System.currentTimeMillis(),
+            ),
+            uncertainFields = it.uncertainFields - PendingField.SEASON,
+        )
     }
 
     /**

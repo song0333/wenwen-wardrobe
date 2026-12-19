@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
@@ -61,6 +62,8 @@ data class SessionItem(
     @DrawableRes val imageRes: Int = R.drawable.demo_item_coat,
     val liked: Boolean = false,
     val deleted: Boolean = false,
+    val seasons: Set<Season> = emptySet(),
+    val tagParams: ItemTagParams? = null,
 )
 
 /**
@@ -93,6 +96,8 @@ class DemoSessionStore {
                     name = entry.name,
                     category = entry.category,
                     meta = entry.detail,
+                    seasons = entry.seasons,
+                    tagParams = entry.tagParams,
                     imageRes = entry.imageRes ?: R.drawable.demo_item_coat,
                 ),
             )
@@ -154,11 +159,18 @@ class DemoSessionStore {
         }
     }
 
-    /** 20 编辑回写演示会话：改名、删除与撤销删除都落在这里。 */
+    /** 20 编辑回写演示会话：名称、品类、季节、标签参数、删除都落在这里。 */
     fun applyEdit(editable: EditableItem, deleted: Boolean) {
         val current = items[editable.id] ?: return
         items[editable.id] = current.copy(
             name = editable.name,
+            category = editable.category ?: current.category,
+            seasons = if (editable.hasSeasons) editable.seasons else current.seasons,
+            tagParams = if (editable.hasTagParams) {
+                editable.tagParams
+            } else {
+                current.tagParams
+            },
             deleted = deleted,
         )
     }
@@ -305,14 +317,23 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     category = category,
     seasons = seasons.toSet(),
     tagParams = tagParams,
+    // 真实单品参数与季节为空也是真状态，撤销回空必须写空。
+    hasTagParams = true,
+    hasSeasons = true,
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(
     id = id,
     name = name,
-    categoryLabel = category.flowLabel(),
-    seasonLabel = seasonLabel,
+    categoryLabel = tagParams?.subcategory?.let { "${category.flowLabel()} · ${it.label}" }
+        ?: category.flowLabel(),
+    seasonLabel = seasons.takeIf { it.isNotEmpty() }
+        ?.joinToString("、") { it.flowLabel() } ?: seasonLabel,
     category = category,
+    seasons = seasons,
+    tagParams = tagParams,
+    hasTagParams = true,
+    hasSeasons = true,
 )
 
 fun WardrobeItem.toDetailData(): ItemDetailData =

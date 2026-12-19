@@ -220,4 +220,30 @@ class FlowEditControllerTest {
         assertEquals(TryOnState.Ready, controller.tryOn)
     }
 
+
+    @Test fun undoAddedParamsRestoresEmptyWithWriteFlag() {
+        // 旧单品参数为空：添加后撤销，回写标记仍为真且参数为空，
+        // 宿主据此写空，不保留刚添加的参数（PR #147 评审 P1）。
+        val controller = EditItemController(item().copy(hasTagParams = true))
+        controller.updateTagParams(
+            com.wenwen.wardrobe.domain.model.ItemTagParams(
+                pattern = com.wenwen.wardrobe.domain.model.Pattern.SOLID,
+            ),
+        )
+        assertTrue(controller.item.hasTagParams)
+        assertTrue(controller.undo())
+        assertTrue(controller.item.hasTagParams)
+        org.junit.Assert.assertNull(controller.item.tagParams)
+    }
+
+    @Test fun identityEditsMarkUserSource() {
+        val controller = EditItemController(item())
+        assertTrue(controller.rename("新名字"))
+        assertEquals(
+            com.wenwen.wardrobe.domain.model.ParamSource.USER,
+            controller.item.tagParams?.source?.get(
+                com.wenwen.wardrobe.domain.model.TagParamField.NAME,
+            ),
+        )
+    }
 }

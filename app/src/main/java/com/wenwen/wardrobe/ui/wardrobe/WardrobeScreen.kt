@@ -258,8 +258,19 @@ fun WardrobeScreen(
                                 query = query,
                                 filterLabel = activeFilter.label,
                                 onClear = {
-                                    controller.clearAll()
-                                    query = ""
+                                    // 清空只清当前空因：搜索无结果只清搜索，
+                                    // 筛选无结果只清参数筛选，互不误清。
+                                    when (emptyReason) {
+                                        WardrobeEmptyReason.SEARCH_NO_RESULT -> {
+                                            controller.setQuery("")
+                                            query = ""
+                                        }
+                                        WardrobeEmptyReason.FILTER_NO_RESULT ->
+                                            controller.setParamFilter(
+                                                WardrobeParamFilter(),
+                                            )
+                                        else -> controller.clearAll()
+                                    }
                                     version++
                                 },
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
@@ -497,26 +508,21 @@ private fun WardrobeSearchAndFilters(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            WardrobeFilter.entries.forEach { item ->
-                WardrobeChip(
-                    label = item.label,
-                    selected = filter == item,
-                    onClick = { if (enabled) onFilterChange(item) },
-                )
-            }
-            // 常用筛选接在分类胶囊行尾，不增首屏高度（Issue #144）。
+            // 常用筛选紧跟全部，首屏可见；分类胶囊随后横滚（Issue #144）。
             WardrobeChip(
-                label = if (paramFilter.seasons.isEmpty()) {
-                    "季节"
-                } else {
-                    "季节·" + paramFilter.seasons.sortedBy { it.ordinal }
-                        .joinToString("") { seasonShortLabel(it) }
-                },
+                label = WardrobeFilter.ALL.label,
+                selected = filter == WardrobeFilter.ALL,
+                onClick = { if (enabled) onFilterChange(WardrobeFilter.ALL) },
+            )
+            // 季节、色系、更多筛选不增首屏高度。
+            // 入口文案固定短词，已选值在下方已选胶囊展示，长文案不挤掉更多筛选。
+            WardrobeChip(
+                label = "季节",
                 selected = paramFilter.seasons.isNotEmpty(),
                 onClick = { if (enabled) sheetField = TagParamField.SEASONS },
             )
             WardrobeChip(
-                label = paramFilter.colorFamily?.let { "色系·${it.label}" } ?: "色系",
+                label = "色系",
                 selected = paramFilter.colorFamily != null,
                 onClick = { if (enabled) sheetField = TagParamField.COLOR_FAMILY },
             )
@@ -528,6 +534,15 @@ private fun WardrobeSearchAndFilters(
                 selected = showMore || moreCount > 0,
                 onClick = { if (enabled) showMore = !showMore },
             )
+            WardrobeFilter.entries
+                .filter { it != WardrobeFilter.ALL }
+                .forEach { item ->
+                    WardrobeChip(
+                        label = item.label,
+                        selected = filter == item,
+                        onClick = { if (enabled) onFilterChange(item) },
+                    )
+                }
         }
         if (showMore) {
             FlowRow(

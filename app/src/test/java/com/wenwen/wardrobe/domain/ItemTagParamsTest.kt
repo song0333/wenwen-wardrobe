@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.domain
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.GarmentLength
 import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.markIdentityEdited
 import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.Pattern
 import com.wenwen.wardrobe.domain.model.Season
@@ -204,7 +205,25 @@ class ItemTagParamsTest {
             ).validate()
         }
         assertThrows(IllegalArgumentException::class.java) {
-            ItemTagParams(schemaVersion = 99).validate()
+            ItemTagParams(schemaVersion = 0).validate()
         }
+    }
+
+    @Test fun identityEditsMarkUserSourceFromEmpty() {
+        val marked = (null as ItemTagParams?)
+            .markIdentityEdited(TagParamField.NAME, 5L)
+            .withIdentityEdit(TagParamField.SEASONS, 6L)
+        assertTrue(marked.isUserEdited(TagParamField.NAME))
+        assertTrue(marked.isUserEdited(TagParamField.SEASONS))
+        assertEquals(6L, marked.lastUserEditedAt)
+        val merged = mergeRecognizedParams(
+            marked,
+            ItemTagParams(
+                source = mapOf(TagParamField.NAME to ParamSource.MODEL),
+                confidence = mapOf(TagParamField.NAME to 0.9),
+            ),
+        )
+        assertEquals(ParamSource.USER, merged.source[TagParamField.NAME])
+        assertTrue(TagParamField.NAME !in merged.confidence)
     }
 }

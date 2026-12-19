@@ -5,6 +5,7 @@ import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.markIdentityEdited
 
 
 /**
@@ -30,6 +31,14 @@ data class EditableItem(
     val category: Category? = null,
     val seasons: Set<Season> = emptySet(),
     val tagParams: ItemTagParams? = null,
+    /**
+     * 参数是否由真实单品带入或朋友改过。为真时 tagParams 为空表示
+     * 主动清空（含撤销回空），回写必须写空；为假表示本会话没提供
+     * 参数，回写保留库里原值。
+     */
+    val hasTagParams: Boolean = false,
+    /** 季节是否由真实单品带入或朋友改过；为真时空集合表示撤销回空，回写写空。 */
+    val hasSeasons: Boolean = false,
 )
 
 sealed interface EditUiState {
@@ -89,7 +98,13 @@ class EditItemController(
         }
         if (trimmed == item.name) return true
         snapshot("改名")
-        item = item.copy(name = trimmed)
+        item = item.copy(
+            name = trimmed,
+            tagParams = item.tagParams.markIdentityEdited(
+                TagParamField.NAME, System.currentTimeMillis(),
+            ),
+            hasTagParams = true,
+        )
         message = "已改名为「$trimmed」，可撤销"
         return true
     }
@@ -98,10 +113,15 @@ class EditItemController(
     fun updateCategory(category: Category, label: String, subcategory: Subcategory?) {
         if (deleted) return
         snapshot("改品类")
+        val editedAt = System.currentTimeMillis()
         val params = (item.tagParams ?: ItemTagParams()).withUserEdit(
-            TagParamField.SUBCATEGORY, System.currentTimeMillis(),
+            TagParamField.SUBCATEGORY, editedAt,
         ) { it.copy(subcategory = subcategory) }
-        item = item.copy(category = category, categoryLabel = label, tagParams = params)
+            .withIdentityEdit(TagParamField.CATEGORY, editedAt)
+        item = item.copy(
+            category = category, categoryLabel = label,
+            tagParams = params, hasTagParams = true,
+        )
         message = "品类已改成$label，可撤销"
     }
 
@@ -114,7 +134,15 @@ class EditItemController(
             return false
         }
         snapshot("改季节")
-        item = item.copy(seasons = next, seasonLabel = seasonLabel)
+        item = item.copy(
+            seasons = next,
+            hasSeasons = true,
+            seasonLabel = seasonLabel,
+            tagParams = item.tagParams.markIdentityEdited(
+                TagParamField.SEASONS, System.currentTimeMillis(),
+            ),
+            hasTagParams = true,
+        )
         message = "季节已更新，可撤销"
         return true
     }
@@ -123,7 +151,7 @@ class EditItemController(
     fun updateTagParams(params: ItemTagParams) {
         if (deleted) return
         snapshot("改标签")
-        item = item.copy(tagParams = params)
+        item = item.copy(tagParams = params, hasTagParams = true)
         message = "标签已更新，可撤销"
     }
 

@@ -64,7 +64,7 @@ enum class WardrobeEmptyReason { SEARCH_NO_RESULT, CATEGORY_EMPTY, FILTER_NO_RES
 
 /**
  * 衣橱参数筛选（Issue #144）。常用：季节、色系；更多：子品类、图案、长度、
- * 廓形、保暖度、风格、场合、正式度。跨字段 AND，同字段单选；
+ * 廓形、保暖度、风格、场合、正式度。跨字段 AND；季节多选任一命中，其余维度单选；
  * 没填该参数的旧单品在该筛选下不命中，界面明示已筛选数量并可一键清空。
  */
 data class WardrobeParamFilter(

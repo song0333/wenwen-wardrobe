@@ -285,4 +285,22 @@ class TagParamsCodecTest {
         assertEquals(ItemTagParams.CURRENT_SCHEMA_VERSION, decoded.schemaVersion)
         assertEquals(Pattern.SOLID, decoded.pattern)
     }
+
+    @Test fun overflowNumbersNotTruncatedIntoTrustedValues() {
+        val json = JSONObject(
+            """{"schemaVersion":4294967297,"warmth":4294967298,""" +
+                """"tempRange":[10.9,20.9]}""",
+        )
+        val decoded = TagParamsCodec.decodeJson(json)
+        assertEquals(Int.MAX_VALUE, decoded.schemaVersion)
+        assertNull(decoded.warmth)
+        assertNull(decoded.tempRange)
+        assertTrue(TagParamField.WARMTH in decoded.uncertainFields)
+        assertTrue(TagParamField.TEMP_RANGE in decoded.uncertainFields)
+    }
+
+    @Test fun newerLocalParamsStayEditable() {
+        // 高版本本地参数可校验保存，备份导入整包拒绝另测。
+        ItemTagParams(schemaVersion = 99).validate()
+    }
 }
