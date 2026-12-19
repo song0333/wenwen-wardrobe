@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 18 选择器真实数据纯逻辑（Issue #166）：状态、映射、筛选、同步保留。 */
-class SelectorRealDataTest {
+class SelectorRealDataControllerTest {
 
     private fun realItem(
         id: String,
