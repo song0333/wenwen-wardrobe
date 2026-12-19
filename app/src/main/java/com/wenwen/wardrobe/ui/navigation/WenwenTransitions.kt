@@ -6,11 +6,11 @@ package com.wenwen.wardrobe.ui.navigation
  * 口径：二级页短淡入、无横向滑入，避免与今日叠卡和洗牌
  * 左右滑手势混淆；预测性返回进度只驱动当前页轻微缩放与变淡，
  * 取消手势不改栈；减少动效（系统动画缩放为 0 或应用内开关）
- * 时静态切换。数值与设计令牌 durationStandard 对齐取短档。
+ * 时静态切换。时长与曲线对齐 UI-SPECS 页面切换定版 280ms 标准缓出。
  */
 object WenwenTransitions {
     /** 进入淡入时长毫秒。 */
-    const val ENTER_FADE_MS: Int = 180
+    const val ENTER_FADE_MS: Int = 280
 
 
     /** 预测返回拖满时当前页最小缩放。 */

@@ -2962,7 +2962,7 @@ fun WenwenApp(
             enterAlpha.snapTo(1f)
         } else {
             enterAlpha.snapTo(0f)
-            enterAlpha.animateTo(1f, tween(WenwenTransitions.ENTER_FADE_MS))
+            enterAlpha.animateTo(1f, tween(WenwenTransitions.ENTER_FADE_MS, easing = WenwenTokens.Motion.easingStandard))
         }
     }
     Box(

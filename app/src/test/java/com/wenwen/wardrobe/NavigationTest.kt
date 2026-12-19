@@ -584,7 +584,7 @@ class NavigationTest {
         assertTrue(WenwenTransitions.reduceMotion(1f, true))
         assertFalse(WenwenTransitions.reduceMotion(1f, false))
         assertEquals(0, WenwenTransitions.enterDurationMs(true))
-        assertTrue(WenwenTransitions.enterDurationMs(false) in 1..250)
+        assertEquals(280, WenwenTransitions.enterDurationMs(false))
     }
 
     @Test fun predictiveProgressMapsAndClamps() {
