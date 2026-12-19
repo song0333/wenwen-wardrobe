@@ -777,27 +777,40 @@ fun WenwenApp(
                 val input = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)
                 } ?: error("压缩包打不开")
-                val summary = input.use { stream ->
-                    importZipPhotos(stream, knownHashes) { bytes ->
-                        // 逐张落照片并确认草稿落盘后才计成功，进程退出
-                        // 不留没有恢复记录的照片；草稿失败中止整包。
-                        val imported = withContext(Dispatchers.IO) {
-                            store.importPhoto(bytes)
+                // 解压与哈希在 IO 线程，登记草稿切回主线程改状态。
+                val summary = withContext(Dispatchers.IO) {
+                    input.use { stream ->
+                        importZipPhotos(stream, knownHashes) { bytes ->
+                            // 逐张落照片并确认草稿落盘后才计成功，进程退出
+                            // 不留没有恢复记录的照片；草稿失败回滚并中止。
+                            val imported = store.importPhoto(bytes)
+                            val shotId = IntakeService.newShotId()
+                            val label = withContext(Dispatchers.Main) {
+                                val nextLabel = "第${intakeShots.size + 1}件"
+                                intakeShots = intakeShots + CapturedShot(
+                                    id = shotId,
+                                    label = nextLabel,
+                                    photoHash = imported.photoHash,
+                                    thumbPath = imported.files[PhotoTier.THUMB]
+                                        ?.absolutePath,
+                                )
+                                nextLabel
+                            }
+                            if (!persistDraftAwait(intakeShots)) {
+                                withContext(Dispatchers.Main) {
+                                    intakeShots = intakeShots
+                                        .filterNot { it.id == shotId }
+                                }
+                                store.deletePhoto(
+                                    imported.photoHash,
+                                    referencedHashes = knownHashes +
+                                        registered.map { it.third.photoHash },
+                                )
+                                throw ZipImportFatal("草稿没存上")
+                            }
+                            registered += Triple(shotId, label, imported)
+                            imported.photoHash
                         }
-                        val shotId = IntakeService.newShotId()
-                        val label = "第${intakeShots.size + 1}件"
-                        intakeShots = intakeShots + CapturedShot(
-                            id = shotId,
-                            label = label,
-                            photoHash = imported.photoHash,
-                            thumbPath = imported.files[PhotoTier.THUMB]
-                                ?.absolutePath,
-                        )
-                        if (!persistDraftAwait(intakeShots)) {
-                            throw ZipImportFatal("草稿没存上")
-                        }
-                        registered += Triple(shotId, label, imported)
-                        imported.photoHash
                     }
                 }
                 registered.forEach { (shotId, label, imported) ->
@@ -2268,6 +2281,7 @@ fun WenwenApp(
                         version++
                     },
                     onAlbumImport = { if (intakeReal) launchAlbum() },
+                    notice = zipImportNotice,
                     onGoPending = { summary ->
                         if (intakeReal) {
                             openPendingQueue()

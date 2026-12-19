@@ -37,17 +37,24 @@ data class ZipImportSummary(
 
     /** 给朋友看的一句汇总，数字口径与字段一致。 */
     fun message(): String {
-        val parts = mutableListOf("导入 $importedCount 张")
-        if (duplicates > 0) parts += "重复跳过 $duplicates 张"
-        if (badImages > 0) parts += "坏图跳过 $badImages 张"
-        if (tooLarge > 0) parts += "太大跳过 $tooLarge 张"
-        if (skippedNonImage > 0) parts += "非图片跳过 $skippedNonImage 个"
-        if (truncated) parts += "后面的没处理"
-        val summary = parts.joinToString("，")
+        val counts = mutableListOf<String>()
+        if (duplicates > 0) counts += "重复跳过 $duplicates 张"
+        if (badImages > 0) counts += "坏图跳过 $badImages 张"
+        if (tooLarge > 0) counts += "太大跳过 $tooLarge 张"
+        if (skippedNonImage > 0) counts += "非图片跳过 $skippedNonImage 个"
+        if (truncated) counts += "后面的没处理"
         return when {
-            fatalMessage != null -> "$fatalMessage（$summary）"
-            importedCount > 0 -> "$summary。照片已存本地草稿，后台演示识别中"
-            else -> summary
+            fatalMessage != null -> if (counts.isEmpty()) {
+                fatalMessage
+            } else {
+                "$fatalMessage（${counts.joinToString("，")}）"
+            }
+            importedCount > 0 -> {
+                val head = (listOf("导入 $importedCount 张") + counts)
+                    .joinToString("，")
+                "$head。照片已存本地草稿，后台演示识别中"
+            }
+            else -> (listOf("导入 0 张") + counts).joinToString("，")
         }
     }
 }
@@ -137,11 +144,11 @@ suspend fun importZipPhotos(
                     continue
                 }
                 // 按实际解压流限字节，超限只跳这一张，继续下一条目。
-                val bytes = readEntryCapped(zip, limits.maxEntryBytes)
+                val (bytes, entryRead) = readEntryCapped(zip, limits.maxEntryBytes)
                 if (bytes == null) {
                     tooLarge++
-                    // 超限条目剩余字节同样计数排空，超累计预算整包截断。
-                    totalBytes += limits.maxEntryBytes
+                    // 超限条目已读与剩余字节都计数，超累计预算整包截断。
+                    totalBytes += entryRead
                     val drained = drainCapped(zip, limits.maxTotalBytes - totalBytes)
                     if (drained < 0) {
                         truncated = true
@@ -217,8 +224,14 @@ private fun readFully(input: InputStream, buffer: ByteArray): Int {
     return offset
 }
 
-/** 读一条目，实际字节超上限返回 null，不整包驻留超限数据。 */
-private fun readEntryCapped(zip: ZipInputStream, maxBytes: Long): ByteArray? {
+/**
+ * 读一条目，实际字节超上限返回 null 与已读字节数，
+ * 不整包驻留超限数据，累计口径不漏计超限块。
+ */
+private fun readEntryCapped(
+    zip: ZipInputStream,
+    maxBytes: Long,
+): Pair<ByteArray?, Long> {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(64 * 1024)
     var total = 0L
@@ -226,10 +239,10 @@ private fun readEntryCapped(zip: ZipInputStream, maxBytes: Long): ByteArray? {
         val read = zip.read(buffer)
         if (read < 0) break
         total += read
-        if (total > maxBytes) return null
+        if (total > maxBytes) return null to total
         out.write(buffer, 0, read)
     }
-    return out.toByteArray()
+    return out.toByteArray() to total
 }
 
 /** 排空当前条目并计数，实际字节超预算返回 -1，调用方整包截断不再读。 */
