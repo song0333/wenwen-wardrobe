@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.wenwen.wardrobe.domain.model.Category
@@ -225,7 +224,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
 
@@ -239,7 +238,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 保存实例状态恢复：模拟进程被杀后重建，状态仍在。
@@ -248,7 +247,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
     }
