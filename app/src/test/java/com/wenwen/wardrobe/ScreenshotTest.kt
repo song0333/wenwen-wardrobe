@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -57,7 +59,9 @@ import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.style.StyleUiState
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.update.UpdateDialog
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -797,6 +801,53 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { WardrobeFilterScreenshotContent() }
         }
         capture("src/test/screenshots/wardrobe-filter-dark.png")
+    }
+
+    // 升级弹窗（Issue #157）：标题版本号，正文升级详情，361x800 亮暗。
+    // 弹窗在独立窗口，截最后一个 root（弹窗窗口含遮罩整屏）。
+    @Test fun updateDialogLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { UpdateDialogScreenshotContent() }
+        }
+        captureDialog("src/test/screenshots/update-dialog-light.png")
+    }
+
+    @Test fun updateDialogDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { UpdateDialogScreenshotContent() }
+        }
+        captureDialog("src/test/screenshots/update-dialog-dark.png")
+    }
+
+    private fun captureDialog(filePath: String) {
+        val roots = composeRule.onAllNodes(isRoot())
+        roots[roots.fetchSemanticsNodes().lastIndex].captureRoboImage(
+            filePath = filePath,
+            roborazziOptions = RoborazziOptions(
+                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+            ),
+        )
+    }
+
+    @Composable
+    private fun UpdateDialogScreenshotContent() {
+        Box(
+            Modifier.fillMaxSize()
+                .background(LocalWenwenColors.current.pageBackground),
+        )
+        UpdateDialog(
+            versionName = "0.1.0-test.21",
+            releaseNotes = "多了什么：\n" +
+                "- 有新版本时打开 App 会弹窗告诉你，标题就是版本号，" +
+                "弹窗里能看完这个版本改了什么。点立即更新就开始下载，" +
+                "点稍后这个版本不再反复弹。\n\n" +
+                "改好了什么：\n" +
+                "- 以前新版提示藏在设置页里，不进设置页就不知道有新版。\n\n" +
+                "装的时候注意：\n" +
+                "- 先在荣耀验收机上升级看弹窗，荣耀没过不推朋友的一加。",
+            onUpdateNow = {},
+            onLater = {},
+        )
     }
 
     @Composable

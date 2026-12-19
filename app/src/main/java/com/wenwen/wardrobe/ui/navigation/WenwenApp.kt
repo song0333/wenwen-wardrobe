@@ -91,7 +91,9 @@ import com.wenwen.wardrobe.update.UpdateChannel
 import com.wenwen.wardrobe.update.UpdateClient
 import com.wenwen.wardrobe.update.UpdateInstaller
 import com.wenwen.wardrobe.update.UpdateManifest
+import com.wenwen.wardrobe.ui.update.UpdateDialog
 import com.wenwen.wardrobe.update.UpdateNotes
+import com.wenwen.wardrobe.update.UpdatePromptPolicy
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -185,6 +187,11 @@ fun WenwenApp(
     intakeQueueStore: IntakeQueueStore? = null,
     /** 起始路由，测试与预览用；生产默认今日页。 */
     initialEntry: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today),
+    /**
+     * 启动自动检查升级并弹窗（Issue #157）。生产 MainActivity 传 true；
+     * 截图测试与 Preview 默认关，不让渲染去碰网络。
+     */
+    autoCheckUpdate: Boolean = false,
 ) {
     val context = LocalContext.current
     val navigator = remember { WenwenNavigator(initialEntry) }
@@ -1321,6 +1328,8 @@ fun WenwenApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
+    // 启动自动检查发现新版时要弹的清单；稍后或立即更新后清空（Issue #157）。
+    var updatePromptManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var updateApk by remember { mutableStateOf<File?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var checkJob by remember { mutableStateOf<Job?>(null) }
@@ -1411,7 +1420,21 @@ fun WenwenApp(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
-    fun checkUpdate() {
+    /**
+     * 检查升级。手动检查从设置页发起，结果写设置页状态；
+     * 启动自动检查（auto）失败静默不打扰，成功发现新版且没被稍后过才弹窗
+     * （Issue #157）。下载、校验、安装进行中不重复检查，不覆盖进行中状态。
+     */
+    fun checkUpdate(auto: Boolean = false) {
+        val phase = settingsDetailState.updatePhase
+        if (auto && (phase is UpdatePhase.Checking ||
+                phase is UpdatePhase.Downloading ||
+                phase is UpdatePhase.Verifying ||
+                phase is UpdatePhase.InstallPendingAuth ||
+                phase is UpdatePhase.InstallSystemConfirm)
+        ) {
+            return
+        }
         val channel = updateChannel
         val generation = ++checkGeneration
         checkJob?.cancel()
@@ -1429,32 +1452,68 @@ fun WenwenApp(
                         CachedUpdateNotes.fromManifest(manifest).encode(),
                     )
                     .apply()
-                val newer = manifest.isNewerThan(
-                    UpdateInstaller.currentVersion(context).second,
-                )
+                val currentVersionCode = UpdateInstaller.currentVersion(context).second
+                val newer = manifest.isNewerThan(currentVersionCode)
                 if (newer) {
                     // 28 更新可用开关开且有权限且当天没发过才推送。
                     ReminderScheduler.notifyUpdateAvailable(context, manifest.versionName)
                 }
-                settingsDetailState = settingsDetailState.copy(
-                    updatePhase = if (newer) {
-                        UpdatePhase.Available(manifest.versionName, "刚刚")
-                    } else {
-                        UpdatePhase.UpToDate("刚刚")
-                    },
-                    changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
-                    changelogCachedLabel = "刚刚",
-                )
+                // 自动检查不覆盖下载/安装进行中的状态；手动检查入口已被
+                // 控制器同口径拦住，这里只守自动检查迟到回填。
+                val currentPhase = settingsDetailState.updatePhase
+                if (currentPhase !is UpdatePhase.Downloading &&
+                    currentPhase !is UpdatePhase.Verifying &&
+                    currentPhase !is UpdatePhase.InstallPendingAuth &&
+                    currentPhase !is UpdatePhase.InstallSystemConfirm
+                ) {
+                    settingsDetailState = settingsDetailState.copy(
+                        updatePhase = if (newer) {
+                            UpdatePhase.Available(manifest.versionName, "刚刚")
+                        } else {
+                            UpdatePhase.UpToDate("刚刚")
+                        },
+                        changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
+                        changelogCachedLabel = "刚刚",
+                    )
+                }
+                if (auto && UpdatePromptPolicy.shouldPrompt(
+                        manifestVersionCode = manifest.versionCode,
+                        currentVersionCode = currentVersionCode,
+                        dismissedVersionCode = updatePrefs.getLong(
+                            UpdatePromptPolicy.DISMISSED_VERSION_CODE_KEY,
+                            0L,
+                        ),
+                    )
+                ) {
+                    updatePromptManifest = manifest
+                }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (generation != checkGeneration || channel != updateChannel) return@onFailure
-                settingsDetailState = settingsDetailState.copy(
-                    updatePhase = UpdatePhase.Failed(
-                        error.message ?: "检查更新失败，可重试",
-                    ),
-                )
+                // 自动检查失败不弹窗、不写失败态，用户没主动查就不打扰；
+                // 设置页手动检查仍如实显示失败可重试。
+                if (!auto) {
+                    settingsDetailState = settingsDetailState.copy(
+                        updatePhase = UpdatePhase.Failed(
+                            error.message ?: "检查更新失败，可重试",
+                        ),
+                    )
+                }
             }
         }
+    }
+    // 启动自动检查一次（Issue #157）；只在生产入口开启，
+    // 截图测试与 Preview 不碰网络。失败静默，有新版才弹窗。
+    LaunchedEffect(autoCheckUpdate) {
+        if (autoCheckUpdate) checkUpdate(auto = true)
+    }
+    /** 弹窗点稍后或点外关闭：记下已忽略版本，同版本不再自动弹。 */
+    fun dismissUpdatePrompt() {
+        val manifest = updatePromptManifest ?: return
+        updatePrefs.edit()
+            .putLong(UpdatePromptPolicy.DISMISSED_VERSION_CODE_KEY, manifest.versionCode)
+            .apply()
+        updatePromptManifest = null
     }
     fun downloadUpdate() {
         val manifest = updateManifest
@@ -1529,6 +1588,22 @@ fun WenwenApp(
         downloadGeneration++
         downloadJob?.cancel()
     }
+    /** 弹窗点立即更新：进应用更新页并自动下载，沿用现有下载校验安装链路。 */
+    fun startUpdateFromPrompt() {
+        val manifest = updatePromptManifest ?: return
+        updatePromptManifest = null
+        updateManifest = manifest
+        settingsDetailState = settingsDetailState.copy(
+            updatePhase = UpdatePhase.Downloading(manifest.versionName, 0f),
+            changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
+            changelogCachedLabel = "刚刚",
+        )
+        if (navigator.current != WenwenRoute.UpdateSettings) {
+            navigator.navigate(WenwenRoute.UpdateSettings)
+            version++
+        }
+        downloadUpdate()
+    }
     fun toggleUpdateChannel() {
         val phase = settingsDetailState.updatePhase
         if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
@@ -1548,6 +1623,7 @@ fun WenwenApp(
         updateChannel = next
         updatePrefs.edit().putString("channel", next.id).apply()
         updateManifest = null
+        updatePromptManifest = null
         updateApk = null
         settingsDetailState = settingsDetailState.copy(
             channelLabel = "${next.label} · 点按切换",
@@ -2959,6 +3035,16 @@ fun WenwenApp(
                 )
             } else error("未接线路由：$route")
         }
+    }
+    // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，
+    // 正文升级详情；稍后同版本不再自动弹，立即更新走现有链路。
+    updatePromptManifest?.let { manifest ->
+        UpdateDialog(
+            versionName = manifest.versionName,
+            releaseNotes = manifest.releaseNotes,
+            onUpdateNow = ::startUpdateFromPrompt,
+            onLater = ::dismissUpdatePrompt,
+        )
     }
 }
 

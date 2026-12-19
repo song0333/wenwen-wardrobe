@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
                     outfitRepository = outfitRepository,
                     wearRecordRepository = wearRecordRepository,
                     photoStore = photoStore,
+                    // 启动自动检查升级，有新版弹窗（Issue #157）。
+                    autoCheckUpdate = true,
                 )
             }
         }
