@@ -61,10 +61,11 @@ class MusePackageParserTest {
         breakChecksumFor: String? = null,
         breakSignature: Boolean = false,
         signatureCreatedAt: String = "2026-12-19T22:00:00+08:00",
+        manifestBytesOverride: ByteArray? = null,
         omitEntries: Set<String> = emptySet(),
     ): ByteArray {
         val files = linkedMapOf<String, ByteArray>()
-        files["manifest.json"] = manifestJson.toString().toByteArray()
+        files["manifest.json"] = manifestBytesOverride ?: manifestJson.toString().toByteArray()
         files["labels.json"] = labelsJson.toString().toByteArray()
         files.putAll(photos)
         val checksums = JSONObject().put("algorithm", "sha256").put(
@@ -349,9 +350,11 @@ class MusePackageParserTest {
     }
 
     @Test fun strictIntegerTypeRejected() {
+        val rawManifest = manifest().toString()
+            .replace("\"itemCount\":1", "\"itemCount\":1.0").toByteArray()
         assertEquals(
             MusePackageFailure.INVALID_MANIFEST,
-            failure(buildPackage(manifestJson = manifest().put("itemCount", java.math.BigDecimal("1.0")))).reason,
+            failure(buildPackage(manifestBytesOverride = rawManifest)).reason,
         )
         assertEquals(
             MusePackageFailure.INVALID_MANIFEST,
