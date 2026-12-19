@@ -1560,6 +1560,7 @@ fun WenwenApp(
                             val buffer = ByteArray(64 * 1024)
                             var total = 0L
                             while (true) {
+                                kotlinx.coroutines.ensureActive()
                                 val read = stream.read(buffer)
                                 if (read < 0) break
                                 total += read
@@ -1572,7 +1573,12 @@ fun WenwenApp(
                         }
                     }
                     withContext(Dispatchers.IO) {
-                        service.importMusePackage(bytes, importPhoto = { store.importPhoto(it) })
+                        service.importMusePackage(bytes, importPhoto = {
+                            if (museImportJob?.isCancelled == true) {
+                                throw CancellationException("用户取消导入")
+                            }
+                            store.importPhoto(it)
+                        })
                     }
                 }
                 if (summary == null) {
