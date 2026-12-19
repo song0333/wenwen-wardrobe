@@ -253,6 +253,35 @@ class RecommendationHostControllerTest {
         )
     }
 
+    @Test fun observePassesSavedOutfitsToRecommendation() = runBlocking {
+        // Issue #169 终审：持续观察管线也要传已保存搭配，
+        // 否则收藏/喜欢标记初值在后台更新时丢失。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id, name = "真实$id", category = category,
+            colorName = "米白", photoHash = "$id-hash",
+        )
+        val full = listOf(
+            real("r-top", Category.TOP), real("r-bottom", Category.BOTTOM),
+            real("r-outer", Category.OUTERWEAR), real("r-shoes", Category.SHOES),
+            real("r-bag", Category.BAG),
+        )
+        val saved = Outfit(
+            id = "saved-1", name = "我的搭配",
+            itemIds = full.map { it.id }, isFavorite = true,
+        )
+        val updates = mutableListOf<HostRecommendation>()
+        observeHostRecommendations(
+            wearRecords = flow { emit(emptyList()) },
+            candidateItems = { full },
+            isDemo = { false },
+            savedOutfits = { listOf(saved) },
+        ) { updates += it }
+        assertEquals(1, updates.size)
+        assertEquals("saved-1", updates.first().todayOutfits.first().id)
+        assertTrue(updates.first().todayOutfits.first().isFavorite)
+        Unit
+    }
+
     @Test fun seasonOfMonthMapping() {
         assertEquals(Season.SPRING, seasonOfMonth(3))
         assertEquals(Season.SUMMER, seasonOfMonth(7))

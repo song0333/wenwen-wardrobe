@@ -123,6 +123,7 @@ suspend fun observeHostRecommendations(
                     isDemo = isDemo(),
                     season = season,
                     preferenceScores = preferenceScores(),
+                    savedOutfits = savedOutfits(),
                 ),
             )
         }
