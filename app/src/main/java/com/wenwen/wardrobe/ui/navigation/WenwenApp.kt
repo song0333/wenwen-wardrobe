@@ -2484,6 +2484,9 @@ fun WenwenApp(
                     },
                     onRetry = { retryRoomItems() },
                     photoFileFor = photoFileFor,
+                    photoHashForItem = { id ->
+                        roomItems?.firstOrNull { it.id == id }?.photoHash
+                    },
                     onToggleLikeOutfit = if (demoSession) {
                         null
                     } else {
@@ -3096,7 +3099,9 @@ fun WenwenApp(
                                     name = item.name,
                                     slotLabel = slotLabels
                                         .getOrElse(index) { "单品" },
-                                    photoHash = item.photoHash,
+                                    photoHash = roomItems
+                                        ?.firstOrNull { it.id == item.id }
+                                        ?.photoHash,
                                 )
                             },
                         ),

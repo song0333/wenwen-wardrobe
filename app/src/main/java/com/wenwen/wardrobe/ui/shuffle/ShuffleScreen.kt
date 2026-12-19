@@ -116,6 +116,8 @@ fun ShuffleScreen(
     onRetry: () -> Unit = {},
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
     photoFileFor: (String) -> java.io.File? = { null },
+    /** 按真实单品 id 查照片哈希，宿主从 Room 单品给；演示条目为空。 */
+    photoHashForItem: (String) -> String? = { null },
     /**
      * 喜欢或取消喜欢经宿主落库，返回是否成功。生产宿主必给；
      * 为空只用于显式演示会话的内存喜欢，不报落库成功。
@@ -165,6 +167,7 @@ fun ShuffleScreen(
                 initialController = initialController,
                 onOpenLockDrawer = onOpenLockDrawer,
                 photoFileFor = photoFileFor,
+                photoHashForItem = photoHashForItem,
                 onToggleLikeOutfit = onToggleLikeOutfit,
             )
         }
@@ -235,6 +238,7 @@ private fun ShuffleDeck(
     initialController: ShuffleController? = null,
     onOpenLockDrawer: (() -> Unit)? = null,
     photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
@@ -420,6 +424,7 @@ private fun ShuffleDeck(
                     outfit = outfit,
                     isDemo = isDemo,
                     photoFileFor = photoFileFor,
+                    photoHashForItem = photoHashForItem,
                     selectedSlot = controller.selectedSlot,
                     lockedSlots = controller.lockedSlots,
                     onItemClick = { slot ->
@@ -559,6 +564,7 @@ private fun ShuffleCard(
     outfit: TodayOutfit,
     isDemo: Boolean,
     photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
@@ -602,6 +608,7 @@ private fun ShuffleCard(
             items = outfit.items,
             isDemo = isDemo,
             photoFileFor = photoFileFor,
+            photoHashForItem = photoHashForItem,
             selectedSlot = selectedSlot,
             lockedSlots = lockedSlots,
             onItemClick = onItemClick,
@@ -952,6 +959,7 @@ private fun ShuffleItemStrip(
     items: List<TodayItem>,
     isDemo: Boolean,
     photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
@@ -1001,7 +1009,7 @@ private fun ShuffleItemStrip(
                         // 设计图单品无选中边框，选中靠名称加粗和读屏状态
                 ) {
                     // 真实照片优先，演示图只在显式演示态用，缺图走图示占位
-                    val photoBitmap = rememberItemPhoto(item.photoHash, photoFileFor)
+                    val photoBitmap = rememberItemPhoto(photoHashForItem(item.id), photoFileFor)
                     val demoImage = if (isDemo) demoItemImage(item.name) else null
                     if (photoBitmap != null) {
                         Image(

@@ -12,8 +12,6 @@ data class TodayItem(
     val colorTier: Int = 0,
     /** 稳定单品 id，详情与定版清单按它解析；演示套与搭配池同件同 id。 */
     val id: String = "",
-    /** 真实照片内容哈希，宿主按 LIST 档解析文件；演示条目为空（Issue #166）。 */
-    val photoHash: String? = null,
 )
 
 /** 一套今日搭配。理由只给一句话，天气一句带穿衣提示。 */

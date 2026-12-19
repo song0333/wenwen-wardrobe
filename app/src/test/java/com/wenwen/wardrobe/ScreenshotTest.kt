@@ -819,11 +819,11 @@ class ScreenshotTest {
             weatherLine = "",
             reason = "我的大衣配针织衫，温柔又利落。",
             items = listOf(
-                TodayItem("我的大衣", "驼色", GarmentKind.COAT, id = "real-outer", photoHash = "hash-real-outer"),
-                TodayItem("我的针织衫", "奶白", GarmentKind.TOP, id = "real-top", photoHash = "hash-real-top"),
-                TodayItem("我的直筒裤", "浅灰", GarmentKind.BOTTOM, id = "real-bottom", photoHash = "hash-real-bottom"),
-                TodayItem("我的乐福鞋", "黑色", GarmentKind.SHOES, id = "real-shoes", photoHash = "hash-real-shoes"),
-                TodayItem("我的托特包", "燕麦棕", GarmentKind.BAG, id = "real-bag", photoHash = "hash-real-bag"),
+                TodayItem("我的大衣", "驼色", GarmentKind.COAT, id = "real-outer"),
+                TodayItem("我的针织衫", "奶白", GarmentKind.TOP, id = "real-top"),
+                TodayItem("我的直筒裤", "浅灰", GarmentKind.BOTTOM, id = "real-bottom"),
+                TodayItem("我的乐福鞋", "黑色", GarmentKind.SHOES, id = "real-shoes"),
+                TodayItem("我的托特包", "燕麦棕", GarmentKind.BAG, id = "real-bag"),
             ),
         )
         composeRule.setContent {
@@ -836,6 +836,7 @@ class ScreenshotTest {
                     photoFileFor = { hash ->
                         if (hash == "hash-real-outer") photoFile else null
                     },
+                    photoHashForItem = { id -> "hash-$id" },
                     onToggleLikeOutfit = { _, _ -> true },
                 )
             }

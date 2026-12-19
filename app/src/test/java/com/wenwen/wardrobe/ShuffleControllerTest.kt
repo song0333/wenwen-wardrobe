@@ -188,11 +188,11 @@ class ShuffleControllerTest {
         weatherLine = "",
         reason = "真实搭配。",
         items = listOf(
-            TodayItem("大衣$prefix", "驼色", GarmentKind.COAT, id = "$prefix-outer", photoHash = "hash-$prefix-outer"),
-            TodayItem("针织$prefix", "奶白", GarmentKind.TOP, id = "$prefix-top", photoHash = "hash-$prefix-top"),
-            TodayItem("裤子$prefix", "浅灰", GarmentKind.BOTTOM, id = "$prefix-bottom", photoHash = "hash-$prefix-bottom"),
-            TodayItem("鞋$prefix", "黑色", GarmentKind.SHOES, id = "$prefix-shoes", photoHash = "hash-$prefix-shoes"),
-            TodayItem("包$prefix", "燕麦棕", GarmentKind.BAG, id = "$prefix-bag", photoHash = "hash-$prefix-bag"),
+            TodayItem("大衣$prefix", "驼色", GarmentKind.COAT, id = "$prefix-outer"),
+            TodayItem("针织$prefix", "奶白", GarmentKind.TOP, id = "$prefix-top"),
+            TodayItem("裤子$prefix", "浅灰", GarmentKind.BOTTOM, id = "$prefix-bottom"),
+            TodayItem("鞋$prefix", "黑色", GarmentKind.SHOES, id = "$prefix-shoes"),
+            TodayItem("包$prefix", "燕麦棕", GarmentKind.BAG, id = "$prefix-bag"),
         ),
     )
 
