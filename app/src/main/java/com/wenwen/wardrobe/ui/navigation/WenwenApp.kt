@@ -392,7 +392,7 @@ fun WenwenApp(
             realShuffleDeck.isEmpty() && wardrobeRefreshing ->
                 ShuffleUiState.Loading
             realShuffleDeck.isEmpty() ->
-                ShuffleUiState.Empty(availableCount = roomItems.size)
+                ShuffleUiState.Empty(availableCount = roomItems?.size ?: 0)
             wardrobeLoadFailed -> ShuffleUiState.Content(
                 realShuffleDeck,
                 warning = "显示的是上次读到的单品",
