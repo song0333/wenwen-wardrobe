@@ -14,7 +14,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -475,6 +484,9 @@ fun WenwenApp(
     }
     val activeShuffleController =
         if (demoSession) demoShuffleController else realShuffleController
+    // 今日与洗牌喜欢写入共用一把锁串行化（Issue #168 终审 P2），
+    // 跨入口读改写不互相覆盖。
+    val likeMutex = remember { Mutex() }
     /**
      * 洗牌喜欢落库（Issue #166）：同一组合固定搭配 id，喜欢与撤销
      * 只改 isLiked 标记，与收藏双列表不合并；已有记录保留收藏标记。
@@ -501,7 +513,7 @@ fun WenwenApp(
             }
             .orEmpty()
         val outfitId = likedOutfitId(itemIds)
-        return try {
+        return likeMutex.withLock { try {
             val existing = repository.observeOutfits().first()
                 .firstOrNull { sameItemSet(it.itemIds, itemIds) }
                 ?: repository.getOutfit(outfitId)
@@ -529,7 +541,7 @@ fun WenwenApp(
             // 不换随机 id 重试：撤销按固定 id 查询，随机记录会让
             // 撤销查不到却报成功。固定 id 写不进去就如实失败可重试。
             false
-        }
+        } }
     }
     var likesMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(outfitRepository) {
@@ -562,9 +574,11 @@ fun WenwenApp(
     }
     // 撤销窗口五秒，宿主计时切页也到期；只收起入口，不再移除一次。
     LaunchedEffect(likeUndo) {
-        if (likeUndo != null) {
+        val current = likeUndo
+        if (current != null) {
             delay(5000)
-            likeUndo = null
+            // 只收起自己这一项，期间新写入的撤销入口不被旧计时清掉。
+            if (likeUndo == current) likeUndo = null
         }
     }
     // 单品列表没读出来时同样算失败，不把缺失判定做假。
@@ -701,8 +715,7 @@ fun WenwenApp(
     // liked=false 只来自洗牌心形/抽屉的明确取消喜欢；今日左滑只是
     // 跳过和负向信号，不取消已保存的喜欢（codex 方案评审 P1）。
     // 单品 id 为空或不在真实衣橱（演示牌组）不写真实库，不污染。
-    // 写入用 Mutex 串行化，避免并发回调重复建套或互相覆盖。
-    val likeMutex = remember { Mutex() }
+    // 写入与洗牌共用 likeMutex 串行化，避免并发回调重复建套。
     fun persistLike(itemIds: List<String>, firstItemName: String, liked: Boolean) {
         val repository = outfitRepository ?: return
         if (itemIds.isEmpty() || itemIds.any { it.isBlank() }) return
@@ -2560,6 +2573,7 @@ fun WenwenApp(
     // 今日页组装（脚手架+底栏+内容）在 WenwenShell.kt 并进截图指纹；
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
     if (route == WenwenRoute.Today) {
+        Box(Modifier.fillMaxSize()) {
         TodayRouteContent(
             todayState = todayState,
             isDemo = todayIsDemo,
@@ -2591,6 +2605,26 @@ fun WenwenApp(
                 }
             },
         )
+        // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
+        // 不能只把失败提示留在喜欢页冒充已记下喜欢。
+        likesMessage?.let { message ->
+            val colors = LocalWenwenColors.current
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 12.dp)
+                    .clip(WenwenTokens.Radius.cardSmall)
+                    .background(colors.iconBackground)
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 8.dp),
+            ) {
+                Text(
+                    message,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+        }
     } else {
         WenwenShell(
             showsBottomBar = route.showsBottomBar,
@@ -2955,7 +2989,9 @@ fun WenwenApp(
                                             "撤销没成功，这套还没回到喜欢里，可以再点撤销"
                                     } else {
                                         likesMessage = null
-                                        likeUndo = null
+                                        // 只清自己这一项，期间新移除的
+                                        // 撤销入口保留（终审 P1 竞态）。
+                                        if (likeUndo == undo) likeUndo = null
                                     }
                                 } catch (error: CancellationException) {
                                     throw error
