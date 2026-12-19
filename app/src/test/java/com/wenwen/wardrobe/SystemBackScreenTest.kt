@@ -1,0 +1,114 @@
+package com.wenwen.wardrobe
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 系统返回宿主回归（Issue #145）：真机全面屏手势返回退出桌面。
+ * 这里发的是 Activity 的系统返回事件，不是页面返回按钮，
+ * 证明 BackHandler 真收到并按返回栈处理：
+ * 二级页退上一页，衣橱和搭配根页回今日，只有今日根页退出。
+ * 真机手势本身仍待荣耀和一加抽检，本测试不替代真机。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class SystemBackScreenTest {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val activity: ComponentActivity
+        get() = composeRule.activity
+
+    private fun systemBack() {
+        activity.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    @Test fun todayRootSystemBackExits() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+        systemBack()
+        assertTrue("今日根页系统返回应交给系统退出", activity.isFinishing)
+    }
+
+    @Test fun wardrobeRootSystemBackReturnsToToday() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.onNodeWithText("我的衣橱").assertIsDisplayed()
+        systemBack()
+        assertFalse("衣橱根页系统返回不许退出桌面", activity.isFinishing)
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+    }
+
+    @Test fun matchRootSystemBackReturnsToToday() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("搭配").performClick()
+        composeRule.onNodeWithText("AI 补全").assertExists()
+        systemBack()
+        assertFalse("搭配根页系统返回不许退出桌面", activity.isFinishing)
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+    }
+
+    @Test fun tryOnSystemBackReturnsToPreviousPage() {
+        // 真实入口：今日点搭配 Tab，搭配页放大预览进试穿，
+        // 系统返回回搭配，再返回回今日
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("搭配").performClick()
+        composeRule.onNodeWithContentDescription("放大看预览效果")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("就穿这套").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("AI 补全").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+    }
+
+    @Test fun itemDetailSystemBackReturnsToPreviousPage() {
+        // 真实入口：衣橱点单品卡进详情，系统返回回衣橱，再返回回今日
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.onNodeWithContentDescription("羊绒大衣，驼色").performClick()
+        composeRule.onNodeWithText("单品详情").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("我的衣橱").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+    }
+
+    @Test fun settingsSecondarySystemBackStepByStep() {
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+        composeRule.onNodeWithText("通知").performScrollTo().performClick()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        // 设置列表保留滚动位置，外观模式可能在首屏上方，只断言存在
+        composeRule.onNodeWithText("外观模式").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("我的衣橱").assertExists()
+        systemBack()
+        assertFalse(activity.isFinishing)
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+    }
+}

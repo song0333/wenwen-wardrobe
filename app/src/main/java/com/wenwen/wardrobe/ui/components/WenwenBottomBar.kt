@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -95,14 +94,16 @@ fun WenwenBottomBar(
             .fillMaxWidth()
             .height(WenwenTokens.BottomBar.height),
     ) {
-        // 手工均匀阴影：下移加模糊，内部 alpha 均匀，不留横带
+        // 手工均匀阴影：下移加模糊，内部 alpha 均匀，不留横带。
+        // Issue #145 真机反馈胶囊下方灰影过重：下移 6 改 3dp、模糊
+        // 10 改 6dp、黑 16% 改亮 8% 暗 6%，数值在底栏令牌里。
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(y = 6.dp)
-                .blur(10.dp)
+                .offset(y = WenwenTokens.BottomBar.shadowOffsetY)
+                .blur(WenwenTokens.BottomBar.shadowBlur)
                 .clip(RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
-                .background(Color.Black.copy(alpha = 0.16f)),
+                .background(colors.bottomBarShadow),
         )
         BoxWithConstraints(
             modifier = Modifier
