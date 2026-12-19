@@ -1235,9 +1235,9 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.iconBackground)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
             warning,

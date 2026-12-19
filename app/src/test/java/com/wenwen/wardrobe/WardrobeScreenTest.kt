@@ -41,11 +41,11 @@ class WardrobeScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     private fun setWardrobe(onNavigate: (WenwenRoute) -> Unit = {}) {
+        val deleteController = WardrobeDeleteController()
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 // 演示数据显式注入（Issue #164），删除走真实状态机加本地列表模拟落库。
                 var entries by remember { mutableStateOf(demoWardrobeEntries) }
-                val deleteController = remember { WardrobeDeleteController() }
                 val scope = rememberCoroutineScope()
                 WardrobeScreen(
                     onNavigate = onNavigate,
