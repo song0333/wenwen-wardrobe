@@ -1,5 +1,8 @@
 package com.wenwen.wardrobe.ui.today
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+
 /** 单品图示种类。真照片接线后换成照片，种类只决定演示图示画法。 */
 enum class GarmentKind { COAT, TOP, BOTTOM, SHOES, BAG, DRESS }
 
@@ -63,18 +66,29 @@ class TodayController(outfits: List<TodayOutfit>) {
         require(outfits.all { it.items.isNotEmpty() }) { "每套搭配至少一件单品" }
     }
 
-    private val outfits = outfits.toList()
+    private var outfits = outfits.toList()
+
+    /** 当前牌组指纹（Issue #185）：有序套 id 加演示标记，换牌组即变化。 */
+    var deckKey: String = todayDeckKey(this.outfits)
+        private set
+
+    /** 最近一次已应用的保存态，宿主重发同一保存态不重复恢复。 */
+    private var appliedSavedState: TodaySavedState? = null
 
     var currentIndex: Int = 0
         private set
     var confirmed: Boolean = false
         private set
-    // 收藏/喜欢按套记：初值来自 Room 已保存标记，宿主回写成功后
-    // 经 setLiked/setFavorited 更新；滑到别的套再滑回来不串套。
-    private val likedByIndex = mutableMapOf<Int, Boolean>()
-    private val favoritedByIndex = mutableMapOf<Int, Boolean>()
-    val liked: Boolean get() = likedByIndex[currentIndex] ?: current.isLiked
-    val favorited: Boolean get() = favoritedByIndex[currentIndex] ?: current.isFavorite
+
+    /** 已确认套 id，未确认时为空；保存态按它锚定确认，不存裸布尔。 */
+    val confirmedOutfitId: String? get() = if (confirmed) current.id else null
+    // 收藏/喜欢按套 id 记临时覆盖（Issue #185 方案评审）：初值来自
+    // Room 已保存标记，宿主回写成功后经 setLiked/setFavorited 更新；
+    // 牌组重排后覆盖仍跟套走，不按序号串到别的套。
+    private val likedById = mutableMapOf<String, Boolean>()
+    private val favoritedById = mutableMapOf<String, Boolean>()
+    val liked: Boolean get() = likedById[current.id] ?: current.isLiked
+    val favorited: Boolean get() = favoritedById[current.id] ?: current.isFavorite
     var swapExhausted: Boolean = false
         private set
 
@@ -148,22 +162,71 @@ class TodayController(outfits: List<TodayOutfit>) {
 
     /** 宿主回写 Room 成功后才调用，失败不改显示状态（Issue #169）。 */
     fun setLiked(value: Boolean) {
-        likedByIndex[currentIndex] = value
+        likedById[current.id] = value
     }
 
     fun setFavorited(value: Boolean) {
-        favoritedByIndex[currentIndex] = value
+        favoritedById[current.id] = value
     }
 
     /** 异步回写按套 id 落状态（终审 P1）：期间滑到别的套不串卡。 */
     fun setLikedFor(outfitId: String, value: Boolean) {
-        val index = outfits.indexOfFirst { it.id == outfitId }
-        if (index >= 0) likedByIndex[index] = value
+        if (outfits.any { it.id == outfitId }) likedById[outfitId] = value
     }
 
     fun setFavoritedFor(outfitId: String, value: Boolean) {
-        val index = outfits.indexOfFirst { it.id == outfitId }
-        if (index >= 0) favoritedByIndex[index] = value
+        if (outfits.any { it.id == outfitId }) favoritedById[outfitId] = value
+    }
+
+    /**
+     * 按保存态恢复索引、确认与轮次计数（Issue #185）。只在今日页
+     * 调用；试穿页共用本控制器但不走恢复，语义不变。收藏/喜欢
+     * 覆盖不保存也不清，仍以 Room 标记与回写为准，不双写。
+     */
+    fun restoreSavedState(saved: TodaySavedState, deckKey: String = this.deckKey) {
+        this.deckKey = deckKey
+        applyResolved(resolveTodaySavedState(saved, outfits, deckKey))
+        appliedSavedState = saved
+    }
+
+    /**
+     * 宿主重发牌组时对齐（Issue #185）：列表对象每次发射都新建，
+     * 不能按对象身份重建控制器丢索引。套序或指纹变化、保存态
+     * 变化时按保存态重新解析落点；同牌组只刷新套对象（照片与
+     * Room 标记初值），索引与计数原样保留。覆盖值与新标记一致
+     * 时清掉覆盖，之后别处改标记能正常显示；已删套的覆盖清掉。
+     */
+    fun reconcileOutfits(
+        newOutfits: List<TodayOutfit>,
+        newDeckKey: String,
+        saved: TodaySavedState,
+    ) {
+        require(newOutfits.isNotEmpty()) { "今日搭配至少要有一套" }
+        val idsChanged = newOutfits.map { it.id } != outfits.map { it.id }
+        outfits = newOutfits.toList()
+        val deckIds = outfits.map { it.id }.toSet()
+        likedById.keys.retainAll(deckIds)
+        favoritedById.keys.retainAll(deckIds)
+        outfits.forEach { outfit ->
+            if (likedById[outfit.id] == outfit.isLiked) likedById.remove(outfit.id)
+            if (favoritedById[outfit.id] == outfit.isFavorite) {
+                favoritedById.remove(outfit.id)
+            }
+        }
+        if (idsChanged || newDeckKey != deckKey || saved != appliedSavedState) {
+            restoreSavedState(saved, newDeckKey)
+        }
+    }
+
+    private fun applyResolved(resolved: TodaySavedState) {
+        currentIndex = resolved.currentIndex
+        confirmed = resolved.confirmedOutfitId != null
+        finished = resolved.finished
+        likedCount = resolved.likedCount
+        skippedCount = resolved.skippedCount
+        lastSwipeLiked = resolved.lastSwipeLiked
+        yesterdayWore = resolved.yesterdayWore
+        swapExhausted = finished || currentIndex >= outfits.lastIndex
     }
 
     /** 试穿页沿用内存切换（其真回写在治假试穿子项）；今日页不走这里。 */
@@ -175,6 +238,179 @@ class TodayController(outfits: List<TodayOutfit>) {
         if (yesterdayWore == null) yesterdayWore = wore
     }
 }
+
+/**
+ * 今日页可保存状态（Issue #185）。当前套、确认、轮次计数与滚动，
+ * 切 Tab、进详情返回、进程被杀后原样恢复。宿主 SaveableStateHolder
+ * 由 Issue #183 接入，本页只用 rememberSaveable 保存，不自创导航接口。
+ *
+ * 索引以 currentOutfitId 锚定、currentIndex 兜底，数据变化不展示
+ * 不存在的套；确认以 confirmedOutfitId 锚定，确认套已删就清确认，
+ * 不把确认套到别的套上。deckKey 是有序套 id 加演示标记的指纹，
+ * 只判断牌组是否同一批：换批（演示切真实、跨天换牌）重置轮次
+ * 计数与完成态，当前套恰好还在也不沿用旧计数。收藏/喜欢标记
+ * 以 Room 为准不进保存态，不双写。滚动是单 Column 像素偏移，
+ * scrollIndex 恒为 0，保留字段对齐 Issue 锚点契约；页面把滚动
+ * 偏移单独保存，采样写入不触发全屏重组，本字段只作快照镜像。
+ */
+data class TodaySavedState(
+    val schemaVersion: Int = 1,
+    val deckKey: String? = null,
+    val currentOutfitId: String? = null,
+    val currentIndex: Int = 0,
+    val confirmedOutfitId: String? = null,
+    val finished: Boolean = false,
+    val likedCount: Int = 0,
+    val skippedCount: Int = 0,
+    val lastSwipeLiked: Boolean? = null,
+    val yesterdayWore: Boolean? = null,
+    val scrollIndex: Int = 0,
+    val scrollOffset: Int = 0,
+)
+
+/** 牌组指纹：演示与真实分开，套序变化即换批。分隔符用控制字符防 id 拼接碰撞。 */
+fun todayDeckKey(outfits: List<TodayOutfit>, isDemo: Boolean = false): String =
+    (if (isDemo) "demo" else "real") + "\u001F" +
+        outfits.joinToString("\u001F") { it.id }
+
+/** 当前控制器状态编成可保存状态，滚动偏移由页面单独保存后传入镜像。 */
+fun todaySavedStateOf(
+    controller: TodayController,
+    deckKey: String,
+    scrollOffset: Int,
+): TodaySavedState = TodaySavedState(
+    deckKey = deckKey,
+    currentOutfitId = controller.current.id,
+    currentIndex = controller.currentIndex,
+    confirmedOutfitId = controller.confirmedOutfitId,
+    finished = controller.finished,
+    likedCount = controller.likedCount,
+    skippedCount = controller.skippedCount,
+    lastSwipeLiked = controller.lastSwipeLiked,
+    yesterdayWore = controller.yesterdayWore,
+    scrollIndex = 0,
+    scrollOffset = scrollOffset.coerceAtLeast(0),
+)
+
+/**
+ * 恢复校验：未知 schema 整份回退默认（返回 null）；负数归零，
+ * 空 id 丢弃。计数上限在解析落点时按牌组套数再钳。
+ */
+fun TodaySavedState.validated(): TodaySavedState? {
+    if (schemaVersion != 1) return null
+    return copy(
+        deckKey = deckKey?.takeIf { it.isNotEmpty() },
+        currentOutfitId = currentOutfitId?.takeIf { it.isNotEmpty() },
+        currentIndex = currentIndex.coerceAtLeast(0),
+        confirmedOutfitId = confirmedOutfitId?.takeIf { it.isNotEmpty() },
+        likedCount = likedCount.coerceAtLeast(0),
+        skippedCount = skippedCount.coerceAtLeast(0),
+        scrollIndex = scrollIndex.coerceAtLeast(0),
+        scrollOffset = scrollOffset.coerceAtLeast(0),
+    )
+}
+
+/**
+ * 保存态对当前牌组解析合法落点（Issue #185）。确认套还在就落
+ * 确认套并保留确认，确认优先于当前套；否则当前套还在落当前套；
+ * 两个锚点都失效按保存序号钳到最近合法套并清确认。轮次计数、
+ * 完成态与最近滑动只在同一牌组时保留，换批重置；昨天确认与
+ * 牌组无关，换批也保留（跨日清理不在本项范围）。完成态与落点
+ * 不一致（不在最后一套）视为损坏丢弃，不锁死中途牌组。
+ */
+fun resolveTodaySavedState(
+    saved: TodaySavedState,
+    outfits: List<TodayOutfit>,
+    deckKey: String,
+): TodaySavedState {
+    require(outfits.isNotEmpty()) { "今日搭配至少要有一套" }
+    val valid = saved.validated() ?: TodaySavedState()
+    val sameDeck = valid.deckKey == deckKey
+    val confirmedIndex = valid.confirmedOutfitId
+        ?.let { id -> outfits.indexOfFirst { it.id == id } }
+        ?.takeIf { it >= 0 }
+    val currentAnchorIndex = valid.currentOutfitId
+        ?.let { id -> outfits.indexOfFirst { it.id == id } }
+        ?.takeIf { it >= 0 }
+    val index = confirmedIndex ?: currentAnchorIndex
+        ?: valid.currentIndex.coerceIn(0, outfits.lastIndex)
+    var liked = if (sameDeck) valid.likedCount else 0
+    var skipped = if (sameDeck) valid.skippedCount else 0
+    // 一轮每套至多记一次，计数总和超过套数是损坏数据，整组重置。
+    if (liked + skipped > outfits.size) {
+        liked = 0
+        skipped = 0
+    }
+    return TodaySavedState(
+        deckKey = deckKey,
+        currentOutfitId = outfits[index].id,
+        currentIndex = index,
+        confirmedOutfitId = confirmedIndex?.let { outfits[it].id },
+        finished = sameDeck && valid.finished && index == outfits.lastIndex,
+        likedCount = liked,
+        skippedCount = skipped,
+        lastSwipeLiked = if (sameDeck) valid.lastSwipeLiked else null,
+        yesterdayWore = valid.yesterdayWore,
+        scrollIndex = 0,
+        scrollOffset = valid.scrollOffset,
+    )
+}
+
+/**
+ * 保存态 Saver。全部转成 Bundle 可存的字符串列表，布尔三态用
+ * 1/0/空编码；恢复数据损坏或未知 schema 回默认状态，不猜测恢复。
+ */
+val TodaySavedStateSaver: Saver<TodaySavedState, Any> = listSaver(
+    save = { state ->
+        fun tri(value: Boolean?): String = when (value) {
+            true -> "1"
+            false -> "0"
+            null -> ""
+        }
+        listOf(
+            state.schemaVersion.toString(),
+            state.deckKey.orEmpty(),
+            state.currentOutfitId.orEmpty(),
+            state.currentIndex.toString(),
+            state.confirmedOutfitId.orEmpty(),
+            if (state.finished) "1" else "0",
+            state.likedCount.toString(),
+            state.skippedCount.toString(),
+            tri(state.lastSwipeLiked),
+            tri(state.yesterdayWore),
+            state.scrollIndex.toString(),
+            state.scrollOffset.toString(),
+        )
+    },
+    restore = { saved ->
+        fun tri(raw: String): Boolean? = when (raw) {
+            "1" -> true
+            "0" -> false
+            "" -> null
+            else -> throw IllegalArgumentException("三态字段损坏")
+        }
+        runCatching {
+            TodaySavedState(
+                schemaVersion = saved[0].toInt(),
+                deckKey = saved[1].takeIf { it.isNotEmpty() },
+                currentOutfitId = saved[2].takeIf { it.isNotEmpty() },
+                currentIndex = saved[3].toInt(),
+                confirmedOutfitId = saved[4].takeIf { it.isNotEmpty() },
+                finished = when (saved[5]) {
+                    "1" -> true
+                    "0" -> false
+                    else -> throw IllegalArgumentException("完成态字段损坏")
+                },
+                likedCount = saved[6].toInt(),
+                skippedCount = saved[7].toInt(),
+                lastSwipeLiked = tri(saved[8]),
+                yesterdayWore = tri(saved[9]),
+                scrollIndex = saved[10].toInt(),
+                scrollOffset = saved[11].toInt(),
+            ).validated()
+        }.getOrNull() ?: TodaySavedState()
+    },
+)
 
 /** 今日大卡滑动判定结果。左滑跳过、右滑喜欢，未过阈值不切换。 */
 enum class TodaySwipe { SKIP, LIKE, NONE }
