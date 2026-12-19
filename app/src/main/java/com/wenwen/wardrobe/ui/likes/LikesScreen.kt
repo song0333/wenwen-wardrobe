@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -235,6 +237,7 @@ fun LikesScreen(
                     Spacer(Modifier.height(14.dp))
                 }
                 state.entries.forEach { entry ->
+                  key(entry.outfitId) {
                     LikeCard(
                         entry = entry,
                         isDemo = isDemo,
@@ -243,6 +246,7 @@ fun LikesScreen(
                         removing = entry.outfitId in removingIds,
                         photoFileFor = photoFileFor,
                     )
+                  }
                     Spacer(Modifier.height(14.dp))
                 }
             }
@@ -260,7 +264,7 @@ private fun LikeCard(
     photoFileFor: (String) -> File?,
 ) {
     val colors = LocalWenwenColors.current
-    val photoBitmap = rememberItemPhoto(entry.photoHash, photoFileFor)
+    val photoBitmap = rememberItemPhoto(entry.photoHash, photoFileFor, PhotoVariant.List600)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))

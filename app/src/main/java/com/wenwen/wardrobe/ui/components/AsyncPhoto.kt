@@ -293,9 +293,10 @@ fun AsyncPhoto(
 fun rememberAsyncItemPhoto(
     photoHash: String?,
     photoFileFor: (String) -> File?,
+    variant: PhotoVariant = PhotoVariant.ListItem360x450,
 ): ImageBitmap? {
     val hash = photoHash?.takeIf { it.isNotBlank() }
-    val key = hash?.let { PhotoCacheKey(it, PhotoVariant.ListItem360x450) }
+    val key = hash?.let { PhotoCacheKey(it, variant) }
     // 每次重组都按哈希解析文件：照片仓库晚到时文件从空变有，
     // 以文件路径为 key 重新加载，不停留在旧占位图。
     val photoFile = hash
