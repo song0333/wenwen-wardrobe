@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
-import kotlin.math.roundToInt
 
 /**
  * Muse 结果包导入待确认组件（Issue #221，用户已确认设计修正版）。
@@ -119,7 +118,7 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
                 contentDescription = buildString {
                     append("${field.label}，${field.value.ifBlank { "未填写" }}")
                     if (field.source == MuseFieldSource.USER) append("，你已修改")
-                    else append("，置信度 ${(field.safeConfidence * 100).roundToInt()}%")
+                    else if (field.band != MuseConfidenceBand.HIGH) append("，请核对")
                     if (highlight) append("，请核对")
                     if (field.missingRequired) append("，必填未填")
                 }
@@ -142,10 +141,8 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
                 Text("请核对", style = WenwenTokens.Typography.label, color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold)
             field.band == MuseConfidenceBand.CHECK ->
-                Text("建议核对", style = WenwenTokens.Typography.label, color = colors.textSecondary)
-            else ->
-                Text("${(field.safeConfidence * 100).roundToInt()}%",
-                    style = WenwenTokens.Typography.label, color = colors.textSecondary)
+                Text("请核对", style = WenwenTokens.Typography.label, color = colors.textPrimary)
+            else -> Spacer(Modifier.width(1.dp))
         }
     }
 }
@@ -263,7 +260,7 @@ fun MuseInterruptDialog(onConfirmExit: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** 包详情字段映射二级页内容：逐字段值、置信度、来源。 */
+/** 包详情字段映射二级页内容：逐字段值、核对标记、来源。 */
 @Composable
 fun MusePackageDetail(
     packageName: String,

@@ -52,7 +52,7 @@ data class MuseImportItem(
     val hasConflict: Boolean = false,
     val selected: Boolean = false,
 ) {
-    val lowConfidenceCount: Int get() = fields.count { it.band == MuseConfidenceBand.LOW }
+    val lowConfidenceCount: Int get() = fields.count { it.band != MuseConfidenceBand.HIGH && it.source != MuseFieldSource.USER }
     val checkCount: Int get() = fields.count { it.band == MuseConfidenceBand.CHECK }
     val missingRequiredCount: Int get() = fields.count { it.missingRequired }
     val needsAttention: Boolean
