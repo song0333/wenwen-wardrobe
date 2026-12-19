@@ -47,9 +47,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -590,6 +592,17 @@ private fun TryOnHero(
             }
             .semantics {
                 contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
+                // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
+                customActions = listOf(
+                    CustomAccessibilityAction("跳过这套") {
+                        onSwipe(TodaySwipe.SKIP)
+                        true
+                    },
+                    CustomAccessibilityAction("喜欢这套") {
+                        onSwipe(TodaySwipe.LIKE)
+                        true
+                    },
+                )
             },
     ) {
         Image(

@@ -1,12 +1,12 @@
 {
   "schema": 2,
-  "today_input_fingerprint": "cb6df8a8eab62a2b0503129df92cd82e5860d2d0f4e64b1a657645e03ff2e27d",
+  "today_input_fingerprint": "0a20509a9144310f8200eaf39fd4f6f640aecf4345544dc3d4c12d3c87a7a40e",
   "size": [
     1264,
     2800
   ],
   "density_dpi": 560,
-  "captured_at": "2026-12-19T00:38:09+00:00",
+  "captured_at": "2026-12-19T00:43:02.133947+00:00",
   "images": {
     "light": {
       "file": "after-light.png",
@@ -16,6 +16,5 @@
       "file": "after-dark.png",
       "sha256": "8490572626558404fb1c63aaa43feba4148d49ba4c5014f1ae57773ddd69df63"
     }
-  },
-  "fingerprint_note": "2026-12-19 在 ins（redroid 361x800dp）以 head 2bb5323 的 debug 包真重截亮暗整屏与左右滑，产物与原图逐字节一致（sha256 相同），manifest 按重截时间更新；其后仅 manifest 提交，代码指纹不变。"
+  }
 }

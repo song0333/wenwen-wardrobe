@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -64,6 +65,32 @@ class TodayScreenTest {
         // 卡内爱心保留原有喜欢切换：不被手势层挡住，不换卡，
         // 不记滑动喜好（评审 P1，喜好收集只走左右滑）
         composeRule.onNodeWithContentDescription("喜欢这套搭配").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        assertEquals(listOf(false, true), preferences)
+    }
+
+    @Test fun heroTalkBackCustomActionsSkipAndLike() {
+        val preferences = mutableListOf<Boolean>()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    onPreference = { _, liked -> preferences += liked },
+                )
+            }
+        }
+        val hero = composeRule.onNodeWithContentDescription(
+            "演示素材，试穿效果，共 5 件单品",
+        )
+        val actions = hero.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("跳过这套", "喜欢这套"), actions.map { it.label })
+        // TalkBack 动作与左右滑同义：跳过进下一套，再喜欢进下一套
+        actions.first { it.label == "跳过这套" }.action()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        hero.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .first { it.label == "喜欢这套" }.action()
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
         assertEquals(listOf(false, true), preferences)
