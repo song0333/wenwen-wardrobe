@@ -37,7 +37,11 @@ data class MuseImportField(
     val source: MuseFieldSource = MuseFieldSource.MUSE,
     val required: Boolean = false,
 ) {
+    val safeConfidence: Float
+        get() = if (confidence.isFinite()) confidence.coerceIn(0f, 1f) else 0f
     val band: MuseConfidenceBand get() = confidenceBand(confidence)
+    val invalidSeason: Boolean
+        get() = key == "season" && value.isNotBlank() && !isValidMuseSeasonValue(value)
     val missingRequired: Boolean get() = required && value.isBlank()
 }
 

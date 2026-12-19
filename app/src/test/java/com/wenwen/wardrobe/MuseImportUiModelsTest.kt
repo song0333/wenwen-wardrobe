@@ -89,6 +89,9 @@ class MuseImportUiModelsTest {
         assertTrue(!isValidMuseSeasonValue("春 / 春"))
         assertEquals(MuseConfidenceBand.LOW, confidenceBand(Float.NaN))
         assertEquals(MuseConfidenceBand.HIGH, confidenceBand(1.5f))
+        val bad = MuseImportField("season", "季节", "四季", Float.NaN)
+        assertTrue(bad.invalidSeason)
+        assertEquals(0f, bad.safeConfidence)
     }
 
     @Test fun summaryCopyCoversStates() {

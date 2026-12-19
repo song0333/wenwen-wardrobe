@@ -108,7 +108,7 @@ fun MuseAttentionBadge(item: MuseImportItem, modifier: Modifier = Modifier) {
 @Composable
 fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
-    val highlight = field.band == MuseConfidenceBand.LOW && field.source != MuseFieldSource.USER
+    val highlight = (field.band == MuseConfidenceBand.LOW || field.invalidSeason) && field.source != MuseFieldSource.USER
     Row(
         modifier
             .fillMaxWidth()
@@ -119,7 +119,7 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
                 contentDescription = buildString {
                     append("${field.label}，${field.value.ifBlank { "未填写" }}")
                     if (field.source == MuseFieldSource.USER) append("，你已修改")
-                    else append("，置信度 ${(field.confidence * 100).roundToInt()}%")
+                    else append("，置信度 ${(field.safeConfidence * 100).roundToInt()}%")
                     if (highlight) append("，请核对")
                     if (field.missingRequired) append("，必填未填")
                 }
@@ -144,7 +144,7 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
             field.band == MuseConfidenceBand.CHECK ->
                 Text("建议核对", style = WenwenTokens.Typography.label, color = colors.textSecondary)
             else ->
-                Text("${(field.confidence * 100).roundToInt()}%",
+                Text("${(field.safeConfidence * 100).roundToInt()}%",
                     style = WenwenTokens.Typography.label, color = colors.textSecondary)
         }
     }
