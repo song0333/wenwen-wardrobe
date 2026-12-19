@@ -68,60 +68,94 @@ data class WenwenNavEntry(
 }
 
 /**
- * 返回栈。纯逻辑，不依赖界面，方便单元测试。
- * 规则：点 Tab 回到该 Tab 根页并清空二级页；二级页压栈；
- * 返回先退二级页，衣橱和搭配根页返回回今日根页，只有今日根页
- * 返回才交给系统退出（Issue #145 真机反馈：手势返回退出桌面）；
+ * 返回栈（Issue #183 治顺 1/12）。纯逻辑，不依赖界面，方便单元测试。
+ * 三个 Tab 各自保留二级栈：切 Tab 只换 activeTab，不清任何栈；
+ * 再点当前 Tab 只回本 Tab 根页，其他 Tab 栈原样保留。
+ * 返回先退本 Tab 二级页，衣橱和搭配根页返回回今日（今日栈原样保留，
+ * 停在详情就回详情），只有今日根页返回才交给系统退出
+ * （Issue #145 真机反馈：手势返回退出桌面）。
  * 栈顶同路由同参数不重复压栈，同路由不同单品或搭配视为新页压栈。
  * 系统手势返回与页面返回按钮共用 goBack 同一口径。
+ * 状态变化经 onChanged 回写宿主的可保存状态，进程被杀可恢复。
  */
-class WenwenNavigator(start: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today)) {
-    private val stack = mutableListOf(start)
+class WenwenNavigator(
+    initial: WenwenNavState,
+    private val onChanged: (WenwenNavState) -> Unit,
+) {
+    constructor(start: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today)) :
+        this(WenwenNavState.fromInitialEntry(start), {})
 
-    val currentEntry: WenwenNavEntry get() = stack.last()
+    var state: WenwenNavState = initial
+        private set
+
+    val currentEntry: WenwenNavEntry get() = state.currentEntry
     val current: WenwenRoute get() = currentEntry.route
 
-    /** 栈里还有上一页可退。只表示栈深大于 1，不表示系统返回可用。 */
-    val canGoBack: Boolean get() = stack.size > 1
+    /** 当前 Tab 栈里还有上一页可退。只表示栈深大于 1，不表示系统返回可用。 */
+    val canGoBack: Boolean get() = state.canGoBack
 
     /**
      * 系统返回是否由 App 拦截：有上一页可退，或当前不在今日根页
      * （衣橱和搭配根页回今日）。只有今日根页为 false，交给系统退出。
      */
-    val canHandleSystemBack: Boolean get() = canGoBack || current != WenwenRoute.Today
+    val canHandleSystemBack: Boolean get() = state.canHandleSystemBack
 
-    /** 当前所在的 Tab 根页，底栏选中态用它判断。 */
-    val currentTab: WenwenRoute get() = stack.first().route
+    /** 当前所在的 Tab，底栏选中态用它判断。 */
+    val currentTab: WenwenRoute get() = state.activeTab
 
-    /** 栈的只读副本，测试与审计用。 */
-    val entries: List<WenwenNavEntry> get() = stack.toList()
+    /** 当前 Tab 栈的只读副本，测试与审计用。 */
+    val entries: List<WenwenNavEntry> get() = state.tabStacks.getValue(state.activeTab)
+
+    fun snapshot(): WenwenNavState = state
+
+    private fun update(next: WenwenNavState) {
+        if (next == state) return
+        state = next
+        onChanged(next)
+    }
 
     fun navigate(route: WenwenRoute, itemId: String? = null, outfitId: String? = null) {
         if (route.isTab) {
-            selectTab(route)
+            // 程序化跳 Tab（去衣橱、重新搭配）落该 Tab 根页，
+            // 与旧口径一致；底栏点 Tab 走 selectTab 保留各栈。
+            val stacks = state.tabStacks.toMutableMap()
+            stacks[route] = listOf(WenwenNavEntry(route))
+            update(state.copy(activeTab = route, tabStacks = stacks))
             return
         }
         val entry = WenwenNavEntry(route, itemId, outfitId)
-        if (entry != currentEntry) stack.add(entry)
+        if (entry == currentEntry) return
+        val stacks = state.tabStacks.toMutableMap()
+        stacks[state.activeTab] = entries + entry
+        update(state.copy(tabStacks = stacks))
     }
 
     fun selectTab(route: WenwenRoute) {
         require(route.isTab) { "selectTab 只接受 Tab 页" }
-        stack.clear()
-        stack.add(WenwenNavEntry(route))
+        if (route == state.activeTab) {
+            // 再点当前 Tab 只回本 Tab 根页，其他 Tab 栈保留
+            if (!canGoBack) return
+            val stacks = state.tabStacks.toMutableMap()
+            stacks[route] = listOf(WenwenNavEntry(route))
+            update(state.copy(tabStacks = stacks))
+        } else {
+            update(state.copy(activeTab = route))
+        }
     }
 
     /**
-     * 返回 true 表示已退回上一页或回今日根页；
+     * 返回 true 表示已退回上一页或回今日；
      * false 只发生在今日根页，交给系统退出。
      */
     fun goBack(): Boolean {
         if (canGoBack) {
-            stack.removeAt(stack.lastIndex)
+            val stacks = state.tabStacks.toMutableMap()
+            stacks[state.activeTab] = entries.dropLast(1)
+            update(state.copy(tabStacks = stacks))
             return true
         }
-        if (current != WenwenRoute.Today) {
-            selectTab(WenwenRoute.Today)
+        if (state.activeTab != WenwenRoute.Today) {
+            update(state.copy(activeTab = WenwenRoute.Today))
             return true
         }
         return false
