@@ -1309,7 +1309,7 @@ private fun rememberWardrobePhoto(
     return bitmap
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun WardrobeLightPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
@@ -1321,7 +1321,7 @@ private fun WardrobeLightPreview() {
     }
 }
 
-@Preview(widthDp = 361, heightDp = 1080, showBackground = true)
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun WardrobeDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {

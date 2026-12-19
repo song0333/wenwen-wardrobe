@@ -18,6 +18,8 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteController
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteOperation
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
@@ -255,5 +257,68 @@ class WardrobeScreenTest {
         composeRule.onNodeWithText("衣橱没能更新，显示的是上次读到的").assertExists()
         composeRule.onNodeWithContentDescription("重新读取衣橱").performClick()
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun corruptPhotoFileShowsPlaceholder() {
+        val corrupt = File.createTempFile("wardrobe-corrupt", ".png")
+        corrupt.writeText("not an image")
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(
+                        listOf(
+                            WardrobeEntry(
+                                id = "real-coat", name = "我的大衣",
+                                colorName = "驼色", category = Category.OUTERWEAR,
+                                kind = GarmentKind.COAT, photoHash = "hash-corrupt",
+                            ),
+                        ),
+                    ),
+                    photoFileFor = { corrupt },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").assertExists()
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithContentDescription("我的大衣的照片")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        corrupt.delete()
+    }
+
+    @Test
+    fun failedDeleteBarKeepsEntryAndOffersRetry() {
+        var retries = 0
+        var dismissed = 0
+        val entry = WardrobeEntry(
+            id = "real-coat", name = "我的大衣", colorName = "驼色",
+            category = Category.OUTERWEAR, kind = GarmentKind.COAT,
+            photoHash = "hash-coat",
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(listOf(entry)),
+                    deleteState = WardrobeDeleteState.Failed(
+                        id = "real-coat", name = "我的大衣",
+                        operation = WardrobeDeleteOperation.DELETE,
+                        message = "没能删除「我的大衣」，衣服还在衣橱里",
+                    ),
+                    onDeleteRequested = { retries++ },
+                    onDismissDeleteNotice = { dismissed++ },
+                )
+            }
+        }
+        // 删除失败条目保留，提示可重试也可关闭，不报已删除。
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").assertExists()
+        composeRule.onNodeWithText("没能删除「我的大衣」，衣服还在衣橱里").assertExists()
+        composeRule.onNodeWithContentDescription("重试删除操作").performClick()
+        assertEquals(1, retries)
+        composeRule.onNodeWithContentDescription("关闭删除提示").performClick()
+        assertEquals(1, dismissed)
     }
 }

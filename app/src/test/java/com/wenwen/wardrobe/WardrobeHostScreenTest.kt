@@ -163,4 +163,26 @@ class WardrobeHostScreenTest {
         }
         assertEquals(true, repository.observeCount > before)
     }
+
+    @Test
+    fun hostStaleDataWarningKeepsEntries() {
+        // 先发射真实列表再抛错：页面保留旧条目并明示没能更新，不整页变空。
+        val repository = object : ItemRepository {
+            override fun observeItems(): Flow<List<WardrobeItem>> = flow {
+                emit(listOf(realItem()))
+                throw IllegalStateException("read failed after emit")
+            }
+            override suspend fun getItem(id: String): WardrobeItem? = realItem()
+            override suspend fun upsertItem(item: WardrobeItem): WardrobeItem = item
+            override suspend fun deleteItem(id: String) = Unit
+            override suspend fun restoreItem(id: String) = Unit
+        }
+        setHost(repository)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("衣橱没能更新，显示的是上次读到的")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").assertExists()
+        composeRule.onNodeWithContentDescription("重新读取衣橱").assertExists()
+    }
 }
