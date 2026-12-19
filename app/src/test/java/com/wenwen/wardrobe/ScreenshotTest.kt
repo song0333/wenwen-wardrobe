@@ -140,14 +140,14 @@ class ScreenshotTest {
 
     @Test fun likesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, isDemo = true) }
+            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, onOpenLike = {}, onUndoRemoveLike = {}, isDemo = true) }
         }
         capture("src/test/screenshots/likes-light.png")
     }
 
     @Test fun likesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, isDemo = true) }
+            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, onOpenLike = {}, onUndoRemoveLike = {}, isDemo = true) }
         }
         capture("src/test/screenshots/likes-dark.png")
     }

@@ -40,7 +40,7 @@ class LikesScreenTest {
     @Test fun likesShowsRealEntriesAndCountWithoutDemoBadge() {
         composeRule.setContent {
             WenwenWardrobeTheme(false) {
-                LikesScreen({}, {}, LikesUiState.Content(realEntries), {}, {})
+                LikesScreen({}, {}, LikesUiState.Content(realEntries), {}, {}, {}, {})
             }
         }
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
@@ -55,7 +55,7 @@ class LikesScreenTest {
             WenwenWardrobeTheme(false) {
                 LikesScreen(
                     {}, {}, LikesUiState.Content(realEntries),
-                    { removed = it }, {},
+                    { removed = it }, {}, {}, {},
                 )
             }
         }
@@ -73,7 +73,7 @@ class LikesScreenTest {
             WenwenWardrobeTheme(false) {
                 LikesScreen(
                     {}, {}, LikesUiState.Content(realEntries),
-                    { removed = it }, {},
+                    { removed = it }, {}, {}, {},
                 )
             }
         }
@@ -85,7 +85,7 @@ class LikesScreenTest {
     @Test fun emptyStateIsHonest() {
         composeRule.setContent {
             WenwenWardrobeTheme(false) {
-                LikesScreen({}, {}, LikesUiState.Empty, {}, {})
+                LikesScreen({}, {}, LikesUiState.Empty, {}, {}, {}, {})
             }
         }
         composeRule.onNodeWithText("还没有喜欢的搭配").assertExists()
@@ -101,7 +101,7 @@ class LikesScreenTest {
                 LikesScreen(
                     {}, {},
                     LikesUiState.Error("喜欢的搭配没读出来，请再试一次"),
-                    {}, { retried = true },
+                    {}, { retried = true }, {}, {},
                 )
             }
         }
@@ -113,7 +113,7 @@ class LikesScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(false) {
                 LikesScreen(
-                    {}, {}, LikesUiState.Content(realEntries), {}, {},
+                    {}, {}, LikesUiState.Content(realEntries), {}, {}, {}, {},
                     removeMessage = "移除没成功，这套还在喜欢里，可以再试一次",
                 )
             }
@@ -121,5 +121,39 @@ class LikesScreenTest {
         composeRule.onNodeWithText("移除没成功，这套还在喜欢里，可以再试一次")
             .assertExists()
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
+    }
+
+    @Test fun cardClickOpensSelectedLikeIncludingPartialMissing() {
+        var opened: String? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                LikesScreen(
+                    {}, {}, LikesUiState.Content(realEntries),
+                    {}, {}, { opened = it }, {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("羊绒大衣搭配")
+            .performClick()
+        assertEquals("liked-1", opened)
+        // 部分单品已删的卡也能打开，宿主只带未删单品进试穿。
+        composeRule.onNodeWithContentDescription("针织开衫搭配，有单品已删除，可移除喜欢")
+            .performClick()
+        assertEquals("liked-2", opened)
+    }
+
+    @Test fun undoNoticeClickCallsBack() {
+        var undone = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(false) {
+                LikesScreen(
+                    {}, {}, LikesUiState.Empty, {}, {}, {}, { undone = true },
+                    undoNotice = "已移除喜欢「羊绒大衣搭配」",
+                )
+            }
+        }
+        composeRule.onNodeWithText("已移除喜欢「羊绒大衣搭配」").assertExists()
+        composeRule.onNodeWithContentDescription("撤销移除喜欢").performClick()
+        assertEquals(true, undone)
     }
 }

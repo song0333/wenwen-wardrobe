@@ -165,4 +165,68 @@ class LikesHostScreenTest {
         assertFalse(outfits.outfits.value.single().deletedAt != null)
         assertEquals("liked-real", outfits.outfits.value.single().id)
     }
+
+    @Test
+    fun hostRemoveThenUndoRestoresLikeKeepingFavorite() {
+        val outfits = FakeOutfitRepository(listOf(likedOutfit()))
+        setHost(FakeItemRepository(listOf(realItem("real-coat", "我的大衣"))), outfits)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("我的大衣搭配")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("移除喜欢，我的大衣搭配")
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已移除喜欢「我的大衣搭配」")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertFalse(outfits.outfits.value.single().isLiked)
+        composeRule.onNodeWithContentDescription("撤销移除喜欢").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            outfits.outfits.value.single().isLiked
+        }
+        // 撤销只写回喜欢标记，收藏独立保留。
+        assertTrue(outfits.outfits.value.single().isFavorite)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("我的大衣搭配")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun hostCardClickOpensTryOnWithSelectedPresentItems() {
+        val outfits = FakeOutfitRepository(listOf(likedOutfit()))
+        setHost(FakeItemRepository(listOf(realItem("real-coat", "我的大衣"))), outfits)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("我的大衣搭配")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // 部分单品已删也进试穿，只带未删的我的大衣一件。
+        composeRule.onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("  共 1 件")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("我的大衣").assertExists()
+        composeRule.onNodeWithText("演示数据").assertDoesNotExist()
+    }
+
+    @Test
+    fun hostCardClickAllItemsMissingStaysAndExplains() {
+        val outfits = FakeOutfitRepository(listOf(likedOutfit()))
+        setHost(FakeItemRepository(emptyList()), outfits)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("我的大衣搭配")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("这套单品都已删除，没法试穿，可以移除喜欢")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("我的大衣搭配").assertExists()
+        assertTrue(outfits.outfits.value.single().isLiked)
+    }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -58,7 +59,9 @@ import java.io.File
  * 15 喜欢。读 Room 里 isLiked 的真实搭配（Issue #168），今日右滑和
  * 洗牌右滑喜欢的整套都在这里，重启仍在；与收藏双列表不合并。
  * 引用已删单品的套卡上直接提示并允许移除喜欢，不进失效搭配页
- * （Issue #132）。移除走宿主落库，不做乐观删除：失败卡还在并明示。
+ * （Issue #132）。移除走宿主落库，不做乐观删除：失败卡还在并明示，
+ * 成功后五秒内可撤销（与收藏页同口径）。点卡进试穿看所选套，
+ * 部分单品已删时只带未删单品，全部已删宿主明示不导航。
  * 演示条目只在显式演示会话、Preview 和截图传入并带演示徽标，
  * 生产路由传真实状态。回调必填，不用默认空实现掩盖未接线。
  */
@@ -69,9 +72,17 @@ fun LikesScreen(
     state: LikesUiState,
     onRemoveLike: (String) -> Unit,
     onRetry: () -> Unit,
+    /** 点卡打开所选喜欢搭配的试穿，宿主按 id 解析真实搭配传入试穿页。 */
+    onOpenLike: (String) -> Unit,
+    /** 撤销移除喜欢，宿主把喜欢标记写回库。 */
+    onUndoRemoveLike: () -> Unit,
     isDemo: Boolean = false,
     /** 移除失败提示，宿主落库失败时传入，卡片保留可再试。 */
     removeMessage: String? = null,
+    /** 移除成功后的撤销提示文案，宿主计时五秒收起。 */
+    undoNotice: String? = null,
+    /** 移除请求进行中的搭配 id，禁用重复点击，落库结果回来才恢复。 */
+    removingIds: Set<String> = emptySet(),
     photoFileFor: (String) -> File? = { null },
     modifier: Modifier = Modifier,
 ) {
@@ -126,6 +137,33 @@ fun LikesScreen(
                 color = colors.textSecondary,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
+        }
+        undoNotice?.let { notice ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(colors.surface)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    notice,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .clickable { onUndoRemoveLike() }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "撤销移除喜欢"
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    Text("撤销", style = WenwenTokens.Typography.label, color = colors.accentCamel)
+                }
+            }
         }
         when (state) {
             LikesUiState.Loading -> Row(
@@ -201,6 +239,8 @@ fun LikesScreen(
                         entry = entry,
                         isDemo = isDemo,
                         onRemoveLike = onRemoveLike,
+                        onOpen = { onOpenLike(entry.outfitId) },
+                        removing = entry.outfitId in removingIds,
                         photoFileFor = photoFileFor,
                     )
                     Spacer(Modifier.height(14.dp))
@@ -215,6 +255,8 @@ private fun LikeCard(
     entry: LikeEntry,
     isDemo: Boolean,
     onRemoveLike: (String) -> Unit,
+    onOpen: () -> Unit,
+    removing: Boolean,
     photoFileFor: (String) -> File?,
 ) {
     val colors = LocalWenwenColors.current
@@ -223,7 +265,9 @@ private fun LikeCard(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
             .background(colors.pageBackground)
+            .clickable { onOpen() }
             .semantics {
+                role = Role.Button
                 contentDescription = if (entry.hasMissingItem) {
                     "${entry.name}，有单品已删除，可移除喜欢"
                 } else {
@@ -297,7 +341,7 @@ private fun LikeCard(
                 Box(
                     Modifier.clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink.copy(alpha = 0.35f))
-                        .clickable { onRemoveLike(entry.outfitId) }
+                        .clickable(enabled = !removing) { onRemoveLike(entry.outfitId) }
                         .semantics {
                             role = Role.Button
                             contentDescription = "移除喜欢，${entry.name}"
@@ -314,13 +358,13 @@ private fun LikeCard(
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable private fun LikesLightPreview() {
     WenwenWardrobeTheme(false) {
-        LikesScreen({}, {}, LikesUiState.Content(demoLikeEntries), {}, {}, isDemo = true)
+        LikesScreen({}, {}, LikesUiState.Content(demoLikeEntries), {}, {}, {}, {}, isDemo = true)
     }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable private fun LikesDarkPreview() {
     WenwenWardrobeTheme(true) {
-        LikesScreen({}, {}, LikesUiState.Content(demoLikeEntries), {}, {}, isDemo = true)
+        LikesScreen({}, {}, LikesUiState.Content(demoLikeEntries), {}, {}, {}, {}, isDemo = true)
     }
 }
