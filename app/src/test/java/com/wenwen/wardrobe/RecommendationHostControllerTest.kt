@@ -12,6 +12,8 @@ import com.wenwen.wardrobe.ui.navigation.buildHostRecommendation
 import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
 import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
 import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
+import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -35,11 +37,13 @@ class RecommendationHostControllerTest {
             isDemo = true,
             season = Season.WINTER,
         )
-        // 请求真构造：候选是演示池转的单品，信号为空，产出四套
+        // 请求真构造：候选是演示池转的单品，信号为空，每日产出 10 套
         assertEquals(demoCandidateItems().map { it.id }, host.request.candidateItems.map { it.id })
         assertTrue(host.request.wearSignals.isEmpty())
-        assertEquals(4, host.outfits.size)
-        assertEquals(4, host.todayOutfits.size)
+        assertEquals(10, host.request.count)
+        assertEquals(10, host.outfits.size)
+        assertEquals(10, host.todayOutfits.size)
+        assertEquals(10, host.todayOutfits.map { it.items.map { item -> item.id } }.distinct().size)
         // 无信号首套逐件等于设计初始套，整屏截图口径不变
         val first = host.todayOutfits.first()
         assertEquals(
@@ -128,13 +132,82 @@ class RecommendationHostControllerTest {
         assertEquals("", first.weatherLine)
         assertTrue(first.reason.isNotBlank())
 
-        // 真实候选不足五部位：规则能凑的套也不冒充今日套，宿主走空状态
+        // 真实候选不足五部位：规则能凑的套也不冒充今日套
         val insufficient = buildHostRecommendation(
             candidateItems = full.take(2),
             records = emptyList(),
             isDemo = false,
         )
         assertTrue(insufficient.todayOutfits.isEmpty())
+
+        // Issue #137：不足时今日页回退演示套显示穿搭卡并标演示，
+        // 不整卡消失；凑齐时展示真实套且不标演示。
+        val fallback = todayDisplayFor(insufficient, isDemo = false)
+        assertEquals(demoDailyOutfits, fallback.outfits)
+        assertTrue(fallback.isDemo)
+        val real = todayDisplayFor(host, isDemo = false)
+        assertEquals(host.todayOutfits, real.outfits)
+        assertTrue(!real.isDemo)
+        // 空衣橱同口径回退演示套
+        val empty = buildHostRecommendation(emptyList(), emptyList(), isDemo = false)
+        assertEquals(demoDailyOutfits, todayDisplayFor(empty, isDemo = false).outfits)
+        assertEquals(10, fallback.outfits.size)
+    }
+
+    @Test fun thirtyThreeRealItemsProduceTenRealOutfitsOrDemoFallback() {
+        // 用户已有 33 件真衣服（Issue #137 评审 P2）：五部位齐全时
+        // 直接出真实推荐 10 套，不只剩录入入口；缺配饰部位时
+        // 回退演示 10 套显示穿搭卡并标演示，不整卡消失。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id,
+            name = "真实$id",
+            category = category,
+            colorName = "米白",
+            photoHash = "$id.webp",
+        )
+        val full33 = buildList {
+            repeat(7) { add(real("outer-$it", Category.OUTERWEAR)) }
+            repeat(7) { add(real("top-$it", Category.TOP)) }
+            repeat(7) { add(real("bottom-$it", Category.BOTTOM)) }
+            repeat(6) { add(real("shoes-$it", Category.SHOES)) }
+            repeat(6) { add(real("bag-$it", Category.BAG)) }
+        }
+        assertEquals(33, full33.size)
+        val host = buildHostRecommendation(full33, emptyList(), isDemo = false)
+        assertEquals(10, host.todayOutfits.size)
+        assertEquals(
+            10,
+            host.todayOutfits.map { it.items.map { item -> item.id } }.distinct().size,
+        )
+        val display = todayDisplayFor(host, isDemo = false)
+        assertTrue(!display.isDemo)
+        assertTrue(display.outfits.all { outfit ->
+            outfit.items.all { it.id in full33.map { item -> item.id } }
+        })
+
+        val noBag33 = full33.filter { it.category != Category.BAG } +
+            (0 until 6).map { real("extra-top-$it", Category.TOP) }
+        assertEquals(33, noBag33.size)
+        val insufficient = buildHostRecommendation(noBag33, emptyList(), isDemo = false)
+        assertTrue(insufficient.todayOutfits.isEmpty())
+        val fallback = todayDisplayFor(insufficient, isDemo = false)
+        assertEquals(demoDailyOutfits, fallback.outfits)
+        assertEquals(10, fallback.outfits.size)
+        assertTrue(fallback.isDemo)
+    }
+
+    @Test fun preferenceScoresReorderTodayFirstOutfit() {
+        // 左右滑喜好分喂排序：给条纹衬衫高分，首套上衣换成它
+        val host = buildHostRecommendation(
+            candidateItems = demoCandidateItems(),
+            records = emptyList(),
+            isDemo = true,
+            season = Season.WINTER,
+            preferenceScores = mapOf("top-stripe" to 5),
+        )
+        assertEquals(mapOf("top-stripe" to 5), host.request.preferenceScores)
+        assertEquals("top-stripe", host.todayOutfits.first().items[1].id)
+        assertEquals(10, host.todayOutfits.size)
     }
 
     @Test fun seasonOfMonthMapping() {

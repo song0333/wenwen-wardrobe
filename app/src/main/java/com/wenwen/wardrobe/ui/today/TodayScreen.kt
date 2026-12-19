@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,12 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -82,10 +87,12 @@ fun TodayScreen(
     /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
-    initialState: TodayUiState = TodayUiState.Content(demoTodayOutfits),
+    initialState: TodayUiState = TodayUiState.Content(demoDailyOutfits),
     dateLine: String = "12月17日 星期四",
     weatherAvailable: Boolean = true,
     isDemo: Boolean = true,
+    /** 左右滑喜好回调：左滑跳过 liked=false，右滑喜欢 liked=true，宿主持久化。 */
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -134,7 +141,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
-                    onRetry = { uiState = TodayUiState.Content(demoTodayOutfits) },
+                    onRetry = { uiState = TodayUiState.Content(demoDailyOutfits) },
                 )
                 if (state.retainedOutfit != null) {
                     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
@@ -145,6 +152,7 @@ fun TodayScreen(
                         showHeader = false,
                         onNavigate = onNavigate,
                         onOpenItem = onOpenItem,
+                        onPreference = onPreference,
                     )
                 }
             }
@@ -155,6 +163,7 @@ fun TodayScreen(
                 showHeader = true,
                 onNavigate = onNavigate,
                 onOpenItem = onOpenItem,
+                onPreference = onPreference,
             )
         }
     }
@@ -247,6 +256,7 @@ private fun TodayOutfitSection(
     showHeader: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit,
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(outfits) { TodayController(outfits) }
@@ -256,16 +266,21 @@ private fun TodayOutfitSection(
     @Suppress("UNUSED_EXPRESSION")
     version
     val outfit = controller.current
-    val swapEnabled = controller.canSwap && !swapping && controller.outfitCount > 1
+    val swapEnabled = controller.canSwap && !swapping
+    // 左右滑收集喜好（Issue #137）：记录成功才回调宿主持久化，
+    // 已确认或刷完不重复记录。换一套按钮与左滑同义。
+    val recordSwipe: (Boolean) -> Unit = { liked ->
+        controller.swipePreference(liked)?.let { swiped ->
+            onPreference(swiped, liked)
+        }
+        version++
+    }
     val onSwap: () -> Unit = {
-        if (controller.currentIndex >= controller.outfitCount - 1) {
-            controller.swap()
-            version++
-        } else {
+        if (swapEnabled) {
             swapping = true
             scope.launch {
                 delay(WenwenTokens.Motion.durationSwap.toLong())
-                controller.swap()
+                recordSwipe(false)
                 swapping = false
                 version++
             }
@@ -283,8 +298,21 @@ private fun TodayOutfitSection(
             liked = controller.liked,
             swapping = swapping,
             isDemo = isDemo,
+            // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
+            // 都进下一套；已确认、刷完或换套动画中停用。
+            onSwipe = { swipe ->
+                if (swapEnabled) {
+                    when (swipe) {
+                        TodaySwipe.SKIP -> recordSwipe(false)
+                        TodaySwipe.LIKE -> recordSwipe(true)
+                        TodaySwipe.NONE -> Unit
+                    }
+                }
+            },
             onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
             onLikeClick = {
+                // 爱心保留原有喜欢切换，不换卡、不记滑动喜好（评审 P1）；
+                // 喜好收集只走左右滑与换一套，收藏走下方收藏入口。
                 controller.toggleLike()
                 version++
             },
@@ -387,7 +415,11 @@ private fun TodayOutfitSection(
         )
         val notice = when {
             controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
-            controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
+            controller.finished ->
+                "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
+            controller.lastSwipeLiked == true ->
+                "已记下喜欢，共喜欢 ${controller.likedCount} 套，继续滑。"
+            controller.lastSwipeLiked == false -> "已跳过，继续滑。"
             else -> null
         }
         if (notice != null) {
@@ -529,19 +561,48 @@ private fun TryOnHero(
     liked: Boolean,
     swapping: Boolean,
     isDemo: Boolean,
+    onSwipe: (TodaySwipe) -> Unit,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
+    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(356.dp)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.productCardBackground)
+            // 水平拖拽累计过阈值才切换，竖滑仍归页面滚动；
+            // 判定纯逻辑在 todaySwipeDecision，单测覆盖。
+            .pointerInput(swipeThresholdPx) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onDragEnd = {
+                        onSwipe(todaySwipeDecision(totalDrag, swipeThresholdPx))
+                        totalDrag = 0f
+                    },
+                    onDragCancel = { totalDrag = 0f },
+                ) { change, dragAmount ->
+                    totalDrag += dragAmount
+                    change.consume()
+                }
+            }
             .semantics {
                 contentDescription = (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
+                // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
+                customActions = listOf(
+                    CustomAccessibilityAction("跳过这套") {
+                        onSwipe(TodaySwipe.SKIP)
+                        true
+                    },
+                    CustomAccessibilityAction("喜欢这套") {
+                        onSwipe(TodaySwipe.LIKE)
+                        true
+                    },
+                )
             },
     ) {
         Image(
@@ -572,7 +633,9 @@ private fun TryOnHero(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                "试穿效果",
+                // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
+                // 普通界面也明示演示，不冒充真实推荐。
+                if (isDemo) "试穿效果 · 演示" else "试穿效果",
                 style = WenwenTokens.Typography.label,
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -598,16 +661,34 @@ private fun TryOnHero(
         }
         Box(
             modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 8.dp)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(colors.imageBadgeBackground)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .semantics {
+                    contentDescription = "左滑跳过，右滑喜欢，每天推荐十套"
+                },
+        ) {
+            Text(
+                "左滑跳过 · 右滑喜欢",
+                style = WenwenTokens.Typography.label,
+                color = colors.onImageBadge,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 12.dp, bottom = 8.dp)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(Color.Black.copy(alpha = 0.32f))
+                .background(colors.imageBadgeBackground)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             Text(
                 pageLabel,
                 style = WenwenTokens.Typography.label,
-                color = Color.White.copy(alpha = 0.92f),
+                color = colors.onImageBadge,
                 maxLines = 1,
             )
         }

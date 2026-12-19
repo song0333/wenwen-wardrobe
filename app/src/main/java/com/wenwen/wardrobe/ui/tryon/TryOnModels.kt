@@ -97,7 +97,7 @@ class TryOnController(
      */
     fun swap(): Boolean {
         if (isGenerating) return false
-        val swapped = today.swap()
+        val swapped = today.advance()
         if (swapped) {
             mode = TryOnViewMode.EXPLODED
             generation = TryOnGenerationState.Ready

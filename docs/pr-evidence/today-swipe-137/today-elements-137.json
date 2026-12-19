@@ -1,0 +1,10 @@
+{
+  "coordinate_system": {"design": "361x812", "impl": "361x800", "source_px_width": 876},
+  "elements": [
+    {"name": "穿搭大卡", "design": {"x": 20, "y": 94, "w": 321, "h": 356}, "impl": {"x": 20, "y": 94, "w": 321, "h": 356}, "basis": "已合入基准几何未改，ins 整屏图量测 y 约 94dp"},
+    {"name": "左上演示胶囊", "design": {"x": 32, "y": 106, "w": 110, "h": 24}, "impl": {"x": 32, "y": 106, "w": 110, "h": 24}, "basis": "新增可见演示标注，距大卡左上 12dp，label 11sp"},
+    {"name": "左下滑提示胶囊", "design": {"x": 32, "y": 420, "w": 132, "h": 22}, "impl": {"x": 32, "y": 420, "w": 132, "h": 22}, "basis": "新增，距大卡左 12dp 底 8dp，令牌 imageBadgeBackground/onImageBadge，label 11sp"},
+    {"name": "右下页码胶囊", "design": {"x": 297, "y": 420, "w": 44, "h": 22}, "impl": {"x": 297, "y": 420, "w": 44, "h": 22}, "basis": "页码 1/10，距大卡右 12dp 底 8dp，令牌同上，label 11sp"},
+    {"name": "底栏胶囊", "design": {"x": 16, "y": 724, "w": 329, "h": 64}, "impl": {"x": 16, "y": 724, "w": 329, "h": 64}, "group": "bottom_bar", "basis": "D2 定版栏高 64 底距 12，未改"}
+  ]
+}

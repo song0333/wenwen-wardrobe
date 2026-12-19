@@ -14,6 +14,8 @@ import com.wenwen.wardrobe.ui.match.toCandidateItem
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.today.DAILY_RECOMMENDATION_COUNT
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +37,24 @@ data class HostRecommendation(
     val todayOutfits: List<TodayOutfit>,
 )
 
+/** 今日页实际展示的套与演示标记，宿主按它给今日页状态。 */
+data class TodayDisplay(
+    val outfits: List<TodayOutfit>,
+    val isDemo: Boolean,
+)
+
+/**
+ * 今日页展示判定（Issue #137）：有推荐套就展示推荐套；
+ * 真实衣橱凑不齐五部位、推荐套为空时回退每日演示 10 套并标演示，
+ * 穿搭卡不整张消失。真实单品凑齐后下一次发射自动切回真实套。
+ */
+fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay =
+    if (host.todayOutfits.isNotEmpty()) {
+        TodayDisplay(outfits = host.todayOutfits, isDemo = isDemo)
+    } else {
+        TodayDisplay(outfits = demoDailyOutfits, isDemo = true)
+    }
+
 /** 演示候选池转推荐候选，池顺序即设计初始套顺序。 */
 fun demoCandidateItems(): List<WardrobeItem> =
     demoMatchPool.map { it.toCandidateItem() }
@@ -49,21 +69,25 @@ fun seasonOfMonth(month: Int): Season = when (month) {
 
 /**
  * 用当前候选与穿着记录构造一次推荐请求并产出今日套。
+ * 每日推荐 10 套（Issue #137），组合不足时如实少于 10 套不硬凑；
  * 今日页固定展示五部位，只收恰好映射五部位的推荐套；
- * 候选不足凑不齐时 todayOutfits 为空，宿主走空状态，不硬凑演示套冒充。
+ * 候选不足凑不齐时 todayOutfits 为空，宿主经 todayDisplayFor
+ * 回退演示套显示穿搭卡（Issue #137），不冒充真实推荐。
  */
 fun buildHostRecommendation(
     candidateItems: List<WardrobeItem>,
     records: List<WearRecord>,
     isDemo: Boolean,
     season: Season? = null,
-    count: Int = 4,
+    count: Int = DAILY_RECOMMENDATION_COUNT,
+    preferenceScores: Map<String, Int> = emptyMap(),
 ): HostRecommendation {
     val request = RecommendationRequest(
         candidateItems = candidateItems,
         count = count,
         season = season,
         wearSignals = wearSignalsOf(records),
+        preferenceScores = preferenceScores,
     )
     val outfits = LocalRuleRecommender.recommend(request)
     val byId = candidateItems.associateBy { it.id }
@@ -83,6 +107,7 @@ suspend fun observeHostRecommendations(
     candidateItems: () -> List<WardrobeItem>,
     isDemo: () -> Boolean,
     season: Season? = null,
+    preferenceScores: () -> Map<String, Int> = { emptyMap() },
     onUpdate: (HostRecommendation) -> Unit,
 ) {
     try {
@@ -93,6 +118,7 @@ suspend fun observeHostRecommendations(
                     records = records,
                     isDemo = isDemo(),
                     season = season,
+                    preferenceScores = preferenceScores(),
                 ),
             )
         }

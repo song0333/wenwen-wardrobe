@@ -1,20 +1,20 @@
 {
   "schema": 2,
-  "today_input_fingerprint": "a1e031edde6780e696d1727697a0dbf8bda5cef6ef5583185cc81c8ec751cf2d",
+  "today_input_fingerprint": "0a20509a9144310f8200eaf39fd4f6f640aecf4345544dc3d4c12d3c87a7a40e",
   "size": [
     1264,
     2800
   ],
   "density_dpi": 560,
-  "captured_at": "2026-12-18T22:06:06.447168+00:00",
+  "captured_at": "2026-12-19T00:43:02.133947+00:00",
   "images": {
     "light": {
       "file": "after-light.png",
-      "sha256": "8b81ed6adfea9a51715d39a0c58cdc299ee6acf4982ff890751ee05b666c04ae"
+      "sha256": "ba8f84736b810922794034895588850824d97859250682b079aa96559b043151"
     },
     "dark": {
       "file": "after-dark.png",
-      "sha256": "c01a1bee1ca4d517fc058fd369774bb1795c2b5d1af1a0928639b352fd5f503e"
+      "sha256": "8490572626558404fb1c63aaa43feba4148d49ba4c5014f1ae57773ddd69df63"
     }
   }
 }

@@ -8,9 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
-import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 
 /**
@@ -58,8 +59,10 @@ fun TodayRouteContent(
     onSelectTab: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     /** 宿主推荐管线产出的今日状态（Issue #132）；预览与截图用演示初值。 */
-    todayState: TodayUiState = TodayUiState.Content(demoTodayOutfits),
+    todayState: TodayUiState = TodayUiState.Content(demoDailyOutfits),
     isDemo: Boolean = true,
+    /** 左右滑喜好回调，宿主持久化并喂后续推荐排序（Issue #137）。 */
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -74,6 +77,7 @@ fun TodayRouteContent(
             modifier = Modifier.fillMaxSize(),
             initialState = todayState,
             isDemo = isDemo,
+            onPreference = onPreference,
         )
     }
 }
