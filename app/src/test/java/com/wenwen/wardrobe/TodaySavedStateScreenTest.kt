@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayController
 import com.wenwen.wardrobe.ui.today.TodaySavedState
@@ -38,8 +39,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 今日页状态恢复（Issue #185，159-3-01 至 04）：保存态编解码与
  * 失效回退、控制器恢复与牌组对齐、保存恢复和 holder 切页模拟、
- * 滚动恢复。真实 Tab 与杀进程路径等 #183 宿主合入后验，
- * 本文件只验页面内保存。类名按 *ScreenTest 进 CI 测试名单。
+ * 滚动恢复。宿主 #183 已合入，真实切 Tab 路径在本文件宿主集成项验；
+ * 杀进程与真机路径仍待真机抽检。类名按 *ScreenTest 进 CI 测试名单。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -268,6 +269,31 @@ class TodaySavedStateScreenTest {
         composeRule.runOnIdle { showToday = true }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+    }
+
+    @Test
+    fun hostTabSwitchKeepsTodayIndexAndConfirm() {
+        // 159-3-01 真实宿主路径（#183 已合入）：今日滑到第 2 套
+        // 并确认，切衣橱再切回今日，仍第 2 套已确认。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenApp(demoSession = true)
+            }
+        }
+        composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("就穿这套").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("已确认，今天就穿这套").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("今日").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        composeRule.onNodeWithText("已确认，今天就穿这套").assertIsDisplayed()
     }
 
     @Test
