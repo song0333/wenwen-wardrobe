@@ -18,7 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 衣橱页逻辑：搜索和分类筛选叠加、空原因、删除撤销。 */
+/** 衣橱页逻辑：搜索和分类筛选叠加、空原因、Room 发射换数据保留筛选。 */
 class WardrobeControllerTest {
 
     private fun controller() = WardrobeController(demoWardrobeEntries)
@@ -97,25 +97,17 @@ class WardrobeControllerTest {
     }
 
     @Test
-    fun deleteCanBeUndoneBackToOriginalPosition() {
+    fun updateEntriesKeepsQueryAndFilter() {
         val controller = controller()
+        controller.setQuery("针织")
+        controller.setFilter(WardrobeFilter.TOP)
         val before = controller.visibleEntries.map { it.id }
-        assertTrue(controller.delete("demo-shirt"))
+        // Room 发射新列表（删掉一件）不重置搜索和筛选（Issue #164）。
+        controller.updateEntries(demoWardrobeEntries.filterNot { it.id == "demo-knit" })
+        assertEquals("针织", controller.query)
+        assertEquals(WardrobeFilter.TOP, controller.filter)
+        assertEquals(before - "demo-knit", controller.visibleEntries.map { it.id })
         assertEquals(demoWardrobeEntries.size - 1, controller.totalCount)
-        assertTrue(controller.hasDeletedToUndo)
-        assertEquals("衬衫", controller.deletedName)
-        assertTrue(controller.undoDelete())
-        assertEquals(before, controller.visibleEntries.map { it.id })
-        assertFalse(controller.hasDeletedToUndo)
-    }
-
-    @Test
-    fun confirmedDeleteCannotBeUndone() {
-        val controller = controller()
-        assertTrue(controller.delete("demo-shirt"))
-        controller.confirmDelete()
-        assertFalse(controller.undoDelete())
-        assertFalse(controller.delete("no-such-id"))
     }
 
     @Test
