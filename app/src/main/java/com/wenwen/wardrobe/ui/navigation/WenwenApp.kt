@@ -52,10 +52,15 @@ import com.wenwen.wardrobe.ui.flowselector.LockUiState
 import com.wenwen.wardrobe.ui.flowselector.SelectorFilter
 import com.wenwen.wardrobe.ui.flowselector.SelectorItem
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
+import com.wenwen.wardrobe.ui.flowselector.selectorLabel
+import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
-import com.wenwen.wardrobe.ui.match.demoMatchPool
+import com.wenwen.wardrobe.ui.match.matchUiState
+import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
@@ -196,6 +201,12 @@ fun WenwenApp(
      * 截图测试与 Preview 默认关，不让渲染去碰网络。
      */
     autoCheckUpdate: Boolean = false,
+    /**
+     * 显式演示会话（Issue #165）：只有 Preview、截图和明确的演示测试开启，
+     * 搭配页和选择器才用演示池并带演示徽标。生产不传；缺仓储时搭配页
+     * 进错误态明示，不拿演示数据冒充真实衣橱。
+     */
+    demoSession: Boolean = false,
 ) {
     val context = LocalContext.current
     val navigator = remember { WenwenNavigator(initialEntry) }
@@ -205,8 +216,12 @@ fun WenwenApp(
     // 演示数据只用于 Preview、截图基准与测试。真实识别接线后由数据层替换。
     var pendingState by remember { mutableStateOf<PendingUiState>(PendingUiState.Empty) }
     // 03 搭配与 18 选择器共享同一会话（Issue #86）：控制器上提到宿主，
-    // 进选择器再回来已选、锁定不重置。数据先演示并带演示标签，真数据接线后换池。
-    val matchController = remember { demoMatchController() }
+    // 进选择器再回来已选、锁定不重置。生产候选池只含 Room 未删除单品
+    // （Issue #165），随 roomItems 发射 reconcile；演示池只在显式
+    // 演示会话注入并带演示徽标，缺仓储不冒充演示。
+    val matchController = remember(demoSession) {
+        if (demoSession) demoMatchController() else MatchController(emptyList())
+    }
     var selectorContext by remember { mutableStateOf<SelectorContext?>(null) }
     // 收藏/喜欢会话真源：判定引用已删单品，卡上直接提示移除（Issue #132）。
     val outfitStore = remember { demoOutfitSessionStore() }
@@ -278,6 +293,44 @@ fun WenwenApp(
     }
     val wardrobeState = remember(roomItems, wardrobeLoadFailed, wardrobeRefreshing) {
         wardrobeUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing)
+    }
+    // 搭配候选池随 Room 发射同步（Issue #165）：只含未删除单品，
+    // 已删已选清空解锁，其余已选和锁定保留；演示会话不碰真实池。
+    LaunchedEffect(roomItems, demoSession) {
+        if (!demoSession) {
+            roomItems?.let { items ->
+                matchController.reconcilePool(items.map(WardrobeItem::toMatchItem))
+            }
+        }
+    }
+    val matchState = remember(
+        roomItems, wardrobeLoadFailed, wardrobeRefreshing, demoSession, itemRepository,
+    ) {
+        when {
+            demoSession -> MatchUiState.Content()
+            itemRepository == null -> MatchUiState.Error(
+                "本地库还没接好，重新打开 App 再试。",
+            )
+            else -> matchUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing)
+        }
+    }
+    // 衣橱和搭配共用重新读取：递增序号真重订 Room Flow；
+    // 未接仓储时观察不会发射，如实保持错误态，不切成永久加载。
+    fun retryRoomItems() {
+        if (itemRepository == null) {
+            wardrobeLoadFailed = true
+            wardrobeRefreshing = false
+        } else {
+            wardrobeLoadFailed = false
+            wardrobeRefreshing = true
+            wardrobeReloadKey++
+        }
+    }
+    // 真实照片统一按 LIST 档解析，衣橱、搭配和选择器同一口径。
+    val photoFileFor: (String) -> java.io.File? = { hash ->
+        photoStore?.let { store ->
+            runCatching { store.resolve(hash, PhotoTier.LIST) }.getOrNull()
+        }
     }
     LaunchedEffect(outfitRepository) {
         try {
@@ -2206,18 +2259,7 @@ fun WenwenApp(
                     // 生产传 Room 真实状态与照片，演示不进生产路径（Issue #164）。
                     state = wardrobeState,
                     isDemo = false,
-                    onRetry = {
-                        if (itemRepository == null) {
-                            // 未接仓储时观察不会发射，如实保持错误态，
-                            // 不把空态永久切成加载态。
-                            wardrobeLoadFailed = true
-                            wardrobeRefreshing = false
-                        } else {
-                            wardrobeLoadFailed = false
-                            wardrobeRefreshing = true
-                            wardrobeReloadKey++
-                        }
-                    },
+                    onRetry = { retryRoomItems() },
                     deleteState = wardrobeDeleteController.state,
                     onDeleteRequested = { id ->
                         val name = roomItems?.firstOrNull { it.id == id }?.name
@@ -2242,12 +2284,7 @@ fun WenwenApp(
                     onDismissDeleteNotice = {
                         wardrobeDeleteController.dismissFailure()
                     },
-                    photoFileFor = { hash ->
-                        photoStore?.let { store ->
-                            runCatching { store.resolve(hash, PhotoTier.LIST) }
-                                .getOrNull()
-                        }
-                    },
+                    photoFileFor = photoFileFor,
                 )
             } else if (route == WenwenRoute.Shuffle) {
                 ShuffleScreen(
@@ -2350,7 +2387,43 @@ fun WenwenApp(
                         navigator.navigate(it)
                         version++
                     },
-                    initialController = matchController,
+                    state = matchState,
+                    controller = matchController,
+                    isDemo = demoSession,
+                    onRetry = { retryRoomItems() },
+                    onSaveOutfit = { request ->
+                        // 保存即收藏（Issue #165）：落库成功才报已保存，
+                        // 失败保留选择可重试，不拿演示或内存状态冒充。
+                        val repository = outfitRepository
+                        when {
+                            demoSession -> SaveOutfitResult.Failure(
+                                "演示数据不能保存，录入真实衣服后就能保存。",
+                            )
+                            repository == null -> SaveOutfitResult.Failure(
+                                "本地库还没接好，这套还没保存，当前选择还在。",
+                            )
+                            else -> try {
+                                SaveOutfitResult.Success(
+                                    repository.upsertOutfit(
+                                        Outfit(
+                                            id = request.outfitId,
+                                            name = request.name,
+                                            itemIds = request.itemIds,
+                                            lockedItemIds = request.lockedItemIds,
+                                            isFavorite = true,
+                                        ),
+                                    ),
+                                )
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                SaveOutfitResult.Failure(
+                                    "保存失败，当前选择还在，可以再试一次。",
+                                )
+                            }
+                        }
+                    },
+                    photoFileFor = photoFileFor,
                     onOpenSelector = { slot ->
                         selectorContext = SelectorContext.MatchEdit(slot)
                         navigator.navigate(WenwenRoute.ItemSelector)
@@ -2700,6 +2773,31 @@ fun WenwenApp(
                     }
                     is SelectorContext.MatchEdit -> {
                         val slot = selector.slot
+                        // 选择器候选和搭配页同一池（Issue #165）：生产只含
+                        // Room 未删除单品带真实照片和季节，演示会话才用演示池。
+                        fun selectorItems(): List<SelectorItem> {
+                            val roomById = roomItems.orEmpty().associateBy { it.id }
+                            return matchController.poolItems.map { item ->
+                                val roomItem = roomById[item.id]
+                                val seasons = roomItem?.seasons?.toSet().orEmpty()
+                                SelectorItem(
+                                    id = item.id,
+                                    name = item.name,
+                                    slotLabel = item.slot.label,
+                                    category = item.category,
+                                    categoryLabel = item.slot.label,
+                                    season = seasons.firstOrNull()
+                                        ?: Season.ALL_SEASON,
+                                    seasonLabel = seasons.takeIf { it.isNotEmpty() }
+                                        ?.joinToString("、") { it.selectorLabel() }
+                                        ?: "四季",
+                                    colorName = item.detail.substringBefore(" ·"),
+                                    photoHash = item.photoHash,
+                                    imageRes = item.imageRes,
+                                    seasons = seasons,
+                                )
+                            }
+                        }
                         ItemSelectorScreen(
                             onBack = {
                                 selectorContext = null
@@ -2707,20 +2805,9 @@ fun WenwenApp(
                                 version++
                             },
                             modifier = Modifier.fillMaxSize(),
-                            initialState = SelectorUiState.Content(
-                                demoMatchPool.map { item ->
-                                    SelectorItem(
-                                        id = item.id,
-                                        name = item.name,
-                                        slotLabel = item.slot.label,
-                                        category = item.slot.category,
-                                        categoryLabel = item.slot.label,
-                                        season = Season.ALL_SEASON,
-                                        seasonLabel = "四季",
-                                        colorName = item.detail.substringBefore(" ·"),
-                                    )
-                                },
-                            ),
+                            initialState = SelectorUiState.Content(selectorItems()),
+                            freshItems = { selectorItems() },
+                            photoFileFor = photoFileFor,
                             targetSlotLabel = slot.label,
                             lockedItemIds = MatchSlot.entries
                                 .filter { matchController.isLocked(it) }
@@ -2733,14 +2820,14 @@ fun WenwenApp(
                                 SelectorFilter(slot.label, categoryLabel = slot.label),
                                 SelectorFilter("四季", season = Season.ALL_SEASON),
                             ),
-                            isDemo = true,
+                            isDemo = demoSession,
                             onSubmit = { result ->
                                 // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示
                                 val lockedNow = MatchSlot.entries
                                     .filter { matchController.isLocked(it) }
                                     .mapNotNull { matchController.itemOf(it)?.id }
                                     .toSet()
-                                val item = demoMatchPool.firstOrNull {
+                                val item = matchController.poolItems.firstOrNull {
                                     it.id == result.selectedId
                                 }
                                 val ok = result.lockedItemIds == lockedNow &&

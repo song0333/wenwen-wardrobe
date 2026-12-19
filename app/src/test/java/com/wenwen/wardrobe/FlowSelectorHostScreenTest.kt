@@ -28,7 +28,10 @@ class FlowSelectorHostScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     private fun launchToMatch() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        // 演示会话显式开启（Issue #165）：生产缺仓储不再冒充演示池。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
+        }
         composeRule.onNodeWithContentDescription("搭配").performClick()
         composeRule.onNodeWithText("选择单品").assertIsDisplayed()
     }

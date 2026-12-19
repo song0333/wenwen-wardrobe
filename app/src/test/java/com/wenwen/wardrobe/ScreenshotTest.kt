@@ -24,10 +24,14 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
 import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
+import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.today.TodayScreen
@@ -664,8 +668,12 @@ class ScreenshotTest {
         Box(Modifier.fillMaxSize()) {
             MatchScreen(
                 onNavigate = {},
-                initialState = state,
-                initialController = demoMatchController(emptySlot = emptySlot),
+                state = state,
+                controller = demoMatchController(emptySlot = emptySlot),
+                isDemo = true,
+                onSaveOutfit = {
+                    SaveOutfitResult.Failure("演示数据不能保存。")
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             WenwenBottomBar(
@@ -678,14 +686,14 @@ class ScreenshotTest {
 
     @Test fun matchContentLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { MatchWithBottomBar(MatchUiState.Content) }
+            WenwenWardrobeTheme(darkTheme = false) { MatchWithBottomBar(MatchUiState.Content()) }
         }
         capture("src/test/screenshots/match-content-light.png")
     }
 
     @Test fun matchContentDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { MatchWithBottomBar(MatchUiState.Content) }
+            WenwenWardrobeTheme(darkTheme = true) { MatchWithBottomBar(MatchUiState.Content()) }
         }
         capture("src/test/screenshots/match-content-dark.png")
     }
@@ -693,7 +701,7 @@ class ScreenshotTest {
     @Test fun matchEmptySlotLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                MatchWithBottomBar(MatchUiState.Content, emptySlot = MatchSlot.OUTERWEAR)
+                MatchWithBottomBar(MatchUiState.Content(), emptySlot = MatchSlot.OUTERWEAR)
             }
         }
         capture("src/test/screenshots/match-empty-light.png")
@@ -702,7 +710,7 @@ class ScreenshotTest {
     @Test fun matchEmptySlotDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                MatchWithBottomBar(MatchUiState.Content, emptySlot = MatchSlot.OUTERWEAR)
+                MatchWithBottomBar(MatchUiState.Content(), emptySlot = MatchSlot.OUTERWEAR)
             }
         }
         capture("src/test/screenshots/match-empty-dark.png")
@@ -726,7 +734,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 MatchWithBottomBar(
-                    MatchUiState.Error("已选单品都保留着，网络好了再重试。"),
+                    MatchUiState.Error("请再试一次，已选的单品不会丢。"),
                 )
             }
         }
@@ -737,11 +745,116 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 MatchWithBottomBar(
-                    MatchUiState.Error("已选单品都保留着，网络好了再重试。"),
+                    MatchUiState.Error("请再试一次，已选的单品不会丢。"),
                 )
             }
         }
         capture("src/test/screenshots/match-error-dark.png")
+    }
+
+    @Test fun matchRealLight() {
+        setMatchReal(darkTheme = false)
+        capture("src/test/screenshots/match-real-light.png")
+    }
+
+    @Test fun matchRealDark() {
+        setMatchReal(darkTheme = true)
+        capture("src/test/screenshots/match-real-dark.png")
+    }
+
+    /** 生产真实态（Issue #165）：真实单品名和照片、无演示徽标，缺图占位。 */
+    private fun setMatchReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("match-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        fun realItem(id: String, category: Category, name: String, color: String) =
+            WardrobeItem(
+                id = id, name = name, category = category, colorName = color,
+                photoHash = "hash-$id", createdAt = 1L, updatedAt = 1L,
+            )
+        val pool = listOf(
+            realItem("real-top", Category.TOP, "我的针织衫", "奶白"),
+            realItem("real-bottom", Category.BOTTOM, "我的直筒裤", "浅灰"),
+            realItem("real-outer", Category.OUTERWEAR, "我的大衣", "驼色"),
+            realItem("real-shoes", Category.SHOES, "我的乐福鞋", "黑色"),
+            realItem("real-bag", Category.BAG, "我的托特包", "燕麦棕"),
+        ).map(WardrobeItem::toMatchItem)
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(pool)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(Modifier.fillMaxSize()) {
+                    MatchScreen(
+                        onNavigate = {},
+                        state = MatchUiState.Content(),
+                        controller = controller,
+                        isDemo = false,
+                        photoFileFor = { hash ->
+                            if (hash == "hash-real-outer") photoFile else null
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Match,
+                        onSelectTab = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣的照片")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun matchEmptyWardrobeLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    MatchScreen(
+                        onNavigate = {},
+                        state = MatchUiState.EmptyWardrobe,
+                        controller = MatchController(emptyList()),
+                        isDemo = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Match,
+                        onSelectTab = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        capture("src/test/screenshots/match-empty-wardrobe-light.png")
+    }
+
+    @Test fun matchEmptyWardrobeDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                Box(Modifier.fillMaxSize()) {
+                    MatchScreen(
+                        onNavigate = {},
+                        state = MatchUiState.EmptyWardrobe,
+                        controller = MatchController(emptyList()),
+                        isDemo = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Match,
+                        onSelectTab = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        capture("src/test/screenshots/match-empty-wardrobe-dark.png")
     }
 
 

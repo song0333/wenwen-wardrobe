@@ -3,9 +3,13 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.ui.match.MatchScreen
+import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.SaveOutfitResult
+import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
@@ -27,7 +31,17 @@ class MatchScreenTest {
         var navigated: WenwenRoute? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(onNavigate = { navigated = it })
+                MatchScreen(
+                    onNavigate = { navigated = it },
+                    state = MatchUiState.Content(),
+                    controller = demoMatchController(),
+                    isDemo = true,
+                    onSaveOutfit = {
+                        SaveOutfitResult.Failure(
+                            "演示数据不能保存，录入真实衣服后就能保存。",
+                        )
+                    },
+                )
             }
         }
         composeRule.onNodeWithContentDescription("更多操作").performClick()
@@ -42,7 +56,17 @@ class MatchScreenTest {
         var navigated: WenwenRoute? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(onNavigate = { navigated = it })
+                MatchScreen(
+                    onNavigate = { navigated = it },
+                    state = MatchUiState.Content(),
+                    controller = demoMatchController(),
+                    isDemo = true,
+                    onSaveOutfit = {
+                        SaveOutfitResult.Failure(
+                            "演示数据不能保存，录入真实衣服后就能保存。",
+                        )
+                    },
+                )
             }
         }
         composeRule.onNodeWithContentDescription("AI 补全")
@@ -55,5 +79,31 @@ class MatchScreenTest {
         composeRule.onNodeWithContentDescription("查看试穿预览")
             .performScrollTo().assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
+    }
+
+    /** Issue #165：保存失败不显示已保存，选择保留可重试。 */
+    @Test fun saveFailureKeepsSelectionAndDoesNotClaimSaved() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchScreen(
+                    onNavigate = {},
+                    state = MatchUiState.Content(),
+                    controller = demoMatchController(),
+                    isDemo = true,
+                    onSaveOutfit = {
+                        SaveOutfitResult.Failure(
+                            "保存失败，当前选择还在，可以再试一次。",
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("保存这套搭配")
+            .performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("保存失败，当前选择还在，可以再试一次。")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
+        composeRule.onNodeWithText("针织打底").assertExists()
     }
 }
