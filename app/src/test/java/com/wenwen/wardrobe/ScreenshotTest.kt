@@ -528,6 +528,10 @@ class ScreenshotTest {
                 }
             }
         }
+        // 三件有照片 IO 解码完成再截（下装/包无照片，大卡加横条共 4 处占位），避免占位竞态
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("暂无照片").fetchSemanticsNodes().size == 4
+        }
     }
 
     @Composable
