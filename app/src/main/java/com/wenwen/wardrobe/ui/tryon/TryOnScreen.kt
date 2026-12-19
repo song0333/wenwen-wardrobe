@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe.ui.tryon
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,7 +57,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -79,8 +77,10 @@ import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationResult
 import com.wenwen.wardrobe.domain.tryon.UnavailableTryOnRepository
+import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
+import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -1542,32 +1542,39 @@ private fun SecondaryEntry(
 @Composable
 private fun ImportedResultRow(request: TryOnRequest, file: File) {
     val colors = LocalWenwenColors.current
-    val bitmap = remember(file.absolutePath, file.lastModified()) {
-        runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 256) sample *= 2
-            BitmapFactory.decodeFile(
-                file.absolutePath,
-                BitmapFactory.Options().apply { inSampleSize = sample },
-            )
-        }.getOrNull()
-    }
+    val bitmap = rememberAsyncPhotoByFile(
+        photoHash = null,
+        file = file,
+        variant = PhotoVariant.List600,
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = "已导入的试穿结果图",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(10.dp)),
-            )
+        // 固定 72dp 图片槽位：加载中、失败与成功同几何，不跳行（Issue #190）。
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(WenwenTokens.darkColors.productCardBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "已导入的试穿结果图",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dress),
+                    contentDescription = "试穿结果图加载中",
+                    tint = colors.accentCamel,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
         }
         Column {
             Text(

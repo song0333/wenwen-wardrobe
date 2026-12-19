@@ -323,3 +323,53 @@ fun rememberAsyncItemPhoto(
     }
     return result.second.takeIf { result.first == key }
 }
+
+/**
+ * 本地文件身份：规范化路径加修改时间和大小。不是内容哈希，
+ * 只给没有内容哈希的本地文件（试穿导入结果图）作缓存键；
+ * 应用目录内照片写入后不原地修改，同路径替换且大小时间都不变时
+ * 可能命中旧缓存，此约束由调用方文件不可变保证。
+ */
+internal fun localFileIdentity(file: File): String =
+    "file:${file.absolutePath}:${file.lastModified()}:${file.length()}"
+
+/**
+ * 按本地文件异步加载照片（Issue #190）：有内容哈希时用哈希作缓存键，
+ * 没有时退回本地文件身份；解码走共享缓存 IO 线程，组合期不解码。
+ * 文件为空或解码失败返回空，调用方走原占位，几何不变。
+ */
+@Composable
+fun rememberAsyncPhotoByFile(
+    photoHash: String?,
+    file: File?,
+    variant: PhotoVariant,
+): ImageBitmap? {
+    val identity = photoHash?.takeIf { it.isNotBlank() }
+        ?: file?.let { localFileIdentity(it) }
+    val key = identity?.let { PhotoCacheKey(it, variant) }
+    val result by produceState<Pair<PhotoCacheKey?, ImageBitmap?>>(
+        initialValue = key to key?.let { SharedPhotoLoader.loader.peek(it) },
+        key,
+        file?.absolutePath,
+    ) {
+        if (key == null || file == null) {
+            value = key to null
+            return@produceState
+        }
+        SharedPhotoLoader.loader.peek(key)?.let {
+            value = key to it
+            return@produceState
+        }
+        value = key to null
+        val resolver = LambdaPhotoResolver { file }
+        val loaded = try {
+            SharedPhotoLoader.loader.load(key, resolver)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        value = key to loaded
+    }
+    return result.second.takeIf { result.first == key }
+}
