@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -53,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -110,21 +109,21 @@ internal fun SettingsDetailScaffold(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         Modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            ),
+            )
+            // 键盘避让统一走共享 Modifier：收起只垫导航栏，
+            // 按钮与内容留白在内层按原数值保留，几何与迁移前一致
+            .wenwenScrollableContent(),
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(
                     top = 26.dp,
-                    bottom = navigationBarBottom +
-                        if (primaryButtonText != null) 140.dp else 32.dp,
+                    bottom = if (primaryButtonText != null) 140.dp else 32.dp,
                 ),
         ) {
             // 标题栏：返回热区 44，标题相对整页居中
@@ -173,7 +172,7 @@ internal fun SettingsDetailScaffold(
                     .padding(
                         start = WenwenTokens.Spacing.pageMargin,
                         end = WenwenTokens.Spacing.pageMargin,
-                        bottom = navigationBarBottom + 48.dp,
+                        bottom = 48.dp,
                     )
                     .height(52.dp)
                     .clip(RoundedCornerShape(26.dp))
