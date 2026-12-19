@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.wenwen.wardrobe.domain.model.ColorFamily
@@ -238,6 +241,7 @@ class WardrobeSavedStateTest {
         composeRule.onNodeWithContentDescription("上衣").performClick()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         tester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithContentDescription("上衣").assertIsSelected()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
@@ -250,7 +254,7 @@ class WardrobeSavedStateTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 val holder = rememberSaveableStateHolder()
-                var showWardrobe by mutableStateOf(true)
+                var showWardrobe by remember { mutableStateOf(true) }
                 if (showWardrobe) {
                     holder.SaveableStateProvider(key = "wardrobe") {
                         WardrobeScreen(
@@ -272,6 +276,10 @@ class WardrobeSavedStateTest {
             .performTextInput("大衣")
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
         composeRule.onNodeWithContentDescription("打开设置").performClick()
+        // 先断言确实离页，防切页变量没记住时假绿。
+        composeRule.onNodeWithText("还没有衣服，先录常穿的").assertExists()
+        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("打开设置").performClick()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertDoesNotExist()

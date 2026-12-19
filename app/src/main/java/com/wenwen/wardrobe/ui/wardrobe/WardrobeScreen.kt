@@ -180,7 +180,6 @@ fun WardrobeScreen(
     val isContent = uiState is WardrobeUiState.Content
     LaunchedEffect(isContent) {
         if (isContent && !restoreConsumed) {
-            restoreConsumed = true
             val (targetIndex, targetOffset) = resolveWardrobeScrollTarget(
                 scrollAnchor,
                 visibleEntries.map { it.id },
@@ -189,26 +188,22 @@ fun WardrobeScreen(
             if (targetIndex > 0 || targetOffset > 0) {
                 gridState.scrollToItem(targetIndex, targetOffset)
             }
+            // 滚动落位后才开采样，采样不把恢复前的旧位置写回锚点。
+            restoreConsumed = true
         }
     }
-    // 恢复完成后才采样滚动位置：序号变化或滚动停止时写锚点，
-    // 不按每个像素写。非内容态（加载骨架）不采样，不覆盖待恢复锚点。
+    // 恢复完成后才采样滚动位置。锚点状态没有组合读者，逐帧写入不触发
+    // 重组，保存时拿到的就是最新偏移，同行内未停稳也不丢。非内容态
+    // （加载骨架）不采样，不覆盖待恢复锚点。
     val latestVisibleIds by rememberUpdatedState(visibleEntries.map { it.id })
     val latestHasWarning by rememberUpdatedState(hasWarning)
     val latestIsContent by rememberUpdatedState(isContent)
     LaunchedEffect(gridState, restoreConsumed) {
         if (!restoreConsumed) return@LaunchedEffect
-        var lastSampledIndex = -1
         snapshotFlow {
-            Triple(
-                gridState.firstVisibleItemIndex,
-                gridState.firstVisibleItemScrollOffset,
-                gridState.isScrollInProgress,
-            )
-        }.collect { (index, offset, scrolling) ->
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
             if (!latestIsContent) return@collect
-            if (scrolling && index == lastSampledIndex) return@collect
-            lastSampledIndex = index
             scrollAnchor = captureWardrobeScrollAnchor(
                 index, offset, latestVisibleIds, latestHasWarning,
             )
