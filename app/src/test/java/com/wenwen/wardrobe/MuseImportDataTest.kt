@@ -1,0 +1,381 @@
+package com.wenwen.wardrobe
+
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
+import com.wenwen.wardrobe.data.photo.PhotoTier
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.domain.repository.ItemRepository
+import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
+import com.wenwen.wardrobe.ui.flowimport.IntakeService
+import com.wenwen.wardrobe.ui.flowimport.MuseImportState
+import com.wenwen.wardrobe.ui.flowimport.PendingField
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Issue #220：Muse 结果包进待确认队列，幂等、恢复、USER 保护。 */
+@RunWith(RobolectricTestRunner::class)
+class MuseImportDataTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val packageId = "3f6b0f5e-2c1a-4b8d-9e7f-1a2b3c4d5e6f"
+    private val otherPackageId = "aaaaaaaa-1111-4b8d-9e7f-1a2b3c4d5e6f"
+
+    private class FakeItemRepository(
+        initial: List<WardrobeItem> = emptyList(),
+    ) : ItemRepository {
+        val items = MutableStateFlow(initial)
+        override fun observeItems(): Flow<List<WardrobeItem>> = items
+        override suspend fun getItem(id: String): WardrobeItem? =
+            items.value.firstOrNull { it.id == id }
+
+        override suspend fun upsertItem(item: WardrobeItem): WardrobeItem {
+            items.value = items.value.filterNot { it.id == item.id } + item
+            return item
+        }
+
+        override suspend fun deleteItem(id: String) {
+            items.value = items.value.filterNot { it.id == id }
+        }
+
+        override suspend fun restoreItem(id: String) = Unit
+    }
+
+    private fun sha256(data: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(data)
+            .joinToString("") { "%02x".format(it) }
+
+    private fun jpeg(seed: Int) =
+        byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), seed.toByte(), 2, 3)
+
+    private fun itemJson(
+        id: String,
+        name: String = "粉色针织开衫",
+        confidence: JSONObject = JSONObject()
+            .put("name", 0.95).put("category", 0.98).put("seasons", 0.85)
+            .put("subcategory", 0.92).put("warmth", 0.6),
+    ): JSONObject = JSONObject()
+        .put("id", id)
+        .put("photo", "photos/$id.jpg")
+        .put("name", name)
+        .put("category", "TOP")
+        .put("seasons", JSONArray(listOf("SPRING", "AUTUMN")))
+        .put(
+            "params",
+            JSONObject()
+                .put("subcategory", "CARDIGAN")
+                .put("colorFamily", "PINK")
+                .put("warmth", 3),
+        )
+        .put("confidence", confidence)
+
+    private fun buildPackage(
+        pkgId: String = packageId,
+        items: List<JSONObject> = listOf(itemJson("item-001")),
+        photos: Map<String, ByteArray> = mapOf("photos/item-001.jpg" to jpeg(1)),
+    ): ByteArray {
+        val manifest = JSONObject()
+            .put("format", "wenwen-muse-import")
+            .put("formatVersion", 1)
+            .put("packageId", pkgId)
+            .put("createdAt", "2026-12-19T22:00:00+08:00")
+            .put("producer", JSONObject().put("name", "muse").put("version", "test-1"))
+            .put("itemCount", items.size)
+            .put("tagSchemaVersion", 1)
+        val files = linkedMapOf<String, ByteArray>()
+        files["manifest.json"] = manifest.toString().toByteArray()
+        files["labels.json"] = JSONObject()
+            .put("items", JSONArray(items)).toString().toByteArray()
+        files.putAll(photos)
+        val checksums = JSONObject().put("algorithm", "sha256").put(
+            "files",
+            JSONObject().apply { files.forEach { (n, d) -> put(n, sha256(d)) } },
+        )
+        val checksumsBytes = checksums.toString().toByteArray()
+        val signature = JSONObject()
+            .put("algorithm", "sha256-integrity")
+            .put("source", "muse")
+            .put("packageId", pkgId)
+            .put("checksumsSha256", sha256(checksumsBytes))
+            .put("createdAt", "2026-12-19T22:00:00+08:00")
+        files["checksums.json"] = checksumsBytes
+        files["signature.json"] = signature.toString().toByteArray()
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            files.forEach { (name, data) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun importedPhoto(bytes: ByteArray): ImportedPhoto {
+        val hash = sha256(bytes)
+        return ImportedPhoto(
+            photoHash = hash,
+            cutoutHash = null,
+            files = PhotoTier.REQUIRED.associateWith { File("/tmp/$hash-${it.suffix}.webp") },
+            deduplicated = false,
+            totalBytes = 3,
+        )
+    }
+
+    private fun service(
+        dir: File = temp.newFolder(),
+        repo: FakeItemRepository = FakeItemRepository(),
+    ): Pair<IntakeService, FileIntakeQueueStore> {
+        val store = FileIntakeQueueStore(dir)
+        return IntakeService(repo, store) to store
+    }
+
+    @Test fun importQueuesPendingWithConfidenceTiers() = runBlocking {
+        val (service, store) = service()
+        val summary = service.importMusePackage(buildPackage(), ::importedPhoto, now = 1000)
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertEquals(1, summary.queued)
+        val queue = store.loadPending()
+        assertEquals(1, queue.size)
+        val pending = queue.single()
+        assertEquals("粉色针织开衫", pending.name)
+        assertEquals(Category.TOP, pending.category)
+        assertEquals(setOf(Season.SPRING, Season.AUTUMN), pending.seasons)
+        // seasons 0.85 标请核对；warmth 0.6 清值留不确定；高置信不标。
+        assertEquals(setOf(PendingField.SEASON), pending.uncertainFields)
+        assertNull(pending.tagParams?.warmth)
+        assertTrue(pending.tagParams!!.uncertainFields.contains(TagParamField.WARMTH))
+        assertEquals(
+            ParamSource.MODEL,
+            pending.tagParams!!.source[TagParamField.CATEGORY],
+        )
+        assertFalse(pending.isDemoRecognition)
+        assertEquals(sha256(jpeg(1)), pending.photoHash)
+    }
+
+    @Test fun lowConfidenceIdentityLeftBlankWithSuggestion() = runBlocking {
+        val (service, store) = service()
+        val low = JSONObject()
+            .put("name", 0.5).put("category", 0.6).put("seasons", 0.65)
+            .put("subcategory", 0.95)
+        service.importMusePackage(
+            buildPackage(items = listOf(itemJson("item-001", confidence = low))),
+            ::importedPhoto,
+            now = 1000,
+        )
+        val pending = store.loadPending().single()
+        assertEquals("", pending.name)
+        assertNull(pending.category)
+        assertTrue(pending.seasons.isEmpty())
+        assertNull(pending.tagParams?.subcategory)
+        assertTrue(pending.aiLine.contains("粉色针织开衫"))
+        assertFalse(pending.canConfirm)
+    }
+
+    @Test fun rejectedPackageZeroSideEffects() = runBlocking {
+        val (service, store) = service()
+        val summary = service.importMusePackage(
+            byteArrayOf(1, 2, 3), ::importedPhoto, now = 1000,
+        )
+        assertEquals(MuseImportState.REJECTED, summary.state)
+        assertTrue(store.loadPending().isEmpty())
+        assertTrue(store.loadMuseImports().isEmpty())
+    }
+
+    @Test fun reimportCompletedIdempotentAndKeepsUserEdits() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, store) = service(dir)
+        val bytes = buildPackage()
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        // 朋友改名并清空季节，来源记 USER。
+        val edited = store.loadPending().single().let { item ->
+            item.copy(
+                name = "",
+                seasons = emptySet(),
+                tagParams = item.tagParams!!
+                    .withIdentityEdit(TagParamField.NAME, 2000)
+                    .withIdentityEdit(TagParamField.SEASONS, 2000),
+            )
+        }
+        store.savePending(listOf(edited))
+        // 新 service 模拟杀进程重启后重导同包。
+        val (restarted, _) = service(dir)
+        val summary = restarted.importMusePackage(bytes, ::importedPhoto, now = 3000)
+        assertTrue(summary.alreadyImported)
+        assertEquals(1, summary.queued)
+        val queue = store.loadPending()
+        assertEquals(1, queue.size)
+        assertEquals("", queue.single().name)
+        assertTrue(queue.single().seasons.isEmpty())
+        assertEquals(
+            ParamSource.USER,
+            queue.single().tagParams!!.source[TagParamField.NAME],
+        )
+    }
+
+    @Test fun samePackageIdDifferentContentRejected() = runBlocking {
+        val (service, store) = service()
+        service.importMusePackage(buildPackage(), ::importedPhoto, now = 1000)
+        val changed = buildPackage(
+            items = listOf(itemJson("item-001", name = "蓝色外套")),
+        )
+        val summary = service.importMusePackage(changed, ::importedPhoto, now = 2000)
+        assertEquals(MuseImportState.REJECTED, summary.state)
+        assertEquals(1, store.loadPending().size)
+        assertEquals("粉色针织开衫", store.loadPending().single().name)
+    }
+
+    @Test fun duplicatePhotoSkippedAcrossPackages() = runBlocking {
+        val (service, store) = service()
+        service.importMusePackage(buildPackage(), ::importedPhoto, now = 1000)
+        val second = buildPackage(pkgId = otherPackageId)
+        val summary = service.importMusePackage(second, ::importedPhoto, now = 2000)
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertEquals(0, summary.queued)
+        assertEquals(1, summary.skippedDuplicates)
+        assertEquals(1, store.loadPending().size)
+    }
+
+    @Test fun partialFailureResumesAfterRestart() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, store) = service(dir)
+        val bytes = buildPackage(
+            items = listOf(itemJson("item-001"), itemJson("item-002", name = "黑色长裤")),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        var failSecond = true
+        val flaky: (ByteArray) -> ImportedPhoto = { data ->
+            if (failSecond && data.contentEquals(jpeg(9))) {
+                throw IllegalStateException("存储不足")
+            }
+            importedPhoto(data)
+        }
+        val first = service.importMusePackage(bytes, flaky, now = 1000)
+        assertEquals(MuseImportState.PARTIAL, first.state)
+        assertEquals(1, first.queued)
+        assertEquals(1, first.failed)
+        assertEquals(listOf("item-002"), first.failedItemIds)
+        // 朋友改了已排队件，续导不覆盖。
+        val edited = store.loadPending().single().copy(name = "朋友改的名")
+        store.savePending(listOf(edited))
+        failSecond = false
+        val (restarted, _) = service(dir)
+        val second = restarted.importMusePackage(bytes, flaky, now = 2000)
+        assertEquals(MuseImportState.COMPLETED, second.state)
+        assertEquals(2, second.queued)
+        val queue = store.loadPending()
+        assertEquals(2, queue.size)
+        assertTrue(queue.any { it.name == "朋友改的名" })
+    }
+
+    @Test fun removedQueuedItemNotResurrectedOnResume() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, store) = service(dir)
+        val bytes = buildPackage(
+            items = listOf(itemJson("item-001"), itemJson("item-002", name = "黑色长裤")),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        var failSecond = true
+        val flaky: (ByteArray) -> ImportedPhoto = { data ->
+            if (failSecond && data.contentEquals(jpeg(9))) {
+                throw IllegalStateException("存储不足")
+            }
+            importedPhoto(data)
+        }
+        service.importMusePackage(bytes, flaky, now = 1000)
+        // 朋友把已排队件移除，续导不许复活。
+        store.savePending(emptyList())
+        failSecond = false
+        val (restarted, _) = service(dir)
+        val summary = restarted.importMusePackage(bytes, flaky, now = 2000)
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertEquals(1, store.loadPending().size)
+        assertEquals("黑色长裤", store.loadPending().single().name)
+    }
+
+    @Test fun removedBeforeRecordSavedNotResurrected() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, store) = service(dir)
+        val bytes = buildPackage()
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        // 模拟队列已落盘、逐件记录没来得及更新就被杀：记录退回 STARTED 空结果。
+        val record = store.loadMuseImports().single()
+        store.saveMuseImports(
+            listOf(
+                record.copy(
+                    state = MuseImportState.STARTED,
+                    items = emptyList(),
+                    queuedCount = 0,
+                ),
+            ),
+        )
+        // 朋友重启后移除该件，续导靠墓碑识别已处理。
+        store.savePending(emptyList())
+        val (restarted, _) = service(dir)
+        val summary = restarted.importMusePackage(bytes, ::importedPhoto, now = 2000)
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertTrue(store.loadPending().isEmpty())
+    }
+
+    @Test fun paramOnlyLowConfidenceSortedToTop() = runBlocking {
+        val (service, store) = service()
+        val high = JSONObject()
+            .put("name", 0.95).put("category", 0.98).put("seasons", 0.95)
+            .put("subcategory", 0.95).put("warmth", 0.95)
+        val bytes = buildPackage(
+            items = listOf(
+                itemJson("item-001", name = "高置信件", confidence = high),
+                itemJson("item-002", name = "参数拿不准件"),
+            ),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        assertEquals("参数拿不准件", store.loadPending().first().name)
+    }
+
+    @Test fun confirmAfterImportDoesNotDuplicateItem() = runBlocking {
+        val repo = FakeItemRepository()
+        val (service, store) = service(repo = repo)
+        val bytes = buildPackage()
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        val pending = store.loadPending().single()
+        val saved = service.confirmPending(pending)
+        assertEquals(1, repo.items.value.size)
+        // 确认失败重试同 id 更新，不重复建行。
+        val again = service.confirmPending(pending.copy(itemId = saved.id))
+        assertEquals(saved.id, again.id)
+        assertEquals(1, repo.items.value.size)
+        // 重导同包不复活已确认件。
+        val summary = service.importMusePackage(bytes, ::importedPhoto, now = 2000)
+        assertTrue(summary.alreadyImported)
+        assertTrue(store.loadPending().isEmpty())
+    }
+}
