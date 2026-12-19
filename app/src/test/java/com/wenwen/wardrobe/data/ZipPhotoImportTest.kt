@@ -185,7 +185,7 @@ class ZipPhotoImportTest {
         val message = import(zip).message()
         assertTrue(message.contains("导入 1 张"))
         assertTrue(message.contains("重复跳过 1 张"))
-        assertTrue(message.contains("后台识别"))
+        assertTrue(message.contains("后台演示识别"))
     }
 
     @Test fun hugeNonImageCountsTowardTotalBudget() {
