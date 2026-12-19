@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,9 +109,18 @@ fun LockDrawerScreen(
     // 每次变化同步控制器并回调宿主，不另起一份业务状态。
     var likedSnapshot by remember(itemIdsKey, initialLiked) { mutableStateOf(initialLiked) }
 
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(modifier = modifier.fillMaxSize().background(colors.pageBackground)) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = WenwenTokens.Spacing.pageMargin),
+            Modifier.fillMaxSize()
+            // 沉浸铺满后标题避开状态栏和挖孔，底色照常铺到顶（与今日/搭配页同口径，Issue #142）
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                ),
+            )
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
             Spacer(Modifier.height(20.dp))
             SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
@@ -182,7 +198,7 @@ fun LockDrawerScreen(
 
         // 底部抽屉：y530 起高 270，贴底，顶圆角 24
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navigationBarBottom + 270.dp)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(colors.pageBackground)
                 .border(

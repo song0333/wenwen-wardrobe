@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -70,12 +72,14 @@ fun LikesScreen(
     val colors = LocalWenwenColors.current
     var tab by rememberSaveable { mutableStateOf("喜欢") }
     var removedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(top = 8.dp, bottom = WenwenTokens.Spacing.sectionGap),
+            .padding(top = 8.dp, bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_chevron_left), "返回", tint = colors.textPrimary,

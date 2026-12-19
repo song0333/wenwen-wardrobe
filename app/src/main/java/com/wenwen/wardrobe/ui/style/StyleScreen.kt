@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +69,8 @@ fun StyleScreen(
     onRetry: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -76,7 +80,7 @@ fun StyleScreen(
             )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 13.dp)
-            .padding(top = 6.dp, bottom = 16.dp),
+            .padding(top = 6.dp, bottom = navigationBarBottom + 16.dp),
     ) {
         StyleHeader(onBack = onBack)
         when (val state = initialState) {

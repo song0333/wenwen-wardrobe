@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -75,12 +77,14 @@ fun FavoritesScreen(
     val shown = outfits.filter {
         (scene == "全部" || it.scene == scene) && it.outfitId !in removedIds && it.outfitId !in removedOutfitIds
     }
+    val navigationBarBottom =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(top = 10.dp, bottom = WenwenTokens.Spacing.sectionGap),
+            .padding(top = 10.dp, bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
     ) {
         Text("收藏", style = WenwenTokens.Typography.titleLarge.copy(fontSize = 32.sp), color = colors.textPrimary)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
