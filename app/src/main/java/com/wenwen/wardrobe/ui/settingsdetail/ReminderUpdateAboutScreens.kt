@@ -367,7 +367,7 @@ internal fun updateSourceLabel(config: UpdateSourceConfig): String = when (confi
     UpdateSourceKind.Github -> "GitHub · 点按切换"
     UpdateSourceKind.Custom -> {
         val host = config.customPrefix
-            ?.removePrefix("https://")?.substringBefore('/') ?: ""
+            ?.substringAfter("://")?.substringBefore('/') ?: ""
         "自定义 $host · 点按切换"
     }
 }
