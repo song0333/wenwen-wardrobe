@@ -75,6 +75,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
+import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
+import com.wenwen.wardrobe.domain.tryon.TryOnGenerationResult
+import com.wenwen.wardrobe.domain.tryon.UnavailableTryOnRepository
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -89,10 +93,14 @@ import com.wenwen.wardrobe.ui.today.drawTryOnFigure
 import com.wenwen.wardrobe.ui.today.garmentColor
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * 04 试穿页，全 App 的风格锚点。对齐 visual-baseline/v0.1.0 试穿页亮暗基准图：
@@ -110,8 +118,16 @@ fun TryOnScreen(
     /** 点单品进详情，带单品 id。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
-    initialState: TryOnUiState = TryOnUiState.Content(demoTodayOutfits),
-    isDemo: Boolean = true,
+    // 生产默认空状态、非演示（Issue #170）：宿主必须显式传真实搭配，
+    // 演示只在 Preview、截图测试或显式 isDemo=true 时出现。
+    initialState: TryOnUiState = TryOnUiState.Empty,
+    isDemo: Boolean = false,
+    /**
+     * 自动试穿生成接口。生产默认未接通实现，立即诚实失败；
+     * 重试重新调用本接口，不延迟假成功。手动队列是当前真实路径。
+     */
+    onGenerateTryOn: suspend (TryOnGenerationRequest) -> TryOnGenerationResult =
+        UnavailableTryOnRepository::generate,
     /**
      * 手动试穿队列（Issue #134）。宿主注入真控制器；Preview 和截图测试
      * 不注入，菜单不显示队列两项，页面几何和基准图不变。
@@ -263,6 +279,7 @@ fun TryOnScreen(
             is TryOnUiState.Content -> TryOnContent(
                 state = state,
                 isDemo = isDemo,
+                onGenerateTryOn = onGenerateTryOn,
                 onNavigate = onNavigate,
                 onFinalize = onFinalize,
                 onOpenItem = onOpenItem,
@@ -410,6 +427,7 @@ private fun HeaderIconButton(
 private fun TryOnContent(
     state: TryOnUiState.Content,
     isDemo: Boolean,
+    onGenerateTryOn: suspend (TryOnGenerationRequest) -> TryOnGenerationResult,
     onNavigate: (WenwenRoute) -> Unit,
     onFinalize: (TodayOutfit) -> Unit,
     onOpenItem: (String) -> Unit,
@@ -424,6 +442,7 @@ private fun TryOnContent(
     var version by remember(state) { mutableIntStateOf(0) }
     var swapping by remember(state) { mutableStateOf(false) }
     var immersive by remember(state) { mutableStateOf(false) }
+    var generationJob by remember(state) { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -458,6 +477,8 @@ private fun TryOnContent(
                 version++
             },
             onCancelGeneration = {
+                generationJob?.cancel()
+                generationJob = null
                 controller.cancelGeneration()
                 version++
             },
@@ -466,12 +487,54 @@ private fun TryOnContent(
             GenerationFailedBanner(
                 message = generation.message,
                 onRetry = {
+                    // 重试重新调用生成接口（Issue #170）：接口失败就保持
+                    // 失败和分解视图，不延迟后假成功；取消后旧结果丢弃。
                     controller.retryGeneration()
                     version++
-                    scope.launch {
-                        delay(WenwenTokens.Motion.sparkleLoop.toLong())
-                        controller.completeGeneration()
-                        version++
+                    val retryOutfit = controller.current
+                    generationJob?.cancel()
+                    generationJob = scope.launch {
+                        val result = try {
+                            withTimeout(
+                                TryOnGenerationState.TIMEOUT_SECONDS * 1000L,
+                            ) {
+                                onGenerateTryOn(
+                                    TryOnGenerationRequest(
+                                        outfitId = retryOutfit.id,
+                                        itemIds = retryOutfit.items.map { it.id },
+                                    ),
+                                )
+                            }
+                        } catch (error: TimeoutCancellationException) {
+                            TryOnGenerationResult.Failure(
+                                reason = TryOnFailureReason.TIMEOUT,
+                                message = "生成超时，先看分解图，稍后再重试。",
+                            )
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            TryOnGenerationResult.Failure(
+                                reason = TryOnFailureReason.UNKNOWN,
+                                message = "试穿图没生成成功，先看分解图，稍后再重试。",
+                            )
+                        }
+                        if (controller.current.id == retryOutfit.id &&
+                            controller.isGenerating
+                        ) {
+                            when (result) {
+                                is TryOnGenerationResult.Success ->
+                                    if (result.photoHash.isNotBlank()) {
+                                        controller.completeGeneration()
+                                    } else {
+                                        controller.failGeneration(
+                                            "试穿结果没有图片，先看分解图，稍后再重试。",
+                                        )
+                                    }
+                                is TryOnGenerationResult.Failure ->
+                                    controller.failGeneration(result.message)
+                            }
+                            version++
+                        }
                     }
                 },
             )
@@ -1512,7 +1575,12 @@ private fun queryDisplayName(context: android.content.Context, uri: Uri): String
 @Composable
 private fun TryOnLightPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        TryOnScreen(onBack = {}, onNavigate = {})
+        TryOnScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = TryOnUiState.Content(demoTodayOutfits),
+            isDemo = true,
+        )
     }
 }
 
@@ -1520,7 +1588,12 @@ private fun TryOnLightPreview() {
 @Composable
 private fun TryOnDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {
-        TryOnScreen(onBack = {}, onNavigate = {})
+        TryOnScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = TryOnUiState.Content(demoTodayOutfits),
+            isDemo = true,
+        )
     }
 }
 
@@ -1535,6 +1608,7 @@ private fun TryOnExplodedPreview() {
                 demoTodayOutfits,
                 initialMode = TryOnViewMode.EXPLODED,
             ),
+            isDemo = true,
         )
     }
 }
@@ -1550,6 +1624,7 @@ private fun TryOnLayersPreview() {
                 demoTodayOutfits,
                 initialMode = TryOnViewMode.LAYERS,
             ),
+            isDemo = true,
         )
     }
 }
