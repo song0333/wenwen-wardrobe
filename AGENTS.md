@@ -44,7 +44,7 @@
 ## 文档约定
 
 - 中文写作不用倒装句，少用术语，朋友看得懂。
-- 更新记录写进 CHANGELOG.md，写用户能感受到的变化，不写内部实现。
+- 更新记录攒批发版前写进 CHANGELOG.md，写用户能感受到的变化，不写内部实现。功能 PR 不逐个改 CHANGELOG.md，在 PR 描述填写用户可感变化并标注 release-note 或 no-release-note，发版负责人汇总上一 tag 以来已合入 PR 逐项核对后写入，细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第十三节。
 
 ## 产品规则补全（审计补入）
 
@@ -79,3 +79,4 @@
 - PR 必须按模板关联 Issue 和 Project：模板不会自动填编号，做完写 `Closes #编号` 合入自动关闭 Issue 并同步 Project Done，只推进一部分写 `Refs #编号`；开 PR 后加入 Project「文文衣橱计划」设 In Progress，合入改 Done，批次未关手动同步。自动关联是合入门禁：描述缺 Closes/Refs 编号、关联段或 Project 链接任一项，pr-link-check 判失败不许合入。细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第八节。
 - PR 实际开发流程九步（2026-12-18 用户定版）：Issue 定范围 → 变基分支 → codex 出方案、Marley 应用 → 模拟器截图同屏对比量测 → PR 关联 Issue/Project → CI 门禁全绿 → codex 加 Marley 双评审 → squash 合入自动关 Issue → 发版真机验。顺序不许跳，细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第九节；本地 skill wenwen_wardrobe_pr_flow 同步此流程。
 - 评审齐全才合入硬规则（2026-12-18 用户定版，同日策略修正）：codex 评审完毕明确建议合并、Marley 核查通过、CI 全绿，且没有未处理的检视意见，才许 squash 合入；CodeRabbit 或其他评审者已给出的意见未修复、未逐条核实、对话未解决，禁止合入。CodeRabbit 限流、跳过、未触发或未产出评审不单独阻断合入，但仍须满足第十二节第 1 条全部条件（本条不是完整条件清单），合入前复查未解决对话并在 PR 评论记录其状态，沉默不写成评审通过。codex 评审未齐、断流、不可合入一律禁止合入，CI 全绿不放行。head 变化旧评审失效须重评。抢先合入立即开跟进修复 PR。CodeRabbit 配置在仓库根 .coderabbit.yaml。细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第十二节。
+- 三线调度与交付节奏（2026-12-19 定版）：常驻 A 页面体验、B 能力实现、C 集成协调三线，最多两落码位三挂 PR 位，位释放后 5 分钟内自动补位；认领 5 分钟内给开始证据，连续 10 分钟无活动证据提醒，再 5 分钟停滞补位，长评审 8 分钟心跳；评审断流原会话重试一次仍无完整结论由第二会话接力新轮次，输入包固定字段；推 PR 前本地门禁先拦，热点排队表登记父 Issue 固定评论；三线汇报每 10 分钟汇总、事件立即报，缺线不省略。细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第十三节，不改变九步与评审齐全才合入硬规则。
