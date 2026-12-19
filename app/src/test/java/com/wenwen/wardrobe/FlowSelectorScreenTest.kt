@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -226,6 +227,60 @@ class FlowSelectorScreenTest {
         assertEquals(1, undoCallbacks)
         composeRule.onNodeWithContentDescription("驼色大衣，外套，已锁定，点按解除")
             .assertIsDisplayed()
+    }
+
+    @Test fun lockDrawerLikeBusyBlocksApplyUntilPersisted() {
+        // 回归 #180：喜欢落库未完成时不许按锁定推进，
+        // 避免推进到下一套后回调错套；落库结束按钮恢复。
+        val gate = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var applied: Set<String>? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onApplied = { applied = it },
+                    onLikeChange = { gate.await() },
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsEnabled()
+        composeRule.onNodeWithContentDescription("喜欢这套")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsNotEnabled()
+        gate.complete(true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("已喜欢这套").assertExists()
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsEnabled()
+        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
+    }
+
+    @Test fun lockDrawerLikeFailureKeepsStateAndApplyEnabled() {
+        // 回归 #180：落库失败不翻喜欢状态，按钮恢复可用，可重试。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onLikeChange = { false },
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("喜欢这套")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("喜欢没存上，这套还在，再试一次").assertExists()
+        composeRule.onNodeWithText("已喜欢这套").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("按锁定继续洗牌").assertIsEnabled()
     }
 
     @Test fun lockDrawerEmptyState() {
