@@ -54,7 +54,7 @@ class LikesControllerTest {
             loadFailed = false,
         )
         val content = state as LikesUiState.Content
-        assertEquals(listOf("liked", "both"), content.entries.map { it.outfitId }.sorted())
+        assertEquals(listOf("both", "liked"), content.entries.map { it.outfitId }.sorted())
     }
 
     @Test fun missingItemIsFlaggedWithoutInventingName() {

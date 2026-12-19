@@ -81,7 +81,7 @@ fun LikesScreen(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val subtitle = when (state) {
         LikesUiState.Loading -> "正在读取喜欢的搭配"
-        LikesUiState.Empty -> "还没有喜欢的搭配"
+        LikesUiState.Empty -> "共 0 套 · 右滑喜欢的"
         is LikesUiState.Error -> "喜欢的搭配没能读出来"
         is LikesUiState.Content -> "共 ${state.entries.size} 套 · 右滑喜欢的"
     }
