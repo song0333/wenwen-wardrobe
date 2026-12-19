@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 喜欢页状态判定与右滑落库判重纯逻辑（Issue #168）。 */
-class LikesModelsTest {
+class LikesControllerTest {
 
     private fun item(id: String, name: String) = WardrobeItem(
         id = id,
