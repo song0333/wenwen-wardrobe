@@ -2196,6 +2196,7 @@ fun WenwenApp(
                             updatePhase = UpdatePhase.Failed(
                                 "暂时没连上更新服务，稍后可重试",
                             ),
+                            updateSourceNotice = null,
                         )
                     }
                 }
@@ -2204,6 +2205,7 @@ fun WenwenApp(
                     if (!auto) {
                         settingsDetailState = settingsDetailState.copy(
                             updatePhase = UpdatePhase.Failed(result.reason),
+                            updateSourceNotice = null,
                         )
                     }
                 }
