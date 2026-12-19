@@ -114,7 +114,7 @@ fun MuseImportFieldRow(field: MuseImportField, modifier: Modifier = Modifier) {
             .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(if (highlight) colors.accentPink.copy(alpha = 0.22f) else colors.surface)
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = buildString {
                     append("${field.label}，${field.value.ifBlank { "未填写" }}")
                     if (field.source == MuseFieldSource.USER) append("，你已修改")
