@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -41,11 +42,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +92,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
+import kotlinx.coroutines.launch
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
@@ -132,24 +138,82 @@ fun WardrobeScreen(
     }
     val entries = (uiState as? WardrobeUiState.Content)?.entries
         ?.filterNot { it.id == hiddenDeletedId } ?: emptyList()
-    val controller = remember {
-        WardrobeController(entries).apply {
-            setQuery(initialQuery)
-            setFilter(initialFilter)
-            setParamFilter(initialParamFilter)
-        }
+    // 搜索与筛选可保存（Issue #186）：切 Tab、进详情返回、进程被杀后恢复。
+    // initial 参数只作首次初值（Preview/截图注入），有恢复值时恢复值优先。
+    // 宿主 SaveableStateHolder 由 Issue #183 接入，本页不碰导航。
+    var savedState by rememberSaveable(stateSaver = WardrobeSavedStateSaver) {
+        mutableStateOf(
+            wardrobeSavedStateOf(initialQuery, initialFilter, initialParamFilter),
+        )
     }
-    // Room 发射换数据不重建控制器，搜索和筛选保留。
+    // 滚动锚点单独保存：滚动采样只写这里，不连带筛选态触发全屏重组。
+    var scrollAnchor by rememberSaveable(stateSaver = WardrobeScrollAnchorSaver) {
+        mutableStateOf(WardrobeScrollAnchor())
+    }
+    val controller = remember { WardrobeController(entries) }
+    // Room 发射换数据不重建控制器；保存态是唯一真源，控制器每轮按它派生，
+    // 恢复条件先定，结果集再重算，空结果不闪旧列表。
     controller.updateEntries(entries)
-    var version by remember { mutableIntStateOf(0) }
-    @Suppress("UNUSED_EXPRESSION")
-    version
-    var query by remember { mutableStateOf(initialQuery) }
-    // 可见列表在组合作用域里算，version 变化必重算；放进网格 DSL 里算会漏刷新
+    controller.restoreSavedState(savedState)
+    val query = savedState.query
+    // 可见列表在组合作用域里算，保存态变化必重算；放进网格 DSL 里算会漏刷新
     val visibleEntries = controller.visibleEntries
     val emptyReason = controller.emptyReason
     val totalCount = controller.totalCount
     val activeFilter = controller.filter
+    val hasWarning = (uiState as? WardrobeUiState.Content)?.warning != null
+    // 网格状态只用本页锚点恢复，不叠 rememberLazyGridState 的内置恢复，
+    // 两个恢复来源不互相覆盖（Issue #186）。
+    val gridState = remember { LazyGridState() }
+    val scope = rememberCoroutineScope()
+    // 主动改搜索或筛选回顶并清锚点，新结果不从中间开始；数据增删不走这里，
+    // 靠网格 key 和锚点保持位置不跳顶。
+    fun updateSavedState(next: WardrobeSavedState) {
+        savedState = next
+        scrollAnchor = WardrobeScrollAnchor()
+        scope.launch { gridState.scrollToItem(0) }
+    }
+    // 首次真实内容到达才恢复滚动：加载期不消费锚点，临时空列表不覆盖它。
+    // 进详情返回或切 Tab 回来时组合重建，恢复重新执行一次；同一组合内
+    // 数据发射不重复恢复，不和用户滚动打架。
+    var restoreConsumed by remember { mutableStateOf(false) }
+    val isContent = uiState is WardrobeUiState.Content
+    LaunchedEffect(isContent) {
+        if (isContent && !restoreConsumed) {
+            restoreConsumed = true
+            val (targetIndex, targetOffset) = resolveWardrobeScrollTarget(
+                scrollAnchor,
+                visibleEntries.map { it.id },
+                hasWarning,
+            )
+            if (targetIndex > 0 || targetOffset > 0) {
+                gridState.scrollToItem(targetIndex, targetOffset)
+            }
+        }
+    }
+    // 恢复完成后才采样滚动位置：序号变化或滚动停止时写锚点，
+    // 不按每个像素写。非内容态（加载骨架）不采样，不覆盖待恢复锚点。
+    val latestVisibleIds by rememberUpdatedState(visibleEntries.map { it.id })
+    val latestHasWarning by rememberUpdatedState(hasWarning)
+    val latestIsContent by rememberUpdatedState(isContent)
+    LaunchedEffect(gridState, restoreConsumed) {
+        if (!restoreConsumed) return@LaunchedEffect
+        var lastSampledIndex = -1
+        snapshotFlow {
+            Triple(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+                gridState.isScrollInProgress,
+            )
+        }.collect { (index, offset, scrolling) ->
+            if (!latestIsContent) return@collect
+            if (scrolling && index == lastSampledIndex) return@collect
+            lastSampledIndex = index
+            scrollAnchor = captureWardrobeScrollAnchor(
+                index, offset, latestVisibleIds, latestHasWarning,
+            )
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -159,6 +223,7 @@ fun WardrobeScreen(
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 13.dp,
@@ -240,19 +305,21 @@ fun WardrobeScreen(
                         WardrobeSearchAndFilters(
                             query = query,
                             onQueryChange = {
-                                query = it
-                                controller.setQuery(it)
-                                version++
+                                updateSavedState(savedState.copy(query = it))
                             },
                             filter = activeFilter,
                             onFilterChange = {
-                                controller.setFilter(it)
-                                version++
+                                updateSavedState(
+                                    wardrobeSavedStateOf(
+                                        query, it, controller.paramFilter,
+                                    ),
+                                )
                             },
                             paramFilter = controller.paramFilter,
                             onParamFilterChange = {
-                                controller.setParamFilter(it)
-                                version++
+                                updateSavedState(
+                                    wardrobeSavedStateOf(query, activeFilter, it),
+                                )
                             },
                             enabled = true,
                         )
@@ -276,18 +343,18 @@ fun WardrobeScreen(
                                 onClear = {
                                     // 清空只清当前空因：搜索无结果只清搜索，
                                     // 筛选无结果只清参数筛选，互不误清。
-                                    when (emptyReason) {
-                                        WardrobeEmptyReason.SEARCH_NO_RESULT -> {
-                                            controller.setQuery("")
-                                            query = ""
-                                        }
-                                        WardrobeEmptyReason.FILTER_NO_RESULT ->
-                                            controller.setParamFilter(
-                                                WardrobeParamFilter(),
-                                            )
-                                        else -> controller.clearAll()
-                                    }
-                                    version++
+                                    updateSavedState(
+                                        when (emptyReason) {
+                                            WardrobeEmptyReason.SEARCH_NO_RESULT ->
+                                                savedState.copy(query = "")
+                                            WardrobeEmptyReason.FILTER_NO_RESULT ->
+                                                wardrobeSavedStateOf(
+                                                    query, activeFilter,
+                                                    WardrobeParamFilter(),
+                                                )
+                                            else -> WardrobeSavedState()
+                                        },
+                                    )
                                 },
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
                             )
