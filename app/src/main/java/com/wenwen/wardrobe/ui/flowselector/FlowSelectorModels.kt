@@ -486,6 +486,17 @@ class LockDrawerController(
         statusMessage = "已撤销，回到原卡"
     }
 
+    /**
+     * 宿主外部状态变化时同步（洗牌 reconcile 或 Room 发射改了锁定与
+     * 喜欢）：以宿主最新集合为准，不拿抽屉旧勾选覆盖新会话状态。
+     */
+    fun syncExternalState(lockedIds: Set<String>, liked: Boolean) {
+        _lockedIds.clear()
+        _lockedIds.addAll(lockedIds.filter { it in itemIds })
+        appliedLockedIds = lockedIds.intersect(itemIds)
+        this.liked = liked
+    }
+
     /** 界面已在别处显示状态时清掉提示，避免同一句出现两次。 */
     fun clearStatus() {
         statusMessage = null

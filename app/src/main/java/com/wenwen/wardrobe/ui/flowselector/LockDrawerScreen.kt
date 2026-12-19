@@ -121,6 +121,15 @@ fun LockDrawerScreen(
         controller.updateItems(contentItems)
         syncedItems = contentItems
     }
+    // 外部锁定/喜欢变化（reconcile、Room 发射）同步进控制器，
+    // 用户在抽屉内的勾选不触发这里，因为宿主入参没变。
+    var syncedExternal by remember {
+        mutableStateOf(initialLockedIds to initialLiked)
+    }
+    if ((initialLockedIds to initialLiked) != syncedExternal) {
+        controller.syncExternalState(initialLockedIds, initialLiked)
+        syncedExternal = initialLockedIds to initialLiked
+    }
     // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
     // 快照变化作为参数下传，子内容不会被 Compose 跳过
     var snapshot by remember {
@@ -133,13 +142,24 @@ fun LockDrawerScreen(
     // 喜欢状态界面直接持有保证点击立刻重组，初始值与洗牌会话一致，
     // 落库成功后同步控制器，不另起一份业务状态。
     var likedSnapshot by remember { mutableStateOf(initialLiked) }
+    var syncedLiked by remember { mutableStateOf(initialLiked) }
+    if (initialLiked != syncedLiked) {
+        likedSnapshot = initialLiked
+        syncedLiked = initialLiked
+    }
     var likeError by remember { mutableStateOf<String?>(null) }
     var likeBusy by remember { mutableStateOf(false) }
     fun changeLike(target: Boolean, afterUndo: Boolean = false) {
         if (likeBusy) return
         likeBusy = true
         scope.launch {
-            val ok = runCatching { onLikeChange(target) }.getOrDefault(false)
+            val ok = try {
+                onLikeChange(target)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                false
+            }
             likeBusy = false
             if (ok) {
                 likeError = null

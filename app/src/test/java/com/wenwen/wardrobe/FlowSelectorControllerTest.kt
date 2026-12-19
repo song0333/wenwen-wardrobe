@@ -164,4 +164,17 @@ class FlowSelectorControllerTest {
         assertNull(c.submit(demoSelectorItems()))
         assertTrue(c.statusMessage!!.contains("已锁定"))
     }
+
+    @Test fun lockDrawerSyncsExternalState() {
+        val c = LockDrawerController(
+            items = demoLockItems(),
+            initialLockedIds = setOf(demoLockItems().first().id),
+            initialLiked = false,
+        )
+        val second = demoLockItems()[1].id
+        c.syncExternalState(setOf(second, "missing"), liked = true)
+        assertEquals(setOf(second), c.lockedIds)
+        assertEquals(setOf(second), c.appliedLockedIds)
+        assertTrue(c.liked)
+    }
 }

@@ -292,9 +292,13 @@ private fun ShuffleDeck(
                     likeBusy = true
                     val outfitToLike = controller.current
                     scope.launch {
-                        val ok = runCatching {
+                        val ok = try {
                             persist(outfitToLike, true)
-                        }.getOrDefault(false)
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            false
+                        }
                         likeBusy = false
                         if (ok) {
                             controller.likeOutfit(outfitToLike)
@@ -451,9 +455,13 @@ private fun ShuffleDeck(
                             likeBusy = true
                             val outfitToToggle = controller.current
                             scope.launch {
-                                val ok = runCatching {
+                                val ok = try {
                                     persist(outfitToToggle, target)
-                                }.getOrDefault(false)
+                                } catch (error: kotlinx.coroutines.CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    false
+                                }
                                 likeBusy = false
                                 if (ok) {
                                     val saved = controller.setLiked(outfitToToggle, target)

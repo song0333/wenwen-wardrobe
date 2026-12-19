@@ -493,28 +493,9 @@ fun WenwenApp(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            // 固定 id 记录已被软删除时 upsert 会拒绝；换新 id 再试一次，
-            // 仍失败就如实返回 false，不报假成功。
-            if (!liked) {
-                false
-            } else {
-                try {
-                    repository.upsertOutfit(
-                        Outfit(
-                            name = "洗牌搭配",
-                            itemIds = itemIds,
-                            lockedItemIds = lockedIds,
-                            aiReason = outfit.reason.takeIf { it.isNotBlank() },
-                            isLiked = true,
-                        ),
-                    )
-                    true
-                } catch (retryError: CancellationException) {
-                    throw retryError
-                } catch (retryError: Exception) {
-                    false
-                }
-            }
+            // 不换随机 id 重试：撤销按固定 id 查询，随机记录会让
+            // 撤销查不到却报成功。固定 id 写不进去就如实失败可重试。
+            false
         }
     }
     LaunchedEffect(outfitRepository) {
@@ -3068,9 +3049,14 @@ fun WenwenApp(
                                     .filter { matchController.isLocked(it) }
                                     .mapNotNull { matchController.itemOf(it)?.id }
                                     .toSet()
+                                // 候选与提交同一真实池：搭配池还没同步到
+                                // 最新 Room 发射时，按同一映射现算补齐，
+                                // 看得见的单品提交不许必然失败。
                                 val item = matchController.poolItems.firstOrNull {
                                     it.id == result.selectedId
-                                }
+                                } ?: roomItems?.firstOrNull {
+                                    it.id == result.selectedId
+                                }?.toMatchItem()
                                 val stillInWardrobe = demoSession ||
                                     roomItems?.any { it.id == result.selectedId } == true
                                 val ok = result.lockedItemIds == lockedNow &&
