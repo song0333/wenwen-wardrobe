@@ -18,6 +18,13 @@ Project：[文文衣橱计划](https://github.com/users/song0333/projects/1)
 ## 改了什么
 <!-- 一句话说清改动和为什么。标题英文，描述中文 -->
 
+## 更新日志分类
+
+<!-- 必填二选一，删掉不用的一行。发版负责人按此攒批写 CHANGELOG，细则见 docs/DEV-ACCEPTANCE-PROCESS.md 第十三节第 9 条 -->
+
+- [ ] release-note：用户可感变化一句话（写朋友能看懂的变化，不写内部实现）
+- [ ] no-release-note：无用户可感变化，原因：
+
 ## 影响范围
 <!-- 涉及页面、模块、数据、规范。规范改动写明 SPEC-CHANGELOG 已登记 -->
 
