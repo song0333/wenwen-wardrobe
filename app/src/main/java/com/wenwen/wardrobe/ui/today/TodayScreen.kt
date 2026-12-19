@@ -73,6 +73,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -647,6 +648,8 @@ private fun TryOnHero(
     val scope = rememberCoroutineScope()
     var dragOffsetPx by remember(outfit.id) { mutableFloatStateOf(0f) }
     var flying by remember(outfit.id) { mutableStateOf(false) }
+    // 回弹/飞出动画任务：新手势开始先取消，避免旧动画覆盖新拖动位移（评审 P2）
+    var offsetJob by remember(outfit.id) { mutableStateOf<Job?>(null) }
     val progress = (dragOffsetPx / swipeThresholdPx).coerceIn(-1f, 1f)
     Box(
         modifier = Modifier
@@ -685,13 +688,18 @@ private fun TryOnHero(
                 // todaySwipeDecision，单测覆盖。松手回弹或飞出。
                 .pointerInput(swipeThresholdPx, outfit.id) {
                     detectHorizontalDragGestures(
-                        onDragStart = { if (!flying) dragOffsetPx = 0f },
+                        onDragStart = {
+                                if (!flying) {
+                                    offsetJob?.cancel()
+                                    dragOffsetPx = 0f
+                                }
+                            },
                         onDragEnd = {
                             if (!flying) {
                                 val decision =
                                     todaySwipeDecision(dragOffsetPx, swipeThresholdPx)
                                 val from = dragOffsetPx
-                                scope.launch {
+                                offsetJob = scope.launch {
                                     if (decision == TodaySwipe.NONE) {
                                         animate(from, 0f, animationSpec = tween(180)) { v, _ ->
                                             dragOffsetPx = v
@@ -713,7 +721,7 @@ private fun TryOnHero(
                         onDragCancel = {
                             if (!flying) {
                                 val from = dragOffsetPx
-                                scope.launch {
+                                offsetJob = scope.launch {
                                     animate(from, 0f, animationSpec = tween(180)) { v, _ ->
                                         dragOffsetPx = v
                                     }
