@@ -144,8 +144,9 @@ fun LockDrawerScreen(
     }
     var draftChecked by remember { mutableStateOf(false) }
     if (!draftChecked && contentItems != null) {
+        // 空勾选也是有效草稿（全部取消锁定），基线非空时照样恢复
         if (drawerDraft.baselineIds == initialLockedIds &&
-            drawerDraft.draftIds.isNotEmpty()
+            (drawerDraft.draftIds.isNotEmpty() || drawerDraft.baselineIds.isNotEmpty())
         ) {
             controller.syncExternalState(
                 drawerDraft.draftIds.intersect(contentItems.map { it.id }.toSet()),
