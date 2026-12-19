@@ -1,0 +1,727 @@
+package com.wenwen.wardrobe.data.imports.muse
+
+import com.wenwen.wardrobe.domain.model.BagShape
+import com.wenwen.wardrobe.domain.model.BagSize
+import com.wenwen.wardrobe.domain.model.BottomShape
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Closure
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentDetail
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.GarmentTrait
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.LayerRole
+import com.wenwen.wardrobe.domain.model.Lightness
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.Neckline
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.PatternIntensity
+import com.wenwen.wardrobe.domain.model.Prominence
+import com.wenwen.wardrobe.domain.model.Saturation
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.SecondaryColor
+import com.wenwen.wardrobe.domain.model.Sheerness
+import com.wenwen.wardrobe.domain.model.ShoeShape
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.SleeveShape
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.TempRange
+import com.wenwen.wardrobe.domain.model.TemperatureTone
+import com.wenwen.wardrobe.domain.model.Texture
+import com.wenwen.wardrobe.domain.model.Thickness
+import com.wenwen.wardrobe.domain.model.Waistline
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
+import java.util.UUID
+import java.util.zip.ZipInputStream
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Muse 结果包解析与安全校验（Issue #219，契约 docs/MUSE-IMPORT-SPEC.md）。
+ *
+ * 只读解析：不写库、不落照片。包级校验任一项不过整包拒绝且零副作用，
+ * 不做部分成功。签名只验完整性与来源标记，不证标签正确、不证签发方身份。
+ * 限额按实际解压字节算，不信任 ZIP 目录声明大小。
+ */
+
+enum class MusePackageFailure {
+    NOT_A_PACKAGE,
+    UNSAFE_ENTRY,
+    LIMIT_EXCEEDED,
+    MISSING_ENTRY,
+    INVALID_MANIFEST,
+    VERSION_TOO_NEW,
+    INVALID_LABELS,
+    UNKNOWN_ENUM,
+    CONFIDENCE_OUT_OF_RANGE,
+    CHECKSUM_MISMATCH,
+    SIGNATURE_MISMATCH,
+    PHOTO_MISMATCH,
+}
+
+data class MusePackageItem(
+    val id: String,
+    val photoEntry: String,
+    val photoBytes: ByteArray,
+    val photoSha256: String,
+    val name: String,
+    val category: Category,
+    val seasons: Set<Season>,
+    val params: ItemTagParams,
+    /** 含身份层三键与已填参数字段；缺省置信度已按契约补 0.5。 */
+    val confidence: Map<String, Double>,
+    val ignoredUnknownParamFields: Int,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is MusePackageItem && id == other.id && photoSha256 == other.photoSha256
+
+    override fun hashCode(): Int = 31 * id.hashCode() + photoSha256.hashCode()
+}
+
+data class MusePackage(
+    val packageId: String,
+    val createdAt: String,
+    val producerVersion: String,
+    val modelVersion: String?,
+    val promptVersion: String?,
+    val items: List<MusePackageItem>,
+    val ignoredUnknownParamFields: Int,
+)
+
+sealed interface MusePackageResult {
+    data class Success(val pkg: MusePackage) : MusePackageResult
+    data class Failure(val reason: MusePackageFailure, val message: String) : MusePackageResult
+}
+
+object MusePackageLimits {
+    const val MAX_ITEMS = 100
+    const val MAX_ENTRIES = 104
+    const val MAX_PHOTO_BYTES = 25L * 1024 * 1024
+    const val MAX_TOTAL_BYTES = 300L * 1024 * 1024
+    const val MAX_JSON_BYTES = 2L * 1024 * 1024
+}
+
+private class Reject(val reason: MusePackageFailure, message: String) : Exception(message)
+
+private fun reject(reason: MusePackageFailure, message: String): Nothing =
+    throw Reject(reason, message)
+
+private val JSON_ENTRIES = listOf("manifest.json", "labels.json", "checksums.json", "signature.json")
+private val PHOTO_ENTRY_REGEX = Regex("""photos/([A-Za-z0-9_-]{1,64})\.(jpg|jpeg|png|webp|heic|heif)""")
+private val ID_REGEX = Regex("""[A-Za-z0-9_-]{1,64}""")
+private val SHA256_REGEX = Regex("""[0-9a-f]{64}""")
+private val PACKAGE_SEASONS = setOf(Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER)
+
+/** 质量层与退役字段：出现在 params 里按未知字段忽略，不入库。 */
+private val IGNORED_PARAM_FIELDS = setOf(
+    "confidence", "uncertainFields", "source", "modelVersion", "promptVersion",
+    "photoHash", "lastRecognizedAt", "lastUserEditedAt",
+)
+
+fun parseMusePackage(bytes: ByteArray): MusePackageResult = try {
+    MusePackageResult.Success(MusePackageParser(bytes).parse())
+} catch (e: Reject) {
+    MusePackageResult.Failure(e.reason, e.message ?: "结果包校验失败")
+} catch (e: Exception) {
+    MusePackageResult.Failure(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+}
+
+private class MusePackageParser(private val bytes: ByteArray) {
+
+    fun parse(): MusePackage {
+        val central = readCentralDirectory()
+        val entries = readEntries(central)
+        val manifest = parseManifest(jsonObject(entries, "manifest.json"))
+        val labels = jsonObject(entries, "labels.json")
+        val items = parseItems(labels, entries, manifest)
+        verifyChecksums(jsonObject(entries, "checksums.json"), entries)
+        verifySignature(jsonObject(entries, "signature.json"), entries, manifest)
+        return MusePackage(
+            packageId = manifest.packageId,
+            createdAt = manifest.createdAt,
+            producerVersion = manifest.producerVersion,
+            modelVersion = manifest.modelVersion,
+            promptVersion = manifest.promptVersion,
+            items = items,
+            ignoredUnknownParamFields = items.sumOf { it.ignoredUnknownParamFields },
+        )
+    }
+
+    private data class Manifest(
+        val packageId: String,
+        val createdAt: String,
+        val producerVersion: String,
+        val itemCount: Int,
+        val modelVersion: String?,
+        val promptVersion: String?,
+    )
+
+    // ---- ZIP 形态 ----
+
+    /**
+     * 手工解析中央目录：条目数、重名、符号链接（unix mode 高位）。
+     * ZipInputStream 拿不到 external attributes，符号链接只能在这里查。
+     */
+    private fun readCentralDirectory(): List<String> {
+        if (bytes.size < 22) reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+        var eocd = -1
+        val minPos = maxOf(0, bytes.size - 22 - 0xFFFF)
+        for (pos in bytes.size - 22 downTo minPos) {
+            if (u32(pos) == 0x06054b50L) {
+                eocd = pos
+                break
+            }
+        }
+        if (eocd < 0) reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+        val count = u16(eocd + 10)
+        if (count > MusePackageLimits.MAX_ENTRIES) {
+            reject(MusePackageFailure.LIMIT_EXCEEDED, "包内文件太多，最多 ${MusePackageLimits.MAX_ENTRIES} 个")
+        }
+        var pos = u32(eocd + 16).toInt()
+        val names = mutableListOf<String>()
+        repeat(count) {
+            if (pos + 46 > bytes.size || u32(pos) != 0x02014b50L) {
+                reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+            }
+            val nameLen = u16(pos + 28)
+            val extraLen = u16(pos + 30)
+            val commentLen = u16(pos + 32)
+            val externalAttrs = u32(pos + 38)
+            val unixMode = (externalAttrs ushr 16) and 0xFFFF
+            if (unixMode and 0xF000 == 0xA000L) {
+                reject(MusePackageFailure.UNSAFE_ENTRY, "包里有不安全的文件条目")
+            }
+            if (pos + 46 + nameLen > bytes.size) {
+                reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+            }
+            names += String(bytes, pos + 46, nameLen, Charsets.UTF_8)
+            pos += 46 + nameLen + extraLen + commentLen
+        }
+        if (names.distinct().size != names.size) {
+            reject(MusePackageFailure.UNSAFE_ENTRY, "包里有重名文件")
+        }
+        return names
+    }
+
+    private fun u16(pos: Int): Int =
+        (bytes[pos].toInt() and 0xFF) or ((bytes[pos + 1].toInt() and 0xFF) shl 8)
+
+    private fun u32(pos: Int): Long =
+        (bytes[pos].toLong() and 0xFF) or
+            ((bytes[pos + 1].toLong() and 0xFF) shl 8) or
+            ((bytes[pos + 2].toLong() and 0xFF) shl 16) or
+            ((bytes[pos + 3].toLong() and 0xFF) shl 24)
+
+    private fun readEntries(centralNames: List<String>): Map<String, ByteArray> {
+        val entries = linkedMapOf<String, ByteArray>()
+        var total = 0L
+        try {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val name = entry.name
+                    validateEntryName(name)
+                    if (entries.containsKey(name)) {
+                        reject(MusePackageFailure.UNSAFE_ENTRY, "包里有重名文件")
+                    }
+                    val cap = if (name in JSON_ENTRIES) {
+                        MusePackageLimits.MAX_JSON_BYTES
+                    } else {
+                        MusePackageLimits.MAX_PHOTO_BYTES
+                    }
+                    val data = readCapped(zip, cap)
+                    total += data.size
+                    if (total > MusePackageLimits.MAX_TOTAL_BYTES) {
+                        reject(MusePackageFailure.LIMIT_EXCEEDED, "包解压后太大")
+                    }
+                    entries[name] = data
+                    zip.closeEntry()
+                }
+            }
+        } catch (e: Reject) {
+            throw e
+        } catch (e: Exception) {
+            reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+        }
+        if (entries.keys != centralNames.toSet()) {
+            reject(MusePackageFailure.NOT_A_PACKAGE, "文件不是完整的结果包")
+        }
+        JSON_ENTRIES.forEach { required ->
+            if (required !in entries) {
+                reject(MusePackageFailure.MISSING_ENTRY, "包里缺少 $required")
+            }
+        }
+        return entries
+    }
+
+    private fun validateEntryName(name: String) {
+        if (name in JSON_ENTRIES) return
+        if (PHOTO_ENTRY_REGEX.matches(name)) return
+        reject(MusePackageFailure.UNSAFE_ENTRY, "包里有不认识的文件：$name")
+    }
+
+    private fun readCapped(zip: ZipInputStream, cap: Long): ByteArray {
+        val buffer = ByteArray(64 * 1024)
+        val out = java.io.ByteArrayOutputStream()
+        var readTotal = 0L
+        while (true) {
+            val read = zip.read(buffer)
+            if (read < 0) break
+            readTotal += read
+            if (readTotal > cap) {
+                reject(MusePackageFailure.LIMIT_EXCEEDED, "包里有文件超过大小上限")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    // ---- JSON 严格读取 ----
+
+    private fun jsonObject(entries: Map<String, ByteArray>, name: String): JSONObject = try {
+        JSONObject(String(entries.getValue(name), Charsets.UTF_8))
+    } catch (e: JSONException) {
+        reject(MusePackageFailure.NOT_A_PACKAGE, "$name 不是合法 JSON")
+    }
+
+    private fun JSONObject.reqString(key: String, reason: MusePackageFailure): String {
+        val value = opt(key)
+        if (value !is String || value.isBlank()) reject(reason, "字段 $key 不合法")
+        return value
+    }
+
+    private fun JSONObject.optStringOrNull(key: String, reason: MusePackageFailure): String? {
+        if (!has(key) || isNull(key)) return null
+        val value = opt(key)
+        if (value !is String) reject(reason, "字段 $key 不合法")
+        return value
+    }
+
+    private fun JSONObject.reqInt(key: String, reason: MusePackageFailure): Int {
+        val value = opt(key)
+        val number = when (value) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> reject(reason, "字段 $key 不合法")
+        }
+        if (number < Int.MIN_VALUE || number > Int.MAX_VALUE) reject(reason, "字段 $key 不合法")
+        return number.toInt()
+    }
+
+    private fun parseIsoTime(value: String, reason: MusePackageFailure) {
+        try {
+            OffsetDateTime.parse(value)
+        } catch (e: DateTimeParseException) {
+            reject(reason, "时间格式不合法")
+        }
+    }
+
+    // ---- manifest ----
+
+    private fun parseManifest(json: JSONObject): Manifest {
+        val reason = MusePackageFailure.INVALID_MANIFEST
+        if (json.reqString("format", reason) != "wenwen-muse-import") {
+            reject(reason, "这不是 Muse 结果包")
+        }
+        val formatVersion = json.reqInt("formatVersion", reason)
+        if (formatVersion > 1) {
+            reject(MusePackageFailure.VERSION_TOO_NEW, "结果包版本太新，请先升级 App")
+        }
+        if (formatVersion < 1) reject(reason, "结果包版本不合法")
+        val tagSchemaVersion = json.reqInt("tagSchemaVersion", reason)
+        if (tagSchemaVersion > 1) {
+            reject(MusePackageFailure.VERSION_TOO_NEW, "标签版本太新，请先升级 App")
+        }
+        if (tagSchemaVersion < 1) reject(reason, "标签版本不合法")
+        val packageId = json.reqString("packageId", reason)
+        try {
+            UUID.fromString(packageId)
+        } catch (e: IllegalArgumentException) {
+            reject(reason, "包编号不合法")
+        }
+        val createdAt = json.reqString("createdAt", reason)
+        parseIsoTime(createdAt, reason)
+        val producer = json.optJSONObject("producer") ?: reject(reason, "缺少产包信息")
+        if (producer.reqString("name", reason) != "muse") reject(reason, "产包来源不合法")
+        val producerVersion = producer.reqString("version", reason)
+        val itemCount = json.reqInt("itemCount", reason)
+        if (itemCount !in 1..MusePackageLimits.MAX_ITEMS) {
+            reject(MusePackageFailure.LIMIT_EXCEEDED, "单品数量应在 1 到 ${MusePackageLimits.MAX_ITEMS} 件")
+        }
+        return Manifest(
+            packageId = packageId,
+            createdAt = createdAt,
+            producerVersion = producerVersion,
+            itemCount = itemCount,
+            modelVersion = json.optStringOrNull("modelVersion", reason),
+            promptVersion = json.optStringOrNull("promptVersion", reason),
+        )
+    }
+
+    // ---- labels ----
+
+    private fun parseItems(
+        labels: JSONObject,
+        entries: Map<String, ByteArray>,
+        manifest: Manifest,
+    ): List<MusePackageItem> {
+        val reason = MusePackageFailure.INVALID_LABELS
+        val array = labels.optJSONArray("items") ?: reject(reason, "缺少标签列表")
+        if (array.length() != manifest.itemCount) {
+            reject(reason, "标签数量和包说明对不上")
+        }
+        val photoEntries = entries.keys.filter { it.startsWith("photos/") }.toSet()
+        if (photoEntries.size != manifest.itemCount) {
+            reject(MusePackageFailure.PHOTO_MISMATCH, "照片数量和包说明对不上")
+        }
+        val seenIds = mutableSetOf<String>()
+        val seenPhotos = mutableSetOf<String>()
+        val items = mutableListOf<MusePackageItem>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: reject(reason, "第 ${index + 1} 件标签不合法")
+            items += parseItem(item, entries, photoEntries, seenIds, seenPhotos)
+        }
+        if (seenPhotos != photoEntries) {
+            reject(MusePackageFailure.PHOTO_MISMATCH, "有照片没有对应的标签")
+        }
+        return items
+    }
+
+    private fun parseItem(
+        json: JSONObject,
+        entries: Map<String, ByteArray>,
+        photoEntries: Set<String>,
+        seenIds: MutableSet<String>,
+        seenPhotos: MutableSet<String>,
+    ): MusePackageItem {
+        val reason = MusePackageFailure.INVALID_LABELS
+        val id = json.reqString("id", reason)
+        if (!ID_REGEX.matches(id)) reject(reason, "单品编号不合法")
+        if (!seenIds.add(id)) reject(reason, "单品编号重复：$id")
+        val photo = json.reqString("photo", reason)
+        val photoMatch = PHOTO_ENTRY_REGEX.matchEntire(photo)
+            ?: reject(MusePackageFailure.PHOTO_MISMATCH, "照片路径不合法")
+        if (photoMatch.groupValues[1] != id || photo !in photoEntries) {
+            reject(MusePackageFailure.PHOTO_MISMATCH, "照片和标签对不上")
+        }
+        if (!seenPhotos.add(photo)) reject(MusePackageFailure.PHOTO_MISMATCH, "照片被重复引用")
+        val photoBytes = entries.getValue(photo)
+        verifyPhotoMagic(photo, photoMatch.groupValues[2], photoBytes)
+
+        val name = json.reqString("name", reason)
+        if (name.length > 30) reject(reason, "名称最长 30 字")
+        val category = enumValue<Category>(json.reqString("category", reason))
+        val seasons = parseSeasons(json)
+
+        val paramsJson = when {
+            !json.has("params") || json.isNull("params") -> JSONObject()
+            else -> json.optJSONObject("params") ?: reject(reason, "参数不合法")
+        }
+        val (params, ignored) = parseParams(paramsJson, category)
+        val confidence = parseConfidence(json, paramsJson)
+        val filledParams = params.copy(
+            confidence = confidence,
+            source = confidence.keys.associateWith { ParamSource.MODEL },
+        )
+        try {
+            filledParams.validate()
+        } catch (e: IllegalArgumentException) {
+            reject(reason, e.message ?: "参数不合法")
+        }
+        return MusePackageItem(
+            id = id,
+            photoEntry = photo,
+            photoBytes = photoBytes,
+            photoSha256 = sha256Hex(photoBytes),
+            name = name,
+            category = category,
+            seasons = seasons,
+            params = filledParams,
+            confidence = confidence,
+            ignoredUnknownParamFields = ignored,
+        )
+    }
+
+    private fun parseSeasons(json: JSONObject): Set<Season> {
+        val reason = MusePackageFailure.INVALID_LABELS
+        val array = json.optJSONArray("seasons") ?: reject(reason, "缺少季节")
+        if (array.length() !in 1..4) reject(reason, "季节应在 1 到 4 个")
+        val seasons = linkedSetOf<Season>()
+        for (index in 0 until array.length()) {
+            val value = array.opt(index)
+            if (value !is String) reject(reason, "季节不合法")
+            val season = enumValue<Season>(value)
+            if (season !in PACKAGE_SEASONS) {
+                reject(MusePackageFailure.UNKNOWN_ENUM, "季节只收春夏秋冬四类")
+            }
+            if (!seasons.add(season)) reject(reason, "季节不能重复")
+        }
+        return seasons
+    }
+
+    private inline fun <reified T : Enum<T>> enumValue(value: String): T =
+        enumValues<T>().firstOrNull { it.name == value }
+            ?: reject(MusePackageFailure.UNKNOWN_ENUM, "不认识的标签值：$value")
+
+    private fun verifyPhotoMagic(entry: String, ext: String, bytes: ByteArray) {
+        fun startsWith(vararg prefix: Int): Boolean =
+            bytes.size >= prefix.size && prefix.indices.all { (bytes[it].toInt() and 0xFF) == prefix[it] }
+        val ok = when (ext) {
+            "jpg", "jpeg" -> startsWith(0xFF, 0xD8, 0xFF)
+            "png" -> startsWith(0x89, 0x50, 0x4E, 0x47)
+            "webp" -> bytes.size >= 12 &&
+                String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+            "heic", "heif" -> bytes.size >= 12 &&
+                String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp" &&
+                String(bytes, 8, 4, Charsets.US_ASCII) in
+                setOf("heic", "heix", "hevc", "hevx", "mif1", "mif2", "heim", "heis")
+            else -> false
+        }
+        if (!ok) reject(MusePackageFailure.PHOTO_MISMATCH, "照片文件损坏或格式对不上：$entry")
+    }
+
+    // ---- params ----
+
+    private fun parseParams(json: JSONObject, category: Category): Pair<ItemTagParams, Int> {
+        var ignored = 0
+        val keys = json.keys().asSequence().toList()
+        keys.forEach { key ->
+            if (key !in TagParamField.PARAM_FIELDS || key in IGNORED_PARAM_FIELDS) ignored++
+            if (key in TagParamField.PARAM_FIELDS && json.isNull(key)) {
+                reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不能为 null")
+            }
+        }
+
+        fun <T : Enum<T>> single(key: String, values: Array<T>): T? {
+            if (!json.has(key)) return null
+            val value = json.opt(key)
+            if (value !is String) reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不合法")
+            return values.firstOrNull { it.name == value }
+                ?: reject(MusePackageFailure.UNKNOWN_ENUM, "不认识的标签值：$value")
+        }
+
+        fun <T : Enum<T>> list(key: String, values: Array<T>, max: Int = Int.MAX_VALUE): List<T> {
+            if (!json.has(key)) return emptyList()
+            val array = json.optJSONArray(key)
+                ?: reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不合法")
+            if (array.length() > max) {
+                reject(MusePackageFailure.INVALID_LABELS, "参数 $key 超过上限")
+            }
+            val result = mutableListOf<T>()
+            for (index in 0 until array.length()) {
+                val value = array.opt(index)
+                if (value !is String) reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不合法")
+                val parsed = values.firstOrNull { it.name == value }
+                    ?: reject(MusePackageFailure.UNKNOWN_ENUM, "不认识的标签值：$value")
+                if (parsed in result) reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不能重复")
+                result += parsed
+            }
+            return result
+        }
+
+        fun intInRange(key: String, range: IntRange): Int? {
+            if (!json.has(key)) return null
+            val value = json.reqInt(key, MusePackageFailure.INVALID_LABELS)
+            if (value !in range) reject(MusePackageFailure.INVALID_LABELS, "参数 $key 超出范围")
+            return value
+        }
+
+        fun triState(key: String): Boolean? {
+            if (!json.has(key)) return null
+            val value = json.opt(key)
+            if (value !is Boolean) reject(MusePackageFailure.INVALID_LABELS, "参数 $key 不合法")
+            return value
+        }
+
+        val subcategory = single(TagParamField.SUBCATEGORY, Subcategory.entries.toTypedArray())
+        if (subcategory != null && subcategory.category != category) {
+            reject(MusePackageFailure.INVALID_LABELS, "子品类和品类对不上")
+        }
+
+        val secondaryColors = if (!json.has(TagParamField.SECONDARY_COLORS)) {
+            emptyList()
+        } else {
+            val array = json.optJSONArray(TagParamField.SECONDARY_COLORS)
+                ?: reject(MusePackageFailure.INVALID_LABELS, "辅色不合法")
+            if (array.length() > ItemTagParams.MAX_SECONDARY_COLORS) {
+                reject(MusePackageFailure.INVALID_LABELS, "辅色最多 ${ItemTagParams.MAX_SECONDARY_COLORS} 个")
+            }
+            (0 until array.length()).map { index ->
+                val obj = array.optJSONObject(index)
+                    ?: reject(MusePackageFailure.INVALID_LABELS, "辅色不合法")
+                SecondaryColor(
+                    name = obj.reqString("name", MusePackageFailure.INVALID_LABELS),
+                    hex = obj.reqString("hex", MusePackageFailure.INVALID_LABELS),
+                )
+            }
+        }
+
+        val tempRange = if (!json.has(TagParamField.TEMP_RANGE)) {
+            null
+        } else {
+            val obj = json.optJSONObject(TagParamField.TEMP_RANGE)
+                ?: reject(MusePackageFailure.INVALID_LABELS, "温度区间不合法")
+            TempRange(
+                minC = obj.reqInt("minC", MusePackageFailure.INVALID_LABELS),
+                maxC = obj.reqInt("maxC", MusePackageFailure.INVALID_LABELS),
+            )
+        }
+
+        val stylingTips = if (!json.has(TagParamField.STYLING_TIPS)) {
+            emptyList()
+        } else {
+            val array = json.optJSONArray(TagParamField.STYLING_TIPS)
+                ?: reject(MusePackageFailure.INVALID_LABELS, "穿法提示不合法")
+            if (array.length() > ItemTagParams.MAX_STYLING_TIPS) {
+                reject(MusePackageFailure.INVALID_LABELS, "穿法提示最多 ${ItemTagParams.MAX_STYLING_TIPS} 条")
+            }
+            (0 until array.length()).map { index ->
+                val value = array.opt(index)
+                if (value !is String || value.isBlank() || value.length > 30) {
+                    reject(MusePackageFailure.INVALID_LABELS, "穿法提示每条最长 30 字")
+                }
+                value
+            }
+        }
+
+        val params = ItemTagParams(
+            subcategory = subcategory,
+            secondaryColors = secondaryColors,
+            colorFamily = single(TagParamField.COLOR_FAMILY, ColorFamily.entries.toTypedArray()),
+            lightness = single(TagParamField.LIGHTNESS, Lightness.entries.toTypedArray()),
+            temperature = single(TagParamField.TEMPERATURE, TemperatureTone.entries.toTypedArray()),
+            saturation = single(TagParamField.SATURATION, Saturation.entries.toTypedArray()),
+            pattern = single(TagParamField.PATTERN, Pattern.entries.toTypedArray()),
+            patternIntensity = single(
+                TagParamField.PATTERN_INTENSITY, PatternIntensity.entries.toTypedArray(),
+            ),
+            silhouette = single(TagParamField.SILHOUETTE, Silhouette.entries.toTypedArray()),
+            length = single(TagParamField.LENGTH, GarmentLength.entries.toTypedArray()),
+            sleeveLength = single(TagParamField.SLEEVE_LENGTH, SleeveLength.entries.toTypedArray()),
+            sleeveShape = single(TagParamField.SLEEVE_SHAPE, SleeveShape.entries.toTypedArray()),
+            neckline = single(TagParamField.NECKLINE, Neckline.entries.toTypedArray()),
+            waistline = single(TagParamField.WAISTLINE, Waistline.entries.toTypedArray()),
+            bottomShape = single(TagParamField.BOTTOM_SHAPE, BottomShape.entries.toTypedArray()),
+            closure = single(TagParamField.CLOSURE, Closure.entries.toTypedArray()),
+            details = list(
+                TagParamField.DETAILS, GarmentDetail.entries.toTypedArray(),
+                ItemTagParams.MAX_DETAILS,
+            ),
+            shoeShape = single(TagParamField.SHOE_SHAPE, ShoeShape.entries.toTypedArray()),
+            bagShape = single(TagParamField.BAG_SHAPE, BagShape.entries.toTypedArray()),
+            bagSize = single(TagParamField.BAG_SIZE, BagSize.entries.toTypedArray()),
+            materialLook = single(TagParamField.MATERIAL_LOOK, MaterialLook.entries.toTypedArray()),
+            texture = list(
+                TagParamField.TEXTURE, Texture.entries.toTypedArray(), ItemTagParams.MAX_TEXTURE,
+            ),
+            thickness = single(TagParamField.THICKNESS, Thickness.entries.toTypedArray()),
+            warmth = intInRange(TagParamField.WARMTH, 1..5),
+            sheerness = single(TagParamField.SHEERNESS, Sheerness.entries.toTypedArray()),
+            tempRange = tempRange,
+            traits = list(TagParamField.TRAITS, GarmentTrait.entries.toTypedArray()),
+            styleTags = list(
+                TagParamField.STYLE_TAGS, StyleTag.entries.toTypedArray(),
+                ItemTagParams.MAX_STYLE_TAGS,
+            ),
+            occasions = list(
+                TagParamField.OCCASIONS, Occasion.entries.toTypedArray(),
+                ItemTagParams.MAX_OCCASIONS,
+            ),
+            formality = intInRange(TagParamField.FORMALITY, 1..5),
+            prominence = single(TagParamField.PROMINENCE, Prominence.entries.toTypedArray()),
+            layerRoles = list(TagParamField.LAYER_ROLES, LayerRole.entries.toTypedArray()),
+            canLayerInner = triState(TagParamField.CAN_LAYER_INNER),
+            canLayerOuter = triState(TagParamField.CAN_LAYER_OUTER),
+            pairsWithBottom = list(TagParamField.PAIRS_WITH_BOTTOM, BottomShape.entries.toTypedArray()),
+            pairsWithTopLength = list(
+                TagParamField.PAIRS_WITH_TOP_LENGTH, GarmentLength.entries.toTypedArray(),
+            ),
+            pairsWithShoes = list(TagParamField.PAIRS_WITH_SHOES, Subcategory.entries.toTypedArray()),
+            conflictPatterns = list(TagParamField.CONFLICT_PATTERNS, Pattern.entries.toTypedArray()),
+            conflictColorFamilies = list(
+                TagParamField.CONFLICT_COLOR_FAMILIES, ColorFamily.entries.toTypedArray(),
+            ),
+            needsWaistDefinition = triState(TagParamField.NEEDS_WAIST_DEFINITION),
+            stylingTips = stylingTips,
+        )
+        return params to ignored
+    }
+
+    private fun parseConfidence(item: JSONObject, paramsJson: JSONObject): Map<String, Double> {
+        val provided = mutableMapOf<String, Double>()
+        if (item.has("confidence") && !item.isNull("confidence")) {
+            val obj = item.optJSONObject("confidence")
+                ?: reject(MusePackageFailure.INVALID_LABELS, "置信度不合法")
+            obj.keys().forEach { key ->
+                val value = obj.opt(key)
+                val number = (value as? Number)?.toDouble()
+                    ?: reject(MusePackageFailure.INVALID_LABELS, "置信度不合法")
+                if (number.isNaN() || number.isInfinite() || number !in 0.0..1.0) {
+                    reject(MusePackageFailure.CONFIDENCE_OUT_OF_RANGE, "置信度应在 0 到 1")
+                }
+                provided[key] = number
+            }
+        }
+        // 有值字段没给置信度按 0.5 兜底，落入拿不准档。
+        val presentFields = listOf(
+            TagParamField.CATEGORY, TagParamField.NAME, TagParamField.SEASONS,
+        ) + TagParamField.PARAM_FIELDS.filter { paramsJson.has(it) && !paramsJson.isNull(it) }
+        return presentFields.associateWith { provided[it] ?: 0.5 }
+    }
+
+    // ---- checksums / signature ----
+
+    private fun verifyChecksums(json: JSONObject, entries: Map<String, ByteArray>) {
+        val reason = MusePackageFailure.CHECKSUM_MISMATCH
+        if (json.reqString("algorithm", reason) != "sha256") reject(reason, "校验方式不合法")
+        val files = json.optJSONObject("files") ?: reject(reason, "缺少文件校验表")
+        val expected = entries.keys - setOf("checksums.json", "signature.json")
+        val actual = files.keys().asSequence().toSet()
+        if (actual != expected) reject(reason, "文件校验表和包内容对不上")
+        expected.forEach { name ->
+            val declared = files.opt(name)
+            if (declared !is String || !SHA256_REGEX.matches(declared)) {
+                reject(reason, "文件校验值不合法")
+            }
+            if (declared != sha256Hex(entries.getValue(name))) {
+                reject(reason, "文件校验对不上：$name")
+            }
+        }
+    }
+
+    private fun verifySignature(
+        json: JSONObject,
+        entries: Map<String, ByteArray>,
+        manifest: Manifest,
+    ) {
+        val reason = MusePackageFailure.SIGNATURE_MISMATCH
+        if (json.reqString("algorithm", reason) != "sha256-integrity") {
+            reject(reason, "完整性校验方式不合法")
+        }
+        if (json.reqString("source", reason) != "muse") reject(reason, "来源标记不合法")
+        if (json.reqString("packageId", reason) != manifest.packageId) {
+            reject(reason, "包编号对不上")
+        }
+        val declared = json.reqString("checksumsSha256", reason)
+        if (!SHA256_REGEX.matches(declared) ||
+            declared != sha256Hex(entries.getValue("checksums.json"))
+        ) {
+            reject(reason, "完整性校验对不上")
+        }
+        parseIsoTime(json.reqString("createdAt", reason), reason)
+    }
+
+    private fun sha256Hex(data: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(data)
+            .joinToString("") { "%02x".format(it) }
+}
