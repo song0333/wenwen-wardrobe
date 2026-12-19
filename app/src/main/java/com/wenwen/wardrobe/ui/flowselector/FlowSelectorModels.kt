@@ -147,7 +147,7 @@ fun selectorFiltersFor(
     val seasonsPresent = Season.entries.filter { season ->
         slotItems.any { season in it.effectiveSeasons }
     }
-    return buildList {
+    return buildList<String> {
         add(SelectorFilter("全部"))
         if (categories.size > 1) {
             categories.forEach { category ->
@@ -202,7 +202,7 @@ data class SelectorSavedState(
 }
 
 /** 草稿 Saver：全字符串列表，字段原样存不拼分隔符。 */
-val SelectorSavedStateSaver: Saver<SelectorSavedState, Any> = listSaver(
+val SelectorSavedStateSaver: Saver<SelectorSavedState, Any> = listSaver<SelectorSavedState, String>(
     save = { state ->
         listOf(
             state.schemaVersion.toString(), state.targetSlot,
@@ -225,7 +225,7 @@ val SelectorSavedStateSaver: Saver<SelectorSavedState, Any> = listSaver(
 )
 
 /** 多部位草稿表 Saver：部位名与草稿字段交替存，部位隔离的单一保存源。 */
-val SelectorDraftsSaver: Saver<Map<String, SelectorSavedState>, Any> = listSaver(
+val SelectorDraftsSaver: Saver<Map<String, SelectorSavedState>, Any> = listSaver<Map<String, SelectorSavedState>, String>(
     save = { drafts ->
         drafts.entries.sortedBy { it.key }.flatMap { (slot, state) ->
             listOf(
@@ -263,7 +263,7 @@ data class LockDrawerSavedState(
     val draftIds: Set<String> = emptySet(),
 )
 
-val LockDrawerSavedStateSaver: Saver<LockDrawerSavedState, Any> = listSaver(
+val LockDrawerSavedStateSaver: Saver<LockDrawerSavedState, Any> = listSaver<LockDrawerSavedState, String>(
     save = { state ->
         buildList {
             add(state.schemaVersion.toString())

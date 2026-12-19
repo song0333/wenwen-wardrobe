@@ -148,9 +148,9 @@ data class MatchSavedState(
 }
 
 /** 保存态 Saver：全部转字符串列表，部位与 id 交替存，不拼分隔符防碰撞。 */
-val MatchSavedStateSaver: Saver<MatchSavedState, Any> = listSaver(
+val MatchSavedStateSaver: Saver<MatchSavedState, Any> = listSaver<MatchSavedState, String>(
     save = { state ->
-        buildList {
+        buildList<String> {
             add(state.schemaVersion.toString())
             add(if (state.menuExpanded) "1" else "0")
             add(if (state.userTouched) "1" else "0")
