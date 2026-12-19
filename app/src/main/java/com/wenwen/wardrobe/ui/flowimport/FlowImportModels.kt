@@ -1,13 +1,33 @@
 package com.wenwen.wardrobe.ui.flowimport
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Closure
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.LayerRole
+import com.wenwen.wardrobe.domain.model.Lightness
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.PatternIntensity
+import com.wenwen.wardrobe.domain.model.Saturation
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.TemperatureTone
+import com.wenwen.wardrobe.domain.model.Texture
+import com.wenwen.wardrobe.domain.model.Thickness
 
 /**
  * 16 录入过程 + 17 待确认表单的状态与纯逻辑（Issue #85）。
  *
  * 规则来源 docs/FLOW-DESIGN-SPEC.md 16/17 节与通用规则：
- * 高置信直入库、低置信进待确认；必填两项（品类、季节，状态已随减法删除，Issue #132）；
+ * 高置信直入库、低置信进待确认；必填最多三项（品类拉框、名称填框、季节胶囊，Issue #144）；
  * 不确定处标出；跳过保留队列；部分失败分列成功与失败，不整批回滚，
  * 只重试失败件；照片复制失败/空间不足不显示已入库；
  * 录入未完成退出存草稿，再进恢复；直入库可从汇总查看并修改纠正。
@@ -168,8 +188,8 @@ class FlowImportController(
     }
 }
 
-/** 待确认必填字段，固定两项（状态已随减法删除，Issue #132），不许再加必填。 */
-enum class PendingField { CATEGORY, SEASON }
+/** 待确认必填字段，固定三项封顶（Issue #144），不许再加必填。 */
+enum class PendingField { CATEGORY, NAME, SEASON }
 
 /**
  * 待确认一件。category/seasons 是当前表单选择，
@@ -198,14 +218,17 @@ data class PendingItem(
     val colorHex: String? = null,
     /** 可选标签，不进必填校验，最多 3 个。 */
     val tags: List<String> = emptyList(),
+    /** 结构化标签参数（Issue #144），自动标签胶囊与更多参数共用。 */
+    val tagParams: ItemTagParams? = null,
 ) {
-    /** 必填两项齐了才许确认入库。更多标签可跳过，不进校验。 */
+    /** 必填三项齐了才许确认入库：品类、名称、季节。参数可跳过，不进校验。 */
     val canConfirm: Boolean
-        get() = category != null && seasons.isNotEmpty()
+        get() = category != null && name.isNotBlank() && seasons.isNotEmpty()
 
     val missingFields: List<PendingField>
         get() = buildList {
             if (category == null) add(PendingField.CATEGORY)
+            if (name.isBlank()) add(PendingField.NAME)
             if (seasons.isEmpty()) add(PendingField.SEASON)
         }
 }
@@ -247,6 +270,34 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
             categoryLabel = label,
             uncertainFields = it.uncertainFields - PendingField.CATEGORY,
         )
+    }
+
+    /** 品类拉框选定：大品类加可选子品类，子品类来源记朋友修改。 */
+    fun updateCategoryAndSubcategory(
+        category: Category,
+        label: String,
+        subcategory: Subcategory?,
+        editedAt: Long,
+    ) = updateCurrent { item ->
+        val params = (item.tagParams ?: ItemTagParams()).withUserEdit(
+            TagParamField.SUBCATEGORY, editedAt,
+        ) { it.copy(subcategory = subcategory) }
+        item.copy(
+            category = category,
+            categoryLabel = label,
+            tagParams = params,
+            uncertainFields = item.uncertainFields - PendingField.CATEGORY,
+        )
+    }
+
+    /** 名称填框修改。清空保留空名，确认按钮按必填拦住并就近提示。 */
+    fun updateName(name: String) = updateCurrent {
+        it.copy(name = name.take(30))
+    }
+
+    /** 自动标签胶囊或更多参数改一项，来源记朋友修改。 */
+    fun updateTagParams(params: ItemTagParams) = updateCurrent {
+        it.copy(tagParams = params)
     }
 
     /** 季节多选切换。改过季节就清掉季节的不确定标记。 */
@@ -318,6 +369,9 @@ val demoPendingState = PendingUiState.Content(
             category = Category.TOP,
             seasons = setOf(Season.SPRING, Season.AUTUMN),
             uncertainFields = setOf(PendingField.SEASON),
+            colorName = "米白",
+            colorHex = "#E8DFD2",
+            tagParams = demoPendingParams(),
         ),
         PendingItem(
             id = "pending-2",
@@ -339,4 +393,44 @@ val demoPendingState = PendingUiState.Content(
             seasons = setOf(Season.SUMMER),
         ),
     ),
+)
+
+
+/** 设计图 17 演示参数：自动标签胶囊与更多参数折叠的展示数据。 */
+fun demoPendingParams(): ItemTagParams = ItemTagParams(
+    subcategory = Subcategory.CARDIGAN,
+    colorFamily = ColorFamily.BEIGE_BROWN,
+    lightness = Lightness.LIGHT,
+    temperature = TemperatureTone.WARM,
+    saturation = Saturation.LOW,
+    pattern = Pattern.SOLID,
+    patternIntensity = PatternIntensity.NONE,
+    silhouette = Silhouette.FITTED,
+    length = GarmentLength.REGULAR,
+    sleeveLength = SleeveLength.LONG_SLEEVE,
+    closure = Closure.OPEN_FRONT,
+    materialLook = MaterialLook.KNIT,
+    texture = listOf(
+        Texture.SOFT,
+        Texture.MATTE,
+    ),
+    thickness = Thickness.MEDIUM,
+    warmth = 2,
+    styleTags = listOf(
+        StyleTag.GENTLE,
+        StyleTag.CASUAL,
+    ),
+    occasions = listOf(
+        Occasion.DAILY,
+        Occasion.WORK,
+    ),
+    formality = 2,
+    layerRoles = listOf(
+        LayerRole.MID,
+        LayerRole.OUTER,
+    ),
+    canLayerOuter = true,
+    confidence = mapOf(TagParamField.WARMTH to 0.62),
+    uncertainFields = setOf(TagParamField.WARMTH),
+    source = mapOf(TagParamField.WARMTH to ParamSource.MODEL),
 )

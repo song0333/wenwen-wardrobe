@@ -1,9 +1,11 @@
 package com.wenwen.wardrobe.data.backup
 
+import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.SyncState
+import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -329,6 +331,13 @@ object BackupArchive {
                     .put("cutoutHash", item.cutoutHash ?: JSONObject.NULL)
                     .put("tags", JSONArray(item.tags))
                     .put("note", item.note ?: JSONObject.NULL)
+                    // 结构化参数（Issue #144）：可选键，旧备份没有时恢复留空；
+                    // 备份格式版本不变，旧实现忽略未知键。
+                    .put(
+                        "tagParams",
+                        item.tagParams?.let { TagParamsCodec.encodeToJson(it) }
+                            ?: JSONObject.NULL,
+                    )
                     .put("createdAt", item.createdAt)
                     .put("updatedAt", item.updatedAt)
                     .put("deletedAt", item.deletedAt ?: JSONObject.NULL)
@@ -442,11 +451,25 @@ object BackupArchive {
                     updatedAt = json.getLong("updatedAt"),
                     deletedAt = json.optNullableLong("deletedAt"),
                     syncState = enumValue<SyncState>(json.optString("syncState", "SYNCED")),
+                    tagParams = parseTagParams(json),
                 )
             } catch (e: JSONException) {
                 throw BackupException.Corrupt("单品数据不完整")
             }
         }
+
+    /**
+     * 结构化参数解析：旧备份无此键留空；坏枚举等参数层问题由 codec 降级，
+     * 不整包拒绝；参数结构版本高于当前整包拒绝，避免恢复时静默丢新字段。
+     */
+    private fun parseTagParams(json: JSONObject): ItemTagParams? {
+        val obj = json.optJSONObject("tagParams") ?: return null
+        val params = TagParamsCodec.decodeJson(obj)
+        if (params.schemaVersion > ItemTagParams.CURRENT_SCHEMA_VERSION) {
+            throw BackupException.TooNew(params.schemaVersion)
+        }
+        return params
+    }
 
     private fun parseOutfits(array: JSONArray): List<Outfit> =
         (0 until array.length()).map { index ->

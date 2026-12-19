@@ -199,6 +199,101 @@ class BackupArchiveTest {
         assertThrows(BackupException.Corrupt::class.java) { BackupArchive.read(bad) }
     }
 
+    /** 改 items.json 后重算校验和重打包，模拟合法来源的旧包或新包。 */
+    private fun repackItems(
+        source: File,
+        transform: (org.json.JSONArray) -> Unit,
+    ): File {
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipFile(source).use { zip ->
+            zip.entries().toList().forEach { entry ->
+                entries[entry.name] = zip.getInputStream(entry).readBytes()
+            }
+        }
+        val items = org.json.JSONArray(String(entries.getValue("data/items.json")))
+        transform(items)
+        entries["data/items.json"] = items.toString().toByteArray()
+        val checksums = org.json.JSONObject()
+        entries.keys.filter { it != "checksums.json" }.forEach { name ->
+            checksums.put(
+                name,
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(entries.getValue(name))
+                    .joinToString("") { "%02x".format(it) },
+            )
+        }
+        entries["checksums.json"] = checksums.toString().toByteArray()
+        val out = File(temp.root, "repacked-${System.nanoTime()}.zip")
+        ZipOutputStream(out.outputStream()).use { zipOut ->
+            entries.forEach { (name, bytes) ->
+                zipOut.putNextEntry(ZipEntry(name))
+                zipOut.write(bytes)
+                zipOut.closeEntry()
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun tagParamsRoundTripAndLegacyPackageLeavesEmpty() {
+        val params = com.wenwen.wardrobe.domain.model.ItemTagParams(
+            subcategory = com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+            pattern = com.wenwen.wardrobe.domain.model.Pattern.SOLID,
+            warmth = 2,
+            styleTags = listOf(com.wenwen.wardrobe.domain.model.StyleTag.GENTLE),
+            source = mapOf(
+                "pattern" to com.wenwen.wardrobe.domain.model.ParamSource.USER,
+            ),
+        )
+        val data = sampleData().let { base ->
+            base.copy(
+                items = base.items.mapIndexed { index, item ->
+                    if (index == 0) item.copy(tagParams = params) else item
+                },
+            )
+        }
+        val parsed = BackupArchive.read(writePackage(data))
+        assertEquals(params, parsed.data.items[0].tagParams)
+        assertEquals(null, parsed.data.items[1].tagParams)
+
+        // 旧备份没有 tagParams 键：恢复留空，单品照常打开。
+        val legacy = repackItems(writePackage(data)) { items ->
+            for (i in 0 until items.length()) items.getJSONObject(i).remove("tagParams")
+        }
+        val legacyParsed = BackupArchive.read(legacy)
+        assertEquals(2, legacyParsed.data.items.size)
+        assertTrue(legacyParsed.data.items.all { it.tagParams == null })
+    }
+
+    @Test
+    fun badParamEnumDegradesNotRejectWholePackage() {
+        val file = repackItems(writePackage()) { items ->
+            items.getJSONObject(0).put(
+                "tagParams",
+                org.json.JSONObject()
+                    .put("schemaVersion", 1)
+                    .put("pattern", "UNKNOWN_PATTERN")
+                    .put("warmth", 3),
+            )
+        }
+        val parsed = BackupArchive.read(file)
+        val params = parsed.data.items[0].tagParams!!
+        assertEquals(null, params.pattern)
+        assertEquals(3, params.warmth)
+        assertTrue("pattern" in params.uncertainFields)
+    }
+
+    @Test
+    fun newerParamSchemaRejectsWholePackage() {
+        val file = repackItems(writePackage()) { items ->
+            items.getJSONObject(0).put(
+                "tagParams",
+                org.json.JSONObject().put("schemaVersion", 99),
+            )
+        }
+        assertThrows(BackupException.TooNew::class.java) { BackupArchive.read(file) }
+    }
+
     @Test
     fun manualWearSourceRoundTrips() {
         val data = sampleData().copy(

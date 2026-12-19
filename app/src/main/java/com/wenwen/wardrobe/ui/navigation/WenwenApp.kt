@@ -1764,7 +1764,15 @@ fun WenwenApp(
                                     val restored = itemRepository.getItem(editable.id)
                                         ?: error("恢复后单品不存在")
                                     itemRepository.upsertItem(
-                                        restored.copy(name = editable.name),
+                                        restored.copy(
+                                            name = editable.name,
+                                            category = editable.category ?: restored.category,
+                                            seasons = editable.seasons
+                                                .takeIf { it.isNotEmpty() }?.toList()
+                                                ?: restored.seasons,
+                                            tagParams = editable.tagParams
+                                                ?: restored.tagParams,
+                                        ),
                                     )
                                 }
                                 else -> {
@@ -1772,7 +1780,15 @@ fun WenwenApp(
                                         ?: persistedItem
                                         ?: error("单品不存在，无法保存")
                                     itemRepository.upsertItem(
-                                        current.copy(name = editable.name),
+                                        current.copy(
+                                            name = editable.name,
+                                            category = editable.category ?: current.category,
+                                            seasons = editable.seasons
+                                                .takeIf { it.isNotEmpty() }?.toList()
+                                                ?: current.seasons,
+                                            tagParams = editable.tagParams
+                                                ?: current.tagParams,
+                                        ),
                                     )
                                 }
                             }
@@ -2779,9 +2795,9 @@ private fun CapturedShot.toPendingItem(): PendingItem {
         id = id,
         name = label,
         aiLine = if (confidence == null) {
-            "识别中，先核对两项"
+            "识别中，先核对三项"
         } else {
-            "识别置信度 $percent%，请核对两项"
+            "识别置信度 $percent%，请核对三项"
         },
         confidencePercent = percent,
         categoryLabel = "请选择品类",

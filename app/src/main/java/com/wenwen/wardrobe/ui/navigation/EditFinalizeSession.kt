@@ -297,10 +297,14 @@ fun resolveOutfit(
 fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     id = id,
     name = name,
-    categoryLabel = category.flowLabel(),
+    categoryLabel = tagParams?.subcategory?.let { "${category.flowLabel()} · ${it.label}" }
+        ?: category.flowLabel(),
     seasonLabel = seasons.takeIf { it.isNotEmpty() }
         ?.joinToString("、") { it.flowLabel() } ?: "未标注",
     photoLabel = if (photoHash.isNotBlank()) "已录入照片" else "",
+    category = category,
+    seasons = seasons.toSet(),
+    tagParams = tagParams,
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(
@@ -308,6 +312,7 @@ fun SessionItem.toEditableItem(): EditableItem = EditableItem(
     name = name,
     categoryLabel = category.flowLabel(),
     seasonLabel = seasonLabel,
+    category = category,
 )
 
 fun WardrobeItem.toDetailData(): ItemDetailData =

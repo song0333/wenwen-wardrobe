@@ -3,6 +3,15 @@ package com.wenwen.wardrobe.ui.wardrobe
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.ui.today.GarmentKind
 
 /**
@@ -29,6 +38,9 @@ data class WardrobeEntry(
     /** 图示配色档位，和今日页一致：0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉。 */
     val colorTier: Int = 0,
     @DrawableRes val imageRes: Int? = null,
+    val seasons: Set<Season> = emptySet(),
+    /** 结构化参数（Issue #144），筛选按参数匹配；旧单品为空。 */
+    val tagParams: ItemTagParams? = null,
 ) {
     /** 图下第二行，只显示颜色（尺码已随减法删除，Issue #132）。 */
     val detail: String get() = colorName
@@ -47,12 +59,59 @@ sealed interface WardrobeUiState {
     data class Content(val entries: List<WardrobeEntry>) : WardrobeUiState
 }
 
-/** 网格为空的原因分开：搜索无结果、分类为空，文案和出路各不同。 */
-enum class WardrobeEmptyReason { SEARCH_NO_RESULT, CATEGORY_EMPTY }
+/** 网格为空的原因分开：搜索无结果、分类为空、筛选无结果，文案和出路各不同。 */
+enum class WardrobeEmptyReason { SEARCH_NO_RESULT, CATEGORY_EMPTY, FILTER_NO_RESULT }
+
+/**
+ * 衣橱参数筛选（Issue #144）。常用：季节、色系；更多：子品类、图案、长度、
+ * 廓形、保暖度、风格、场合、正式度。跨字段 AND，同字段单选；
+ * 没填该参数的旧单品在该筛选下不命中，界面明示已筛选数量并可一键清空。
+ */
+data class WardrobeParamFilter(
+    val seasons: Set<Season> = emptySet(),
+    val colorFamily: ColorFamily? = null,
+    val subcategory: Subcategory? = null,
+    val pattern: Pattern? = null,
+    val length: GarmentLength? = null,
+    val silhouette: Silhouette? = null,
+    val warmth: Int? = null,
+    val styleTag: StyleTag? = null,
+    val occasion: Occasion? = null,
+    val formality: Int? = null,
+) {
+    val activeCount: Int
+        get() = listOf(
+            seasons.isNotEmpty(), colorFamily != null, subcategory != null,
+            pattern != null, length != null, silhouette != null, warmth != null,
+            styleTag != null, occasion != null, formality != null,
+        ).count { it }
+
+    val isActive: Boolean get() = activeCount > 0
+
+    fun matches(entry: WardrobeEntry): Boolean {
+        if (seasons.isNotEmpty() &&
+            entry.seasons.intersect(seasons).isEmpty() &&
+            Season.ALL_SEASON !in entry.seasons
+        ) {
+            return false
+        }
+        val params = entry.tagParams
+        if (colorFamily != null && params?.colorFamily != colorFamily) return false
+        if (subcategory != null && params?.subcategory != subcategory) return false
+        if (pattern != null && params?.pattern != pattern) return false
+        if (length != null && params?.length != length) return false
+        if (silhouette != null && params?.silhouette != silhouette) return false
+        if (warmth != null && params?.warmth != warmth) return false
+        if (styleTag != null && params?.styleTags?.contains(styleTag) != true) return false
+        if (occasion != null && params?.occasions?.contains(occasion) != true) return false
+        if (formality != null && params?.formality != formality) return false
+        return true
+    }
+}
 
 /**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。
- * 规则：搜索按名称、颜色、标签匹配；分类与搜索两条件叠加；
+ * 规则：搜索按名称、颜色、标签、子品类、风格匹配；分类、搜索、参数筛选叠加；
  * 长按删除先移出列表并留撤销，撤销恢复原位置。
  */
 class WardrobeController(entries: List<WardrobeEntry>) {
@@ -63,17 +122,20 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         private set
     var filter: WardrobeFilter = WardrobeFilter.ALL
         private set
+    var paramFilter: WardrobeParamFilter = WardrobeParamFilter()
+        private set
 
     val totalCount: Int get() = entries.size
     val hasDeletedToUndo: Boolean get() = deleted != null
     val deletedName: String? get() = deleted?.second?.name
 
-    /** 当前两条件叠加后的可见单品，顺序保持录入顺序。 */
+    /** 当前条件叠加后的可见单品，顺序保持录入顺序。 */
     val visibleEntries: List<WardrobeEntry>
         get() {
             val categories = filter.categories
             return entries.filter { entry ->
                 (categories == null || entry.category in categories) &&
+                    paramFilter.matches(entry) &&
                     matchesQuery(entry)
             }
         }
@@ -83,7 +145,9 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         if (keyword.isEmpty()) return true
         return entry.name.contains(keyword, ignoreCase = true) ||
             entry.colorName.contains(keyword, ignoreCase = true) ||
-            entry.tags.any { it.contains(keyword, ignoreCase = true) }
+            entry.tags.any { it.contains(keyword, ignoreCase = true) } ||
+            entry.tagParams?.subcategory?.label?.contains(keyword) == true ||
+            entry.tagParams?.styleTags?.any { it.label.contains(keyword) } == true
     }
 
     /** 可见为空时是哪种空。衣橱本身为空由 UiState.Empty 管，这里只管筛选结果。 */
@@ -92,6 +156,7 @@ class WardrobeController(entries: List<WardrobeEntry>) {
             if (visibleEntries.isNotEmpty() || entries.isEmpty()) return null
             return when {
                 query.isNotBlank() -> WardrobeEmptyReason.SEARCH_NO_RESULT
+                paramFilter.isActive -> WardrobeEmptyReason.FILTER_NO_RESULT
                 else -> WardrobeEmptyReason.CATEGORY_EMPTY
             }
         }
@@ -104,10 +169,15 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         filter = value
     }
 
+    fun setParamFilter(value: WardrobeParamFilter) {
+        paramFilter = value
+    }
+
     /** 一键清除搜索和全部筛选，回到全部单品。 */
     fun clearAll() {
         query = ""
         filter = WardrobeFilter.ALL
+        paramFilter = WardrobeParamFilter()
     }
 
     /** 删除先移出列表，撤销时限内可恢复，恢复回原位置。 */
@@ -133,7 +203,88 @@ class WardrobeController(entries: List<WardrobeEntry>) {
 }
 
 /** 演示数据共 24 件，带演示标签使用。首屏六件名称颜色对设计包 02，其余复用演示图补齐件数，真数据接线后删除。 */
-val demoWardrobeEntries: List<WardrobeEntry> = listOf(
+val demoWardrobeEntries: List<WardrobeEntry> by lazy {
+    demoWardrobeEntriesRaw.map { entry ->
+        entry.copy(
+            seasons = demoSeasonsOf(entry),
+            tagParams = demoParamsOf(entry),
+        )
+    }
+}
+
+private fun demoSeasonsOf(entry: WardrobeEntry): Set<Season> = when (entry.category) {
+    Category.OUTERWEAR -> setOf(Season.AUTUMN, Season.WINTER)
+    Category.DRESS -> setOf(Season.SPRING, Season.SUMMER)
+    Category.SHOES, Category.BAG, Category.ACCESSORY -> setOf(Season.ALL_SEASON)
+    else -> setOf(Season.SPRING, Season.AUTUMN)
+}
+
+private fun demoParamsOf(entry: WardrobeEntry): ItemTagParams = when (entry.id) {
+    "demo-coat", "demo-cream-coat" -> ItemTagParams(
+        subcategory = Subcategory.COAT, colorFamily = ColorFamily.BEIGE_BROWN,
+        pattern = Pattern.SOLID, length = GarmentLength.LONG,
+        silhouette = Silhouette.STRAIGHT, warmth = 4,
+        styleTags = listOf(StyleTag.COMMUTE), occasions = listOf(Occasion.WORK),
+        formality = 4,
+    )
+    "demo-knit", "demo-cardigan", "demo-pink-cardigan", "demo-rib-knit" -> ItemTagParams(
+        subcategory = Subcategory.CARDIGAN,
+        colorFamily = if (entry.id == "demo-pink-cardigan") {
+            ColorFamily.PINK
+        } else {
+            ColorFamily.BEIGE_BROWN
+        },
+        pattern = Pattern.SOLID, length = GarmentLength.REGULAR,
+        silhouette = Silhouette.FITTED, warmth = 2,
+        styleTags = listOf(StyleTag.GENTLE), occasions = listOf(Occasion.DAILY),
+        formality = 2,
+    )
+    "demo-skirt", "demo-pleat-skirt" -> ItemTagParams(
+        subcategory = Subcategory.PLEATED_SKIRT, colorFamily = ColorFamily.NEUTRAL,
+        pattern = Pattern.SOLID, length = GarmentLength.LONG,
+        silhouette = Silhouette.A_LINE, warmth = 1,
+        styleTags = listOf(StyleTag.SWEET), occasions = listOf(Occasion.DATE),
+        formality = 2,
+    )
+    "demo-loafers", "demo-brown-loafers" -> ItemTagParams(
+        subcategory = Subcategory.LOAFERS, colorFamily = ColorFamily.NEUTRAL,
+        pattern = Pattern.SOLID, warmth = 2,
+        styleTags = listOf(StyleTag.COMMUTE), occasions = listOf(Occasion.WORK),
+        formality = 3,
+    )
+    "demo-sneakers", "demo-running-sneakers" -> ItemTagParams(
+        subcategory = Subcategory.SNEAKERS, colorFamily = ColorFamily.NEUTRAL,
+        pattern = Pattern.SOLID, warmth = 1,
+        styleTags = listOf(StyleTag.CASUAL, StyleTag.SPORTY),
+        occasions = listOf(Occasion.DAILY, Occasion.SPORT), formality = 1,
+    )
+    "demo-jeans", "demo-white-jeans" -> ItemTagParams(
+        subcategory = Subcategory.JEANS, colorFamily = ColorFamily.BLUE,
+        pattern = Pattern.SOLID, length = GarmentLength.LONG,
+        silhouette = Silhouette.STRAIGHT, warmth = 2,
+        styleTags = listOf(StyleTag.CASUAL), occasions = listOf(Occasion.DAILY),
+        formality = 2,
+    )
+    "demo-shirt", "demo-blue-shirt" -> ItemTagParams(
+        subcategory = Subcategory.SHIRT,
+        colorFamily = if (entry.id == "demo-blue-shirt") {
+            ColorFamily.BLUE
+        } else {
+            ColorFamily.NEUTRAL
+        },
+        pattern = if (entry.id == "demo-blue-shirt") Pattern.STRIPES else Pattern.SOLID,
+        length = GarmentLength.REGULAR, silhouette = Silhouette.FITTED, warmth = 1,
+        styleTags = listOf(StyleTag.COMMUTE), occasions = listOf(Occasion.WORK),
+        formality = 3,
+    )
+    else -> ItemTagParams(
+        colorFamily = ColorFamily.NEUTRAL, pattern = Pattern.SOLID, warmth = 2,
+        styleTags = listOf(StyleTag.CASUAL), occasions = listOf(Occasion.DAILY),
+        formality = 2,
+    )
+}
+
+private val demoWardrobeEntriesRaw: List<WardrobeEntry> = listOf(
     WardrobeEntry(
         id = "demo-coat", imageRes = R.drawable.demo_item_coat, name = "羊绒大衣", colorName = "驼色",
         category = Category.OUTERWEAR, tags = listOf("通勤", "保暖"),

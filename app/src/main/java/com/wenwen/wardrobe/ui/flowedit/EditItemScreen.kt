@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.ui.flowedit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,7 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
+import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
+import com.wenwen.wardrobe.ui.tagparams.categoryLabel
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
@@ -47,7 +55,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
  * 20 编辑单品（Issue #87）。状态胶囊与身体信息已随减法删除（Issue #132），
- * 只维护名称等基本标签，空缺由状态提示上移收拢，不硬挤。
+ * 维护名称、品类拉框、季节胶囊与结构化标签参数（Issue #144，与 17 共用组件）。
  * 编辑即时生效可撤销，无保存钮，底部完成返回；删除先确认。
  * 导航宿主接线见 WenwenApp。
  */
@@ -128,6 +136,7 @@ private fun EditItemContent(
 
     var nameDraft by remember(state.item.id) { mutableStateOf(state.item.name) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
 
     // 名称草稿离开页面前先提交：点完成/返回不保证输入框先失焦，
     // 未提交草稿不能丢（编辑即时生效）。
@@ -262,6 +271,81 @@ private fun EditItemContent(
             )
         }
 
+        Spacer(Modifier.height(14.dp))
+        FlowFieldLabel("品类")
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().height(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button) { showCategorySheet = true }
+                .semantics {
+                    contentDescription = "品类，${controller.item.categoryLabel}，点开拉框更换"
+                }
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                controller.item.categoryLabel,
+                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        FlowFieldLabel("季节")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                Season.SPRING to "春",
+                Season.SUMMER to "夏",
+                Season.AUTUMN to "秋",
+                Season.WINTER to "冬",
+            ).forEach { (season, label) ->
+                FlowChip(
+                    label = label,
+                    selected = season in controller.item.seasons,
+                    onClick = {
+                        val next = if (season in controller.item.seasons) {
+                            controller.item.seasons - season
+                        } else {
+                            controller.item.seasons + season
+                        }
+                        val seasonLabel = next.sortedBy { it.ordinal }
+                            .joinToString("、") {
+                                when (it) {
+                                    Season.SPRING -> "春季"
+                                    Season.SUMMER -> "夏季"
+                                    Season.AUTUMN -> "秋季"
+                                    Season.WINTER -> "冬季"
+                                    Season.ALL_SEASON -> "四季"
+                                }
+                            }
+                        controller.toggleSeason(season, seasonLabel)
+                        refresh()
+                    },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        TagParamsSection(
+            params = controller.item.tagParams,
+            category = controller.item.category,
+            onChange = { params ->
+                controller.updateTagParams(params)
+                refresh()
+            },
+        )
+
         Spacer(Modifier.height(16.dp))
         FlowStatusText(text = externalMessage ?: controller.message)
         if (controller.canUndo) {
@@ -284,6 +368,24 @@ private fun EditItemContent(
                 )
             }
         }
+    }
+
+    if (showCategorySheet) {
+        CategorySubcategorySheet(
+            currentCategory = controller.item.category,
+            currentSubcategory = controller.item.tagParams?.subcategory,
+            onPick = { category, subcategory ->
+                showCategorySheet = false
+                val label = if (subcategory != null) {
+                    "${categoryLabel(category)} · ${subcategory.label}"
+                } else {
+                    categoryLabel(category)
+                }
+                controller.updateCategory(category, label, subcategory)
+                refresh()
+            },
+            onDismiss = { showCategorySheet = false },
+        )
     }
 
     if (confirmDelete) {
