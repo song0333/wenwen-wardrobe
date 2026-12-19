@@ -222,6 +222,15 @@ data class PendingItem(
     /** 结构化标签参数（Issue #144），自动标签胶囊与更多参数共用。 */
     val tagParams: ItemTagParams? = null,
 ) {
+    /**
+     * 低把握：还有拿不准的字段没核对。朋友改过后不确定标记清除，
+     * 这件就退出低把握筛选，不看置信百分比（Issue #234 去百分比）。
+     */
+    val lowConfidenceCount: Int
+        get() = uncertainFields.size + (tagParams?.uncertainFields?.size ?: 0)
+
+    val isLowConfidence: Boolean get() = lowConfidenceCount > 0
+
     /** 必填三项齐了才许确认入库：品类、名称、季节。参数可跳过，不进校验。 */
     val canConfirm: Boolean
         get() = category != null && name.isNotBlank() && seasons.isNotEmpty()
@@ -256,14 +265,144 @@ sealed interface PendingUiState {
     ) : PendingUiState
 }
 
+/** 待确认总览筛选（Issue #234）：全部、低把握、缺必填、冲突，可重叠计数。 */
+enum class PendingFilter { ALL, LOW_CONFIDENCE, MISSING_REQUIRED, CONFLICT }
+
+data class PendingCounts(
+    val all: Int,
+    val lowConfidence: Int,
+    val missingRequired: Int,
+    val conflict: Int,
+)
+
+/**
+ * 冲突派生口径：同一张照片（内容哈希相同）在队列里出现两次以上，
+ * 可能重复录了同一件。不存布尔标记，删掉重复件后自动消除。
+ */
+fun pendingConflictIds(items: List<PendingItem>): Set<String> {
+    val byHash = items.mapNotNull { it.photoHash }.groupingBy { it }.eachCount()
+    return items.filter { it.photoHash != null && (byHash[it.photoHash] ?: 0) > 1 }
+        .map { it.id }.toSet()
+}
+
+fun pendingCounts(items: List<PendingItem>): PendingCounts {
+    val conflicts = pendingConflictIds(items)
+    return PendingCounts(
+        all = items.size,
+        lowConfidence = items.count { it.isLowConfidence },
+        missingRequired = items.count { it.missingFields.isNotEmpty() },
+        conflict = conflicts.size,
+    )
+}
+
+/**
+ * 总览顺序：缺必填置顶，其次低把握，其余保持队列顺序，排序稳定不跳动。
+ * 筛选只决定显示哪些件，顺序口径四种筛选一致。
+ */
+fun filterPendingItems(
+    items: List<PendingItem>,
+    filter: PendingFilter,
+): List<PendingItem> {
+    val conflicts = pendingConflictIds(items)
+    val filtered = when (filter) {
+        PendingFilter.ALL -> items
+        PendingFilter.LOW_CONFIDENCE -> items.filter { it.isLowConfidence }
+        PendingFilter.MISSING_REQUIRED -> items.filter { it.missingFields.isNotEmpty() }
+        PendingFilter.CONFLICT -> items.filter { it.id in conflicts }
+    }
+    return filtered.sortedWith(
+        compareByDescending<PendingItem> { it.missingFields.isNotEmpty() }
+            .thenByDescending { it.isLowConfidence },
+    )
+}
+
+/** 删除撤销快照：原相邻件 id 定位，期间队列变化也不插错位。 */
+data class DeletedPending(
+    val item: PendingItem,
+    val index: Int,
+    val previousId: String?,
+    val nextId: String?,
+)
+
 class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     private val _queue = initialItems.toMutableList()
     private val _confirmed = mutableListOf<PendingItem>()
+    private var selectedId: String? = initialItems.firstOrNull()?.id
+    private var deletedCount = 0
 
     val queue: List<PendingItem> get() = _queue.toList()
     val confirmed: List<PendingItem> get() = _confirmed.toList()
-    val current: PendingItem? get() = _queue.firstOrNull()
+
+    /** 当前件是总览点选的那件，没选或已出队时回队首。 */
+    val current: PendingItem?
+        get() = _queue.firstOrNull { it.id == selectedId } ?: _queue.firstOrNull()
     val remaining: Int get() = _queue.size
+
+    /** 本次会话成功删除件数，撤销后减回，完成汇总用。 */
+    val sessionDeletedCount: Int get() = deletedCount
+
+    fun select(id: String): Boolean {
+        if (_queue.none { it.id == id }) return false
+        selectedId = id
+        return true
+    }
+
+    /**
+     * 按给定浏览顺序上一件、下一件（总览筛选后的顺序）。
+     * 当前件不在顺序里时从头选，不越界循环。
+     */
+    fun moveIn(orderIds: List<String>, delta: Int): Boolean {
+        val visible = orderIds.filter { id -> _queue.any { it.id == id } }
+        if (visible.isEmpty()) return false
+        val index = visible.indexOf(current?.id)
+        val next = when {
+            index < 0 -> 0
+            else -> (index + delta).coerceIn(0, visible.lastIndex)
+        }
+        if (visible[next] == current?.id) return false
+        selectedId = visible[next]
+        return true
+    }
+
+    /** 删除单件，返回撤销快照；删后选中浏览顺序里的下一件，没有选上一件。 */
+    fun deleteById(id: String, orderIds: List<String>): DeletedPending? {
+        val index = _queue.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val visible = orderIds.filter { oid -> _queue.any { it.id == oid } }
+        val visibleIndex = visible.indexOf(id)
+        val removed = _queue.removeAt(index)
+        deletedCount++
+        selectedId = when {
+            _queue.isEmpty() -> null
+            visibleIndex >= 0 && visibleIndex < visible.lastIndex ->
+                visible[visibleIndex + 1]
+            visibleIndex > 0 -> visible[visibleIndex - 1]
+            else -> _queue[minOf(index, _queue.lastIndex)].id
+        }
+        return DeletedPending(
+            item = removed,
+            index = index,
+            previousId = _queue.getOrNull(index - 1)?.id,
+            nextId = _queue.getOrNull(index)?.id,
+        )
+    }
+
+    /** 撤销删除：插回原相邻件之间，相邻件已出队时按原位置钳制插入。 */
+    fun undoDelete(deleted: DeletedPending): Boolean {
+        if (_queue.any { it.id == deleted.item.id }) return false
+        val afterPrevious = deleted.previousId?.let { pid ->
+            _queue.indexOfFirst { it.id == pid }
+        }?.takeIf { it >= 0 }?.plus(1)
+        val beforeNext = deleted.nextId?.let { nid ->
+            _queue.indexOfFirst { it.id == nid }
+        }?.takeIf { it >= 0 }
+        val insertAt = afterPrevious ?: beforeNext
+            ?: deleted.index.coerceIn(0, _queue.size)
+        _queue.add(insertAt, deleted.item)
+        if (deletedCount > 0) deletedCount--
+        selectedId = deleted.item.id
+        return true
+    }
 
     fun updateCategory(category: Category, label: String) = updateCurrent {
         it.copy(
@@ -329,21 +468,25 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         val index = _queue.indexOfFirst { it.id == id }
         if (index < 0) return false
         _confirmed += _queue.removeAt(index)
+        if (selectedId == id) {
+            selectedId = _queue.getOrNull(minOf(index, _queue.lastIndex))?.id
+        }
         return true
     }
 
     fun confirmCurrent(): Boolean {
         val item = current ?: return false
         if (!item.canConfirm) return false
-        _queue.removeAt(0)
-        _confirmed += item
-        return true
+        return confirmById(item.id)
     }
 
     /** 跳过这件，稍后再确认：移到队尾保留，不入库、不丢失。 */
     fun skipCurrent(): Boolean {
+        val item = current ?: return false
         if (_queue.size <= 1) return false
-        _queue += _queue.removeAt(0)
+        _queue.removeAll { it.id == item.id }
+        _queue += item
+        selectedId = _queue.firstOrNull()?.id
         return true
     }
 
@@ -355,10 +498,13 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         _confirmed.removeAll { it.id == item.id }
         _queue.removeAll { it.id == item.id }
         _queue.add(0, item)
+        selectedId = item.id
     }
 
     private fun updateCurrent(transform: (PendingItem) -> PendingItem) {
-        if (_queue.isNotEmpty()) _queue[0] = transform(_queue[0])
+        val item = current ?: return
+        val index = _queue.indexOfFirst { it.id == item.id }
+        if (index >= 0) _queue[index] = transform(_queue[index])
     }
 }
 

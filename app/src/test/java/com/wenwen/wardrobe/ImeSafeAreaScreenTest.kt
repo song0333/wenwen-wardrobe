@@ -168,6 +168,8 @@ class ImeSafeAreaScreenTest {
                 PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
             }
         }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
         dispatchInsets(imeBottomPx = 300)
         val confirm = listOf("确认入库，下一件", "确认入库").firstOrNull { text ->
             runCatching {

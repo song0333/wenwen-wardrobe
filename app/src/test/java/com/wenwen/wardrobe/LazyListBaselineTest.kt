@@ -129,25 +129,28 @@ class LazyListBaselineTest {
         val wired = mapOf(
             "favorites/FavoritesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:\${it.id}\" }", "\"header:favorites\""),
             "likes/LikesScreen.kt" to listOf("WenwenLazyColumn", "key = { \"outfit:\${it.outfitId}\" }", "\"header:likes\""),
+            // 234 待确认总览是无界队列，走 WenwenLazyColumn 稳定业务 key。
+            "flowimport/PendingConfirmScreen.kt" to listOf("WenwenLazyColumn", "WenwenLazyContentType.PENDING_ROW"),
         )
         for ((rel, needles) in wired) {
             val source = File(root, rel).readText()
             for (needle in needles) {
                 assertTrue("$rel 缺 $needle，192b 接线不许退回全量组合", needle in source)
             }
-            assertTrue("$rel 不应再 verticalScroll 全量组合", "verticalScroll" !in source)
+            if (!rel.contains("PendingConfirm")) {
+                assertTrue("$rel 不应再 verticalScroll 全量组合", "verticalScroll" !in source)
+            }
         }
     }
 
     @Test fun shortFormScreensEvaluatedNotForcedLazy() {
         val root = uiSourceRoot()
-        // 192b 逐页评估不强改：洗牌/试穿/搭配是单套五件固定结构，待确认是单件确认表单，
+        // 192b 逐页评估不强改：洗牌/试穿/搭配是单套五件固定结构，待确认总览已在 234 接懒列，
         // 无无界集合，强改 Lazy 只增嵌套滚动与状态风险，理由见 docs/LAZY-LIST-BASELINE.md。
         val evaluated = listOf(
             "shuffle/ShuffleScreen.kt",
             "tryon/TryOnScreen.kt",
             "match/MatchScreen.kt",
-            "flowimport/PendingConfirmScreen.kt",
         )
         for (rel in evaluated) {
             val source = File(root, rel).readText()

@@ -92,7 +92,7 @@ class IntakeScreenTest {
             seasons = setOf(Season.SPRING),
             uncertainFields = setOf(PendingField.SEASON),
             photoHash = "a".repeat(64),
-            lowConfidenceReason = "演示识别置信度 82%，季节拿不准，请核对",
+            lowConfidenceReason = "演示识别：季节拿不准，请核对",
             isDemoRecognition = true,
         )
         var attempts = 0
@@ -108,9 +108,11 @@ class IntakeScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("演示识别置信度 82%，季节拿不准，请核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
+        composeRule.onNodeWithText("演示识别：季节拿不准，请核对")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("置信度 82% · 不确定处已标出 · 演示识别")
+        composeRule.onNodeWithText("有拿不准的地方，已标请核对 · 演示识别")
             .assertIsDisplayed()
         composeRule.onNodeWithText("确认入库").performClick()
         assertEquals(1, attempts)

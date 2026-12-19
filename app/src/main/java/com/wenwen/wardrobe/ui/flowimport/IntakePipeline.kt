@@ -89,7 +89,7 @@ class MockClothingRecognizer : ClothingRecognizer {
         val reason = if (direct) {
             null
         } else {
-            "演示识别置信度 $percent%，${template.uncertainField.reasonText}，请核对"
+            "演示识别：${template.uncertainField.reasonText}，请核对"
         }
         val pending = PendingItem(
             id = "pending-${hash.take(16)}",
@@ -961,10 +961,11 @@ fun mergePendingQueue(
     latest: List<PendingItem>,
     edited: List<PendingItem>,
     confirmedIds: Set<String>,
+    deletedIds: Set<String> = emptySet(),
 ): List<PendingItem> {
     val latestById = latest.associateBy { it.id }
     val merged = edited
-        .filter { it.id !in confirmedIds }
+        .filter { it.id !in confirmedIds && it.id !in deletedIds }
         .map { item ->
             // 编辑件不在最新队列且未确认：可能是纠正新入队，保留；
             // 在最新队列的用编辑版（用户选择优先）。
@@ -972,7 +973,9 @@ fun mergePendingQueue(
         }
         .toMutableList()
     val mergedIds = merged.map { it.id }.toSet()
-    latest.filter { it.id !in mergedIds && it.id !in confirmedIds }
+    // 已删除件不许从落盘队列复活（Issue #234 删除单件）：
+    // 页面快照里没有它、落盘里还有它时，靠 deletedIds 区分删除与新入队。
+    latest.filter { it.id !in mergedIds && it.id !in confirmedIds && it.id !in deletedIds }
         .forEach { merged += it }
     return merged
 }

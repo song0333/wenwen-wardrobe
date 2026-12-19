@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -50,6 +53,13 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyColumn
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
+import com.wenwen.wardrobe.ui.museimport.MuseAttentionBadge
+import com.wenwen.wardrobe.ui.museimport.MuseImportCounts
+import com.wenwen.wardrobe.ui.museimport.MuseImportFilter
+import com.wenwen.wardrobe.ui.museimport.MuseImportFilterBar
+import com.wenwen.wardrobe.ui.museimport.MuseImportSummaryView
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel
@@ -60,12 +70,11 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 /**
  * 17 待确认表单。拿不准才确认，必填最多三项：品类拉框、名称填框、季节胶囊
  * （Issue #144）；自动标签胶囊点开拉框改，更多参数折叠，低置信标请核对；
- * 重拍、裁剪旋转入口；跳过保留队列；
+ * 总览筛选加逐件表单、上一件下一件、删除可撤销、照片放大；
  * 确认前不参与推荐和洗牌；直入库汇总给查看并修改入口纠正。
  *
  * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
- * 主按钮 y700。缺素材登记：裁剪旋转图标不在 assets/icons 共享集，
- * 用文字胶囊入口，不拿别的图标顶替；衣物占位用共享集 dress 语义图标。
+ * 主按钮 y700。裁剪旋转空入口已移除（Issue #234）；衣物占位用共享集 dress 语义图标。
  * 照片卡亮暗都保持浅米底，固定引用 darkColors.productCardBackground 令牌。
  * 品类行点按开底部拉框，先大品类再子品类，可搜索。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
@@ -76,7 +85,7 @@ fun PendingConfirmScreen(
     modifier: Modifier = Modifier,
     initialState: PendingUiState = PendingUiState.Loading,
     onRetake: (PendingItem) -> Unit = {},
-    onCropRotate: (PendingItem) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onCropRotate: (PendingItem) -> Unit = {},
     onConfirmed: (PendingItem) -> Unit = {},
     onRetryLoad: () -> Unit = {},
     /**
@@ -93,13 +102,21 @@ fun PendingConfirmScreen(
     retakeNotice: String? = null,
     /** 相册替代重拍：选一张替换当前件的照片，不另录一件。 */
     onRetakeAlbum: ((PendingItem) -> Unit)? = null,
+    /**
+     * 本次会话已删除件 id（Issue #234）：宿主合并落盘时据此不复活删除件，
+     * 撤销时同步移出。为空保持演示行为，删除只在本页生效。
+     */
+    onDeletedIdsChange: ((Set<String>) -> Unit)? = null,
+    /** 完成汇总与空态下一步去向，宿主接导航；为空不显示对应按钮，不假装到达。 */
+    onGoWardrobe: (() -> Unit)? = null,
+    onGoToday: (() -> Unit)? = null,
+    onGoIntake: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     var statusText by remember { mutableStateOf<String?>(null) }
     val controller = remember(initialState) {
         when (initialState) {
             is PendingUiState.Content -> PendingConfirmController(initialState.items)
-            is PendingUiState.Summary -> PendingConfirmController()
             else -> PendingConfirmController()
         }
     }
@@ -108,6 +125,13 @@ fun PendingConfirmScreen(
         mutableStateOf(initialState is PendingUiState.Summary)
     }
     var confirming by remember { mutableStateOf(false) }
+    // 总览是入口（Issue #234）：先看全队列筛选计数，点件进逐件表单。
+    // 重拍失败反馈在逐件表单里，带反馈进来直接进详情，不让总览挡住恢复操作。
+    var inDetail by remember { mutableStateOf(retakeNotice != null) }
+    var filter by remember { mutableStateOf(PendingFilter.ALL) }
+    var lastDeleted by remember { mutableStateOf<DeletedPending?>(null) }
+    var deletedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var zoomItem by remember { mutableStateOf<PendingItem?>(null) }
     fun refresh(message: String? = null) {
         version++
         if (message != null) statusText = message
@@ -117,8 +141,13 @@ fun PendingConfirmScreen(
     }
 
     val remaining = if (version >= 0) controller.remaining else 0
-    // 主按钮与跳过行固定在底部：参数区再长也不把跳过推出首屏。
-    val showActions = initialState !is PendingUiState.Loading &&
+    val counts = pendingCounts(controller.queue)
+    val visibleItems = filterPendingItems(controller.queue, filter)
+    val conflictIds = pendingConflictIds(controller.queue)
+    val finished = initialState is PendingUiState.Content && controller.current == null &&
+        (controller.confirmed.isNotEmpty() || controller.sessionDeletedCount > 0)
+    // 主按钮与逐件导航固定在底部：参数区再长也不把它们推出首屏。
+    val showActions = inDetail && initialState !is PendingUiState.Loading &&
         !(initialState is PendingUiState.Error && controller.current == null) &&
         !(showSummary && initialState is PendingUiState.Summary) &&
         controller.current != null
@@ -136,116 +165,276 @@ fun PendingConfirmScreen(
             title = "待确认",
             subtitle = when {
                 showSummary -> "入库结果，错了可以改"
-                remaining > 0 -> "拿不准才要确认 · 还剩 $remaining 件"
+                finished -> "都处理完了"
+                inDetail && remaining > 0 -> "拿不准才要确认 · 还剩 $remaining 件"
+                remaining > 0 -> "共 $remaining 件，点一件开始核对"
                 else -> "拿不准才要确认"
             },
-            onBack = onBack,
+            onBack = {
+                if (inDetail && !confirming) {
+                    inDetail = false
+                    refresh(null)
+                } else {
+                    onBack()
+                }
+            },
         )
         Spacer(Modifier.height(14.dp))
 
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-        ) {
         when {
             initialState is PendingUiState.Loading -> {
-                FlowMessageCard("正在读取待确认的件…", null) {}
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    FlowMessageCard("正在读取待确认的件…", null) {}
+                }
             }
             initialState is PendingUiState.Error && controller.current == null -> {
-                FlowMessageCard(initialState.message, "重新读取") {
-                    onRetryLoad()
-                    statusText = "正在重新读取，已填的选择保留"
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    FlowMessageCard(initialState.message, "重新读取") {
+                        onRetryLoad()
+                        statusText = "正在重新读取，已填的选择保留"
+                    }
                 }
             }
             showSummary && initialState is PendingUiState.Summary -> {
-                SummaryContent(
-                    summary = initialState,
-                    onCorrect = { item ->
-                        controller.correctDirectImported(item)
-                        showSummary = false
-                        refresh("已把${item.name}放回待确认，改完再确认入库")
-                    },
-                )
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    SummaryContent(
+                        summary = initialState,
+                        onCorrect = { item ->
+                            controller.correctDirectImported(item)
+                            showSummary = false
+                            inDetail = true
+                            refresh("已把${item.name}放回待确认，改完再确认入库")
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    MuseImportSummaryView(
+                        title = "接下来去哪",
+                        detail = "待确认还剩 ${initialState.pendingLeft} 件，入库的件在衣橱里。",
+                        primaryLabel = if (onGoWardrobe != null) "去衣橱看看" else null,
+                        onPrimary = onGoWardrobe,
+                        secondaryLabel = if (onGoToday != null) "回今日" else null,
+                        onSecondary = onGoToday,
+                    )
+                }
+            }
+            finished -> {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(24.dp))
+                    MuseImportSummaryView(
+                        title = "都处理完了",
+                        detail = buildString {
+                            append("已入库 ${controller.confirmed.size} 件")
+                            if (controller.sessionDeletedCount > 0) {
+                                append("，已删除 ${controller.sessionDeletedCount} 件")
+                            }
+                            append("。")
+                        },
+                        primaryLabel = if (onGoWardrobe != null) "去衣橱看看" else null,
+                        onPrimary = onGoWardrobe,
+                        secondaryLabel = if (onGoToday != null) "回今日" else null,
+                        onSecondary = onGoToday,
+                    )
+                    if (lastDeleted != null) {
+                        Spacer(Modifier.height(12.dp))
+                        FlowSecondaryButton("撤销删除${lastDeleted!!.item.name}", onClick = {
+                            val deleted = lastDeleted!!
+                            if (controller.undoDelete(deleted)) {
+                                deletedIds = deletedIds - deleted.item.id
+                                onDeletedIdsChange?.invoke(deletedIds)
+                                lastDeleted = null
+                                inDetail = true
+                                queueChanged()
+                                refresh("已恢复${deleted.item.name}")
+                            }
+                        })
+                    }
+                }
             }
             controller.current == null -> {
-                FlowMessageCard(
-                    if (controller.confirmed.isEmpty()) {
-                        "暂时没有待确认的单品，识别拿不准的件会出现在这里。"
-                    } else {
-                        "都确认完了，已入库 ${controller.confirmed.size} 件。"
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    FlowMessageCard(
+                        "暂时没有待确认的单品，识别拿不准的件会出现在这里。",
+                        null,
+                    ) {}
+                    Spacer(Modifier.height(16.dp))
+                    MuseImportSummaryView(
+                        title = "下一步",
+                        detail = "录入新衣服后，拿不准的件会进这里等你核对。",
+                        primaryLabel = if (onGoIntake != null) "去录入" else null,
+                        onPrimary = onGoIntake,
+                        secondaryLabel = if (onGoToday != null) "回今日" else null,
+                        onSecondary = onGoToday,
+                    )
+                }
+            }
+            !inDetail -> {
+                MuseImportFilterBar(
+                    counts = MuseImportCounts(
+                        all = counts.all,
+                        lowConfidence = counts.lowConfidence,
+                        missingRequired = counts.missingRequired,
+                        conflict = counts.conflict,
+                    ),
+                    selected = when (filter) {
+                        PendingFilter.ALL -> MuseImportFilter.ALL
+                        PendingFilter.LOW_CONFIDENCE -> MuseImportFilter.LOW_CONFIDENCE
+                        PendingFilter.MISSING_REQUIRED -> MuseImportFilter.MISSING_REQUIRED
+                        PendingFilter.CONFLICT -> MuseImportFilter.CONFLICT
                     },
-                    null,
-                ) {}
+                    onSelect = { picked ->
+                        filter = when (picked) {
+                            MuseImportFilter.ALL -> PendingFilter.ALL
+                            MuseImportFilter.LOW_CONFIDENCE -> PendingFilter.LOW_CONFIDENCE
+                            MuseImportFilter.MISSING_REQUIRED -> PendingFilter.MISSING_REQUIRED
+                            MuseImportFilter.CONFLICT -> PendingFilter.CONFLICT
+                        }
+                        refresh(null)
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                if (visibleItems.isEmpty()) {
+                    Column(Modifier.weight(1f)) {
+                        FlowMessageCard("这个筛选下没有待确认的件。", "查看全部") {
+                            filter = PendingFilter.ALL
+                            refresh(null)
+                        }
+                    }
+                } else {
+                    WenwenLazyColumn(
+                        items = visibleItems,
+                        key = { "pending:${it.id}" },
+                        contentType = { WenwenLazyContentType.PENDING_ROW },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) { item ->
+                        PendingOverviewRow(
+                            item = item,
+                            hasConflict = item.id in conflictIds,
+                            onClick = {
+                                if (!confirming && controller.select(item.id)) {
+                                    inDetail = true
+                                    refresh(null)
+                                }
+                            },
+                            onPhotoZoom = { zoomItem = item },
+                        )
+                    }
+                }
             }
             else -> {
                 val item = controller.current!!
-                if (retakeNotice != null) {
-                    FlowMessageCard(
-                        retakeNotice,
-                        if (onRetakeAlbum != null) "从相册选一张替换" else null,
-                    ) {
-                        if (!confirming) onRetakeAlbum?.invoke(item)
-                        statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                ) {
+                    if (retakeNotice != null) {
+                        FlowMessageCard(
+                            retakeNotice,
+                            if (onRetakeAlbum != null) "从相册选一张替换" else null,
+                        ) {
+                            if (!confirming) onRetakeAlbum?.invoke(item)
+                            statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowSecondaryButton("重新申请相机权限", onClick = {
+                            if (!confirming) onRetake(item)
+                            statusText = "正在申请相机权限，原来的照片和选择保留"
+                        })
+                        Spacer(Modifier.height(14.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
-                    FlowSecondaryButton("重新申请相机权限", onClick = {
-                        if (!confirming) onRetake(item)
-                        statusText = "正在申请相机权限，原来的照片和选择保留"
-                    })
-                    Spacer(Modifier.height(14.dp))
-                }
-                PendingForm(
-                    item = item,
-                    onRetake = {
-                        if (!confirming) onRetake(item)
-                        statusText = "重拍${item.name}，原来的选择保留"
-                    },
-                    onCropRotate = {
-                        if (!confirming) onCropRotate(item)
-                        statusText = "裁剪旋转${item.name}，原来的选择保留"
-                    },
-                    onCategoryPick = { category, subcategory ->
-                        if (!confirming) {
-                            val label = if (subcategory != null) {
-                                "${categoryLabel(category)} · ${subcategory.label}"
-                            } else {
-                                categoryLabel(category)
+                    PendingForm(
+                        item = item,
+                        onRetake = {
+                            if (!confirming) onRetake(item)
+                            statusText = "重拍${item.name}，原来的选择保留"
+                        },
+                        onPhotoZoom = { zoomItem = item },
+                        onCategoryPick = { category, subcategory ->
+                            if (!confirming) {
+                                val label = if (subcategory != null) {
+                                    "${categoryLabel(category)} · ${subcategory.label}"
+                                } else {
+                                    categoryLabel(category)
+                                }
+                                controller.updateCategoryAndSubcategory(
+                                    category, label, subcategory, System.currentTimeMillis(),
+                                )
+                                queueChanged()
+                                refresh("品类已改成$label")
                             }
-                            controller.updateCategoryAndSubcategory(
-                                category, label, subcategory, System.currentTimeMillis(),
-                            )
-                            queueChanged()
-                            refresh("品类已改成$label")
-                        }
-                    },
-                    onNameChange = { name ->
-                        if (!confirming) {
-                            controller.updateName(name)
-                            queueChanged()
-                            refresh(null)
-                        }
-                    },
-                    onTagParamsChange = { params ->
-                        if (!confirming) {
-                            controller.updateTagParams(params)
-                            queueChanged()
-                            refresh("标签已更新")
-                        }
-                    },
-                    onSeason = { season ->
-                        if (!confirming) {
-                            controller.toggleSeason(season)
-                            queueChanged()
-                            refresh(null)
-                        }
-                    },
+                        },
+                        onNameChange = { name ->
+                            if (!confirming) {
+                                controller.updateName(name)
+                                queueChanged()
+                                refresh(null)
+                            }
+                        },
+                        onTagParamsChange = { params ->
+                            if (!confirming) {
+                                controller.updateTagParams(params)
+                                queueChanged()
+                                refresh("标签已更新")
+                            }
+                        },
+                        onSeason = { season ->
+                            if (!confirming) {
+                                controller.toggleSeason(season)
+                                queueChanged()
+                                refresh(null)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (lastDeleted != null && !finished) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "已删除${lastDeleted!!.item.name}",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
                 )
+                Box(
+                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button) {
+                            val deleted = lastDeleted!!
+                            if (!confirming && controller.undoDelete(deleted)) {
+                                deletedIds = deletedIds - deleted.item.id
+                                onDeletedIdsChange?.invoke(deletedIds)
+                                lastDeleted = null
+                                inDetail = true
+                                queueChanged()
+                                refresh("已恢复${deleted.item.name}")
+                            }
+                        }
+                        .semantics { contentDescription = "撤销删除" }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "撤销",
+                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentCamel,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
         FlowStatusText(statusText)
-        }
         if (showActions) {
             val item = controller.current!!
+            val orderIds = visibleItems.map { it.id }
+                .ifEmpty { controller.queue.map { it.id } }
+            val position = orderIds.indexOf(item.id)
             Spacer(Modifier.height(12.dp))
             FlowPrimaryButton(
                 text = when {
@@ -259,6 +448,7 @@ fun PendingConfirmScreen(
                         if (controller.confirmById(item.id)) {
                             onConfirmed(item)
                             queueChanged()
+                            if (controller.current == null) inDetail = false
                             refresh(
                                 if (controller.current == null) {
                                     "都确认完了"
@@ -294,30 +484,204 @@ fun PendingConfirmScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Box(
-                Modifier.fillMaxWidth()
-                    .height(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(enabled = remaining > 1 && !confirming, role = Role.Button) {
-                        if (controller.skipCurrent()) {
-                            queueChanged()
-                            refresh("已跳过，稍后再确认，还剩 ${controller.remaining} 件")
-                        }
-                    }
-                    .semantics {
-                        contentDescription = if (remaining > 1) {
-                            "跳过这件，稍后再确认"
-                        } else {
-                            "只剩这一件，不能跳过，确认完就结束"
-                        }
-                    },
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                PendingNavText("上一件", enabled = !confirming && position > 0) {
+                    if (controller.moveIn(orderIds, -1)) refresh(null)
+                }
                 Text(
-                    if (remaining > 1) "跳过这件 · 稍后再确认" else "只剩这一件，确认完就结束",
+                    if (position >= 0) "第 ${position + 1} / ${orderIds.size} 件" else "还剩 $remaining 件",
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
                 )
+                PendingNavText(
+                    "下一件",
+                    enabled = !confirming && position >= 0 && position < orderIds.lastIndex,
+                ) {
+                    if (controller.moveIn(orderIds, 1)) refresh(null)
+                }
             }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PendingNavText("回总览", enabled = !confirming) {
+                    inDetail = false
+                    refresh(null)
+                }
+                PendingNavText("删除这件", enabled = !confirming) {
+                    val deleted = controller.deleteById(item.id, orderIds)
+                    if (deleted != null) {
+                        lastDeleted = deleted
+                        deletedIds = deletedIds + deleted.item.id
+                        onDeletedIdsChange?.invoke(deletedIds)
+                        queueChanged()
+                        if (controller.current == null) inDetail = false
+                        refresh("已删除${deleted.item.name}，可以撤销")
+                    }
+                }
+            }
+        }
+    }
+    zoomItem?.let { item ->
+        PendingPhotoZoom(item = item, onDismiss = { zoomItem = null })
+    }
+}
+
+@Composable
+private fun PendingNavText(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
+            .semantics { contentDescription = label }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = WenwenTokens.Typography.caption,
+            color = if (enabled) colors.accentCamel else colors.textSecondary,
+        )
+    }
+}
+
+/** 总览一行：缩略图点按放大，整行点按进逐件表单，徽标标请核对。 */
+@Composable
+private fun PendingOverviewRow(
+    item: PendingItem,
+    hasConflict: Boolean,
+    onClick: () -> Unit,
+    onPhotoZoom: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button) { onClick() }
+            .semantics {
+                contentDescription = "${item.name.ifBlank { "未命名" }}，${item.categoryLabel}，点开核对"
+            }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(WenwenTokens.darkColors.productCardBackground)
+                .clickable(role = Role.Button) { onPhotoZoom() }
+                .semantics { contentDescription = "${item.name}的照片，点按放大" },
+            contentAlignment = Alignment.Center,
+        ) {
+            val bitmap = rememberAsyncPhotoByFile(
+                photoHash = item.photoHash,
+                file = item.photoPath?.let { java.io.File(it) },
+                variant = PhotoVariant.Thumbnail200,
+            )
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dress),
+                    contentDescription = null,
+                    tint = colors.accentCamel,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.name.ifBlank { "未命名" },
+                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                item.categoryLabel,
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.isLowConfidence || item.missingFields.isNotEmpty() || hasConflict) {
+                Spacer(Modifier.height(6.dp))
+                MuseAttentionBadge(
+                    lowConfidenceCount = item.lowConfidenceCount,
+                    missingRequiredCount = item.missingFields.size,
+                    hasConflict = hasConflict,
+                )
+            }
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** 照片放大：整图查看，点按任意处关闭。列表图档放大显示，不造高清假象。 */
+@Composable
+private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.pageBackground)
+                .clickable(role = Role.Button) { onDismiss() }
+                .semantics { contentDescription = "${item.name}的放大照片，点按关闭" }
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(400.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(WenwenTokens.darkColors.productCardBackground),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bitmap = rememberAsyncPhotoByFile(
+                    photoHash = item.photoHash,
+                    file = item.photoPath?.let { java.io.File(it) },
+                    variant = PhotoVariant.List600,
+                )
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "${item.name}的照片",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dress),
+                        contentDescription = null,
+                        tint = colors.accentCamel,
+                        modifier = Modifier.size(72.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "${item.name.ifBlank { "未命名" }} · 点按关闭",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
         }
     }
 }
@@ -333,7 +697,7 @@ private val PendingField.label: String
 private fun PendingForm(
     item: PendingItem,
     onRetake: () -> Unit,
-    onCropRotate: () -> Unit,
+    onPhotoZoom: () -> Unit,
     onCategoryPick: (Category, com.wenwen.wardrobe.domain.model.Subcategory?) -> Unit,
     onNameChange: (String) -> Unit,
     onTagParamsChange: (com.wenwen.wardrobe.domain.model.ItemTagParams) -> Unit,
@@ -346,7 +710,8 @@ private fun PendingForm(
             Modifier.width(130.dp).height(170.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(WenwenTokens.darkColors.productCardBackground)
-                .semantics { contentDescription = "${item.name}的照片" },
+                .clickable(role = Role.Button) { onPhotoZoom() }
+                .semantics { contentDescription = "${item.name}的照片，点按放大" },
             contentAlignment = Alignment.Center,
         ) {
             val bitmap = rememberAsyncPhotoByFile(
@@ -394,8 +759,9 @@ private fun PendingForm(
                 color = colors.textPrimary,
             )
             Spacer(Modifier.height(18.dp))
+            // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
-                "置信度 ${item.confidencePercent}% · 不确定处已标出" +
+                (if (item.isLowConfidence) "有拿不准的地方，已标请核对" else "识别结果请核对") +
                     if (item.isDemoRecognition) " · 演示识别" else "",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
@@ -408,9 +774,10 @@ private fun PendingForm(
                     color = colors.accentCamel,
                 )
             }
+            // 裁剪旋转是空入口（宿主未接真实现），移除不假装可用（Issue #234）。
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
-                FlowChip(label = "裁剪旋转", selected = false, onClick = onCropRotate)
+                FlowChip(label = "放大照片", selected = false, onClick = onPhotoZoom)
             }
         }
     }
@@ -574,7 +941,7 @@ private fun SummaryContent(
                         color = colors.textPrimary,
                     )
                     Text(
-                        "已直入库 · 置信度 ${item.confidencePercent}%",
+                        "已直入库",
                         style = WenwenTokens.Typography.caption,
                         color = colors.textSecondary,
                     )
@@ -597,6 +964,8 @@ private fun SummaryContent(
         }
     }
 }
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable

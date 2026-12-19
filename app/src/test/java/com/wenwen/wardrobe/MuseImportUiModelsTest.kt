@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe
 
-import com.wenwen.wardrobe.ui.museimport.MuseBatchPreview
 import com.wenwen.wardrobe.ui.museimport.MuseConfidenceBand
 import com.wenwen.wardrobe.ui.museimport.MuseImportField
 import com.wenwen.wardrobe.ui.museimport.MuseImportFilter
@@ -8,11 +7,9 @@ import com.wenwen.wardrobe.ui.museimport.MuseImportItem
 import com.wenwen.wardrobe.ui.museimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.museimport.MuseImportSummaryKind
 import com.wenwen.wardrobe.ui.museimport.MuseFieldSource
-import com.wenwen.wardrobe.ui.museimport.applyMuseBatch
 import com.wenwen.wardrobe.ui.museimport.confidenceBand
 import com.wenwen.wardrobe.ui.museimport.isValidMuseSeasonValue
 import com.wenwen.wardrobe.ui.museimport.filterMuseImportItems
-import com.wenwen.wardrobe.ui.museimport.museBatchPreview
 import com.wenwen.wardrobe.ui.museimport.museImportCounts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,27 +56,6 @@ class MuseImportUiModelsTest {
         assertEquals(listOf("2"), filterMuseImportItems(items, MuseImportFilter.LOW_CONFIDENCE).map { it.id })
         // 全部筛选低置信置顶
         assertEquals("2", filterMuseImportItems(items, MuseImportFilter.ALL).first().id)
-    }
-
-    @Test fun batchPreviewSkipsUserFields() {
-        val items = listOf(
-            item("1", selected = true),
-            item("2", selected = true, source = MuseFieldSource.USER),
-            item("3", selected = false),
-        )
-        assertEquals(
-            MuseBatchPreview(itemCount = 1, fieldCount = 1, skippedUserFieldCount = 1),
-            museBatchPreview(items, setOf("category")),
-        )
-    }
-
-    @Test fun batchApplyMarksUserAndUndoRestores() {
-        val items = listOf(item("1", selected = true), item("2", selected = true, source = MuseFieldSource.USER))
-        val result = applyMuseBatch(items, setOf("category"), "连衣裙")
-        assertEquals("连衣裙", result.items[0].fields[0].value)
-        assertEquals(MuseFieldSource.USER, result.items[0].fields[0].source)
-        assertEquals("上装", result.items[1].fields[0].value)
-        assertEquals(items, result.undoSnapshot)
     }
 
     @Test fun seasonValueLimitedToFourSeasons() {

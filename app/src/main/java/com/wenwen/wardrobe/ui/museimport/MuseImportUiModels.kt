@@ -61,7 +61,7 @@ data class MuseImportItem(
 
 enum class MuseImportFilter(val label: String) {
     ALL("全部"),
-    LOW_CONFIDENCE("低置信"),
+    LOW_CONFIDENCE("低把握"),
     MISSING_REQUIRED("缺必填"),
     CONFLICT("冲突"),
 }
@@ -92,60 +92,6 @@ fun filterMuseImportItems(
         MuseImportFilter.CONFLICT -> items.filter { it.hasConflict }
     }
     return filtered.sortedByDescending { it.lowConfidenceCount > 0 }
-}
-
-enum class MuseConflictChoice { KEEP_EXISTING, USE_IMPORT, SKIP }
-
-data class MuseBatchPreview(
-    val itemCount: Int,
-    val fieldCount: Int,
-    val skippedUserFieldCount: Int,
-)
-
-/** 批量预览：只算会改的件数与字段数，用户改过的字段跳过并单独计数。 */
-fun museBatchPreview(
-    items: List<MuseImportItem>,
-    fieldKeys: Set<String>,
-): MuseBatchPreview {
-    val selected = items.filter { it.selected }
-    var fields = 0
-    var skipped = 0
-    var touched = 0
-    for (item in selected) {
-        var itemTouched = false
-        for (field in item.fields) {
-            if (field.key !in fieldKeys) continue
-            if (field.source == MuseFieldSource.USER) skipped++ else {
-                fields++
-                itemTouched = true
-            }
-        }
-        if (itemTouched) touched++
-    }
-    return MuseBatchPreview(touched, fields, skipped)
-}
-
-/** 批量应用返回新列表与撤销快照，撤销恢复应用前原样。 */
-data class MuseBatchResult(
-    val items: List<MuseImportItem>,
-    val undoSnapshot: List<MuseImportItem>,
-)
-
-fun applyMuseBatch(
-    items: List<MuseImportItem>,
-    fieldKeys: Set<String>,
-    newValue: String,
-): MuseBatchResult {
-    val updated = items.map { item ->
-        if (!item.selected) item else item.copy(
-            fields = item.fields.map { field ->
-                if (field.key in fieldKeys && field.source != MuseFieldSource.USER) {
-                    field.copy(value = newValue, source = MuseFieldSource.USER, confidence = 1f)
-                } else field
-            },
-        )
-    }
-    return MuseBatchResult(updated, items)
 }
 
 enum class MuseImportSummaryKind {
