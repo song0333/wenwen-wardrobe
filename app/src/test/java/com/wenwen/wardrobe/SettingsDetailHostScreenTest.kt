@@ -43,9 +43,11 @@ class SettingsDetailHostScreenTest {
         node.performClick()
         composeRule.onNodeWithText(marker).assertIsDisplayed()
         // 二级页无底栏：底栏衣橱 Tab 不在语义树里
+        val bottomBarNodes = composeRule.onAllNodesWithContentDescription("衣橱")
+            .fetchSemanticsNodes()
         assertTrue(
-            composeRule.onAllNodesWithContentDescription("衣橱")
-                .fetchSemanticsNodes().isEmpty(),
+            "二级页 $entry 不应有底栏，衣橱节点数 ${bottomBarNodes.size}",
+            bottomBarNodes.isEmpty(),
         )
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.onNodeWithText("外观模式").assertIsDisplayed()
