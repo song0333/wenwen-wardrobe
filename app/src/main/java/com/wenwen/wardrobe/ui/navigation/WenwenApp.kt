@@ -2930,6 +2930,9 @@ fun WenwenApp(
         if (backGuard.tryAccept(System.currentTimeMillis())) {
             if (route == WenwenRoute.ItemSelector) selectorSlotName = null
             navigator.goBack()
+            // 提交后立即重置：闸门只拦同帧重复触发，
+            // 不拦逐级返回（系统返回测试证据）。
+            backGuard.reset()
         }
         backProgress = 0f
     }
