@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,6 +49,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
+import com.wenwen.wardrobe.ui.components.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel
@@ -96,8 +95,6 @@ fun PendingConfirmScreen(
     onRetakeAlbum: ((PendingItem) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
-    val navigationBarBottom =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var statusText by remember { mutableStateOf<String?>(null) }
     val controller = remember(initialState) {
         when (initialState) {
@@ -131,7 +128,8 @@ fun PendingConfirmScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(bottom = navigationBarBottom + 12.dp),
+            // 键盘避让统一走共享 Modifier：收起为导航栏+12，与迁移前一致
+            .wenwenScrollableContent(bottomOccupied = 12.dp),
     ) {
         Spacer(Modifier.height(20.dp))
         FlowHeader(
