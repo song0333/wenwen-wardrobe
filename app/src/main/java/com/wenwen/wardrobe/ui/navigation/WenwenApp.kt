@@ -3721,15 +3721,13 @@ fun WenwenApp(
                         initialLiked = controller.currentLiked,
                         onLikeChange = { liked ->
                             if (demoSession) {
-                                if (liked != controller.currentLiked) {
-                                    controller.toggleSaveCurrent()
-                                }
+                                // 只作用打开抽屉时捕获的这套，
+                                // 不操作回调到达时的当前套
+                                controller.setLiked(outfit, liked)
                                 true
                             } else {
                                 val ok = persistShuffleLike(outfit, liked)
-                                if (ok && liked != controller.currentLiked) {
-                                    controller.toggleSaveCurrent()
-                                }
+                                if (ok) controller.setLiked(outfit, liked)
                                 ok
                             }
                         },
