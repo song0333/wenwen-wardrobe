@@ -292,6 +292,35 @@ class TodaySavedStateScreenTest {
     }
 
     @Test
+    fun scrollThenSwipeKeepsScrollAndIndexAfterRestore() {
+        // 终审阻断回归：先滚动再滑动，业务保存态的滚动镜像不许
+        // 写回旧偏移；保存恢复后仍停在滚动位置与第 2 套。
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithText("昨天穿什么？").performScrollTo()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("昨天穿什么？").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义")
+            .performScrollTo()
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertExists()
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertExists()
+        // 滚动位置保留：昨天卡仍在屏内，不回顶部。
+        composeRule.onNodeWithText("昨天穿什么？").assertIsDisplayed()
+    }
+
+    @Test
     fun errorRetainedDoesNotOverwriteSavedIndex() {
         // 内容态滑到第 2 套后宿主发射失败保留单套，再回内容仍
         // 第 2 套，保留段不把锚点覆盖成单套的第 1 套。

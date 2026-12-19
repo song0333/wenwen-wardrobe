@@ -216,7 +216,11 @@ fun TodayScreen(
                 isDemo = isDemo,
                 showHeader = true,
                 savedState = savedState,
-                onSavedStateChange = { savedState = it },
+                // 业务事件写保存态时以当前滚动锚点为准镜像偏移，
+                // 不用组合期捕获的旧值，滚动后滑动/确认不写回旧位置。
+                onSavedStateChange = {
+                    savedState = it.copy(scrollOffset = scrollAnchor)
+                },
                 onNavigate = onNavigate,
                 onOpenItem = onOpenItem,
                 onPreference = onPreference,
