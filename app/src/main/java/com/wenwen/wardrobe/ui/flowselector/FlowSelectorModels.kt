@@ -147,7 +147,7 @@ fun selectorFiltersFor(
     val seasonsPresent = Season.entries.filter { season ->
         slotItems.any { season in it.effectiveSeasons }
     }
-    return buildList<String> {
+    return buildList {
         add(SelectorFilter("全部"))
         if (categories.size > 1) {
             categories.forEach { category ->
@@ -265,7 +265,7 @@ data class LockDrawerSavedState(
 
 val LockDrawerSavedStateSaver: Saver<LockDrawerSavedState, Any> = listSaver<LockDrawerSavedState, String>(
     save = { state ->
-        buildList {
+        buildList<String> {
             add(state.schemaVersion.toString())
             add(state.baselineIds.size.toString())
             addAll(state.baselineIds.sorted())
