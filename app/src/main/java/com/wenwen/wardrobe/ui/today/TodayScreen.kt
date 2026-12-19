@@ -649,7 +649,7 @@ private fun TryOnHero(
                 .align(Alignment.BottomStart)
                 .padding(start = 12.dp, bottom = 8.dp)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(Color.Black.copy(alpha = 0.32f))
+                .background(colors.imageBadgeBackground)
                 .padding(horizontal = 8.dp, vertical = 3.dp)
                 .semantics {
                     contentDescription = "左滑跳过，右滑喜欢，每天推荐十套"
@@ -658,7 +658,7 @@ private fun TryOnHero(
             Text(
                 "左滑跳过 · 右滑喜欢",
                 style = WenwenTokens.Typography.label,
-                color = Color.White.copy(alpha = 0.92f),
+                color = colors.onImageBadge,
                 maxLines = 1,
             )
         }
@@ -667,13 +667,13 @@ private fun TryOnHero(
                 .align(Alignment.BottomEnd)
                 .padding(end = 12.dp, bottom = 8.dp)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(Color.Black.copy(alpha = 0.32f))
+                .background(colors.imageBadgeBackground)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             Text(
                 pageLabel,
                 style = WenwenTokens.Typography.label,
-                color = Color.White.copy(alpha = 0.92f),
+                color = colors.onImageBadge,
                 maxLines = 1,
             )
         }

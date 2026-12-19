@@ -11,6 +11,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayScreen
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,21 +53,19 @@ class TodayScreenTest {
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         composeRule.onNodeWithText("米色风衣").assertIsDisplayed()
-        assert(preferences == listOf(false)) { "左滑应记录跳过：$preferences" }
+        assertEquals(listOf(false), preferences)
 
         // 右滑喜欢进下一套，喜好回调记 true
         hero.performTouchInput { swipeRight() }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
-        assert(preferences == listOf(false, true)) { "右滑应记录喜欢：$preferences" }
+        assertEquals(listOf(false, true), preferences)
 
         // 卡内喜欢按钮不被手势层挡住，与右滑同义进下一套
         composeRule.onNodeWithContentDescription("喜欢这套搭配").performClick()
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("4 / 10").assertIsDisplayed()
-        assert(preferences == listOf(false, true, true)) {
-            "爱心应记录喜欢：$preferences"
-        }
+assertEquals(listOf(false, true, true), preferences)
     }
 
     @Test fun heroVerticalSwipeDoesNotSwitchOutfit() {
