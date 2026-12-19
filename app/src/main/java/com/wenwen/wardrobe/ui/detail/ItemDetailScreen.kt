@@ -71,7 +71,7 @@ fun ItemDetailScreen(
     onBack: () -> Unit = {},
     onNavigate: (WenwenRoute) -> Unit = {},
     modifier: Modifier = Modifier,
-    initialState: ItemDetailUiState = ItemDetailUiState.Content(ItemDetailData()),
+    initialState: ItemDetailUiState = ItemDetailUiState.Loading,
     /** 编辑信息进 20，带当前单品快照，宿主按 id 解析真实或演示数据。 */
     onEdit: (ItemDetailData) -> Unit = { onNavigate(WenwenRoute.EditItem) },
     /** 喜欢后回调，宿主回写本地库或演示会话。 */
@@ -429,11 +429,15 @@ private fun MessageCard(message: String) {
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun ItemDetailLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { ItemDetailScreen() }
+    WenwenWardrobeTheme(darkTheme = false) {
+        ItemDetailScreen(initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true)
+    }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun ItemDetailDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen() }
+    WenwenWardrobeTheme(darkTheme = true) {
+        ItemDetailScreen(initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true)
+    }
 }

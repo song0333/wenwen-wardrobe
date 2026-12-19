@@ -59,13 +59,14 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * （蜜桃选中带勾选）、常穿颜色色块带名称、常穿品类占比条、一句 AI 总结。
  * 二级页无底栏，入口在衣橱。边距按设计图量测取 13，与令牌 pageMargin 20
  * 的差值在元素契约和 PR 数值清单登记保留差异，不宣称图面尺寸达标。
- * 数据先演示，标签多选立刻生效，后续推荐读同一选中集合。
+ * 生产默认数据不足诚实空态，演示画像只在 Preview 与截图显式注入（Issue #170）；
+ * 标签多选立刻生效，后续推荐读同一选中集合。
  */
 @Composable
 fun StyleScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialState: StyleUiState = StyleUiState.Content(demoStyleProfile),
+    initialState: StyleUiState = StyleUiState.Insufficient,
     onRetry: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
@@ -379,11 +380,15 @@ private fun SummaryCard(summary: String) {
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun StyleLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { StyleScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = false) {
+        StyleScreen(onBack = {}, initialState = StyleUiState.Content(demoStyleProfile))
+    }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun StyleDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { StyleScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = true) {
+        StyleScreen(onBack = {}, initialState = StyleUiState.Content(demoStyleProfile))
+    }
 }

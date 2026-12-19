@@ -13,6 +13,8 @@ import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
+import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +35,7 @@ class FlowImportScreenTest {
 
     @Test fun captureDesignContentAndShutter() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
         }
         composeRule.onNodeWithText("连拍录入").assertIsDisplayed()
         composeRule.onNodeWithText("已拍 3 件 · 识别中 1 件").assertIsDisplayed()
@@ -46,7 +48,7 @@ class FlowImportScreenTest {
 
     @Test fun captureFinishShowsSplitSummary() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
         }
         composeRule.onNodeWithText("拍完了，去确认（3）").performClick()
         composeRule.onNodeWithText(
@@ -100,7 +102,7 @@ class FlowImportScreenTest {
 
     @Test fun pendingDesignContentConfirmAndSkip() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
         }
         composeRule.onNodeWithText("待确认").assertIsDisplayed()
         composeRule.onNodeWithText("拿不准才要确认 · 还剩 3 件").assertIsDisplayed()

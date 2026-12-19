@@ -75,7 +75,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 fun PendingConfirmScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialState: PendingUiState = demoPendingState,
+    initialState: PendingUiState = PendingUiState.Loading,
     onRetake: (PendingItem) -> Unit = {},
     onCropRotate: (PendingItem) -> Unit = {},
     onConfirmed: (PendingItem) -> Unit = {},
@@ -601,11 +601,11 @@ private fun SummaryContent(
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun PendingConfirmLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun PendingConfirmDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
 }

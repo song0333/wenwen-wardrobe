@@ -73,7 +73,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 fun CaptureFlowScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialState: CaptureUiState = demoCaptureState,
+    initialState: CaptureUiState = CaptureUiState.Loading,
     onAlbumImport: () -> Unit = {},
     onFinish: (IntakeSummary) -> Unit = {},
     onSaveDraft: (FlowImportDraft) -> Unit = {},
@@ -593,11 +593,11 @@ private fun CaptureSummary(
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun CaptureFlowLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun CaptureFlowDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
 }

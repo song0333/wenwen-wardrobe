@@ -18,6 +18,7 @@ import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
+import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +44,8 @@ class TodayScreenTest {
             WenwenWardrobeTheme(darkTheme = false) {
                 TodayScreen(
                     onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
                     onPreference = { _, liked -> preferences += liked },
                 )
             }
@@ -82,6 +85,8 @@ class TodayScreenTest {
             WenwenWardrobeTheme(darkTheme = false) {
                 TodayScreen(
                     onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
                     onPreference = { _, liked -> preferences += liked },
                 )
             }
@@ -104,7 +109,7 @@ class TodayScreenTest {
 
     @Test fun heroVerticalSwipeDoesNotSwitchOutfit() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { TodayScreen(onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { TodayScreen(onNavigate = {}, initialState = TodayUiState.Content(demoDailyOutfits), isDemo = true) }
         }
         composeRule.onNodeWithText("1 / 10").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("演示素材，试穿效果，共 5 件单品")
@@ -119,6 +124,8 @@ class TodayScreenTest {
             WenwenWardrobeTheme(darkTheme = false) {
                 TodayScreen(
                     onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
                     onPreference = { _, liked -> preferences += liked },
                 )
             }
