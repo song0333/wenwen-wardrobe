@@ -205,6 +205,9 @@ class FavoritesHostScreenTest {
         composeRule.onAllNodesWithText("奶白针织").fetchSemanticsNodes()
             .isNotEmpty().let { assertTrue(it) }
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
+        // 切到上身段：少于五件不绘制五部位图示，明示单品不齐不崩。
+        composeRule.onNodeWithText("上身").performClick()
+        waitForText("这套单品不齐，先看分解")
     }
 
     @Test

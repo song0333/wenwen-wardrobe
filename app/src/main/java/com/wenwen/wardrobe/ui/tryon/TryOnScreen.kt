@@ -835,9 +835,22 @@ private fun TryOnHero(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
+            } else if (outfit.items.size >= 5) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawTryOnFigure(outfit)
+                }
+            } else {
+                // 收藏套少于五件：图示按五部位绘制不能硬凑，
+                // 明示单品不齐，先看分解。
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "这套单品不齐，先看分解",
+                        style = WenwenTokens.Typography.body,
+                        color = colors.textSecondary,
+                    )
                 }
             }
             TryOnViewMode.EXPLODED -> ExplodedView(
