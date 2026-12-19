@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -182,8 +181,10 @@ class TodayScreenTest {
         composeRule.onNodeWithContentDescription("收藏这套搭配").performClick()
         composeRule.mainClock.advanceTimeBy(400)
         // 提示在收藏入口下方，361x800 首屏外，断言存在即可
-        composeRule.onNodeWithText("没存上，当前这套还在，可以再试一次。")
-            .assertExists()
+        org.junit.Assert.assertNotNull(
+            composeRule.onNodeWithText("没存上，当前这套还在，可以再试一次。")
+                .fetchSemanticsNode(),
+        )
         composeRule.onNodeWithContentDescription("收藏这套搭配").assertIsDisplayed()
     }
 }
