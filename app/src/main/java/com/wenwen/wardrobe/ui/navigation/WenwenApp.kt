@@ -105,6 +105,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
+import com.wenwen.wardrobe.data.imports.ZipImportFatal
+import com.wenwen.wardrobe.data.imports.ZipImportSummary
+import com.wenwen.wardrobe.data.imports.importZipPhotos
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
@@ -225,6 +229,7 @@ fun WenwenApp(
     var roomItems by remember {
         mutableStateOf<List<WardrobeItem>?>(if (itemRepository == null) emptyList() else null)
     }
+    var wardrobeLoadFailed by remember { mutableStateOf(false) }
     var roomOutfits by remember {
         mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
     }
@@ -232,11 +237,16 @@ fun WenwenApp(
     // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
     LaunchedEffect(itemRepository) {
         try {
-            itemRepository?.observeItems()?.collect { roomItems = it }
+            itemRepository?.observeItems()?.collect {
+                roomItems = it
+                wardrobeLoadFailed = false
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            // 保留上一份单品列表
+            // 保留上一份单品列表，并记读取失败：去重集合可能不完整，
+            // 压缩包导入据此阻止，不拿旧列表判重。
+            wardrobeLoadFailed = true
         }
     }
     LaunchedEffect(outfitRepository) {
@@ -280,6 +290,8 @@ fun WenwenApp(
     }
     var intakeQueue by remember { mutableStateOf<List<PendingItem>>(emptyList()) }
     var intakeLoadError by remember { mutableStateOf<String?>(null) }
+    var zipImportNotice by remember { mutableStateOf<String?>(null) }
+    var zipImporting by remember { mutableStateOf(false) }
     var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
     var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
     var intakeCameraDenied by remember { mutableStateOf(false) }
@@ -300,6 +312,7 @@ fun WenwenApp(
     // 已确认出队的件 id：旧会话整表回写时过滤，防已入库件回队列。
     val intakeConfirmedIds = remember { mutableSetOf<String>() }
     var intakeDraftCorrupt by remember { mutableStateOf(false) }
+    var intakeQueueLoadFailed by remember { mutableStateOf(false) }
     // 原图恢复引用持久化在草稿 shot 的 sourceUri 里：相机缓存文件在
     // 照片复制拿到哈希之前一直可凭它重试，进程重启不丢唯一原图。
     var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -711,6 +724,161 @@ fun WenwenApp(
     }
 
     /**
+     * 压缩包批量导入（Issue #144）：逐张解压去重，坏图跳过不整包失败，
+     * 照片先落本地草稿，后台演示识别明示不冒充真 AI。去重按原始字节
+     * 哈希对已有单品、待确认队列与录入草稿。
+     */
+    /** 已登记草稿的照片后台演示识别，识别结果回填同一件。 */
+    fun recognizeImportedPhoto(shotId: String, label: String, imported: ImportedPhoto) {
+        scope.launch {
+            intakeMutex.withLock {
+                try {
+                    val outcome = recognizer.recognize(imported, CaptureSource.ZIP)
+                    val readyShot = CapturedShot(
+                        id = shotId,
+                        label = label,
+                        status = ShotStatus.READY,
+                        confidence = outcome.confidence,
+                        photoHash = imported.photoHash,
+                        thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
+                        recognition = outcome.pending.copy(id = "pending-$shotId"),
+                    )
+                    intakeShots = intakeShots.map {
+                        if (it.id == shotId) readyShot else it
+                    }
+                    persistDraft(intakeShots)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val current = intakeShots.firstOrNull { it.id == shotId }
+                    if (current != null) {
+                        updateShot(
+                            current.copy(
+                                status = ShotStatus.FAILED,
+                                failureReason = "识别没完成，照片已保留，只重试这一件",
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun importZipFromUri(uri: Uri) {
+        val store = photoStore ?: return
+        if (zipImporting) return
+        if (roomItems == null) {
+            // 衣橱还没读完时去重集合不完整，不按空集合继续导入。
+            zipImportNotice = "衣橱还在读取，稍后再选压缩包"
+            return
+        }
+        if (wardrobeLoadFailed || intakeQueueLoadFailed || intakeDraftCorrupt) {
+            // 已有照片引用没读全，去重不完整，先别重复录入。
+            zipImportNotice = "衣橱、待确认或草稿读取失败，先别重复录入，重启 App 再试"
+            return
+        }
+        zipImporting = true
+        zipImportNotice = "正在解压导入，照片逐张存好…"
+        scope.launch {
+            try {
+              val registered = mutableListOf<Triple<String, String, ImportedPhoto>>()
+              // 与相册录入共用 intakeMutex，去重集合与草稿追加不并发交错。
+              val summary = intakeMutex.withLock {
+                // 取锁后复查读取门禁：等待期间读取失败也不能用旧列表判重。
+                if (roomItems == null || wardrobeLoadFailed ||
+                    intakeQueueLoadFailed || intakeDraftCorrupt
+                ) {
+                    return@withLock ZipImportSummary(
+                        fatalMessage = "衣橱、待确认或草稿读取失败，先别重复录入",
+                    )
+                }
+                val knownHashes = buildSet {
+                    roomItems?.forEach { add(it.photoHash) }
+                    intakeQueue.forEach { it.photoHash?.let(::add) }
+                    intakeShots.forEach { it.photoHash?.let(::add) }
+                }
+                val input = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                } ?: error("压缩包打不开")
+                // 解压与哈希在 IO 线程，登记草稿切回主线程改状态。
+                withContext(Dispatchers.IO) {
+                    input.use { stream ->
+                        importZipPhotos(stream, knownHashes) { bytes ->
+                            // 逐张落照片并确认草稿落盘后才计成功，进程退出
+                            // 不留没有恢复记录的照片；草稿失败回滚并中止。
+                            val imported = store.importPhoto(bytes)
+                            val shotId = IntakeService.newShotId()
+                            val label = withContext(Dispatchers.Main) {
+                                val nextLabel = "第${intakeShots.size + 1}件"
+                                intakeShots = intakeShots + CapturedShot(
+                                    id = shotId,
+                                    label = nextLabel,
+                                    photoHash = imported.photoHash,
+                                    thumbPath = imported.files[PhotoTier.THUMB]
+                                        ?.absolutePath,
+                                )
+                                nextLabel
+                            }
+                            if (!persistDraftAwait(intakeShots)) {
+                                withContext(Dispatchers.Main) {
+                                    intakeShots = intakeShots
+                                        .filterNot { it.id == shotId }
+                                }
+                                store.deletePhoto(
+                                    imported.photoHash,
+                                    referencedHashes = knownHashes +
+                                        registered.map { it.third.photoHash },
+                                )
+                                throw ZipImportFatal("草稿没存上")
+                            }
+                            registered += Triple(shotId, label, imported)
+                            imported.photoHash
+                        }
+                    }
+                }
+              }
+                registered.forEach { (shotId, label, imported) ->
+                    recognizeImportedPhoto(shotId, label, imported)
+                }
+                zipImportNotice = summary.message()
+                // 部分成功或中止时留在本页看汇总，不跳页藏原因。
+                if (summary.importedCount > 0 && summary.fatalMessage == null &&
+                    !summary.truncated
+                ) {
+                    intakeSource = CaptureSource.ZIP
+                    navigator.navigate(WenwenRoute.CaptureFlow)
+                    version++
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                zipImportNotice = "压缩包没导入成功，换个 zip 再试，已录的保留"
+            } finally {
+                zipImporting = false
+            }
+        }
+    }
+
+    val zipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            // 与相册同一恢复门禁：草稿恢复完成前先暂存，合并后导入。
+            if (intakeRestoreBuffer.offer { importZipFromUri(uri) }) {
+                return@rememberLauncherForActivityResult
+            }
+            importZipFromUri(uri)
+        }
+    }
+    fun launchZip() {
+        try {
+            zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+        } catch (e: Exception) {
+            zipImportNotice = "文件选择打不开，换个方式录入，已拍的保留"
+        }
+    }
+
+    /**
      * 17 页换照片：重拍或相册选一张，三档落盘后只换队列里这一件的
      * 照片字段，用户已填的品类、季节保留，不另录一件。
      * 失败在 17 页明示并保留恢复入口；相机缓存文件用完清理，
@@ -964,6 +1132,7 @@ fun WenwenApp(
         }
         // 回到主线程合并：内存里可能已有恢复期间的新输入，按 id 合并。
         if (queueFailed) {
+            intakeQueueLoadFailed = true
             intakeLoadError = "待确认队列读取失败，照片已保留，先别重复录入"
         } else {
             val loadedIds = loadedQueue.map { it.id }.toSet()
@@ -1764,7 +1933,20 @@ fun WenwenApp(
                                     val restored = itemRepository.getItem(editable.id)
                                         ?: error("恢复后单品不存在")
                                     itemRepository.upsertItem(
-                                        restored.copy(name = editable.name),
+                                        restored.copy(
+                                            name = editable.name,
+                                            category = editable.category ?: restored.category,
+                                            seasons = if (editable.hasSeasons) {
+                                                editable.seasons.toList()
+                                            } else {
+                                                restored.seasons
+                                            },
+                                            tagParams = if (editable.hasTagParams) {
+                                                editable.tagParams
+                                            } else {
+                                                restored.tagParams
+                                            },
+                                        ),
                                     )
                                 }
                                 else -> {
@@ -1772,7 +1954,20 @@ fun WenwenApp(
                                         ?: persistedItem
                                         ?: error("单品不存在，无法保存")
                                     itemRepository.upsertItem(
-                                        current.copy(name = editable.name),
+                                        current.copy(
+                                            name = editable.name,
+                                            category = editable.category ?: current.category,
+                                            seasons = if (editable.hasSeasons) {
+                                                editable.seasons.toList()
+                                            } else {
+                                                current.seasons
+                                            },
+                                            tagParams = if (editable.hasTagParams) {
+                                                editable.tagParams
+                                            } else {
+                                                current.tagParams
+                                            },
+                                        ),
                                     )
                                 }
                             }
@@ -1988,6 +2183,12 @@ fun WenwenApp(
                     } else {
                         null
                     },
+                    onZipImport = if (intakeReal) {
+                        { launchZip() }
+                    } else {
+                        null
+                    },
+                    notice = zipImportNotice,
                 )
             } else if (route == WenwenRoute.Match) {
                 MatchScreen(
@@ -2105,6 +2306,7 @@ fun WenwenApp(
                         version++
                     },
                     onAlbumImport = { if (intakeReal) launchAlbum() },
+                    notice = zipImportNotice,
                     onGoPending = { summary ->
                         if (intakeReal) {
                             openPendingQueue()
@@ -2779,9 +2981,9 @@ private fun CapturedShot.toPendingItem(): PendingItem {
         id = id,
         name = label,
         aiLine = if (confidence == null) {
-            "识别中，先核对两项"
+            "识别中，先核对三项"
         } else {
-            "识别置信度 $percent%，请核对两项"
+            "识别置信度 $percent%，请核对三项"
         },
         confidencePercent = percent,
         categoryLabel = "请选择品类",

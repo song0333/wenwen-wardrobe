@@ -93,6 +93,8 @@ fun CaptureFlowScreen(
     /** 汇总提交：宿主写 Room/入队后回结果汇总，传 null 表示提交失败保留本页。 */
     onFinishRequest: ((IntakeSummary, (IntakeSummary?) -> Unit) -> Unit)? = null,
     showRetryCamera: Boolean = false,
+    /** 宿主导入汇总（压缩包导入），跳页后仍可见。 */
+    notice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -337,7 +339,7 @@ fun CaptureFlowScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-        FlowStatusText(statusText)
+        FlowStatusText(notice ?: statusText)
     }
 }
 

@@ -29,6 +29,8 @@ data class WardrobeItem(
     val cutoutHash: String? = null,
     val tags: List<String> = emptyList(),
     val note: String? = null,
+    /** 结构化标签参数（Issue #144）。旧单品为空，照常打开；不计入 tags 上限。 */
+    val tagParams: ItemTagParams? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
@@ -88,6 +90,7 @@ object WardrobeValidation {
         item.colorHex?.let {
             require(it.matches(Regex("#[0-9A-Fa-f]{6}"))) { "颜色色值格式应为 #RRGGBB" }
         }
+        item.tagParams?.validate()
     }
 
     fun validateOutfit(outfit: Outfit) {

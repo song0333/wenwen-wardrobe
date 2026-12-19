@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -72,6 +74,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.ui.tagparams.ParamOption
+import com.wenwen.wardrobe.ui.tagparams.ParamOptionSheet
+import com.wenwen.wardrobe.ui.tagparams.paramSpec
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -98,6 +112,7 @@ fun WardrobeScreen(
     initialState: WardrobeUiState = WardrobeUiState.Content(demoWardrobeEntries),
     initialQuery: String = "",
     initialFilter: WardrobeFilter = WardrobeFilter.ALL,
+    initialParamFilter: WardrobeParamFilter = WardrobeParamFilter(),
     isDemo: Boolean = true,
 ) {
     val colors = LocalWenwenColors.current
@@ -107,6 +122,7 @@ fun WardrobeScreen(
         WardrobeController(entries).apply {
             setQuery(initialQuery)
             setFilter(initialFilter)
+            setParamFilter(initialParamFilter)
         }
     }
     var version by remember(entries) { mutableIntStateOf(0) }
@@ -168,6 +184,8 @@ fun WardrobeScreen(
                         onQueryChange = {},
                         filter = activeFilter,
                         onFilterChange = {},
+                        paramFilter = controller.paramFilter,
+                        onParamFilterChange = {},
                         enabled = false,
                     ) }
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -224,6 +242,11 @@ fun WardrobeScreen(
                                 controller.setFilter(it)
                                 version++
                             },
+                            paramFilter = controller.paramFilter,
+                            onParamFilterChange = {
+                                controller.setParamFilter(it)
+                                version++
+                            },
                             enabled = true,
                         )
                     }
@@ -235,8 +258,19 @@ fun WardrobeScreen(
                                 query = query,
                                 filterLabel = activeFilter.label,
                                 onClear = {
-                                    controller.clearAll()
-                                    query = ""
+                                    // 清空只清当前空因：搜索无结果只清搜索，
+                                    // 筛选无结果只清参数筛选，互不误清。
+                                    when (emptyReason) {
+                                        WardrobeEmptyReason.SEARCH_NO_RESULT -> {
+                                            controller.setQuery("")
+                                            query = ""
+                                        }
+                                        WardrobeEmptyReason.FILTER_NO_RESULT ->
+                                            controller.setParamFilter(
+                                                WardrobeParamFilter(),
+                                            )
+                                        else -> controller.clearAll()
+                                    }
                                     version++
                                 },
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
@@ -394,15 +428,20 @@ private fun CircleIconButton(
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WardrobeSearchAndFilters(
     query: String,
     onQueryChange: (String) -> Unit,
     filter: WardrobeFilter,
     onFilterChange: (WardrobeFilter) -> Unit,
+    paramFilter: WardrobeParamFilter,
+    onParamFilterChange: (WardrobeParamFilter) -> Unit,
     enabled: Boolean,
 ) {
     val colors = LocalWenwenColors.current
+    var showMore by remember { mutableStateOf(false) }
+    var sheetField by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.padding(bottom = 3.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -469,13 +508,283 @@ private fun WardrobeSearchAndFilters(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            WardrobeFilter.entries.forEach { item ->
+            // 常用筛选紧跟全部，首屏可见；分类胶囊随后横滚（Issue #144）。
+            WardrobeChip(
+                label = WardrobeFilter.ALL.label,
+                selected = filter == WardrobeFilter.ALL,
+                onClick = { if (enabled) onFilterChange(WardrobeFilter.ALL) },
+            )
+            // 季节、色系、更多筛选不增首屏高度。
+            // 入口文案固定短词，已选值在下方已选胶囊展示，长文案不挤掉更多筛选。
+            WardrobeChip(
+                label = "季节",
+                selected = paramFilter.seasons.isNotEmpty(),
+                onClick = { if (enabled) sheetField = TagParamField.SEASONS },
+            )
+            WardrobeChip(
+                label = "色系",
+                selected = paramFilter.colorFamily != null,
+                onClick = { if (enabled) sheetField = TagParamField.COLOR_FAMILY },
+            )
+            val moreCount = paramFilter.activeCount -
+                (if (paramFilter.seasons.isNotEmpty()) 1 else 0) -
+                (if (paramFilter.colorFamily != null) 1 else 0)
+            WardrobeChip(
+                label = if (moreCount > 0) "更多筛选·$moreCount" else "更多筛选",
+                selected = showMore || moreCount > 0,
+                onClick = { if (enabled) showMore = !showMore },
+            )
+            WardrobeFilter.entries
+                .filter { it != WardrobeFilter.ALL }
+                .forEach { item ->
+                    WardrobeChip(
+                        label = item.label,
+                        selected = filter == item,
+                        onClick = { if (enabled) onFilterChange(item) },
+                    )
+                }
+        }
+        if (showMore) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                moreFilterDimensions(paramFilter).forEach { (field, label, selected) ->
+                    WardrobeChip(
+                        label = label,
+                        selected = selected,
+                        onClick = { if (enabled) sheetField = field },
+                    )
+                }
+            }
+        }
+        if (paramFilter.isActive) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                activeFilterChips(paramFilter).forEach { (field, label) ->
+                    WardrobeChip(
+                        label = "$label ×",
+                        selected = true,
+                        onClick = {
+                            if (enabled) {
+                                onParamFilterChange(clearFilterField(paramFilter, field))
+                            }
+                        },
+                    )
+                }
                 WardrobeChip(
-                    label = item.label,
-                    selected = filter == item,
-                    onClick = { if (enabled) onFilterChange(item) },
+                    label = "清空筛选（已筛选 ${paramFilter.activeCount} 项）",
+                    selected = false,
+                    onClick = {
+                        if (enabled) onParamFilterChange(WardrobeParamFilter())
+                    },
                 )
             }
+        }
+    }
+
+    sheetField?.let { field ->
+        WardrobeFilterSheet(
+            field = field,
+            paramFilter = paramFilter,
+            onConfirm = { next ->
+                onParamFilterChange(next)
+                sheetField = null
+            },
+            onDismiss = { sheetField = null },
+        )
+    }
+}
+
+private fun seasonShortLabel(season: Season): String = when (season) {
+    Season.SPRING -> "春"
+    Season.SUMMER -> "夏"
+    Season.AUTUMN -> "秋"
+    Season.WINTER -> "冬"
+    Season.ALL_SEASON -> "四季"
+}
+
+/** 更多筛选维度：字段键、胶囊文案、是否已选。 */
+private fun moreFilterDimensions(
+    filter: WardrobeParamFilter,
+): List<Triple<String, String, Boolean>> = listOf(
+    Triple(
+        TagParamField.SUBCATEGORY,
+        filter.subcategory?.let { "子品类·${it.label}" } ?: "子品类",
+        filter.subcategory != null,
+    ),
+    Triple(
+        TagParamField.PATTERN,
+        filter.pattern?.let { "图案·${it.label}" } ?: "图案",
+        filter.pattern != null,
+    ),
+    Triple(
+        TagParamField.LENGTH,
+        filter.length?.let { "长度·${it.label}" } ?: "长度",
+        filter.length != null,
+    ),
+    Triple(
+        TagParamField.SILHOUETTE,
+        filter.silhouette?.let { "廓形·${it.label}" } ?: "廓形",
+        filter.silhouette != null,
+    ),
+    Triple(
+        TagParamField.WARMTH,
+        filter.warmth?.let { "保暖度·$it" } ?: "保暖度",
+        filter.warmth != null,
+    ),
+    Triple(
+        TagParamField.STYLE_TAGS,
+        filter.styleTag?.let { "风格·${it.label}" } ?: "风格",
+        filter.styleTag != null,
+    ),
+    Triple(
+        TagParamField.OCCASIONS,
+        filter.occasion?.let { "场合·${it.label}" } ?: "场合",
+        filter.occasion != null,
+    ),
+    Triple(
+        TagParamField.FORMALITY,
+        filter.formality?.let { "正式度·$it" } ?: "正式度",
+        filter.formality != null,
+    ),
+)
+
+private fun activeFilterChips(filter: WardrobeParamFilter): List<Pair<String, String>> =
+    buildList {
+        if (filter.seasons.isNotEmpty()) {
+            add(
+                TagParamField.SEASONS to "季节·" +
+                    filter.seasons.sortedBy { it.ordinal }
+                        .joinToString("") { seasonShortLabel(it) },
+            )
+        }
+        filter.colorFamily?.let { add(TagParamField.COLOR_FAMILY to "色系·${it.label}") }
+        filter.subcategory?.let { add(TagParamField.SUBCATEGORY to "子品类·${it.label}") }
+        filter.pattern?.let { add(TagParamField.PATTERN to "图案·${it.label}") }
+        filter.length?.let { add(TagParamField.LENGTH to "长度·${it.label}") }
+        filter.silhouette?.let { add(TagParamField.SILHOUETTE to "廓形·${it.label}") }
+        filter.warmth?.let { add(TagParamField.WARMTH to "保暖度·$it") }
+        filter.styleTag?.let { add(TagParamField.STYLE_TAGS to "风格·${it.label}") }
+        filter.occasion?.let { add(TagParamField.OCCASIONS to "场合·${it.label}") }
+        filter.formality?.let { add(TagParamField.FORMALITY to "正式度·$it") }
+    }
+
+private fun clearFilterField(
+    filter: WardrobeParamFilter,
+    field: String,
+): WardrobeParamFilter = when (field) {
+    TagParamField.SEASONS -> filter.copy(seasons = emptySet())
+    TagParamField.COLOR_FAMILY -> filter.copy(colorFamily = null)
+    TagParamField.SUBCATEGORY -> filter.copy(subcategory = null)
+    TagParamField.PATTERN -> filter.copy(pattern = null)
+    TagParamField.LENGTH -> filter.copy(length = null)
+    TagParamField.SILHOUETTE -> filter.copy(silhouette = null)
+    TagParamField.WARMTH -> filter.copy(warmth = null)
+    TagParamField.STYLE_TAGS -> filter.copy(styleTag = null)
+    TagParamField.OCCASIONS -> filter.copy(occasion = null)
+    TagParamField.FORMALITY -> filter.copy(formality = null)
+    else -> filter
+}
+
+@Composable
+private fun WardrobeFilterSheet(
+    field: String,
+    paramFilter: WardrobeParamFilter,
+    onConfirm: (WardrobeParamFilter) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (field) {
+        TagParamField.SEASONS -> ParamOptionSheet(
+            title = "季节",
+            options = listOf(
+                Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER,
+            ).map { ParamOption(it.name, seasonShortLabel(it)) },
+            selectedKeys = paramFilter.seasons.map { it.name }.toSet(),
+            multi = true,
+            maxSelect = 4,
+            onConfirm = { keys ->
+                onConfirm(
+                    paramFilter.copy(
+                        seasons = Season.entries.filter { it.name in keys }.toSet(),
+                    ),
+                )
+            },
+            onDismiss = onDismiss,
+        )
+        TagParamField.SUBCATEGORY -> ParamOptionSheet(
+            title = "子品类",
+            options = Subcategory.entries.map { ParamOption(it.name, it.label) },
+            selectedKeys = paramFilter.subcategory?.let { setOf(it.name) } ?: emptySet(),
+            multi = false,
+            maxSelect = 1,
+            onConfirm = { keys ->
+                onConfirm(
+                    paramFilter.copy(
+                        subcategory = Subcategory.entries.firstOrNull { it.name in keys },
+                    ),
+                )
+            },
+            onDismiss = onDismiss,
+        )
+        else -> {
+            val spec = paramSpec(field)
+            val selected = when (field) {
+                TagParamField.COLOR_FAMILY -> paramFilter.colorFamily?.name
+                TagParamField.PATTERN -> paramFilter.pattern?.name
+                TagParamField.LENGTH -> paramFilter.length?.name
+                TagParamField.SILHOUETTE -> paramFilter.silhouette?.name
+                TagParamField.WARMTH -> paramFilter.warmth?.toString()
+                TagParamField.STYLE_TAGS -> paramFilter.styleTag?.name
+                TagParamField.OCCASIONS -> paramFilter.occasion?.name
+                TagParamField.FORMALITY -> paramFilter.formality?.toString()
+                else -> null
+            }
+            ParamOptionSheet(
+                title = spec.title,
+                options = spec.options,
+                selectedKeys = selected?.let { setOf(it) } ?: emptySet(),
+                multi = false,
+                maxSelect = 1,
+                onConfirm = { keys ->
+                    val key = keys.firstOrNull()
+                    onConfirm(
+                        when (field) {
+                            TagParamField.COLOR_FAMILY -> paramFilter.copy(
+                                colorFamily = ColorFamily.entries
+                                    .firstOrNull { it.name == key },
+                            )
+                            TagParamField.PATTERN -> paramFilter.copy(
+                                pattern = Pattern.entries.firstOrNull { it.name == key },
+                            )
+                            TagParamField.LENGTH -> paramFilter.copy(
+                                length = GarmentLength.entries
+                                    .firstOrNull { it.name == key },
+                            )
+                            TagParamField.SILHOUETTE -> paramFilter.copy(
+                                silhouette = Silhouette.entries
+                                    .firstOrNull { it.name == key },
+                            )
+                            TagParamField.WARMTH -> paramFilter.copy(
+                                warmth = key?.toIntOrNull(),
+                            )
+                            TagParamField.STYLE_TAGS -> paramFilter.copy(
+                                styleTag = StyleTag.entries.firstOrNull { it.name == key },
+                            )
+                            TagParamField.OCCASIONS -> paramFilter.copy(
+                                occasion = Occasion.entries.firstOrNull { it.name == key },
+                            )
+                            TagParamField.FORMALITY -> paramFilter.copy(
+                                formality = key?.toIntOrNull(),
+                            )
+                            else -> paramFilter
+                        },
+                    )
+                },
+                onDismiss = onDismiss,
+            )
         }
     }
 }
@@ -704,6 +1013,12 @@ private fun WardrobeNoResult(
             "录一件新的，或者先看其他分类。",
             "去录入",
             onImportClick,
+        )
+        WardrobeEmptyReason.FILTER_NO_RESULT -> Quad(
+            "筛选太严，没有符合的衣服",
+            "放宽一个条件，或者清空筛选看全部衣服。",
+            "清空筛选",
+            onClear,
         )
     }
     Column(

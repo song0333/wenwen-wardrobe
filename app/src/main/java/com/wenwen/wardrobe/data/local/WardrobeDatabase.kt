@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * 本地库是唯一数据源。版本 2（Issue #132 减法）。
+ * 本地库是唯一数据源。版本 3（Issue #144 结构化标签参数）。
  * 表结构改动升版本并在 Migrations 里加迁移步骤，不许删库重建，
  * 所以这里不调 fallbackToDestructiveMigration，缺迁移就报错暴露问题。
  */
@@ -29,7 +29,7 @@ abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun wearRecordDao(): WearRecordDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
@@ -81,5 +81,15 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /**
+     * 2 到 3（Issue #144）：单品表加可空 tag_params 列存结构化参数 JSON，
+     * 旧行留空照常打开，不重建表、不动照片引用与索引。
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `items` ADD COLUMN `tag_params` TEXT")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

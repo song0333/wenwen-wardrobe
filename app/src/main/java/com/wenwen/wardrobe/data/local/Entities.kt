@@ -5,10 +5,12 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
+import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.SyncState
+import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
@@ -34,6 +36,8 @@ data class ItemEntity(
     @ColumnInfo(name = "cutout_hash") val cutoutHash: String?,
     val tags: List<String>,
     val note: String?,
+    /** 结构化参数 JSON（Issue #144）。旧行迁移后为空，参数留空照常打开。 */
+    @ColumnInfo(name = "tag_params") val tagParams: ItemTagParams?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
@@ -71,6 +75,9 @@ data class WearRecordEntity(
 )
 
 class Converters {
+    @TypeConverter fun tagParamsToString(v: ItemTagParams?): String? = TagParamsCodec.encode(v)
+    @TypeConverter fun stringToTagParams(v: String?): ItemTagParams? = TagParamsCodec.decode(v)
+
     @TypeConverter fun categoryToString(v: Category): String = v.name
     @TypeConverter fun stringToCategory(v: String): Category = Category.valueOf(v)
     @TypeConverter fun syncStateToString(v: SyncState): String = v.name
@@ -99,12 +106,15 @@ class Converters {
 
 fun WardrobeItem.toEntity() = ItemEntity(
     id, name, category, colorName, colorHex, seasons, photoHash, cutoutHash,
-    tags, note, createdAt, updatedAt, deletedAt, syncState,
+    tags, note, tagParams, createdAt, updatedAt, deletedAt, syncState,
 )
 
 fun ItemEntity.toDomain() = WardrobeItem(
-    id, name, category, colorName, colorHex, seasons, photoHash, cutoutHash,
-    tags, note, createdAt, updatedAt, deletedAt, syncState,
+    id = id, name = name, category = category, colorName = colorName,
+    colorHex = colorHex, seasons = seasons, photoHash = photoHash,
+    cutoutHash = cutoutHash, tags = tags, note = note, tagParams = tagParams,
+    createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
+    syncState = syncState,
 )
 
 fun Outfit.toEntity() = OutfitEntity(

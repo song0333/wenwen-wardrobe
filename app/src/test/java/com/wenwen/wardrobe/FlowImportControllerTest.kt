@@ -90,7 +90,7 @@ class FlowImportControllerTest {
         uncertainFields = uncertain,
     )
 
-    @Test fun requiredTwoFieldsGateConfirm() {
+    @Test fun requiredThreeFieldsGateConfirm() {
         val incomplete = PendingConfirmController(
             listOf(pending("a", category = null, seasons = emptySet())),
         )
@@ -143,6 +143,33 @@ class FlowImportControllerTest {
         c.correctDirectImported(c.confirmed.single())
         assertEquals("a", c.current!!.id)
         assertTrue(c.confirmed.isEmpty())
+    }
+
+    @Test fun blankNameBlocksConfirmAndNameEditFixes() {
+        val c = PendingConfirmController(
+            listOf(pending("a").copy(name = "")),
+        )
+        assertFalse(c.current!!.canConfirm)
+        assertEquals(listOf(PendingField.NAME), c.current!!.missingFields)
+        c.updateName("米白针织开衫")
+        assertTrue(c.current!!.canConfirm)
+        c.updateName("  ")
+        assertFalse(c.current!!.canConfirm)
+    }
+
+    @Test fun categoryPickSetsSubcategoryAsUserEdit() {
+        val c = PendingConfirmController(listOf(pending("a")))
+        c.updateCategoryAndSubcategory(
+            Category.TOP, "上衣 · 针织开衫",
+            com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN, 123L,
+        )
+        val item = c.current!!
+        assertEquals(
+            com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+            item.tagParams!!.subcategory,
+        )
+        assertTrue(item.tagParams!!.isUserEdited("subcategory"))
+        assertEquals("上衣 · 针织开衫", item.categoryLabel)
     }
 
     @Test fun seasonToggleOffBlocksConfirm() {

@@ -61,9 +61,64 @@ class RoomRepositoryTest {
         tags = listOf("通勤", "百搭"),
     )
 
-    @Test fun databaseVersionTwoWithMigration() {
-        assertEquals(2, WardrobeDatabase.VERSION)
-        assertEquals(1, Migrations.ALL.size)
+    @Test fun databaseVersionThreeWithMigrations() {
+        assertEquals(3, WardrobeDatabase.VERSION)
+        assertEquals(2, Migrations.ALL.size)
+    }
+
+    @Test fun migration2To3AddsTagParamsColumnKeepingOldRows() {
+        // 还原 v2 结构与旧数据，跑迁移后旧行参数留空、基本字段不动。
+        val sqlite = db.openHelper.writableDatabase
+        sqlite.execSQL("DROP TABLE IF EXISTS `items`")
+        sqlite.execSQL(
+            "CREATE TABLE `items` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "`category` TEXT NOT NULL, `color_name` TEXT, `color_hex` TEXT, " +
+                "`seasons` TEXT NOT NULL, `photo_hash` TEXT NOT NULL, `cutout_hash` TEXT, " +
+                "`tags` TEXT NOT NULL, `note` TEXT, `created_at` INTEGER NOT NULL, " +
+                "`updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, " +
+                "`sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL(
+            "CREATE INDEX `index_items_category` ON `items` (`category`)",
+        )
+        sqlite.execSQL(
+            "INSERT INTO `items` VALUES ('i1', '旧衣服', 'TOP', '米白', '#E8DFD2', " +
+                "'SPRING', 'a.webp', NULL, '针织', NULL, 100, 200, NULL, 'SYNCED')",
+        )
+
+        Migrations.MIGRATION_2_3.migrate(sqlite)
+
+        val columns = mutableListOf<String>()
+        sqlite.query("PRAGMA table_info(`items`)").use { cursor ->
+            while (cursor.moveToNext()) columns += cursor.getString(1)
+        }
+        assertTrue("tag_params" in columns)
+        sqlite.query(
+            "SELECT `name`, `photo_hash`, `tag_params` FROM `items` WHERE `id` = 'i1'",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("旧衣服", cursor.getString(0))
+            assertEquals("a.webp", cursor.getString(1))
+            assertTrue(cursor.isNull(2))
+        }
+        sqlite.query(
+            "SELECT name FROM sqlite_master WHERE type = 'index' " +
+                "AND name = 'index_items_category'",
+        ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+    }
+
+    @Test fun tagParamsRoundTripThroughRoom() = runBlocking {
+        val params = com.wenwen.wardrobe.domain.model.ItemTagParams(
+            subcategory = com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+            pattern = com.wenwen.wardrobe.domain.model.Pattern.SOLID,
+            warmth = 2,
+            styleTags = listOf(com.wenwen.wardrobe.domain.model.StyleTag.GENTLE),
+        )
+        val saved = items.upsertItem(sampleItem().copy(tagParams = params))
+        assertEquals(params, items.getItem(saved.id)!!.tagParams)
+        // 旧单品无参数照常打开
+        val plain = items.upsertItem(sampleItem("无参数旧衣"))
+        assertNull(items.getItem(plain.id)!!.tagParams)
     }
 
     @Test fun migration1To2DropsDisplayColumnsAndWeekPlan() {
