@@ -99,15 +99,61 @@ class SafeAreaAuditTest {
         assertTrue("安全区审计未通过：\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
-    /** 去掉块注释、行注释与字符串字面量，注释或字符串里的词串不算数。 */
+    /**
+     * 去掉块注释、行注释与字符串字面量，注释或字符串里的词串不算数。
+     * 状态机扫描，避免 "image/*" 这类字符串被误判为块注释起点。
+     */
     private fun codeOnly(file: File): String {
-        val withoutBlockComments = file.readText()
-            .replace(Regex("""/\*[\s\S]*?\*/"""), " ")
-        return withoutBlockComments.lineSequence()
-            .joinToString("\n") { line ->
-                line.substringBefore("//")
-                    .replace(Regex("\"(\\\\.|[^\"\\\\])*\""), "\"\"")
+        val text = file.readText()
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            when {
+                text.startsWith("//", i) -> {
+                    while (i < text.length && text[i] != '\n') i++
+                }
+                text.startsWith("/*", i) -> {
+                    var depth = 1
+                    i += 2
+                    while (i < text.length && depth > 0) {
+                        when {
+                            text.startsWith("/*", i) -> { depth++; i += 2 }
+                            text.startsWith("*/", i) -> { depth--; i += 2 }
+                            else -> i++
+                        }
+                    }
+                    out.append(' ')
+                }
+                text.startsWith("\"\"\"", i) -> {
+                    val end = text.indexOf("\"\"\"", i + 3)
+                    i = if (end < 0) text.length else end + 3
+                    out.append("\"\"")
+                }
+                text[i] == '"' -> {
+                    i++
+                    while (i < text.length && text[i] != '"' && text[i] != '\n') {
+                        if (text[i] == '\\') i++
+                        i++
+                    }
+                    if (i < text.length && text[i] == '"') i++
+                    out.append("\"\"")
+                }
+                text[i] == '\'' -> {
+                    i++
+                    while (i < text.length && text[i] != '\'' && text[i] != '\n') {
+                        if (text[i] == '\\') i++
+                        i++
+                    }
+                    if (i < text.length && text[i] == '\'') i++
+                    out.append("''")
+                }
+                else -> {
+                    out.append(text[i])
+                    i++
+                }
             }
+        }
+        return out.toString()
     }
 
     @Test fun inputPagesUseSharedImeModifierOnly() {
