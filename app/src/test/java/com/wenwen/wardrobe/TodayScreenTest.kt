@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -105,5 +107,34 @@ class TodayScreenTest {
             .performTouchInput { swipeUp() }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("1 / 10").assertExists()
+    }
+
+    @Test fun preferenceButtonsEquivalentToSwipeAndSmallDragRebounds() {
+        val preferences = mutableListOf<Boolean>()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    onPreference = { _, liked -> preferences += liked },
+                )
+            }
+        }
+        // 小拖未过阈值回弹，不换卡、不记喜好（Issue #150）
+        composeRule.onNodeWithContentDescription("演示素材，试穿效果，共 5 件单品")
+            .performTouchInput {
+                swipe(start = center, end = center + Offset(30f, 0f), durationMillis = 200)
+            }
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("1 / 10").assertIsDisplayed()
+        assertEquals(emptyList<Boolean>(), preferences)
+
+        // 底部不喜欢/喜欢按钮与左右滑等价
+        composeRule.onNodeWithContentDescription("不喜欢这套，左滑同义").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        assertEquals(listOf(false, true), preferences)
     }
 }
