@@ -135,7 +135,9 @@ fun favoritesUiState(
 ): FavoritesUiState {
     val loadFailed = favoritesLoadFailed || itemsLoadFailed
     return when {
-        favoriteOutfits == null && loadFailed ->
+        // 任一路首帧未到且已失败：没有可用条目，进可重试错误态，
+        // 不无限停在加载（单品流先失败、收藏流后发射也一样）。
+        (favoriteOutfits == null || items == null) && loadFailed ->
             FavoritesUiState.Error("收藏没读出来，请再试一次")
         favoriteOutfits == null || items == null -> FavoritesUiState.Loading
         favoriteOutfits.isEmpty() && loadFailed ->

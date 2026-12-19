@@ -289,6 +289,9 @@ fun WenwenApp(
     var favoriteUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var demoRemovedFavoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var removingFavoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 点收藏卡进试穿时所选的那一套（Issue #167 终审）：试穿页展示
+    // 所选收藏搭配，不拿今日搭配顶替；离开收藏/试穿后清掉。
+    var tryOnFavoriteOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
     // 本地库观察失败保留上一份列表，不让后台观察把宿主带崩；
     // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
     LaunchedEffect(itemRepository, wardrobeReloadKey) {
@@ -2387,6 +2390,11 @@ fun WenwenApp(
     @Suppress("UNUSED_EXPRESSION")
     version
     val route = navigator.current
+    LaunchedEffect(route) {
+        if (route != WenwenRoute.TryOn && route != WenwenRoute.Favorites) {
+            tryOnFavoriteOutfit = null
+        }
+    }
 
     // 只有今日根页不拦截，交给系统退出；衣橱和搭配根页回今日，
     // 二级页退上一页（Issue #145）。enabled 只看 canGoBack 时
@@ -2465,9 +2473,11 @@ fun WenwenApp(
                 // 试穿生产接线（Issue #170）：显式传今日管线搭配和演示
                 // 标记，真实套还没生成图时先看分解并诚实提示未接通，
                 // 不靠页面默认演示套冒充真实。演示回退套带演示标记。
-                val tryOnIsDemo = todayIsDemo || demoSession
-                val tryOnOutfits = (todayState as? TodayUiState.Content)
-                    ?.outfits.orEmpty()
+                val selectedFavorite = tryOnFavoriteOutfit
+                val tryOnIsDemo = demoSession ||
+                    (selectedFavorite == null && todayIsDemo)
+                val tryOnOutfits = selectedFavorite?.let { listOf(it) }
+                    ?: (todayState as? TodayUiState.Content)?.outfits.orEmpty()
                 TryOnScreen(
                     onBack = {
                         navigator.goBack()
@@ -2802,18 +2812,19 @@ fun WenwenApp(
                                         val restored = outfitRepository
                                             ?.updateFavorite(undo.first, true)
                                         if (restored == null) {
+                                            // 失败保留撤销入口，用户能再试一次。
                                             favoriteRemoveNotice =
-                                                "撤销没成功，这套还没回到收藏里。"
+                                                "撤销没成功，这套还没回到收藏里，可以再点撤销。"
                                         } else {
                                             favoriteRemoveNotice = null
+                                            favoriteUndo = null
                                         }
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (error: Exception) {
                                         favoriteRemoveNotice =
-                                            "撤销没成功，这套还没回到收藏里。"
+                                            "撤销没成功，这套还没回到收藏里，可以再点撤销。"
                                     }
-                                    favoriteUndo = null
                                 }
                             }
                         }
@@ -2853,6 +2864,67 @@ fun WenwenApp(
                                 }
                             }
                         }
+                    },
+                    onOpenFavorite = { outfitId ->
+                        tryOnFavoriteOutfit = if (demoSession) {
+                            demoFavoriteEntries.firstOrNull { it.id == outfitId }
+                                ?.let { entry ->
+                                    TodayOutfit(
+                                        id = entry.id,
+                                        weatherLine = "",
+                                        reason = entry.detailLine ?: "",
+                                        items = entry.items.map { thumb ->
+                                            TodayItem(
+                                                name = thumb.name,
+                                                detail = "",
+                                                kind = GarmentKind.TOP,
+                                                id = thumb.id,
+                                            )
+                                        },
+                                    )
+                                }
+                        } else {
+                            val outfit = favoriteOutfits
+                                ?.firstOrNull { it.id == outfitId }
+                            val itemById = roomItems.orEmpty()
+                                .associateBy { it.id }
+                            outfit?.let { selected ->
+                                val members = selected.itemIds
+                                    .mapNotNull { itemById[it] }
+                                if (members.isEmpty()) {
+                                    null
+                                } else {
+                                    TodayOutfit(
+                                        id = selected.id,
+                                        weatherLine = "",
+                                        reason = selected.aiReason ?: "",
+                                        items = members.map { item ->
+                                            TodayItem(
+                                                name = item.name,
+                                                detail = item.colorName ?: "",
+                                                kind = when (
+                                                    matchSlotFor(item.category)
+                                                ) {
+                                                    MatchSlot.TOP ->
+                                                        GarmentKind.TOP
+                                                    MatchSlot.BOTTOM ->
+                                                        GarmentKind.BOTTOM
+                                                    MatchSlot.OUTERWEAR ->
+                                                        GarmentKind.COAT
+                                                    MatchSlot.SHOES ->
+                                                        GarmentKind.SHOES
+                                                    MatchSlot.ACCESSORY ->
+                                                        GarmentKind.BAG
+                                                },
+                                                id = item.id,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        navigator.navigate(WenwenRoute.TryOn)
+                        version++
                     },
                     photoFileFor = photoFileFor,
                     removingIds = removingFavoriteIds,

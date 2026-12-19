@@ -112,6 +112,15 @@ class FavoritesModelsTest {
             favoritesUiState(emptyList(), emptyList(), false, true)
                 is FavoritesUiState.Error,
         )
+        // 单品流首帧前失败、收藏流已发射：可重试错误态，不无限加载。
+        assertTrue(
+            favoritesUiState(listOf(outfit()), null, false, true)
+                is FavoritesUiState.Error,
+        )
+        assertTrue(
+            favoritesUiState(emptyList(), null, false, true)
+                is FavoritesUiState.Error,
+        )
         val content = favoritesUiState(
             listOf(outfit()), listOf(item("a", "针织"), item("b", "裤子")),
             favoritesLoadFailed = false, itemsLoadFailed = false,

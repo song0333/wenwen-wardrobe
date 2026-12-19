@@ -958,7 +958,7 @@ private fun TryOnHero(
     }
 }
 
-/** 分解视图：5 件单品平铺，大衣占左大格，其余四件分格，带单品名。 */
+/** 分解视图：单品平铺，大衣占左大格，其余分格，带单品名。少于 5 件留空位不崩。 */
 @Composable
 private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
     Column(
@@ -971,21 +971,38 @@ private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
             modifier = Modifier.weight(1.6f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExplodedCell(item = items[0], index = 0, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1.1f).fillMaxHeight())
+            val first = items.getOrNull(0)
+            if (first != null) {
+                ExplodedCell(item = first, index = 0, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1.1f).fillMaxHeight())
+            } else {
+                Spacer(Modifier.weight(1.1f).fillMaxHeight())
+            }
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ExplodedCell(item = items[1], index = 1, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
-                ExplodedCell(item = items[2], index = 2, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
+                listOf(1, 2).forEach { index ->
+                    val item = items.getOrNull(index)
+                    if (item != null) {
+                        ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
+                    } else {
+                        Spacer(Modifier.weight(1f).fillMaxWidth())
+                    }
+                }
             }
         }
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExplodedCell(item = items[3], index = 3, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
-            ExplodedCell(item = items[4], index = 4, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
+            listOf(3, 4).forEach { index ->
+                val item = items.getOrNull(index)
+                if (item != null) {
+                    ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    Spacer(Modifier.weight(1f).fillMaxHeight())
+                }
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -83,6 +84,8 @@ fun FavoritesScreen(
     photoFileFor: (String) -> File? = { null },
     /** 移除请求进行中的搭配 id，禁用重复点击，落库结果回来才恢复。 */
     removingIds: Set<String> = emptySet(),
+    /** 点卡打开所选收藏搭配的试穿，宿主按 id 解析真实搭配传入试穿页。 */
+    onOpenFavorite: (String) -> Unit = { onNavigate(WenwenRoute.TryOn) },
 ) {
     val colors = LocalWenwenColors.current
     var scene by rememberSaveable { mutableStateOf("全部") }
@@ -154,7 +157,8 @@ fun FavoritesScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    Modifier.clip(WenwenTokens.Radius.capsule)
+                    Modifier.heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+                        .clip(WenwenTokens.Radius.capsule)
                         .clickable { onUndoRemoveFavorite() }
                         .semantics {
                             role = Role.Button
@@ -220,7 +224,8 @@ fun FavoritesScreen(
                         )
                         if (state.canRetryWarning) {
                             Box(
-                                Modifier.clip(WenwenTokens.Radius.capsule)
+                                Modifier.heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+                                    .clip(WenwenTokens.Radius.capsule)
                                     .clickable { onRetry() }
                                     .semantics {
                                         role = Role.Button
@@ -246,7 +251,7 @@ fun FavoritesScreen(
                         entry = entry,
                         isDemo = isDemo,
                         photoFileFor = photoFileFor,
-                        onOpen = { onNavigate(WenwenRoute.TryOn) },
+                        onOpen = { onOpenFavorite(entry.id) },
                         removing = entry.id in removingIds,
                         onRemove = { onRemoveFavorite(entry.id) },
                     )

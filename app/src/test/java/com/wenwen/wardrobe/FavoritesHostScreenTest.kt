@@ -190,6 +190,24 @@ class FavoritesHostScreenTest {
     }
 
     @Test
+    fun openFavoriteCardShowsSelectedOutfitInTryOn() {
+        val items = FakeItemRepository(
+            listOf(realItem("a", "奶白针织"), realItem("b", "直筒裤")),
+        )
+        val outfits = FakeOutfitRepository(listOf(favoriteOutfit()))
+        setHost(items, outfits)
+        waitForText("我的搭配")
+        composeRule.onNodeWithText("我的搭配").performClick()
+        // 试穿页展示所选收藏套的真实单品，不拿今日搭配顶替；
+        // 两件套分解视图不崩。
+        waitForText("本套搭配")
+        composeRule.onNodeWithText("  共 2 件").assertExists()
+        composeRule.onAllNodesWithText("奶白针织").fetchSemanticsNodes()
+            .isNotEmpty().let { assertTrue(it) }
+        composeRule.onNodeWithText("演示数据").assertDoesNotExist()
+    }
+
+    @Test
     fun removePersistsAndUndoRestores() {
         val items = FakeItemRepository(
             listOf(realItem("a", "奶白针织"), realItem("b", "直筒裤")),
