@@ -3055,7 +3055,7 @@ fun WenwenApp(
                     appearance = appearance,
                     onAppearanceChange = onAppearanceChange,
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     modifier = Modifier.fillMaxSize(),
                     onNavigate = {
@@ -3090,7 +3090,7 @@ fun WenwenApp(
                     ?: (todayState as? TodayUiState.Content)?.outfits.orEmpty()
                 TryOnScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3165,7 +3165,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Shuffle) {
                 ShuffleScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3199,7 +3199,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Import) {
                 ImportScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3321,7 +3321,7 @@ fun WenwenApp(
                     },
                     onBack = {
                         // 搭配根页 goBack 回今日，与系统手势同一口径（Issue #145）
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -3343,7 +3343,7 @@ fun WenwenApp(
                 }
                 ItemDetailScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3363,7 +3363,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Likes) {
                 LikesScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3455,7 +3455,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Favorites) {
                 FavoritesScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onNavigate = {
                         navigator.navigate(it)
@@ -3564,7 +3564,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Style) {
                 StyleScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -3576,7 +3576,7 @@ fun WenwenApp(
                         draftRestored = intakeReal && intakeDraftRestored,
                     ),
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     onAlbumImport = { if (intakeReal) launchAlbum() },
                     notice = zipImportNotice,
@@ -3704,7 +3704,7 @@ fun WenwenApp(
                 key(pendingSessionSeq) {
                     PendingConfirmScreen(
                         onBack = {
-                            navigator.goBack()
+                            requestSystemBack()
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = pendingState,
@@ -3808,7 +3808,7 @@ fun WenwenApp(
                         // 缺上下文不造演示请求，空状态加安全返回与录入引导
                         ItemSelectorScreen(
                             onBack = {
-                                navigator.goBack()
+                                requestSystemBack()
                             },
                             modifier = Modifier.fillMaxSize(),
                             onGoWardrobe = {
@@ -3846,7 +3846,7 @@ fun WenwenApp(
                             onBack = {
                                 // 取消保留该部位草稿，只清上下文不改搭配
                                 selectorSlotName = null
-                                navigator.goBack()
+                                requestSystemBack()
                             },
                             modifier = Modifier.fillMaxSize(),
                             initialState = selectorState,
@@ -3901,7 +3901,7 @@ fun WenwenApp(
                                     // 确认成功才清该部位草稿，失败保留
                                     selectorDrafts = selectorDrafts - slot.name
                                     selectorSlotName = null
-                                    navigator.goBack()
+                                    requestSystemBack()
                                 }
                                 ok
                             },
@@ -3926,7 +3926,7 @@ fun WenwenApp(
                     // 明示并可真重订，返回回洗牌看空状态。
                     LockDrawerScreen(
                         onBack = {
-                            navigator.goBack()
+                            requestSystemBack()
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = LockUiState.Error(
@@ -3948,7 +3948,7 @@ fun WenwenApp(
                         }.toSet()
                     LockDrawerScreen(
                         onBack = {
-                            navigator.goBack()
+                            requestSystemBack()
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = LockUiState.Content(
@@ -3974,7 +3974,7 @@ fun WenwenApp(
                             controller.applyLockedSlotsAndContinue(slotsOf(ids))
                         },
                         onApplied = {
-                            navigator.goBack()
+                            requestSystemBack()
                         },
                         initialLiked = controller.currentLiked,
                         onLikeChange = { liked ->
@@ -3991,7 +3991,7 @@ fun WenwenApp(
                         },
                         onUndoLike = {
                             // 撤销喜欢回原卡：关抽屉回洗牌当前卡
-                            navigator.goBack()
+                            requestSystemBack()
                         },
                         isDemo = demoSession,
                         onRetry = { retryRoomItems() },
@@ -4050,7 +4050,7 @@ fun WenwenApp(
                                 }
                                 editLeaving = false
                                 if (editExternalMessage == null) {
-                                    navigator.goBack()
+                                    requestSystemBack()
                                 }
                             }
                         }
@@ -4097,7 +4097,7 @@ fun WenwenApp(
                 key(outfitId, finalizeSessionSeq) {
                 FinalizeScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = finalizeState,
                     onReshuffle = {
@@ -4120,7 +4120,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.ReminderSettings) {
                 ReminderSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState.copy(
                         notificationPermission = notificationPermission(),
@@ -4131,7 +4131,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.UpdateSettings) {
                 UpdateSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -4154,7 +4154,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.AboutSettings) {
                 AboutSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -4162,7 +4162,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.BackupSettings) {
                 BackupSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -4215,7 +4215,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.ThemeSettings) {
                 ThemeSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -4223,7 +4223,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.NotificationSettings) {
                 NotificationSettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState.copy(
                         notificationPermission = notificationPermission(),
@@ -4234,7 +4234,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.PrivacySettings) {
                 PrivacySettingsScreen(
                     onBack = {
-                        navigator.goBack()
+                        requestSystemBack()
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,

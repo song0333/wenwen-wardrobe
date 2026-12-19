@@ -62,18 +62,19 @@ object WenwenTransitions {
 class BackGestureGuard(
     private val debounceMs: Long = WenwenTransitions.BACK_DEBOUNCE_MS,
 ) {
-    private var lastAcceptedAtMs: Long = Long.MIN_VALUE
+    private var lastAcceptedAtMs: Long? = null
 
     /** 是否放行本次返回；放行时记录时刻。 */
     fun tryAccept(nowMs: Long): Boolean {
-        if (nowMs - lastAcceptedAtMs < debounceMs) return false
+        val last = lastAcceptedAtMs
+        if (last != null && nowMs - last < debounceMs) return false
         lastAcceptedAtMs = nowMs
         return true
     }
 
     /** 测试与页面切换后重置。 */
     fun reset() {
-        lastAcceptedAtMs = Long.MIN_VALUE
+        lastAcceptedAtMs = null
     }
 }
 
