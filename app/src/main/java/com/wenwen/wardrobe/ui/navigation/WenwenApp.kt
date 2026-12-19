@@ -2054,7 +2054,8 @@ fun WenwenApp(
             // 衣橱读取失败时保留错误态与上一套真实套，不被演示回退顶掉
             if (!wardrobeLoadFailedNow) {
                 val display = todayDisplayFor(host, isDemo)
-                todayState = TodayUiState.Content(display.outfits)
+                // 缺部位态随 uiState 传入（Issue #232），不再只传套列表
+                todayState = display.uiState
                 todayIsDemo = display.isDemo
             }
         }

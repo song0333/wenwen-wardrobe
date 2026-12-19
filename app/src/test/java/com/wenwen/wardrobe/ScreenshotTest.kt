@@ -512,7 +512,7 @@ class ScreenshotTest {
         Scaffold(
             bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {}) },
         ) { padding ->
-            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, modifier = Modifier.padding(padding))
+            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, dateLine = "12月20日 星期日", modifier = Modifier.padding(padding))
         }
     }
 
@@ -537,7 +537,7 @@ class ScreenshotTest {
     @Test fun todayEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TodayWithBottomBar(TodayUiState.Empty(commonCount = 12))
+                TodayWithBottomBar(TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12))
             }
         }
         capture("src/test/screenshots/today-empty-light.png")
@@ -546,7 +546,7 @@ class ScreenshotTest {
     @Test fun todayEmptyDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TodayWithBottomBar(TodayUiState.Empty(commonCount = 12))
+                TodayWithBottomBar(TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12))
             }
         }
         capture("src/test/screenshots/today-empty-dark.png")
@@ -641,6 +641,7 @@ class ScreenshotTest {
                         onNavigate = {},
                         initialState = TodayUiState.Content(listOf(outfit)),
                         isDemo = false,
+                        dateLine = "12月20日 星期日",
                         photoFileFor = { photoFile },
                         modifier = Modifier.padding(padding),
                     )

@@ -53,6 +53,76 @@ fun applyTodayPreference(
     )
 }
 
+/**
+ * 一次滑动喜好记录的可撤销凭据（Issue #232）：只反转这次操作
+ * 实际造成的变化，不恢复整表快照覆盖期间的其他写入。
+ * delta 是这次给每件单品加的分（同向重复滑为 0，反向覆盖为 ±2），
+ * wasLiked/wasSkipped 是滑动前这套的记录方向。
+ */
+data class TodayPreferenceUndo(
+    val outfitKey: String,
+    val itemIds: List<String>,
+    val liked: Boolean,
+    val delta: Int,
+    val wasLiked: Boolean,
+    val wasSkipped: Boolean,
+)
+
+/** 滑动记录前捕获撤销凭据，口径与 [applyTodayPreference] 一致。 */
+fun captureTodayPreferenceUndo(
+    state: TodayPreferenceState,
+    outfit: TodayOutfit,
+    liked: Boolean,
+): TodayPreferenceUndo {
+    val key = todayOutfitKey(outfit)
+    val wasLiked = key in state.likedOutfitKeys
+    val wasSkipped = key in state.skippedOutfitKeys
+    val delta = when {
+        liked && wasLiked -> 0
+        !liked && wasSkipped -> 0
+        liked && wasSkipped -> 2
+        !liked && wasLiked -> -2
+        liked -> 1
+        else -> -1
+    }
+    return TodayPreferenceUndo(
+        outfitKey = key,
+        itemIds = outfit.items.map { it.id }.filter { it.isNotBlank() },
+        liked = liked,
+        delta = delta,
+        wasLiked = wasLiked,
+        wasSkipped = wasSkipped,
+    )
+}
+
+/**
+ * 反转一次滑动喜好记录：套级方向恢复滑动前，单品分减回这次的
+ * delta 并钳制。期间其他套的写入原样保留。
+ */
+fun undoTodayPreference(
+    state: TodayPreferenceState,
+    undo: TodayPreferenceUndo,
+): TodayPreferenceState {
+    if (undo.delta == 0) return state
+    val scores = state.itemScores.toMutableMap()
+    undo.itemIds.forEach { id ->
+        scores[id] = ((scores[id] ?: 0) - undo.delta).coerceIn(-5, 5)
+    }
+    return state.copy(
+        likedOutfitKeys = if (undo.wasLiked) {
+            state.likedOutfitKeys + undo.outfitKey
+        } else {
+            state.likedOutfitKeys - undo.outfitKey
+        },
+        skippedOutfitKeys = if (undo.wasSkipped) {
+            state.skippedOutfitKeys + undo.outfitKey
+        } else {
+            state.skippedOutfitKeys - undo.outfitKey
+        },
+        itemScores = scores.filterValues { it != 0 },
+    )
+}
+
 /** 单品喜好分编码成偏好字符串集合，形如「单品id:分数」。 */
 fun encodeTodayItemScores(scores: Map<String, Int>): Set<String> =
     scores.entries
@@ -95,13 +165,24 @@ object TodayPreferenceStore {
     /** 记录一次滑动并持久化，返回合并后的状态。 */
     fun record(context: Context, outfit: TodayOutfit, liked: Boolean): TodayPreferenceState {
         val next = applyTodayPreference(load(context), outfit, liked)
+        save(context, next)
+        return next
+    }
+
+    /** 撤销一次滑动喜好记录并持久化（Issue #232），只反转这次操作。 */
+    fun undo(context: Context, undo: TodayPreferenceUndo): TodayPreferenceState {
+        val next = undoTodayPreference(load(context), undo)
+        save(context, next)
+        return next
+    }
+
+    private fun save(context: Context, state: TodayPreferenceState) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putStringSet(KEY_LIKED_KEYS, next.likedOutfitKeys)
-            .putStringSet(KEY_SKIPPED_KEYS, next.skippedOutfitKeys)
-            .putStringSet(KEY_ITEM_SCORES, encodeTodayItemScores(next.itemScores))
+            .putStringSet(KEY_LIKED_KEYS, state.likedOutfitKeys)
+            .putStringSet(KEY_SKIPPED_KEYS, state.skippedOutfitKeys)
+            .putStringSet(KEY_ITEM_SCORES, encodeTodayItemScores(state.itemScores))
             .apply()
-        return next
     }
 }

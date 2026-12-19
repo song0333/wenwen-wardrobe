@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.res.painterResource
@@ -60,7 +61,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,12 +85,12 @@ import kotlinx.coroutines.launch
 
 /**
  * 01 今日页。按设计包 v20261217 的 01 今日亮暗图实现：
- * 今日穿搭标题和天气小字、右上换一套胶囊、真人试穿大图、
- * 本套搭配五件横条、就穿这套黑按钮、收藏入口，
+ * 今日穿搭标题和真实日期、查看天气入口、右上换一套胶囊、
+ * 真人试穿大图、本套搭配横条、就穿这套黑按钮、收藏入口，
  * 首屏全露、不被底栏遮挡。演示套大图和单品图是设计包演示素材
- * 并明示演示；真实套显示五件真实照片拼图，缺图占位不冒充
- * （Issue #169）。
- * 四种状态互斥：加载、空、失败、有内容，天气失败只显示日期。
+ * 并明示演示；真实套按实际件数拼真实照片，缺图占位不冒充
+ * （Issue #169/#232）。不显示写死的假温度。
+ * 四种状态互斥：加载、缺部位、失败、有内容。
  * 昨天穿什么在收藏入口下方，滚动可见。
  */
 @Composable
@@ -100,8 +100,10 @@ fun TodayScreen(
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
     initialState: TodayUiState = TodayUiState.Loading,
-    dateLine: String = "12月17日 星期四",
-    weatherAvailable: Boolean = true,
+    /** 日期行；为空按当天真实日期生成（Issue #232），截图测试显式传固定值。 */
+    dateLine: String? = null,
+    /** 查看天气跳转；为空走本地天气应用，返回 false 时明说没找到。 */
+    onOpenWeather: (() -> Boolean)? = null,
     isDemo: Boolean = false,
     /** 左右滑喜好回调：左滑跳过 liked=false，右滑喜欢 liked=true，宿主持久化。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
@@ -146,12 +148,13 @@ fun TodayScreen(
             if (latestIsContent) scrollAnchor = offset
         }
     }
-    val weatherLine = when (val state = uiState) {
-        is TodayUiState.Content -> state.outfits.firstOrNull()?.weatherLine
-        is TodayUiState.Error -> state.retainedOutfit?.weatherLine
-        else -> null
+    val subtitle = dateLine ?: todayDateLine(java.time.LocalDate.now())
+    val context = LocalContext.current
+    var weatherNotice by remember { mutableStateOf<String?>(null) }
+    val onWeatherClick: () -> Unit = {
+        val opened = onOpenWeather?.invoke() ?: openWeatherApp(context)
+        weatherNotice = if (opened) null else "这台手机没找到天气应用，看不了天气。"
     }
-    val subtitle = todaySubtitle(if (weatherAvailable) weatherLine else null, dateLine)
 
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -174,12 +177,12 @@ fun TodayScreen(
     ) {
         when (val state = uiState) {
             TodayUiState.Loading -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayLoadingCard()
             }
             is TodayUiState.Empty -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayEmptyGuide(
                     state = state,
@@ -187,7 +190,7 @@ fun TodayScreen(
                 )
             }
             is TodayUiState.Error -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null)
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
@@ -207,10 +210,20 @@ fun TodayScreen(
                         tryOnPhotoFileFor = tryOnPhotoFileFor,
                         onToggleFavorite = onToggleFavorite,
                         onToggleLike = onToggleLike,
+                        onWeatherClick = onWeatherClick,
+                        weatherNotice = weatherNotice,
                     )
                 }
             }
-            is TodayUiState.Content -> TodayOutfitSection(
+            is TodayUiState.Content -> if (state.outfits.isEmpty()) {
+                // 宿主旧路径传空套时也不崩：按缺部位引导录入（Issue #232）
+                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                TodayEmptyGuide(
+                    state = TodayUiState.Empty(),
+                    onImportClick = { onNavigate(WenwenRoute.Import) },
+                )
+            } else TodayOutfitSection(
                 outfits = state.outfits,
                 subtitle = subtitle,
                 isDemo = isDemo,
@@ -228,17 +241,25 @@ fun TodayScreen(
                 tryOnPhotoFileFor = tryOnPhotoFileFor,
                 onToggleFavorite = onToggleFavorite,
                 onToggleLike = onToggleLike,
+                onWeatherClick = onWeatherClick,
+                weatherNotice = weatherNotice,
             )
         }
     }
 }
 
-/** 标题行：今日穿搭加天气小字，右上换一套胶囊。无内容状态胶囊停用。 */
+/**
+ * 标题行：今日穿搭加真实日期与查看天气入口，右上换一套胶囊。
+ * 不显示假温度（Issue #232）；无内容状态换一套胶囊停用，
+ * 查看天气始终可点，没找到天气应用时在日期下明说。
+ */
 @Composable
 private fun TodayHeader(
     subtitle: String,
     swapEnabled: Boolean,
     onSwapClick: (() -> Unit)?,
+    onWeatherClick: () -> Unit = {},
+    weatherNotice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
@@ -269,6 +290,43 @@ private fun TodayHeader(
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier
+                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable { onWeatherClick() }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "查看天气，打开本地天气应用"
+                        }
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "查看天气",
+                        style = WenwenTokens.Typography.label.copy(
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+            if (weatherNotice != null) {
+                Text(
+                    weatherNotice,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -331,8 +389,11 @@ private fun TodayOutfitSection(
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    onWeatherClick: () -> Unit = {},
+    weatherNotice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
+    val context = LocalContext.current
     // 控制器不按 outfits 对象身份重建（Issue #185）：宿主每次发射
     // 都新建列表，按身份重建会丢索引与确认。内容态每轮按保存态
     // 对齐牌组，换批或锚点失效在控制器内解析合法落点；失败保留
@@ -367,27 +428,88 @@ private fun TodayOutfitSection(
     var toggleBusy by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     var swapping by remember { mutableStateOf(false) }
+    // 最近一次滑动的撤销凭据（Issue #232）：喜好分只反转这次操作，
+    // 右滑喜欢落库的标记撤销时一并取消，滑动前已喜欢则不动。
+    var pendingUndo by remember { mutableStateOf<PendingTodayUndo?>(null) }
+    var swapNotice by remember { mutableStateOf<String?>(null) }
+    // 底部按钮飞出请求：方向加序号，大卡统一走飞出动画后提交滑动。
+    var flyRequest by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
     val outfit = controller.current
     val swapEnabled = controller.canSwap && !swapping
     // 左右滑收集喜好（Issue #137）：记录成功才回调宿主持久化，
-    // 已确认或刷完不重复记录。换一套按钮与左滑同义。
+    // 已确认或刷完不重复记录。滑动前捕获撤销凭据（Issue #232）。
     val recordSwipe: (Boolean) -> Unit = { liked ->
+        val before = controller.current
+        val wasRoomLiked = controller.liked
+        val preferenceUndo = if (isDemo) {
+            null
+        } else {
+            captureTodayPreferenceUndo(
+                TodayPreferenceStore.load(context), before, liked,
+            )
+        }
         controller.swipePreference(liked)?.let { swiped ->
+            pendingUndo = PendingTodayUndo(
+                outfit = swiped,
+                liked = liked,
+                preferenceUndo = preferenceUndo,
+                wasRoomLiked = wasRoomLiked,
+            )
+            swapNotice = null
             onPreference(swiped, liked)
             persistSavedState()
         }
         version++
     }
+    // 换一套只换不记态度（Issue #232）：中性推进，不回调喜好，
+    // 最后一套不循环并明说。
     val onSwap: () -> Unit = {
         if (swapEnabled) {
             swapping = true
             scope.launch {
                 delay(WenwenTokens.Motion.durationSwap.toLong())
-                recordSwipe(false)
+                pendingUndo = null
+                swapNotice = if (controller.swap()) {
+                    "已换一套，没记喜欢或不喜欢。"
+                } else {
+                    "已经是最后一套了。"
+                }
+                persistSavedState()
                 swapping = false
+                version++
+            }
+        }
+    }
+    // 撤销最近一次滑动（Issue #232）：先取消右滑落库的喜欢标记，
+    // 失败明说且不假装撤销成功；成功再恢复卡片与喜好分。
+    val onUndoSwipe: () -> Unit = {
+        val pending = pendingUndo
+        if (pending != null && controller.canUndoSwipe && !toggleBusy) {
+            toggleBusy = true
+            scope.launch {
+                val error = if (pending.liked && !pending.wasRoomLiked && !isDemo) {
+                    onToggleLike(pending.outfit, false)
+                } else {
+                    null
+                }
+                if (error != null) {
+                    toggleError = error
+                } else if (controller.undoSwipe() != null) {
+                    pending.preferenceUndo?.let {
+                        TodayPreferenceStore.undo(context, it)
+                    }
+                    if (pending.liked && !pending.wasRoomLiked) {
+                        controller.setLikedFor(pending.outfit.id, false)
+                    }
+                    pendingUndo = null
+                    toggleError = null
+                    swapNotice = "已撤销，回到刚才那套。"
+                    persistSavedState()
+                }
+                toggleBusy = false
                 version++
             }
         }
@@ -395,15 +517,21 @@ private fun TodayOutfitSection(
 
     Column {
         if (showHeader) {
-            TodayHeader(subtitle = subtitle, swapEnabled = swapEnabled, onSwapClick = onSwap)
+            TodayHeader(
+                subtitle = subtitle,
+                swapEnabled = swapEnabled,
+                onSwapClick = onSwap,
+                onWeatherClick = onWeatherClick,
+                weatherNotice = weatherNotice,
+            )
             Spacer(Modifier.height(6.dp))
         }
         TryOnHero(
             outfit = outfit,
             pageLabel = controller.pageLabel,
-            liked = controller.liked,
             swapping = swapping,
             isDemo = isDemo,
+            flyRequest = flyRequest,
             photoFileFor = photoFileFor,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
@@ -417,31 +545,10 @@ private fun TodayOutfitSection(
                     }
                 }
             },
-            onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
-            onLikeClick = {
-                // 爱心保留原有喜欢切换，不换卡、不记滑动喜好（评审 P1）；
-                // 喜好收集只走左右滑与换一套，收藏走下方收藏入口。
-                // 回写 Room 成功才翻状态，失败明示可重试（Issue #169）。
-                if (!toggleBusy) {
-                    toggleBusy = true
-                    val target = !controller.liked
-                    val current = controller.current
-                    scope.launch {
-                        val error = onToggleLike(current, target)
-                        if (error == null) {
-                            controller.setLikedFor(current.id, target)
-                            toggleError = null
-                        } else {
-                            toggleError = error
-                        }
-                        toggleBusy = false
-                        version++
-                    }
-                }
-            },
         )
         Spacer(Modifier.height(8.dp))
-        // 底部不喜欢/喜欢按钮与左右滑等价（Issue #150），手势不方便时也能收集喜好。
+        // 底部不喜欢/喜欢按钮与左右滑等价（Issue #150/#232）：
+        // 点按同样飞出大卡并渐显标记，动画后才提交喜好。
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -452,7 +559,11 @@ private fun TodayOutfitSection(
                 description = "不喜欢这套，左滑同义",
                 enabled = swapEnabled,
                 tintPink = false,
-                onClick = { if (swapEnabled) recordSwipe(false) },
+                onClick = {
+                    if (swapEnabled) {
+                        flyRequest = false to ((flyRequest?.second ?: 0) + 1)
+                    }
+                },
             )
             Spacer(Modifier.width(28.dp))
             PreferenceButton(
@@ -461,7 +572,11 @@ private fun TodayOutfitSection(
                 description = "喜欢这套，右滑同义",
                 enabled = swapEnabled,
                 tintPink = true,
-                onClick = { if (swapEnabled) recordSwipe(true) },
+                onClick = {
+                    if (swapEnabled) {
+                        flyRequest = true to ((flyRequest?.second ?: 0) + 1)
+                    }
+                },
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -525,6 +640,8 @@ private fun TodayOutfitSection(
                 )
                 .clickable(enabled = !controller.confirmed && !swapping) {
                     controller.confirm()
+                    pendingUndo = null
+                    swapNotice = null
                     persistSavedState()
                     version++
                 }
@@ -577,23 +694,51 @@ private fun TodayOutfitSection(
                 }
             },
         )
-        val notice = toggleError ?: when {
-            controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
+        // 三意图分开说（Issue #232）：喜欢多推类似、收藏存进收藏、
+        // 就穿这套是今天穿它；确认不谎称已写穿着记录。
+        val notice = toggleError ?: swapNotice ?: when {
+            controller.confirmed -> "已确认今天穿这套，明天再给你搭新的。"
             controller.finished ->
                 "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
             controller.lastSwipeLiked == true ->
-                "已记下喜欢，共喜欢 ${controller.likedCount} 套，继续滑。"
-            controller.lastSwipeLiked == false -> "已记下不喜欢，继续滑。"
+                "已记下喜欢，会多推类似的。共喜欢 ${controller.likedCount} 套，继续滑。"
+            controller.lastSwipeLiked == false ->
+                "已记下不喜欢，会少推类似的。继续滑。"
             else -> null
         }
         if (notice != null) {
             Spacer(Modifier.height(4.dp))
-            Text(
-                notice,
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    notice,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (pendingUndo != null && controller.canUndoSwipe) {
+                    Box(
+                        modifier = Modifier
+                            .height(WenwenTokens.Spacing.minTouchTarget)
+                            .clickable { onUndoSwipe() }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "撤销刚才的滑动"
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "撤销",
+                            style = WenwenTokens.Typography.caption.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.textPrimary,
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         YesterdayCard(
@@ -661,11 +806,11 @@ private fun SecondaryEntries(
     ) {
         SecondaryEntry(
             iconRes = if (favorited) R.drawable.ic_like_filled else R.drawable.ic_like,
-            label = if (favorited) "已收藏" else "收藏",
-            description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
+            label = if (favorited) "已收藏" else "收藏这套",
+            description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配，存进收藏",
             onClick = onFavoriteClick,
             tintPink = favorited,
-            modifier = Modifier.width(88.dp),
+            modifier = Modifier.width(104.dp),
         )
     }
 }
@@ -769,14 +914,13 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
 private fun TryOnHero(
     outfit: TodayOutfit,
     pageLabel: String,
-    liked: Boolean,
     swapping: Boolean,
     isDemo: Boolean,
+    /** 底部按钮飞出请求（方向加序号，Issue #232），与手势同一飞出流程。 */
+    flyRequest: Pair<Boolean, Int>? = null,
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onSwipe: (TodaySwipe) -> Unit,
-    onFullscreenClick: () -> Unit,
-    onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
@@ -789,6 +933,26 @@ private fun TryOnHero(
     // 回弹/飞出动画任务：新手势开始先取消，避免旧动画覆盖新拖动位移（评审 P2）
     var offsetJob by remember(outfit.id) { mutableStateOf<Job?>(null) }
     val progress = (dragOffsetPx / swipeThresholdPx).coerceIn(-1f, 1f)
+    // 按钮与无障碍动作统一飞出（Issue #232）：标记随位移渐显，
+    // 动画完成才提交滑动，与手势过阈值飞出口径一致。
+    fun requestFly(liked: Boolean) {
+        if (flying) return
+        offsetJob?.cancel()
+        flying = true
+        offsetJob = scope.launch {
+            animate(
+                dragOffsetPx,
+                if (liked) flyOutPx else -flyOutPx,
+                animationSpec = tween(180),
+            ) { v, _ -> dragOffsetPx = v }
+            onSwipe(if (liked) TodaySwipe.LIKE else TodaySwipe.SKIP)
+            dragOffsetPx = 0f
+            flying = false
+        }
+    }
+    LaunchedEffect(flyRequest?.second) {
+        flyRequest?.let { (liked, _) -> requestFly(liked) }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -879,12 +1043,12 @@ private fun TryOnHero(
                     }
                     // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
                     customActions = listOf(
-                        CustomAccessibilityAction("跳过这套") {
-                            onSwipe(TodaySwipe.SKIP)
+                        CustomAccessibilityAction("不喜欢这套") {
+                            requestFly(liked = false)
                             true
                         },
                         CustomAccessibilityAction("喜欢这套") {
-                            onSwipe(TodaySwipe.LIKE)
+                            requestFly(liked = true)
                             true
                         },
                     )
@@ -975,24 +1139,6 @@ private fun TryOnHero(
                     maxLines = 1,
                 )
             }
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
-            ) {
-                HeroCircleButton(
-                    iconRes = R.drawable.ic_expand,
-                    description = "全屏看试穿效果",
-                    dark = dark,
-                    onClick = onFullscreenClick,
-                )
-                HeroCircleButton(
-                    iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
-                    description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
-                    dark = dark,
-                    tintPink = liked,
-                    filled = liked,
-                    onClick = onLikeClick,
-                )
-            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1053,45 +1199,86 @@ private fun TryOnHero(
 }
 
 /**
- * 真实套大卡拼图（Issue #169）：外套占左半大格，其余四件右半
- * 两列两行，容器尺寸与演示大图一致不改几何。缺图走占位。
+ * 真实套大卡拼图（Issue #169/#232）：按实际件数拼，不留空格
+ * 冒充缺件。1 件全幅、2 件并排、3 件左大右二、4 件四宫格、
+ * 5 件左大右四。缺图走占位，容器尺寸不变不改几何。
  */
 @Composable
 private fun TodayRealPhotoCollage(
     items: List<TodayItem>,
     photoFileFor: (String) -> File?,
 ) {
-    Row(
-        modifier = Modifier.fillMaxSize().padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(modifier = Modifier.weight(1.15f).fillMaxSize()) {
-            TodayItemPhoto(items.getOrNull(0), photoFileFor)
+    @Composable
+    fun cell(index: Int, modifier: Modifier) {
+        Box(modifier = modifier) {
+            TodayItemPhoto(items.getOrNull(index), photoFileFor)
         }
-        Column(
-            modifier = Modifier.weight(1f).fillMaxSize(),
+    }
+    when (items.size) {
+        0, 1 -> Box(Modifier.fillMaxSize().padding(8.dp)) {
+            TodayItemPhoto(items.firstOrNull(), photoFileFor)
+        }
+        2 -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1f).fillMaxSize())
+            cell(1, Modifier.weight(1f).fillMaxSize())
+        }
+        3 -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1.15f).fillMaxSize())
+            Column(
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cell(1, Modifier.weight(1f).fillMaxWidth())
+                cell(2, Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+        4 -> Column(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    TodayItemPhoto(items.getOrNull(1), photoFileFor)
-                }
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    TodayItemPhoto(items.getOrNull(2), photoFileFor)
-                }
+                cell(0, Modifier.weight(1f).fillMaxSize())
+                cell(1, Modifier.weight(1f).fillMaxSize())
             }
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    TodayItemPhoto(items.getOrNull(3), photoFileFor)
+                cell(2, Modifier.weight(1f).fillMaxSize())
+                cell(3, Modifier.weight(1f).fillMaxSize())
+            }
+        }
+        else -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1.15f).fillMaxSize())
+            Column(
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    cell(1, Modifier.weight(1f).fillMaxSize())
+                    cell(2, Modifier.weight(1f).fillMaxSize())
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    TodayItemPhoto(items.getOrNull(4), photoFileFor)
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    cell(3, Modifier.weight(1f).fillMaxSize())
+                    cell(4, Modifier.weight(1f).fillMaxSize())
                 }
             }
         }
@@ -1171,48 +1358,6 @@ private fun SwipeMarker(
             color = colors.textPrimary,
             maxLines = 1,
         )
-    }
-}
-
-/** 大图右上圆钮：视觉直径 34，可点区域补到 44。 */
-@Composable
-private fun HeroCircleButton(
-    iconRes: Int,
-    description: String,
-    dark: Boolean,
-    onClick: () -> Unit,
-    tintPink: Boolean = false,
-    filled: Boolean = false,
-) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = Modifier
-            .size(WenwenTokens.Spacing.minTouchTarget)
-            .clickable { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-                if (filled) selected = true
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    if (dark) colors.iconBackground.copy(alpha = 0.92f)
-                    else colors.pageBackground.copy(alpha = 0.92f),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                tint = if (tintPink) colors.accentPink else colors.textPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
     }
 }
 
@@ -1353,7 +1498,7 @@ private fun TodayLoadingCard() {
             color = colors.textPrimary,
         )
         Text(
-            "天气和搭配一起准备，马上就好。",
+            "正在按你的衣橱搭配，马上就好。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
@@ -1363,6 +1508,7 @@ private fun TodayLoadingCard() {
 @Composable
 private fun TodayEmptyGuide(state: TodayUiState.Empty, onImportClick: () -> Unit) {
     val colors = LocalWenwenColors.current
+    val missing = state.missingLabels.joinToString("、").ifBlank { "上装、下装" }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1372,36 +1518,22 @@ private fun TodayEmptyGuide(state: TodayUiState.Empty, onImportClick: () -> Unit
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
-            "先录常穿的衣服",
+            "还差${missing}就能搭一套",
             style = WenwenTokens.Typography.titleSmall,
             color = colors.textPrimary,
         )
         Text(
-            "常穿的录满 ${state.targetCount} 件，就能开始给你搭了。" +
-                "现在已录 ${state.commonCount} 件。",
+            if (state.wardrobeCount > 0) {
+                "衣橱里已有 ${state.wardrobeCount} 件衣服。" +
+                    "一套需要上装加下装，或者一件连衣裙；" +
+                    "录入缺的部位后，就能用你的衣服搭了。"
+            } else {
+                "一套需要上装加下装，或者一件连衣裙；" +
+                    "录入后就能用你的衣服搭了。"
+            },
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground)
-                .semantics {
-                    contentDescription =
-                        "常穿已录 ${state.commonCount} 件，共需 ${state.targetCount} 件"
-                },
-        ) {
-            val fraction = (state.commonCount.toFloat() / state.targetCount).coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(8.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.accentCamel),
-            )
-        }
         WenwenPrimaryButton(text = "去录入衣服", onClick = onImportClick)
     }
 }
@@ -1463,6 +1595,14 @@ private fun TodayDarkPreview() {
 @Composable
 private fun TodayEmptyPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        TodayScreen(onNavigate = {}, initialState = TodayUiState.Empty(commonCount = 12))
+        TodayScreen(onNavigate = {}, initialState = TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12))
     }
 }
+
+/** 最近一次滑动的撤销凭据（Issue #232），只活在今日页会话内。 */
+private data class PendingTodayUndo(
+    val outfit: TodayOutfit,
+    val liked: Boolean,
+    val preferenceUndo: TodayPreferenceUndo?,
+    val wasRoomLiked: Boolean,
+)

@@ -255,7 +255,7 @@ class TodaySavedStateScreenTest {
                 } else {
                     TodayScreen(
                         onNavigate = {},
-                        initialState = TodayUiState.Empty(commonCount = 12),
+                        initialState = TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12),
                     )
                 }
             }

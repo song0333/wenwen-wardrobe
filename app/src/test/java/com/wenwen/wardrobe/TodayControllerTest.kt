@@ -9,7 +9,10 @@ import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.today.encodeTodayItemScores
 import com.wenwen.wardrobe.ui.today.todayOutfitKey
-import com.wenwen.wardrobe.ui.today.todaySubtitle
+import com.wenwen.wardrobe.ui.today.captureTodayPreferenceUndo
+import com.wenwen.wardrobe.ui.today.pickWeatherPackage
+import com.wenwen.wardrobe.ui.today.todayDateLine
+import com.wenwen.wardrobe.ui.today.undoTodayPreference
 import com.wenwen.wardrobe.ui.today.todaySwipeDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +27,7 @@ class TodayControllerTest {
         demoTodayOutfits.forEach { outfit ->
             assertEquals(5, outfit.items.size)
             assertTrue(outfit.reason.length <= 30)
-            assertTrue(outfit.weatherLine.isNotBlank())
+            assertTrue(outfit.weatherLine.isBlank())
         }
         assertEquals("羊绒大衣", demoTodayOutfits.first().items.first().name)
         // 每日推荐演示 10 套（Issue #137），套套五件、id 不重复
@@ -46,9 +49,10 @@ class TodayControllerTest {
         assertEquals(1, controller.skippedCount)
         assertEquals(1, controller.likedCount)
         assertEquals(true, controller.lastSwipeLiked)
-        // 换一套按钮与左滑同义
+        // 换一套只换不记态度（Issue #232）：不加不喜欢计数
         assertTrue(controller.swap())
-        assertEquals(2, controller.skippedCount)
+        assertEquals(1, controller.skippedCount)
+        assertEquals(1, controller.likedCount)
         assertEquals("4 / 10", controller.pageLabel)
         // 刷完剩余进入完成态，保留最后一套，不循环、不重复记录
         repeat(7) { controller.swipePreference(liked = true) }
@@ -175,12 +179,61 @@ class TodayControllerTest {
         assertFalse(controller.liked)
     }
 
-    @Test fun weatherFailureFallsBackToDateOnly() {
-        assertEquals("12月17日 星期四", todaySubtitle(null, "12月17日 星期四"))
-        assertEquals("12月17日 星期四", todaySubtitle(" ", "12月17日 星期四"))
+    @Test fun dateLineUsesRealDateAndWeatherPickerPrefersExactName() {
+        // Issue #232：日期按真实日期生成，不写死、不带假温度
         assertEquals(
-            "今天 12°C 多云 · 微风，适合穿羊绒大衣",
-            todaySubtitle("今天 12°C 多云 · 微风，适合穿羊绒大衣", "12月17日 星期四"),
+            "12月20日 星期日",
+            todayDateLine(java.time.LocalDate.of(2026, 12, 20)),
         )
+        assertEquals(
+            "1月1日 星期四",
+            todayDateLine(java.time.LocalDate.of(2026, 1, 1)),
+        )
+        assertEquals(
+            "pkg.weather",
+            pickWeatherPackage(mapOf("pkg.a" to "天气通", "pkg.weather" to "天气")),
+        )
+        assertEquals(
+            "pkg.a",
+            pickWeatherPackage(mapOf("pkg.a" to "天气通", "pkg.b" to "日历")),
+        )
+        assertNull(pickWeatherPackage(mapOf("pkg.b" to "日历")))
+    }
+
+    @Test fun undoSwipeRestoresIndexCountsAndPreference() {
+        // Issue #232：撤销恢复索引、完成态与计数，喜好分只反转这次
+        val controller = TodayController(demoDailyOutfits.take(2))
+        assertTrue(controller.swipePreference(liked = true) != null)
+        assertTrue(controller.swipePreference(liked = false) != null)
+        assertTrue(controller.finished)
+        val undone = controller.undoSwipe()
+        assertEquals(demoDailyOutfits[1], undone?.outfit)
+        assertEquals(false, undone?.liked)
+        assertFalse(controller.finished)
+        assertTrue(controller.canSwap)
+        assertEquals("2 / 2", controller.pageLabel)
+        assertEquals(1, controller.likedCount)
+        assertEquals(0, controller.skippedCount)
+        assertEquals(true, controller.lastSwipeLiked)
+        // 撤销凭据用完即失效，换一套后旧滑动不可撤销
+        assertNull(controller.undoSwipe())
+
+        val outfit = demoDailyOutfits.first()
+        val before = TodayPreferenceState(
+            itemScores = mapOf(outfit.items.first().id to 3),
+        )
+        val undo = captureTodayPreferenceUndo(before, outfit, liked = false)
+        val after = applyTodayPreference(before, outfit, liked = false)
+        // 期间另一套的写入保留，只反转这次操作
+        val other = demoDailyOutfits[1]
+        val withOther = applyTodayPreference(after, other, liked = true)
+        val restored = undoTodayPreference(withOther, undo)
+        assertEquals(3, restored.itemScores[outfit.items.first().id])
+        assertTrue(restored.skippedOutfitKeys.isEmpty())
+        assertEquals(setOf(todayOutfitKey(other)), restored.likedOutfitKeys)
+        // 同向重复滑 delta 为零，撤销不误伤先前记录
+        val repeatUndo = captureTodayPreferenceUndo(after, outfit, liked = false)
+        assertEquals(0, repeatUndo.delta)
+        assertEquals(after, undoTodayPreference(after, repeatUndo))
     }
 }
