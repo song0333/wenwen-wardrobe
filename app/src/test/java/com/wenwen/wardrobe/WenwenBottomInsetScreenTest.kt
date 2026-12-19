@@ -9,7 +9,7 @@ import org.junit.Test
  * 输入页底部避让算法（Issue #193）：键盘收起几何与迁移前一致，
  * 打开只算 ime 一次，动画中间值不跳动，底栏占用不留空洞。
  */
-class WenwenBottomInsetTest {
+class WenwenBottomInsetScreenTest {
 
     @Test fun keyboardClosedKeepsLegacyGeometry() {
         // 编辑页：导航栏 24 + 既有占用 16

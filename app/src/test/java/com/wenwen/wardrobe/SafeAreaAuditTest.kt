@@ -82,9 +82,7 @@ class SafeAreaAuditTest {
                 failures += "$page 登记文件不存在：$rel"
                 continue
             }
-            // 去掉行注释，注释里写了词串不算数；必须真作用到 modifier 上
-            val source = file.readLines()
-                .joinToString("\n") { it.substringBefore("//") }
+            val source = codeOnly(file)
             val topApplied = ".windowInsetsPadding(" in source ||
                 Regex("""\.padding\(\s*WindowInsets\.safeDrawing""").containsMatchIn(source)
             if (!topApplied || "WindowInsetsSides.Top" !in source) {
@@ -101,8 +99,16 @@ class SafeAreaAuditTest {
         assertTrue("安全区审计未通过：\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
-    private fun codeOnly(file: File): String = file.readLines()
-        .joinToString("\n") { it.substringBefore("//") }
+    /** 去掉块注释、行注释与字符串字面量，注释或字符串里的词串不算数。 */
+    private fun codeOnly(file: File): String {
+        val withoutBlockComments = file.readText()
+            .replace(Regex("""/\*[\s\S]*?\*/"""), " ")
+        return withoutBlockComments.lineSequence()
+            .joinToString("\n") { line ->
+                line.substringBefore("//")
+                    .replace(Regex("\"(\\\\.|[^\"\\\\])*\""), "\"\"")
+            }
+    }
 
     @Test fun inputPagesUseSharedImeModifierOnly() {
         val root = uiSourceRoot()
@@ -168,7 +174,10 @@ class SafeAreaAuditTest {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val source = codeOnly(file)
-                if ("BasicTextField(" in source || Regex("""(?<![A-Za-z])TextField\(""").containsMatchIn(source)) {
+                val hasTextField = listOf(
+                    "BasicTextField(", "OutlinedTextField(", "TextField(",
+                ).any { it in source }
+                if (hasTextField) {
                     found += file.relativeTo(root).path.replace(File.separatorChar, '/')
                 }
             }

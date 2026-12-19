@@ -153,8 +153,18 @@ class ImeSafeAreaScreenTest {
     }
 
     @Test fun pendingKeyboardOpenKeepsConfirmVisible() {
+        pendingContent(darkTheme = false)
+        captureEvidence("ime-pending-open-light")
+    }
+
+    @Test fun pendingKeyboardOpenKeepsConfirmVisibleDark() {
+        pendingContent(darkTheme = true)
+        captureEvidence("ime-pending-open-dark")
+    }
+
+    private fun pendingContent(darkTheme: Boolean) {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
                 PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
             }
         }
@@ -166,23 +176,57 @@ class ImeSafeAreaScreenTest {
         }
         assertTrue("待确认主按钮应存在", confirm != null)
         assertAboveKeyboard(confirm!!)
-        captureEvidence("ime-pending-open-light")
     }
 
     @Test fun selectorKeyboardOpenKeepsPrimaryButtonVisible() {
+        selectorContent(darkTheme = false)
+        captureEvidence("ime-selector-open-light")
+    }
+
+    @Test fun selectorKeyboardOpenKeepsPrimaryButtonVisibleDark() {
+        selectorContent(darkTheme = true)
+        captureEvidence("ime-selector-open-dark")
+    }
+
+    private fun selectorContent(darkTheme: Boolean) {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
                 ItemSelectorScreen(onBack = {}, isDemo = true)
             }
         }
         dispatchInsets(imeBottomPx = 300)
         assertAboveKeyboard("就换这件")
-        captureEvidence("ime-selector-open-light")
     }
 
     @Test fun wardrobeKeyboardOpenKeepsSearchVisible() {
+        wardrobeContent(darkTheme = false)
+        captureEvidence("ime-wardrobe-closed-light")
+        dispatchInsets(imeBottomPx = 300)
+        assertSearchAboveKeyboard()
+        captureEvidence("ime-wardrobe-open-light")
+    }
+
+    @Test fun wardrobeKeyboardOpenKeepsSearchVisibleDark() {
+        wardrobeContent(darkTheme = true)
+        captureEvidence("ime-wardrobe-closed-dark")
+        dispatchInsets(imeBottomPx = 300)
+        assertSearchAboveKeyboard()
+        captureEvidence("ime-wardrobe-open-dark")
+    }
+
+    private fun assertSearchAboveKeyboard() {
+        val node = composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "搜索框底边 ${node.boundsInRoot.bottom} 应在键盘顶边 500 上方",
+            node.boundsInRoot.bottom <= 500f,
+        )
+    }
+
+    private fun wardrobeContent(darkTheme: Boolean) {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
                 WenwenShell(
                     showsBottomBar = true,
                     selectedTab = WenwenRoute.Wardrobe,
@@ -198,23 +242,33 @@ class ImeSafeAreaScreenTest {
             }
         }
         dispatchInsets(imeBottomPx = 0)
-        captureEvidence("ime-wardrobe-closed-light")
-        dispatchInsets(imeBottomPx = 300)
-        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
-            .assertIsDisplayed()
-        captureEvidence("ime-wardrobe-open-light")
     }
 
     @Test fun aboutFeedbackKeyboardOpenKeepsSendVisible() {
+        aboutContent(darkTheme = false)
+        captureEvidence("ime-about-open-light")
+    }
+
+    @Test fun aboutFeedbackKeyboardOpenKeepsSendVisibleDark() {
+        aboutContent(darkTheme = true)
+        captureEvidence("ime-about-open-dark")
+    }
+
+    private fun aboutContent(darkTheme: Boolean) {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
                 AboutSettingsScreen(onBack = {})
             }
         }
         composeRule.onNodeWithText("反馈").performClick()
         composeRule.onNodeWithContentDescription("反馈内容").assertIsDisplayed()
         dispatchInsets(imeBottomPx = 300)
-        composeRule.onNodeWithText("发送反馈").assertIsDisplayed()
-        captureEvidence("ime-about-open-light")
+        val send = composeRule.onNodeWithText("发送反馈")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "发送反馈底边 ${send.boundsInRoot.bottom} 应在键盘顶边 500 上方",
+            send.boundsInRoot.bottom <= 500f,
+        )
     }
 }
