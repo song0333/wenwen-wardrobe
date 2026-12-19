@@ -43,6 +43,7 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.likes.LikesScreen
+import com.wenwen.wardrobe.ui.likes.LikesUiState
 import com.wenwen.wardrobe.ui.likes.likedOutfitId
 import com.wenwen.wardrobe.ui.likes.likedOutfitName
 import com.wenwen.wardrobe.ui.likes.likesUiState
@@ -544,13 +545,21 @@ fun WenwenApp(
     // 单品列表没读出来时同样算失败，不把缺失判定做假。
     val likesState = remember(
         roomOutfits, roomItems, outfitLoadFailed, wardrobeLoadFailed, outfitRefreshing,
+        outfitRepository, demoSession,
     ) {
-        likesUiState(
-            outfits = roomOutfits,
-            items = roomItems,
-            loadFailed = outfitLoadFailed || wardrobeLoadFailed,
-            refreshing = outfitRefreshing,
-        )
+        if (outfitRepository == null && !demoSession) {
+            // 生产缺仓储明示错误，不拿空列表冒充还没有喜欢。
+            LikesUiState.Error(
+                "本地库还没接好，重新打开 App 再试。",
+            )
+        } else {
+            likesUiState(
+                outfits = roomOutfits,
+                items = roomItems,
+                loadFailed = outfitLoadFailed || wardrobeLoadFailed,
+                refreshing = outfitRefreshing,
+            )
+        }
     }
     fun retryRoomOutfits() {
         if (outfitRepository == null) {
@@ -636,8 +645,11 @@ fun WenwenApp(
     val scope = rememberCoroutineScope()
     // 今日/洗牌右滑喜欢整套落库（Issue #168）：已有同组单品的搭配只改
     // 喜欢标记，收藏标记不动；没有才新建确定性 id 的喜欢搭配。
-    // 左滑跳过同套时取消喜欢，与喜好信号互斥口径一致。
+    // liked=false 只来自洗牌心形/抽屉的明确取消喜欢；今日左滑只是
+    // 跳过和负向信号，不取消已保存的喜欢（codex 方案评审 P1）。
     // 单品 id 为空或不在真实衣橱（演示牌组）不写真实库，不污染。
+    // 写入用 Mutex 串行化，避免并发回调重复建套或互相覆盖。
+    val likeMutex = remember { Mutex() }
     fun persistLike(itemIds: List<String>, firstItemName: String, liked: Boolean) {
         val repository = outfitRepository ?: return
         if (itemIds.isEmpty() || itemIds.any { it.isBlank() }) return
@@ -645,25 +657,33 @@ fun WenwenApp(
         if (!realIds.containsAll(itemIds)) return
         scope.launch {
             try {
-                val existing = repository.observeOutfits().first()
-                    .firstOrNull { sameItemSet(it.itemIds, itemIds) }
-                if (liked) {
-                    val outfitId = existing?.id ?: likedOutfitId(itemIds)
-                    if (existing == null) {
-                        repository.upsertOutfit(
-                            Outfit(
-                                id = outfitId,
-                                name = likedOutfitName(firstItemName),
-                                itemIds = itemIds,
-                                isLiked = true,
-                            ),
-                        )
+                likeMutex.withLock {
+                    val existing = repository.observeOutfits().first()
+                        .firstOrNull { sameItemSet(it.itemIds, itemIds) }
+                    val updated = if (liked) {
+                        if (existing == null) {
+                            repository.upsertOutfit(
+                                Outfit(
+                                    id = likedOutfitId(itemIds),
+                                    name = likedOutfitName(firstItemName),
+                                    itemIds = itemIds,
+                                    isLiked = true,
+                                ),
+                            )
+                        } else {
+                            repository.updateLiked(existing.id, true)
+                        }
+                    } else if (existing?.isLiked == true) {
+                        repository.updateLiked(existing.id, false)
+                    } else {
+                        existing
                     }
-                    // 已有搭配 upsert 保留库中标记，这里显式置喜欢兜底
-                    // 移除后重新喜欢同一套的情况。
-                    repository.updateLiked(outfitId, true)
-                } else if (existing?.isLiked == true) {
-                    repository.updateLiked(existing.id, false)
+                    // 写入时搭配已被删等情况返回空，不静默报成功。
+                    likesMessage = if (updated == null) {
+                        "喜欢没能存好，去喜欢页看看，可以再滑一次"
+                    } else {
+                        null
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -2502,13 +2522,17 @@ fun WenwenApp(
                 // 不是真实衣橱单品，写进去只会污染后续真实推荐排序。
                 if (!todayIsDemo) {
                     TodayPreferenceStore.record(context, outfit, liked)
-                    // 右滑喜欢整套落库进喜欢页，左滑同套取消喜欢
-                    // （Issue #168）；喜好分只喂排序，不在界面展示。
-                    persistLike(
-                        itemIds = outfit.items.map { it.id },
-                        firstItemName = outfit.items.firstOrNull()?.name.orEmpty(),
-                        liked = liked,
-                    )
+                    // 右滑喜欢整套落库进喜欢页（Issue #168）；左滑只是
+                    // 跳过，不取消已保存的喜欢。喜好分只喂排序不展示。
+                    // 今日卡片心形仍是内存切换，属 #169 今日线，本 PR
+                    // 只覆盖右滑与底部喜欢按钮。
+                    if (liked) {
+                        persistLike(
+                            itemIds = outfit.items.map { it.id },
+                            firstItemName = outfit.items.firstOrNull()?.name.orEmpty(),
+                            liked = true,
+                        )
+                    }
                 }
             },
         )

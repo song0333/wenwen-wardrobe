@@ -86,7 +86,7 @@ fun likesUiState(
         liked.isEmpty() && refreshing -> LikesUiState.Loading
         liked.isEmpty() -> LikesUiState.Empty
         else -> {
-            val itemsById = items.associateBy { it.id }
+            val itemsById = items.filter { it.deletedAt == null }.associateBy { it.id }
             LikesUiState.Content(
                 entries = liked
                     .sortedByDescending { it.updatedAt }
