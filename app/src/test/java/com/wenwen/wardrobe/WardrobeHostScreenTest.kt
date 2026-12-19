@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -214,7 +215,7 @@ class WardrobeHostScreenTest {
             .performTextInput("大衣")
         // 全部筛选下衬衫已被搜索挡住，单独证明搜索作用于结果集。
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("外套").performClick()
+        composeRule.onNodeWithContentDescription("外套").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 切今日再回衣橱：宿主 holder 按 Tab 隔离保留本页状态。
@@ -259,7 +260,7 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
         composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("全部").performClick()
+        composeRule.onNodeWithContentDescription("全部").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
                 .fetchSemanticsNodes().isNotEmpty()
