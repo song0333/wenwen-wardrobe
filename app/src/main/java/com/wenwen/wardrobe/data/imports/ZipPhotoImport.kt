@@ -37,14 +37,18 @@ data class ZipImportSummary(
 
     /** 给朋友看的一句汇总，数字口径与字段一致。 */
     fun message(): String {
-        fatalMessage?.let { return it }
         val parts = mutableListOf("导入 $importedCount 张")
         if (duplicates > 0) parts += "重复跳过 $duplicates 张"
         if (badImages > 0) parts += "坏图跳过 $badImages 张"
         if (tooLarge > 0) parts += "太大跳过 $tooLarge 张"
         if (skippedNonImage > 0) parts += "非图片跳过 $skippedNonImage 个"
         if (truncated) parts += "包太大，后面的没处理"
-        return parts.joinToString("，") + "。照片已存好，后台识别中"
+        val summary = parts.joinToString("，")
+        return if (fatalMessage != null) {
+            "$fatalMessage（$summary）"
+        } else {
+            "$summary。照片已存好，后台识别中"
+        }
     }
 }
 
@@ -107,23 +111,40 @@ fun importZipPhotos(
                     baseName.startsWith(".")
                 ) {
                     if (!entry.isDirectory) skippedNonImage++
+                    // 跳过条目也按实际解压字节计数排空，超累计预算整包截断，
+                    // 不让 nextEntry 暗中排空绕过限额。
+                    val drained = drainCapped(zip, limits.maxTotalBytes - totalBytes)
+                    if (drained < 0) {
+                        truncated = true
+                        break
+                    }
+                    totalBytes += drained
                     continue
                 }
                 val extension = baseName.substringAfterLast('.', "")
                     .lowercase()
                 if (extension !in IMAGE_EXTENSIONS) {
                     skippedNonImage++
+                    val drained = drainCapped(zip, limits.maxTotalBytes - totalBytes)
+                    if (drained < 0) {
+                        truncated = true
+                        break
+                    }
+                    totalBytes += drained
                     continue
                 }
                 // 按实际解压流限字节，超限只跳这一张，继续下一条目。
                 val bytes = readEntryCapped(zip, limits.maxEntryBytes)
                 if (bytes == null) {
                     tooLarge++
+                    // 超限条目剩余字节同样计数排空，超累计预算整包截断。
                     totalBytes += limits.maxEntryBytes
-                    if (totalBytes > limits.maxTotalBytes) {
+                    val drained = drainCapped(zip, limits.maxTotalBytes - totalBytes)
+                    if (drained < 0) {
                         truncated = true
                         break
                     }
+                    totalBytes += drained
                     continue
                 }
                 totalBytes += bytes.size
@@ -147,6 +168,9 @@ fun importZipPhotos(
                 } catch (e: PhotoImportException.Undecodable) {
                     badImages++
                 } catch (e: PhotoImportException.EmptySource) {
+                    badImages++
+                } catch (e: PhotoImportException.EncodeFailed) {
+                    // 单张编码失败按坏图跳过，不中止整包。
                     badImages++
                 } catch (e: PhotoImportException.SourceTooLarge) {
                     tooLarge++
@@ -200,4 +224,18 @@ private fun readEntryCapped(zip: ZipInputStream, maxBytes: Long): ByteArray? {
         out.write(buffer, 0, read)
     }
     return out.toByteArray()
+}
+
+/** 排空当前条目并计数，实际字节超预算返回 -1，调用方整包截断不再读。 */
+private fun drainCapped(zip: ZipInputStream, budget: Long): Long {
+    if (budget < 0) return -1
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val read = zip.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > budget) return -1
+    }
+    return total
 }

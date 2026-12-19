@@ -183,4 +183,35 @@ class ZipPhotoImportTest {
         assertTrue(message.contains("重复跳过 1 张"))
         assertTrue(message.contains("后台识别"))
     }
+
+    @Test fun hugeNonImageCountsTowardTotalBudget() {
+        val random = kotlin.random.Random(7)
+        val zip = zipOf(
+            "big.bin" to random.nextBytes(3000),
+            "a.jpg" to byteArrayOf(1),
+        )
+        val summary = import(zip, limits = ZipImportLimits(maxTotalBytes = 2000))
+        assertTrue(summary.truncated)
+        assertEquals(0, summary.importedCount)
+        assertEquals(1, summary.skippedNonImage)
+    }
+
+    @Test fun encodeFailureIsBadImageNotFatal() {
+        val zip = zipOf(
+            "bad.jpg" to byteArrayOf(0),
+            "good.jpg" to byteArrayOf(1),
+        )
+        val summary = import(zip) { bytes ->
+            if (bytes[0] == 0.toByte()) {
+                PhotoImportException.EncodeFailed(
+                    com.wenwen.wardrobe.data.photo.PhotoTier.LIST,
+                )
+            } else {
+                null
+            }
+        }
+        assertEquals(1, summary.importedCount)
+        assertEquals(1, summary.badImages)
+        assertEquals(null, summary.fatalMessage)
+    }
 }

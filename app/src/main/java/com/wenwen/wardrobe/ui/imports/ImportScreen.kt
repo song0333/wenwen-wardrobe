@@ -239,7 +239,7 @@ fun ImportScreen(
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
-                        notice ?: statusText ?: "智能抠图 · 自动识别颜色与品类",
+                        statusText ?: "智能抠图 · 自动识别颜色与品类",
                         style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
                         color = colors.textSecondary,
                         maxLines = 1,
