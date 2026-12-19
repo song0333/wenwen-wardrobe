@@ -2270,6 +2270,10 @@ fun WenwenApp(
                 // 重启后清单不在内存：先按当前源重新检查，取本次成功源再下载，
                 // 不凭旧状态或旧成功源直接下包。
                 val manifest = updateManifest ?: run {
+                    // 重新检查期间明确忙碌，切源/切渠道会被拒绝。
+                    settingsDetailState = settingsDetailState.copy(
+                        updatePhase = UpdatePhase.Checking,
+                    )
                     val channel = updateChannel
                     val sourceConfig = updateSourceConfig
                     when (
@@ -2285,6 +2289,12 @@ fun WenwenApp(
                             if (generation != downloadGeneration) return@launch
                             updateManifest = fetched.manifest
                             updateSuccessSource = fetched.config
+                            settingsDetailState = settingsDetailState.copy(
+                                updatePhase = UpdatePhase.Downloading(
+                                    fetched.manifest.versionName,
+                                    0f,
+                                ),
+                            )
                             fetched.manifest
                         }
                         is UpdateFetchResult.TransportFailure -> {
@@ -2419,7 +2429,8 @@ fun WenwenApp(
     fun toggleUpdateChannel() {
         val phase = settingsDetailState.updatePhase
         if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
-            phase is UpdatePhase.Verifying
+            phase is UpdatePhase.Verifying || phase is UpdatePhase.InstallPendingAuth ||
+            phase is UpdatePhase.InstallSystemConfirm
         ) {
             return
         }

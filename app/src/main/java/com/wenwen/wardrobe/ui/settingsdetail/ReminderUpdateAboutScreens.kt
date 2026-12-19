@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.settingsdetail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -402,7 +403,10 @@ private fun UpdateSourceDialog(
                 ).forEach { (kind, label) ->
                     Row(
                         Modifier.fillMaxWidth().height(48.dp)
-                            .clickable(role = Role.RadioButton) { picked = kind }
+                            .selectable(
+                                selected = picked == kind,
+                                role = Role.RadioButton,
+                            ) { picked = kind }
                             .semantics {
                                 contentDescription = "更新源选项 $label"
                             },
