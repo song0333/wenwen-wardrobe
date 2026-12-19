@@ -2387,7 +2387,7 @@ fun WenwenApp(
                 settingsDetailState = settingsDetailState.copy(
                     updatePhase = if (phase is UpdatePhase.Verifying) {
                         UpdatePhase.VerifyFailed(
-                            manifest.versionName,
+                            updateManifest?.versionName ?: "",
                             error.message ?: "校验失败，旧版保留，可重试",
                         )
                     } else {
