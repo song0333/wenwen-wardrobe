@@ -2,7 +2,7 @@
 
 ## 2026-12-19 长列表 Lazy 基础与基线（Issue #192 的 192a 段，父 #159）
 
-- 改了什么：新增 ui/components/WenwenLazyList.kt 通用懒列（稳定 key 用业务 id、contentType 常量、底部留白默认令牌 92dp、header 段），新增 LazyListBaselineTest（首屏只组合可见项、稳定 key 增删不串位、留白令牌口径、已 Lazy 页稳定 key 审计、待接线集合页清单），新增 docs/LAZY-LIST-BASELINE.md 盘点已 Lazy 页、待 192b 接线页与短表单不强改理由。不改任何页面，不碰 #209/#210/#211 热点文件。
+- 改了什么：新增 ui/lazy/WenwenLazyList.kt 通用懒列（稳定 key 用业务 id、contentType 常量、底部留白默认令牌 92dp、header 段），新增 LazyListBaselineTest（首屏只组合可见项、稳定 key 增删不串位、留白令牌口径、已 Lazy 页稳定 key 审计、待接线集合页清单），新增 docs/LAZY-LIST-BASELINE.md 盘点已 Lazy 页、待 192b 接线页与短表单不强改理由。不改任何页面，不碰 #209/#210/#211 热点文件。
 - 为什么改：治顺并行安排把 #192 拆 192a 基础与 192b 页面接线，192b 等 #187/#188/#191 合入后逐页做；先把 key/contentType/留白口径与门禁定一处，接线时页面不各写一份。
 - 影响页面：不涉及界面几何，无 361x800 亮暗页面对比；影响后续收藏/喜欢/洗牌/试穿/搭配/待确认接线口径。真机滚动抽检在 192b 后，荣耀先验。
 - 谁确认：用户 2026-12-19 定治顺多 PR 并行推进，补位线认领 192a。codex high 方案会话断流无结论已记录，终审绑定 PR head 记录在 PR。

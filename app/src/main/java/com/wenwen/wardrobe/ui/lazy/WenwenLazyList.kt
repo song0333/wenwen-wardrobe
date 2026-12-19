@@ -1,4 +1,4 @@
-package com.wenwen.wardrobe.ui.components
+package com.wenwen.wardrobe.ui.lazy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues

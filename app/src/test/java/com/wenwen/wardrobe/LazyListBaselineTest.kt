@@ -9,9 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import com.wenwen.wardrobe.ui.components.WenwenLazyColumn
-import com.wenwen.wardrobe.ui.components.WenwenLazyContentType
-import com.wenwen.wardrobe.ui.components.wenwenLazyBottomPadding
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyColumn
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
+import com.wenwen.wardrobe.ui.lazy.wenwenLazyBottomPadding
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File

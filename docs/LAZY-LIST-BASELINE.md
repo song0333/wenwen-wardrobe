@@ -4,7 +4,7 @@
 
 ## 通用口径
 
-- 集合页统一走 `ui/components/WenwenLazyList.kt` 的 `WenwenLazyColumn`：稳定 key 用业务 id，不用下标；contentType 用 `WenwenLazyContentType` 常量区分卡片种类。
+- 集合页统一走 `ui/lazy/WenwenLazyList.kt` 的 `WenwenLazyColumn`：稳定 key 用业务 id，不用下标；contentType 用 `WenwenLazyContentType` 常量区分卡片种类。
 - 底部留白默认令牌 `BottomBar.contentBottomPadding` 92dp，滚到底最后一项完整可点，底栏总占用 76dp 不遮挡。
 - 首屏只组合可见项；增删锚定原单品 id，不跳顶不错位。
 - 几何与设计不变：192b 每页附 361x800 亮暗改前改后对比与数值清单，差值超 1dp 标超差。
