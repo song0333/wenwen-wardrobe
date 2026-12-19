@@ -1,0 +1,95 @@
+package com.wenwen.wardrobe.ui.navigation
+
+/**
+ * 页面转场与预测性返回的纯逻辑（Issue #194）。
+ *
+ * 口径：二级页短淡入、无横向滑入，避免与今日叠卡和洗牌
+ * 左右滑手势混淆；预测性返回进度只驱动当前页轻微缩放与变淡，
+ * 取消手势不改栈；减少动效（系统动画缩放为 0 或应用内开关）
+ * 时静态切换。时长与曲线对齐 UI-SPECS 页面切换定版 280ms 标准缓出。
+ */
+object WenwenTransitions {
+    /** 进入淡入时长毫秒。 */
+    const val ENTER_FADE_MS: Int = 280
+
+
+    /** 预测返回拖满时当前页最小缩放。 */
+    const val PREDICTIVE_MIN_SCALE: Float = 0.94f
+
+    /** 预测返回拖满时当前页最小不透明度。 */
+    const val PREDICTIVE_MIN_ALPHA: Float = 0.65f
+
+    /** 快速连退防重复弹栈窗口毫秒。 */
+    const val BACK_DEBOUNCE_MS: Long = 80L
+
+    /**
+     * 是否减少动效：系统动画缩放为 0 或应用内开关开启任一成立。
+     * 与设置页 reduceMotionEffective 同口径，不新增设置项。
+     */
+    fun reduceMotion(systemAnimatorScale: Float, manualSwitch: Boolean): Boolean =
+        systemAnimatorScale == 0f || manualSwitch
+
+    /** 转场时长：减少动效时为 0（静态切换），否则短淡入淡出。 */
+    fun enterDurationMs(reduceMotion: Boolean): Int =
+        if (reduceMotion) 0 else ENTER_FADE_MS
+
+
+    /** 预测返回进度（0..1，越界钳制）映射到当前页缩放。 */
+    fun predictiveScale(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        return 1f - (1f - PREDICTIVE_MIN_SCALE) * p
+    }
+
+    /** 预测返回进度（0..1，越界钳制）映射到当前页不透明度。 */
+    fun predictiveAlpha(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        return 1f - (1f - PREDICTIVE_MIN_ALPHA) * p
+    }
+}
+
+/**
+ * 返回防重复弹栈闸门：同一窗口内只放行第一次返回，
+ * 快速连退、预测返回完成与普通返回同帧到达时不重复弹栈。
+ * 三种返回（系统手势、系统按钮、页面返回按钮）共用同一闸门
+ * 与同一清理逻辑，落点一致。
+ */
+class BackGestureGuard(
+    private val debounceMs: Long = WenwenTransitions.BACK_DEBOUNCE_MS,
+) {
+    private var lastAcceptedAtMs: Long? = null
+    private var lastAcceptedKey: String? = null
+
+    /**
+     * 是否放行本次返回：同一页面（key 相同）窗口内重复触发拒绝，
+     * 落到新页（key 不同）立即放行，逐级返回不被吞。
+     */
+    fun tryAccept(nowMs: Long, key: String = ""): Boolean {
+        val last = lastAcceptedAtMs
+        if (last != null && key == lastAcceptedKey && nowMs - last < debounceMs) {
+            return false
+        }
+        lastAcceptedAtMs = nowMs
+        lastAcceptedKey = key
+        return true
+    }
+
+    /** 测试重置。 */
+    fun reset() {
+        lastAcceptedAtMs = null
+        lastAcceptedKey = null
+    }
+}
+
+/**
+ * 转场目标：Tab 加导航条目。不能只用路由，否则详情页不同
+ * itemId 会复用错误页面状态（codex 方案评审）。
+ */
+data class WenwenTransitionTarget(
+    val tab: WenwenRoute,
+    val entry: WenwenNavEntry,
+) {
+    val stateKey: String
+        get() = wenwenSaveableStateKey(tab, entry)
+}
