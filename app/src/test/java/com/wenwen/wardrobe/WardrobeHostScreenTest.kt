@@ -234,9 +234,9 @@ class WardrobeHostScreenTest {
         // 进详情返回：衣橱页离组合再恢复，搜索筛选不丢。
         composeRule.onNodeWithContentDescription("我的大衣，驼色").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("返回衣橱").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("单品详情").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("返回衣橱").performClick()
+        composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
