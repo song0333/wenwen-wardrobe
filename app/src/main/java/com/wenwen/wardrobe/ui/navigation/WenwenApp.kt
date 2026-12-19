@@ -2121,6 +2121,7 @@ fun WenwenApp(
                 ) {
                     settingsDetailState = settingsDetailState.copy(
                         updatePhase = UpdatePhase.Failed("暂时没连上更新服务，稍后可重试"),
+                        updateSourceNotice = null,
                     )
                 }
                 return@launch
