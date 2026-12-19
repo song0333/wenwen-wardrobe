@@ -91,13 +91,15 @@ class WardrobeSavedStateTest {
         assertEquals(anchor, saved.scrollAnchor())
         // Saver 往返后整份一致，搜索词含分隔符也不串位。
         val tricky = saved.copy(query = "a;b=c,d")
-        val restored = with(saverScope) {
-            WardrobeSavedStateSaver.restore(WardrobeSavedStateSaver.save(tricky)!!)
+        val savedList = with(saverScope) {
+            with(WardrobeSavedStateSaver) { save(tricky) }
         }
+        val restored = WardrobeSavedStateSaver.restore(savedList!!)
         assertEquals(tricky, restored)
-        val anchorRestored = with(saverScope) {
-            WardrobeScrollAnchorSaver.restore(WardrobeScrollAnchorSaver.save(anchor)!!)
+        val anchorList = with(saverScope) {
+            with(WardrobeScrollAnchorSaver) { save(anchor) }
         }
+        val anchorRestored = WardrobeScrollAnchorSaver.restore(anchorList!!)
         assertEquals(anchor, anchorRestored)
     }
 
