@@ -334,12 +334,26 @@ class UpdateClient(
             if (UpdateCrypto.sha256(partial) != manifest.sha256) {
                 throw UpdateValidationException("安装包校验失败")
             }
+        } catch (error: UpdateValidationException) {
+            partial.delete()
+            throw error
+        } catch (error: UpdateTransportFailureException) {
+            partial.delete()
+            throw error
+        } catch (error: IOException) {
+            // 本地文件关闭、读回算哈希等本地 I/O 错误归校验失败，
+            // 不切源，也不逸出结果类型之外。
+            partial.delete()
+            throw UpdateValidationException("安装包保存失败")
         } catch (error: Throwable) {
             partial.delete()
             throw error
         }
         destination.delete()
-        check(partial.renameTo(destination)) { "安装包保存失败" }
+        if (!partial.renameTo(destination)) {
+            partial.delete()
+            throw UpdateValidationException("安装包保存失败")
+        }
         return destination
     }
 

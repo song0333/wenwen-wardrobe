@@ -780,4 +780,35 @@ class UpdateSourceTest {
         )
         assertTrue(transport.visited.isEmpty())
     }
+
+    // 本地读回算哈希失败归校验失败不切源：下载后半包被换成目录。
+    @Test
+    fun localReadBackFailureDoesNotFallBack() {
+        val manifest = UpdateManifest.parse(manifestJson())
+        val destination = tempDestination()
+        val partial = File(destination.parentFile, "update.apk.part")
+        val sabotaging = object : InputStream() {
+            private val delegate = ByteArrayInputStream(apkBytes)
+            override fun read(): Int = delegate.read()
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val read = delegate.read(buffer, offset, length)
+                if (read < 0) {
+                    partial.delete()
+                    partial.mkdirs()
+                }
+                return read
+            }
+        }
+        val transport = FakeTransport {
+            UpdateTransportResponse(200, sabotaging)
+        }
+        val result = client(transport).downloadApk(
+            manifest,
+            UpdateSourceConfig.Primary,
+            destination,
+        )
+        assertTrue(result is UpdateDownloadResult.ValidationFailure)
+        assertEquals(1, transport.visited.size)
+        assertFalse(destination.exists())
+    }
 }
