@@ -188,6 +188,8 @@ class SettingsDetailScreenTest {
                 "http://127.0.0.1/x",
             ),
         )
+        // 弹窗内输入框光标闪烁让 Compose 不 idle，冻结时钟手动推进。
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 UpdateSettingsScreen(
@@ -199,6 +201,7 @@ class SettingsDetailScreenTest {
         }
         composeRule.onNodeWithContentDescription("更新源，自定义 127.0.0.1 · 点按切换")
             .performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
         composeRule.onNodeWithText("保存").performClick()
         assertEquals(null, saved)
