@@ -1821,7 +1821,11 @@ fun WenwenApp(
                 version++
             },
             onPreference = { outfit, liked ->
-                TodayPreferenceStore.record(context, outfit, liked)
+                // 演示套滑动不写真实喜好分（评审 P1）：演示单品 id
+                // 不是真实衣橱单品，写进去只会污染后续真实推荐排序。
+                if (!todayIsDemo) {
+                    TodayPreferenceStore.record(context, outfit, liked)
+                }
             },
         )
     } else {

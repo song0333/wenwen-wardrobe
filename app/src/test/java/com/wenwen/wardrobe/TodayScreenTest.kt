@@ -61,11 +61,12 @@ class TodayScreenTest {
         composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
         assertEquals(listOf(false, true), preferences)
 
-        // 卡内喜欢按钮不被手势层挡住，与右滑同义进下一套
+        // 卡内爱心保留原有喜欢切换：不被手势层挡住，不换卡，
+        // 不记滑动喜好（评审 P1，喜好收集只走左右滑）
         composeRule.onNodeWithContentDescription("喜欢这套搭配").performClick()
         composeRule.mainClock.advanceTimeBy(400)
-        composeRule.onNodeWithText("4 / 10").assertIsDisplayed()
-assertEquals(listOf(false, true, true), preferences)
+        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        assertEquals(listOf(false, true), preferences)
     }
 
     @Test fun heroVerticalSwipeDoesNotSwitchOutfit() {

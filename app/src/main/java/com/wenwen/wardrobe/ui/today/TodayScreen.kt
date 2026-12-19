@@ -309,8 +309,10 @@ private fun TodayOutfitSection(
             },
             onFullscreenClick = { onNavigate(WenwenRoute.TryOn) },
             onLikeClick = {
-                // 爱心与右滑同义：喜欢这套并进下一套，喜好一并收集。
-                if (swapEnabled) recordSwipe(true)
+                // 爱心保留原有喜欢切换，不换卡、不记滑动喜好（评审 P1）；
+                // 喜好收集只走左右滑与换一套，收藏走下方收藏入口。
+                controller.toggleLike()
+                version++
             },
         )
         Spacer(Modifier.height(6.dp))

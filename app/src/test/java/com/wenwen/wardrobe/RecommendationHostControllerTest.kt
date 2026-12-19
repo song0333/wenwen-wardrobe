@@ -154,6 +154,48 @@ class RecommendationHostControllerTest {
         assertEquals(10, fallback.outfits.size)
     }
 
+    @Test fun thirtyThreeRealItemsProduceTenRealOutfitsOrDemoFallback() {
+        // 用户已有 33 件真衣服（Issue #137 评审 P2）：五部位齐全时
+        // 直接出真实推荐 10 套，不只剩录入入口；缺配饰部位时
+        // 回退演示 10 套显示穿搭卡并标演示，不整卡消失。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id,
+            name = "真实$id",
+            category = category,
+            colorName = "米白",
+            photoHash = "$id.webp",
+        )
+        val full33 = buildList {
+            repeat(7) { add(real("outer-$it", Category.OUTERWEAR)) }
+            repeat(7) { add(real("top-$it", Category.TOP)) }
+            repeat(7) { add(real("bottom-$it", Category.BOTTOM)) }
+            repeat(6) { add(real("shoes-$it", Category.SHOES)) }
+            repeat(6) { add(real("bag-$it", Category.BAG)) }
+        }
+        assertEquals(33, full33.size)
+        val host = buildHostRecommendation(full33, emptyList(), isDemo = false)
+        assertEquals(10, host.todayOutfits.size)
+        assertEquals(
+            10,
+            host.todayOutfits.map { it.items.map { item -> item.id } }.distinct().size,
+        )
+        val display = todayDisplayFor(host, isDemo = false)
+        assertTrue(!display.isDemo)
+        assertTrue(display.outfits.all { outfit ->
+            outfit.items.all { it.id in full33.map { item -> item.id } }
+        })
+
+        val noBag33 = full33.filter { it.category != Category.BAG } +
+            (0 until 6).map { real("extra-top-$it", Category.TOP) }
+        assertEquals(33, noBag33.size)
+        val insufficient = buildHostRecommendation(noBag33, emptyList(), isDemo = false)
+        assertTrue(insufficient.todayOutfits.isEmpty())
+        val fallback = todayDisplayFor(insufficient, isDemo = false)
+        assertEquals(demoDailyOutfits, fallback.outfits)
+        assertEquals(10, fallback.outfits.size)
+        assertTrue(fallback.isDemo)
+    }
+
     @Test fun preferenceScoresReorderTodayFirstOutfit() {
         // 左右滑喜好分喂排序：给条纹衬衫高分，首套上衣换成它
         val host = buildHostRecommendation(
