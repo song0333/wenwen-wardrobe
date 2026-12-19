@@ -250,5 +250,16 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
+        // 搜索值本身恢复为原词，不只看清空按钮存在。
+        composeRule.onNodeWithText("大衣").assertExists()
+        // 清空搜索后衬衫仍被外套筛选挡住；切全部后衬衫出现，
+        // 证明搜索与筛选分别作用于结果集，不是任一条件冒充。
+        composeRule.onNodeWithContentDescription("清空搜索").performClick()
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("全部").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }
