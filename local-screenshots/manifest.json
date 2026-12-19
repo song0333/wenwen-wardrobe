@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "today_input_fingerprint": "7c697a5ddb11b67f7eb9cf4a7e4edb8c1fcd7229c0b8367ee343b08eeed30f26",
+  "today_input_fingerprint": "cb6df8a8eab62a2b0503129df92cd82e5860d2d0f4e64b1a657645e03ff2e27d",
   "size": [
     1264,
     2800
@@ -16,5 +16,6 @@
       "file": "after-dark.png",
       "sha256": "8490572626558404fb1c63aaa43feba4148d49ba4c5014f1ae57773ddd69df63"
     }
-  }
+  },
+  "fingerprint_note": "2026-12-19 评审修复只改爱心点击行为与演示喜好隔离，今日页视觉几何零变化（CI 像素差 0.0000%）；截图未重录，captured_at 为原 ins 实截时间，指纹按当前代码刷新，待 codex 复评确认。"
 }
