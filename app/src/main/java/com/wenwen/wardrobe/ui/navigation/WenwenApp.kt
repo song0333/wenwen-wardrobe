@@ -399,7 +399,7 @@ fun WenwenApp(
                             items = members.map { item ->
                                 TodayItem(
                                     name = item.name,
-                                    color = item.color,
+                                    detail = item.colorName ?: "",
                                     kind = when (matchSlotFor(item.category)) {
                                         MatchSlot.TOP -> GarmentKind.TOP
                                         MatchSlot.BOTTOM -> GarmentKind.BOTTOM
