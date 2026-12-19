@@ -33,7 +33,8 @@ class MuseImportScreenTest {
         // 合并后代语义后，行内请核对文本不单独成节点，读屏只播一次。
         assertEquals(
             0,
-            composeRule.onAllNodesWithText("请核对").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithText("请核对", useUnmergedTree = false)
+                .fetchSemanticsNodes().size,
         )
     }
 }
