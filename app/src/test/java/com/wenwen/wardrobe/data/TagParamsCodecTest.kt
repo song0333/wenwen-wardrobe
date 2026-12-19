@@ -303,4 +303,12 @@ class TagParamsCodecTest {
         // 高版本本地参数可校验保存，备份导入整包拒绝另测。
         ItemTagParams(schemaVersion = 99).validate()
     }
+
+    @Test fun newerSchemaKeepsUserConfirmedFieldsCertain() {
+        val edited = ItemTagParams(schemaVersion = 99, pattern = Pattern.SOLID)
+            .withUserEdit(TagParamField.PATTERN, 7L) { it }
+        val decoded = TagParamsCodec.decode(TagParamsCodec.encode(edited))
+        assertTrue(TagParamField.PATTERN !in decoded!!.uncertainFields)
+        assertTrue(TagParamField.WARMTH in decoded.uncertainFields)
+    }
 }

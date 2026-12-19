@@ -409,10 +409,14 @@ object TagParamsCodec {
             lastRecognizedAt = (json.opt("lastRecognizedAt") as? Number)?.toLong(),
             lastUserEditedAt = (json.opt("lastUserEditedAt") as? Number)?.toLong(),
         )
-        // 结构版本比当前新：已知字段照常读，全部已填字段标不确定，不静默当可信。
+        // 结构版本比当前新：已知字段照常读，标不确定，不静默当可信；
+        // 朋友已人工确认的字段不恢复请核对标记。
         return if (schemaVersion > ItemTagParams.CURRENT_SCHEMA_VERSION) {
+            val userFields = params.source
+                .filterValues { it == ParamSource.USER }.keys
             params.copy(
-                uncertainFields = params.uncertainFields + TagParamField.PARAM_FIELDS,
+                uncertainFields = (params.uncertainFields +
+                    TagParamField.PARAM_FIELDS) - userFields,
             )
         } else {
             params
