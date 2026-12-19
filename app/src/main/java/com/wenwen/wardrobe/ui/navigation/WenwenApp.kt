@@ -1572,7 +1572,7 @@ fun WenwenApp(
                         }
                     }
                     withContext(Dispatchers.IO) {
-                        service.importMusePackage(bytes) { store.importPhoto(it) }
+                        service.importMusePackage(bytes, importPhoto = { store.importPhoto(it) })
                     }
                 }
                 if (summary == null) {
@@ -1611,7 +1611,9 @@ fun WenwenApp(
                     else -> summary.message ?: "标签包里没有可导入的衣服"
                 }
                 if (summary.queued > 0 || summary.alreadyImported) {
-                    openPendingQueue()
+                    pendingState = PendingUiState.Content(queue)
+                    pendingSessionSeq++
+                    navigator.navigate(WenwenRoute.PendingConfirm)
                 }
             } catch (e: CancellationException) {
                 val queue = withContext(intakePersistDispatcher) {
