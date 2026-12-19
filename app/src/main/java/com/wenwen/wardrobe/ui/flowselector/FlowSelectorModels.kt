@@ -3,6 +3,9 @@ package com.wenwen.wardrobe.ui.flowselector
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.match.MatchItem
+import com.wenwen.wardrobe.ui.match.matchSlotFor
 
 /**
  * 18 单品选择器 + 19 锁定抽屉的状态与纯逻辑（Issue #86）。
@@ -13,8 +16,8 @@ import com.wenwen.wardrobe.domain.model.Season
  * 返回不改原搭配、长列表位置恢复。
  * 19 底部抽屉多件锁定、无可组合提示解锁、解除即时生效、
  * 应用失败保留勾选不部分保存、喜欢撤销回原卡、手势与纵向滚动不冲突。
- * 生产候选由宿主从 Room 未删除单品映射（Issue #165），演示数据只由
- * 调用方显式注入。本文件不接导航、不碰数据层。
+ * 生产候选由宿主从 Room 未删除单品映射（Issue #165/#166），演示数据只由
+ * 调用方显式注入并带演示徽标。本文件不接导航、不碰数据层。
  */
 
 /** 季节中文名，选择器卡下状态行和筛选共用同一口径。 */
@@ -57,20 +60,108 @@ data class SelectorItem(
         filterSeason in effectiveSeasons || Season.ALL_SEASON in effectiveSeasons
 }
 
-/** 筛选胶囊一项。categoryLabel 与 season 都为空表示全部。 */
+/**
+ * 筛选胶囊一项。category、categoryLabel 与 season 都为空表示全部。
+ * 真实筛选按 category 判定，categoryLabel 只给演示数据的子品类词。
+ */
 data class SelectorFilter(
     val label: String,
     val categoryLabel: String? = null,
     val season: Season? = null,
+    val category: Category? = null,
 )
 
-/** 设计图 18 的筛选胶囊：全部、针织、衬衫、春秋。 */
+/** 设计图 18 的筛选胶囊：全部、针织、衬衫、春秋。只给演示数据与旧测试。 */
 val DefaultSelectorFilters: List<SelectorFilter> = listOf(
     SelectorFilter("全部"),
     SelectorFilter("针织", categoryLabel = "针织"),
     SelectorFilter("衬衫", categoryLabel = "衬衫"),
     SelectorFilter("春秋", season = Season.SPRING),
 )
+
+/** 真实分类中文名。部位名是搭配五部位，分类名保留裙装、包等真实分类。 */
+fun Category.selectorCategoryLabel(): String = when (this) {
+    Category.TOP -> "上衣"
+    Category.BOTTOM -> "下装"
+    Category.DRESS -> "连衣裙"
+    Category.OUTERWEAR -> "外套"
+    Category.SHOES -> "鞋"
+    Category.BAG -> "包"
+    Category.ACCESSORY -> "配饰"
+    Category.OTHER -> "其他"
+}
+
+/**
+ * Room 单品到选择器候选的唯一映射（Issue #166）：部位走搭配页同一
+ * matchSlotFor 口径，分类保留真实分类，季节保留集合，照片只带哈希，
+ * 不补演示图。宿主生产路径直接映射未删除单品，与搭配池同源。
+ */
+fun WardrobeItem.toSelectorItem(): SelectorItem {
+    val seasonSet = seasons.toSet()
+    return SelectorItem(
+        id = id,
+        name = name,
+        slotLabel = matchSlotFor(category).label,
+        category = category,
+        categoryLabel = category.selectorCategoryLabel(),
+        season = seasonSet.firstOrNull() ?: Season.ALL_SEASON,
+        seasonLabel = seasonSet.takeIf { it.isNotEmpty() }
+            ?.sortedBy { it.ordinal }
+            ?.joinToString("、") { it.selectorLabel() }
+            ?: "四季",
+        colorName = colorName.orEmpty(),
+        photoHash = photoHash.takeIf { it.isNotBlank() },
+        seasons = seasonSet,
+    )
+}
+
+/** 演示搭配池到选择器候选的映射，只在显式演示会话用，带演示图。 */
+fun MatchItem.toSelectorItem(): SelectorItem = SelectorItem(
+    id = id,
+    name = name,
+    slotLabel = slot.label,
+    category = category,
+    categoryLabel = category.selectorCategoryLabel(),
+    season = Season.ALL_SEASON,
+    seasonLabel = "四季",
+    colorName = detail.substringBefore(" ·"),
+    photoHash = photoHash,
+    imageRes = imageRes,
+)
+
+/**
+ * 按目标部位候选动态生成筛选胶囊（Issue #166）：全部，加部位内真实
+ * 子分类（多于一种才出现，如下装部位的下装与连衣裙、配饰部位的包
+ * 与配饰），再加候选中实际出现的季节（春夏秋冬四季固定顺序）。
+ * 不生成恒等冗余的部位名胶囊，也不生成选不到任何单品的季节胶囊。
+ */
+fun selectorFiltersFor(
+    items: List<SelectorItem>,
+    targetSlotLabel: String,
+): List<SelectorFilter> {
+    val slotItems = items.filter { it.slotLabel == targetSlotLabel }
+    val categories = slotItems.map { it.category }.distinct()
+        .sortedBy { it.ordinal }
+    val seasonsPresent = Season.entries.filter { season ->
+        slotItems.any { season in it.effectiveSeasons }
+    }
+    return buildList {
+        add(SelectorFilter("全部"))
+        if (categories.size > 1) {
+            categories.forEach { category ->
+                add(
+                    SelectorFilter(
+                        category.selectorCategoryLabel(),
+                        category = category,
+                    ),
+                )
+            }
+        }
+        seasonsPresent.forEach { season ->
+            add(SelectorFilter(season.selectorLabel(), season = season))
+        }
+    }
+}
 
 /** 提交结果：选中的单品加原样带回的锁定集合，锁定部位不动。 */
 data class SelectorSubmitResult(
@@ -87,7 +178,35 @@ sealed interface SelectorUiState {
     /** 加载失败保留已输入的搜索和筛选，只重试加载。 */
     data class Error(val message: String) : SelectorUiState
 
-    data class Content(val items: List<SelectorItem>) : SelectorUiState
+    data class Content(
+        val items: List<SelectorItem>,
+        /** 有旧数据但这次没读成功时的提示，内容仍是上次读到的真实单品。 */
+        val warning: String? = null,
+    ) : SelectorUiState
+}
+
+/**
+ * 生产选择器状态判定（Issue #166），与搭配页 matchUiState 同口径：
+ * 首帧未到是加载，读失败且没有可用数据是错误，有旧数据保留内容
+ * 并明示没更新，空衣橱是内容空列表由页面给录入引导。
+ * 任何分支都不塞演示数据。演示会话由宿主显式开启，不走这里。
+ */
+fun selectorUiState(
+    items: List<WardrobeItem>?,
+    loadFailed: Boolean,
+    refreshing: Boolean = false,
+): SelectorUiState = when {
+    items == null && loadFailed ->
+        SelectorUiState.Error("衣橱没读出来，请再试一次。")
+    items == null -> SelectorUiState.Loading
+    items.isEmpty() && loadFailed ->
+        SelectorUiState.Error("衣橱没读出来，请再试一次。")
+    items.isEmpty() && refreshing -> SelectorUiState.Loading
+    loadFailed -> SelectorUiState.Content(
+        items = items.map(WardrobeItem::toSelectorItem),
+        warning = "显示的是上次读到的单品",
+    )
+    else -> SelectorUiState.Content(items.map(WardrobeItem::toSelectorItem))
 }
 
 /**
@@ -98,13 +217,25 @@ sealed interface SelectorUiState {
 class ItemSelectorController(
     items: List<SelectorItem>,
     val targetSlotLabel: String,
-    val lockedItemIds: Set<String> = emptySet(),
-    val filters: List<SelectorFilter> = DefaultSelectorFilters,
+    lockedItemIds: Set<String> = emptySet(),
+    filters: List<SelectorFilter> = DefaultSelectorFilters,
     initialSelectedId: String? = null,
     /** 目标部位本身已锁定：选择和提交都拒绝，锁定部位不动（codex B 评审 P1）。 */
-    val targetLocked: Boolean = false,
+    targetLocked: Boolean = false,
 ) {
     private var pool: List<SelectorItem> = items
+
+    /** 当前锁定集合，宿主会话变化时经 updateLockedIds 同步，提交原样带回。 */
+    var lockedItemIds: Set<String> = lockedItemIds
+        private set
+
+    /** 当前筛选胶囊，候选池变化时经 updateFilters 同步。 */
+    var filters: List<SelectorFilter> = filters
+        private set
+
+    /** 目标部位是否已锁定，宿主会话变化时经 updateTargetLocked 同步。 */
+    var targetLocked: Boolean = targetLocked
+        private set
 
     var query: String = ""
         private set
@@ -131,6 +262,7 @@ class ItemSelectorController(
         val q = query.trim()
         return pool.filter { item ->
             item.slotLabel == targetSlotLabel &&
+                (filter.category == null || item.category == filter.category) &&
                 (filter.categoryLabel == null || item.categoryLabel == filter.categoryLabel) &&
                 (filter.season == null || item.matchesSeason(filter.season)) &&
                 (q.isEmpty() || item.name.contains(q) || item.colorName.contains(q))
@@ -148,6 +280,28 @@ class ItemSelectorController(
         ) {
             selectedId = null
         }
+    }
+
+    /**
+     * 候选池变化后同步筛选胶囊（Issue #166）：当前胶囊还在就保留选中，
+     * 不在了回到全部；搜索和选中不动，用户已输入的不因 Room 发射被清。
+     */
+    fun updateFilters(newFilters: List<SelectorFilter>) {
+        require(newFilters.isNotEmpty()) { "筛选胶囊不能为空" }
+        val current = filters.getOrNull(filterIndex)
+        filters = newFilters
+        filterIndex = current?.let { newFilters.indexOf(it) }
+            ?.takeIf { it >= 0 } ?: 0
+    }
+
+    /** 同步宿主最新锁定集合，提交时原样带回，不动搜索筛选选中。 */
+    fun updateLockedIds(ids: Set<String>) {
+        lockedItemIds = ids
+    }
+
+    /** 同步目标部位锁定状态。锁定后选择和提交都拒绝。 */
+    fun updateTargetLocked(locked: Boolean) {
+        targetLocked = locked
     }
 
     fun updateQuery(value: String) {
@@ -214,12 +368,18 @@ class ItemSelectorController(
     }
 }
 
-/** 锁定抽屉里的一件单品，来自当前搭配。 */
+/**
+ * 锁定抽屉里的一件单品，来自当前搭配。生产条目 id 是真实单品 id、
+ * 照片走 photoHash；imageRes 只给演示数据（Issue #166）。
+ */
 data class LockItem(
     val id: String,
     val name: String,
     val slotLabel: String,
     val imageFailed: Boolean = false,
+    /** 真实照片内容哈希，宿主按 LIST 档解析文件；演示条目为空。 */
+    val photoHash: String? = null,
+    @DrawableRes val imageRes: Int? = null,
 )
 
 sealed interface LockUiState {
@@ -274,9 +434,17 @@ class LockDrawerController(
     /** 当前锁定下还能不能组合出新搭配。 */
     val combinable: Boolean get() = canCombine(lockedIds)
 
-    /** 无可组合时提示解锁一件，不发送洗牌。 */
+    /**
+     * 无可组合时分档提示，不发送洗牌：没锁任何件仍无可组合说明
+     * 衣橱暂时凑不出另一套，引导录入；已锁才提示解锁一件。
+     */
     val noCombinationHint: String?
-        get() = if (combinable) null else "锁得太满了，没有可组合的搭配，解锁一件试试"
+        get() = when {
+            combinable -> null
+            _lockedIds.isEmpty() ->
+                "衣橱里暂时凑不出另一套，录入更多衣服再洗牌"
+            else -> "锁得太满了，没有可组合的搭配，解锁一件试试"
+        }
 
     /** 锁定或解除。解除即时生效，不等应用。未知 id 返回 false。 */
     fun toggle(id: String): Boolean {
@@ -316,6 +484,11 @@ class LockDrawerController(
     fun undoLike() {
         liked = false
         statusMessage = "已撤销，回到原卡"
+    }
+
+    /** 界面已在别处显示状态时清掉提示，避免同一句出现两次。 */
+    fun clearStatus() {
+        statusMessage = null
     }
 }
 

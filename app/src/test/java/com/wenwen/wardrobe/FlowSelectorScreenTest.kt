@@ -102,19 +102,29 @@ class FlowSelectorScreenTest {
     }
 
     @Test fun selectorErrorRetryKeepsQuery() {
+        var retryCount = 0
+        val state = androidx.compose.runtime.mutableStateOf<SelectorUiState>(
+            SelectorUiState.Error("衣橱没读出来，请再试一次。"),
+        )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 ItemSelectorScreen(
                     onBack = {},
-                    initialState = SelectorUiState.Error("加载失败，检查一下网络"),
-                    onRetry = { SelectorUiState.Content(demoSelectorItems()) },
+                    initialState = state.value,
+                    onRetry = {
+                        retryCount++
+                        state.value =
+                            SelectorUiState.Content(demoSelectorItems())
+                    },
                     isDemo = true,
                 )
             }
         }
-        composeRule.onNodeWithText("加载失败，检查一下网络").assertIsDisplayed()
+        composeRule.onNodeWithText("衣橱没读出来，请再试一次。").assertIsDisplayed()
         composeRule.onNodeWithText("重试").performClick()
+        assertEquals(1, retryCount)
         composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("米白针织，春秋").assertIsDisplayed()
     }
 
     @Test fun lockDrawerDesignContentToggleAndApply() {
@@ -197,6 +207,7 @@ class FlowSelectorScreenTest {
                     initialLockedIds = DemoLockedIds,
                     canCombine = { true },
                     applyLocks = { true },
+                    onLikeChange = { true },
                     onUndoLike = { undoCallbacks++ },
                     isDemo = true,
                 )
@@ -231,8 +242,11 @@ class FlowSelectorScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { ItemSelectorScreen(onBack = {}) }
         }
-        composeRule.onNodeWithText("没有合适的上衣，去衣橱看看").assertIsDisplayed()
+        composeRule.onNodeWithText("衣橱里还没有衣服，先录入几件再来选")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("去录入衣服").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
     }
 
     @Test fun lockDrawerProductionDefaultIsEmptyNotDemo() {

@@ -58,6 +58,15 @@ import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
+import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
+import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
+import com.wenwen.wardrobe.ui.flowselector.LockItem
+import com.wenwen.wardrobe.ui.flowselector.LockUiState
+import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
+import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
+import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
@@ -608,9 +617,16 @@ class ScreenshotTest {
     private fun Shuffle(
         state: ShuffleUiState = ShuffleUiState.Content(demoShuffleOutfits),
         finished: Boolean = false,
+        isDemo: Boolean = true,
     ) {
-        // 设计图 05 无底栏，三圆标签和滑动提示首屏全露
-        ShuffleScreen(onBack = {}, onNavigate = {}, initialState = state, initialFinished = finished)
+        // 设计图 05 无底栏，三圆标签和滑动提示首屏全露；演示显式标演示
+        ShuffleScreen(
+            onBack = {},
+            onNavigate = {},
+            initialState = state,
+            isDemo = isDemo,
+            initialFinished = finished,
+        )
     }
 
     @Test fun shuffleContentLight() {
@@ -644,7 +660,7 @@ class ScreenshotTest {
     @Test fun shuffleEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                Shuffle(state = ShuffleUiState.Empty(availableCount = 3))
+                Shuffle(state = ShuffleUiState.Empty(availableCount = 3), isDemo = false)
             }
         }
         capture("src/test/screenshots/shuffle-empty-light.png")
@@ -653,10 +669,187 @@ class ScreenshotTest {
     @Test fun shuffleEmptyDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                Shuffle(state = ShuffleUiState.Empty(availableCount = 3))
+                Shuffle(state = ShuffleUiState.Empty(availableCount = 3), isDemo = false)
             }
         }
         capture("src/test/screenshots/shuffle-empty-dark.png")
+    }
+
+    /** 生产真实态（Issue #166）：真实单品与照片、无演示徽标。 */
+    private fun realPhotoFile(): java.io.File {
+        val photoFile = java.io.File.createTempFile("selector-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        return photoFile
+    }
+
+    private fun realWardrobeItems() = listOf(
+        WardrobeItem(
+            id = "real-top", name = "我的针织衫", category = Category.TOP,
+            colorName = "奶白", seasons = listOf(Season.AUTUMN, Season.WINTER),
+            photoHash = "hash-real-top", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-top-2", name = "我的衬衫", category = Category.TOP,
+            colorName = "白色", seasons = listOf(Season.SPRING),
+            photoHash = "hash-real-top-2", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-bottom", name = "我的直筒裤", category = Category.BOTTOM,
+            colorName = "浅灰", seasons = listOf(Season.ALL_SEASON),
+            photoHash = "hash-real-bottom", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-dress", name = "我的连衣裙", category = Category.DRESS,
+            colorName = "蜜桃粉", seasons = listOf(Season.SUMMER),
+            photoHash = "hash-real-dress", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-outer", name = "我的大衣", category = Category.OUTERWEAR,
+            colorName = "驼色", seasons = listOf(Season.WINTER),
+            photoHash = "hash-real-outer", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-shoes", name = "我的乐福鞋", category = Category.SHOES,
+            colorName = "黑色", seasons = listOf(Season.ALL_SEASON),
+            photoHash = "hash-real-shoes", createdAt = 1L, updatedAt = 1L,
+        ),
+        WardrobeItem(
+            id = "real-bag", name = "我的托特包", category = Category.BAG,
+            colorName = "燕麦棕", seasons = listOf(Season.ALL_SEASON),
+            photoHash = "hash-real-bag", createdAt = 1L, updatedAt = 1L,
+        ),
+    )
+
+    private fun setSelectorReal(darkTheme: Boolean) {
+        val photoFile = realPhotoFile()
+        val items = realWardrobeItems().map(WardrobeItem::toSelectorItem)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemSelectorScreen(
+                    onBack = {},
+                    initialState = SelectorUiState.Content(items),
+                    targetSlotLabel = "上衣",
+                    initialSelectedId = "real-top",
+                    filters = selectorFiltersFor(items, "上衣"),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-real-top") photoFile else null
+                    },
+                )
+            }
+        }
+    }
+
+    @Test fun selectorRealLight() {
+        setSelectorReal(darkTheme = false)
+        capture("src/test/screenshots/selector-real-light.png")
+    }
+
+    @Test fun selectorRealDark() {
+        setSelectorReal(darkTheme = true)
+        capture("src/test/screenshots/selector-real-dark.png")
+    }
+
+    @Test fun selectorEmptyLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemSelectorScreen(onBack = {}, isDemo = false)
+            }
+        }
+        capture("src/test/screenshots/selector-empty-light.png")
+    }
+
+    @Test fun selectorEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ItemSelectorScreen(onBack = {}, isDemo = false)
+            }
+        }
+        capture("src/test/screenshots/selector-empty-dark.png")
+    }
+
+    private fun setLockReal(darkTheme: Boolean) {
+        val photoFile = realPhotoFile()
+        val items = listOf(
+            LockItem("real-outer", "我的大衣", "外套", photoHash = "hash-real-outer"),
+            LockItem("real-top", "我的针织衫", "上衣", photoHash = "hash-real-top"),
+            LockItem("real-bottom", "我的直筒裤", "下装", photoHash = "hash-real-bottom"),
+            LockItem("real-shoes", "我的乐福鞋", "鞋", photoHash = "hash-real-shoes"),
+            LockItem("real-bag", "我的托特包", "配饰", photoHash = "hash-real-bag"),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(items),
+                    initialLockedIds = setOf("real-outer"),
+                    outfitName = "我的大衣 + 我的针织衫 + 我的直筒裤",
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onLikeChange = { true },
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-real-outer") photoFile else null
+                    },
+                )
+            }
+        }
+    }
+
+    @Test fun lockRealLight() {
+        setLockReal(darkTheme = false)
+        capture("src/test/screenshots/lock-real-light.png")
+    }
+
+    @Test fun lockRealDark() {
+        setLockReal(darkTheme = true)
+        capture("src/test/screenshots/lock-real-dark.png")
+    }
+
+    private fun setShuffleReal(darkTheme: Boolean) {
+        val photoFile = realPhotoFile()
+        val outfit = TodayOutfit(
+            id = "real-shuffle-1",
+            weatherLine = "",
+            reason = "我的大衣配针织衫，温柔又利落。",
+            items = listOf(
+                TodayItem("我的大衣", "驼色", GarmentKind.COAT, id = "real-outer", photoHash = "hash-real-outer"),
+                TodayItem("我的针织衫", "奶白", GarmentKind.TOP, id = "real-top", photoHash = "hash-real-top"),
+                TodayItem("我的直筒裤", "浅灰", GarmentKind.BOTTOM, id = "real-bottom", photoHash = "hash-real-bottom"),
+                TodayItem("我的乐福鞋", "黑色", GarmentKind.SHOES, id = "real-shoes", photoHash = "hash-real-shoes"),
+                TodayItem("我的托特包", "燕麦棕", GarmentKind.BAG, id = "real-bag", photoHash = "hash-real-bag"),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ShuffleScreen(
+                    onBack = {},
+                    onNavigate = {},
+                    initialState = ShuffleUiState.Content(listOf(outfit)),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-real-outer") photoFile else null
+                    },
+                    onToggleLikeOutfit = { _, _ -> true },
+                )
+            }
+        }
+    }
+
+    @Test fun shuffleRealLight() {
+        setShuffleReal(darkTheme = false)
+        capture("src/test/screenshots/shuffle-real-light.png")
+    }
+
+    @Test fun shuffleRealDark() {
+        setShuffleReal(darkTheme = true)
+        capture("src/test/screenshots/shuffle-real-dark.png")
     }
 
     @Composable

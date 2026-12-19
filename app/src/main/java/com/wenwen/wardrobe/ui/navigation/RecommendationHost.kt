@@ -185,6 +185,9 @@ private fun RecommendedOutfit.toTodayOutfit(
                 detail = item.colorName ?: "",
                 kind = slot.toGarmentKind(),
                 id = item.id,
+                // 真实照片哈希随套带出，洗牌与锁定抽屉渲染真实照片；
+                // 缺图为空走占位，不拿演示图顶替（Issue #166）。
+                photoHash = item.photoHash.takeIf { it.isNotBlank() },
             )
         }
     }

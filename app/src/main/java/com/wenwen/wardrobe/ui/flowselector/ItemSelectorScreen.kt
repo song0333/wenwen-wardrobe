@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -52,21 +54,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 18 单品选择器（Issue #86）。由搭配页部位行进入（导航 ItemSelector）：
- * 返回、去衣橱、提交结果都经回调交给调用方。
- * 生产默认空数据，演示数据只由调用方显式注入并带演示标签，
- * 不重蹈生产默认演示数据（codex 双评审 P1）。
+ * 18 单品选择器（Issue #86/#166）。由搭配页部位行进入（导航 ItemSelector）：
+ * 返回、去衣橱、去录入、提交结果都经回调交给调用方。
+ * 生产候选只含 Room 未删除单品与真实照片，空衣橱诚实空状态引导录入；
+ * 演示数据只由调用方显式注入并带演示标签，不重蹈生产默认演示数据。
+ * initialState 是宿主当前状态，变化直接渲染，不在页面内另存副本；
+ * 控制器只建一次，候选池、筛选和锁定变化经同步方法更新，
+ * 搜索、筛选和仍在池中的选中不因 Room 发射被清。
  * 几何（361x800 设计图实测）：搜索 y92 高 33，筛选 y137 高 32，
  * 网格 y185 起 3 列卡宽约 101 图高 130，主按钮 y700 高 52。
  * 搜索与筛选可点区补足 44，视觉尺寸按设计图，网格起点因此对齐 y185。
+ * 筛选胶囊按真实分类与季节动态生成，超出宽度横向滚动，同高同视觉。
  */
 @Composable
 fun ItemSelectorScreen(
@@ -87,19 +95,24 @@ fun ItemSelectorScreen(
     /** 返回是否回写成功；失败留在本屏保留选择并提示，不静默。 */
     onSubmit: (SelectorSubmitResult) -> Boolean = { true },
     onGoWardrobe: () -> Unit = {},
-    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空，不制造假成功。 */
-    onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
+    /** 空衣橱或该部位为空时引导录入。 */
+    onGoImport: () -> Unit = {},
+    /**
+     * 重试只触发宿主真重订 Room，结果以宿主新状态为准，
+     * 不把点击当加载成功；默认空实现不制造假成功。
+     */
+    onRetry: () -> Unit = {},
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
     photoFileFor: (String) -> java.io.File? = { null },
 ) {
     val colors = LocalWenwenColors.current
-    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
-    // 否则搜索/筛选/选中在点击后被清掉。换候选池（id 列表变化）才重建。
-    val itemIdsKey = (initialState as? SelectorUiState.Content)?.items?.map { it.id }
-    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
-    val controller = remember(targetSlotLabel, lockedItemIds, itemIdsKey, initialSelectedId, targetLocked) {
+    val state = initialState
+    val contentItems = (state as? SelectorUiState.Content)?.items
+    // 控制器按目标部位建一次：候选池变化走 updateItems 保留
+    // 搜索/筛选/选中，不因 Room 发射增删单品就重建清输入。
+    val controller = remember(targetSlotLabel) {
         ItemSelectorController(
-            items = (initialState as? SelectorUiState.Content)?.items ?: emptyList(),
+            items = contentItems ?: emptyList(),
             targetSlotLabel = targetSlotLabel,
             lockedItemIds = lockedItemIds,
             filters = filters,
@@ -107,8 +120,24 @@ fun ItemSelectorScreen(
             targetLocked = targetLocked,
         )
     }
+    // 同步在组合期幂等完成：新状态首帧就渲染新池，
+    // 不等副作用跑完再靠额外重组补一帧旧池。
+    var syncedItems by remember(targetSlotLabel) {
+        mutableStateOf<List<SelectorItem>?>(null)
+    }
+    if (contentItems != null && contentItems != syncedItems) {
+        controller.updateItems(contentItems)
+        syncedItems = contentItems
+    }
+    if (filters != controller.filters) controller.updateFilters(filters)
+    if (lockedItemIds != controller.lockedItemIds) {
+        controller.updateLockedIds(lockedItemIds)
+    }
+    if (targetLocked != controller.targetLocked) {
+        controller.updateTargetLocked(targetLocked)
+    }
     // 快照状态镜像选中/搜索/筛选/提示，变化下传强制子内容重组
-    var snapshot by remember(itemIdsKey, targetSlotLabel) {
+    var snapshot by remember(targetSlotLabel) {
         mutableStateOf(
             listOf(controller.selectedId, controller.query, controller.filterIndex, controller.statusMessage),
         )
@@ -119,7 +148,7 @@ fun ItemSelectorScreen(
         )
     }
     @Suppress("UNUSED_EXPRESSION") snapshot
-    var submitError by remember(itemIdsKey) { mutableStateOf<String?>(null) }
+    var submitError by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
 
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -145,7 +174,11 @@ fun ItemSelectorScreen(
             query = controller.query,
             onQueryChange = { controller.updateQuery(it); bump() },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
             controller.filters.forEachIndexed { index, filter ->
                 SelectorChip(
                     label = filter.label,
@@ -170,28 +203,55 @@ fun ItemSelectorScreen(
                     message = s.message,
                     actionText = "重试",
                     onAction = {
-                        // 失败保留搜索和筛选，只重试加载，结果以调用方返回为准
-                        val next = onRetry()
-                        if (next is SelectorUiState.Content) controller.updateItems(next.items)
-                        state = next
-                        bump()
+                        // 失败保留搜索和筛选，只触发宿主真重订，
+                        // 结果以宿主新状态为准，不把点击当成功。
+                        onRetry()
                     },
                 )
                 Spacer(Modifier.weight(1f))
             }
             is SelectorUiState.Content -> {
+                if (s.warning != null) {
+                    Text(
+                        s.warning,
+                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        color = colors.textSecondary,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 val visible = controller.visibleItems()
                 if (visible.isEmpty()) {
+                    // 空状态三档：衣橱全空、该部位为空、筛选无结果，
+                    // 文案和入口各说各的，不拿演示池冒充。
+                    val wardrobeEmpty = s.items.isEmpty()
+                    val slotEmpty = !wardrobeEmpty &&
+                        s.items.none { it.slotLabel == targetSlotLabel }
                     SelectorMessageCard(
-                        message = if (controller.hasActiveFilter) {
-                            "没有符合的$targetSlotLabel，清掉筛选看看"
-                        } else {
-                            "没有合适的$targetSlotLabel，去衣橱看看"
+                        message = when {
+                            wardrobeEmpty ->
+                                "衣橱里还没有衣服，先录入几件再来选"
+                            slotEmpty ->
+                                "还没有$targetSlotLabel，录入一件或去衣橱看看"
+                            controller.hasActiveFilter ->
+                                "没有符合的$targetSlotLabel，清掉筛选看看"
+                            else -> "没有合适的$targetSlotLabel，去衣橱看看"
                         },
-                        actionText = if (controller.hasActiveFilter) "清除筛选" else null,
+                        actionText = if (controller.hasActiveFilter &&
+                            !wardrobeEmpty && !slotEmpty
+                        ) {
+                            "清除筛选"
+                        } else {
+                            null
+                        },
                         onAction = { controller.clearFilters(); bump() },
                     )
                     Spacer(Modifier.height(12.dp))
+                    if (wardrobeEmpty || slotEmpty) {
+                        SelectorSecondaryButton(text = "去录入衣服", onClick = onGoImport)
+                        Spacer(Modifier.height(12.dp))
+                    }
                     SelectorSecondaryButton(text = "去衣橱看看", onClick = onGoWardrobe)
                     Spacer(Modifier.weight(1f))
                 } else {
@@ -421,6 +481,33 @@ private fun SelectorCard(
             style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             color = colors.textSecondary,
             maxLines = 1,
+        )
+    }
+}
+
+/** Preview 显式演示：演示单品加演示徽标，生产不走这里。 */
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun ItemSelectorLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) {
+        ItemSelectorScreen(
+            onBack = {},
+            initialState = SelectorUiState.Content(demoSelectorItems()),
+            initialSelectedId = "top-knit-cream",
+            isDemo = true,
+        )
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun ItemSelectorDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) {
+        ItemSelectorScreen(
+            onBack = {},
+            initialState = SelectorUiState.Content(demoSelectorItems()),
+            initialSelectedId = "top-knit-cream",
+            isDemo = true,
         )
     }
 }

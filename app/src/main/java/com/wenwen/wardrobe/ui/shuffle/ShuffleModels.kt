@@ -4,14 +4,21 @@ import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 
-/** 洗牌页四种状态互斥，判定在数据层，界面只负责显示。 */
+/** 洗牌页状态互斥，判定在宿主，界面只负责显示。 */
 sealed interface ShuffleUiState {
     data object Loading : ShuffleUiState
 
-    /** 单品太少凑不出一套时提示录入，不硬凑。 */
+    /** 单品太少凑不出一套时提示录入，不硬凑，不回退演示牌组。 */
     data class Empty(val availableCount: Int) : ShuffleUiState
 
-    data class Content(val outfits: List<TodayOutfit>) : ShuffleUiState
+    /** 读取失败。文案说日常话，界面给重试入口，不塞演示牌组。 */
+    data class Error(val message: String) : ShuffleUiState
+
+    data class Content(
+        val outfits: List<TodayOutfit>,
+        /** 有旧牌组但这次没读成功时的提示，内容仍是上次读到的真实单品。 */
+        val warning: String? = null,
+    ) : ShuffleUiState
 }
 
 /** 滑动判定结果。左滑跳过、右滑喜欢，未过阈值弹回。 */
@@ -52,7 +59,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         require(outfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
     }
 
-    private val outfits = outfits.toList()
+    private var outfits = outfits.toList()
     private val lockedItems = mutableMapOf<Int, TodayItem>()
     private val liked = mutableListOf<TodayOutfit>()
 
@@ -157,12 +164,12 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     }
 
     /** 当前套是否已存到喜欢。按单品组合判重，锁定混搭也算一套。 */
-    val currentLiked: Boolean get() = liked.any { it.items == current.items }
+    val currentLiked: Boolean get() = liked.any { sameOutfit(it, current) }
 
     /** 卡片右上角爱心：存下或取消存下当前套，不进下一张。返回存下后的状态。 */
     fun toggleSaveCurrent(): Boolean {
         val snapshot = current
-        val existing = liked.indexOfFirst { it.items == snapshot.items }
+        val existing = liked.indexOfFirst { sameOutfit(it, snapshot) }
         return if (existing >= 0) {
             liked.removeAt(existing)
             false
@@ -207,6 +214,65 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         finished = false
         selectedSlot = 0
         lockedItems.clear()
+    }
+
+    /**
+     * 同步最新真实牌组（Issue #166）：Room 发射增删单品时换牌组，
+     * 不重置洗牌会话。当前套按单品 id 集合在新牌组里定位，找不到
+     * 时下标钳制到新牌组范围内；锁定只保留单品 id 没变的位置并
+     * 换成新对象；已喜欢只保留仍在新牌组里的套；刷完状态按新
+     * 牌组重算。空牌组不调用本方法，宿主走空状态。
+     */
+    fun reconcileOutfits(
+        newOutfits: List<TodayOutfit>,
+        availableItemIds: Set<String>? = null,
+    ) {
+        require(newOutfits.isNotEmpty()) { "洗牌搭配至少要有一套" }
+        require(newOutfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+        // 当前套按牌组原套定位，不按锁定覆盖后的组合定位，
+        // 否则锁定件不在原套里时会误跳回含锁定件的那套。
+        val baseIds = outfits[currentIndex].items.map { it.id }.toSet()
+        val wasFinished = finished
+        outfits = newOutfits.toList()
+        val matchedIndex = outfits.indexOfFirst { outfit ->
+            outfit.items.map { it.id }.toSet() == baseIds &&
+                baseIds.all { it.isNotBlank() }
+        }
+        currentIndex = when {
+            matchedIndex >= 0 -> matchedIndex
+            else -> currentIndex.coerceIn(0, outfits.lastIndex)
+        }
+        // 锁定只保留单品还在衣橱里的位置；没给可用集合时按新牌组判。
+        // 锁定件不在新牌组任何一套里也保留，只要它还没被删。
+        val deckItemIds = outfits.flatMap { it.items }.map { it.id }.toSet()
+        val available = availableItemIds ?: deckItemIds
+        lockedItems.entries.retainAll { (_, item) ->
+            item.id.isNotBlank() && item.id in available
+        }
+        lockedItems.keys.toList().forEach { slot ->
+            val lockedId = lockedItems.getValue(slot).id
+            outfits.firstNotNullOfOrNull { outfit ->
+                outfit.items.firstOrNull { it.id == lockedId }
+            }?.let { fresh -> lockedItems[slot] = fresh }
+        }
+        liked.retainAll { likedOutfit ->
+            likedOutfit.items.all { it.id.isBlank() || it.id in available } &&
+                (availableItemIds != null ||
+                    outfits.any { sameOutfit(it, likedOutfit) })
+        }
+        finished = wasFinished && currentIndex >= outfits.lastIndex
+        if (selectedSlot !in 0..4) selectedSlot = 0
+    }
+
+    /** 两套是否同一组合：单品 id 齐全时按 id 集合判，演示套按条目判。 */
+    private fun sameOutfit(a: TodayOutfit, b: TodayOutfit): Boolean {
+        val aIds = a.items.map { it.id }
+        val bIds = b.items.map { it.id }
+        return if (aIds.all { it.isNotBlank() } && bIds.all { it.isNotBlank() }) {
+            aIds.toSet() == bIds.toSet()
+        } else {
+            a.items == b.items
+        }
     }
 }
 

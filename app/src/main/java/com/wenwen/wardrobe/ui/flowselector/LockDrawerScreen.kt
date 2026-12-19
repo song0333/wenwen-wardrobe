@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.flowselector
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,10 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,17 +49,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import kotlinx.coroutines.launch
 
 /**
- * 19 锁定抽屉（Issue #86）。由洗牌页锁定按钮进入（导航 LockDrawer）：
+ * 19 锁定抽屉（Issue #86/#166）。由洗牌页锁定按钮进入（导航 LockDrawer）：
  * 洗牌背景加底部抽屉，应用、喜欢、撤销、关闭都经回调交给调用方。
- * 生产默认空数据、应用默认不成功，演示数据只由调用方显式注入并带演示标签，
- * 不制造假成功（codex 双评审 P1）。
+ * 生产条目是当前真实搭配的单品 id 与照片，锁定整组应用回洗牌会话，
+ * 喜欢经宿主落库成功才变状态；演示数据只由调用方显式注入并带演示标签，
+ * 生产默认空数据、应用与喜欢默认不成功，不制造假成功。
+ * initialState 是宿主当前状态，变化直接渲染；控制器只建一次，
+ * 单品列表变化经 updateItems 同步，仍在列表里的勾选保留。
  * 几何（361x800 设计图实测）：预览卡 y92 高 378，抽屉 y530 高 270 顶圆角 24，
  * 行高 50，主按钮 y716 高 48。设计图第三行与主按钮重叠，
  * 实现改为行列表在抽屉内纵向滚动、主按钮固定，偏差在 PR 登记待裁决。
@@ -76,29 +86,44 @@ fun LockDrawerScreen(
     onDismiss: () -> Unit = onBack,
     /** 喜欢状态与洗牌会话同一份：初始值由调用方给，变化经回调同步。 */
     initialLiked: Boolean = false,
-    onLikeChange: (liked: Boolean) -> Unit = {},
+    /**
+     * 喜欢或撤销喜欢经宿主落库，返回是否成功。成功才变界面状态，
+     * 失败保留原状态并提示；默认不成功，不制造假成功。
+     */
+    onLikeChange: suspend (liked: Boolean) -> Boolean = { false },
     /** 撤销喜欢回原卡由调用方完成导航，本屏只撤销喜欢状态并回调。 */
     onUndoLike: () -> Unit = {},
     isDemo: Boolean = false,
-    /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空。 */
-    onRetry: () -> LockUiState = { LockUiState.Content(emptyList()) },
+    /**
+     * 重试只触发宿主真重订 Room，结果以宿主新状态为准，
+     * 不把点击当加载成功；默认空实现不制造假成功。
+     */
+    onRetry: () -> Unit = {},
+    /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
+    photoFileFor: (String) -> java.io.File? = { null },
 ) {
     val colors = LocalWenwenColors.current
-    // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
-    // 否则喜欢/勾选在点击后被清掉。换一套单品（id 列表变化）才重建。
-    val itemIdsKey = (initialState as? LockUiState.Content)?.items?.map { it.id }
-    var state by remember(itemIdsKey) { mutableStateOf(initialState) }
-    val controller = remember(itemIdsKey, initialLockedIds, initialLiked) {
+    val scope = rememberCoroutineScope()
+    val state = initialState
+    val contentItems = (state as? LockUiState.Content)?.items
+    // 控制器只建一次：单品列表变化走 updateItems 保留勾选，
+    // 不因 Room 发射换一套就清掉用户已勾的锁定。
+    val controller = remember {
         LockDrawerController(
-            items = (initialState as? LockUiState.Content)?.items ?: emptyList(),
+            items = contentItems ?: emptyList(),
             initialLockedIds = initialLockedIds,
             canCombine = canCombine,
             initialLiked = initialLiked,
         )
     }
+    var syncedItems by remember { mutableStateOf<List<LockItem>?>(null) }
+    if (contentItems != null && contentItems != syncedItems) {
+        controller.updateItems(contentItems)
+        syncedItems = contentItems
+    }
     // 控制器是纯逻辑，界面用快照状态镜像锁定/喜欢/提示，
     // 快照变化作为参数下传，子内容不会被 Compose 跳过
-    var snapshot by remember(itemIdsKey, initialLockedIds, initialLiked) {
+    var snapshot by remember {
         mutableStateOf(Triple(controller.lockedIds, controller.liked, controller.statusMessage))
     }
     fun bump() {
@@ -106,8 +131,31 @@ fun LockDrawerScreen(
     }
     val (lockedSnapshot, _, statusSnapshot) = snapshot
     // 喜欢状态界面直接持有保证点击立刻重组，初始值与洗牌会话一致，
-    // 每次变化同步控制器并回调宿主，不另起一份业务状态。
-    var likedSnapshot by remember(itemIdsKey, initialLiked) { mutableStateOf(initialLiked) }
+    // 落库成功后同步控制器，不另起一份业务状态。
+    var likedSnapshot by remember { mutableStateOf(initialLiked) }
+    var likeError by remember { mutableStateOf<String?>(null) }
+    var likeBusy by remember { mutableStateOf(false) }
+    fun changeLike(target: Boolean, afterUndo: Boolean = false) {
+        if (likeBusy) return
+        likeBusy = true
+        scope.launch {
+            val ok = runCatching { onLikeChange(target) }.getOrDefault(false)
+            likeBusy = false
+            if (ok) {
+                likeError = null
+                if (target) { controller.like(); controller.clearStatus() } else controller.undoLike()
+                likedSnapshot = target
+                if (afterUndo) onUndoLike()
+            } else {
+                likeError = if (target) {
+                    "喜欢没存上，这套还在，再试一次"
+                } else {
+                    "撤销没成功，这套还喜欢着，再试一次"
+                }
+            }
+            bump()
+        }
+    }
 
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -142,13 +190,12 @@ fun LockDrawerScreen(
                         label = if (likedSnapshot) "已喜欢" else "喜欢",
                         selected = likedSnapshot,
                         onClick = {
+                            // 落库成功才变状态，失败保留原状态并提示
                             if (likedSnapshot) {
-                                controller.undoLike(); likedSnapshot = false
-                                onLikeChange(false); onUndoLike()
+                                changeLike(false, afterUndo = true)
                             } else {
-                                controller.like(); likedSnapshot = true; onLikeChange(true)
+                                changeLike(true)
                             }
-                            // 不 bump：喜欢行已显示状态，bump 会让抽屉状态文案重复同一句
                         },
                         contentDescription = if (likedSnapshot) "撤销喜欢" else "喜欢这套",
                     )
@@ -165,7 +212,7 @@ fun LockDrawerScreen(
                         )
                         Box(
                             Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                                .clickable(role = Role.Button) { controller.undoLike(); likedSnapshot = false; onLikeChange(false); onUndoLike(); bump() }
+                                .clickable(role = Role.Button) { changeLike(false, afterUndo = true) }
                                 .padding(horizontal = 8.dp)
                                 .semantics { contentDescription = "撤销喜欢，回到原卡" },
                             contentAlignment = Alignment.Center,
@@ -261,10 +308,8 @@ fun LockDrawerScreen(
                         message = s.message,
                         actionText = "重试",
                         onAction = {
-                            val next = onRetry()
-                            if (next is LockUiState.Content) controller.updateItems(next.items)
-                            state = next
-                            bump()
+                            // 只触发宿主真重订，结果以宿主新状态为准
+                            onRetry()
                         },
                     )
                     Spacer(Modifier.weight(1f))
@@ -283,9 +328,11 @@ fun LockDrawerScreen(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             items(s.items, key = { it.id }) { item ->
-                                                    LockRow(
+                                LockRow(
                                     item = item,
                                     locked = item.id in lockedSnapshot,
+                                    isDemo = isDemo,
+                                    photoFileFor = photoFileFor,
                                     onToggle = { controller.toggle(item.id); bump() },
                                 )
                             }
@@ -293,7 +340,7 @@ fun LockDrawerScreen(
                     }
                 }
             }
-            val statusText = controller.noCombinationHint ?: statusSnapshot
+            val statusText = likeError ?: controller.noCombinationHint ?: statusSnapshot
             if (statusText != null) {
                 SelectorStatusText(statusText)
             } else {
@@ -319,7 +366,13 @@ fun LockDrawerScreen(
 
 /** 抽屉行高 50：缩略图、名称、部位、锁定胶囊。整行可点，热区够 44。 */
 @Composable
-private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
+private fun LockRow(
+    item: LockItem,
+    locked: Boolean,
+    isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File?,
+    onToggle: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth().height(50.dp)
@@ -340,7 +393,23 @@ private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
                 .background(colors.productCardBackground),
             contentAlignment = Alignment.Center,
         ) {
-            GarmentPlaceholder(Modifier.size(26.dp))
+            // 真实照片优先，演示图只在显式演示态用，缺图占位不顶替。
+            val photoBitmap = rememberItemPhoto(item.photoHash, photoFileFor)
+            when {
+                photoBitmap != null -> Image(
+                    bitmap = photoBitmap,
+                    contentDescription = "${item.name}的照片",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                isDemo && item.imageRes != null -> Image(
+                    painter = painterResource(item.imageRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> GarmentPlaceholder(Modifier.size(26.dp))
+            }
             if (item.imageFailed) {
                 Text(
                     "图丢了",
@@ -404,5 +473,40 @@ private fun LockRow(item: LockItem, locked: Boolean, onToggle: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** Preview 显式演示：演示单品加演示徽标，生产不走这里。 */
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun LockDrawerLightPreview() {
+    WenwenWardrobeTheme(darkTheme = false) {
+        LockDrawerScreen(
+            onBack = {},
+            initialState = LockUiState.Content(demoLockItems()),
+            initialLockedIds = DemoLockedIds,
+            outfitName = "驼色大衣 + 米白针织 + 直筒牛仔裤",
+            canCombine = { true },
+            applyLocks = { true },
+            onLikeChange = { true },
+            isDemo = true,
+        )
+    }
+}
+
+@Preview(widthDp = 361, heightDp = 800, showBackground = true)
+@Composable
+private fun LockDrawerDarkPreview() {
+    WenwenWardrobeTheme(darkTheme = true) {
+        LockDrawerScreen(
+            onBack = {},
+            initialState = LockUiState.Content(demoLockItems()),
+            initialLockedIds = DemoLockedIds,
+            outfitName = "驼色大衣 + 米白针织 + 直筒牛仔裤",
+            canCombine = { true },
+            applyLocks = { true },
+            onLikeChange = { true },
+            isDemo = true,
+        )
     }
 }
