@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.ui.components.PhotoBitmapCache
 import com.wenwen.wardrobe.ui.components.PhotoCacheKey
+import com.wenwen.wardrobe.ui.components.LambdaPhotoResolver
 import com.wenwen.wardrobe.ui.components.PhotoLoader
 import com.wenwen.wardrobe.ui.components.PhotoResolver
 import com.wenwen.wardrobe.ui.components.PhotoVariant
@@ -267,5 +268,23 @@ class AsyncPhotoControllerTest {
             100L * 1024 * 1024 * 12 / 100,
             PhotoBitmapCache.defaultMaxBytes(100L * 1024 * 1024),
         )
+    }
+
+    @Test
+    fun `Lambda resolver 按档位选落盘文件缺档回退`() = runBlocking {
+        val dir = createTempDir("wenwen-photo-tier")
+        try {
+            val hash = "b".repeat(64)
+            listOf("main", "list", "thumb").forEach { File(dir, "$hash-$it.webp").writeText(it) }
+            // 宿主统一给 LIST 文件（resolveListOrMain 口径）。
+            val resolver = LambdaPhotoResolver { File(dir, "$hash-list.webp") }
+            assertEquals("$hash-thumb.webp", resolver.resolve(hash, PhotoVariant.Thumbnail200)?.name)
+            assertEquals("$hash-list.webp", resolver.resolve(hash, PhotoVariant.List600)?.name)
+            assertEquals("$hash-main.webp", resolver.resolve(hash, PhotoVariant.Main1600)?.name)
+            File(dir, "$hash-thumb.webp").delete()
+            assertEquals("$hash-list.webp", resolver.resolve(hash, PhotoVariant.Thumbnail200)?.name)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
