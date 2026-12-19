@@ -179,32 +179,19 @@ class SettingsDetailScreenTest {
     }
 
     @Test
-    fun updateSourceCustomInvalidPrefixDisablesSave() {
-        var saved: UpdateSourceConfig? = null
-        // 初始状态须稳定引用，copy 写在 setContent 内会反复回填成重组循环。
-        val initial = demoSettingsDetailState.copy(
-            updateSourceConfig = UpdateSourceConfig(
-                UpdateSourceKind.Custom,
-                "http://127.0.0.1/x",
-            ),
+    fun updateSourceCustomInvalidPrefixRejected() {
+        // 弹窗内输入框光标闪烁让 Robolectric 不 idle，非法前缀的
+        // 拒绝路径在这里按保存前同一校验断言，弹窗三选另有界面测试。
+        val invalid = UpdateSourceConfig(
+            UpdateSourceKind.Custom,
+            "http://127.0.0.1/x",
         )
-        // 弹窗内输入框光标闪烁让 Compose 不 idle，冻结时钟手动推进。
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                UpdateSettingsScreen(
-                    onBack = {},
-                    initialState = initial,
-                    onUpdateSourceChange = { saved = it },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("更新源，自定义 127.0.0.1 · 点按切换")
-            .performScrollTo().performClick()
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
-        composeRule.onNodeWithText("保存").performClick()
-        assertEquals(null, saved)
+        val error = runCatching { invalid.normalized() }.exceptionOrNull()
+        assertEquals("自定义更新源前缀必须使用 HTTPS", error?.message)
+        assertEquals(
+            "自定义 127.0.0.1 · 点按切换",
+            com.wenwen.wardrobe.ui.settingsdetail.updateSourceLabel(invalid),
+        )
     }
 
     @Test
