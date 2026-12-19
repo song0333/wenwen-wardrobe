@@ -9,6 +9,16 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import java.util.concurrent.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -2916,18 +2926,62 @@ fun WenwenApp(
     // 只有今日根页不拦截，交给系统退出；衣橱和搭配根页回今日，
     // 二级页退上一页（Issue #145）。enabled 只看 canGoBack 时
     // 衣橱和搭配根页栈深为 1，手势返回会直接退出桌面。
-    BackHandler(enabled = navigator.canHandleSystemBack) {
-        // 系统返回与页面返回同一清理口径：选择器取消不改搭配。
-        if (route == WenwenRoute.ItemSelector) selectorSlotName = null
-        navigator.goBack()
+    // Issue #194：预测性返回与普通返回互斥启用不双触发，三种
+    // 返回共用同一清理口径，快速连退由闸门防重复弹栈。
+    val reduceMotion = settingsDetailState.reduceMotionEffective
+    var backProgress by remember { mutableStateOf(0f) }
+    val backGuard = remember { BackGestureGuard() }
+    val requestSystemBack: () -> Unit = {
+        if (backGuard.tryAccept(System.currentTimeMillis())) {
+            if (route == WenwenRoute.ItemSelector) selectorSlotName = null
+            navigator.goBack()
+        }
+        backProgress = 0f
+    }
+    if (Build.VERSION.SDK_INT >= 34) {
+        PredictiveBackHandler(enabled = navigator.canHandleSystemBack) { progress ->
+            try {
+                progress.collect { event ->
+                    backProgress = event.progress.coerceIn(0f, 1f)
+                }
+                requestSystemBack()
+            } catch (_: CancellationException) {
+                // 手势取消：只恢复预览，不改栈、状态不丢。
+                backProgress = 0f
+            }
+        }
+    } else {
+        BackHandler(enabled = navigator.canHandleSystemBack) {
+            requestSystemBack()
+        }
     }
 
     // 今日页组装（脚手架+底栏+内容）在 WenwenShell.kt 并进截图指纹；
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
     // 页面可保存状态按 Tab 加路由加参数隔离（Issue #183）：
     // 切 Tab 回来滚动与筛选还在，栈移除后由 onChanged 清理。
+    AnimatedContent(
+        targetState = WenwenTransitionTarget(navState.activeTab, navState.currentEntry),
+        contentKey = { it.stateKey },
+        transitionSpec = {
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn(tween(WenwenTransitions.ENTER_FADE_MS)) togetherWith
+                    fadeOut(tween(WenwenTransitions.EXIT_FADE_MS))
+            }
+        },
+        modifier = Modifier.graphicsLayer {
+            val scale = WenwenTransitions.predictiveScale(backProgress, reduceMotion)
+            scaleX = scale
+            scaleY = scale
+            alpha = WenwenTransitions.predictiveAlpha(backProgress, reduceMotion)
+        },
+        label = "route-transition",
+    ) { frame ->
+    val route = frame.entry.route
     saveableStateHolder.SaveableStateProvider(
-        key = wenwenSaveableStateKey(navState.activeTab, navState.currentEntry),
+        key = frame.stateKey,
     ) {
     if (route == WenwenRoute.Today) {
         Box(Modifier.fillMaxSize()) {
@@ -2992,7 +3046,7 @@ fun WenwenApp(
     } else {
         WenwenShell(
             showsBottomBar = route.showsBottomBar,
-            selectedTab = navState.activeTab,
+            selectedTab = frame.tab,
             onSelectTab = {
                 navigator.selectTab(it)
             },
@@ -3273,7 +3327,7 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ItemDetail) {
-                val itemId = navigator.currentEntry.itemId
+                val itemId = frame.entry.itemId
                 val resolution = resolveItem(itemId, roomItems, demoStore)
                 val detailState = when (resolution) {
                     ItemResolution.Loading -> ItemDetailUiState.Loading
@@ -3946,7 +4000,7 @@ fun WenwenApp(
                     )
                 }
             } else if (route == WenwenRoute.EditItem) {
-                val itemId = navigator.currentEntry.itemId
+                val itemId = frame.entry.itemId
                 val rawResolution = resolveItem(itemId, roomItems, demoStore)
                 // 来源固定：真实单品删除后从观察列表消失，同 id 演示单品不能
                 // 顶上来切换来源，否则撤销删除只改演示会话、真实单品仍删着。
@@ -4011,7 +4065,7 @@ fun WenwenApp(
                     externalMessage = editExternalMessage,
                 )
             } else if (route == WenwenRoute.Finalize) {
-                val outfitId = navigator.currentEntry.outfitId
+                val outfitId = frame.entry.outfitId
                 val resolution = resolveOutfit(outfitId, roomOutfits, roomItems, demoStore)
                 val finalizeState = when (resolution) {
                     OutfitResolution.Loading -> FinalizeUiState.Loading
@@ -4238,6 +4292,7 @@ fun WenwenApp(
                 )
             } else error("未接线路由：$route")
         }
+    }
     }
     }
     // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，

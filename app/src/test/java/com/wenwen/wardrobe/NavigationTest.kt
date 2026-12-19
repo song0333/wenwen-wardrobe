@@ -3,6 +3,8 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.ui.navigation.WenwenNavEntry
 import com.wenwen.wardrobe.ui.navigation.WenwenNavState
 import com.wenwen.wardrobe.ui.navigation.WenwenNavigator
+import com.wenwen.wardrobe.ui.navigation.BackGestureGuard
+import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
 import com.wenwen.wardrobe.ui.navigation.wenwenSaveableStateKey
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import java.io.File
@@ -574,5 +576,37 @@ class NavigationTest {
                 problems.joinToString("\n"),
             problems.isEmpty(),
         )
+    }
+
+    // Issue #194 转场与预测性返回纯逻辑
+    @Test fun reduceMotionFromSystemOrManual() {
+        assertTrue(WenwenTransitions.reduceMotion(0f, false))
+        assertTrue(WenwenTransitions.reduceMotion(1f, true))
+        assertFalse(WenwenTransitions.reduceMotion(1f, false))
+        assertEquals(0, WenwenTransitions.enterDurationMs(true))
+        assertEquals(0, WenwenTransitions.exitDurationMs(true))
+        assertTrue(WenwenTransitions.enterDurationMs(false) in 1..250)
+        assertTrue(WenwenTransitions.exitDurationMs(false) < WenwenTransitions.enterDurationMs(false))
+    }
+
+    @Test fun predictiveProgressMapsAndClamps() {
+        assertEquals(1f, WenwenTransitions.predictiveScale(0f, false), 0.001f)
+        assertEquals(WenwenTransitions.PREDICTIVE_MIN_SCALE, WenwenTransitions.predictiveScale(1f, false), 0.001f)
+        assertEquals(WenwenTransitions.PREDICTIVE_MIN_SCALE, WenwenTransitions.predictiveScale(2f, false), 0.001f)
+        assertEquals(1f, WenwenTransitions.predictiveAlpha(-1f, false), 0.001f)
+        assertEquals(WenwenTransitions.PREDICTIVE_MIN_ALPHA, WenwenTransitions.predictiveAlpha(1f, false), 0.001f)
+        // 减少动效时进度不驱动缩放与透明
+        assertEquals(1f, WenwenTransitions.predictiveScale(1f, true), 0.001f)
+        assertEquals(1f, WenwenTransitions.predictiveAlpha(1f, true), 0.001f)
+    }
+
+    @Test fun backGuardDebouncesRapidReturns() {
+        val guard = BackGestureGuard(debounceMs = 350)
+        assertTrue(guard.tryAccept(1_000))
+        assertFalse(guard.tryAccept(1_100))
+        assertFalse(guard.tryAccept(1_349))
+        assertTrue(guard.tryAccept(1_350))
+        guard.reset()
+        assertTrue(guard.tryAccept(1_360))
     }
 }
