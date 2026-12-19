@@ -229,7 +229,7 @@ val SelectorDraftsSaver: Saver<Map<String, SelectorSavedState>, Any> = listSaver
     save = { drafts ->
         drafts.entries.sortedBy { it.key }.flatMap { (slot, state) ->
             listOf(
-                slot, state.schemaVersion.toString(),
+                slot, state.schemaVersion.toString(), state.targetSlot,
                 state.selectedItemId.orEmpty(), state.query, state.filterKey,
                 state.anchorItemId.orEmpty(), state.scrollIndex.toString(),
                 state.scrollOffset.toString(),
@@ -238,14 +238,14 @@ val SelectorDraftsSaver: Saver<Map<String, SelectorSavedState>, Any> = listSaver
     },
     restore = { saved ->
         runCatching {
-            require(saved.size % 8 == 0)
-            saved.chunked(8).mapNotNull { f ->
+            require(saved.size % 9 == 0)
+            saved.chunked(9).mapNotNull { f ->
                 SelectorSavedState(
-                    schemaVersion = f[1].toInt(), targetSlot = f[0],
-                    selectedItemId = f[2].takeIf { it.isNotEmpty() },
-                    query = f[3], filterKey = f[4],
-                    anchorItemId = f[5].takeIf { it.isNotEmpty() },
-                    scrollIndex = f[6].toInt(), scrollOffset = f[7].toInt(),
+                    schemaVersion = f[1].toInt(), targetSlot = f[2],
+                    selectedItemId = f[3].takeIf { it.isNotEmpty() },
+                    query = f[4], filterKey = f[5],
+                    anchorItemId = f[6].takeIf { it.isNotEmpty() },
+                    scrollIndex = f[7].toInt(), scrollOffset = f[8].toInt(),
                 ).validated()?.let { f[0] to it }
             }.toMap()
         }.getOrDefault(emptyMap())
