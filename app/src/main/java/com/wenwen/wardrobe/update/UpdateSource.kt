@@ -313,14 +313,28 @@ object UpdateSourceUrls {
      * 按选中源生成 APK 下载地址。清单 apkUrl 先过允许源校验，
      * 取 canonical 路径再映射；GitHub 源用清单原始地址不改写。
      */
-    fun apkUrl(config: UpdateSourceConfig, manifest: UpdateManifest): String {
+    fun apkUrl(config: UpdateSourceConfig, manifest: UpdateManifest): String =
+        apkUrlForCanonical(
+            config,
+            canonicalApkPath(manifest.apkUrl, config.normalized()),
+        )
+
+    /**
+     * 用已校验的 canonical 路径按源映射下载地址。切源时复用同一
+     * canonical 路径，不拿备用源配置重新校验原清单地址，
+     * 避免自定义形态 apkUrl 在备用源被误拒。
+     */
+    fun apkUrlForCanonical(
+        config: UpdateSourceConfig,
+        canonicalPath: String,
+    ): String {
         val normalized = config.normalized()
-        val canonical = canonicalApkPath(manifest.apkUrl, normalized)
+        requireCanonicalApkPath(canonicalPath)
         return when (normalized.kind) {
             UpdateSourceKind.Github ->
-                "https://$GITHUB_APK_HOST$canonical"
-            UpdateSourceKind.Primary -> "https://$PRIMARY_HOST$canonical"
-            UpdateSourceKind.Custom -> normalized.customPrefix + canonical
+                "https://$GITHUB_APK_HOST$canonicalPath"
+            UpdateSourceKind.Primary -> "https://$PRIMARY_HOST$canonicalPath"
+            UpdateSourceKind.Custom -> normalized.customPrefix + canonicalPath
         }
     }
 

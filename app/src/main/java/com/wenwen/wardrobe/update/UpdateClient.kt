@@ -61,6 +61,7 @@ class UpdateClient(
                 listOf(UpdateSourceConfig.Github),
                 channel,
                 deviceSdk,
+                legacyGithubOnly = true,
             )
         ) {
             is UpdateFetchResult.Success -> result.manifest
@@ -95,11 +96,20 @@ class UpdateClient(
         attempts: List<UpdateSourceConfig>,
         channel: UpdateChannel,
         deviceSdk: Int,
+        legacyGithubOnly: Boolean = false,
     ): UpdateFetchResult {
         val failures = mutableListOf<UpdateSourceFailure>()
         for (config in attempts) {
             try {
-                val manifest = fetchFromSource(config, channel, deviceSdk)
+                // apkUrl 按用户选源校验，不按实际取清单的备用源校验，
+                // 自定义形态地址切到备用源取清单时不误拒。
+                val manifest = fetchFromSource(
+                    config,
+                    attempts.first(),
+                    channel,
+                    deviceSdk,
+                    legacyGithubOnly,
+                )
                 return UpdateFetchResult.Success(manifest, config.kind, config)
             } catch (error: UpdateValidationException) {
                 return UpdateFetchResult.ValidationFailure(
@@ -119,8 +129,10 @@ class UpdateClient(
 
     private fun fetchFromSource(
         config: UpdateSourceConfig,
+        validationConfig: UpdateSourceConfig,
         channel: UpdateChannel,
         deviceSdk: Int,
+        legacyGithubOnly: Boolean,
     ): UpdateManifest {
         val timeouts = timeoutsFor(config.kind, UpdateRequestKind.Manifest)
         val manifestBytes = getBytes(
@@ -152,12 +164,21 @@ class UpdateClient(
             throw UpdateValidationException("更新清单格式无效")
         }
         try {
-            manifest.validate(
-                UpdateChannelConfig.PACKAGE_NAME,
-                channel,
-                deviceSdk,
-                config,
-            )
+            if (legacyGithubOnly) {
+                // 旧入口保持原接受范围：apkUrl 只收 GitHub 地址。
+                manifest.validate(
+                    UpdateChannelConfig.PACKAGE_NAME,
+                    channel,
+                    deviceSdk,
+                )
+            } else {
+                manifest.validate(
+                    UpdateChannelConfig.PACKAGE_NAME,
+                    channel,
+                    deviceSdk,
+                    validationConfig,
+                )
+            }
         } catch (error: IllegalArgumentException) {
             throw UpdateValidationException(error.message ?: "更新清单校验失败")
         }
@@ -218,8 +239,9 @@ class UpdateClient(
         destination: File,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): UpdateDownloadResult {
-        // 先校验清单地址落在允许源内，非法不发任何网络请求。
-        try {
+        // 先按用户选源校验清单地址并保留 canonical 路径，非法不发
+        // 任何网络请求；切备用源只映射路径，不重新校验原地址形态。
+        val canonicalPath = try {
             UpdateSourceUrls.canonicalApkPath(manifest.apkUrl, attempts.first())
         } catch (error: IllegalArgumentException) {
             return UpdateDownloadResult.ValidationFailure(
@@ -233,6 +255,7 @@ class UpdateClient(
                 val file = downloadFromSource(
                     config,
                     manifest,
+                    canonicalPath,
                     destination,
                     onProgress,
                 )
@@ -260,6 +283,7 @@ class UpdateClient(
     private fun downloadFromSource(
         config: UpdateSourceConfig,
         manifest: UpdateManifest,
+        canonicalPath: String,
         destination: File,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File {
@@ -268,29 +292,40 @@ class UpdateClient(
         partial.delete()
         onProgress(0, manifest.apkSize)
         try {
-            val url = URI(UpdateChannelConfig.apkUrl(config, manifest))
+            val url = URI(UpdateSourceUrls.apkUrlForCanonical(config, canonicalPath))
             val timeouts = timeoutsFor(config.kind, UpdateRequestKind.Apk)
-            openChecked(url, config, timeouts).use { response ->
-                val input = response.body
-                    ?: throw UpdateTransportFailureException("安装包下载失败")
-                var downloaded = 0L
-                try {
-                    partial.outputStream().use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            if (read == 0) continue
-                            downloaded += read
-                            if (downloaded > manifest.apkSize) {
-                                throw UpdateValidationException("安装包大小超过清单")
-                            }
-                            output.write(buffer, 0, read)
-                            onProgress(downloaded, manifest.apkSize)
+            // 本地文件先建好再发请求：磁盘满或目录不可写是本地失败，
+            // 不切源重下，也不误报成连接失败。
+            val output = try {
+                partial.outputStream()
+            } catch (error: IOException) {
+                throw UpdateValidationException("安装包保存失败")
+            }
+            output.use {
+                openChecked(url, config, timeouts).use { response ->
+                    val input = response.body
+                        ?: throw UpdateTransportFailureException("安装包下载失败")
+                    var downloaded = 0L
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = try {
+                            input.read(buffer)
+                        } catch (error: IOException) {
+                            throw UpdateTransportFailureException("安装包下载中断")
                         }
+                        if (read < 0) break
+                        if (read == 0) continue
+                        downloaded += read
+                        if (downloaded > manifest.apkSize) {
+                            throw UpdateValidationException("安装包大小超过清单")
+                        }
+                        try {
+                            output.write(buffer, 0, read)
+                        } catch (error: IOException) {
+                            throw UpdateValidationException("安装包保存失败")
+                        }
+                        onProgress(downloaded, manifest.apkSize)
                     }
-                } catch (error: IOException) {
-                    throw UpdateTransportFailureException("安装包下载中断")
                 }
             }
             if (partial.length() != manifest.apkSize) {

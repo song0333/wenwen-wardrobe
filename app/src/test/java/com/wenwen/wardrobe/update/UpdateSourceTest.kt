@@ -704,4 +704,80 @@ class UpdateSourceTest {
             assertTrue(failing.visited[0].contains("raw.githubusercontent.com"))
         }
     }
+
+    // 自定义形态 apkUrl 下载中断后切主源整包成功，不被备用源误拒。
+    @Test
+    fun customApkUrlDownloadFallsBackToPrimary() {
+        val manifest = UpdateManifest.parse(
+            manifestJson(
+                apkUrl = "https://mirror.example.com/gh/song0333/" +
+                    "wenwen-wardrobe-updates/releases/download/v0.1.0-test.23/" +
+                    "wenwen-wardrobe-v0.1.0-test.23.apk",
+            ),
+        )
+        val transport = FakeTransport { url ->
+            if (url.host == "mirror.example.com") {
+                throw IOException("unreachable")
+            } else {
+                ok(apkBytes)
+            }
+        }
+        val destination = tempDestination()
+        val result = client(transport).downloadApk(
+            manifest,
+            UpdateSourceConfig(
+                UpdateSourceKind.Custom,
+                "https://mirror.example.com/gh",
+            ),
+            destination,
+        )
+        assertTrue(result is UpdateDownloadResult.Success)
+        assertEquals(
+            UpdateSourceKind.Primary,
+            (result as UpdateDownloadResult.Success).source,
+        )
+        assertTrue(destination.readBytes().contentEquals(apkBytes))
+        assertTrue(transport.visited[0].startsWith("https://mirror.example.com/"))
+        assertTrue(
+            transport.visited[1].startsWith("https://update.mar.localhost.cc/"),
+        )
+    }
+
+    // 旧 fetchManifest 保持原接受范围：主源形态 apkUrl 拒绝。
+    @Test
+    fun legacyFetchRejectsPrimaryApkUrl() {
+        val manifest = manifestJson(
+            apkUrl = "https://update.mar.localhost.cc/song0333/" +
+                "wenwen-wardrobe-updates/releases/download/v0.1.0-test.23/" +
+                "wenwen-wardrobe-v0.1.0-test.23.apk",
+        )
+        val transport = servingTransport(manifest = manifest)
+        try {
+            client(transport).fetchManifest(UpdateChannel.Test, 33)
+            fail("旧入口应拒绝主源 apkUrl")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.isNotBlank())
+        }
+    }
+
+    // 本地存储失败不切源：目标目录不可写直接校验失败，不发请求。
+    @Test
+    fun localStorageFailureDoesNotFallBack() {
+        val manifest = UpdateManifest.parse(manifestJson())
+        val transport = servingTransport()
+        val blocker = tempDestination()
+        blocker.writeBytes(byteArrayOf(1))
+        val destination = File(blocker, "update.apk")
+        val result = client(transport).downloadApk(
+            manifest,
+            UpdateSourceConfig.Primary,
+            destination,
+        )
+        assertTrue(result is UpdateDownloadResult.ValidationFailure)
+        assertEquals(
+            "安装包保存失败",
+            (result as UpdateDownloadResult.ValidationFailure).reason,
+        )
+        assertTrue(transport.visited.isEmpty())
+    }
 }
