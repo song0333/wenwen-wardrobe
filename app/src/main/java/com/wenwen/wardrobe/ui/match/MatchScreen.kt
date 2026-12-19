@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -66,6 +67,8 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.drawGarment
 import com.wenwen.wardrobe.ui.today.garmentColor
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,8 +84,12 @@ private fun garmentBoxColor() =
 /**
  * 03 搭配页。对齐设计包 v20261217 03 搭配亮暗设计图（361x800）：
  * 顶部栏、当前搭配预览卡、上衣下装外套鞋配饰五行、AI 补全主按钮，
- * 保存搭配随机换一件查看预览次级入口滚动可见。数据先演示并带演示标签。
- * 锁定保留控制感：锁定的单品在 AI 补全和随机替换时不动，未锁定用开锁图标区分。
+ * 保存搭配随机换一件查看预览次级入口滚动可见。
+ * 生产候选池只含 Room 未删除单品和真实照片（Issue #165），空衣橱诚实
+ * 空状态；演示数据只由显式演示会话、Preview、截图和测试注入并带徽标，
+ * 本页不自带演示默认值。保存走宿主落库，成功回执才显示已保存，
+ * 失败保留选择可重试。锁定保留控制感：锁定的单品在 AI 补全和
+ * 随机替换时不动，未锁定用开锁图标区分。
  * 日常换单品先用平铺预览，真人试穿只在定版时生成。
  */
 @Composable
@@ -90,15 +97,21 @@ fun MatchScreen(
     onNavigate: (WenwenRoute) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = { onNavigate(WenwenRoute.Today) },
-    initialState: MatchUiState = MatchUiState.Content,
-    initialController: MatchController? = null,
-    isDemo: Boolean = true,
+    state: MatchUiState,
+    controller: MatchController,
+    isDemo: Boolean,
+    /** 读取失败重试：宿主真重订 Room，不在本地切成有内容。 */
+    onRetry: () -> Unit = {},
+    /** 保存落库：宿主写 RoomOutfitRepository 并标收藏，成功才报已保存。 */
+    onSaveOutfit: suspend (SaveOutfitRequest) -> SaveOutfitResult = {
+        SaveOutfitResult.Failure("本地库还没接好，这套还没保存，当前选择还在。")
+    },
+    /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
+    photoFileFor: (String) -> File? = { null },
     /** 部位行换件入口：宿主提供时进 18 单品选择器，不再用内联选择。 */
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
-    var uiState by remember(initialState) { mutableStateOf(initialState) }
-    val controller = remember { initialController ?: demoMatchController() }
 
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -127,27 +140,49 @@ fun MatchScreen(
             onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
         )
         Spacer(Modifier.height(18.dp))
-        when (val state = uiState) {
+        when (state) {
             MatchUiState.Loading -> MatchLoadingCard()
             MatchUiState.EmptyWardrobe -> MatchEmptyWardrobeGuide(
                 onImportClick = { onNavigate(WenwenRoute.Import) },
             )
             is MatchUiState.Error -> {
                 MatchErrorBanner(
+                    title = "衣橱没读出来",
                     message = state.message,
-                    onRetry = { uiState = MatchUiState.Content },
+                    retryLabel = "重新读取",
+                    onRetry = onRetry,
                 )
+                // 有已选才保留搭配区，读失败不吞掉用户已经选好的单品；
+                // 一件都没选时不摆五行空部位冒充能搭。
+                if (controller.selectedCount > 0) {
+                    MatchBuilderSection(
+                        controller = controller,
+                        isDemo = isDemo,
+                        onNavigate = onNavigate,
+                        onSaveOutfit = onSaveOutfit,
+                        photoFileFor = photoFileFor,
+                        onOpenSelector = onOpenSelector,
+                    )
+                }
+            }
+            is MatchUiState.Content -> {
+                if (state.warning != null) {
+                    MatchErrorBanner(
+                        title = "没能更新",
+                        message = state.warning,
+                        retryLabel = "重新读取",
+                        onRetry = onRetry,
+                    )
+                }
                 MatchBuilderSection(
                     controller = controller,
+                    isDemo = isDemo,
                     onNavigate = onNavigate,
+                    onSaveOutfit = onSaveOutfit,
+                    photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
                 )
             }
-            MatchUiState.Content -> MatchBuilderSection(
-                controller = controller,
-                onNavigate = onNavigate,
-                onOpenSelector = onOpenSelector,
-            )
         }
     }
 }
@@ -243,7 +278,10 @@ private fun HeaderIconButton(iconRes: Int, description: String, onClick: () -> U
 @Composable
 private fun MatchBuilderSection(
     controller: MatchController,
+    isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
+    onSaveOutfit: suspend (SaveOutfitRequest) -> SaveOutfitResult,
+    photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
@@ -255,8 +293,18 @@ private fun MatchBuilderSection(
     @Suppress("UNUSED_EXPRESSION")
     version
 
+    val saving = controller.saveState is MatchSaveState.Saving
+    // 订阅控制器修订计数：候选池删已选、选择器回写换件后界面跟上，
+    // 控制器对象不变时也不显旧选择（Issue #165）。
+    @Suppress("UNUSED_EXPRESSION")
+    controller.revision
     Column {
-        PreviewCard(controller = controller, onPreviewClick = { onNavigate(WenwenRoute.TryOn) })
+        PreviewCard(
+            controller = controller,
+            isDemo = isDemo,
+            photoFileFor = photoFileFor,
+            onPreviewClick = { onNavigate(WenwenRoute.TryOn) },
+        )
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(20.dp),
@@ -286,8 +334,12 @@ private fun MatchBuilderSection(
                 slot = slot,
                 item = controller.itemOf(slot),
                 locked = controller.isLocked(slot),
+                isDemo = isDemo,
+                photoFileFor = photoFileFor,
                 onRowClick = {
-                    if (controller.isLocked(slot)) {
+                    if (saving) {
+                        notice = "正在保存，稍等一下再换。"
+                    } else if (controller.isLocked(slot)) {
                         notice = "${slot.label}已锁定，先取消锁定再换。"
                     } else if (onOpenSelector != null) {
                         onOpenSelector(slot)
@@ -296,7 +348,9 @@ private fun MatchBuilderSection(
                     }
                 },
                 onLockClick = {
-                    if (controller.toggleLock(slot)) {
+                    if (saving) {
+                        notice = "正在保存，稍等一下再改锁定。"
+                    } else if (controller.toggleLock(slot)) {
                         notice = if (controller.isLocked(slot)) {
                             "已锁定${slot.label}，补全和随机替换都不会动它。"
                         } else {
@@ -312,11 +366,15 @@ private fun MatchBuilderSection(
                     slot = slot,
                     options = controller.optionsOf(slot),
                     currentId = controller.itemOf(slot)?.id,
+                    isDemo = isDemo,
+                    photoFileFor = photoFileFor,
                     onPick = { item ->
                         if (controller.replace(slot, item)) {
                             notice = "${slot.label}已换成${item.name}。"
                             pickerSlot = null
                             version++
+                        } else if (saving) {
+                            notice = "正在保存，稍等一下再换。"
                         }
                     },
                 )
@@ -327,7 +385,7 @@ private fun MatchBuilderSection(
         }
         Spacer(Modifier.height(12.dp))
         AiCompleteButton(
-            completing = completing,
+            completing = completing || saving,
             onClick = {
                 completing = true
                 scope.launch {
@@ -353,15 +411,60 @@ private fun MatchBuilderSection(
         )
         Spacer(Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
+            val saveState = controller.saveState
             SecondaryEntry(
-                iconRes = if (controller.saved) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-                label = if (controller.saved) "已保存" else "保存搭配",
-                description = if (controller.saved) "搭配已保存" else "保存这套搭配",
+                iconRes = if (saveState is MatchSaveState.Saved) {
+                    R.drawable.ic_bookmark_filled
+                } else {
+                    R.drawable.ic_bookmark
+                },
+                label = when (saveState) {
+                    is MatchSaveState.Saved -> "已保存"
+                    MatchSaveState.Saving -> "保存中…"
+                    else -> "保存搭配"
+                },
+                description = when (saveState) {
+                    is MatchSaveState.Saved -> "搭配已保存"
+                    MatchSaveState.Saving -> "正在保存这套搭配"
+                    else -> "保存这套搭配"
+                },
                 onClick = {
-                    notice = if (controller.save()) {
-                        "已保存，可在收藏里查看。"
-                    } else {
-                        "还差 ${MatchSlot.entries.size - controller.selectedCount} 个部位，选齐再保存。"
+                    val request = controller.beginSave()
+                    when {
+                        request != null -> {
+                            notice = null
+                            version++
+                            scope.launch {
+                                val result = try {
+                                    onSaveOutfit(request)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    SaveOutfitResult.Failure(
+                                        "保存失败，当前选择还在，可以再试一次。",
+                                    )
+                                }
+                                notice = when (result) {
+                                    is SaveOutfitResult.Success ->
+                                        if (controller.completeSave(request)) {
+                                            "已保存，可在收藏里查看。"
+                                        } else {
+                                            "上一套已保存，当前选择还没保存。"
+                                        }
+                                    is SaveOutfitResult.Failure -> {
+                                        controller.failSave(result.message)
+                                        result.message
+                                    }
+                                }
+                                version++
+                            }
+                        }
+                        saveState is MatchSaveState.Saved ->
+                            notice = "已保存，可在收藏里查看。"
+                        saveState is MatchSaveState.Saving ->
+                            notice = "正在保存，稍等一下。"
+                        else ->
+                            notice = "还差 ${MatchSlot.entries.size - controller.selectedCount} 个部位，选齐再保存。"
                     }
                     version++
                 },
@@ -372,7 +475,9 @@ private fun MatchBuilderSection(
                 label = "随机换一件",
                 description = "随机换一件未锁定的单品",
                 onClick = {
-                    notice = if (controller.randomReplaceOne()) {
+                    notice = if (saving) {
+                        "正在保存，稍等一下再换。"
+                    } else if (controller.randomReplaceOne()) {
                         "已随机换一件，锁定的没动。"
                     } else {
                         "没有可换的单品，先取消一件的锁定。"
@@ -402,7 +507,12 @@ private fun MatchBuilderSection(
 }
 
 @Composable
-private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit) {
+private fun PreviewCard(
+    controller: MatchController,
+    isDemo: Boolean,
+    photoFileFor: (String) -> File?,
+    onPreviewClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier
@@ -413,7 +523,7 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        FlatLayPreview(controller = controller)
+        FlatLayPreview(controller = controller, isDemo = isDemo, photoFileFor = photoFileFor)
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight(),
         ) {
@@ -541,9 +651,16 @@ private fun PreviewCard(controller: MatchController, onPreviewClick: () -> Unit)
     }
 }
 
-/** 平铺预览：初始五件用真人演示图，换单品后五部位平铺同步。真人试穿定版时再生成。 */
+/**
+ * 平铺预览：演示会话初始五件用真人演示图，真实单品五部位平铺真实照片，
+ * 缺图走图示占位不拿演示图顶替。真人试穿定版时再生成。
+ */
 @Composable
-private fun FlatLayPreview(controller: MatchController) {
+private fun FlatLayPreview(
+    controller: MatchController,
+    isDemo: Boolean,
+    photoFileFor: (String) -> File?,
+) {
     val colors = LocalWenwenColors.current
     Box(
         modifier = Modifier
@@ -557,7 +674,7 @@ private fun FlatLayPreview(controller: MatchController) {
     ) {
         val initialIds = setOf("top-knit", "bottom-trousers", "outer-coat", "shoes-loafers", "bag-tote")
         val selectedIds = MatchSlot.entries.mapNotNull { controller.itemOf(it)?.id }.toSet()
-        if (selectedIds == initialIds) {
+        if (isDemo && selectedIds == initialIds) {
             Image(
                 painter = painterResource(R.drawable.demo_match_hero),
                 contentDescription = null,
@@ -571,7 +688,10 @@ private fun FlatLayPreview(controller: MatchController) {
                         rowSlots.forEach { slot ->
                             val item = controller.itemOf(slot)
                             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                if (item?.imageRes != null) {
+                                val photoBitmap = rememberItemPhoto(item?.photoHash, photoFileFor)
+                                if (photoBitmap != null && item != null) {
+                                    Image(bitmap = photoBitmap, contentDescription = "${item.name}的照片", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                } else if (isDemo && item?.imageRes != null) {
                                     Image(painterResource(item.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else if (item != null) {
                                     Canvas(modifier = Modifier.fillMaxSize()) { drawGarment(item.kind, garmentColor(item.colorTier)) }
@@ -630,6 +750,8 @@ private fun SlotRow(
     slot: MatchSlot,
     item: MatchItem?,
     locked: Boolean,
+    isDemo: Boolean,
+    photoFileFor: (String) -> File?,
     onRowClick: () -> Unit,
     onLockClick: () -> Unit,
 ) {
@@ -676,7 +798,10 @@ private fun SlotRow(
                 .background(garmentBoxColor()),
             contentAlignment = Alignment.Center,
         ) {
-            if (item?.imageRes != null) {
+            val photoBitmap = rememberItemPhoto(item?.photoHash, photoFileFor)
+            if (photoBitmap != null && item != null) {
+                Image(bitmap = photoBitmap, contentDescription = "${item.name}的照片", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else if (isDemo && item?.imageRes != null) {
                 Image(painterResource(item.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else if (item != null) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
@@ -752,6 +877,8 @@ private fun SlotPicker(
     slot: MatchSlot,
     options: List<MatchItem>,
     currentId: String?,
+    isDemo: Boolean,
+    photoFileFor: (String) -> File?,
     onPick: (MatchItem) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -802,7 +929,10 @@ private fun SlotPicker(
                                 },
                             ),
                     ) {
-                        if (option.imageRes != null) {
+                        val photoBitmap = rememberItemPhoto(option.photoHash, photoFileFor)
+                        if (photoBitmap != null) {
+                            Image(bitmap = photoBitmap, contentDescription = "${option.name}的照片", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else if (isDemo && option.imageRes != null) {
                             Image(painterResource(option.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         } else {
                             Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
@@ -995,7 +1125,12 @@ private fun MatchEmptyWardrobeGuide(onImportClick: () -> Unit) {
 }
 
 @Composable
-private fun MatchErrorBanner(message: String, onRetry: () -> Unit) {
+private fun MatchErrorBanner(
+    title: String,
+    message: String,
+    retryLabel: String,
+    onRetry: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier
@@ -1014,7 +1149,7 @@ private fun MatchErrorBanner(message: String, onRetry: () -> Unit) {
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "AI 补全没成功",
+                title,
                 style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -1027,29 +1162,40 @@ private fun MatchErrorBanner(message: String, onRetry: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        WenwenChip(label = "重试", selected = false, onClick = onRetry)
+        WenwenChip(label = retryLabel, selected = false, onClick = onRetry)
     }
+}
+
+/** Preview 显式演示：演示池加演示徽标，保存明示演示不能落库。 */
+@Composable
+private fun MatchDemoPreview(emptySlot: MatchSlot? = null) {
+    MatchScreen(
+        onNavigate = {},
+        state = MatchUiState.Content(),
+        controller = remember { demoMatchController(emptySlot = emptySlot) },
+        isDemo = true,
+        onSaveOutfit = {
+            SaveOutfitResult.Failure("演示数据不能保存，录入真实衣服后就能保存。")
+        },
+    )
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun MatchLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { MatchScreen(onNavigate = {}) }
+    WenwenWardrobeTheme(darkTheme = false) { MatchDemoPreview() }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun MatchDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { MatchScreen(onNavigate = {}) }
+    WenwenWardrobeTheme(darkTheme = true) { MatchDemoPreview() }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun MatchEmptySlotPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
-        MatchScreen(
-            onNavigate = {},
-            initialController = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
-        )
+        MatchDemoPreview(emptySlot = MatchSlot.ACCESSORY)
     }
 }

@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.flowselector
 
+import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 
@@ -12,10 +13,24 @@ import com.wenwen.wardrobe.domain.model.Season
  * 返回不改原搭配、长列表位置恢复。
  * 19 底部抽屉多件锁定、无可组合提示解锁、解除即时生效、
  * 应用失败保留勾选不部分保存、喜欢撤销回原卡、手势与纵向滚动不冲突。
- * 数据先模拟，接口形状按真服务预留。本文件不接导航、不碰数据层。
+ * 生产候选由宿主从 Room 未删除单品映射（Issue #165），演示数据只由
+ * 调用方显式注入。本文件不接导航、不碰数据层。
  */
 
-/** 选择器里的一件单品。imageFailed 时图区占位，名称照常显示。 */
+/** 季节中文名，选择器卡下状态行和筛选共用同一口径。 */
+fun Season.selectorLabel(): String = when (this) {
+    Season.SPRING -> "春季"
+    Season.SUMMER -> "夏季"
+    Season.AUTUMN -> "秋季"
+    Season.WINTER -> "冬季"
+    Season.ALL_SEASON -> "四季"
+}
+
+/**
+ * 选择器里的一件单品。生产条目照片走 photoHash，imageRes 只给演示数据；
+ * imageFailed 时图区占位，名称照常显示。seasons 是真实季节集合，
+ * 为空时按 season 单值算，筛选不把多季节信息压成首个季节。
+ */
 data class SelectorItem(
     val id: String,
     val name: String,
@@ -26,8 +41,20 @@ data class SelectorItem(
     val seasonLabel: String,
     val colorName: String = "",
     val imageFailed: Boolean = false,
+    /** 真实照片内容哈希，宿主按 LIST 档解析文件；演示条目为空。 */
+    val photoHash: String? = null,
+    @DrawableRes val imageRes: Int? = null,
+    /** 真实季节集合。为空表示只用 season 单值（演示和旧调用）。 */
+    val seasons: Set<Season> = emptySet(),
 ) {
     val statusLine: String get() = seasonLabel
+
+    /** 筛选用的季节集合：真实集合优先，空集合回退单值。 */
+    val effectiveSeasons: Set<Season> get() = seasons.ifEmpty { setOf(season) }
+
+    /** 季节筛选匹配：命中任一季节，或本身四季可穿。 */
+    fun matchesSeason(filterSeason: Season): Boolean =
+        filterSeason in effectiveSeasons || Season.ALL_SEASON in effectiveSeasons
 }
 
 /** 筛选胶囊一项。categoryLabel 与 season 都为空表示全部。 */
@@ -105,7 +132,7 @@ class ItemSelectorController(
         return pool.filter { item ->
             item.slotLabel == targetSlotLabel &&
                 (filter.categoryLabel == null || item.categoryLabel == filter.categoryLabel) &&
-                (filter.season == null || item.season == filter.season || item.season == Season.ALL_SEASON) &&
+                (filter.season == null || item.matchesSeason(filter.season)) &&
                 (q.isEmpty() || item.name.contains(q) || item.colorName.contains(q))
         }
     }

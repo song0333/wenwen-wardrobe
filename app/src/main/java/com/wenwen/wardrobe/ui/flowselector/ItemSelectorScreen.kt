@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.flowselector
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -86,6 +89,8 @@ fun ItemSelectorScreen(
     onGoWardrobe: () -> Unit = {},
     /** 重试结果由调用方给出，不把回调触发当加载成功；默认仍为空，不制造假成功。 */
     onRetry: () -> SelectorUiState = { SelectorUiState.Content(emptyList()) },
+    /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
+    photoFileFor: (String) -> java.io.File? = { null },
 ) {
     val colors = LocalWenwenColors.current
     // 初始值按单品 id 列表作键：调用方每次重组新建 Content 对象不能重置控制器，
@@ -215,6 +220,8 @@ fun ItemSelectorScreen(
                             SelectorCard(
                                 item = item,
                                 selected = controller.selectedId == item.id,
+                                isDemo = isDemo,
+                                photoFileFor = photoFileFor,
                                 onClick = { controller.select(item.id); bump() },
                             )
                         }
@@ -319,7 +326,13 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 
 /** 网格卡。图高 130，选中驼色描边加勾，卡内名称，卡下名称加季节。 */
 @Composable
-private fun SelectorCard(item: SelectorItem, selected: Boolean, onClick: () -> Unit) {
+private fun SelectorCard(
+    item: SelectorItem,
+    selected: Boolean,
+    isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File?,
+    onClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Column(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick)
@@ -344,9 +357,25 @@ private fun SelectorCard(item: SelectorItem, selected: Boolean, onClick: () -> U
                     },
                 ),
         ) {
-            GarmentPlaceholder(
-                Modifier.size(56.dp).align(Alignment.Center),
-            )
+            // 真实照片优先，演示图只在显式演示态用，缺图占位不顶替（Issue #165）。
+            val photoBitmap = rememberItemPhoto(item.photoHash, photoFileFor)
+            when {
+                photoBitmap != null -> Image(
+                    bitmap = photoBitmap,
+                    contentDescription = "${item.name}的照片",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                isDemo && item.imageRes != null -> Image(
+                    painter = painterResource(item.imageRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> GarmentPlaceholder(
+                    Modifier.size(56.dp).align(Alignment.Center),
+                )
+            }
             if (item.imageFailed) {
                 Text(
                     "图片没加载出来",

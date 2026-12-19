@@ -1,11 +1,17 @@
 package com.wenwen.wardrobe
 
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchSaveState
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.demoMatchPool
+import com.wenwen.wardrobe.ui.match.matchSlotFor
+import com.wenwen.wardrobe.ui.match.matchUiState
+import com.wenwen.wardrobe.ui.match.toMatchItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,6 +21,15 @@ import org.junit.Test
 
 /** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列未删除单品。 */
 class MatchControllerTest {
+
+    /** 走完保存状态机：beginSave 拿请求，落库成功回执 completeSave。 */
+    private fun MatchController.saveSuccessfully(): Boolean {
+        val request = beginSave() ?: return false
+        return completeSave(request)
+    }
+
+    private val MatchController.isSaved: Boolean
+        get() = saveState is MatchSaveState.Saved
 
     @Test
     fun demoMatchesDesignFiveItemsTopLocked() {
@@ -109,11 +124,11 @@ class MatchControllerTest {
     fun emptySlotCannotLockAndSaveNeedsComplete() {
         val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
         assertFalse(controller.toggleLock(MatchSlot.ACCESSORY))
-        assertFalse(controller.save())
-        assertFalse(controller.saved)
+        assertFalse(controller.saveSuccessfully())
+        assertFalse(controller.isSaved)
         assertTrue(controller.aiComplete())
-        assertTrue(controller.save())
-        assertTrue(controller.saved)
+        assertTrue(controller.saveSuccessfully())
+        assertTrue(controller.isSaved)
     }
 
     @Test
@@ -133,10 +148,10 @@ class MatchControllerTest {
         MatchSlot.entries.forEach { slot ->
             if (!controller.isLocked(slot)) controller.toggleLock(slot)
         }
-        assertTrue(controller.save())
+        assertTrue(controller.saveSuccessfully())
         val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
         assertFalse(controller.aiComplete())
-        assertTrue(controller.saved)
+        assertTrue(controller.isSaved)
         MatchSlot.entries.forEach { slot ->
             assertEquals(before[slot], controller.itemOf(slot))
         }
@@ -151,9 +166,9 @@ class MatchControllerTest {
             pool = only,
             initialSelections = only.associateBy { it.slot },
         )
-        assertTrue(controller.save())
+        assertTrue(controller.saveSuccessfully())
         assertFalse(controller.aiComplete())
-        assertTrue(controller.saved)
+        assertTrue(controller.isSaved)
     }
 
     @Test
@@ -165,11 +180,11 @@ class MatchControllerTest {
         val controller = demoMatchController(emptySlot = MatchSlot.OUTERWEAR)
         assertNull(controller.itemOf(MatchSlot.OUTERWEAR))
         assertEquals(80, controller.completionPercent)
-        assertFalse(controller.save())
+        assertFalse(controller.saveSuccessfully())
         assertTrue(controller.aiComplete())
         assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
         assertEquals(100, controller.completionPercent)
-        assertTrue(controller.save())
+        assertTrue(controller.saveSuccessfully())
     }
 
     /**
@@ -202,9 +217,167 @@ class MatchControllerTest {
         val states: List<MatchUiState> = listOf(
             MatchUiState.Loading,
             MatchUiState.EmptyWardrobe,
-            MatchUiState.Error("已选单品都保留着，网络好了再重试。"),
-            MatchUiState.Content,
+            MatchUiState.Error("请再试一次，已选的单品不会丢。"),
+            MatchUiState.Content(),
         )
         assertEquals(4, states.distinct().size)
+    }
+
+    private fun realItem(id: String, category: Category, name: String = id) =
+        WardrobeItem(
+            id = id,
+            name = name,
+            category = category,
+            colorName = "驼色",
+            photoHash = "hash-$id",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+
+    private fun realPool() = listOf(
+        realItem("r-top", Category.TOP, "我的上衣"),
+        realItem("r-bottom", Category.BOTTOM, "我的下装"),
+        realItem("r-outer", Category.OUTERWEAR, "我的外套"),
+        realItem("r-shoes", Category.SHOES, "我的鞋"),
+        realItem("r-bag", Category.BAG, "我的包"),
+    ).map(WardrobeItem::toMatchItem)
+
+    /** Issue #165：全分类映射不丢件，裙装归下装，其他归配饰，照片带哈希。 */
+    @Test
+    fun realItemMappingCoversAllCategories() {
+        assertEquals(MatchSlot.TOP, matchSlotFor(Category.TOP))
+        assertEquals(MatchSlot.BOTTOM, matchSlotFor(Category.BOTTOM))
+        assertEquals(MatchSlot.BOTTOM, matchSlotFor(Category.DRESS))
+        assertEquals(MatchSlot.OUTERWEAR, matchSlotFor(Category.OUTERWEAR))
+        assertEquals(MatchSlot.SHOES, matchSlotFor(Category.SHOES))
+        assertEquals(MatchSlot.ACCESSORY, matchSlotFor(Category.BAG))
+        assertEquals(MatchSlot.ACCESSORY, matchSlotFor(Category.ACCESSORY))
+        assertEquals(MatchSlot.ACCESSORY, matchSlotFor(Category.OTHER))
+
+        val dress = realItem("r-dress", Category.DRESS, "我的长裙").toMatchItem()
+        assertEquals(MatchSlot.BOTTOM, dress.slot)
+        assertEquals(Category.DRESS, dress.category)
+        assertEquals("hash-r-dress", dress.photoHash)
+        assertEquals(null, dress.imageRes)
+        assertEquals("驼色", dress.detail)
+    }
+
+    /** Issue #165：生产状态判定不塞演示，旧数据失败保留内容加警告。 */
+    @Test
+    fun matchUiStateMatrix() {
+        assertEquals(MatchUiState.Loading, matchUiState(null, loadFailed = false))
+        assertTrue(matchUiState(null, loadFailed = true) is MatchUiState.Error)
+        assertEquals(
+            MatchUiState.EmptyWardrobe,
+            matchUiState(emptyList(), loadFailed = false),
+        )
+        assertTrue(
+            matchUiState(emptyList(), loadFailed = true) is MatchUiState.Error,
+        )
+        val item = realItem("r-top", Category.TOP)
+        assertEquals(
+            MatchUiState.Content(),
+            matchUiState(listOf(item), loadFailed = false),
+        )
+        val warning = matchUiState(listOf(item), loadFailed = true)
+        assertTrue(warning is MatchUiState.Content && warning.warning != null)
+    }
+
+    /**
+     * Issue #165：真实池到达后走推荐管线自动补全起始搭配，
+     * 已选全是真实单品且不锁定；池里凑不齐时留空部位不冒充。
+     */
+    @Test
+    fun reconcileRealPoolAutoCompletesFromRecommendation() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        assertEquals(5, controller.selectedCount)
+        assertEquals(0, controller.lockedCount)
+        assertEquals(
+            setOf("r-top", "r-bottom", "r-outer", "r-shoes", "r-bag"),
+            controller.selectedItemIds().toSet(),
+        )
+
+        val partial = MatchController(emptyList())
+        partial.reconcilePool(
+            listOf(realItem("only-top", Category.TOP)).map(WardrobeItem::toMatchItem),
+        )
+        assertEquals(0, partial.selectedCount)
+    }
+
+    /** Issue #165：已选被删清空解锁，其余已选和锁定保留，不自动换件。 */
+    @Test
+    fun reconcileDeletedSelectionClearsAndKeepsOthers() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        assertTrue(controller.toggleLock(MatchSlot.TOP))
+        assertTrue(controller.toggleLock(MatchSlot.BOTTOM))
+        val topBefore = controller.itemOf(MatchSlot.TOP)
+
+        controller.reconcilePool(realPool().filterNot { it.id == "r-bottom" })
+        assertNull(controller.itemOf(MatchSlot.BOTTOM))
+        assertFalse(controller.isLocked(MatchSlot.BOTTOM))
+        assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertEquals(4, controller.selectedCount)
+    }
+
+    /** Issue #165：同 id 名称照片更新不丢已保存状态。 */
+    @Test
+    fun reconcileSameIdRefreshKeepsSaved() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        assertTrue(controller.saveSuccessfully())
+        val renamed = realPool().map {
+            if (it.id == "r-top") it.copy(name = "改名上衣") else it
+        }
+        controller.reconcilePool(renamed)
+        assertEquals("改名上衣", controller.itemOf(MatchSlot.TOP)?.name)
+        assertTrue(controller.isSaved)
+    }
+
+    /** Issue #165：保存中拒绝变更和重复保存，失败保留选择重试复用尝试 id。 */
+    @Test
+    fun saveStateMachineFailureRetryAndSavingGuards() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()
+        assertTrue(request != null)
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+        assertNull(controller.beginSave())
+        assertFalse(controller.toggleLock(MatchSlot.TOP))
+        assertFalse(controller.aiComplete())
+        assertFalse(controller.randomReplaceOne())
+
+        controller.failSave("保存失败，当前选择还在，可以再试一次。")
+        assertTrue(controller.saveState is MatchSaveState.Failed)
+        assertFalse(controller.isSaved)
+        assertEquals(5, controller.selectedCount)
+
+        val retry = controller.beginSave()
+        assertEquals(request?.outfitId, retry?.outfitId)
+        assertEquals(request?.itemIds, retry?.itemIds)
+        assertTrue(controller.completeSave(retry!!))
+        assertTrue(controller.isSaved)
+        assertNull(controller.beginSave())
+
+        // 改了选择回未保存，下次保存是新收藏新 id
+        assertTrue(controller.toggleLock(MatchSlot.TOP))
+        assertEquals(MatchSaveState.Idle, controller.saveState)
+        val next = controller.beginSave()
+        assertTrue(next != null && next.outfitId != request?.outfitId)
+        assertEquals(listOf("r-top"), next?.lockedItemIds)
+    }
+
+    /** Issue #165：保存期间已选被删，成功回执不把新选择冒充已保存。 */
+    @Test
+    fun completeSaveMismatchReturnsToIdle() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val request = controller.beginSave()!!
+        controller.reconcilePool(realPool().filterNot { it.id == "r-shoes" })
+        assertFalse(controller.completeSave(request))
+        assertEquals(MatchSaveState.Idle, controller.saveState)
+        assertNull(controller.itemOf(MatchSlot.SHOES))
     }
 }

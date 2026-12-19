@@ -41,7 +41,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.offset
@@ -83,15 +80,13 @@ import com.wenwen.wardrobe.ui.tagparams.ParamOption
 import com.wenwen.wardrobe.ui.tagparams.ParamOptionSheet
 import com.wenwen.wardrobe.ui.tagparams.paramSpec
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
-import com.wenwen.wardrobe.data.photo.PhotoSizing
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
@@ -900,7 +895,7 @@ private fun WardrobeItemCell(
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
-                val photoBitmap = rememberWardrobePhoto(entry.photoHash, photoFileFor)
+                val photoBitmap = rememberItemPhoto(entry.photoHash, photoFileFor)
                 when {
                     photoBitmap != null -> Image(
                         bitmap = photoBitmap,
@@ -1267,46 +1262,6 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
             }
         }
     }
-}
-
-/**
- * 真实照片按哈希在 IO 线程采样解码，文件缺失或解码失败返回空走占位，
- * 不阻塞网格滚动，也不拿演示图顶替（Issue #164）。
- */
-@Composable
-private fun rememberWardrobePhoto(
-    photoHash: String?,
-    photoFileFor: (String) -> File?,
-): ImageBitmap? {
-    // 每次重组都按哈希解析文件：照片仓库晚到时文件从空变有，
-    // produceState 以文件路径为 key 重新解码，不停留在旧占位图。
-    val photoFile = photoHash?.takeIf { it.isNotBlank() }
-        ?.let { hash -> runCatching { photoFileFor(hash) }.getOrNull() }
-        ?.takeIf { it.isFile }
-    val bitmap by produceState<ImageBitmap?>(null, photoFile?.absolutePath) {
-        value = null
-        val file = photoFile ?: return@produceState
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val bounds = android.graphics.BitmapFactory.Options()
-                    .apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    null
-                } else {
-                    android.graphics.BitmapFactory.decodeFile(
-                        file.absolutePath,
-                        android.graphics.BitmapFactory.Options().apply {
-                            inSampleSize = PhotoSizing.sampleSize(
-                                bounds.outWidth, bounds.outHeight, 360, 450,
-                            )
-                        },
-                    )?.asImageBitmap()
-                }
-            }.getOrNull()
-        }
-    }
-    return bitmap
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)

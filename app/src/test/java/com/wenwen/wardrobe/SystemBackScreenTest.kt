@@ -61,7 +61,10 @@ class SystemBackScreenTest {
     }
 
     @Test fun matchRootSystemBackReturnsToToday() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        // 演示会话显式开启（Issue #165），搭配页才有演示内容可返回。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
+        }
         composeRule.onNodeWithContentDescription("搭配").performClick()
         composeRule.onNodeWithText("AI 补全").assertExists()
         systemBack()
@@ -72,7 +75,9 @@ class SystemBackScreenTest {
     @Test fun tryOnSystemBackReturnsToPreviousPage() {
         // 真实入口：今日点搭配 Tab，搭配页放大预览进试穿，
         // 系统返回回搭配，再返回回今日
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
+        }
         composeRule.onNodeWithContentDescription("搭配").performClick()
         composeRule.onNodeWithContentDescription("放大看预览效果")
             .performScrollTo().performClick()

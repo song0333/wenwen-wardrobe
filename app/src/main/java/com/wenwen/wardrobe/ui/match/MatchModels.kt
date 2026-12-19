@@ -1,13 +1,20 @@
 package com.wenwen.wardrobe.ui.match
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.IdGenerator
+import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.WearSignal
 import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.wardrobe.toGarmentKind
 
 /** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
 enum class MatchSlot(val label: String, val category: Category) {
@@ -18,7 +25,22 @@ enum class MatchSlot(val label: String, val category: Category) {
     ACCESSORY("配饰", Category.ACCESSORY),
 }
 
-/** 搭配页单品展示模型。数据先模拟，接口形状按 B2 仓库预留。 */
+/**
+ * 分类到搭配部位的唯一映射（Issue #165）：裙装归下装，包、配饰和
+ * 其他归配饰，和衣橱筛选口径一致，真实单品不因分类在搭配池静默消失。
+ */
+fun matchSlotFor(category: Category): MatchSlot = when (category) {
+    Category.TOP -> MatchSlot.TOP
+    Category.BOTTOM, Category.DRESS -> MatchSlot.BOTTOM
+    Category.OUTERWEAR -> MatchSlot.OUTERWEAR
+    Category.SHOES -> MatchSlot.SHOES
+    Category.BAG, Category.ACCESSORY, Category.OTHER -> MatchSlot.ACCESSORY
+}
+
+/**
+ * 搭配页单品展示模型。生产条目由 Room 单品映射，照片走 photoHash；
+ * imageRes 只给演示数据，category 保留真实分类供推荐管线区分裙装和包。
+ */
 data class MatchItem(
     val id: String,
     val slot: MatchSlot,
@@ -28,45 +50,115 @@ data class MatchItem(
     /** 图示配色档位，0 驼色、1 浅色、2 灰色、3 深色、4 蜜桃粉，只引用令牌色。 */
     val colorTier: Int = 0,
     @DrawableRes val imageRes: Int? = null,
+    /** 真实照片内容哈希，宿主按 LIST 档解析文件；演示条目为空。 */
+    val photoHash: String? = null,
+    /** 真实分类。演示条目缺省取部位分类，裙装和包的推荐语义不被部位吞掉。 */
+    val category: Category = slot.category,
+)
+
+/** Room 单品到搭配候选的唯一映射（Issue #165）。不补演示图，照片只带哈希。 */
+fun WardrobeItem.toMatchItem(): MatchItem = MatchItem(
+    id = id,
+    slot = matchSlotFor(category),
+    name = name,
+    detail = colorName.orEmpty(),
+    kind = category.toGarmentKind(),
+    photoHash = photoHash.takeIf { it.isNotBlank() },
+    category = category,
 )
 
 /**
- * 搭配池单品转推荐候选单品。演示池与真实池同一形状进推荐请求，
- * photoHash 用演示图资源或 id 占位，只作候选标识不入库。
+ * 搭配池单品转推荐候选单品。演示池与真实池同一形状进推荐请求；
+ * 真实条目 photoHash 用实际照片哈希，演示条目用图资源占位，只作候选标识。
+ * 其他分类按配饰进推荐管线，推荐器才挑得到它；裙装保留裙装分类。
  */
 internal fun MatchItem.toCandidateItem(): WardrobeItem = WardrobeItem(
     id = id,
     name = name,
-    category = slot.category,
+    category = if (category == Category.OTHER) Category.ACCESSORY else category,
     colorName = detail,
-    photoHash = imageRes?.toString() ?: id,
+    photoHash = photoHash ?: imageRes?.toString() ?: id,
 )
 
-/** 搭配页状态互斥：加载、衣橱为空、补全失败保留已选、有内容。 */
+/** 搭配页状态互斥：加载、衣橱为空、读取失败保留已选、有内容。 */
 sealed interface MatchUiState {
     data object Loading : MatchUiState
 
-    /** 衣橱没有单品时引导录入，不硬凑搭配。 */
+    /** 衣橱没有单品时引导录入，不硬凑搭配，不塞演示候选池。 */
     data object EmptyWardrobe : MatchUiState
 
-    /** AI 补全失败保留已选单品，可以重试。 */
+    /** 读取失败。文案说日常话，界面给重试入口，已选单品保留。 */
     data class Error(val message: String) : MatchUiState
 
-    data object Content : MatchUiState
+    data class Content(
+        /** 有旧数据但这次没读成功时的提示，内容仍是上次读到的真实单品。 */
+        val warning: String? = null,
+    ) : MatchUiState
 }
+
+/**
+ * 生产搭配状态判定（Issue #165）：首帧未到是加载，读失败且没有可用
+ * 数据是错误，有旧数据时保留内容并明示没更新，空库是空态。
+ * 任何分支都不塞演示数据。演示会话由宿主显式开启，不走这里。
+ */
+fun matchUiState(
+    items: List<WardrobeItem>?,
+    loadFailed: Boolean,
+): MatchUiState = when {
+    items == null && loadFailed ->
+        MatchUiState.Error("请再试一次，已选的单品不会丢。")
+    items == null -> MatchUiState.Loading
+    items.isEmpty() && loadFailed ->
+        MatchUiState.Error("请再试一次，已选的单品不会丢。")
+    items.isEmpty() -> MatchUiState.EmptyWardrobe
+    loadFailed -> MatchUiState.Content(
+        warning = "显示的是上次读到的单品",
+    )
+    else -> MatchUiState.Content()
+}
+
+/** 保存搭配请求。outfitId 单次保存尝试内固定，失败重试复用不重复建收藏。 */
+data class SaveOutfitRequest(
+    val outfitId: String,
+    val name: String,
+    val itemIds: List<String>,
+    val lockedItemIds: List<String>,
+)
+
+/** 保存结果由宿主落库后给出，界面只认 Success 才显示已保存。 */
+sealed interface SaveOutfitResult {
+    data class Success(val outfit: Outfit) : SaveOutfitResult
+    data class Failure(val message: String) : SaveOutfitResult
+}
+
+/** 保存状态互斥：未保存、保存中、已保存、保存失败保留选择可重试。 */
+sealed interface MatchSaveState {
+    data object Idle : MatchSaveState
+    data object Saving : MatchSaveState
+    data class Saved(val outfitId: String) : MatchSaveState
+    data class Failed(val message: String) : MatchSaveState
+}
+
+/** 搭配页保存的默认名称。保存即收藏，名称后续在收藏页可辨认即可。 */
+const val MATCH_OUTFIT_NAME = "我的搭配"
 
 /**
  * 搭配页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：锁定的单品在 AI 补全和随机替换时不动，未锁定的才换；
  * 部位选择列出候选单品；完成度随已选部位同步；
- * 补全失败不改任何已选；保存要求五个部位都选齐。
+ * 补全失败不改任何已选；保存要求五个部位都选齐，
+ * 只有宿主落库成功回执才进已保存，失败保留选择可重试。
+ * 真实候选池由宿主随 Room 发射 reconcilePool 同步，
+ * 已删单品的已选部位清空解锁，其余已选和锁定保留。
  */
 class MatchController(
     pool: List<MatchItem>,
     initialSelections: Map<MatchSlot, MatchItem?> = emptyMap(),
     initialLocked: Set<MatchSlot> = emptySet(),
 ) {
-    private val pool: List<MatchItem> = pool.toList()
+    /** 当前候选池。真实模式只含 Room 未删除单品，演示模式是演示池。 */
+    var poolItems: List<MatchItem> = pool.toList()
+        private set
 
     private val selections = MatchSlot.entries.associateWith { slot ->
         // 初始选择和 replace 同一口径：部位对不上就不算已选
@@ -77,8 +169,26 @@ class MatchController(
         .filter { selections[it] != null }
         .toMutableSet()
 
-    var saved: Boolean = false
+    /**
+     * 选择和候选池的修订计数。界面读它订阅变化：Room 发射删掉已选、
+     * 选择器回写换件时控制器对象不变，靠计数触发重组，不显旧选择。
+     */
+    var revision by mutableIntStateOf(0)
         private set
+
+    /** 保存状态机。界面读它显示保存中、已保存或失败重试，不另存布尔。 */
+    var saveState: MatchSaveState by mutableStateOf(MatchSaveState.Idle)
+        private set
+
+    /** 单次保存尝试固定的搭配 id，失败重试复用，成功后清空下次新建。 */
+    private var pendingAttemptId: String? = null
+
+    /**
+     * 用户是否亲手改过搭配。没改过且一个部位都没选时，真实池到达后
+     * 走推荐管线自动补全一套起始搭配；不拿池里第一件冒充推荐，
+     * 也不在用户改过之后悄悄换掉他的选择。
+     */
+    private var userTouched: Boolean = false
 
     /**
      * 穿了记录的后台信号，宿主持续观察穿着仓储聚合后注入（Issue #132）。
@@ -99,32 +209,87 @@ class MatchController(
 
     val isComplete: Boolean get() = selectedCount == MatchSlot.entries.size
 
+    /** 当前已选单品，按部位顺序。 */
+    fun selectedItems(): List<MatchItem> =
+        MatchSlot.entries.mapNotNull { selections[it] }
+
+    fun selectedItemIds(): List<String> = selectedItems().map { it.id }
+
+    fun lockedItemIds(): List<String> =
+        MatchSlot.entries.filter { it in locked }
+            .mapNotNull { selections[it]?.id }
+
     /** 某部位的可选单品。 */
     fun optionsOf(slot: MatchSlot): List<MatchItem> =
-        pool.filter { it.slot == slot }
+        poolItems.filter { it.slot == slot }
 
-    /** 锁定或取消锁定。空部位不能锁定，返回 false。 */
+    private val isSaving: Boolean get() = saveState is MatchSaveState.Saving
+
+    /** 选择真变更后已保存和失败态回未保存；保存中不许变更，见各入口守卫。 */
+    private fun resetSaveAfterMutation() {
+        if (saveState is MatchSaveState.Saved || saveState is MatchSaveState.Failed) {
+            saveState = MatchSaveState.Idle
+        }
+    }
+
+    /**
+     * 同步最新候选池（Issue #165）：已选单品被删的部位清空并解锁，
+     * 还在池里的已选换成新对象（名称和照片跟上），锁定保留。
+     * 没亲手改过且全空时走推荐管线自动补全起始搭配，凑不齐就留空部位，
+     * 不拿第一件冒充推荐。保存中删掉已选靠 completeSave 一致性判定收口。
+     */
+    fun reconcilePool(newPool: List<MatchItem>) {
+        val byId = newPool.associateBy { it.id }
+        var selectionCleared = false
+        MatchSlot.entries.forEach { slot ->
+            val current = selections[slot] ?: return@forEach
+            val fresh = byId[current.id]
+            if (fresh == null || fresh.slot != slot) {
+                selections[slot] = null
+                locked.remove(slot)
+                selectionCleared = true
+            } else if (fresh != current) {
+                selections[slot] = fresh
+            }
+        }
+        val poolChanged = poolItems != newPool
+        poolItems = newPool.toList()
+        if (selectionCleared) resetSaveAfterMutation()
+        if (!userTouched && selectedCount == 0 && poolItems.isNotEmpty() && !isSaving) {
+            aiCompleteInternal(fail = false)
+        }
+        if (poolChanged || selectionCleared) revision++
+    }
+
+    /** 锁定或取消锁定。空部位和保存中不能锁定，返回 false。 */
     fun toggleLock(slot: MatchSlot): Boolean {
+        if (isSaving) return false
         if (selections[slot] == null) return false
         if (slot in locked) locked.remove(slot) else locked.add(slot)
-        saved = false
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
         return true
     }
 
     /**
-     * 把某部位换成指定单品。锁定的部位不许换；新单品必须同部位。
-     * 成功返回 true，失败不改当前选择。
+     * 把某部位换成指定单品。锁定的部位不许换；新单品必须同部位；
+     * 保存中不许换。成功返回 true，失败不改当前选择。
      */
     fun replace(slot: MatchSlot, item: MatchItem): Boolean {
+        if (isSaving) return false
         if (slot in locked) return false
         if (item.slot != slot) return false
         selections[slot] = item
-        saved = false
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
         return true
     }
 
-    /** 同部位轮换到下一件单品。锁定、空部位或没有备选时返回 false。 */
+    /** 同部位轮换到下一件单品。锁定、空部位、保存中或没有备选时返回 false。 */
     fun rotate(slot: MatchSlot): Boolean {
+        if (isSaving) return false
         if (slot in locked) return false
         val current = selections[slot] ?: return false
         val options = optionsOf(slot)
@@ -132,7 +297,9 @@ class MatchController(
         val index = options.indexOfFirst { it.id == current.id }
         val next = options[(index + 1).mod(options.size)]
         selections[slot] = next
-        saved = false
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
         return true
     }
 
@@ -142,17 +309,23 @@ class MatchController(
      * excludedOutfitKeys，本地规则产出一套后映射回五部位。
      * 排除当前套保证已选最优时也轮换到下一套，不原地不动；
      * 空部位由推荐套补齐。锁定的原位不动。fail 为真模拟补全失败，
-     * 已选全部保留，返回 false；全锁定、候选凑不齐一套或推荐套
-     * 与已选相同也返回 false，不清除已保存状态。
+     * 已选全部保留，返回 false；全锁定、保存中、候选凑不齐一套或
+     * 推荐套与已选相同也返回 false，不清除已保存状态。
      */
     fun aiComplete(fail: Boolean = false): Boolean {
+        if (isSaving) return false
+        userTouched = true
+        return aiCompleteInternal(fail)
+    }
+
+    private fun aiCompleteInternal(fail: Boolean): Boolean {
         if (fail) return false
         if (MatchSlot.entries.all { it in locked }) return false
         val before = selections.toMap()
-        val savedBefore = saved
+        val saveStateBefore = saveState
         val currentIds = selections.values.filterNotNull().map { it.id }
         val request = RecommendationRequest(
-            candidateItems = pool.map { it.toCandidateItem() },
+            candidateItems = poolItems.map { it.toCandidateItem() },
             lockedItemIds = locked.mapNotNull { selections[it]?.id },
             excludedOutfitKeys = if (currentIds.isEmpty()) {
                 emptySet()
@@ -164,7 +337,7 @@ class MatchController(
         )
         val outfit = LocalRuleRecommender.recommend(request).firstOrNull()
             ?: return false
-        val poolById = pool.associateBy { it.id }
+        val poolById = poolItems.associateBy { it.id }
         val recommendedBySlot = outfit.itemIds
             .mapNotNull { poolById[it] }
             .associateBy { it.slot }
@@ -175,11 +348,16 @@ class MatchController(
         // 推荐套与已选相同（无可换选项）时搭配没变：
         // 不清除已保存，返回 false 让界面如实提示
         val changed = selections != before
-        saved = if (changed) false else savedBefore
+        if (changed) {
+            revision++
+            resetSaveAfterMutation()
+        } else {
+            saveState = saveStateBefore
+        }
         return changed
     }
 
-    /** 随机换一件模拟：换第一个未锁定的已选部位，全部锁定或全空时返回 false。 */
+    /** 随机换一件：换第一个未锁定的已选部位，全部锁定或全空时返回 false。 */
     fun randomReplaceOne(): Boolean {
         val slot = MatchSlot.entries.firstOrNull {
             it !in locked && selections[it] != null && optionsOf(it).size >= 2
@@ -187,15 +365,52 @@ class MatchController(
         return rotate(slot)
     }
 
-    /** 保存搭配。五个部位选齐才保存成功，没选齐返回 false。 */
-    fun save(): Boolean {
-        if (!isComplete) return false
-        saved = true
-        return true
+    /**
+     * 开始保存（Issue #165）：五个部位选齐、没在保存中、当前选择还没
+     * 保存过才返回请求并进保存中，否则返回 null，界面按状态提示原因。
+     * 每次成功保存都是一套新收藏；失败重试复用同一次尝试的 id，
+     * 不因重试重复建收藏。落库由宿主执行，成功回执才算已保存。
+     */
+    fun beginSave(): SaveOutfitRequest? {
+        if (!isComplete) return null
+        if (saveState is MatchSaveState.Saving) return null
+        if (saveState is MatchSaveState.Saved) return null
+        val outfitId = pendingAttemptId ?: IdGenerator.newId().also {
+            pendingAttemptId = it
+        }
+        saveState = MatchSaveState.Saving
+        return SaveOutfitRequest(
+            outfitId = outfitId,
+            name = MATCH_OUTFIT_NAME,
+            itemIds = selectedItemIds(),
+            lockedItemIds = lockedItemIds(),
+        )
+    }
+
+    /**
+     * 落库成功回执。当前选择和锁定与请求一致才进已保存；
+     * 保存期间已选被删等原因变了样，回到未保存，界面如实提示，
+     * 不把新选择冒充已保存。返回是否与请求一致。
+     */
+    fun completeSave(request: SaveOutfitRequest): Boolean {
+        pendingAttemptId = null
+        val matched = selectedItemIds() == request.itemIds &&
+            lockedItemIds() == request.lockedItemIds
+        saveState = if (matched) {
+            MatchSaveState.Saved(request.outfitId)
+        } else {
+            MatchSaveState.Idle
+        }
+        return matched
+    }
+
+    /** 落库失败：不显示已保存，选择原样保留，同一尝试 id 可直接重试。 */
+    fun failSave(message: String) {
+        saveState = MatchSaveState.Failed(message)
     }
 }
 
-/** 演示候选池，带演示标签使用。 */
+/** 演示候选池，只在显式演示会话、Preview、截图和测试里带演示标签使用。 */
 val demoMatchPool: List<MatchItem> = listOf(
     MatchItem("top-knit", MatchSlot.TOP, "针织打底", "奶白", GarmentKind.TOP, colorTier = 1, imageRes = R.drawable.demo_item_knit),
     MatchItem("top-stripe", MatchSlot.TOP, "条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, imageRes = R.drawable.demo_alt_stripe_shirt),
@@ -220,6 +435,7 @@ val demoMatchPool: List<MatchItem> = listOf(
 /**
  * 演示初始搭配，对齐设计图：五件选齐，上衣锁定。
  * emptySlot 指定一个空部位时，该部位未选择，用来展示空部位引导。
+ * 只给显式演示会话、Preview、截图和测试，生产不调用。
  */
 fun demoMatchController(emptySlot: MatchSlot? = null): MatchController {
     fun firstOf(slot: MatchSlot): MatchItem? =
