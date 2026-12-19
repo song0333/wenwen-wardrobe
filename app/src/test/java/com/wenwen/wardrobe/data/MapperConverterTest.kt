@@ -59,11 +59,13 @@ class MapperConverterTest {
     }
 
     @Test fun databaseVersionAndMigrations() {
-        // Issue #132 减法：版本 2，1 到 2 迁移删展示列与周计划表
-        assertEquals(2, WardrobeDatabase.VERSION)
+        // Issue #144：版本 3，1 到 2 删展示列，2 到 3 加结构化参数列
+        assertEquals(3, WardrobeDatabase.VERSION)
         assertEquals("wenwen-wardrobe.db", WardrobeDatabase.NAME)
-        assertEquals(1, Migrations.ALL.size)
+        assertEquals(2, Migrations.ALL.size)
         assertEquals(1, Migrations.ALL[0].startVersion)
         assertEquals(2, Migrations.ALL[0].endVersion)
+        assertEquals(2, Migrations.ALL[1].startVersion)
+        assertEquals(3, Migrations.ALL[1].endVersion)
     }
 }

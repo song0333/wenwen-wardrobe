@@ -39,6 +39,47 @@ class FlowEditControllerTest {
         assertFalse(controller.canUndo)
     }
 
+    @Test fun tagParamsAndCategoryEditUndo() {
+        val controller = EditItemController(item())
+        controller.updateCategory(
+            com.wenwen.wardrobe.domain.model.Category.TOP,
+            "上衣 · 针织开衫",
+            com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+        )
+        assertEquals(
+            com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+            controller.item.tagParams!!.subcategory,
+        )
+        assertTrue(controller.item.tagParams!!.isUserEdited("subcategory"))
+        controller.updateTagParams(
+            controller.item.tagParams!!.copy(warmth = 3),
+        )
+        assertEquals(3, controller.item.tagParams!!.warmth)
+        assertTrue(controller.undo())
+        assertEquals(null, controller.item.tagParams!!.warmth)
+    }
+
+    @Test fun seasonToggleCannotClearLastSeason() {
+        val controller = EditItemController(
+            item().copy(seasons = setOf(com.wenwen.wardrobe.domain.model.Season.SPRING)),
+        )
+        assertFalse(
+            controller.toggleSeason(
+                com.wenwen.wardrobe.domain.model.Season.SPRING, "",
+            ),
+        )
+        assertEquals(
+            setOf(com.wenwen.wardrobe.domain.model.Season.SPRING),
+            controller.item.seasons,
+        )
+        assertTrue(
+            controller.toggleSeason(
+                com.wenwen.wardrobe.domain.model.Season.AUTUMN, "春季、秋季",
+            ),
+        )
+        assertEquals(2, controller.item.seasons.size)
+    }
+
     @Test fun deleteThenUndoRestoresItem() {
         val controller = EditItemController(item())
         controller.confirmDelete()
@@ -179,4 +220,30 @@ class FlowEditControllerTest {
         assertEquals(TryOnState.Ready, controller.tryOn)
     }
 
+
+    @Test fun undoAddedParamsRestoresEmptyWithWriteFlag() {
+        // 旧单品参数为空：添加后撤销，回写标记仍为真且参数为空，
+        // 宿主据此写空，不保留刚添加的参数（PR #147 评审 P1）。
+        val controller = EditItemController(item().copy(hasTagParams = true))
+        controller.updateTagParams(
+            com.wenwen.wardrobe.domain.model.ItemTagParams(
+                pattern = com.wenwen.wardrobe.domain.model.Pattern.SOLID,
+            ),
+        )
+        assertTrue(controller.item.hasTagParams)
+        assertTrue(controller.undo())
+        assertTrue(controller.item.hasTagParams)
+        org.junit.Assert.assertNull(controller.item.tagParams)
+    }
+
+    @Test fun identityEditsMarkUserSource() {
+        val controller = EditItemController(item())
+        assertTrue(controller.rename("新名字"))
+        assertEquals(
+            com.wenwen.wardrobe.domain.model.ParamSource.USER,
+            controller.item.tagParams?.source?.get(
+                com.wenwen.wardrobe.domain.model.TagParamField.NAME,
+            ),
+        )
+    }
 }

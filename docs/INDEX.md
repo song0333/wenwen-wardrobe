@@ -12,6 +12,7 @@
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - TRYON-MANUAL-QUEUE.md：试穿手动队列流程、状态、频率阈值与隐私口径
 - UI-SPECS.md：加载失败空状态、动效清单、无障碍
+- TAG-PARAMS-SPEC.md：结构化标签参数词表、字段约束、来源置信度与筛选口径（Issue #144）
 - SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
 
 ## 工程

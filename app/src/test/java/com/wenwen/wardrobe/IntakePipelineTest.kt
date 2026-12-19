@@ -108,7 +108,7 @@ class IntakePipelineTest {
         tags = listOf("针织"),
     )
 
-    @Test fun mockRecognizerIsDeterministicDemoAndRequiredTwoFields() = runBlocking {
+    @Test fun mockRecognizerIsDeterministicDemoAndRequiredThreeFields() = runBlocking {
         val recognizer = MockClothingRecognizer()
         val hash = "0123456789abcdef".repeat(4)
         val first = recognizer.recognize(photo(hash), CaptureSource.ALBUM)
@@ -117,7 +117,13 @@ class IntakePipelineTest {
         assertTrue(first.pending.isDemoRecognition)
         assertTrue(first.pending.aiLine.startsWith("演示识别"))
         assertTrue(first.pending.canConfirm)
-        assertEquals(2, PendingField.entries.size)
+        assertEquals(3, PendingField.entries.size)
+        // 演示识别预填结构化参数并明示演示，不冒充真 AI。
+        val params = first.pending.tagParams!!
+        assertTrue(params.subcategory != null)
+        assertTrue(params.pattern != null)
+        assertEquals("demo-recognizer", params.modelVersion)
+        assertEquals(hash, params.photoHash)
         assertTrue(first.pending.tags.size <= 3)
         assertEquals(hash, first.pending.photoHash)
         if (first.confidence < 0.90f) {
@@ -477,6 +483,29 @@ class IntakePipelineTest {
         assertNull(pending().copy(category = null).toWardrobeItem())
         assertNull(pending().copy(seasons = emptySet()).toWardrobeItem())
         assertNull(pending().copy(photoHash = null).toWardrobeItem())
+        assertNull(pending().copy(name = "  ").toWardrobeItem())
+    }
+
+    @Test fun pendingTagParamsSurviveCodecAndConvertToItem() {
+        val params = com.wenwen.wardrobe.domain.model.ItemTagParams(
+            subcategory = com.wenwen.wardrobe.domain.model.Subcategory.CARDIGAN,
+            warmth = 2,
+            source = mapOf(
+                "warmth" to com.wenwen.wardrobe.domain.model.ParamSource.USER,
+            ),
+        )
+        val item = pending().copy(tagParams = params)
+        val decoded = IntakeCodec.decodePending(IntakeCodec.encodePending(item))
+        assertEquals(item, decoded)
+        assertEquals(params, item.toWardrobeItem()!!.tagParams)
+    }
+
+    @Test fun legacy16FieldPendingDecodesWithEmptyParams() {
+        val item = pending()
+        val fields = IntakeCodec.encodePending(item).split(".")
+        assertEquals(18, fields.size)
+        val legacy = fields.take(16).joinToString(".")
+        assertEquals(item, IntakeCodec.decodePending(legacy))
     }
     @Test fun legacyPendingRecordWithStatusDecodesWithoutStatus() {
         // 减法前旧队列 17 字段（第 8 个是单品状态、不确定字段含 STATUS），
@@ -486,7 +515,8 @@ class IntakePipelineTest {
             java.util.Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(v.toByteArray(Charsets.UTF_8))
         }
-        val fields = IntakeCodec.encodePending(item).split(".").toMutableList()
+        val fields = IntakeCodec.encodePending(item).split(".")
+            .take(16).toMutableList()
         assertEquals(16, fields.size)
         fields[7] = enc("SEASON,STATUS")
         fields.add(7, enc("WEARABLE"))

@@ -1,5 +1,12 @@
 package com.wenwen.wardrobe.ui.flowedit
 
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.markIdentityEdited
+
 
 /**
  * 20 编辑 + 21 定版确认的状态与纯逻辑（Issue #87）。
@@ -14,13 +21,24 @@ package com.wenwen.wardrobe.ui.flowedit
 
 // ---------------------------------------------------------------- 20 编辑
 
-/** 20 页可编辑单品的界面数据。只含基本标签，不含尺码、状态、存放位置。 */
+/** 20 页可编辑单品的界面数据。含结构化标签参数，不含尺码、状态、存放位置。 */
 data class EditableItem(
     val id: String,
     val name: String,
     val categoryLabel: String,
     val seasonLabel: String,
     val photoLabel: String = "",
+    val category: Category? = null,
+    val seasons: Set<Season> = emptySet(),
+    val tagParams: ItemTagParams? = null,
+    /**
+     * 参数是否由真实单品带入或朋友改过。为真时 tagParams 为空表示
+     * 主动清空（含撤销回空），回写必须写空；为假表示本会话没提供
+     * 参数，回写保留库里原值。
+     */
+    val hasTagParams: Boolean = false,
+    /** 季节是否由真实单品带入或朋友改过；为真时空集合表示撤销回空，回写写空。 */
+    val hasSeasons: Boolean = false,
 )
 
 sealed interface EditUiState {
@@ -80,9 +98,61 @@ class EditItemController(
         }
         if (trimmed == item.name) return true
         snapshot("改名")
-        item = item.copy(name = trimmed)
+        item = item.copy(
+            name = trimmed,
+            tagParams = item.tagParams.markIdentityEdited(
+                TagParamField.NAME, System.currentTimeMillis(),
+            ),
+            hasTagParams = true,
+        )
         message = "已改名为「$trimmed」，可撤销"
         return true
+    }
+
+    /** 品类拉框选定，即时生效可撤销。子品类来源记朋友修改。 */
+    fun updateCategory(category: Category, label: String, subcategory: Subcategory?) {
+        if (deleted) return
+        snapshot("改品类")
+        val editedAt = System.currentTimeMillis()
+        val params = (item.tagParams ?: ItemTagParams()).withUserEdit(
+            TagParamField.SUBCATEGORY, editedAt,
+        ) { it.copy(subcategory = subcategory) }
+            .withIdentityEdit(TagParamField.CATEGORY, editedAt)
+        item = item.copy(
+            category = category, categoryLabel = label,
+            tagParams = params, hasTagParams = true,
+        )
+        message = "品类已改成$label，可撤销"
+    }
+
+    /** 季节胶囊切换，即时生效可撤销。季节不许清空，清空保留原季节并提示。 */
+    fun toggleSeason(season: Season, seasonLabel: String): Boolean {
+        if (deleted) return false
+        val next = if (season in item.seasons) item.seasons - season else item.seasons + season
+        if (next.isEmpty()) {
+            message = "季节至少留一个，已保留原季节"
+            return false
+        }
+        snapshot("改季节")
+        item = item.copy(
+            seasons = next,
+            hasSeasons = true,
+            seasonLabel = seasonLabel,
+            tagParams = item.tagParams.markIdentityEdited(
+                TagParamField.SEASONS, System.currentTimeMillis(),
+            ),
+            hasTagParams = true,
+        )
+        message = "季节已更新，可撤销"
+        return true
+    }
+
+    /** 自动标签胶囊或更多参数改一项，即时生效可撤销。 */
+    fun updateTagParams(params: ItemTagParams) {
+        if (deleted) return
+        snapshot("改标签")
+        item = item.copy(tagParams = params, hasTagParams = true)
+        message = "标签已更新，可撤销"
     }
 
     /** 换图入口选完新图后调用，即时生效可撤销。 */

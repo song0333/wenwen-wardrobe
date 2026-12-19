@@ -29,6 +29,14 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
+import com.wenwen.wardrobe.ui.flowedit.EditUiState
+import com.wenwen.wardrobe.ui.flowedit.EditableItem
+import com.wenwen.wardrobe.ui.flowimport.demoPendingParams
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
@@ -742,5 +750,69 @@ class ScreenshotTest {
             }
         }
         capture("src/test/screenshots/style-insufficient-dark.png")
+    }
+
+    // Issue #144：20 编辑共用参数组件，02 筛选已选态。
+    @Test fun editItemLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { EditItemScreenshotContent() }
+        }
+        capture("src/test/screenshots/edit-item-light.png")
+    }
+
+    @Test fun editItemDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { EditItemScreenshotContent() }
+        }
+        capture("src/test/screenshots/edit-item-dark.png")
+    }
+
+    @Composable
+    private fun EditItemScreenshotContent() {
+        EditItemScreen(
+            onBack = {},
+            initialState = EditUiState.Content(
+                EditableItem(
+                    id = "demo-cardigan",
+                    name = "米白针织开衫",
+                    categoryLabel = "上衣 · 针织开衫",
+                    seasonLabel = "春季、秋季",
+                    category = Category.TOP,
+                    seasons = setOf(Season.SPRING, Season.AUTUMN),
+                    tagParams = demoPendingParams(),
+                ),
+            ),
+        )
+    }
+
+    @Test fun wardrobeFilterLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { WardrobeFilterScreenshotContent() }
+        }
+        capture("src/test/screenshots/wardrobe-filter-light.png")
+    }
+
+    @Test fun wardrobeFilterDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { WardrobeFilterScreenshotContent() }
+        }
+        capture("src/test/screenshots/wardrobe-filter-dark.png")
+    }
+
+    @Composable
+    private fun WardrobeFilterScreenshotContent() {
+        Scaffold(
+            bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Wardrobe, onSelectTab = {}) },
+        ) { padding ->
+            WardrobeScreen(
+                onNavigate = {},
+                initialState = WardrobeUiState.Content(demoWardrobeEntries),
+                initialParamFilter = WardrobeParamFilter(
+                    seasons = setOf(Season.SPRING),
+                    colorFamily = ColorFamily.BEIGE_BROWN,
+                ),
+                modifier = Modifier.padding(padding),
+            )
+        }
     }
 }

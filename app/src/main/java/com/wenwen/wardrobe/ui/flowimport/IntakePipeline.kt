@@ -1,8 +1,27 @@
 package com.wenwen.wardrobe.ui.flowimport
 
+import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.Lightness
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.PatternIntensity
+import com.wenwen.wardrobe.domain.model.Saturation
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.TemperatureTone
+import com.wenwen.wardrobe.domain.model.Texture
+import com.wenwen.wardrobe.domain.model.Thickness
 import com.wenwen.wardrobe.domain.model.IdGenerator
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
@@ -41,8 +60,9 @@ interface ClothingRecognizer {
 /**
  * 模拟识别：按照片内容哈希确定性选模板，同一张照片每次结果一致。
  * 置信度由哈希派生，一部分达到直入库门槛，一部分进待确认并标原因。
- * 结果一律带演示标签，不冒充真 AI。必填只预填品类、季节两项（状态已随减法删除，Issue #132），
- * 其余标签可跳过，不进校验。
+ * 结果一律带演示标签，不冒充真 AI。必填预填品类、名称、季节三项（Issue #144），
+ * 结构化参数一并预填供胶囊核对，不进必填校验。真模型接入前参数来源记 MODEL
+ * 但 isDemoRecognition 明示演示，不冒充真 AI。
  */
 class MockClothingRecognizer : ClothingRecognizer {
     override suspend fun recognize(
@@ -86,6 +106,27 @@ class MockClothingRecognizer : ClothingRecognizer {
             colorName = template.colorName,
             colorHex = template.colorHex,
             tags = template.tags,
+            tagParams = template.params.copy(
+                photoHash = hash,
+                confidence = mapOf(
+                    TagParamField.CATEGORY to confidence.toDouble(),
+                    TagParamField.WARMTH to (confidence - 0.18f).coerceAtLeast(0.3f).toDouble(),
+                ),
+                uncertainFields = if (direct) {
+                    emptySet()
+                } else {
+                    setOf(TagParamField.WARMTH)
+                },
+                source = mapOf(
+                    TagParamField.CATEGORY to ParamSource.MODEL,
+                    TagParamField.SUBCATEGORY to ParamSource.MODEL,
+                    TagParamField.PATTERN to ParamSource.MODEL,
+                    TagParamField.LENGTH to ParamSource.MODEL,
+                    TagParamField.WARMTH to ParamSource.MODEL,
+                    TagParamField.STYLE_TAGS to ParamSource.MODEL,
+                ),
+                modelVersion = "demo-recognizer",
+            ),
         )
         return RecognitionOutcome(pending = pending, confidence = confidence)
     }
@@ -100,6 +141,7 @@ class MockClothingRecognizer : ClothingRecognizer {
         val colorHex: String,
         val tags: List<String>,
         val uncertainField: PendingField,
+        val params: ItemTagParams,
     )
 
     private companion object {
@@ -108,31 +150,110 @@ class MockClothingRecognizer : ClothingRecognizer {
                 "米白针织开衫", Category.TOP, "上衣 · 针织衫",
                 setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
                 "米白", "#E8DFD2", listOf("针织"), PendingField.SEASON,
+                ItemTagParams(
+                    subcategory = Subcategory.CARDIGAN,
+                    colorFamily = ColorFamily.BEIGE_BROWN,
+                    lightness = Lightness.LIGHT, temperature = TemperatureTone.WARM,
+                    saturation = Saturation.LOW,
+                    pattern = Pattern.SOLID, patternIntensity = PatternIntensity.NONE,
+                    silhouette = Silhouette.FITTED, length = GarmentLength.REGULAR,
+                    sleeveLength = SleeveLength.LONG_SLEEVE,
+                    materialLook = MaterialLook.KNIT,
+                    texture = listOf(Texture.SOFT, Texture.MATTE),
+                    thickness = Thickness.MEDIUM, warmth = 2,
+                    styleTags = listOf(StyleTag.GENTLE, StyleTag.CASUAL),
+                    occasions = listOf(Occasion.DAILY, Occasion.WORK),
+                    formality = 2, canLayerOuter = true,
+                ),
             ),
             Template(
                 "黑色直筒裤", Category.BOTTOM, "下装 · 长裤",
                 setOf(Season.SPRING, Season.AUTUMN, Season.WINTER), "春秋冬可穿",
                 "黑色", "#232323", listOf("直筒"), PendingField.CATEGORY,
+                ItemTagParams(
+                    subcategory = Subcategory.TROUSERS,
+                    colorFamily = ColorFamily.NEUTRAL,
+                    lightness = Lightness.DARK, temperature = TemperatureTone.NEUTRAL,
+                    saturation = Saturation.LOW,
+                    pattern = Pattern.SOLID, patternIntensity = PatternIntensity.NONE,
+                    silhouette = Silhouette.STRAIGHT, length = GarmentLength.LONG,
+                    thickness = Thickness.MEDIUM, warmth = 2,
+                    styleTags = listOf(StyleTag.COMMUTE, StyleTag.SHARP),
+                    occasions = listOf(Occasion.WORK, Occasion.DAILY),
+                    formality = 3,
+                ),
             ),
             Template(
                 "碎花连衣裙", Category.DRESS, "连衣裙",
                 setOf(Season.SUMMER), "夏季可穿",
                 "碎花", "#E9C7C7", listOf("碎花"), PendingField.SEASON,
+                ItemTagParams(
+                    subcategory = Subcategory.DRESS,
+                    colorFamily = ColorFamily.PINK,
+                    lightness = Lightness.LIGHT, temperature = TemperatureTone.WARM,
+                    saturation = Saturation.MEDIUM,
+                    pattern = Pattern.FLORAL, patternIntensity = PatternIntensity.MEDIUM,
+                    silhouette = Silhouette.A_LINE, length = GarmentLength.MIDI,
+                    materialLook = MaterialLook.CHIFFON,
+                    texture = listOf(Texture.DRAPEY, Texture.BREATHABLE),
+                    thickness = Thickness.THIN, warmth = 1,
+                    styleTags = listOf(StyleTag.SWEET, StyleTag.ROMANTIC),
+                    occasions = listOf(Occasion.DATE, Occasion.DAILY),
+                    formality = 2,
+                ),
             ),
             Template(
                 "驼色长大衣", Category.OUTERWEAR, "外套 · 大衣",
                 setOf(Season.WINTER), "冬季可穿",
                 "驼色", "#B98A5E", listOf("长款"), PendingField.SEASON,
+                ItemTagParams(
+                    subcategory = Subcategory.COAT,
+                    colorFamily = ColorFamily.BEIGE_BROWN,
+                    lightness = Lightness.MEDIUM, temperature = TemperatureTone.WARM,
+                    saturation = Saturation.LOW,
+                    pattern = Pattern.SOLID, patternIntensity = PatternIntensity.NONE,
+                    silhouette = Silhouette.STRAIGHT, length = GarmentLength.LONG,
+                    sleeveLength = SleeveLength.LONG_SLEEVE,
+                    thickness = Thickness.THICK, warmth = 4,
+                    styleTags = listOf(StyleTag.COMMUTE, StyleTag.SHARP),
+                    occasions = listOf(Occasion.WORK, Occasion.DAILY),
+                    formality = 4, canLayerOuter = true,
+                ),
             ),
             Template(
                 "白色运动鞋", Category.SHOES, "鞋子",
                 setOf(Season.ALL_SEASON), "四季可穿",
                 "白色", "#F5F5F5", listOf("运动"), PendingField.CATEGORY,
+                ItemTagParams(
+                    subcategory = Subcategory.SNEAKERS,
+                    colorFamily = ColorFamily.NEUTRAL,
+                    lightness = Lightness.LIGHT, temperature = TemperatureTone.NEUTRAL,
+                    saturation = Saturation.LOW,
+                    pattern = Pattern.SOLID, patternIntensity = PatternIntensity.NONE,
+                    styleTags = listOf(StyleTag.CASUAL, StyleTag.SPORTY),
+                    occasions = listOf(Occasion.DAILY, Occasion.SPORT),
+                    formality = 1,
+                ),
             ),
             Template(
                 "浅蓝牛仔外套", Category.OUTERWEAR, "外套 · 牛仔",
                 setOf(Season.SPRING, Season.AUTUMN), "春秋可穿",
                 "浅蓝", "#A9C3DE", listOf("牛仔"), PendingField.SEASON,
+                ItemTagParams(
+                    subcategory = Subcategory.DENIM_JACKET,
+                    colorFamily = ColorFamily.BLUE,
+                    lightness = Lightness.LIGHT, temperature = TemperatureTone.COLD,
+                    saturation = Saturation.MEDIUM,
+                    pattern = Pattern.SOLID, patternIntensity = PatternIntensity.NONE,
+                    silhouette = Silhouette.FITTED, length = GarmentLength.REGULAR,
+                    sleeveLength = SleeveLength.LONG_SLEEVE,
+                    materialLook = MaterialLook.DENIM,
+                    texture = listOf(Texture.STRUCTURED),
+                    thickness = Thickness.MEDIUM, warmth = 2,
+                    styleTags = listOf(StyleTag.CASUAL, StyleTag.RETRO),
+                    occasions = listOf(Occasion.DAILY, Occasion.TRAVEL),
+                    formality = 2, canLayerOuter = true,
+                ),
             ),
         )
     }
@@ -141,6 +262,7 @@ class MockClothingRecognizer : ClothingRecognizer {
 private val PendingField.reasonText: String
     get() = when (this) {
         PendingField.CATEGORY -> "品类拿不准"
+        PendingField.NAME -> "名称拿不准"
         PendingField.SEASON -> "季节拿不准"
     }
 
@@ -149,15 +271,18 @@ fun PendingItem.toWardrobeItem(): WardrobeItem? {
     val hash = photoHash?.takeIf { it.isNotBlank() } ?: return null
     val cat = category ?: return null
     if (seasons.isEmpty()) return null
+    val trimmedName = name.trim().take(30)
+    if (trimmedName.isEmpty()) return null
     return WardrobeItem(
         id = itemId ?: "",
-        name = name.take(30).ifBlank { "未命名单品" },
+        name = trimmedName,
         category = cat,
         colorName = colorName,
         colorHex = colorHex,
         seasons = seasons.toList(),
         photoHash = hash,
         tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
+        tagParams = tagParams?.copy(photoHash = tagParams.photoHash ?: hash),
     )
 }
 
@@ -280,13 +405,17 @@ object IntakeCodec {
         enc(item.colorName),
         enc(item.colorHex),
         encList(item.tags),
+        // 第 17、18 字段（Issue #144）：结构化参数 JSON 与参数结构版本。
+        // 旧 16 字段、减法前 17 字段记录照常恢复，参数留空。
+        enc(TagParamsCodec.encode(item.tagParams)),
+        enc((item.tagParams?.schemaVersion ?: 0).toString()),
     ).joinToString(".")
 
     fun decodePending(line: String): PendingItem {
         val f = line.split(".")
         // 17 字段是减法前旧队列（第 8 个是已删的单品状态，Issue #132），
         // 升级后照常恢复、状态丢弃不带回；新记录写 16 字段。
-        require(f.size == 16 || f.size == 17) { "待确认记录字段数不对" }
+        require(f.size == 16 || f.size == 17 || f.size == 18) { "待确认记录字段数不对" }
         val o = if (f.size == 17) 1 else 0
         return PendingItem(
             id = dec(f[0]) ?: throw IllegalArgumentException("待确认记录缺 id"),
@@ -308,6 +437,7 @@ object IntakeCodec {
             colorName = dec(f[13 + o]),
             colorHex = dec(f[14 + o]),
             tags = decList(f[15 + o]),
+            tagParams = if (f.size == 18) TagParamsCodec.decode(dec(f[16])) else null,
         )
     }
 

@@ -1,0 +1,868 @@
+package com.wenwen.wardrobe.ui.tagparams
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.BagShape
+import com.wenwen.wardrobe.domain.model.BagSize
+import com.wenwen.wardrobe.domain.model.BottomShape
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Closure
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentDetail
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.GarmentTrait
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.LayerRole
+import com.wenwen.wardrobe.domain.model.Lightness
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.Neckline
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.PatternIntensity
+import com.wenwen.wardrobe.domain.model.Prominence
+import com.wenwen.wardrobe.domain.model.Saturation
+import com.wenwen.wardrobe.domain.model.Sheerness
+import com.wenwen.wardrobe.domain.model.ShoeShape
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.SleeveShape
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.TempRange
+import com.wenwen.wardrobe.domain.model.TemperatureTone
+import com.wenwen.wardrobe.domain.model.Texture
+import com.wenwen.wardrobe.domain.model.Thickness
+import com.wenwen.wardrobe.domain.model.Waistline
+import com.wenwen.wardrobe.ui.flowimport.FlowChip
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+
+/**
+ * 结构化标签参数共用组件（Issue #144）：17 待确认与 20 编辑共用同一套，
+ * 避免两处口径不一致。现有风格最小改：胶囊、surface 行、底部拉框，
+ * 颜色只引用令牌，不加新图标。必填只在页面层管，这里全是可选参数。
+ */
+
+data class ParamOption(val key: String, val label: String)
+
+private fun <T : Enum<T>> optionsOf(values: Array<T>, label: (T) -> String): List<ParamOption> =
+    values.map { ParamOption(it.name, label(it)) }
+
+private fun <T : Enum<T>> pick(values: Array<T>, keys: Set<String>): T? =
+    values.firstOrNull { it.name in keys }
+
+private fun <T : Enum<T>> pickList(values: Array<T>, keys: Set<String>): List<T> =
+    values.filter { it.name in keys }
+
+/** 一个参数字段的界面定义：标题、候选、单选多选、适用品类、读写。 */
+class ParamFieldSpec(
+    val field: String,
+    val title: String,
+    val group: String,
+    val options: List<ParamOption>,
+    val multi: Boolean = false,
+    val maxSelect: Int = 1,
+    val applicable: Set<Category>? = null,
+    val readKeys: (ItemTagParams) -> Set<String>,
+    val writeKeys: (ItemTagParams, Set<String>) -> ItemTagParams,
+) {
+    fun appliesTo(category: Category?): Boolean =
+        applicable == null || category == null || category in applicable
+
+    fun displayValue(params: ItemTagParams): String {
+        val keys = readKeys(params)
+        if (keys.isEmpty()) return "未设置"
+        return options.filter { it.key in keys }.joinToString("、") { it.label }
+            .ifEmpty { "未设置" }
+    }
+}
+
+private val CLOTHING = setOf(Category.TOP, Category.BOTTOM, Category.DRESS, Category.OUTERWEAR)
+private val TOP_LIKE = setOf(Category.TOP, Category.DRESS, Category.OUTERWEAR)
+
+private fun boolSpec(
+    field: String,
+    title: String,
+    read: (ItemTagParams) -> Boolean?,
+    write: (ItemTagParams, Boolean?) -> ItemTagParams,
+) = ParamFieldSpec(
+    field = field,
+    title = title,
+    group = "搭配约束",
+    options = listOf(ParamOption("true", "可以"), ParamOption("false", "不可以")),
+    readKeys = { read(it)?.let { v -> setOf(v.toString()) } ?: emptySet() },
+    writeKeys = { params, keys -> write(params, keys.firstOrNull()?.toBooleanStrictOrNull()) },
+)
+
+private fun scoreSpec(
+    field: String,
+    title: String,
+    group: String,
+    read: (ItemTagParams) -> Int?,
+    write: (ItemTagParams, Int?) -> ItemTagParams,
+) = ParamFieldSpec(
+    field = field,
+    title = title,
+    group = group,
+    options = (1..5).map { ParamOption(it.toString(), "$it") },
+    readKeys = { read(it)?.let { v -> setOf(v.toString()) } ?: emptySet() },
+    writeKeys = { params, keys -> write(params, keys.firstOrNull()?.toIntOrNull()) },
+)
+
+/** 全部可编辑参数字段。辅色与穿法提示只展示不编辑，见 TagParamsSection。 */
+val paramFieldSpecs: List<ParamFieldSpec> = listOf(
+    // 颜色与图案
+    ParamFieldSpec(
+        TagParamField.COLOR_FAMILY, "色系", "颜色与图案",
+        optionsOf(ColorFamily.entries.toTypedArray()) { it.label },
+        readKeys = { it.colorFamily?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(colorFamily = pick(ColorFamily.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.PATTERN, "图案", "颜色与图案",
+        optionsOf(Pattern.entries.toTypedArray()) { it.label },
+        readKeys = { it.pattern?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(pattern = pick(Pattern.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.PATTERN_INTENSITY, "图案强度", "颜色与图案",
+        optionsOf(PatternIntensity.entries.toTypedArray()) { it.label },
+        readKeys = { it.patternIntensity?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k ->
+            p.copy(patternIntensity = pick(PatternIntensity.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.LIGHTNESS, "明暗", "颜色与图案",
+        optionsOf(Lightness.entries.toTypedArray()) { it.label },
+        readKeys = { it.lightness?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(lightness = pick(Lightness.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.TEMPERATURE, "冷暖", "颜色与图案",
+        optionsOf(TemperatureTone.entries.toTypedArray()) { it.label },
+        readKeys = { it.temperature?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k ->
+            p.copy(temperature = pick(TemperatureTone.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.SATURATION, "饱和度", "颜色与图案",
+        optionsOf(Saturation.entries.toTypedArray()) { it.label },
+        readKeys = { it.saturation?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(saturation = pick(Saturation.entries.toTypedArray(), k)) },
+    ),
+    // 版型与结构
+    ParamFieldSpec(
+        TagParamField.SILHOUETTE, "廓形", "版型",
+        optionsOf(Silhouette.entries.toTypedArray()) { it.label },
+        applicable = CLOTHING,
+        readKeys = { it.silhouette?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(silhouette = pick(Silhouette.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.LENGTH, "长度", "版型",
+        optionsOf(GarmentLength.entries.toTypedArray()) { it.label },
+        applicable = CLOTHING,
+        readKeys = { it.length?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(length = pick(GarmentLength.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.SLEEVE_LENGTH, "袖长", "版型",
+        optionsOf(SleeveLength.entries.toTypedArray()) { it.label },
+        applicable = TOP_LIKE,
+        readKeys = { it.sleeveLength?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k ->
+            p.copy(sleeveLength = pick(SleeveLength.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.SLEEVE_SHAPE, "袖型", "版型",
+        optionsOf(SleeveShape.entries.toTypedArray()) { it.label },
+        applicable = TOP_LIKE,
+        readKeys = { it.sleeveShape?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(sleeveShape = pick(SleeveShape.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.NECKLINE, "领型", "版型",
+        optionsOf(Neckline.entries.toTypedArray()) { it.label },
+        applicable = TOP_LIKE,
+        readKeys = { it.neckline?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(neckline = pick(Neckline.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.WAISTLINE, "腰线", "版型",
+        optionsOf(Waistline.entries.toTypedArray()) { it.label },
+        applicable = setOf(Category.BOTTOM, Category.DRESS),
+        readKeys = { it.waistline?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(waistline = pick(Waistline.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.BOTTOM_SHAPE, "下装版型", "版型",
+        optionsOf(BottomShape.entries.toTypedArray()) { it.label },
+        applicable = setOf(Category.BOTTOM),
+        readKeys = { it.bottomShape?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(bottomShape = pick(BottomShape.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.CLOSURE, "开合", "版型",
+        optionsOf(Closure.entries.toTypedArray()) { it.label },
+        applicable = TOP_LIKE,
+        readKeys = { it.closure?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(closure = pick(Closure.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.DETAILS, "细节", "版型",
+        optionsOf(GarmentDetail.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = ItemTagParams.MAX_DETAILS,
+        readKeys = { it.details.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(details = pickList(GarmentDetail.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.SHOE_SHAPE, "鞋跟", "版型",
+        optionsOf(ShoeShape.entries.toTypedArray()) { it.label },
+        applicable = setOf(Category.SHOES),
+        readKeys = { it.shoeShape?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(shoeShape = pick(ShoeShape.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.BAG_SHAPE, "包型", "版型",
+        optionsOf(BagShape.entries.toTypedArray()) { it.label },
+        applicable = setOf(Category.BAG),
+        readKeys = { it.bagShape?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(bagShape = pick(BagShape.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.BAG_SIZE, "包大小", "版型",
+        optionsOf(BagSize.entries.toTypedArray()) { it.label },
+        applicable = setOf(Category.BAG),
+        readKeys = { it.bagSize?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(bagSize = pick(BagSize.entries.toTypedArray(), k)) },
+    ),
+    // 材质外观与功能
+    ParamFieldSpec(
+        TagParamField.MATERIAL_LOOK, "材质外观", "材质与保暖",
+        optionsOf(MaterialLook.entries.toTypedArray()) { it.label },
+        readKeys = { it.materialLook?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k ->
+            p.copy(materialLook = pick(MaterialLook.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.TEXTURE, "质感", "材质与保暖",
+        optionsOf(Texture.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = ItemTagParams.MAX_TEXTURE,
+        readKeys = { it.texture.map { v -> v.name }.toSet() },
+        writeKeys = { p, k -> p.copy(texture = pickList(Texture.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.THICKNESS, "厚度", "材质与保暖",
+        optionsOf(Thickness.entries.toTypedArray()) { it.label },
+        readKeys = { it.thickness?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(thickness = pick(Thickness.entries.toTypedArray(), k)) },
+    ),
+    scoreSpec(
+        TagParamField.WARMTH, "保暖度（1 最薄，5 最保暖）", "材质与保暖",
+        read = { it.warmth }, write = { p, v -> p.copy(warmth = v) },
+    ),
+    ParamFieldSpec(
+        TagParamField.SHEERNESS, "透视程度", "材质与保暖",
+        optionsOf(Sheerness.entries.toTypedArray()) { it.label },
+        applicable = CLOTHING,
+        readKeys = { it.sheerness?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(sheerness = pick(Sheerness.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.TEMP_RANGE, "适合温度", "材质与保暖",
+        options = listOf(
+            ParamOption("-10_0", "0 度以下"),
+            ParamOption("0_10", "0 到 10 度"),
+            ParamOption("10_20", "10 到 20 度"),
+            ParamOption("20_30", "20 到 30 度"),
+            ParamOption("30_40", "30 度以上"),
+        ),
+        readKeys = { it.tempRange?.let { v -> setOf("${v.minC}_${v.maxC}") } ?: emptySet() },
+        writeKeys = { p, k ->
+            val range = k.firstOrNull()?.split("_")?.mapNotNull { it.toIntOrNull() }
+            p.copy(
+                tempRange = if (range != null && range.size == 2) {
+                    TempRange(range[0], range[1])
+                } else {
+                    null
+                },
+            )
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.TRAITS, "功能", "材质与保暖",
+        optionsOf(GarmentTrait.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = GarmentTrait.entries.size,
+        readKeys = { it.traits.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(traits = pickList(GarmentTrait.entries.toTypedArray(), k))
+        },
+    ),
+    // 风格与场合
+    ParamFieldSpec(
+        TagParamField.STYLE_TAGS, "风格", "风格与场合",
+        optionsOf(StyleTag.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = ItemTagParams.MAX_STYLE_TAGS,
+        readKeys = { it.styleTags.map { v -> v.name }.toSet() },
+        writeKeys = { p, k -> p.copy(styleTags = pickList(StyleTag.entries.toTypedArray(), k)) },
+    ),
+    ParamFieldSpec(
+        TagParamField.OCCASIONS, "适合场合", "风格与场合",
+        optionsOf(Occasion.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = ItemTagParams.MAX_OCCASIONS,
+        readKeys = { it.occasions.map { v -> v.name }.toSet() },
+        writeKeys = { p, k -> p.copy(occasions = pickList(Occasion.entries.toTypedArray(), k)) },
+    ),
+    scoreSpec(
+        TagParamField.FORMALITY, "正式度（1 很休闲，5 很正式）", "风格与场合",
+        read = { it.formality }, write = { p, v -> p.copy(formality = v) },
+    ),
+    ParamFieldSpec(
+        TagParamField.PROMINENCE, "存在感", "风格与场合",
+        optionsOf(Prominence.entries.toTypedArray()) { it.label },
+        readKeys = { it.prominence?.let { v -> setOf(v.name) } ?: emptySet() },
+        writeKeys = { p, k -> p.copy(prominence = pick(Prominence.entries.toTypedArray(), k)) },
+    ),
+    // 搭配约束
+    ParamFieldSpec(
+        TagParamField.LAYER_ROLES, "穿着角色", "搭配约束",
+        optionsOf(LayerRole.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = LayerRole.entries.size,
+        applicable = CLOTHING,
+        readKeys = { it.layerRoles.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(layerRoles = pickList(LayerRole.entries.toTypedArray(), k))
+        },
+    ),
+    boolSpec(
+        TagParamField.CAN_LAYER_INNER, "可内搭",
+        read = { it.canLayerInner }, write = { p, v -> p.copy(canLayerInner = v) },
+    ),
+    boolSpec(
+        TagParamField.CAN_LAYER_OUTER, "可外搭",
+        read = { it.canLayerOuter }, write = { p, v -> p.copy(canLayerOuter = v) },
+    ),
+    ParamFieldSpec(
+        TagParamField.PAIRS_WITH_BOTTOM, "适合下装版型", "搭配约束",
+        optionsOf(BottomShape.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = BottomShape.entries.size,
+        applicable = TOP_LIKE,
+        readKeys = { it.pairsWithBottom.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(pairsWithBottom = pickList(BottomShape.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.PAIRS_WITH_TOP_LENGTH, "适合上装长度", "搭配约束",
+        optionsOf(GarmentLength.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = GarmentLength.entries.size,
+        applicable = setOf(Category.BOTTOM, Category.DRESS),
+        readKeys = { it.pairsWithTopLength.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(pairsWithTopLength = pickList(GarmentLength.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.CONFLICT_PATTERNS, "避开的图案", "搭配约束",
+        optionsOf(Pattern.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = Pattern.entries.size,
+        readKeys = { it.conflictPatterns.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(conflictPatterns = pickList(Pattern.entries.toTypedArray(), k))
+        },
+    ),
+    ParamFieldSpec(
+        TagParamField.CONFLICT_COLOR_FAMILIES, "避开的色系", "搭配约束",
+        optionsOf(ColorFamily.entries.toTypedArray()) { it.label },
+        multi = true, maxSelect = ColorFamily.entries.size,
+        readKeys = { it.conflictColorFamilies.map { v -> v.name }.toSet() },
+        writeKeys = { p, k ->
+            p.copy(conflictColorFamilies = pickList(ColorFamily.entries.toTypedArray(), k))
+        },
+    ),
+    boolSpec(
+        TagParamField.NEEDS_WAIST_DEFINITION, "需要腰线",
+        read = { it.needsWaistDefinition },
+        write = { p, v -> p.copy(needsWaistDefinition = v) },
+    ),
+)
+
+fun paramSpec(field: String): ParamFieldSpec = paramFieldSpecs.first { it.field == field }
+
+/** 大品类中文名，与现有页面文案一致。 */
+fun categoryLabel(category: Category): String = when (category) {
+    Category.TOP -> "上衣"
+    Category.BOTTOM -> "下装"
+    Category.DRESS -> "连衣裙"
+    Category.OUTERWEAR -> "外套"
+    Category.SHOES -> "鞋子"
+    Category.BAG -> "包包"
+    Category.ACCESSORY -> "配饰"
+    Category.OTHER -> "其他"
+}
+
+/**
+ * 自动标签胶囊加更多参数折叠。常用层只露已识别的图案、长度、廓形、风格，
+ * 点胶囊开拉框改；低置信字段标「请核对」文字，不只靠颜色。
+ * onChange 传回改完的参数（来源已记朋友修改）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagParamsSection(
+    params: ItemTagParams?,
+    category: Category?,
+    onChange: (ItemTagParams) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    val current = params ?: ItemTagParams()
+    var expanded by remember { mutableStateOf(false) }
+    var editingSpec by remember { mutableStateOf<ParamFieldSpec?>(null) }
+
+    fun applyEdit(spec: ParamFieldSpec, keys: Set<String>) {
+        val edited = current.withUserEdit(spec.field, System.currentTimeMillis()) {
+            spec.writeKeys(it, keys)
+        }
+        onChange(edited)
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            "自动标签 · 点开可改",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(6.dp))
+        val commonFields = listOf(
+            TagParamField.PATTERN, TagParamField.LENGTH,
+            TagParamField.SILHOUETTE, TagParamField.STYLE_TAGS,
+        ).map { paramSpec(it) }.filter { it.appliesTo(category) }
+        val filledCommon = commonFields.filter { it.readKeys(current).isNotEmpty() }
+        if (filledCommon.isEmpty()) {
+            Text(
+                "还没有自动标签，展开更多参数可以补",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                filledCommon.forEach { spec ->
+                    val uncertain = spec.field in current.uncertainFields
+                    FlowChip(
+                        label = "${spec.title} · ${spec.displayValue(current)}" +
+                            if (uncertain) " · 请核对" else "",
+                        selected = uncertain,
+                        onClick = { editingSpec = spec },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .height(WenwenTokens.Spacing.minTouchTarget)
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics {
+                    contentDescription = if (expanded) "收起更多参数" else "展开更多参数"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "更多参数",
+                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (expanded) "收起" else "展开",
+                style = WenwenTokens.Typography.caption,
+                color = colors.accentCamel,
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (expanded) {
+            val specs = paramFieldSpecs.filter { it.appliesTo(category) }
+            specs.groupBy { it.group }.forEach { (group, groupSpecs) ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    group,
+                    style = WenwenTokens.Typography.caption
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accentCamel,
+                )
+                Spacer(Modifier.height(4.dp))
+                groupSpecs.forEach { spec ->
+                    ParamRow(
+                        spec = spec,
+                        value = spec.displayValue(current),
+                        uncertain = spec.field in current.uncertainFields,
+                        onClick = { editingSpec = spec },
+                    )
+                }
+            }
+            if (current.secondaryColors.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "辅色 · " + current.secondaryColors.joinToString("、") { it.name },
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            if (current.stylingTips.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "穿法提示 · " + current.stylingTips.joinToString("；"),
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+
+    editingSpec?.let { spec ->
+        ParamOptionSheet(
+            title = spec.title,
+            options = spec.options,
+            selectedKeys = spec.readKeys(current),
+            multi = spec.multi,
+            maxSelect = spec.maxSelect,
+            onConfirm = { keys ->
+                applyEdit(spec, keys)
+                editingSpec = null
+            },
+            onDismiss = { editingSpec = null },
+        )
+    }
+}
+
+@Composable
+private fun ParamRow(
+    spec: ParamFieldSpec,
+    value: String,
+    uncertain: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .height(WenwenTokens.Spacing.minTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = "${spec.title}，$value" +
+                    if (uncertain) "，请核对，点按修改" else "，点按修改"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            spec.title,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value + if (uncertain) " · 请核对" else "",
+            style = WenwenTokens.Typography.body,
+            color = if (uncertain) colors.accentCamel else colors.textPrimary,
+            maxLines = 1,
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+/**
+ * 底部拉框：标题、搜索（选项多时）、选项列表、当前选中标记、取消。
+ * 单选点选即回填关闭，多选点完成回填并显示已选数量和上限。
+ * 单选含「未设置」行，朋友主动清空记来源不被重新识别填回。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ParamOptionSheet(
+    title: String,
+    options: List<ParamOption>,
+    selectedKeys: Set<String>,
+    multi: Boolean,
+    maxSelect: Int,
+    onConfirm: (Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var query by remember { mutableStateOf("") }
+    var picked by remember(selectedKeys) { mutableStateOf(selectedKeys) }
+    val visible = if (query.isBlank()) {
+        options
+    } else {
+        options.filter { it.label.contains(query.trim(), ignoreCase = true) }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.pageBackground,
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                title,
+                style = WenwenTokens.Typography.titleSmall
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+            )
+            if (multi) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "已选 ${picked.size} / $maxSelect",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            if (options.size > 12) {
+                Spacer(Modifier.height(10.dp))
+                SheetSearchField(query = query, onQueryChange = { query = it })
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                if (!multi) {
+                    item {
+                        OptionRow(
+                            label = "未设置",
+                            selected = picked.isEmpty(),
+                            onClick = { onConfirm(emptySet()) },
+                        )
+                    }
+                }
+                items(visible, key = { it.key }) { option ->
+                    val selected = option.key in picked
+                    OptionRow(
+                        label = option.label,
+                        selected = selected,
+                        onClick = {
+                            if (multi) {
+                                picked = when {
+                                    selected -> picked - option.key
+                                    picked.size >= maxSelect -> picked
+                                    else -> picked + option.key
+                                }
+                            } else {
+                                onConfirm(setOf(option.key))
+                            }
+                        },
+                    )
+                }
+            }
+            if (multi) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowChip(label = "取消", selected = false, onClick = onDismiss)
+                    FlowChip(
+                        label = "完成（已选 ${picked.size}）",
+                        selected = true,
+                        onClick = { onConfirm(picked) },
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                FlowChip(label = "取消", selected = false, onClick = onDismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                contentDescription = if (selected) "$label，已选中" else label
+            }
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = WenwenTokens.Typography.body.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (selected) colors.accentCamel else colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Text(
+                "已选",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    "搜索",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = WenwenTokens.Typography.body.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accentCamel),
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { contentDescription = "搜索选项" },
+            )
+        }
+    }
+}
+
+/**
+ * 品类拉框：先大品类分组，再子品类，可搜索子品类。
+ * 每组第一行是只选大品类，找不到子品类时选其他并改名称。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategorySubcategorySheet(
+    currentCategory: Category?,
+    currentSubcategory: Subcategory?,
+    onPick: (Category, Subcategory?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var query by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.pageBackground,
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                "品类",
+                style = WenwenTokens.Typography.titleSmall
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(10.dp))
+            SheetSearchField(query = query, onQueryChange = { query = it })
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                Category.entries.forEach { category ->
+                    val subs = Subcategory.ofCategory(category).filter {
+                        query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) ||
+                            categoryLabel(category).contains(query.trim())
+                    }
+                    if (subs.isNotEmpty() || query.isBlank()) {
+                        item(key = "cat-${category.name}") {
+                            Text(
+                                categoryLabel(category),
+                                style = WenwenTokens.Typography.caption
+                                    .copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.accentCamel,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                            )
+                        }
+                        item(key = "cat-only-${category.name}") {
+                            OptionRow(
+                                label = "${categoryLabel(category)}（不选子品类）",
+                                selected = currentCategory == category &&
+                                    currentSubcategory == null,
+                                onClick = { onPick(category, null) },
+                            )
+                        }
+                        items(subs, key = { it.name }) { sub ->
+                            OptionRow(
+                                label = sub.label,
+                                selected = currentSubcategory == sub,
+                                onClick = { onPick(category, sub) },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowChip(label = "取消", selected = false, onClick = onDismiss)
+        }
+    }
+}
