@@ -272,7 +272,7 @@ fun ItemSelectorScreen(
                     Spacer(Modifier.weight(1f))
                 } else {
                     // 搜索或筛选变化重建网格状态回到顶部，首次进入恢复保存位置
-                    val gridState = remember(controller.query, controller.filterIndex) {
+                    val gridState = remember(targetSlotLabel, controller.query, controller.filterIndex) {
                         androidx.compose.foundation.lazy.grid.LazyGridState(
                             firstVisibleItemIndex = controller.scrollPosition.index,
                             firstVisibleItemScrollOffset = controller.scrollPosition.offset,
