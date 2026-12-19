@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.WardrobeItem
@@ -184,5 +187,69 @@ class WardrobeHostScreenTest {
         }
         composeRule.onNodeWithContentDescription("我的大衣，驼色").assertExists()
         composeRule.onNodeWithContentDescription("重新读取衣橱").assertExists()
+    }
+
+    @Test
+    fun hostWardrobeStateSurvivesTabDetailAndSavedRestore() {
+        // Issue #186 宿主级三路径：真实 WenwenApp 切 Tab、进详情返回、
+        // 保存实例状态恢复（模拟杀进程），搜索与筛选都保留且作用于结果集。
+        val shirt = WardrobeItem(
+            id = "real-shirt", name = "我的衬衫", category = Category.TOP,
+            colorName = "白色", photoHash = "hash-shirt", createdAt = 2L, updatedAt = 2L,
+        )
+        val repository = FakeItemRepository(listOf(realItem(), shirt))
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenApp(
+                    itemRepository = repository,
+                    initialEntry = WenwenNavEntry(WenwenRoute.Wardrobe),
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .performTextInput("大衣")
+        composeRule.onNodeWithContentDescription("外套").performClick()
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
+
+        // 切今日再回衣橱：宿主 holder 按 Tab 隔离保留本页状态。
+        composeRule.onNodeWithContentDescription("今日").performClick()
+        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("清空搜索").assertExists()
+
+        // 进详情返回：衣橱页离组合再恢复，搜索筛选不丢。
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("返回衣橱").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("返回衣橱").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
+
+        // 保存实例状态恢复：模拟进程被杀后重建，状态仍在。
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("外套，已选中").assertIsSelected()
+        composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("清空搜索").assertExists()
     }
 }
