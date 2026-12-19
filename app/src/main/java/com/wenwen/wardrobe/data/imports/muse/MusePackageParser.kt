@@ -91,6 +91,8 @@ data class MusePackage(
     /** 来源标记，固定 muse；只标来源，不代表可信签发方。 */
     val source: String,
     val packageId: String,
+    /** 包内容身份：signature.json 的 checksumsSha256，已校验与 checksums.json 原始字节一致。 */
+    val checksumsSha256: String,
     val createdAt: String,
     val producerVersion: String,
     val modelVersion: String?,
@@ -154,6 +156,7 @@ private class Parser(private val bytes: ByteArray) {
         return MusePackage(
             source = "muse",
             packageId = manifest.packageId,
+            checksumsSha256 = sha256Hex(entries.getValue("checksums.json")),
             createdAt = manifest.createdAt,
             producerVersion = manifest.producerVersion,
             modelVersion = manifest.modelVersion,

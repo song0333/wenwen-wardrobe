@@ -1,5 +1,9 @@
 package com.wenwen.wardrobe.ui.flowimport
 
+import com.wenwen.wardrobe.data.imports.muse.MusePackage
+import com.wenwen.wardrobe.data.imports.muse.MusePackageItem
+import com.wenwen.wardrobe.data.imports.muse.MusePackageResult
+import com.wenwen.wardrobe.data.imports.muse.parseMusePackage
 import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoTier
@@ -30,6 +34,7 @@ import java.io.File
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -305,7 +310,55 @@ interface IntakeQueueStore {
     /** 汇总提交状态登记：shot id 到提交状态，重启对账靠它，不迁 Room。 */
     fun loadCommitStates(): Map<String, ShotCommitState>
     fun saveCommitStates(states: Map<String, ShotCommitState>)
+
+    /** Muse 结果包导入记录（Issue #220）。不支持的存储实现明示抛错，不静默丢记录。 */
+    fun loadMuseImports(): List<MuseImportRecord> =
+        throw UnsupportedOperationException("这个存储不支持 Muse 结果包导入记录")
+
+    fun saveMuseImports(records: List<MuseImportRecord>): Unit =
+        throw UnsupportedOperationException("这个存储不支持 Muse 结果包导入记录")
 }
+
+/** Muse 结果包导入状态（契约 docs/MUSE-IMPORT-SPEC.md 判重与幂等节）。 */
+enum class MuseImportState { STARTED, PARTIAL, COMPLETED, REJECTED }
+
+/** 包内单件处理结果。QUEUED 后朋友确认或移除都算已处理，续导不复活。 */
+enum class MuseItemOutcome { QUEUED, SKIPPED_DUPLICATE, FAILED }
+
+data class MuseImportItemRecord(
+    val itemId: String,
+    val outcome: MuseItemOutcome,
+    val pendingId: String? = null,
+    val failureReason: String? = null,
+)
+
+/**
+ * 一个结果包的导入记录。contentIdentity 是 signature 的 checksumsSha256，
+ * 同 packageId 内容不一致整包拒绝。汇总计数随记录持久化，
+ * completed 重导直接返回上次汇总。
+ */
+data class MuseImportRecord(
+    val packageId: String,
+    val contentIdentity: String,
+    val state: MuseImportState,
+    val items: List<MuseImportItemRecord> = emptyList(),
+    val queuedCount: Int = 0,
+    val skippedDuplicateCount: Int = 0,
+    val failedCount: Int = 0,
+    val updatedAt: Long = 0,
+)
+
+/** 一次导入的汇总，界面照此明示。rejected 时 message 是整包拒绝原因。 */
+data class MuseImportSummary(
+    val packageId: String?,
+    val state: MuseImportState,
+    val queued: Int = 0,
+    val skippedDuplicates: Int = 0,
+    val failed: Int = 0,
+    val alreadyImported: Boolean = false,
+    val message: String? = null,
+    val failedItemIds: List<String> = emptyList(),
+)
 
 /**
  * 汇总提交状态。COMMITTING 是写去向之前先登记的意向，中途被杀后
@@ -335,6 +388,15 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
             File(dir, COMMIT_FILE),
             states.entries.sortedBy { it.key }
                 .map { IntakeCodec.encodeCommitState(it.key, it.value) },
+        )
+
+    override fun loadMuseImports(): List<MuseImportRecord> =
+        readLines(File(dir, MUSE_IMPORT_FILE)).map { IntakeCodec.decodeMuseImport(it) }
+
+    override fun saveMuseImports(records: List<MuseImportRecord>) =
+        writeLines(
+            File(dir, MUSE_IMPORT_FILE),
+            records.map { IntakeCodec.encodeMuseImport(it) },
         )
 
     private fun readLines(file: File): List<String> {
@@ -368,6 +430,7 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
         const val PENDING_FILE = "pending-queue.txt"
         const val DRAFT_FILE = "capture-draft.txt"
         const val COMMIT_FILE = "commit-states.txt"
+        const val MUSE_IMPORT_FILE = "muse-imports.txt"
     }
 }
 
@@ -481,6 +544,63 @@ object IntakeCodec {
         val id = dec(f[0]) ?: throw IllegalArgumentException("提交状态缺 shot id")
         return id to ShotCommitState.valueOf(
             dec(f[1]) ?: throw IllegalArgumentException("提交状态缺状态"),
+        )
+    }
+
+    fun encodeMuseImport(record: MuseImportRecord): String = listOf(
+        enc(record.packageId),
+        enc(record.contentIdentity),
+        enc(record.state.name),
+        enc(record.queuedCount.toString()),
+        enc(record.skippedDuplicateCount.toString()),
+        enc(record.failedCount.toString()),
+        enc(record.updatedAt.toString()),
+        // 逐件结果先拼成一段再整体编码，件内字段用 | 分隔并逐个编码。
+        enc(
+            record.items.joinToString("\n") { item ->
+                listOf(
+                    enc(item.itemId),
+                    enc(item.outcome.name),
+                    enc(item.pendingId),
+                    enc(item.failureReason),
+                ).joinToString("|")
+            },
+        ),
+    ).joinToString(".")
+
+    fun decodeMuseImport(line: String): MuseImportRecord {
+        val f = line.split(".")
+        require(f.size == 8) { "Muse 导入记录字段数不对" }
+        val itemsText = dec(f[7]).orEmpty()
+        return MuseImportRecord(
+            packageId = dec(f[0]) ?: throw IllegalArgumentException("Muse 导入记录缺包编号"),
+            contentIdentity = dec(f[1])
+                ?: throw IllegalArgumentException("Muse 导入记录缺内容身份"),
+            state = MuseImportState.valueOf(
+                dec(f[2]) ?: throw IllegalArgumentException("Muse 导入记录缺状态"),
+            ),
+            queuedCount = dec(f[3])?.toIntOrNull() ?: 0,
+            skippedDuplicateCount = dec(f[4])?.toIntOrNull() ?: 0,
+            failedCount = dec(f[5])?.toIntOrNull() ?: 0,
+            updatedAt = dec(f[6])?.toLongOrNull() ?: 0,
+            items = if (itemsText.isEmpty()) {
+                emptyList()
+            } else {
+                itemsText.split("\n").map { row ->
+                    val p = row.split("|")
+                    require(p.size == 4) { "Muse 导入逐件记录字段数不对" }
+                    MuseImportItemRecord(
+                        itemId = dec(p[0])
+                            ?: throw IllegalArgumentException("Muse 导入逐件记录缺件编号"),
+                        outcome = MuseItemOutcome.valueOf(
+                            dec(p[1])
+                                ?: throw IllegalArgumentException("Muse 导入逐件记录缺结果"),
+                        ),
+                        pendingId = dec(p[2]),
+                        failureReason = dec(p[3]),
+                    )
+                }
+            },
         )
     }
 }
@@ -990,6 +1110,160 @@ class IntakeService(
     }
 
     /**
+     * Muse 结果包导入（Issue #220，契约 docs/MUSE-IMPORT-SPEC.md）。
+     * 整包校验先行，任一项不过整包拒绝且零副作用；解析失败拿不到可信
+     * 包身份，不写导入记录，改好同号重试照常整包校验。结果一律进待确认，
+     * 高置信也不直入衣橱。落盘顺序先队列后导入记录：两文件之间被杀，
+     * 续导按确定性 pendingId 采纳队列现件，不重复建、不覆盖朋友编辑。
+     * 已排队件之后被确认或移除都算已处理，续导不复活。
+     * [importPhoto] 由入口接线传 PhotoStore 三档落盘，本线不碰宿主。
+     */
+    suspend fun importMusePackage(
+        bytes: ByteArray,
+        importPhoto: (ByteArray) -> ImportedPhoto,
+        now: Long = System.currentTimeMillis(),
+    ): MuseImportSummary = serviceMutex.withLock {
+        importMusePackageLocked(bytes, importPhoto, now)
+    }
+
+    private suspend fun importMusePackageLocked(
+        bytes: ByteArray,
+        importPhoto: (ByteArray) -> ImportedPhoto,
+        now: Long,
+    ): MuseImportSummary {
+        val pkg = when (val result = parseMusePackage(bytes)) {
+            is MusePackageResult.Failure -> return MuseImportSummary(
+                packageId = null,
+                state = MuseImportState.REJECTED,
+                message = result.message,
+            )
+            is MusePackageResult.Success -> result.pkg
+        }
+        val records = queueStore.loadMuseImports().toMutableList()
+        val existing = records.firstOrNull { it.packageId == pkg.packageId }
+        if (existing != null && existing.state != MuseImportState.REJECTED &&
+            existing.contentIdentity != pkg.checksumsSha256
+        ) {
+            return MuseImportSummary(
+                packageId = pkg.packageId,
+                state = MuseImportState.REJECTED,
+                message = "这个包编号已经导入过别的内容，请重新出包再导入",
+            )
+        }
+        if (existing?.state == MuseImportState.COMPLETED) {
+            return MuseImportSummary(
+                packageId = pkg.packageId,
+                state = MuseImportState.COMPLETED,
+                queued = existing.queuedCount,
+                skippedDuplicates = existing.skippedDuplicateCount,
+                failed = existing.failedCount,
+                alreadyImported = true,
+                message = "这个标签包已经导入过了",
+            )
+        }
+        // 先记 started 再逐件处理，中途被杀靠记录续上。
+        val baseRecord = existing?.takeIf { it.state != MuseImportState.REJECTED }
+            ?: MuseImportRecord(
+                packageId = pkg.packageId,
+                contentIdentity = pkg.checksumsSha256,
+                state = MuseImportState.STARTED,
+                updatedAt = now,
+            )
+        if (existing == null || existing.state == MuseImportState.REJECTED) {
+            records.removeAll { it.packageId == pkg.packageId }
+            records += baseRecord
+            queueStore.saveMuseImports(records)
+        }
+
+        val queue = queueStore.loadPending()
+        val queuedIds = queue.map { it.id }.toSet()
+        val knownHashes = (
+            itemRepository.observeItems().first().mapNotNull { it.photoHash } +
+                queue.mapNotNull { it.photoHash } +
+                queueStore.loadDraft().mapNotNull { it.photoHash }
+            ).toMutableSet()
+        val outcomes = baseRecord.items.associateBy { it.itemId }.toMutableMap()
+        val newPending = mutableListOf<PendingItem>()
+        val failedIds = mutableListOf<String>()
+
+        for (item in pkg.items) {
+            val previous = outcomes[item.id]
+            if (previous?.outcome == MuseItemOutcome.QUEUED ||
+                previous?.outcome == MuseItemOutcome.SKIPPED_DUPLICATE
+            ) {
+                continue
+            }
+            val pendingId = musePendingId(pkg, item)
+            when {
+                // 队列已落盘、记录没来得及更新就被杀：采纳现件，编辑不覆盖。
+                pendingId in queuedIds -> outcomes[item.id] = MuseImportItemRecord(
+                    item.id, MuseItemOutcome.QUEUED, pendingId,
+                )
+                item.photoSha256 in knownHashes -> outcomes[item.id] =
+                    MuseImportItemRecord(item.id, MuseItemOutcome.SKIPPED_DUPLICATE)
+                else -> try {
+                    val imported = importPhoto(item.photoBytes)
+                    require(imported.photoHash == item.photoSha256) { "照片哈希对不上" }
+                    newPending += musePendingItem(pkg, item, pendingId, imported, now)
+                    knownHashes += item.photoSha256
+                    outcomes[item.id] = MuseImportItemRecord(
+                        item.id, MuseItemOutcome.QUEUED, pendingId,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    outcomes[item.id] = MuseImportItemRecord(
+                        item.id,
+                        MuseItemOutcome.FAILED,
+                        failureReason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                    )
+                    failedIds += item.id
+                }
+            }
+        }
+
+        if (newPending.isNotEmpty()) {
+            // 拿不准的件置顶，其余保持包内顺序；已有队列顺序不动。
+            val sorted = newPending.sortedBy { it.confidencePercent }
+            queueStore.savePending(sorted + queue)
+        }
+        val queuedCount = outcomes.values.count { it.outcome == MuseItemOutcome.QUEUED }
+        val skippedCount = outcomes.values.count {
+            it.outcome == MuseItemOutcome.SKIPPED_DUPLICATE
+        }
+        val failedCount = outcomes.values.count { it.outcome == MuseItemOutcome.FAILED }
+        val state = if (failedCount > 0) {
+            MuseImportState.PARTIAL
+        } else {
+            MuseImportState.COMPLETED
+        }
+        val record = baseRecord.copy(
+            state = state,
+            items = pkg.items.mapNotNull { outcomes[it.id] },
+            queuedCount = queuedCount,
+            skippedDuplicateCount = skippedCount,
+            failedCount = failedCount,
+            updatedAt = now,
+        )
+        records.removeAll { it.packageId == pkg.packageId }
+        records += record
+        queueStore.saveMuseImports(records)
+        return MuseImportSummary(
+            packageId = pkg.packageId,
+            state = state,
+            queued = queuedCount,
+            skippedDuplicates = skippedCount,
+            failed = failedCount,
+            message = if (failedCount > 0) {
+                "有 $failedCount 件没存上，清出空间后重新导入这个包就能续上"
+            } else {
+                null
+            },
+            failedItemIds = failedIds,
+        )
+    }
+
+    /**
      * 17 页确认入库：先写 Room，成功后才从队列移除并落盘。
      * 写库失败抛错，队列和用户已填选择原样保留。直入库纠正带 itemId，
      * 同 id 更新，不重复建行。
@@ -1058,3 +1332,149 @@ class IntakeService(
         fun newShotId(): String = "shot-${IdGenerator.newId()}"
     }
 }
+
+/** 确定性待确认 id：同包同件续导靠它对账，不重复建。 */
+internal fun musePendingId(pkg: MusePackage, item: MusePackageItem): String =
+    "pending-muse-${pkg.packageId.replace("-", "")}-${item.id}"
+
+private val MUSE_CATEGORY_LABELS = mapOf(
+    Category.TOP to "上衣",
+    Category.BOTTOM to "下装",
+    Category.DRESS to "连衣裙",
+    Category.OUTERWEAR to "外套",
+    Category.SHOES to "鞋子",
+    Category.BAG to "包",
+    Category.ACCESSORY to "配饰",
+    Category.OTHER to "其他",
+)
+
+private val MUSE_SEASON_LABELS = mapOf(
+    Season.SPRING to "春",
+    Season.SUMMER to "夏",
+    Season.AUTUMN to "秋",
+    Season.WINTER to "冬",
+)
+
+/**
+ * 包内一件转待确认件，按置信三档预填（门槛 0.9/0.7，用户裁决）：
+ * 不低于 0.9 预填不标警告；0.7 到 0.9 预填标请核对；低于 0.7 身份层
+ * 留空、参数清值，包里的猜测只在说明里作建议展示。来源只标 Muse
+ * 标签包，不写已验证来源。朋友改过后来源记 USER，续导不覆盖队列现件。
+ */
+internal fun musePendingItem(
+    pkg: MusePackage,
+    item: MusePackageItem,
+    pendingId: String,
+    imported: ImportedPhoto,
+    now: Long,
+): PendingItem {
+    fun conf(field: String): Double = item.confidence[field] ?: 0.5
+    val nameConf = conf(TagParamField.NAME)
+    val categoryConf = conf(TagParamField.CATEGORY)
+    val seasonsConf = conf(TagParamField.SEASONS)
+    val uncertainIdentity = buildSet {
+        if (categoryConf < 0.9) add(PendingField.CATEGORY)
+        if (nameConf < 0.9) add(PendingField.NAME)
+        if (seasonsConf < 0.9) add(PendingField.SEASON)
+    }
+    val lowFields = item.confidence.filterValues { it < 0.7 }.keys
+    var params = item.params
+    for (field in lowFields) params = clearParamField(params, field)
+    if (categoryConf < 0.7) params = params.copy(subcategory = null)
+    val prefilledFields = item.confidence.filterValues { it >= 0.7 }.keys
+    params = params.copy(
+        confidence = item.confidence,
+        uncertainFields = item.confidence.filterValues { it < 0.9 }.keys,
+        source = prefilledFields.associateWith { ParamSource.MODEL },
+        modelVersion = pkg.modelVersion,
+        promptVersion = pkg.promptVersion,
+        photoHash = item.photoSha256,
+        lastRecognizedAt = now,
+    )
+    val category = item.category.takeIf { categoryConf >= 0.7 }
+    val subcategory = params.subcategory
+    val categoryLabel = when {
+        category == null -> "请选择品类"
+        subcategory != null -> "${MUSE_CATEGORY_LABELS[category]} · ${subcategory.label}"
+        else -> MUSE_CATEGORY_LABELS.getValue(category)
+    }
+    val suggestion = buildList {
+        if (nameConf < 0.7) add("名称可能是「${item.name}」")
+        if (categoryConf < 0.7) add("品类可能是${MUSE_CATEGORY_LABELS[item.category]}")
+        if (seasonsConf < 0.7) {
+            add("季节可能是${item.seasons.joinToString("") { MUSE_SEASON_LABELS[it] ?: "" }}")
+        }
+    }
+    val anyUncertain = item.confidence.values.any { it < 0.9 }
+    val firstColor = params.secondaryColors.firstOrNull()
+        ?.takeIf { conf(TagParamField.SECONDARY_COLORS) >= 0.7 }
+    return PendingItem(
+        id = pendingId,
+        name = if (nameConf >= 0.7) item.name else "",
+        aiLine = if (suggestion.isEmpty()) {
+            "Muse 标签包：${item.name}"
+        } else {
+            "Muse 标签包建议：${suggestion.joinToString("，")}，请核对"
+        },
+        confidencePercent = (minOf(nameConf, categoryConf, seasonsConf) * 100).toInt(),
+        categoryLabel = categoryLabel,
+        category = category,
+        seasons = if (seasonsConf >= 0.7) item.seasons else emptySet(),
+        uncertainFields = uncertainIdentity,
+        photoHash = imported.photoHash,
+        photoPath = imported.files[PhotoTier.LIST]?.absolutePath,
+        lowConfidenceReason = if (anyUncertain) "Muse 标签有拿不准的字段，请核对" else null,
+        isDemoRecognition = false,
+        colorName = firstColor?.name,
+        colorHex = firstColor?.hex,
+        tagParams = params,
+    )
+}
+
+/** 低于 0.7 的参数字段清值，只留不确定标记等朋友手填。 */
+private fun clearParamField(params: ItemTagParams, field: String): ItemTagParams =
+    when (field) {
+        TagParamField.SUBCATEGORY -> params.copy(subcategory = null)
+        TagParamField.SECONDARY_COLORS -> params.copy(secondaryColors = emptyList())
+        TagParamField.COLOR_FAMILY -> params.copy(colorFamily = null)
+        TagParamField.LIGHTNESS -> params.copy(lightness = null)
+        TagParamField.TEMPERATURE -> params.copy(temperature = null)
+        TagParamField.SATURATION -> params.copy(saturation = null)
+        TagParamField.PATTERN -> params.copy(pattern = null)
+        TagParamField.PATTERN_INTENSITY -> params.copy(patternIntensity = null)
+        TagParamField.SILHOUETTE -> params.copy(silhouette = null)
+        TagParamField.LENGTH -> params.copy(length = null)
+        TagParamField.SLEEVE_LENGTH -> params.copy(sleeveLength = null)
+        TagParamField.SLEEVE_SHAPE -> params.copy(sleeveShape = null)
+        TagParamField.NECKLINE -> params.copy(neckline = null)
+        TagParamField.WAISTLINE -> params.copy(waistline = null)
+        TagParamField.BOTTOM_SHAPE -> params.copy(bottomShape = null)
+        TagParamField.CLOSURE -> params.copy(closure = null)
+        TagParamField.DETAILS -> params.copy(details = emptyList())
+        TagParamField.SHOE_SHAPE -> params.copy(shoeShape = null)
+        TagParamField.BAG_SHAPE -> params.copy(bagShape = null)
+        TagParamField.BAG_SIZE -> params.copy(bagSize = null)
+        TagParamField.MATERIAL_LOOK -> params.copy(materialLook = null)
+        TagParamField.TEXTURE -> params.copy(texture = emptyList())
+        TagParamField.THICKNESS -> params.copy(thickness = null)
+        TagParamField.WARMTH -> params.copy(warmth = null)
+        TagParamField.SHEERNESS -> params.copy(sheerness = null)
+        TagParamField.TEMP_RANGE -> params.copy(tempRange = null)
+        TagParamField.TRAITS -> params.copy(traits = emptyList())
+        TagParamField.STYLE_TAGS -> params.copy(styleTags = emptyList())
+        TagParamField.OCCASIONS -> params.copy(occasions = emptyList())
+        TagParamField.FORMALITY -> params.copy(formality = null)
+        TagParamField.PROMINENCE -> params.copy(prominence = null)
+        TagParamField.LAYER_ROLES -> params.copy(layerRoles = emptyList())
+        TagParamField.CAN_LAYER_INNER -> params.copy(canLayerInner = null)
+        TagParamField.CAN_LAYER_OUTER -> params.copy(canLayerOuter = null)
+        TagParamField.PAIRS_WITH_BOTTOM -> params.copy(pairsWithBottom = emptyList())
+        TagParamField.PAIRS_WITH_TOP_LENGTH -> params.copy(pairsWithTopLength = emptyList())
+        TagParamField.PAIRS_WITH_SHOES -> params.copy(pairsWithShoes = emptyList())
+        TagParamField.CONFLICT_PATTERNS -> params.copy(conflictPatterns = emptyList())
+        TagParamField.CONFLICT_COLOR_FAMILIES ->
+            params.copy(conflictColorFamilies = emptyList())
+        TagParamField.NEEDS_WAIST_DEFINITION -> params.copy(needsWaistDefinition = null)
+        TagParamField.STYLING_TIPS -> params.copy(stylingTips = emptyList())
+        else -> params
+    }
