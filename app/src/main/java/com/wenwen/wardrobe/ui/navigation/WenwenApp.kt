@@ -106,6 +106,7 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
 import com.wenwen.wardrobe.data.imports.ZipImportFatal
+import com.wenwen.wardrobe.data.imports.ZipImportSummary
 import com.wenwen.wardrobe.data.imports.importZipPhotos
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.data.photo.PhotoImportException
@@ -783,6 +784,14 @@ fun WenwenApp(
               val registered = mutableListOf<Triple<String, String, ImportedPhoto>>()
               // 与相册录入共用 intakeMutex，去重集合与草稿追加不并发交错。
               val summary = intakeMutex.withLock {
+                // 取锁后复查读取门禁：等待期间读取失败也不能用旧列表判重。
+                if (roomItems == null || wardrobeLoadFailed ||
+                    intakeQueueLoadFailed || intakeDraftCorrupt
+                ) {
+                    return@withLock ZipImportSummary(
+                        fatalMessage = "衣橱、待确认或草稿读取失败，先别重复录入",
+                    )
+                }
                 val knownHashes = buildSet {
                     roomItems?.forEach { add(it.photoHash) }
                     intakeQueue.forEach { it.photoHash?.let(::add) }
