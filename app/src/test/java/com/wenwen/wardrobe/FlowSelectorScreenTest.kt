@@ -259,7 +259,7 @@ class FlowSelectorScreenTest {
         // 喜欢行出现后按钮在视口下沿，用语义点击验证应用回调
         composeRule.onNodeWithContentDescription("按锁定继续洗牌")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        assertEquals(setOf("coat-camel", "knit-cream", "jeans-straight"), applied)
+        assertEquals(DemoLockedIds, applied)
     }
 
     @Test fun lockDrawerLikeFailureKeepsStateAndApplyEnabled() {
