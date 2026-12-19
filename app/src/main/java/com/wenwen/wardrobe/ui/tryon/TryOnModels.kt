@@ -240,8 +240,12 @@ fun TryOnSavedState.validated(): TryOnSavedState? {
             ?: TryOnViewMode.ON_BODY.name,
         outfitId = outfitId?.takeIf { it.isNotBlank() },
         generationKind = generationKind.takeIf {
-            it in setOf(KIND_READY, KIND_GENERATING, KIND_FAILED)
-        } ?: KIND_READY,
+            it in setOf(
+                TryOnSavedState.KIND_READY,
+                TryOnSavedState.KIND_GENERATING,
+                TryOnSavedState.KIND_FAILED,
+            )
+        } ?: TryOnSavedState.KIND_READY,
     )
 }
 
