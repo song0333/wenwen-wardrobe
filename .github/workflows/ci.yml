@@ -10,6 +10,7 @@ on:
       - 'visual-baseline/**'
       - 'design-sheets/**'
       - '**/*.md'
+      - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/pull_request_template.md'
   # PR 不用 paths-ignore：main 已把五项 CI 设为必需检查，workflow 被路径过滤时检查不会上报，PR 会卡死。
@@ -76,7 +77,7 @@ jobs:
           else
             echo "build_debug=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/|\.coderabbit\.yaml$|scripts/)|\.md$'; then
+          if echo "$CHANGED" | grep -qvE '^(docs/|assets/|visual-baseline/|design-sheets/|\.github/|\.coderabbit\.yaml$|scripts/|LICENSE$)|\.md$'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
