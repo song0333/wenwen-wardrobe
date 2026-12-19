@@ -287,7 +287,8 @@ class BackupArchiveTest {
         // 旧备份没有两键：恢复为否，搭配照常打开。
         val legacy = repackJsonArray(writePackage(data), "data/outfits.json") { outfits ->
             for (i in 0 until outfits.length()) {
-                outfits.getJSONObject(i).remove("isFavorite").remove("isLiked")
+                outfits.getJSONObject(i).remove("isFavorite")
+                outfits.getJSONObject(i).remove("isLiked")
             }
         }
         val legacyParsed = BackupArchive.read(legacy)
