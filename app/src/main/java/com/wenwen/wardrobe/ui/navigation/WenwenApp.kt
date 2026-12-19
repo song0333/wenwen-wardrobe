@@ -3641,9 +3641,12 @@ fun WenwenApp(
                             targetLocked = matchController.isLocked(slot),
                             filters = selectorFiltersFor(selectorItems, slot.label),
                             isDemo = demoSession,
-                            savedDraft = selectorDrafts[slot.name],
+                            savedDraft = if (demoSession) null else selectorDrafts[slot.name],
                             onDraftChange = { draft ->
-                                selectorDrafts = selectorDrafts + (slot.name to draft)
+                                // 演示会话不写生产草稿，防演示上下文污染真实恢复
+                                if (!demoSession) {
+                                    selectorDrafts = selectorDrafts + (slot.name to draft)
+                                }
                             },
                             onSubmit = { result ->
                                 // 锁定集合与进入时不一致说明会话已变，拒绝回写并让页面提示；

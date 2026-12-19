@@ -115,7 +115,8 @@ fun MatchScreen(
     menuExpanded: Boolean? = null,
     onMenuExpandedChange: (Boolean) -> Unit = {},
 ) {
-    var localMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    // 无宿主状态时（Preview/独立测试）的本地菜单态，不进保存态，生产单一来源在宿主
+    var localMenuExpanded by remember { mutableStateOf(false) }
     val moreExpanded = menuExpanded ?: localMenuExpanded
     val colors = LocalWenwenColors.current
 
