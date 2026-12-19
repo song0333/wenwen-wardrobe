@@ -2207,9 +2207,16 @@ fun WenwenApp(
                     state = wardrobeState,
                     isDemo = false,
                     onRetry = {
-                        wardrobeLoadFailed = false
-                        wardrobeRefreshing = true
-                        wardrobeReloadKey++
+                        if (itemRepository == null) {
+                            // 未接仓储时观察不会发射，如实保持错误态，
+                            // 不把空态永久切成加载态。
+                            wardrobeLoadFailed = true
+                            wardrobeRefreshing = false
+                        } else {
+                            wardrobeLoadFailed = false
+                            wardrobeRefreshing = true
+                            wardrobeReloadKey++
+                        }
                     },
                     deleteState = wardrobeDeleteController.state,
                     onDeleteRequested = { id ->

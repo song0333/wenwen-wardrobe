@@ -164,14 +164,18 @@ class WardrobeDeleteController {
         }
 
     suspend fun delete(id: String, name: String, operation: suspend () -> Unit) {
+        // 撤销窗口未到期（或撤销失败待重试）时不启动新删除，
+        // 前一件的撤销入口不被静默顶掉；窗口到期或撤销后再删下一件。
         if (state is WardrobeDeleteState.Deleting ||
-            state is WardrobeDeleteState.Restoring
+            state is WardrobeDeleteState.Restoring ||
+            undoTargetId != null
         ) {
             return
         }
         mutex.withLock {
             if (state is WardrobeDeleteState.Deleting ||
-                state is WardrobeDeleteState.Restoring
+                state is WardrobeDeleteState.Restoring ||
+                undoTargetId != null
             ) {
                 return
             }

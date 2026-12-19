@@ -1278,12 +1278,16 @@ private fun rememberWardrobePhoto(
     photoHash: String?,
     photoFileFor: (String) -> File?,
 ): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(null, photoHash) {
+    // 每次重组都按哈希解析文件：照片仓库晚到时文件从空变有，
+    // produceState 以文件路径为 key 重新解码，不停留在旧占位图。
+    val photoFile = photoHash?.takeIf { it.isNotBlank() }
+        ?.let { hash -> runCatching { photoFileFor(hash) }.getOrNull() }
+        ?.takeIf { it.isFile }
+    val bitmap by produceState<ImageBitmap?>(null, photoFile?.absolutePath) {
         value = null
-        val hash = photoHash?.takeIf { it.isNotBlank() } ?: return@produceState
+        val file = photoFile ?: return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val file = photoFileFor(hash)?.takeIf { it.isFile } ?: return@runCatching null
                 val bounds = android.graphics.BitmapFactory.Options()
                     .apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)

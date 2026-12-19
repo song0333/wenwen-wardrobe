@@ -167,4 +167,25 @@ class WardrobeDeleteControllerTest {
             controller.state,
         )
     }
+
+    @Test
+    fun deleteDuringUndoWindowKeepsFirstUndo() = runBlocking {
+        val controller = WardrobeDeleteController()
+        controller.delete("real-1", "我的大衣") { }
+        var secondRan = false
+        controller.delete("real-2", "另一件") { secondRan = true }
+        // 撤销窗口内第二件不启动删除，第一件撤销入口保留。
+        assertTrue(!secondRan)
+        assertEquals(
+            WardrobeDeleteState.UndoAvailable("real-1", "我的大衣"),
+            controller.state,
+        )
+        controller.expireUndo()
+        controller.delete("real-2", "另一件") { secondRan = true }
+        assertTrue(secondRan)
+        assertEquals(
+            WardrobeDeleteState.UndoAvailable("real-2", "另一件"),
+            controller.state,
+        )
+    }
 }
