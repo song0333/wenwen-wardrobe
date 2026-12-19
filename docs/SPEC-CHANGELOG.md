@@ -1,5 +1,12 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-19 Muse 结果包导入契约定版（Issue #218，父 #198）
+
+- 改了什么：新增 docs/MUSE-IMPORT-SPEC.md 定版 .wenwen-muse 结果包契约：五类条目、manifest 与 labels 字段、词表键与 TAG-PARAMS-SPEC 及 ItemTagParams.kt 枚举完全一致、置信三档、checksums 逐文件 SHA-256、signature 只作完整性校验加来源标记、限额与路径规范化、判重幂等、朋友改值不被覆盖。新增 docs/schemas/muse-import-v1.schema.json 机器可读定义与 docs/schemas/examples/ 一件衣服最小包样例（照片不入仓、哈希占位）。不改代码、不改界面。
+- 为什么改：朋友照片给 Muse 打标签后手动桥接导入，先定契约再分线实现，产包方与解析方只读契约就能独立对接。用户 2026-12-19 裁决四项：季节四类（四季通用写全四类，不写 ALL_SEASON）、包级校验不过整包拒绝零副作用、置信门槛 0.9 与 0.7 三档处理、签名降为完整性校验加来源标记不冒充来源可信。
+- 影响页面：不涉及界面几何，无 361x800 亮暗对比；影响后续 #219 包解析、#220 待确认接入、#221 待确认界面、#222 入口接线的实现口径。真机与朋友真实照片准确率未验，不发版。
+- 谁确认：用户 2026-12-19 按建议裁决并先出设计图；codex sol high 终审绑定 PR head 记录在 PR。
+
 ## 2026-12-19 长列表 Lazy 基础与基线（Issue #192 的 192a 段，父 #159）
 
 - 改了什么：新增 ui/lazy/WenwenLazyList.kt 通用懒列（稳定 key 用业务 id、contentType 常量、底部留白默认令牌 92dp、header 段），新增 LazyListBaselineTest（首屏只组合可见项、稳定 key 增删不串位、留白令牌口径、已 Lazy 页稳定 key 审计、待接线集合页清单），新增 docs/LAZY-LIST-BASELINE.md 盘点已 Lazy 页、待 192b 接线页与短表单不强改理由。不改任何页面，不碰 #209/#210/#211 热点文件。
