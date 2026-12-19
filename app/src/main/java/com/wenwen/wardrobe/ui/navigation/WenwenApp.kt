@@ -1618,9 +1618,13 @@ fun WenwenApp(
     // 也不冒充真实推荐；凑齐后自动切真实套。
     val wardrobeLoadFailedNow by rememberUpdatedState(wardrobeLoadFailed)
     val roomOutfitsNow by rememberUpdatedState(roomOutfits)
-    LaunchedEffect(wearRecordRepository, roomItems) {
+    // 已保存搭配首帧到达也触发一次重算（复评）：否则收藏/喜欢/
+    // 试穿图初值要等穿着流下次发射才回填。之后收藏回写只改
+    // roomOutfits 内容不改 loaded 布尔，不重洗本轮牌组。
+    LaunchedEffect(wearRecordRepository, roomItems, roomOutfits == null) {
         // 真实数据首帧未到时先不产出，避免演示套闪一下再切真实套。
         if (itemRepository != null && roomItems == null) return@LaunchedEffect
+        if (outfitRepository != null && roomOutfits == null) return@LaunchedEffect
         val realItems = roomItems.orEmpty()
         val isDemo = itemRepository == null
         val candidates = if (isDemo) demoCandidateItems() else realItems
