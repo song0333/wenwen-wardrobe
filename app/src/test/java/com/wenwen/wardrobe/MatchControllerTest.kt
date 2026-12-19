@@ -404,7 +404,7 @@ class MatchControllerTest {
         val controller = MatchController(emptyList())
         controller.reconcilePool(realPool())
         val request = controller.beginSave()!!
-        val stale = request.copy(outfitId = "stale-id")
+        val stale = request.copy(attemptId = "stale-attempt")
         assertEquals(MatchSaveCompletion.STALE, controller.completeSave(stale))
         assertEquals(MatchSaveState.Saving, controller.saveState)
         assertFalse(controller.failSave(stale, "保存失败"))
@@ -426,7 +426,7 @@ class MatchControllerTest {
         assertEquals(MatchSaveState.Saving, controller.saveState)
 
         // 过期取消通知不改状态
-        assertFalse(controller.cancelSave(request.copy(outfitId = "stale-id")))
+        assertFalse(controller.cancelSave(request.copy(attemptId = "stale-attempt")))
         assertEquals(MatchSaveState.Saving, controller.saveState)
 
         assertTrue(controller.cancelSave(request))
@@ -449,5 +449,25 @@ class MatchControllerTest {
         assertTrue(controller.toggleLock(MatchSlot.TOP))
         val next = controller.beginSave()!!
         assertTrue(next.outfitId != request.outfitId)
+    }
+
+    /** 复审 P1：同 outfitId 不同尝试的旧取消/旧回执不误伤新尝试。 */
+    @Test
+    fun staleAttemptWithSameOutfitIdIsIgnored() {
+        val controller = MatchController(emptyList())
+        controller.reconcilePool(realPool())
+        val first = controller.beginSave()!!
+        assertTrue(controller.cancelSave(first))
+        val retry = controller.beginSave()!!
+        assertEquals(first.outfitId, retry.outfitId)
+
+        assertFalse(controller.cancelSave(first))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+        assertEquals(MatchSaveCompletion.STALE, controller.completeSave(first))
+        assertFalse(controller.failSave(first, "保存失败"))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+
+        assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(retry))
+        assertTrue(controller.isSaved)
     }
 }

@@ -119,9 +119,15 @@ fun matchUiState(
     else -> MatchUiState.Content()
 }
 
-/** 保存搭配请求。outfitId 单次保存尝试内固定，失败重试复用不重复建收藏。 */
+/**
+ * 保存搭配请求。outfitId 在同一次收藏的失败/取消重试间固定，
+ * 复用不重复建收藏；attemptId 每次发起保存都新生成，
+ * 回执和取消通知只认当前 attemptId，旧尝试的延迟通知
+ * 不会误伤复用同一 outfitId 的新尝试（Issue #165 复审）。
+ */
 data class SaveOutfitRequest(
     val outfitId: String,
+    val attemptId: String,
     val name: String,
     val itemIds: List<String>,
     val lockedItemIds: List<String>,
@@ -192,8 +198,11 @@ class MatchController(
     var saveState: MatchSaveState by mutableStateOf(MatchSaveState.Idle)
         private set
 
-    /** 单次保存尝试固定的搭配 id，失败重试复用，成功后清空下次新建。 */
+    /** 单次收藏固定的搭配 id，失败/取消重试复用，成功后清空下次新建。 */
     private var pendingAttemptId: String? = null
+
+    /** 当前正在保存的尝试令牌，每次 beginSave 新生成，回执按它认人。 */
+    private var activeAttemptId: String? = null
 
     /**
      * 用户是否亲手改过搭配。没改过且一个部位都没选时，真实池到达后
@@ -400,8 +409,10 @@ class MatchController(
             pendingAttemptId = it
         }
         saveState = MatchSaveState.Saving
+        val attemptId = IdGenerator.newId().also { activeAttemptId = it }
         return SaveOutfitRequest(
             outfitId = outfitId,
+            attemptId = attemptId,
             name = MATCH_OUTFIT_NAME,
             itemIds = selectedItemIds(),
             lockedItemIds = lockedItemIds(),
@@ -415,11 +426,12 @@ class MatchController(
      */
     fun completeSave(request: SaveOutfitRequest): MatchSaveCompletion {
         if (saveState !is MatchSaveState.Saving ||
-            request.outfitId != pendingAttemptId
+            request.attemptId != activeAttemptId
         ) {
             return MatchSaveCompletion.STALE
         }
         pendingAttemptId = null
+        activeAttemptId = null
         val matched = selectedItemIds() == request.itemIds &&
             lockedItemIds() == request.lockedItemIds
         saveState = if (matched) {
@@ -438,10 +450,11 @@ class MatchController(
      */
     fun cancelSave(request: SaveOutfitRequest): Boolean {
         if (saveState !is MatchSaveState.Saving ||
-            request.outfitId != pendingAttemptId
+            request.attemptId != activeAttemptId
         ) {
             return false
         }
+        activeAttemptId = null
         saveState = MatchSaveState.Idle
         return true
     }
@@ -452,10 +465,11 @@ class MatchController(
      */
     fun failSave(request: SaveOutfitRequest, message: String): Boolean {
         if (saveState !is MatchSaveState.Saving ||
-            request.outfitId != pendingAttemptId
+            request.attemptId != activeAttemptId
         ) {
             return false
         }
+        activeAttemptId = null
         saveState = MatchSaveState.Failed(message)
         return true
     }
