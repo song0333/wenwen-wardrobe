@@ -1,8 +1,13 @@
 package com.wenwen.wardrobe.ui.update
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,12 +21,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.update.UpdatePromptPolicy
@@ -42,17 +52,43 @@ fun UpdateDialog(
     onUpdateNow: () -> Unit,
     onLater: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onLater) {
-        UpdateDialogCard(
-            versionName = versionName,
-            releaseNotes = releaseNotes,
-            channelLabel = channelLabel,
-            onUpdateNow = onUpdateNow,
-            onLater = onLater,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = WenwenTokens.Spacing.pageMargin),
-        )
+    val colors = LocalWenwenColors.current
+    // 全屏窗口加自绘遮罩：遮罩、卡片宽度和窗口层级都是真实弹窗，
+    // 361x800 截图基准截的就是这个窗口；点遮罩与点稍后同义。
+    Dialog(
+        onDismissRequest = onLater,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.imageBadgeBackground)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onLater,
+                )
+                .semantics { contentDescription = "关闭升级弹窗" },
+            contentAlignment = Alignment.Center,
+        ) {
+            UpdateDialogCard(
+                versionName = versionName,
+                releaseNotes = releaseNotes,
+                channelLabel = channelLabel,
+                onUpdateNow = onUpdateNow,
+                onLater = onLater,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                    // 卡片内点击不穿透到遮罩关闭。
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            )
+        }
     }
 }
 
