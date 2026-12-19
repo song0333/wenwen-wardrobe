@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
+import com.wenwen.wardrobe.ui.imports.demoImportState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +27,7 @@ class ImportScreenTest {
         var navigated: com.wenwen.wardrobe.ui.navigation.WenwenRoute? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                ImportScreen(onBack = {}, onNavigate = { navigated = it })
+                ImportScreen(onBack = {}, onNavigate = { navigated = it }, initialState = demoImportState)
             }
         }
         composeRule.onNodeWithText("录入衣服").assertIsDisplayed()
