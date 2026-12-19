@@ -111,11 +111,11 @@ class ImeSafeAreaScreenTest {
         assertAboveKeyboard("完成")
         composeRule.onNodeWithContentDescription("单品名称").assertIsDisplayed()
         captureEvidence("ime-edit-open-light")
-        // 收起后回到导航栏+16 几何：按钮底边 800-24-16=760
+        // 收起后回到迁移前几何：按钮底边 800-导航栏24-占用16-按钮下留白32=728
         dispatchInsets(imeBottomPx = 0)
         val bottom = composeRule.onNodeWithContentDescription("完成")
             .fetchSemanticsNode().boundsInRoot.bottom
-        assertTrue("收起后完成钮底边应为 760，实际 $bottom", bottom == 760f)
+        assertTrue("收起后完成钮底边应为 728，实际 $bottom", bottom == 728f)
     }
 
     @Test fun editKeyboardOpenKeepsPrimaryButtonVisibleDark() {
