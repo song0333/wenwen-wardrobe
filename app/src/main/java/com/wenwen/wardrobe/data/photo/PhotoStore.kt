@@ -93,6 +93,16 @@ class PhotoStore(
     /** 按哈希和档位找文件。哈希先校验，挡住路径穿越。 */
     fun resolve(hash: String, tier: PhotoTier): File = File(rootDir, tier.fileName(hash))
 
+    /**
+     * 列表展示找文件：优先 LIST 档；试穿图只存 MAIN 档（备份口径
+     * `*-main.webp`），LIST 缺失时回退 MAIN，不让收藏封面变占位图
+     * （Issue #167 终审）。两档都没有时返回 LIST 路径，解码失败走占位。
+     */
+    fun resolveListOrMain(hash: String): File {
+        val list = resolve(hash, PhotoTier.LIST)
+        return if (isComplete(list)) list else resolve(hash, PhotoTier.MAIN)
+    }
+
     /** 三档都在且非空才算这张图存完整了。 */
     fun isStored(hash: String): Boolean =
         PhotoTier.REQUIRED.all { isComplete(resolve(hash, it)) }

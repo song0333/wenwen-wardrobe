@@ -58,7 +58,9 @@ sealed interface TodayUiState {
 class TodayController(outfits: List<TodayOutfit>) {
     init {
         require(outfits.isNotEmpty()) { "今日搭配至少要有一套" }
-        require(outfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+        // 今日推荐固定五部位，但收藏套件数不保证五件齐全（Issue #167
+        // 点收藏卡进试穿复用本控制器），只要求每套至少一件不崩。
+        require(outfits.all { it.items.isNotEmpty() }) { "每套搭配至少一件单品" }
     }
 
     private val outfits = outfits.toList()
