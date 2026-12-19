@@ -22,15 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +49,8 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyColumn
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -98,13 +98,23 @@ fun LikesScreen(
         is LikesUiState.Error -> "喜欢的搭配没能读出来"
         is LikesUiState.Content -> "共 ${state.entries.size} 套 · 右滑喜欢的"
     }
-    Column(
+    // Issue #192b：喜欢是无界集合，改懒列首屏只组合可见卡；header 固定 key 与业务 id 不冲突，
+    // 每卡后保留原 14dp Spacer 与改前几何一致，底部留白统一底栏令牌加导航栏。
+    WenwenLazyColumn(
+        items = (state as? LikesUiState.Content)?.entries.orEmpty(),
+        key = { it.outfitId },
+        contentType = { WenwenLazyContentType.OUTFIT_CARD },
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(top = 8.dp, bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
-    ) {
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        contentPadding = PaddingValues(
+            start = WenwenTokens.Spacing.pageMargin,
+            end = WenwenTokens.Spacing.pageMargin,
+            top = 8.dp,
+            bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
+        ),
+        header = {
+            item(key = "likes-header", contentType = WenwenLazyContentType.HEADER) {
+                Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_chevron_left), "返回", tint = colors.textPrimary,
                 modifier = Modifier.size(44.dp).clickable { onBack() }.padding(10.dp))
@@ -236,20 +246,22 @@ fun LikesScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                 }
-                state.entries.forEach { entry ->
-                  key(entry.outfitId) {
-                    LikeCard(
-                        entry = entry,
-                        isDemo = isDemo,
-                        onRemoveLike = onRemoveLike,
-                        onOpen = { onOpenLike(entry.outfitId) },
-                        removing = entry.outfitId in removingIds,
-                        photoFileFor = photoFileFor,
-                    )
-                  }
-                    Spacer(Modifier.height(14.dp))
                 }
             }
+                }
+            }
+        },
+    ) { entry ->
+        Column {
+            LikeCard(
+                entry = entry,
+                isDemo = isDemo,
+                onRemoveLike = onRemoveLike,
+                onOpen = { onOpenLike(entry.outfitId) },
+                removing = entry.outfitId in removingIds,
+                photoFileFor = photoFileFor,
+            )
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
