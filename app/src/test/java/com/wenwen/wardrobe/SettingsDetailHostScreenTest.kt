@@ -50,7 +50,9 @@ class SettingsDetailHostScreenTest {
             bottomBarNodes.isEmpty(),
         )
         composeRule.onNodeWithContentDescription("返回").performClick()
-        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+        // 返回设置页保留滚动位置（Issue #183 页面状态保留），
+        // 外观模式可能不在首屏，滚回再断言
+        composeRule.onNodeWithText("外观模式").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun dailyReminderSharedAcross23And28AndPersisted() {
