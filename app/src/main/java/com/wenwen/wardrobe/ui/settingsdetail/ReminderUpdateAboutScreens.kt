@@ -321,10 +321,18 @@ fun UpdateSettingsScreen(
             onClick = { changelogExpanded = !changelogExpanded },
         )
         if (changelogExpanded) {
-            SettingsStatusText(
-                state.changelogSummary
-                    ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
-            )
+            // Issue #230：展开显示所属版本全文，页面本身可滚动到末尾，
+            // 不再只给 72 字摘要；无全文时回退摘要/空占位，不造假。
+            val full = state.changelogFull?.trim()?.ifBlank { null }
+            if (full != null) {
+                state.changelogVersion?.let { SettingsStatusText("v$it 更新日志") }
+                SettingsStatusText(full)
+            } else {
+                SettingsStatusText(
+                    state.changelogSummary
+                        ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
+                )
+            }
         }
         if (phase is UpdatePhase.Downloading) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))

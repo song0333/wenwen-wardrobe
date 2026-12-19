@@ -2139,6 +2139,8 @@ fun WenwenApp(
                 changelogSummary = cachedNotes(updateChannel)?.let {
                     UpdateNotes.summary(it.releaseNotes)
                 },
+                changelogFull = cachedNotes(updateChannel)?.releaseNotes,
+                changelogVersion = cachedNotes(updateChannel)?.versionName,
                 reduceMotionManual = settingsPrefs.getBoolean("reduce-motion", false),
                 reduceMotionSystem = Settings.Global.getFloat(
                     context.contentResolver,
@@ -2332,6 +2334,8 @@ fun WenwenApp(
                             UpdatePhase.UpToDate("刚刚")
                         },
                         changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
+                        changelogFull = manifest.releaseNotes,
+                        changelogVersion = manifest.versionName,
                         changelogCachedLabel = "刚刚",
                         updateSourceNotice = if (result.source != sourceConfig.kind) {
                             "正在使用备用更新源检查"
@@ -2605,6 +2609,8 @@ fun WenwenApp(
         settingsDetailState = settingsDetailState.copy(
             updatePhase = UpdatePhase.Downloading(manifest.versionName, 0f),
             changelogSummary = UpdateNotes.summary(manifest.releaseNotes),
+            changelogFull = manifest.releaseNotes,
+            changelogVersion = manifest.versionName,
             changelogCachedLabel = "刚刚",
         )
         if (navigator.current != WenwenRoute.UpdateSettings) {
@@ -2640,6 +2646,8 @@ fun WenwenApp(
             updateSourceNotice = null,
             updatePhase = UpdatePhase.NotChecked(),
             changelogSummary = cachedNotes(next)?.let { UpdateNotes.summary(it.releaseNotes) },
+            changelogFull = cachedNotes(next)?.releaseNotes,
+            changelogVersion = cachedNotes(next)?.versionName,
             changelogCachedLabel = null,
         )
     }
