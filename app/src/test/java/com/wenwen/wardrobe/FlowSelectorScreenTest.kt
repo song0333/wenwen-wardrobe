@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.wenwen.wardrobe.ui.flowselector.DemoSelectorFilters
 import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
@@ -41,6 +42,7 @@ class FlowSelectorScreenTest {
                 ItemSelectorScreen(
                     onBack = {},
                     initialState = SelectorUiState.Content(demoSelectorItems()),
+                    filters = DemoSelectorFilters,
                     lockedItemIds = DemoLockedIds,
                     initialSelectedId = "top-knit-cream",
                     isDemo = true,
@@ -67,6 +69,7 @@ class FlowSelectorScreenTest {
                 ItemSelectorScreen(
                     onBack = {},
                     initialState = SelectorUiState.Content(demoSelectorItems()),
+                    filters = DemoSelectorFilters,
                     initialSelectedId = "top-knit-cream",
                     isDemo = true,
                 )
@@ -90,6 +93,7 @@ class FlowSelectorScreenTest {
                 ItemSelectorScreen(
                     onBack = {},
                     initialState = SelectorUiState.Content(demoSelectorItems()),
+                    filters = DemoSelectorFilters,
                     initialSelectedId = "top-knit-cream",
                     freshItems = { stale },
                     isDemo = true,

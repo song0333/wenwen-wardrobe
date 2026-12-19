@@ -86,7 +86,7 @@ fun ItemSelectorScreen(
     initialSelectedId: String? = null,
     /** 目标部位已锁定：选择和提交都拒绝，锁定部位不动。 */
     targetLocked: Boolean = false,
-    filters: List<SelectorFilter> = DefaultSelectorFilters,
+    filters: List<SelectorFilter> = listOf(SelectorFilter("全部")),
     isDemo: Boolean = false,
     /** 提交前复查用的最新单品表，默认用当前列表。 */
     freshItems: () -> List<SelectorItem> = {
@@ -494,6 +494,7 @@ private fun ItemSelectorLightPreview() {
             onBack = {},
             initialState = SelectorUiState.Content(demoSelectorItems()),
             initialSelectedId = "top-knit-cream",
+            filters = DemoSelectorFilters,
             isDemo = true,
         )
     }
@@ -507,6 +508,7 @@ private fun ItemSelectorDarkPreview() {
             onBack = {},
             initialState = SelectorUiState.Content(demoSelectorItems()),
             initialSelectedId = "top-knit-cream",
+            filters = DemoSelectorFilters,
             isDemo = true,
         )
     }

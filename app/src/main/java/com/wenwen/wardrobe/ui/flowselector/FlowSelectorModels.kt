@@ -72,7 +72,7 @@ data class SelectorFilter(
 )
 
 /** 设计图 18 的筛选胶囊：全部、针织、衬衫、春秋。只给演示数据与旧测试。 */
-val DefaultSelectorFilters: List<SelectorFilter> = listOf(
+val DemoSelectorFilters: List<SelectorFilter> = listOf(
     SelectorFilter("全部"),
     SelectorFilter("针织", categoryLabel = "针织"),
     SelectorFilter("衬衫", categoryLabel = "衬衫"),
@@ -218,7 +218,7 @@ class ItemSelectorController(
     items: List<SelectorItem>,
     val targetSlotLabel: String,
     lockedItemIds: Set<String> = emptySet(),
-    filters: List<SelectorFilter> = DefaultSelectorFilters,
+    filters: List<SelectorFilter> = listOf(SelectorFilter("全部")),
     initialSelectedId: String? = null,
     /** 目标部位本身已锁定：选择和提交都拒绝，锁定部位不动（codex B 评审 P1）。 */
     targetLocked: Boolean = false,
