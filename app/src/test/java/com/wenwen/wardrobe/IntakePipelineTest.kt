@@ -100,7 +100,7 @@ class IntakePipelineTest {
         uncertainFields = setOf(PendingField.SEASON),
         photoHash = hash,
         photoPath = "/tmp/list.webp",
-        lowConfidenceReason = "演示识别置信度 82%，季节拿不准，请核对",
+        lowConfidenceReason = "演示识别：季节拿不准，请核对",
         isDemoRecognition = true,
         itemId = itemId,
         colorName = "米白",
@@ -329,6 +329,27 @@ class IntakePipelineTest {
         )
         assertEquals(listOf("b", "c"), merged.map { it.id })
         assertEquals("改名", merged.first().name)
+    }
+
+    @Test fun mergeQueueDoesNotResurrectDeleted() {
+        val a = pending(id = "a")
+        val b = pending(id = "b", hash = "b".repeat(64))
+        // 页面已删 A，落盘里还有 A：靠 deletedIds 不复活（Issue #234）。
+        val merged = mergePendingQueue(
+            latest = listOf(a, b),
+            edited = listOf(b),
+            confirmedIds = emptySet(),
+            deletedIds = setOf("a"),
+        )
+        assertEquals(listOf("b"), merged.map { it.id })
+        // 撤销后 A 回到编辑队列且 deletedIds 清空，合并保留 A。
+        val undone = mergePendingQueue(
+            latest = listOf(b),
+            edited = listOf(a, b),
+            confirmedIds = emptySet(),
+            deletedIds = emptySet(),
+        )
+        assertEquals(listOf("a", "b"), undone.map { it.id })
     }
 
     @Test fun cameraSourceUriSurvivesCopyFailureAndRestartUntilHashStored() {

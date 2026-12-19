@@ -963,6 +963,8 @@ fun WenwenApp(
     }
     // 已确认出队的件 id：旧会话整表回写时过滤，防已入库件回队列。
     val intakeConfirmedIds = remember { mutableSetOf<String>() }
+    // 待确认已删除件 id（Issue #234）：队列合并时不复活，撤销时移出。
+    val intakeDeletedIds = remember { mutableSetOf<String>() }
     var intakeDraftCorrupt by remember { mutableStateOf(false) }
     var intakeQueueLoadFailed by remember { mutableStateOf(false) }
     // 原图恢复引用持久化在草稿 shot 的 sourceUri 里：相机缓存文件在
@@ -3934,6 +3936,8 @@ fun WenwenApp(
                                                         edited = queue,
                                                         confirmedIds =
                                                             intakeConfirmedIds,
+                                                        deletedIds =
+                                                            intakeDeletedIds.toSet(),
                                                     )
                                                 }
                                                 withContext(Dispatchers.Main) {
@@ -3949,6 +3953,19 @@ fun WenwenApp(
                             }
                         } else {
                             null
+                        },
+                        onDeletedIdsChange = { ids ->
+                            intakeDeletedIds.clear()
+                            intakeDeletedIds.addAll(ids)
+                        },
+                        onGoWardrobe = {
+                            navigator.navigate(WenwenRoute.Wardrobe)
+                        },
+                        onGoToday = {
+                            navigator.navigate(WenwenRoute.Today)
+                        },
+                        onGoIntake = {
+                            navigator.navigate(WenwenRoute.Import)
                         },
                     )
                 }
@@ -4478,7 +4495,7 @@ private fun CapturedShot.toPendingItem(): PendingItem {
         aiLine = if (confidence == null) {
             "识别中，先核对三项"
         } else {
-            "识别置信度 $percent%，请核对三项"
+            "识别拿不准，请核对三项"
         },
         confidencePercent = percent,
         categoryLabel = "请选择品类",

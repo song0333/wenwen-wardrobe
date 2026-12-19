@@ -1247,6 +1247,24 @@ class ScreenshotTest {
         capture("src/test/screenshots/flow-import-pending-dark.png")
     }
 
+    @Test fun flowImportPendingDetailLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
+        capture("src/test/screenshots/flow-import-pending-detail-light.png")
+    }
+
+    @Test fun flowImportPendingDetailDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
+        capture("src/test/screenshots/flow-import-pending-detail-dark.png")
+    }
+
     @Test fun importContentLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }
