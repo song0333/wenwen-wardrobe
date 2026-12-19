@@ -163,6 +163,18 @@ class TodayControllerTest {
         assertTrue(controller.liked)
     }
 
+    @Test fun asyncFlagWriteLandsOnOriginalOutfitNotCurrent() {
+        // Issue #169 复评 P1：点收藏后滑到下一套，异步完成按套 id
+        // 落状态，不把标记串到当前卡。
+        val controller = TodayController(demoDailyOutfits.take(3))
+        val firstId = controller.current.id
+        assertTrue(controller.swipePreference(liked = false) != null)
+        controller.setFavoritedFor(firstId, true)
+        controller.setLikedFor(firstId, true)
+        assertFalse(controller.favorited)
+        assertFalse(controller.liked)
+    }
+
     @Test fun weatherFailureFallsBackToDateOnly() {
         assertEquals("12月17日 星期四", todaySubtitle(null, "12月17日 星期四"))
         assertEquals("12月17日 星期四", todaySubtitle(" ", "12月17日 星期四"))
