@@ -22,7 +22,7 @@ object WenwenTransitions {
     const val PREDICTIVE_MIN_ALPHA: Float = 0.65f
 
     /** 快速连退防重复弹栈窗口毫秒。 */
-    const val BACK_DEBOUNCE_MS: Long = 350L
+    const val BACK_DEBOUNCE_MS: Long = 80L
 
     /**
      * 是否减少动效：系统动画缩放为 0 或应用内开关开启任一成立。
