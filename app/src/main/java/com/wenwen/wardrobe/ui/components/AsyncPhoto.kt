@@ -13,8 +13,9 @@ import com.wenwen.wardrobe.data.photo.PhotoTier
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -128,29 +129,57 @@ class PhotoLoader<T>(
     private val cache: PhotoBitmapCache<T>,
     private val decode: suspend (File, PhotoVariant) -> T?,
 ) {
-    // 同一缓存键同时只解码一次：列表重组并发请求时后到者等锁，
-    // 醒来先查缓存命中，不重复解码。不同键互不阻塞。
-    private val keyLocks = mutableMapOf<PhotoCacheKey, Mutex>()
+    // 同一缓存键同时只解码一次：后到者共享进行中的结果，
+    // 超大图不进缓存时同批并发也不重复解码。不同键互不阻塞。
+    private val inFlight = mutableMapOf<PhotoCacheKey, CompletableDeferred<T?>>()
 
     fun peek(key: PhotoCacheKey): T? = cache.get(key)
 
     suspend fun load(key: PhotoCacheKey, resolver: PhotoResolver): T? {
-        cache.get(key)?.let { return it }
-        val lock = synchronized(keyLocks) { keyLocks.getOrPut(key) { Mutex() } }
-        try {
-            return lock.withLock {
-                cache.get(key)?.let { return@withLock it }
-                val file = resolver.resolve(key.contentHash, key.variant)
-                    ?: return@withLock null
-                val decoded = decode(file, key.variant) ?: return@withLock null
-                cache.put(key, decoded)
-                decoded
+        while (true) {
+            cache.get(key)?.let { return it }
+            val (deferred, owner) = synchronized(inFlight) {
+                val existing = inFlight[key]
+                if (existing != null) {
+                    existing to false
+                } else {
+                    val created = CompletableDeferred<T?>()
+                    inFlight[key] = created
+                    created to true
+                }
             }
-        } finally {
-            synchronized(keyLocks) {
-                if (keyLocks[key] === lock && !lock.isLocked) keyLocks.remove(key)
+            if (!owner) {
+                try {
+                    return deferred.await()
+                } catch (e: CancellationException) {
+                    // 首个请求被取消时等待者重试，自己被取消则直接抛出。
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+            }
+            try {
+                val result = loadUncached(key, resolver)
+                deferred.complete(result)
+                return result
+            } catch (e: Throwable) {
+                deferred.completeExceptionally(e)
+                throw e
+            } finally {
+                synchronized(inFlight) {
+                    if (inFlight[key] === deferred) inFlight.remove(key)
+                }
             }
         }
+    }
+
+    private suspend fun loadUncached(key: PhotoCacheKey, resolver: PhotoResolver): T? {
+        cache.get(key)?.let { return it }
+        val file = resolver.resolve(key.contentHash, key.variant) ?: return null
+        val decoded = decode(file, key.variant) ?: return null
+        // 解码器吞掉取消仍返回结果时也不回填缓存。
+        currentCoroutineContext().ensureActive()
+        cache.put(key, decoded)
+        return decoded
     }
 
     /** 预加载只留签名给后续迁移用，本项不做全量预解码。 */
@@ -214,19 +243,20 @@ fun AsyncPhoto(
     val hash = photoHash?.takeIf { it.isNotBlank() }
     val key = hash?.let { PhotoCacheKey(it, variant) }
     val cached = key?.let { SharedPhotoLoader.loader.peek(it) }
-    val result by produceState<Pair<ImageBitmap?, Boolean>>(
-        initialValue = cached to (cached != null || key == null),
+    // 状态绑定请求键：哈希切换时旧图立刻失效，不短暂显示上一张。
+    val result by produceState<Triple<PhotoCacheKey?, ImageBitmap?, Boolean>>(
+        initialValue = Triple(key, cached, cached != null || key == null),
         key,
     ) {
         if (key == null) {
-            value = null to true
+            value = Triple(null, null, true)
             return@produceState
         }
         SharedPhotoLoader.loader.peek(key)?.let {
-            value = it to true
+            value = Triple(key, it, true)
             return@produceState
         }
-        value = null to false
+        value = Triple(key, null, false)
         val loaded = try {
             SharedPhotoLoader.loader.load(key, resolver)
         } catch (e: CancellationException) {
@@ -234,9 +264,9 @@ fun AsyncPhoto(
         } catch (e: Exception) {
             null
         }
-        value = loaded to true
+        value = Triple(key, loaded, true)
     }
-    val loaded = result.first
+    val loaded = result.second.takeIf { result.first == key }
     if (loaded != null) {
         Image(
             bitmap = loaded,
@@ -246,7 +276,7 @@ fun AsyncPhoto(
         )
     } else {
         fallback(
-            if (result.second) AsyncPhotoState.Fallback else AsyncPhotoState.Loading,
+            if (result.third && result.first == key) AsyncPhotoState.Fallback else AsyncPhotoState.Loading,
         )
     }
 }
@@ -267,28 +297,29 @@ fun rememberAsyncItemPhoto(
     val photoFile = hash
         ?.let { runCatching { photoFileFor(it) }.getOrNull() }
         ?.takeIf { it.isFile }
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = key?.let { SharedPhotoLoader.loader.peek(it) },
+    val result by produceState<Pair<PhotoCacheKey?, ImageBitmap?>>(
+        initialValue = key to key?.let { SharedPhotoLoader.loader.peek(it) },
         key,
         photoFile?.absolutePath,
     ) {
         if (key == null || photoFile == null) {
-            value = null
+            value = key to null
             return@produceState
         }
         SharedPhotoLoader.loader.peek(key)?.let {
-            value = it
+            value = key to it
             return@produceState
         }
-        value = null
+        value = key to null
         val resolver = LambdaPhotoResolver { photoFile }
-        value = try {
+        val loaded = try {
             SharedPhotoLoader.loader.load(key, resolver)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         }
+        value = key to loaded
     }
-    return bitmap
+    return result.second.takeIf { result.first == key }
 }

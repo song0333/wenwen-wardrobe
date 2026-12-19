@@ -9,7 +9,9 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -143,6 +145,40 @@ class AsyncPhotoControllerTest {
         assertEquals("bitmap:once", a.await())
         assertEquals("bitmap:once", b.await())
         assertEquals(1, decodes)
+    }
+
+    @Test
+    fun `超大图同批并发也只解码一次`() = runBlocking {
+        var decodes = 0
+        val loader = PhotoLoader(cache(maxBytes = 4)) { _, _ ->
+            decodes++
+            delay(80)
+            "12345"
+        }
+        val a = async { loader.load(key("f".repeat(64)), resolver) }
+        val b = async { loader.load(key("f".repeat(64)), resolver) }
+        assertEquals("12345", a.await())
+        assertEquals("12345", b.await())
+        assertEquals(1, decodes)
+        assertNull(loader.peek(key("f".repeat(64))))
+    }
+
+    @Test
+    fun `解码器吞取消返回结果也不回填缓存`() = runBlocking {
+        val loader = PhotoLoader(cache()) { _, _ ->
+            withContext(NonCancellable) { delay(200) }
+            "bitmap:late"
+        }
+        val deferred = async { loader.load(key("e".repeat(64)), resolver) }
+        delay(50)
+        deferred.cancel()
+        try {
+            deferred.await()
+            fail("取消应抛 CancellationException")
+        } catch (expected: CancellationException) {
+            // 预期：结果不回填。
+        }
+        assertNull(loader.peek(key("e".repeat(64))))
     }
 
     @Test
