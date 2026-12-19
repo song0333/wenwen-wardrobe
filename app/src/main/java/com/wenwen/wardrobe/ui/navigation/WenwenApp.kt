@@ -291,6 +291,10 @@ fun WenwenApp(
     // 失败后旧订阅已结束，不重订重试只是视觉动作。
     var wardrobeReloadKey by remember { mutableIntStateOf(0) }
     var wardrobeRefreshing by remember { mutableStateOf(false) }
+    // 今日错误态恢复序号（Issue #169 终审 P1）：重试重读成功但
+    // 单品列表与旧列表相等时 roomItems 不产生状态变化，推荐
+    // 协程不会重启；成功发射时递增此序号显式触发今日重算。
+    var todayReloadKey by remember { mutableIntStateOf(0) }
     // 衣橱删除/撤销状态机在宿主，落库成功才报已删除，切页不丢撤销窗口。
     val wardrobeDeleteController = remember { WardrobeDeleteController() }
     var roomOutfits by remember {
@@ -331,6 +335,9 @@ fun WenwenApp(
                 roomItems = it
                 wardrobeLoadFailed = false
                 wardrobeRefreshing = false
+                // 重读成功才恢复今日页：错误态时显式触发推荐重算，
+                // 列表相等也不停在错误态（Issue #169 终审 P1）。
+                if (todayState is TodayUiState.Error) todayReloadKey++
             }
         } catch (error: CancellationException) {
             throw error
@@ -1782,7 +1789,7 @@ fun WenwenApp(
     // 已保存搭配首帧到达也触发一次重算（复评）：否则收藏/喜欢/
     // 试穿图初值要等穿着流下次发射才回填。之后收藏回写只改
     // roomOutfits 内容不改 loaded 布尔，不重洗本轮牌组。
-    LaunchedEffect(wearRecordRepository, roomItems, roomOutfits == null) {
+    LaunchedEffect(wearRecordRepository, roomItems, roomOutfits == null, todayReloadKey) {
         // 真实数据首帧未到时先不产出，避免演示套闪一下再切真实套。
         if (itemRepository != null && roomItems == null) return@LaunchedEffect
         if (outfitRepository != null && roomOutfits == null) return@LaunchedEffect
