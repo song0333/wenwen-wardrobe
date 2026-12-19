@@ -2296,6 +2296,12 @@ fun WenwenApp(
                                     fetched.manifest.versionName,
                                     0f,
                                 ),
+                                updateSourceNotice =
+                                    if (fetched.source != sourceConfig.kind) {
+                                        "正在使用备用更新源检查"
+                                    } else {
+                                        null
+                                    },
                             )
                             fetched.manifest
                         }
@@ -2305,6 +2311,7 @@ fun WenwenApp(
                                     updatePhase = UpdatePhase.Failed(
                                         "暂时没连上更新服务，稍后可重试",
                                     ),
+                                    updateSourceNotice = null,
                                 )
                             }
                             return@launch
@@ -2313,6 +2320,7 @@ fun WenwenApp(
                             if (generation == downloadGeneration) {
                                 settingsDetailState = settingsDetailState.copy(
                                     updatePhase = UpdatePhase.Failed(fetched.reason),
+                                    updateSourceNotice = null,
                                 )
                             }
                             return@launch
@@ -2354,11 +2362,14 @@ fun WenwenApp(
                 val apk = when (downloadResult) {
                     is UpdateDownloadResult.Success -> {
                         updateSuccessSource = downloadResult.config
-                        if (downloadResult.source != downloadConfig.kind) {
-                            settingsDetailState = settingsDetailState.copy(
-                                updateSourceNotice = "正在使用备用更新源检查",
-                            )
-                        }
+                        settingsDetailState = settingsDetailState.copy(
+                            updateSourceNotice =
+                                if (downloadResult.source != downloadConfig.kind) {
+                                    "正在使用备用更新源检查"
+                                } else {
+                                    null
+                                },
+                        )
                         downloadResult.file
                     }
                     is UpdateDownloadResult.TransportFailure -> {
@@ -2366,6 +2377,7 @@ fun WenwenApp(
                             updatePhase = UpdatePhase.Failed(
                                 "暂时没连上更新服务，稍后可重试",
                             ),
+                            updateSourceNotice = null,
                         )
                         return@launch
                     }
@@ -2375,6 +2387,7 @@ fun WenwenApp(
                                 manifest.versionName,
                                 downloadResult.reason,
                             ),
+                            updateSourceNotice = null,
                         )
                         return@launch
                     }
@@ -2405,6 +2418,7 @@ fun WenwenApp(
                     } else {
                         UpdatePhase.Failed(error.message ?: "下载更新失败，可重试")
                     },
+                    updateSourceNotice = null,
                 )
             }
         }
