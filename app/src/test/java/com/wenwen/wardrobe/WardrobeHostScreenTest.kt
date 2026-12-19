@@ -232,7 +232,7 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
 
         // 进详情返回：衣橱页离组合再恢复，搜索筛选不丢。
-        composeRule.onNodeWithContentDescription("我的大衣，驼色").performClick()
+        composeRule.onNodeWithContentDescription("我的大衣，驼色").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("返回衣橱").fetchSemanticsNodes().isNotEmpty()
         }
