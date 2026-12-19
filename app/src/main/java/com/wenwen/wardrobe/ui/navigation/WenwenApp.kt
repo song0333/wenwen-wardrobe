@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -234,8 +236,42 @@ fun WenwenApp(
     demoSession: Boolean = false,
 ) {
     val context = LocalContext.current
-    val navigator = remember { WenwenNavigator(initialEntry) }
-    var version by remember { mutableIntStateOf(0) }
+    // 导航状态可保存（Issue #183）：三 Tab 独立栈，进程被杀恢复上次
+    // Tab 与二级页；恢复数据损坏回今日根页。initialEntry 只在没有
+    // 恢复数据时作初值，测试与预览传二级页仍直达该页。
+    val saveableStateHolder = rememberSaveableStateHolder()
+    var navState by rememberSaveable(stateSaver = WenwenNavStateSaver) {
+        mutableStateOf(WenwenNavState.fromInitialEntry(initialEntry))
+    }
+    // 待清理的 holder key：导航移除页面后先记下，等新页面组合完成
+    // 再 removeState。组合完成前旧 provider 还在，直接删会被它
+    // 离开组合时重新保存回来，旧滚动就复活了。
+    var pendingHolderRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val navigator = remember {
+        WenwenNavigator(navState) { next ->
+            // 栈里明确移除的页面清掉 holder 状态，再进同页不复活旧滚动；
+            // 切 Tab 只是换 activeTab，栈还在，状态保留。
+            val oldKeys = navState.tabStacks.flatMap { (tab, stack) ->
+                stack.map { wenwenSaveableStateKey(tab, it) }
+            }.toSet()
+            val newKeys = next.tabStacks.flatMap { (tab, stack) ->
+                stack.map { wenwenSaveableStateKey(tab, it) }
+            }.toSet()
+            pendingHolderRemoval = pendingHolderRemoval + (oldKeys - newKeys)
+            navState = next
+        }
+    }
+    SideEffect {
+        if (pendingHolderRemoval.isNotEmpty()) {
+            val currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
+                stack.map { wenwenSaveableStateKey(tab, it) }
+            }.toSet()
+            (pendingHolderRemoval - currentKeys).forEach {
+                saveableStateHolder.removeState(it)
+            }
+            pendingHolderRemoval = emptySet()
+        }
+    }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
     // 生产导航不预置演示数据：录入页空队列进入，待确认直达为空队列，
     // 演示数据只用于 Preview、截图基准与测试。真实识别接线后由数据层替换。
@@ -1427,7 +1463,6 @@ fun WenwenApp(
                 ) {
                     intakeSource = CaptureSource.ZIP
                     navigator.navigate(WenwenRoute.CaptureFlow)
-                    version++
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1642,7 +1677,6 @@ fun WenwenApp(
         }
         pendingSessionSeq++
         navigator.navigate(WenwenRoute.PendingConfirm)
-        version++
     }
 
     LaunchedEffect(intakeReal, intakeStore) {
@@ -2207,7 +2241,6 @@ fun WenwenApp(
         )
         if (navigator.current != WenwenRoute.UpdateSettings) {
             navigator.navigate(WenwenRoute.UpdateSettings)
-            version++
         }
         downloadUpdate()
     }
@@ -2520,12 +2553,10 @@ fun WenwenApp(
     fun openItem(itemId: String) {
         detailExternalMessage = null
         navigator.navigate(WenwenRoute.ItemDetail, itemId = itemId)
-        version++
     }
     fun openEdit(data: ItemDetailData) {
         editExternalMessage = null
         navigator.navigate(WenwenRoute.EditItem, itemId = data.id)
-        version++
     }
     fun applyDetailChange(data: ItemDetailData, deleted: Boolean = false) {
         val persisted = roomItems?.firstOrNull { it.id == data.id }
@@ -2671,10 +2702,7 @@ fun WenwenApp(
             demoVersion++
         }
     }
-    // 读一次 version，让返回栈变化触发重组
-    @Suppress("UNUSED_EXPRESSION")
-    version
-    val route = navigator.current
+    val route = navState.currentEntry.route
     LaunchedEffect(route) {
         if (route != WenwenRoute.TryOn && route != WenwenRoute.Favorites &&
             route != WenwenRoute.Likes
@@ -2690,11 +2718,15 @@ fun WenwenApp(
         // 系统返回与页面返回同一清理口径：选择器取消不改搭配。
         if (route == WenwenRoute.ItemSelector) selectorContext = null
         navigator.goBack()
-        version++
     }
 
     // 今日页组装（脚手架+底栏+内容）在 WenwenShell.kt 并进截图指纹；
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
+    // 页面可保存状态按 Tab 加路由加参数隔离（Issue #183）：
+    // 切 Tab 回来滚动与筛选还在，栈移除后由 onChanged 清理。
+    saveableStateHolder.SaveableStateProvider(
+        key = wenwenSaveableStateKey(navState.activeTab, navState.currentEntry),
+    ) {
     if (route == WenwenRoute.Today) {
         Box(Modifier.fillMaxSize()) {
         TodayRouteContent(
@@ -2702,12 +2734,10 @@ fun WenwenApp(
             isDemo = todayIsDemo,
             onNavigate = {
                 navigator.navigate(it)
-                version++
             },
             onOpenItem = ::openItem,
             onSelectTab = {
                 navigator.selectTab(it)
-                version++
             },
             onPreference = { outfit, liked ->
                 // 演示套滑动不写真实喜好分（评审 P1）：演示单品 id
@@ -2760,10 +2790,9 @@ fun WenwenApp(
     } else {
         WenwenShell(
             showsBottomBar = route.showsBottomBar,
-            selectedTab = navigator.currentTab,
+            selectedTab = navState.activeTab,
             onSelectTab = {
                 navigator.selectTab(it)
-                version++
             },
         ) {
             if (route == WenwenRoute.Settings) {
@@ -2772,12 +2801,10 @@ fun WenwenApp(
                     onAppearanceChange = onAppearanceChange,
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     sharedReminder = settingsDetailState.dailyReminder,
                     onReminderChange = {
@@ -2809,17 +2836,14 @@ fun WenwenApp(
                 TryOnScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     onFinalize = { outfit ->
                         demoStore.rememberOutfit(outfit)
                         finalizeSessionSeq++
                         navigator.navigate(WenwenRoute.Finalize, outfitId = outfit.id)
-                        version++
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
@@ -2850,7 +2874,6 @@ fun WenwenApp(
                 WardrobeScreen(
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
@@ -2888,11 +2911,9 @@ fun WenwenApp(
                 ShuffleScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                     // 真实牌组到达但会话控制器还没建好时先加载，
@@ -2908,7 +2929,6 @@ fun WenwenApp(
                     initialController = activeShuffleController,
                     onOpenLockDrawer = {
                         navigator.navigate(WenwenRoute.LockDrawer)
-                        version++
                     },
                     onRetry = { retryRoomItems() },
                     photoFileFor = photoFileFor,
@@ -2925,11 +2945,9 @@ fun WenwenApp(
                 ImportScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                     // 真数据模式件数读 Room 与待确认队列；演示模式保持原演示数。
@@ -2953,18 +2971,15 @@ fun WenwenApp(
                                 ImportEntry.BURST -> {
                                     intakeSource = CaptureSource.BURST
                                     navigator.navigate(WenwenRoute.CaptureFlow)
-                                    version++
                                 }
                                 ImportEntry.ALBUM -> {
                                     intakeSource = CaptureSource.ALBUM
                                     navigator.navigate(WenwenRoute.CaptureFlow)
-                                    version++
                                     launchAlbum()
                                 }
                                 ImportEntry.OUTFIT_PHOTO -> {
                                     intakeSource = CaptureSource.OUTFIT_SPLIT
                                     navigator.navigate(WenwenRoute.CaptureFlow)
-                                    version++
                                     requestCamera()
                                 }
                                 ImportEntry.PENDING -> openPendingQueue()
@@ -2977,7 +2992,6 @@ fun WenwenApp(
                         {
                             intakeSource = CaptureSource.BURST
                             navigator.navigate(WenwenRoute.CaptureFlow)
-                            version++
                         }
                     } else {
                         null
@@ -2986,7 +3000,6 @@ fun WenwenApp(
                         {
                             intakeSource = CaptureSource.ALBUM
                             navigator.navigate(WenwenRoute.CaptureFlow)
-                            version++
                             launchAlbum()
                         }
                     } else {
@@ -3003,7 +3016,6 @@ fun WenwenApp(
                 MatchScreen(
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     state = matchState,
                     controller = matchController,
@@ -3045,12 +3057,10 @@ fun WenwenApp(
                     onOpenSelector = { slot ->
                         selectorContext = SelectorContext.MatchEdit(slot)
                         navigator.navigate(WenwenRoute.ItemSelector)
-                        version++
                     },
                     onBack = {
                         // 搭配根页 goBack 回今日，与系统手势同一口径（Issue #145）
                         navigator.goBack()
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -3073,11 +3083,9 @@ fun WenwenApp(
                 ItemDetailScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                     initialState = detailState,
@@ -3095,11 +3103,9 @@ fun WenwenApp(
                 LikesScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     // 生产传 Room 真实喜欢状态与照片，演示不进生产
                     // 路径（Issue #168）。
@@ -3147,7 +3153,6 @@ fun WenwenApp(
                             likesMessage = null
                             tryOnSelectedOutfit = selected
                             navigator.navigate(WenwenRoute.TryOn)
-                            version++
                         }
                     },
                     removingIds = removingLikeIds,
@@ -3190,11 +3195,9 @@ fun WenwenApp(
                 FavoritesScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onNavigate = {
                         navigator.navigate(it)
-                        version++
                     },
                     // 生产读 Room 收藏真数据，演示只在显式演示会话（Issue #167）。
                     state = favoritesState,
@@ -3292,7 +3295,6 @@ fun WenwenApp(
                                 ?.let { selectedTodayOutfit(it) }
                         }
                         navigator.navigate(WenwenRoute.TryOn)
-                        version++
                     },
                     photoFileFor = photoFileFor,
                     removingIds = removingFavoriteIds,
@@ -3302,7 +3304,6 @@ fun WenwenApp(
                 StyleScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -3315,7 +3316,6 @@ fun WenwenApp(
                     ),
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     onAlbumImport = { if (intakeReal) launchAlbum() },
                     notice = zipImportNotice,
@@ -3327,7 +3327,6 @@ fun WenwenApp(
                                 summary.pending.map { it.toPendingItem() },
                             )
                             navigator.navigate(WenwenRoute.PendingConfirm)
-                            version++
                         }
                     },
                     onCorrectDirectImported = { shot ->
@@ -3353,7 +3352,6 @@ fun WenwenApp(
                                 listOf(shot.toPendingItem()),
                             )
                             navigator.navigate(WenwenRoute.PendingConfirm)
-                            version++
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -3446,7 +3444,6 @@ fun WenwenApp(
                     PendingConfirmScreen(
                         onBack = {
                             navigator.goBack()
-                            version++
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = pendingState,
@@ -3551,16 +3548,13 @@ fun WenwenApp(
                         ItemSelectorScreen(
                             onBack = {
                                 navigator.goBack()
-                                version++
                             },
                             modifier = Modifier.fillMaxSize(),
                             onGoWardrobe = {
                                 navigator.navigate(WenwenRoute.Wardrobe)
-                                version++
                             },
                             onGoImport = {
                                 navigator.navigate(WenwenRoute.Import)
-                                version++
                             },
                             onRetry = { retryRoomItems() },
                         )
@@ -3591,7 +3585,6 @@ fun WenwenApp(
                             onBack = {
                                 selectorContext = null
                                 navigator.goBack()
-                                version++
                             },
                             modifier = Modifier.fillMaxSize(),
                             initialState = selectorState,
@@ -3638,17 +3631,14 @@ fun WenwenApp(
                                 if (ok) {
                                     selectorContext = null
                                     navigator.goBack()
-                                    version++
                                 }
                                 ok
                             },
                             onGoWardrobe = {
                                 navigator.navigate(WenwenRoute.Wardrobe)
-                                version++
                             },
                             onGoImport = {
                                 navigator.navigate(WenwenRoute.Import)
-                                version++
                             },
                             onRetry = { retryRoomItems() },
                         )
@@ -3666,7 +3656,6 @@ fun WenwenApp(
                     LockDrawerScreen(
                         onBack = {
                             navigator.goBack()
-                            version++
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = LockUiState.Error(
@@ -3689,7 +3678,6 @@ fun WenwenApp(
                     LockDrawerScreen(
                         onBack = {
                             navigator.goBack()
-                            version++
                         },
                         modifier = Modifier.fillMaxSize(),
                         initialState = LockUiState.Content(
@@ -3716,7 +3704,6 @@ fun WenwenApp(
                         },
                         onApplied = {
                             navigator.goBack()
-                            version++
                         },
                         initialLiked = controller.currentLiked,
                         onLikeChange = { liked ->
@@ -3734,7 +3721,6 @@ fun WenwenApp(
                         onUndoLike = {
                             // 撤销喜欢回原卡：关抽屉回洗牌当前卡
                             navigator.goBack()
-                            version++
                         },
                         isDemo = demoSession,
                         onRetry = { retryRoomItems() },
@@ -3794,7 +3780,6 @@ fun WenwenApp(
                                 editLeaving = false
                                 if (editExternalMessage == null) {
                                     navigator.goBack()
-                                    version++
                                 }
                             }
                         }
@@ -3842,12 +3827,10 @@ fun WenwenApp(
                 FinalizeScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = finalizeState,
                     onReshuffle = {
                         navigator.navigate(WenwenRoute.Match)
-                        version++
                     },
                     onConfirmed = {
                         val ok = recorder?.confirm(slots) ?: false
@@ -3867,7 +3850,6 @@ fun WenwenApp(
                 ReminderSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState.copy(
                         notificationPermission = notificationPermission(),
@@ -3879,7 +3861,6 @@ fun WenwenApp(
                 UpdateSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -3902,7 +3883,6 @@ fun WenwenApp(
                 AboutSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -3911,7 +3891,6 @@ fun WenwenApp(
                 BackupSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -3965,7 +3944,6 @@ fun WenwenApp(
                 ThemeSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -3974,7 +3952,6 @@ fun WenwenApp(
                 NotificationSettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState.copy(
                         notificationPermission = notificationPermission(),
@@ -3986,7 +3963,6 @@ fun WenwenApp(
                 PrivacySettingsScreen(
                     onBack = {
                         navigator.goBack()
-                        version++
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
@@ -4039,11 +4015,11 @@ fun WenwenApp(
                     },
                     onBackupFirst = {
                         navigator.navigate(WenwenRoute.BackupSettings)
-                        version++
                     },
                 )
             } else error("未接线路由：$route")
         }
+    }
     }
     // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，
     // 正文升级详情；稍后同版本不再自动弹，立即更新走现有链路。

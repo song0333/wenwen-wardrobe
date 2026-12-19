@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe
 
+import com.wenwen.wardrobe.ui.navigation.WenwenNavEntry
+import com.wenwen.wardrobe.ui.navigation.WenwenNavState
 import com.wenwen.wardrobe.ui.navigation.WenwenNavigator
+import com.wenwen.wardrobe.ui.navigation.wenwenSaveableStateKey
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -51,18 +54,212 @@ class NavigationTest {
         assertFalse(navigator.goBack())
     }
 
-    @Test fun tabSwitchClearsSecondaryPages() {
+    // Issue #183 治顺 1/12：三 Tab 独立栈，切 Tab 不清二级页；
+    // 再点当前 Tab 只回本 Tab 根页。旧口径切 Tab 清栈已废弃。
+
+    @Test fun tabStacksAreIndependent() {
+        // 159-1-01 三 Tab 独立栈
         val navigator = WenwenNavigator()
-        navigator.navigate(WenwenRoute.ItemDetail)
-        navigator.navigate(WenwenRoute.Likes)
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "coat")
         navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        navigator.selectTab(WenwenRoute.Match)
+        navigator.navigate(WenwenRoute.ItemSelector)
+        // 轮流切回，各栈原样保留
+        navigator.selectTab(WenwenRoute.Today)
+        assertEquals(WenwenRoute.ItemDetail, navigator.current)
+        assertEquals("coat", navigator.currentEntry.itemId)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        assertEquals(WenwenRoute.Settings, navigator.current)
+        navigator.selectTab(WenwenRoute.Match)
+        assertEquals(WenwenRoute.ItemSelector, navigator.current)
+        assertEquals(WenwenRoute.Match, navigator.currentTab)
+    }
+
+    @Test fun retapCurrentTabReturnsToItsRootOnly() {
+        // 159-1-02 再点当前 Tab
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        navigator.selectTab(WenwenRoute.Today)
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.navigate(WenwenRoute.Likes)
+        navigator.selectTab(WenwenRoute.Today)
+        assertEquals(WenwenRoute.Today, navigator.current)
+        assertFalse(navigator.canGoBack)
+        // 衣橱栈不变
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        assertEquals(WenwenRoute.Settings, navigator.current)
+    }
+
+    @Test fun wardrobeRootBackReturnsToTodayStackTop() {
+        // 159-1-03 返回规则：衣橱根页回今日，今日栈停在详情就回详情
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.currentTab)
+        assertEquals(WenwenRoute.Favorites, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+        assertFalse(navigator.goBack())
+    }
+
+    @Test fun navStateEncodeDecodeRoundTrip() {
+        // 159-1-04 进程恢复：编码再解码，Tab 与各栈原样回来
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "coat|1:2")
+        navigator.selectTab(WenwenRoute.Match)
+        navigator.navigate(WenwenRoute.Finalize, outfitId = "outfit-9")
+        val restored = WenwenNavState.decodeOrDefault(navigator.snapshot().encode())
+        assertEquals(navigator.snapshot(), restored)
+        val restoredNavigator = WenwenNavigator(restored) {}
+        assertEquals(WenwenRoute.Match, restoredNavigator.currentTab)
+        assertEquals(WenwenRoute.Finalize, restoredNavigator.current)
+    }
+
+    @Test fun corruptedNavStateFallsBackSafely() {
+        // 159-1-05 损坏恢复：未知 schema、截断、乱码都回今日根页不崩
+        assertEquals(WenwenNavState.default(), WenwenNavState.decodeOrDefault(null))
+        assertEquals(WenwenNavState.default(), WenwenNavState.decodeOrDefault(""))
+        assertEquals(WenwenNavState.default(), WenwenNavState.decodeOrDefault("garbage"))
+        val encoded = WenwenNavState.default().encode()
+        assertEquals(
+            WenwenNavState.default(),
+            WenwenNavState.decodeOrDefault(encoded.dropLast(3)),
+        )
+        // schema 改成未知版本
+        assertEquals(
+            WenwenNavState.default(),
+            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:1", "1:9")),
+        )
+    }
+
+    @Test fun corruptedSingleStackResetsOnlyThatStack() {
+        // 单栈路由未知只重置该栈，其余栈与 activeTab 照常恢复
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        val encoded = navigator.snapshot().encode()
+        val corrupted = encoded.replace("8:Settings", "8:NoSuchxx")
+        val restored = WenwenNavState.decodeOrDefault(corrupted)
+        assertEquals(WenwenRoute.Wardrobe, restored.activeTab)
+        assertEquals(
+            listOf(WenwenNavEntry(WenwenRoute.Wardrobe)),
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe),
+        )
+        assertEquals(
+            WenwenRoute.Favorites,
+            restored.tabStacks.getValue(WenwenRoute.Today).last().route,
+        )
+    }
+
+    @Test fun saveableStateKeyDoesNotCollideOnSeparators() {
+        // 159-1-06 key 不碰撞：itemId 含分隔符也不同 key
+        val a = wenwenSaveableStateKey(
+            WenwenRoute.Today,
+            WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "a|4:Edit"),
+        )
+        val b = wenwenSaveableStateKey(
+            WenwenRoute.Today,
+            WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "a"),
+        )
+        val c = wenwenSaveableStateKey(
+            WenwenRoute.Wardrobe,
+            WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "a|4:Edit"),
+        )
+        assertTrue(a != b)
+        assertTrue(a != c)
+    }
+
+    @Test fun navigatingToExistingEntryPopsBackInsteadOfDuplicating() {
+        // 同栈 A→B→A 不重复压栈，退回 A，保证 holder key 对应唯一页面实例
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
+        navigator.navigate(WenwenRoute.EditItem, itemId = "a")
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
+        assertEquals(WenwenRoute.ItemDetail, navigator.current)
+        assertEquals(2, navigator.snapshot().tabStacks.getValue(WenwenRoute.Wardrobe).size)
+    }
+
+    @Test fun emptyStackResetsOnlyThatStack() {
+        // 某栈编码为 0 条时只重置该栈，其余栈与 activeTab 照常恢复
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        // 长度前缀字段重组：把 Wardrobe 栈改成空栈
+        val fields = mutableListOf<String>()
+        var rest = navigator.snapshot().encode()
+        while (rest.isNotEmpty()) {
+            val colon = rest.indexOf(':')
+            val len = rest.substring(0, colon).toInt()
+            fields += rest.substring(colon + 1, colon + 1 + len)
+            rest = rest.substring(colon + 1 + len)
+        }
+        // 字段: 1, Wardrobe, Today栈大小2, Today,.., Favorites,.., Wardrobe栈大小2, ...
+        val wardrobeSizeIndex = 2 + 1 + 2 * 3
+        assertEquals("2", fields[wardrobeSizeIndex])
+        fields[wardrobeSizeIndex] = "0"
+        repeat(2 * 3) { fields.removeAt(wardrobeSizeIndex + 1) }
+        val restored = WenwenNavState.decodeOrDefault(
+            fields.joinToString("") { "${it.length}:$it" },
+        )
+        assertEquals(WenwenRoute.Wardrobe, restored.activeTab)
+        assertEquals(
+            listOf(WenwenNavEntry(WenwenRoute.Wardrobe)),
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe),
+        )
+        assertEquals(
+            WenwenRoute.Favorites,
+            restored.tabStacks.getValue(WenwenRoute.Today).last().route,
+        )
+    }
+
+    @Test fun decodeTruncatesNonAdjacentDuplicateEntries() {
+        // 恢复数据里 A→B→A 截断到首次 A，同栈页面实例唯一
+        val fields = listOf(
+            "1", "Wardrobe",
+            "1", "Today", "", "",
+            "4", "Wardrobe", "", "",
+            "ItemDetail", "a", "",
+            "EditItem", "a", "",
+            "ItemDetail", "a", "",
+            "1", "Match", "", "",
+        )
+        val restored = WenwenNavState.decodeOrDefault(
+            fields.joinToString("") { "${it.length}:$it" },
+        )
+        assertEquals(
+            listOf(
+                WenwenNavEntry(WenwenRoute.Wardrobe),
+                WenwenNavEntry(WenwenRoute.ItemDetail, itemId = "a"),
+            ),
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe),
+        )
+    }
+
+    @Test fun navigateToTabLandsOnItsRoot() {
+        // 程序化跳 Tab 落根页，不落在该 Tab 保留的二级页上
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        navigator.selectTab(WenwenRoute.Today)
+        navigator.navigate(WenwenRoute.Wardrobe)
         assertEquals(WenwenRoute.Wardrobe, navigator.current)
         assertFalse(navigator.canGoBack)
-        // 用 navigate 跳 Tab 同样回根页
-        navigator.navigate(WenwenRoute.Settings)
-        navigator.navigate(WenwenRoute.Match)
-        assertEquals(WenwenRoute.Match, navigator.current)
-        assertFalse(navigator.canGoBack)
+    }
+
+    @Test fun navigatorReportsStateChanges() {
+        val seen = mutableListOf<WenwenNavState>()
+        val navigator = WenwenNavigator(WenwenNavState.default()) { seen += it }
+        navigator.navigate(WenwenRoute.Favorites)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        assertEquals(2, seen.size)
+        assertEquals(navigator.snapshot(), seen.last())
     }
 
     // Issue #145：手势返回退出桌面。衣橱和搭配根页栈深为 1，
