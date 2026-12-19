@@ -369,7 +369,8 @@ fun LockDrawerScreen(
             SelectorPrimaryButton(
                 text = "按锁定继续洗牌",
                 heightDp = 48,
-                enabled = controller.combinable &&
+                // 喜欢落库期间不应用锁定推进，等写入结果
+                enabled = !likeBusy && controller.combinable &&
                     (state as? LockUiState.Content)?.items?.isNotEmpty() == true,
                 onClick = {
                     if (controller.apply(applyLocks)) {
