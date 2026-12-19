@@ -318,6 +318,49 @@ class MuseImportDataTest {
         assertEquals("黑色长裤", store.loadPending().single().name)
     }
 
+    @Test fun removedBeforeRecordSavedNotResurrected() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, store) = service(dir)
+        val bytes = buildPackage()
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        // 模拟队列已落盘、逐件记录没来得及更新就被杀：记录退回 STARTED 空结果。
+        val record = store.loadMuseImports().single()
+        store.saveMuseImports(
+            listOf(
+                record.copy(
+                    state = MuseImportState.STARTED,
+                    items = emptyList(),
+                    queuedCount = 0,
+                ),
+            ),
+        )
+        // 朋友重启后移除该件，续导靠墓碑识别已处理。
+        store.savePending(emptyList())
+        val (restarted, _) = service(dir)
+        val summary = restarted.importMusePackage(bytes, ::importedPhoto, now = 2000)
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertTrue(store.loadPending().isEmpty())
+    }
+
+    @Test fun paramOnlyLowConfidenceSortedToTop() = runBlocking {
+        val (service, store) = service()
+        val high = JSONObject()
+            .put("name", 0.95).put("category", 0.98).put("seasons", 0.95)
+            .put("subcategory", 0.95).put("warmth", 0.95)
+        val bytes = buildPackage(
+            items = listOf(
+                itemJson("item-001", name = "高置信件", confidence = high),
+                itemJson("item-002", name = "参数拿不准件"),
+            ),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        service.importMusePackage(bytes, ::importedPhoto, now = 1000)
+        assertEquals("参数拿不准件", store.loadPending().first().name)
+    }
+
     @Test fun confirmAfterImportDoesNotDuplicateItem() = runBlocking {
         val repo = FakeItemRepository()
         val (service, store) = service(repo = repo)

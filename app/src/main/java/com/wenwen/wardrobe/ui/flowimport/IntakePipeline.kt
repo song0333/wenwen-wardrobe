@@ -317,6 +317,9 @@ interface IntakeQueueStore {
 
     fun saveMuseImports(records: List<MuseImportRecord>): Unit =
         throw UnsupportedOperationException("这个存储不支持 Muse 结果包导入记录")
+
+    /** 已从待确认队列移除的 Muse 件 id（确认或移除都算），续导不复活。 */
+    fun loadMuseRemovedPendingIds(): Set<String> = emptySet()
 }
 
 /** Muse 结果包导入状态（契约 docs/MUSE-IMPORT-SPEC.md 判重与幂等节）。 */
@@ -369,10 +372,35 @@ enum class ShotCommitState { COMMITTING, COMMITTED }
 
 class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
     override fun loadPending(): List<PendingItem> =
-        readLines(File(dir, PENDING_FILE)).map { IntakeCodec.decodePending(it) }
+        readLines(File(dir, PENDING_FILE))
+            .filterNot { it.startsWith(MUSE_REMOVED_PREFIX) }
+            .map { IntakeCodec.decodePending(it) }
 
-    override fun savePending(items: List<PendingItem>) =
-        writeLines(File(dir, PENDING_FILE), items.map { IntakeCodec.encodePending(it) })
+    override fun savePending(items: List<PendingItem>) {
+        // Muse 件从队列移除（确认或删除）留墓碑行：队列先落盘、导入记录
+        // 后落盘之间被杀，朋友重启后移除该件，续导靠墓碑识别已处理，
+        // 不复活。墓碑与队列同文件同一次原子写，没有跨文件窗口。
+        val file = File(dir, PENDING_FILE)
+        val oldLines = readLines(file)
+        val tombstones = oldLines
+            .filter { it.startsWith(MUSE_REMOVED_PREFIX) }
+            .toMutableSet()
+        val newIds = items.map { it.id }.toSet()
+        oldLines.filterNot { it.startsWith(MUSE_REMOVED_PREFIX) }
+            .map { IntakeCodec.decodePending(it).id }
+            .filter { it.startsWith("pending-muse-") && it !in newIds }
+            .forEach { tombstones += MUSE_REMOVED_PREFIX + it }
+        writeLines(
+            file,
+            items.map { IntakeCodec.encodePending(it) } + tombstones.sorted(),
+        )
+    }
+
+    override fun loadMuseRemovedPendingIds(): Set<String> =
+        readLines(File(dir, PENDING_FILE))
+            .filter { it.startsWith(MUSE_REMOVED_PREFIX) }
+            .map { it.removePrefix(MUSE_REMOVED_PREFIX) }
+            .toSet()
 
     override fun loadDraft(): List<CapturedShot> =
         readLines(File(dir, DRAFT_FILE)).map { IntakeCodec.decodeShot(it) }
@@ -431,6 +459,7 @@ class FileIntakeQueueStore(private val dir: File) : IntakeQueueStore {
         const val DRAFT_FILE = "capture-draft.txt"
         const val COMMIT_FILE = "commit-states.txt"
         const val MUSE_IMPORT_FILE = "muse-imports.txt"
+        const val MUSE_REMOVED_PREFIX = "muse-removed:"
     }
 }
 
@@ -1177,6 +1206,7 @@ class IntakeService(
 
         val queue = queueStore.loadPending()
         val queuedIds = queue.map { it.id }.toSet()
+        val removedIds = queueStore.loadMuseRemovedPendingIds()
         val knownHashes = (
             itemRepository.observeItems().first().mapNotNull { it.photoHash } +
                 queue.mapNotNull { it.photoHash } +
@@ -1196,7 +1226,9 @@ class IntakeService(
             val pendingId = musePendingId(pkg, item)
             when {
                 // 队列已落盘、记录没来得及更新就被杀：采纳现件，编辑不覆盖。
-                pendingId in queuedIds -> outcomes[item.id] = MuseImportItemRecord(
+                // 已被朋友确认或移除的件有墓碑，同样算已处理不复活。
+                pendingId in queuedIds || pendingId in removedIds ->
+                    outcomes[item.id] = MuseImportItemRecord(
                     item.id, MuseItemOutcome.QUEUED, pendingId,
                 )
                 item.photoSha256 in knownHashes -> outcomes[item.id] =
@@ -1416,7 +1448,8 @@ internal fun musePendingItem(
         } else {
             "Muse 标签包建议：${suggestion.joinToString("，")}，请核对"
         },
-        confidencePercent = (minOf(nameConf, categoryConf, seasonsConf) * 100).toInt(),
+        // 按全部字段最低置信排序：任一字段低于 0.7 的件置顶（契约置信节）。
+        confidencePercent = ((item.confidence.values.minOrNull() ?: 0.5) * 100).toInt(),
         categoryLabel = categoryLabel,
         category = category,
         seasons = if (seasonsConf >= 0.7) item.seasons else emptySet(),
