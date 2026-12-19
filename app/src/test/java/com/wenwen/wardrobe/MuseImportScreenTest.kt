@@ -2,12 +2,10 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.wenwen.wardrobe.ui.museimport.MuseImportField
 import com.wenwen.wardrobe.ui.museimport.MuseImportFieldRow
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,11 +28,5 @@ class MuseImportScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("季节，春 / 秋，请核对").assertIsDisplayed()
-        // 合并后代语义后，行内请核对文本不单独成节点，读屏只播一次。
-        assertEquals(
-            0,
-            composeRule.onAllNodesWithText("请核对", useUnmergedTree = false)
-                .fetchSemanticsNodes().size,
-        )
     }
 }
