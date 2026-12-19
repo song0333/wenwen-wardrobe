@@ -81,6 +81,8 @@ fun FavoritesScreen(
     undoNotice: String? = null,
     onUndoRemoveFavorite: () -> Unit = {},
     photoFileFor: (String) -> File? = { null },
+    /** 移除请求进行中的搭配 id，禁用重复点击，落库结果回来才恢复。 */
+    removingIds: Set<String> = emptySet(),
 ) {
     val colors = LocalWenwenColors.current
     var scene by rememberSaveable { mutableStateOf("全部") }
@@ -199,8 +201,10 @@ fun FavoritesScreen(
                     style = WenwenTokens.Typography.body,
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(16.dp))
-                WenwenPrimaryButton(text = "重新读取", onClick = onRetry)
+                if (state.canRetry) {
+                    Spacer(Modifier.height(16.dp))
+                    WenwenPrimaryButton(text = "重新读取", onClick = onRetry)
+                }
             }
             is FavoritesUiState.Content -> {
                 state.warning?.let { warning ->
@@ -243,6 +247,7 @@ fun FavoritesScreen(
                         isDemo = isDemo,
                         photoFileFor = photoFileFor,
                         onOpen = { onNavigate(WenwenRoute.TryOn) },
+                        removing = entry.id in removingIds,
                         onRemove = { onRemoveFavorite(entry.id) },
                     )
                     Spacer(Modifier.height(14.dp))
@@ -260,6 +265,7 @@ private fun FavoriteCard(
     photoFileFor: (String) -> File?,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    removing: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     Row(
@@ -269,7 +275,7 @@ private fun FavoriteCard(
             .combinedClickable(
                 enabled = true,
                 onClick = { if (!entry.hasMissingItem) onOpen() },
-                onLongClick = onRemove,
+                onLongClick = { if (!removing) onRemove() },
             )
             .semantics {
                 role = Role.Button
@@ -295,7 +301,7 @@ private fun FavoriteCard(
                 // 图标本体 20dp，热区扩到 44dp 且不撑高卡片。
                 Box(
                     Modifier.size(44.dp).offset(y = (-12).dp)
-                        .clickable { onRemove() }
+                        .clickable(enabled = !removing) { onRemove() }
                         .semantics {
                             role = Role.Button
                             contentDescription = "移除收藏，${entry.name}"
@@ -328,7 +334,7 @@ private fun FavoriteCard(
                     Modifier.padding(top = 8.dp)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink.copy(alpha = 0.35f))
-                        .clickable { onRemove() }
+                        .clickable(enabled = !removing) { onRemove() }
                         .semantics {
                             role = Role.Button
                             contentDescription = "移除这套收藏，${entry.name}"

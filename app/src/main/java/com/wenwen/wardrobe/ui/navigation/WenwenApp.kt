@@ -288,6 +288,7 @@ fun WenwenApp(
     // 移除成功后五秒撤销窗口（设计规范 10 收藏页）：撤销把标记写回库。
     var favoriteUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var demoRemovedFavoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var removingFavoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 本地库观察失败保留上一份列表，不让后台观察把宿主带崩；
     // 取消照常抛。推荐管线观察同口径，见 RecommendationHost。
     LaunchedEffect(itemRepository, wardrobeReloadKey) {
@@ -551,7 +552,7 @@ fun WenwenApp(
                 demoFavoriteEntries.filter { it.id !in demoRemovedFavoriteIds },
             )
             outfitRepository == null || itemRepository == null ->
-                FavoritesUiState.Error("本地库还没接好，重新打开 App 再试。")
+                FavoritesUiState.Error("本地库还没接好，重新打开 App 再试。", canRetry = false)
             else -> favoritesUiState(
                 favoriteOutfits = favoriteOutfits,
                 items = roomItems,
@@ -2827,7 +2828,8 @@ fun WenwenApp(
                                 demoRemovedFavoriteIds + outfitId
                             favoriteRemoveNotice = null
                             favoriteUndo = outfitId to name
-                        } else {
+                        } else if (outfitId !in removingFavoriteIds) {
+                            removingFavoriteIds = removingFavoriteIds + outfitId
                             scope.launch {
                                 try {
                                     val updated = outfitRepository
@@ -2844,11 +2846,15 @@ fun WenwenApp(
                                 } catch (error: Exception) {
                                     favoriteRemoveNotice =
                                         "移除没成功，这套还在收藏里，可以再试一次。"
+                                } finally {
+                                    removingFavoriteIds =
+                                        removingFavoriteIds - outfitId
                                 }
                             }
                         }
                     },
                     photoFileFor = photoFileFor,
+                    removingIds = removingFavoriteIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Style) {

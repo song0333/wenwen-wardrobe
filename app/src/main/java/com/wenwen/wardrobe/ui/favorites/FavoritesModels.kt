@@ -47,7 +47,11 @@ sealed interface FavoritesUiState {
     data object Empty : FavoritesUiState
 
     /** 读取失败且没有可用数据。界面给重新读取入口，不静默删数据。 */
-    data class Error(val message: String) : FavoritesUiState
+    data class Error(
+        val message: String,
+        /** 本地库没接好这类重试也恢复不了的错误不给无效重试按钮。 */
+        val canRetry: Boolean = true,
+    ) : FavoritesUiState
 
     data class Content(
         val entries: List<FavoriteOutfitEntry>,
@@ -66,13 +70,12 @@ private val FAVORITE_SCENES = listOf("日常", "通勤", "约会")
  * 不拿推断冒充真实场景。
  */
 fun favoriteSceneOf(outfit: Outfit, items: List<WardrobeItem>): String? {
-    val words = buildSet {
-        add(outfit.name)
-        items.forEach { addAll(it.tags) }
+    val hits = FAVORITE_SCENES.filter { scene ->
+        outfit.name.contains(scene) ||
+            items.any { item -> item.tags.any { tag -> tag.trim() == scene } }
     }
-    return FAVORITE_SCENES.firstOrNull { scene ->
-        words.any { word -> word == scene || word.contains(scene) }
-    }
+    // 命中多个场景判不出归属，返回空只在全部出现，不任意选一个冒充事实。
+    return hits.singleOrNull()
 }
 
 private val favoriteDateFormatter: DateTimeFormatter =
