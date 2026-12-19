@@ -95,10 +95,10 @@ fun TodayScreen(
     /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
-    initialState: TodayUiState = TodayUiState.Content(demoDailyOutfits),
+    initialState: TodayUiState = TodayUiState.Loading,
     dateLine: String = "12月17日 星期四",
     weatherAvailable: Boolean = true,
-    isDemo: Boolean = true,
+    isDemo: Boolean = false,
     /** 左右滑喜好回调：左滑跳过 liked=false，右滑喜欢 liked=true，宿主持久化。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     /** 真实照片按哈希解析文件，宿主传 PhotoStore 口径（Issue #169）。 */
@@ -1152,7 +1152,7 @@ private fun itemImageRes(kind: GarmentKind): Int = when (kind) {
 @Composable
 private fun TodayItemStrip(
     items: List<TodayItem>,
-    isDemo: Boolean = true,
+    isDemo: Boolean = false,
     photoFileFor: (String) -> File? = { null },
     onItemClick: (TodayItem) -> Unit,
 ) {
@@ -1370,13 +1370,17 @@ private fun TodayErrorBanner(message: String, onRetry: () -> Unit) {
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun TodayLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { TodayScreen(onNavigate = {}) }
+    WenwenWardrobeTheme(darkTheme = false) {
+        TodayScreen(onNavigate = {}, initialState = TodayUiState.Content(demoDailyOutfits), isDemo = true)
+    }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun TodayDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { TodayScreen(onNavigate = {}) }
+    WenwenWardrobeTheme(darkTheme = true) {
+        TodayScreen(onNavigate = {}, initialState = TodayUiState.Content(demoDailyOutfits), isDemo = true)
+    }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)

@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.likes.LikesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
 import com.wenwen.wardrobe.ui.favorites.FavoriteOutfitEntry
@@ -77,11 +79,15 @@ import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
+import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
+import com.wenwen.wardrobe.ui.imports.demoImportState
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.style.StyleUiState
+import com.wenwen.wardrobe.ui.style.demoStyleProfile
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -127,14 +133,14 @@ class ScreenshotTest {
 
     @Test fun itemDetailLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { ItemDetailScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true) }
         }
         capture("src/test/screenshots/item-detail-light.png")
     }
 
     @Test fun itemDetailDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen(onBack = {}, onNavigate = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true) }
         }
         capture("src/test/screenshots/item-detail-dark.png")
     }
@@ -506,7 +512,7 @@ class ScreenshotTest {
         Scaffold(
             bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {}) },
         ) { padding ->
-            TodayScreen(onNavigate = {}, initialState = state, modifier = Modifier.padding(padding))
+            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, modifier = Modifier.padding(padding))
         }
     }
 
@@ -1215,42 +1221,42 @@ class ScreenshotTest {
 
     @Test fun flowImportCaptureLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
         }
         capture("src/test/screenshots/flow-import-capture-light.png")
     }
 
     @Test fun flowImportCaptureDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
         }
         capture("src/test/screenshots/flow-import-capture-dark.png")
     }
 
     @Test fun flowImportPendingLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
         }
         capture("src/test/screenshots/flow-import-pending-light.png")
     }
 
     @Test fun flowImportPendingDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
         }
         capture("src/test/screenshots/flow-import-pending-dark.png")
     }
 
     @Test fun importContentLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }
         }
         capture("src/test/screenshots/import-content-light.png")
     }
 
     @Test fun importContentDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
         }
         capture("src/test/screenshots/import-content-dark.png")
     }
@@ -1275,14 +1281,14 @@ class ScreenshotTest {
 
     @Test fun styleContentLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { StyleScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = false) { StyleScreen(onBack = {}, initialState = StyleUiState.Content(demoStyleProfile)) }
         }
         capture("src/test/screenshots/style-content-light.png")
     }
 
     @Test fun styleContentDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { StyleScreen(onBack = {}) }
+            WenwenWardrobeTheme(darkTheme = true) { StyleScreen(onBack = {}, initialState = StyleUiState.Content(demoStyleProfile)) }
         }
         capture("src/test/screenshots/style-content-dark.png")
     }

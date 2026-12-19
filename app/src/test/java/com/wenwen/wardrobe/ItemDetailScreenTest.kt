@@ -4,7 +4,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
@@ -32,6 +34,8 @@ class ItemDetailScreenTest {
                 ItemDetailScreen(
                     onBack = {},
                     onNavigate = { navigated = it },
+                    initialState = ItemDetailUiState.Content(ItemDetailData()),
+                    isDemo = true,
                     onRecordWear = { recordWearCalls++ },
                 )
             }
@@ -54,7 +58,7 @@ class ItemDetailScreenTest {
     fun primaryButtonMovesUpAfterSubtraction() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                ItemDetailScreen(onBack = {}, onNavigate = {})
+                ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true)
             }
         }
         // 361x800 口径密度 1，boundsInRoot 像素即 dp。

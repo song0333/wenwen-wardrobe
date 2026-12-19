@@ -66,7 +66,7 @@ fun ImportScreen(
     onBack: () -> Unit,
     onNavigate: (WenwenRoute) -> Unit = {},
     modifier: Modifier = Modifier,
-    initialState: ImportUiState = demoImportState,
+    initialState: ImportUiState = ImportUiState.Loading,
     /**
      * 真数据模式（Refs #57 线 C）：宿主按入口分流来源并启动相机/相册，
      * 件数由宿主传 Room 真实值。为空保持演示导航行为，截图基准不变。
@@ -165,7 +165,7 @@ fun ImportScreen(
                 val content = when (state) {
                     ImportUiState.Empty -> ImportUiState.Content(0, 0)
                     is ImportUiState.Content -> state
-                    else -> demoImportState
+                    else -> ImportUiState.Content(0, 0)
                 }
                 val controller = remember(content) {
                     ImportController(content.importedCount, content.pendingCount)
@@ -518,13 +518,13 @@ private fun MessageCard(message: String, action: String?, onAction: () -> Unit) 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun ImportLightPreview() {
-    WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }
 }
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
 private fun ImportDarkPreview() {
-    WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}) }
+    WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
 }
 
 /** 压缩包导入行：与入口卡同表面样式，重复和坏图自动跳过先说清。 */

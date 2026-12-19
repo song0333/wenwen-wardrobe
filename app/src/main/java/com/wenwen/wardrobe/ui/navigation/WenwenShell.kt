@@ -11,7 +11,6 @@ import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
-import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import java.io.File
 
@@ -60,8 +59,8 @@ fun TodayRouteContent(
     onSelectTab: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     /** 宿主推荐管线产出的今日状态（Issue #132）；预览与截图用演示初值。 */
-    todayState: TodayUiState = TodayUiState.Content(demoDailyOutfits),
-    isDemo: Boolean = true,
+    todayState: TodayUiState = TodayUiState.Loading,
+    isDemo: Boolean = false,
     /** 左右滑喜好回调，宿主持久化并喂后续推荐排序（Issue #137）。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     photoFileFor: (String) -> File? = { null },
