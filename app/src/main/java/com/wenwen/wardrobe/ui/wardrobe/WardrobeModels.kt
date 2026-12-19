@@ -380,8 +380,9 @@ fun WardrobeSavedState.validated(): WardrobeSavedState? {
     if (schemaVersion != 1) return null
     fun <T : Enum<T>> pick(values: Array<T>, raw: Set<String>?): T? =
         values.firstOrNull { it.name in raw.orEmpty() }
+    // 数字单选维度混入多值时取最小合法值，结果不依赖集合迭代顺序。
     fun score(raw: Set<String>?): Int? =
-        raw.orEmpty().mapNotNull { it.toIntOrNull() }.firstOrNull { it in 1..5 }
+        raw.orEmpty().mapNotNull { it.toIntOrNull() }.filter { it in 1..5 }.minOrNull()
     val more = linkedMapOf<String, Set<String>>()
     pick(ColorFamily.entries.toTypedArray(), moreFilters[TagParamField.COLOR_FAMILY])
         ?.let { more[TagParamField.COLOR_FAMILY] = setOf(it.name) }

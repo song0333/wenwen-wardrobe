@@ -178,8 +178,11 @@ fun WardrobeScreen(
     // 数据发射不重复恢复，不和用户滚动打架。
     var restoreConsumed by remember { mutableStateOf(false) }
     val isContent = uiState is WardrobeUiState.Content
-    LaunchedEffect(isContent) {
-        if (isContent && !restoreConsumed) {
+    // 筛选后空结果不消费锚点：结果集为空时先保留待恢复位置，
+    // 数据到达或结果非空后再恢复一次，采样也不覆盖它。
+    val hasVisibleEntries = visibleEntries.isNotEmpty()
+    LaunchedEffect(isContent, hasVisibleEntries) {
+        if (isContent && hasVisibleEntries && !restoreConsumed) {
             val (targetIndex, targetOffset) = resolveWardrobeScrollTarget(
                 scrollAnchor,
                 visibleEntries.map { it.id },
