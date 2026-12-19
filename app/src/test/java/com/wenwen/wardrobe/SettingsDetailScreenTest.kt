@@ -181,25 +181,24 @@ class SettingsDetailScreenTest {
     @Test
     fun updateSourceCustomInvalidPrefixDisablesSave() {
         var saved: UpdateSourceConfig? = null
+        // 初始状态须稳定引用，copy 写在 setContent 内会反复回填成重组循环。
+        val initial = demoSettingsDetailState.copy(
+            updateSourceConfig = UpdateSourceConfig(
+                UpdateSourceKind.Custom,
+                "http://127.0.0.1/x",
+            ),
+        )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 UpdateSettingsScreen(
                     onBack = {},
-                    initialState = demoSettingsDetailState.copy(
-                        updateSourceConfig = UpdateSourceConfig(
-                            UpdateSourceKind.Custom,
-                            "http://127.0.0.1/x",
-                        ),
-                    ),
+                    initialState = initial,
                     onUpdateSourceChange = { saved = it },
                 )
             }
         }
-        // 自定义输入框光标闪烁会让 Compose 不 idle，冻结时钟再开弹窗。
-        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("更新源，自定义 127.0.0.1 · 点按切换")
             .performScrollTo().performClick()
-        composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithText("自定义更新源前缀必须使用 HTTPS").assertIsDisplayed()
         composeRule.onNodeWithText("保存").performClick()
         assertEquals(null, saved)
