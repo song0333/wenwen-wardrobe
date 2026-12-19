@@ -36,7 +36,7 @@ import com.wenwen.wardrobe.domain.model.Thickness
  */
 
 /** 录入来源：连拍、相册导入、拍今日穿搭拆分。拆分后逐件走同一确认流程。 */
-enum class CaptureSource { BURST, ALBUM, OUTFIT_SPLIT }
+enum class CaptureSource { BURST, ALBUM, OUTFIT_SPLIT, ZIP }
 
 enum class ShotStatus { RECOGNIZING, READY, FAILED }
 

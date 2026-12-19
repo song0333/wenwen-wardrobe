@@ -74,6 +74,10 @@ fun ImportScreen(
     onEntrySelected: ((ImportEntry) -> Unit)? = null,
     onPrimaryAction: (() -> Unit)? = null,
     onAlbumImport: (() -> Unit)? = null,
+    /** 压缩包批量导入（Issue #144）：宿主拉起文件选择并逐张解压去重。 */
+    onZipImport: (() -> Unit)? = null,
+    /** 宿主导入汇总或失败提示，显示在底部状态行。 */
+    notice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -167,6 +171,17 @@ fun ImportScreen(
                     ImportController(content.importedCount, content.pendingCount)
                 }
                 ProgressCard(controller)
+                if (notice != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        notice,
+                        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                        color = colors.accentCamel,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 Spacer(Modifier.height(22.dp))
                 EntryGrid(
                     pendingCount = controller.pendingCount,
@@ -184,7 +199,17 @@ fun ImportScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(12.dp))
+                ZipImportRow(
+                    onClick = {
+                        if (onZipImport != null) {
+                            onZipImport()
+                        } else {
+                            statusText = "选一个 zip，里面的照片一次导入"
+                        }
+                    },
+                )
+                Spacer(Modifier.height(18.dp))
                 PrimaryAction(
                     text = if (controller.isComplete) "去看今日搭配" else "开始连拍",
                     onClick = {
@@ -214,7 +239,7 @@ fun ImportScreen(
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
-                        statusText ?: "智能抠图 · 自动识别颜色与品类",
+                        notice ?: statusText ?: "智能抠图 · 自动识别颜色与品类",
                         style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
                         color = colors.textSecondary,
                         maxLines = 1,
@@ -500,4 +525,60 @@ private fun ImportLightPreview() {
 @Composable
 private fun ImportDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}) }
+}
+
+/** 压缩包导入行：与入口卡同表面样式，重复和坏图自动跳过先说清。 */
+@Composable
+private fun ZipImportRow(onClick: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).clip(shape)
+            .background(colors.settingsCardSurface)
+            .border(1.dp, colors.bottomBarBorder, shape)
+            .clickable(role = Role.Button, onClickLabel = "压缩包导入", onClick = onClick)
+            .padding(horizontal = 16.dp)
+            .semantics {
+                contentDescription = "压缩包导入，zip 照片一次导入，重复和坏图自动跳过"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(WenwenTokens.Radius.capsule)
+                .background(colors.iconBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_layers),
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "压缩包导入",
+                style = WenwenTokens.Typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+            )
+            Text(
+                "zip 照片一次导入，坏图自动跳过",
+                style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
