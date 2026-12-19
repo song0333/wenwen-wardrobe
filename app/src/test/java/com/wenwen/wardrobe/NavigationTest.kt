@@ -178,7 +178,7 @@ class NavigationTest {
         val navigator = WenwenNavigator()
         navigator.selectTab(WenwenRoute.Wardrobe)
         navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
-        navigator.navigate(WenwenRoute.ItemEdit, itemId = "a")
+        navigator.navigate(WenwenRoute.EditItem, itemId = "a")
         navigator.navigate(WenwenRoute.ItemDetail, itemId = "a")
         assertEquals(WenwenRoute.ItemDetail, navigator.current)
         assertEquals(2, navigator.snapshot().tabStacks.getValue(WenwenRoute.Wardrobe).size)
