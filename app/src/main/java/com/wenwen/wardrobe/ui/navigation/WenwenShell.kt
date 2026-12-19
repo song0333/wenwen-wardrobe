@@ -13,6 +13,7 @@ import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import java.io.File
 
 /**
  * 页面脚手架：整屏底色加底栏悬浮叠加，和路由接线分开。
@@ -63,6 +64,11 @@ fun TodayRouteContent(
     isDemo: Boolean = true,
     /** 左右滑喜好回调，宿主持久化并喂后续推荐排序（Issue #137）。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
+    photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    onRetry: () -> Unit = {},
+    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -78,6 +84,11 @@ fun TodayRouteContent(
             initialState = todayState,
             isDemo = isDemo,
             onPreference = onPreference,
+            photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
+            onRetry = onRetry,
+            onToggleFavorite = onToggleFavorite,
+            onToggleLike = onToggleLike,
         )
     }
 }

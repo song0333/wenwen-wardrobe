@@ -12,6 +12,8 @@ data class TodayItem(
     val colorTier: Int = 0,
     /** 稳定单品 id，详情与定版清单按它解析；演示套与搭配池同件同 id。 */
     val id: String = "",
+    /** 真实照片哈希（Issue #169）；演示单品为空，真实单品缺图也为空走占位。 */
+    val photoHash: String? = null,
 )
 
 /** 一套今日搭配。理由只给一句话，天气一句带穿衣提示。 */
@@ -20,6 +22,11 @@ data class TodayOutfit(
     val weatherLine: String,
     val reason: String,
     val items: List<TodayItem>,
+    /** 已保存搭配的真人试穿照片哈希；没有就不冒充试穿效果（Issue #169）。 */
+    val tryOnPhotoHash: String? = null,
+    /** Room 已保存搭配的收藏/喜欢标记初值，双列表不合并（Issue #163/#169）。 */
+    val isFavorite: Boolean = false,
+    val isLiked: Boolean = false,
 )
 
 /** 今日页四种状态互斥，判定在数据层，界面只负责显示。 */
@@ -62,10 +69,12 @@ class TodayController(outfits: List<TodayOutfit>) {
         private set
     var confirmed: Boolean = false
         private set
-    var liked: Boolean = false
-        private set
-    var favorited: Boolean = false
-        private set
+    // 收藏/喜欢按套记：初值来自 Room 已保存标记，宿主回写成功后
+    // 经 setLiked/setFavorited 更新；滑到别的套再滑回来不串套。
+    private val likedByIndex = mutableMapOf<Int, Boolean>()
+    private val favoritedByIndex = mutableMapOf<Int, Boolean>()
+    val liked: Boolean get() = likedByIndex[currentIndex] ?: current.isLiked
+    val favorited: Boolean get() = favoritedByIndex[currentIndex] ?: current.isFavorite
     var swapExhausted: Boolean = false
         private set
 
@@ -109,8 +118,6 @@ class TodayController(outfits: List<TodayOutfit>) {
             swapExhausted = true
         } else {
             currentIndex++
-            this.liked = false
-            favorited = false
             if (currentIndex >= outfits.lastIndex) swapExhausted = true
         }
         return swiped
@@ -130,8 +137,6 @@ class TodayController(outfits: List<TodayOutfit>) {
             return false
         }
         currentIndex++
-        liked = false
-        favorited = false
         if (currentIndex >= outfits.lastIndex) swapExhausted = true
         return true
     }
@@ -141,13 +146,30 @@ class TodayController(outfits: List<TodayOutfit>) {
         confirmed = true
     }
 
-    fun toggleLike() {
-        liked = !liked
+    /** 宿主回写 Room 成功后才调用，失败不改显示状态（Issue #169）。 */
+    fun setLiked(value: Boolean) {
+        likedByIndex[currentIndex] = value
     }
 
-    fun toggleFavorite() {
-        favorited = !favorited
+    fun setFavorited(value: Boolean) {
+        favoritedByIndex[currentIndex] = value
     }
+
+    /** 异步回写按套 id 落状态（终审 P1）：期间滑到别的套不串卡。 */
+    fun setLikedFor(outfitId: String, value: Boolean) {
+        val index = outfits.indexOfFirst { it.id == outfitId }
+        if (index >= 0) likedByIndex[index] = value
+    }
+
+    fun setFavoritedFor(outfitId: String, value: Boolean) {
+        val index = outfits.indexOfFirst { it.id == outfitId }
+        if (index >= 0) favoritedByIndex[index] = value
+    }
+
+    /** 试穿页沿用内存切换（其真回写在治假试穿子项）；今日页不走这里。 */
+    fun toggleLike() = setLiked(!liked)
+
+    fun toggleFavorite() = setFavorited(!favorited)
 
     fun confirmYesterday(wore: Boolean) {
         if (yesterdayWore == null) yesterdayWore = wore

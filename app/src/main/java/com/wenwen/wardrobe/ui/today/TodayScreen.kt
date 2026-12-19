@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenChip
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import java.io.File
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -81,8 +83,9 @@ import kotlinx.coroutines.launch
  * 01 今日页。按设计包 v20261217 的 01 今日亮暗图实现：
  * 今日穿搭标题和天气小字、右上换一套胶囊、真人试穿大图、
  * 本套搭配五件横条、就穿这套黑按钮、收藏入口，
- * 首屏全露、不被底栏遮挡。大图和单品图是设计包演示素材，
- * 来源见 assets/demo-today/README.md，真实照片接线后替换。
+ * 首屏全露、不被底栏遮挡。演示套大图和单品图是设计包演示素材
+ * 并明示演示；真实套显示五件真实照片拼图，缺图占位不冒充
+ * （Issue #169）。
  * 四种状态互斥：加载、空、失败、有内容，天气失败只显示日期。
  * 昨天穿什么在收藏入口下方，滚动可见。
  */
@@ -98,6 +101,15 @@ fun TodayScreen(
     isDemo: Boolean = true,
     /** 左右滑喜好回调：左滑跳过 liked=false，右滑喜欢 liked=true，宿主持久化。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
+    /** 真实照片按哈希解析文件，宿主传 PhotoStore 口径（Issue #169）。 */
+    photoFileFor: (String) -> File? = { null },
+    /** 试穿照片按主图档解析（终审 P2），缺省同单品照片口径。 */
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    /** 失败重试重新读真实数据，宿主重订 Room，不塞演示套（Issue #169）。 */
+    onRetry: () -> Unit = {},
+    /** 收藏/喜欢回写 Room：成功返回 null，失败返回提示且不翻状态。 */
+    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -146,7 +158,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
-                    onRetry = { uiState = TodayUiState.Content(demoDailyOutfits) },
+                    onRetry = onRetry,
                 )
                 if (state.retainedOutfit != null) {
                     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
@@ -158,6 +170,10 @@ fun TodayScreen(
                         onNavigate = onNavigate,
                         onOpenItem = onOpenItem,
                         onPreference = onPreference,
+                        photoFileFor = photoFileFor,
+                        tryOnPhotoFileFor = tryOnPhotoFileFor,
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleLike = onToggleLike,
                     )
                 }
             }
@@ -169,6 +185,10 @@ fun TodayScreen(
                 onNavigate = onNavigate,
                 onOpenItem = onOpenItem,
                 onPreference = onPreference,
+                photoFileFor = photoFileFor,
+                tryOnPhotoFileFor = tryOnPhotoFileFor,
+                onToggleFavorite = onToggleFavorite,
+                onToggleLike = onToggleLike,
             )
         }
     }
@@ -262,9 +282,16 @@ private fun TodayOutfitSection(
     onNavigate: (WenwenRoute) -> Unit,
     onOpenItem: (String) -> Unit,
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
+    photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(outfits) { TodayController(outfits) }
+    // 收藏/喜欢回写失败提示：状态不翻，当前套保留可重试（Issue #169）
+    var toggleError by remember(outfits) { mutableStateOf<String?>(null) }
+    var toggleBusy by remember(outfits) { mutableStateOf(false) }
     var version by remember(outfits) { mutableIntStateOf(0) }
     var swapping by remember(outfits) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -303,6 +330,8 @@ private fun TodayOutfitSection(
             liked = controller.liked,
             swapping = swapping,
             isDemo = isDemo,
+            photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
             // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
             // 都进下一套；已确认、刷完或换套动画中停用。
             onSwipe = { swipe ->
@@ -318,8 +347,23 @@ private fun TodayOutfitSection(
             onLikeClick = {
                 // 爱心保留原有喜欢切换，不换卡、不记滑动喜好（评审 P1）；
                 // 喜好收集只走左右滑与换一套，收藏走下方收藏入口。
-                controller.toggleLike()
-                version++
+                // 回写 Room 成功才翻状态，失败明示可重试（Issue #169）。
+                if (!toggleBusy) {
+                    toggleBusy = true
+                    val target = !controller.liked
+                    val current = controller.current
+                    scope.launch {
+                        val error = onToggleLike(current, target)
+                        if (error == null) {
+                            controller.setLikedFor(current.id, target)
+                            toggleError = null
+                        } else {
+                            toggleError = error
+                        }
+                        toggleBusy = false
+                        version++
+                    }
+                }
             },
         )
         Spacer(Modifier.height(8.dp))
@@ -388,6 +432,8 @@ private fun TodayOutfitSection(
         Spacer(Modifier.height(6.dp))
         TodayItemStrip(
             items = outfit.items,
+            isDemo = isDemo,
+            photoFileFor = photoFileFor,
             onItemClick = { item -> onOpenItem(item.id) },
         )
         Spacer(Modifier.height(8.dp))
@@ -438,11 +484,25 @@ private fun TodayOutfitSection(
         SecondaryEntries(
             favorited = controller.favorited,
             onFavoriteClick = {
-                controller.toggleFavorite()
-                version++
+                if (!toggleBusy) {
+                    toggleBusy = true
+                    val target = !controller.favorited
+                    val current = controller.current
+                    scope.launch {
+                        val error = onToggleFavorite(current, target)
+                        if (error == null) {
+                            controller.setFavoritedFor(current.id, target)
+                            toggleError = null
+                        } else {
+                            toggleError = error
+                        }
+                        toggleBusy = false
+                        version++
+                    }
+                }
             },
         )
-        val notice = when {
+        val notice = toggleError ?: when {
             controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
             controller.finished ->
                 "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
@@ -636,6 +696,8 @@ private fun TryOnHero(
     liked: Boolean,
     swapping: Boolean,
     isDemo: Boolean,
+    photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onSwipe: (TodaySwipe) -> Unit,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
@@ -734,8 +796,11 @@ private fun TryOnHero(
                     }
                 }
                 .semantics {
-                    contentDescription =
-                        (if (isDemo) "演示素材，" else "") + "试穿效果，共 ${outfit.items.size} 件单品"
+                    contentDescription = if (isDemo) {
+                        "演示素材，试穿效果，共 ${outfit.items.size} 件单品"
+                    } else {
+                        "本套单品真实照片，共 ${outfit.items.size} 件单品"
+                    }
                     // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
                     customActions = listOf(
                         CustomAccessibilityAction("跳过这套") {
@@ -749,14 +814,36 @@ private fun TryOnHero(
                     )
                 },
         ) {
-            Image(
-                painterResource(R.drawable.today_hero_demo),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
-                alignment = BiasAlignment(0f, 0.35f),
-                modifier = Modifier.fillMaxSize(),
-            )
+            // 角标按试穿图实际解码状态写（Issue #169 终审 P2）：
+            // 文件缺失解码失败回退拼图时写「本套单品」不冒充试穿。
+            val tryOnBitmap = if (isDemo) {
+                null
+            } else {
+                rememberItemPhoto(outfit.tryOnPhotoHash, tryOnPhotoFileFor)
+            }
+            if (isDemo) {
+                Image(
+                    painterResource(R.drawable.today_hero_demo),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    // 大图框比原图宽，裁切偏向保留下半身和鞋，不切脚
+                    alignment = BiasAlignment(0f, 0.35f),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                // 真实套不拿演示模特图冒充试穿（Issue #169）：有真人
+                // 试穿照片显示它，没有就拼五件真实单品照片，缺图占位。
+                if (tryOnBitmap != null) {
+                    Image(
+                        bitmap = tryOnBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    TodayRealPhotoCollage(outfit.items, photoFileFor)
+                }
+            }
             // 拖动标记：左滑不喜欢、右滑喜欢，随位移渐显，静止不显示。
             if (progress < -0.02f) {
                 SwipeMarker(
@@ -800,7 +887,13 @@ private fun TryOnHero(
                 Text(
                     // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
                     // 普通界面也明示演示，不冒充真实推荐。
-                    if (isDemo) "试穿效果 · 演示" else "试穿效果",
+                    if (isDemo) {
+                        "试穿效果 · 演示"
+                    } else if (tryOnBitmap != null) {
+                        "试穿效果"
+                    } else {
+                        "本套单品"
+                    },
                     style = WenwenTokens.Typography.label,
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -878,6 +971,89 @@ private fun TryOnHero(
                         color = colors.textPrimary,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 真实套大卡拼图（Issue #169）：外套占左半大格，其余四件右半
+ * 两列两行，容器尺寸与演示大图一致不改几何。缺图走占位。
+ */
+@Composable
+private fun TodayRealPhotoCollage(
+    items: List<TodayItem>,
+    photoFileFor: (String) -> File?,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize().padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(modifier = Modifier.weight(1.15f).fillMaxSize()) {
+            TodayItemPhoto(items.getOrNull(0), photoFileFor)
+        }
+        Column(
+            modifier = Modifier.weight(1f).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    TodayItemPhoto(items.getOrNull(1), photoFileFor)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    TodayItemPhoto(items.getOrNull(2), photoFileFor)
+                }
+            }
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    TodayItemPhoto(items.getOrNull(3), photoFileFor)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    TodayItemPhoto(items.getOrNull(4), photoFileFor)
+                }
+            }
+        }
+    }
+}
+
+/** 单件真实照片：有照片显示照片，缺图浅米占位加共享图标，不画演示衣服。 */
+@Composable
+private fun TodayItemPhoto(item: TodayItem?, photoFileFor: (String) -> File?) {
+    val colors = LocalWenwenColors.current
+    val bitmap = rememberItemPhoto(item?.photoHash, photoFileFor)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.productCardBackground),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = item?.let { "${it.name}的照片" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painterResource(R.drawable.ic_dress),
+                    contentDescription = item?.let { "${it.name}照片暂不可用" },
+                    tint = colors.accentCamel,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    "暂无照片",
+                    style = WenwenTokens.Typography.label,
+                    color = colors.textSecondary,
+                )
             }
         }
     }
@@ -974,7 +1150,12 @@ private fun itemImageRes(kind: GarmentKind): Int = when (kind) {
 }
 
 @Composable
-private fun TodayItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> Unit) {
+private fun TodayItemStrip(
+    items: List<TodayItem>,
+    isDemo: Boolean = true,
+    photoFileFor: (String) -> File? = { null },
+    onItemClick: (TodayItem) -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1009,12 +1190,17 @@ private fun TodayItemStrip(items: List<TodayItem>, onItemClick: (TodayItem) -> U
                             },
                         ),
                 ) {
-                    Image(
-                        painterResource(itemImageRes(item.kind)),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    if (isDemo) {
+                        Image(
+                            painterResource(itemImageRes(item.kind)),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        // 真实单品显示真实照片，缺图占位不冒充（Issue #169）
+                        TodayItemPhoto(item, photoFileFor)
+                    }
                     if (index == 0) {
                         Box(
                             modifier = Modifier

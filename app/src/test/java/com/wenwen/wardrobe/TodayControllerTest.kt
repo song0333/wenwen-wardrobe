@@ -147,6 +147,34 @@ class TodayControllerTest {
         assertFalse(controller.favorited)
     }
 
+    @Test fun savedFlagsArePerOutfitAndSetAfterWrite() {
+        // Issue #169：收藏/喜欢初值来自 Room 标记，按套记不串套；
+        // 回写成功后 set 更新当前套，滑走再滑回仍在。
+        val outfits = listOf(
+            demoDailyOutfits[0].copy(isFavorite = true),
+            demoDailyOutfits[1].copy(isLiked = true),
+        )
+        val controller = TodayController(outfits)
+        assertTrue(controller.favorited)
+        assertFalse(controller.liked)
+        controller.setLiked(true)
+        assertTrue(controller.swipePreference(liked = false) != null)
+        assertFalse(controller.favorited)
+        assertTrue(controller.liked)
+    }
+
+    @Test fun asyncFlagWriteLandsOnOriginalOutfitNotCurrent() {
+        // Issue #169 复评 P1：点收藏后滑到下一套，异步完成按套 id
+        // 落状态，不把标记串到当前卡。
+        val controller = TodayController(demoDailyOutfits.take(3))
+        val firstId = controller.current.id
+        assertTrue(controller.swipePreference(liked = false) != null)
+        controller.setFavoritedFor(firstId, true)
+        controller.setLikedFor(firstId, true)
+        assertFalse(controller.favorited)
+        assertFalse(controller.liked)
+    }
+
     @Test fun weatherFailureFallsBackToDateOnly() {
         assertEquals("12月17日 星期四", todaySubtitle(null, "12月17日 星期四"))
         assertEquals("12月17日 星期四", todaySubtitle(" ", "12月17日 星期四"))

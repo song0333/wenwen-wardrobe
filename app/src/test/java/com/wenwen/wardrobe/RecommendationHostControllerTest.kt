@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -12,6 +13,7 @@ import com.wenwen.wardrobe.ui.navigation.buildHostRecommendation
 import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
 import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
 import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
+import com.wenwen.wardrobe.ui.navigation.recommendedOutfitId
 import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import kotlinx.coroutines.delay
@@ -208,6 +210,76 @@ class RecommendationHostControllerTest {
         assertEquals(mapOf("top-stripe" to 5), host.request.preferenceScores)
         assertEquals("top-stripe", host.todayOutfits.first().items[1].id)
         assertEquals(10, host.todayOutfits.size)
+    }
+
+    @Test fun realOutfitCarriesPhotoHashAndSavedFlags() {
+        // Issue #169：真实套带 photoHash 渲染真照片；同单品集合已保存
+        // 过复用原行 id 与收藏/喜欢标记，顺序不同也认同一套。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id, name = "真实$id", category = category,
+            colorName = "米白", photoHash = "$id-hash",
+        )
+        val full = listOf(
+            real("r-top", Category.TOP), real("r-bottom", Category.BOTTOM),
+            real("r-outer", Category.OUTERWEAR), real("r-shoes", Category.SHOES),
+            real("r-bag", Category.BAG),
+        )
+        val saved = Outfit(
+            id = "saved-1", name = "我的搭配",
+            itemIds = listOf("r-bag", "r-shoes", "r-bottom", "r-top", "r-outer"),
+            tryOnPhotoHash = "tryon-hash", isFavorite = true, isLiked = true,
+        )
+        val host = buildHostRecommendation(
+            full, emptyList(), isDemo = false, savedOutfits = listOf(saved),
+        )
+        val first = host.todayOutfits.first()
+        assertEquals("saved-1", first.id)
+        assertTrue(first.isFavorite)
+        assertTrue(first.isLiked)
+        assertEquals("tryon-hash", first.tryOnPhotoHash)
+        assertEquals(
+            listOf("r-outer-hash", "r-top-hash", "r-bottom-hash", "r-shoes-hash", "r-bag-hash"),
+            first.items.map { it.photoHash },
+        )
+        // 没保存过时稳定 id 与单品顺序无关
+        assertEquals(
+            recommendedOutfitId(listOf("b", "a")),
+            recommendedOutfitId(listOf("a", "b")),
+        )
+        val unsaved = buildHostRecommendation(full, emptyList(), isDemo = false)
+        assertEquals(
+            recommendedOutfitId(full.map { it.id }),
+            unsaved.todayOutfits.first().id,
+        )
+    }
+
+    @Test fun observePassesSavedOutfitsToRecommendation() = runBlocking {
+        // Issue #169 终审：持续观察管线也要传已保存搭配，
+        // 否则收藏/喜欢标记初值在后台更新时丢失。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id, name = "真实$id", category = category,
+            colorName = "米白", photoHash = "$id-hash",
+        )
+        val full = listOf(
+            real("r-top", Category.TOP), real("r-bottom", Category.BOTTOM),
+            real("r-outer", Category.OUTERWEAR), real("r-shoes", Category.SHOES),
+            real("r-bag", Category.BAG),
+        )
+        val saved = Outfit(
+            id = "saved-1", name = "我的搭配",
+            itemIds = full.map { it.id }, isFavorite = true,
+        )
+        val updates = mutableListOf<HostRecommendation>()
+        observeHostRecommendations(
+            wearRecords = flow { emit(emptyList()) },
+            candidateItems = { full },
+            isDemo = { false },
+            savedOutfits = { listOf(saved) },
+        ) { updates += it }
+        assertEquals(1, updates.size)
+        assertEquals("saved-1", updates.first().todayOutfits.first().id)
+        assertTrue(updates.first().todayOutfits.first().isFavorite)
+        Unit
     }
 
     @Test fun seasonOfMonthMapping() {

@@ -1,12 +1,12 @@
 {
   "schema": 2,
-  "today_input_fingerprint": "440497d95ac20e742d72734e6025144d9c7761064413ccf2db69b7ef754d5e13",
+  "today_input_fingerprint": "b9e919255a3e0a88792833a05cb73eafa1e548b423db2f41cd08d98502dad2fd",
   "size": [
     1264,
     2800
   ],
   "density_dpi": 560,
-  "captured_at": "2026-12-19T07:25:51.967267+00:00",
+  "captured_at": "2026-12-19T08:19:43.014446+00:00",
   "images": {
     "light": {
       "file": "after-light.png",
