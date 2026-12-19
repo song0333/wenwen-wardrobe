@@ -47,6 +47,7 @@ object WenwenTokens {
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
         val bottomBarPill: Color,       // 底栏滑动药丸，亮驼棕暗蜜桃半透明
         val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
+        val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
         val stateSelected: Color,       // 单品状态胶囊选中底
@@ -75,6 +76,7 @@ object WenwenTokens {
         bottomBarUnselected = Color(0xFF6E6E6E),
         bottomBarPill = Color(0x1FB98A5E),        // 驼棕 12%
         bottomBarPillPressed = Color(0x2EB98A5E), // 驼棕 18%
+        bottomBarShadow = Color(0x14000000),     // 黑 8%，原 16% 灰影过重
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
@@ -103,6 +105,7 @@ object WenwenTokens {
         bottomBarUnselected = Color(0xFFD3C2AC),
         bottomBarPill = Color(0x33F2A7B8),        // 蜜桃 20%
         bottomBarPillPressed = Color(0x42F2A7B8), // 蜜桃 26%
+        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗底再压一档防脏灰带
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
@@ -203,6 +206,8 @@ object WenwenTokens {
         val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
         const val pillSlideMs: Int = 160 // 药丸滑动时长，140-180 档内
         const val pressScale: Float = 0.95f    // 按下缩放
+        val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
+        val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
     }
 

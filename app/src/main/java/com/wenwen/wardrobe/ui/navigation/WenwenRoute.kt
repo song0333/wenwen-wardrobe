@@ -70,15 +70,25 @@ data class WenwenNavEntry(
 /**
  * 返回栈。纯逻辑，不依赖界面，方便单元测试。
  * 规则：点 Tab 回到该 Tab 根页并清空二级页；二级页压栈；
- * 返回先退二级页，根页返回交给系统退出；栈顶同路由同参数不重复压栈，
- * 同路由不同单品或搭配视为新页压栈。
+ * 返回先退二级页，衣橱和搭配根页返回回今日根页，只有今日根页
+ * 返回才交给系统退出（Issue #145 真机反馈：手势返回退出桌面）；
+ * 栈顶同路由同参数不重复压栈，同路由不同单品或搭配视为新页压栈。
+ * 系统手势返回与页面返回按钮共用 goBack 同一口径。
  */
 class WenwenNavigator(start: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today)) {
     private val stack = mutableListOf(start)
 
     val currentEntry: WenwenNavEntry get() = stack.last()
     val current: WenwenRoute get() = currentEntry.route
+
+    /** 栈里还有上一页可退。只表示栈深大于 1，不表示系统返回可用。 */
     val canGoBack: Boolean get() = stack.size > 1
+
+    /**
+     * 系统返回是否由 App 拦截：有上一页可退，或当前不在今日根页
+     * （衣橱和搭配根页回今日）。只有今日根页为 false，交给系统退出。
+     */
+    val canHandleSystemBack: Boolean get() = canGoBack || current != WenwenRoute.Today
 
     /** 当前所在的 Tab 根页，底栏选中态用它判断。 */
     val currentTab: WenwenRoute get() = stack.first().route
@@ -101,10 +111,19 @@ class WenwenNavigator(start: WenwenNavEntry = WenwenNavEntry(WenwenRoute.Today))
         stack.add(WenwenNavEntry(route))
     }
 
-    /** 返回 true 表示已退回上一页；false 表示已在根页，交给系统处理。 */
+    /**
+     * 返回 true 表示已退回上一页或回今日根页；
+     * false 只发生在今日根页，交给系统退出。
+     */
     fun goBack(): Boolean {
-        if (!canGoBack) return false
-        stack.removeAt(stack.lastIndex)
-        return true
+        if (canGoBack) {
+            stack.removeAt(stack.lastIndex)
+            return true
+        }
+        if (current != WenwenRoute.Today) {
+            selectTab(WenwenRoute.Today)
+            return true
+        }
+        return false
     }
 }

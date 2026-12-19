@@ -65,6 +65,75 @@ class NavigationTest {
         assertFalse(navigator.canGoBack)
     }
 
+    // Issue #145：手势返回退出桌面。衣橱和搭配根页栈深为 1，
+    // 旧口径 canGoBack=false，系统返回不拦截直接退出；
+    // 新口径只有今日根页交给系统，衣橱和搭配根页回今日。
+
+    @Test fun todayRootBackIsLeftToSystem() {
+        val navigator = WenwenNavigator()
+        assertFalse(navigator.canHandleSystemBack)
+        assertFalse(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+    }
+
+    @Test fun wardrobeRootBackReturnsToToday() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        assertFalse(navigator.canGoBack)
+        assertTrue(navigator.canHandleSystemBack)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+        assertFalse(navigator.canHandleSystemBack)
+    }
+
+    @Test fun matchRootBackReturnsToToday() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Match)
+        assertTrue(navigator.canHandleSystemBack)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+    }
+
+    @Test fun tryOnBackReturnsToPreviousPage() {
+        val navigator = WenwenNavigator()
+        navigator.navigate(WenwenRoute.TryOn)
+        assertTrue(navigator.canHandleSystemBack)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+        // 搭配进试穿，返回回搭配而不是今日
+        navigator.selectTab(WenwenRoute.Match)
+        navigator.navigate(WenwenRoute.TryOn)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Match, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+    }
+
+    @Test fun itemDetailBackReturnsToWardrobeThenToday() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.ItemDetail, itemId = "coat")
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Wardrobe, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+        assertFalse(navigator.goBack())
+    }
+
+    @Test fun settingsSecondaryBackStepByStep() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(WenwenRoute.Settings)
+        navigator.navigate(WenwenRoute.NotificationSettings)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Settings, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Wardrobe, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Today, navigator.current)
+        assertFalse(navigator.canHandleSystemBack)
+    }
+
     @Test fun duplicateNavigationDoesNotStack() {
         val navigator = WenwenNavigator()
         navigator.navigate(WenwenRoute.Settings)

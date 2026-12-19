@@ -1798,7 +1798,10 @@ fun WenwenApp(
     version
     val route = navigator.current
 
-    BackHandler(enabled = navigator.canGoBack) {
+    // 只有今日根页不拦截，交给系统退出；衣橱和搭配根页回今日，
+    // 二级页退上一页（Issue #145）。enabled 只看 canGoBack 时
+    // 衣橱和搭配根页栈深为 1，手势返回会直接退出桌面。
+    BackHandler(enabled = navigator.canHandleSystemBack) {
         // 系统返回与页面返回同一清理口径：选择器取消不改搭配。
         if (route == WenwenRoute.ItemSelector) selectorContext = null
         navigator.goBack()
@@ -1999,11 +2002,8 @@ fun WenwenApp(
                         version++
                     },
                     onBack = {
-                        if (navigator.canGoBack) {
-                            navigator.goBack()
-                        } else {
-                            navigator.selectTab(WenwenRoute.Today)
-                        }
+                        // 搭配根页 goBack 回今日，与系统手势同一口径（Issue #145）
+                        navigator.goBack()
                         version++
                     },
                     modifier = Modifier.fillMaxSize(),
