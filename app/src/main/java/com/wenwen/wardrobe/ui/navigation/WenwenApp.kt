@@ -10,13 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -2961,25 +2955,27 @@ fun WenwenApp(
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
     // 页面可保存状态按 Tab 加路由加参数隔离（Issue #183）：
     // 切 Tab 回来滚动与筛选还在，栈移除后由 onChanged 清理。
-    AnimatedContent(
-        targetState = WenwenTransitionTarget(navState.activeTab, navState.currentEntry),
-        contentKey = { it.stateKey },
-        transitionSpec = {
-            if (reduceMotion) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                fadeIn(tween(WenwenTransitions.ENTER_FADE_MS)) togetherWith
-                    fadeOut(tween(WenwenTransitions.EXIT_FADE_MS))
-            }
-        },
-        modifier = Modifier.graphicsLayer {
+    // 单页淡入：不用 AnimatedContent 双页同场，避免退出页与进入页
+    // 同时组合导致状态与节点重复（Issue #194 测试证据）。
+    val frame = WenwenTransitionTarget(navState.activeTab, navState.currentEntry)
+    val enterAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(frame.stateKey, reduceMotion) {
+        if (reduceMotion) {
+            enterAlpha.snapTo(1f)
+        } else {
+            enterAlpha.snapTo(0f)
+            enterAlpha.animateTo(1f, tween(WenwenTransitions.ENTER_FADE_MS))
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
             val scale = WenwenTransitions.predictiveScale(backProgress, reduceMotion)
             scaleX = scale
             scaleY = scale
-            alpha = WenwenTransitions.predictiveAlpha(backProgress, reduceMotion)
+            alpha = enterAlpha.value *
+                WenwenTransitions.predictiveAlpha(backProgress, reduceMotion)
         },
-        label = "route-transition",
-    ) { frame ->
+    ) {
     val route = frame.entry.route
     saveableStateHolder.SaveableStateProvider(
         key = frame.stateKey,
