@@ -80,6 +80,13 @@ jobs:
           adb -s emulator-5554 shell setprop persist.sys.timezone Asia/Shanghai || true
           adb -s emulator-5554 shell cmd overlay enable com.android.internal.systemui.navbar.gestural >/dev/null 2>&1 || true
           adb -s emulator-5554 shell settings put secure navigation_mode 2
+          # 冻结日期到基准图同日（2026-12-20 Asia/Shanghai）：今日推荐
+          # 按日期轮换，不冻结则跨日候选图与基准必然不同，无法同定义对比。
+          adb -s emulator-5554 root >/dev/null 2>&1 || true
+          adb -s emulator-5554 wait-for-device
+          adb -s emulator-5554 shell settings put global auto_time 0 || true
+          adb -s emulator-5554 shell date 122009302026.00 || true
+          adb -s emulator-5554 shell date
           adb -s emulator-5554 shell settings put global sysui_demo_allowed 1
           adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
           adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 >/dev/null
