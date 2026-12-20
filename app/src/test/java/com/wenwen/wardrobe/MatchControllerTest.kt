@@ -19,8 +19,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
-/** 搭配页规则：锁定不动、空部位补齐、补全失败保留已选、只列未删除单品。 */
+/** 搭配页规则：补全只填空位、随机只换未锁定、不满五件可保存、只列未删除单品。 */
 class MatchControllerTest {
 
     /** 走完保存状态机：beginSave 拿请求，落库成功回执 completeSave。 */
@@ -36,7 +37,6 @@ class MatchControllerTest {
     fun demoMatchesDesignFiveItemsTopLocked() {
         val controller = demoMatchController()
         assertEquals(5, controller.selectedCount)
-        assertEquals(100, controller.completionPercent)
         assertEquals("针织打底", controller.itemOf(MatchSlot.TOP)?.name)
         assertEquals("直筒西裤", controller.itemOf(MatchSlot.BOTTOM)?.name)
         assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
@@ -54,32 +54,87 @@ class MatchControllerTest {
         assertEquals(demoMatchPool.count { it.slot == MatchSlot.TOP }, topOptions.size)
     }
 
+    /** Issue #235：五件选齐时补全无事可做，已选不论锁定与否都不换。 */
     @Test
-    fun aiCompleteKeepsLockedAndRotatesUnlocked() {
+    fun aiCompleteOnlyFillsEmptyAndKeepsSelected() {
         val controller = demoMatchController()
-        val lockedTop = controller.itemOf(MatchSlot.TOP)
-        val beforeBottom = controller.itemOf(MatchSlot.BOTTOM)
-        assertTrue(controller.aiComplete())
-        assertEquals(lockedTop, controller.itemOf(MatchSlot.TOP))
-        assertNotEquals(beforeBottom, controller.itemOf(MatchSlot.BOTTOM))
-        assertEquals(100, controller.completionPercent)
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+        val outcome = controller.aiComplete()
+        assertFalse(outcome.changed)
+        assertEquals(emptyList<MatchSlot>(), outcome.missingSlots)
+        MatchSlot.entries.forEach { slot ->
+            assertEquals(before[slot], controller.itemOf(slot))
+        }
     }
 
+    /** Issue #235：补全只填空位，其余已选原位不动。 */
     @Test
     fun aiCompleteFillsEmptySlot() {
         val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
         assertNull(controller.itemOf(MatchSlot.ACCESSORY))
-        assertEquals(80, controller.completionPercent)
-        assertTrue(controller.aiComplete())
+        val outcome = controller.aiComplete()
+        assertTrue(outcome.changed)
+        assertEquals(emptyList<MatchSlot>(), outcome.missingSlots)
         assertEquals("小号托特包", controller.itemOf(MatchSlot.ACCESSORY)?.name)
-        assertEquals(100, controller.completionPercent)
+        MatchSlot.entries.filter { it != MatchSlot.ACCESSORY }.forEach { slot ->
+            assertEquals(before[slot], controller.itemOf(slot))
+        }
+        assertEquals(5, controller.selectedCount)
+    }
+
+    /** Issue #235：池里补不上的空位留空报缺口，能补的照常补，不回滚。 */
+    @Test
+    fun aiCompletePartialFillReportsMissingSlots() {
+        val pool = demoMatchPool.filter {
+            it.id in setOf("top-knit", "bottom-trousers", "shoes-loafers")
+        }
+        val controller = MatchController(
+            pool = pool,
+            initialSelections = mapOf(
+                MatchSlot.TOP to pool.first { it.id == "top-knit" },
+            ),
+        )
+        val outcome = controller.aiComplete()
+        assertTrue(outcome.changed)
+        assertEquals("bottom-trousers", controller.itemOf(MatchSlot.BOTTOM)?.id)
+        assertEquals("shoes-loafers", controller.itemOf(MatchSlot.SHOES)?.id)
+        assertEquals(
+            listOf(MatchSlot.OUTERWEAR, MatchSlot.ACCESSORY),
+            outcome.missingSlots,
+        )
+        assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
+    }
+
+    /** Issue #235：已选上衣时下装不填连衣裙；已选连衣裙时上衣留空不算缺口。 */
+    @Test
+    fun aiCompleteDressGuards() {
+        val dress = realItem("r-dress", Category.DRESS, "我的长裙").toMatchItem()
+        val top = realItem("r-top", Category.TOP, "我的上衣").toMatchItem()
+        val withTop = MatchController(
+            pool = listOf(top, dress),
+            initialSelections = mapOf(MatchSlot.TOP to top),
+        )
+        val outcome = withTop.aiComplete()
+        assertNull(withTop.itemOf(MatchSlot.BOTTOM))
+        assertTrue(MatchSlot.BOTTOM in outcome.missingSlots)
+
+        val withDress = MatchController(
+            pool = listOf(top, dress),
+            initialSelections = mapOf(MatchSlot.BOTTOM to dress),
+        )
+        val dressOutcome = withDress.aiComplete()
+        assertNull(withDress.itemOf(MatchSlot.TOP))
+        assertFalse(MatchSlot.TOP in dressOutcome.missingSlots)
     }
 
     @Test
     fun aiCompleteFailureKeepsSelections() {
         val controller = demoMatchController(emptySlot = MatchSlot.SHOES)
         val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
-        assertFalse(controller.aiComplete(fail = true))
+        val outcome = controller.aiComplete(fail = true)
+        assertFalse(outcome.changed)
+        assertEquals(listOf(MatchSlot.SHOES), outcome.missingSlots)
         MatchSlot.entries.forEach { slot ->
             assertEquals(before[slot], controller.itemOf(slot))
         }
@@ -108,28 +163,45 @@ class MatchControllerTest {
         assertTrue(controller.replace(MatchSlot.TOP, whiteShirt))
     }
 
+    /** Issue #235：真随机只换一件未锁定部位，锁定件永不动，种子可复现。 */
     @Test
-    fun randomReplaceOneSkipsLocked() {
+    fun randomReplaceOneIsRandomAndKeepsLocked() {
+        val changedSlots = mutableSetOf<MatchSlot>()
+        for (seed in 1..40) {
+            val controller = demoMatchController()
+            val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+            assertTrue(controller.randomReplaceOne(Random(seed)))
+            assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
+            val changed = MatchSlot.entries.filter {
+                controller.itemOf(it) != before[it]
+            }
+            assertEquals(1, changed.size)
+            changedSlots += changed.single()
+        }
+        // 真随机不是永远换第一个未锁定部位：40 个种子至少换到两个部位
+        assertTrue(changedSlots.size >= 2)
+
         val controller = demoMatchController()
-        val lockedTop = controller.itemOf(MatchSlot.TOP)
-        assertTrue(controller.randomReplaceOne())
-        assertEquals(lockedTop, controller.itemOf(MatchSlot.TOP))
         // 全部锁定后随机换一件无事可做
         MatchSlot.entries.forEach { slot ->
             if (!controller.isLocked(slot)) controller.toggleLock(slot)
         }
-        assertFalse(controller.randomReplaceOne())
+        assertFalse(controller.randomReplaceOne(Random(1)))
     }
 
+    /** Issue #235：不满五件、配饰留空也能保存；一件没选不能保存。 */
     @Test
-    fun emptySlotCannotLockAndSaveNeedsComplete() {
+    fun emptySlotCannotLockAndPartialSaveAllowed() {
         val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
         assertFalse(controller.toggleLock(MatchSlot.ACCESSORY))
-        assertFalse(controller.saveSuccessfully())
-        assertFalse(controller.isSaved)
-        assertTrue(controller.aiComplete())
+        assertEquals(4, controller.selectedCount)
+        assertTrue(controller.canSave)
         assertTrue(controller.saveSuccessfully())
         assertTrue(controller.isSaved)
+
+        val empty = MatchController(pool = demoMatchPool)
+        assertFalse(empty.canSave)
+        assertNull(empty.beginSave())
     }
 
     @Test
@@ -151,7 +223,7 @@ class MatchControllerTest {
         }
         assertTrue(controller.saveSuccessfully())
         val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
-        assertFalse(controller.aiComplete())
+        assertFalse(controller.aiComplete().changed)
         assertTrue(controller.isSaved)
         MatchSlot.entries.forEach { slot ->
             assertEquals(before[slot], controller.itemOf(slot))
@@ -168,46 +240,60 @@ class MatchControllerTest {
             initialSelections = only.associateBy { it.slot },
         )
         assertTrue(controller.saveSuccessfully())
-        assertFalse(controller.aiComplete())
+        assertFalse(controller.aiComplete().changed)
         assertTrue(controller.isSaved)
     }
 
+    /** Issue #235：外套留空不满五件也能保存，补全后五件齐。 */
     @Test
-    fun outerwearSlotOrderAndEmptyOuterwearBlocksSave() {
+    fun outerwearSlotOrderAndEmptyOuterwearCanSave() {
         assertEquals(
             listOf("上衣", "下装", "外套", "鞋", "配饰"),
             MatchSlot.entries.map { it.label },
         )
         val controller = demoMatchController(emptySlot = MatchSlot.OUTERWEAR)
         assertNull(controller.itemOf(MatchSlot.OUTERWEAR))
-        assertEquals(80, controller.completionPercent)
-        assertFalse(controller.saveSuccessfully())
-        assertTrue(controller.aiComplete())
-        assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
-        assertEquals(100, controller.completionPercent)
+        assertEquals(4, controller.selectedCount)
         assertTrue(controller.saveSuccessfully())
+        assertTrue(controller.aiComplete().changed)
+        assertEquals("羊绒大衣", controller.itemOf(MatchSlot.OUTERWEAR)?.name)
+        assertEquals(5, controller.selectedCount)
     }
 
     /**
-     * 穿了记录后台信号影响补全排序（Issue #132）：无信号时下装轮换到
-     * 牛仔裤；牛仔裤穿得多、半裙没穿过时，补全改选半裙。空配饰部位
-     * 同样选穿得最少的包。锁定上衣不受信号影响。
+     * 穿了记录后台信号影响补全排序（Issue #132、#235）：下装与配饰
+     * 两个空位，无信号时按池顺序填直筒西裤和小号托特包；西裤和托特包
+     * 穿得多时改填没穿过的半裙和腋下包。已选上衣不被信号换掉。
      */
     @Test
     fun aiCompleteRanksByWearSignal() {
-        val plain = demoMatchController()
-        assertTrue(plain.aiComplete())
-        assertEquals("bottom-jeans", plain.itemOf(MatchSlot.BOTTOM)?.id)
+        fun controllerWithEmptyBottomAndAccessory(): MatchController {
+            val bySlot = demoMatchPool.groupBy { it.slot }
+            return MatchController(
+                pool = demoMatchPool,
+                initialSelections = mapOf(
+                    MatchSlot.TOP to bySlot.getValue(MatchSlot.TOP).first(),
+                    MatchSlot.OUTERWEAR to bySlot.getValue(MatchSlot.OUTERWEAR).first(),
+                    MatchSlot.SHOES to bySlot.getValue(MatchSlot.SHOES).first(),
+                ),
+                initialLocked = setOf(MatchSlot.TOP),
+            )
+        }
 
-        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val plain = controllerWithEmptyBottomAndAccessory()
+        assertTrue(plain.aiComplete().changed)
+        assertEquals("bottom-trousers", plain.itemOf(MatchSlot.BOTTOM)?.id)
+        assertEquals("bag-tote", plain.itemOf(MatchSlot.ACCESSORY)?.id)
+
+        val controller = controllerWithEmptyBottomAndAccessory()
         controller.wearSignals = mapOf(
-            "bottom-jeans" to WearSignal(count = 9, lastWornEpochDay = 20_000L),
-            "bottom-trousers" to WearSignal(count = 3, lastWornEpochDay = 19_990L),
+            "bottom-trousers" to WearSignal(count = 9, lastWornEpochDay = 20_000L),
+            "bottom-jeans" to WearSignal(count = 3, lastWornEpochDay = 19_990L),
             "bag-tote" to WearSignal(count = 5, lastWornEpochDay = 20_000L),
             "bag-canvas" to WearSignal(count = 1, lastWornEpochDay = 19_900L),
             "top-knit" to WearSignal(count = 99, lastWornEpochDay = 20_000L),
         )
-        assertTrue(controller.aiComplete())
+        assertTrue(controller.aiComplete().changed)
         assertEquals("bottom-skirt", controller.itemOf(MatchSlot.BOTTOM)?.id)
         assertEquals("bag-underarm", controller.itemOf(MatchSlot.ACCESSORY)?.id)
         assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
@@ -351,7 +437,7 @@ class MatchControllerTest {
         assertEquals(MatchSaveState.Saving, controller.saveState)
         assertNull(controller.beginSave())
         assertFalse(controller.toggleLock(MatchSlot.TOP))
-        assertFalse(controller.aiComplete())
+        assertFalse(controller.aiComplete().changed)
         assertFalse(controller.randomReplaceOne())
 
         assertTrue(controller.failSave(request!!, "保存失败，当前选择还在，可以再试一次。"))

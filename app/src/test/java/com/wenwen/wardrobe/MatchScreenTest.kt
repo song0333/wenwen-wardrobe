@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.SaveOutfitResult
+import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -51,8 +52,11 @@ class MatchScreenTest {
         assertEquals(WenwenRoute.Shuffle, navigated)
     }
 
-    /** Issue #139：滚到底时底部次级入口必须完整可达可点，不被底栏安全区吞掉。 */
-    @Test fun bottomEntriesReachableAfterScroll() {
+    /**
+     * Issue #235：AI 补全与保存常驻底栏上方，首屏不滚动就可见可点；
+     * 随机换一件、查看预览在滚动区，滚到底完整可达不被底栏吞掉。
+     */
+    @Test fun stickyActionsVisibleAndBottomEntriesReachable() {
         var navigated: WenwenRoute? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -70,10 +74,11 @@ class MatchScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("AI 补全")
-            .performScrollTo().assertIsDisplayed().performClick()
+            .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo().assertIsDisplayed().performClick()
+            .assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("随机换一件未锁定的单品")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("查看试穿预览")
@@ -99,11 +104,38 @@ class MatchScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo().performClick()
+            .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("保存失败，当前选择还在，可以再试一次。")
-            .performScrollTo().assertIsDisplayed()
+            .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
         composeRule.onNodeWithText("针织打底").assertExists()
+    }
+
+    /** Issue #235：配饰留空不满五件点保存能发起落库，不再拦选齐。 */
+    @Test fun partialOutfitSaveReachesHost() {
+        var saveRequests = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchScreen(
+                    onNavigate = {},
+                    state = MatchUiState.Content(),
+                    controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
+                    isDemo = true,
+                    onSaveOutfit = {
+                        saveRequests++
+                        SaveOutfitResult.Failure(
+                            "演示数据不能保存，录入真实衣服后就能保存。",
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("保存这套搭配")
+            .assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, saveRequests)
+        composeRule.onNodeWithText("演示数据不能保存，录入真实衣服后就能保存。")
+            .assertIsDisplayed()
     }
 }
