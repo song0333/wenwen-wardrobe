@@ -241,11 +241,15 @@ acquire_publish_lock() {
     fi
     empty_retries=0
     # 锁被占：读锁提交时间算锁龄（续租会推进提交时间，活锁
-    # 锁龄始终新鲜）。读不到就当活锁等待，不猜死锁。
+    # 锁龄始终新鲜）。读不到或解析失败（空、非数字）就当活锁
+    # 等待，不猜死锁，也不能让非数字进算术把脚本打崩。锁龄
+    # 恰等于阈值不算超阈值（下面只判大于）；锁提交时间在
+    # 未来（时钟偏差）锁龄为负，同样按活锁等待超时处理。
     remote_epoch=""
     if git fetch -q --depth 1 origin "$LOCK_REF" 2>/dev/null; then
       remote_epoch="$(git show -s --format=%ct FETCH_HEAD 2>/dev/null || true)"
     fi
+    case "$remote_epoch" in ''|*[!0-9]*) remote_epoch="" ;; esac
     now="$(date +%s)"
     if [ -n "$remote_epoch" ] && [ $((now - remote_epoch)) -gt "$stale" ]; then
       # 永不自动打破（Wangmin P1 在途写入）：锁龄超阈值只说明

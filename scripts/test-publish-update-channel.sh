@@ -103,6 +103,33 @@ PYEOF
 esac
 GHEOF
 chmod +x "$TMP/bin/gh"
+# 假 git/date 只为锁龄边界用例（第 26 节）注入确定性输入：
+# FAKE_LOCK_EPOCH_OUTPUT 设定时，读锁提交时间那一次 git show
+# 返回指定原文（模拟时间戳解析失败）；FAKE_NOW_EPOCH 设定时，
+# date +%s 从该值起每次调用递增 1 秒（真实时钟测“锁龄恰等于
+# 阈值”必然竞态）。未设定时全部透传真实命令，不影响其它用例。
+REAL_GIT="$(command -v git)"
+REAL_DATE="$(command -v date)"
+cat > "$TMP/bin/git" <<GITEOF
+#!/usr/bin/env bash
+if [ -n "\${FAKE_LOCK_EPOCH_OUTPUT+x}" ] \
+    && [ "\$*" = "show -s --format=%ct FETCH_HEAD" ]; then
+  printf '%s\n' "\$FAKE_LOCK_EPOCH_OUTPUT"
+  exit 0
+fi
+exec "$REAL_GIT" "\$@"
+GITEOF
+cat > "$TMP/bin/date" <<DATEEOF
+#!/usr/bin/env bash
+if [ -n "\${FAKE_NOW_EPOCH:-}" ] && [ "\${1:-}" = "+%s" ]; then
+  n="\$(cat "\$FAKE_NOW_FILE")"
+  echo "\$((n + 1))" > "\$FAKE_NOW_FILE"
+  echo "\$((FAKE_NOW_EPOCH + n))"
+  exit 0
+fi
+exec "$REAL_DATE" "\$@"
+DATEEOF
+chmod +x "$TMP/bin/git" "$TMP/bin/date"
 export PATH="$TMP/bin:$PATH"
 export FAKE_ASSETS="$TMP/assets"
 export FAKE_GH_LOG="$TMP/gh.log"
@@ -158,7 +185,8 @@ make_updates_repo() { # existing-manifest-content-or-empty
   unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL FAKE_SOURCE_DRAFT \
     FAKE_UPLOAD_DELAY FAKE_UPDATE_DOWNLOAD_FAIL FAKE_UPLOAD_FAIL_ON \
     PUBLISH_LOCK_TIMEOUT_SECONDS PUBLISH_LOCK_POLL_SECONDS \
-    PUBLISH_LOCK_STALE_SECONDS PUBLISH_LOCK_RENEW_SECONDS || true
+    PUBLISH_LOCK_STALE_SECONDS PUBLISH_LOCK_RENEW_SECONDS \
+    FAKE_NOW_EPOCH FAKE_LOCK_EPOCH_OUTPUT || true
   rm -f "$FAKE_GH_LOG.upload-failed"
 }
 
@@ -648,6 +676,61 @@ check "合法STALE=9999999999 正常发布" "$?"
 [ "$(channel_version)" = "0.1.0-test.32" ]
 check "合法STALE上限渠道推进" "$?"
 
+
+
+# 26 锁龄边界三例（终审补测）：恰等于阈值、锁时间戳在未来、
+# 时间戳解析失败，都不许误判疑似死锁 fail-closed，只能按
+# 活锁等待、等待超时报错；渠道与资产不动、别人的锁保留。
+# 假 date 从 FAKE_NOW_EPOCH 起每次调用递增 1 秒：脚本先取
+# 一次算等待截止、再取一次算锁龄，所以首轮锁龄判断的
+# now = FAKE_NOW_EPOCH + 1。等待超时设 1 秒，首轮判断完
+# 即超时退出，三例都确定性落在超时分支而非疑似死锁分支。
+lock_boundary_case() { # name lock-epoch stale [fake-epoch-output...]
+  local name="$1" lock_epoch="$2" stale="$3"
+  make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+  make_assets 0.1.0-test.32 100320
+  LOCK_SHA="$(echo "publish lock v0.1.0-test.32 boundary" | \
+    GIT_AUTHOR_DATE="@$lock_epoch +0000" \
+    GIT_COMMITTER_DATE="@$lock_epoch +0000" \
+    git -C "$TMP/seed" commit-tree 'HEAD^{tree}' -p HEAD)"
+  git -C "$TMP/seed" push -q origin \
+    "$LOCK_SHA:refs/locks/publish-v0.1.0-test.32"
+  echo 0 > "$TMP/fake-now-count"
+  if [ "$#" -ge 4 ]; then
+    FAKE_NOW_EPOCH=1800000000 FAKE_NOW_FILE="$TMP/fake-now-count" \
+      FAKE_LOCK_EPOCH_OUTPUT="$4" \
+      PUBLISH_LOCK_TIMEOUT_SECONDS=1 PUBLISH_LOCK_POLL_SECONDS=1 \
+      PUBLISH_LOCK_STALE_SECONDS="$stale" \
+      scripts/publish-update-channel.sh v0.1.0-test.32 \
+      >"$TMP/out26" 2>&1
+  else
+    FAKE_NOW_EPOCH=1800000000 FAKE_NOW_FILE="$TMP/fake-now-count" \
+      PUBLISH_LOCK_TIMEOUT_SECONDS=1 PUBLISH_LOCK_POLL_SECONDS=1 \
+      PUBLISH_LOCK_STALE_SECONDS="$stale" \
+      scripts/publish-update-channel.sh v0.1.0-test.32 \
+      >"$TMP/out26" 2>&1
+  fi
+  [ "$?" -ne 0 ]; check "$name 等待超时报错不无锁发布" "$?"
+  grep -q "等待 1 秒超时" "$TMP/out26" \
+    && ! grep -q "永不自动打破" "$TMP/out26"
+  check "$name 按活锁等待不误判疑似死锁" "$?"
+  [ "$(channel_version)" = "0.1.0-test.31" ]
+  check "$name 渠道不变" "$?"
+  [ ! -s "$FAKE_GH_LOG" ]; check "$name 未改更新仓资产" "$?"
+  [ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$LOCK_SHA" ]
+  check "$name 别人的锁原样保留" "$?"
+}
+# 锁龄恰等于阈值：now=1800000001，锁龄 1800 = 阈值 1800，
+# 只判大于才算超阈值，等于不算。
+lock_boundary_case "锁龄等于阈值" 1799998201 1800
+# 锁时间戳在未来（时钟偏差）：锁龄为负，不误判疑似死锁。
+lock_boundary_case "锁时间戳在未来" 1800003600 1800
+# 时间戳解析失败：非数字与空输出都当读不到按活锁等待，
+# 非数字绝不能进算术把脚本打崩（旧代码 set -u 下直接报错
+# 退出、连等待超时说明都没有）。阈值设 1：若误把解析失败
+# 当锁龄 0 时代，立刻就会误判疑似死锁。
+lock_boundary_case "锁时间戳非数字" 1799998201 1 not-a-number
+lock_boundary_case "锁时间戳空输出" 1799998201 1 ""
 
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done
