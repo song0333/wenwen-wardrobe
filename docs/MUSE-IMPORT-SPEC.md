@@ -130,6 +130,72 @@
   promptVersion、photoHash、lastRecognizedAt、lastUserEditedAt
   不许出现在 params 里，出现按未知字段忽略。来源和时间由 App 入库时写。
 
+## 参数适用表（方案 A，Issue #239）
+
+params 字段不是每个品类都能填，分两层，口径不能混写：
+
+- 硬禁填（✕）：解析器明文校验（MusePackageParser applicability，
+  共 12 个字段，另加 subcategory 跨组），填了整包拒绝、一件不导入。
+  sleeveLength、sleeveShape、neckline、closure 只许
+  TOP/DRESS/OUTERWEAR；waistline 只许 BOTTOM/DRESS；
+  bottomShape 只许 BOTTOM；shoeShape 只许 SHOES；
+  bagShape、bagSize 只许 BAG；sheerness 只许
+  TOP/BOTTOM/DRESS/OUTERWEAR；pairsWithBottom 只许
+  TOP/DRESS/OUTERWEAR；pairsWithTopLength 只许 BOTTOM/DRESS；
+  subcategory 必须属于本件 category 分组，跨组整包拒绝。
+- 软禁填（—）：TAG-PARAMS-SPEC 标注适用服装或语义不成立，
+  解析器当前不拦、不会整包拒绝，但会污染待确认与推荐，
+  产包方不填。文档与提示词不许把软禁写成整包拒绝。
+- 许填（✓）：可填，看不准仍留空，既有口径不变。
+
+下表覆盖全部 41 个 params 字段。列依次为 TOP 上衣、BOTTOM 下装、
+DRESS 连衣裙、OUTERWEAR 外套、SHOES 鞋、BAG 包、ACCESSORY 配饰、
+OTHER 其他。
+
+| 字段 | TOP | BOTTOM | DRESS | OUTERWEAR | SHOES | BAG | ACCESSORY | OTHER |
+|---|---|---|---|---|---|---|---|---|
+| subcategory（同组） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| secondaryColors | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| colorFamily | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| lightness | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| temperature | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| saturation | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| pattern | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| patternIntensity | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| silhouette | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| length | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| sleeveLength | ✓ | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| sleeveShape | ✓ | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| neckline | ✓ | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| waistline | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ | ✕ |
+| bottomShape | ✕ | ✓ | ✕ | ✕ | ✕ | ✕ | ✕ | ✕ |
+| closure | ✓ | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| details | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| shoeShape | ✕ | ✕ | ✕ | ✕ | ✓ | ✕ | ✕ | ✕ |
+| bagShape | ✕ | ✕ | ✕ | ✕ | ✕ | ✓ | ✕ | ✕ |
+| bagSize | ✕ | ✕ | ✕ | ✕ | ✕ | ✓ | ✕ | ✕ |
+| materialLook | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| texture | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| thickness | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | — |
+| warmth | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | — |
+| sheerness | ✓ | ✓ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| tempRange | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| traits | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| styleTags | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| occasions | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| formality | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| prominence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| layerRoles | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| canLayerInner | ✓ | — | ✓ | ✓ | — | — | — | — |
+| canLayerOuter | ✓ | — | ✓ | ✓ | — | — | — | — |
+| pairsWithBottom | ✓ | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ |
+| pairsWithTopLength | ✕ | ✓ | ✓ | ✕ | ✕ | ✕ | ✕ | ✕ |
+| pairsWithShoes | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | — |
+| conflictPatterns | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| conflictColorFamilies | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| needsWaistDefinition | ✓ | ✓ | ✓ | — | — | — | — | — |
+| stylingTips | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
 ## 置信度语义
 
 - confidence 的键是字段键，含身份层三键 category、name、seasons
