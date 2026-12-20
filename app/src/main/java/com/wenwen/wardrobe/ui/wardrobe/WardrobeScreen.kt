@@ -315,15 +315,30 @@ fun WardrobeScreen(
         scope.launch { gridState.scrollToItem(0) }
     }
     var previewEntry by remember { mutableStateOf<WardrobeEntry?>(null) }
-    var previewPhotos by remember { mutableStateOf<List<ItemPhoto>>(emptyList()) }
-    var previewPhotosLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(previewEntry?.id) {
+    // 照片组状态绑单品 id（Issue #292 终审）：快速切换不串图，
+    // 读取失败保留失败态给重试，不冒充单图成功。
+    var previewPhotoState by remember {
+        mutableStateOf<Triple<String, List<ItemPhoto>, Boolean>?>(null)
+    }
+    var previewPhotoFailed by remember { mutableStateOf(false) }
+    var previewRetrySeq by remember { mutableStateOf(0) }
+    LaunchedEffect(previewEntry?.id, previewRetrySeq) {
         val entry = previewEntry ?: return@LaunchedEffect
-        previewPhotos = emptyList()
-        previewPhotosLoaded = false
-        previewPhotos = runCatching { itemPhotosFor(entry.id) }
-            .getOrDefault(emptyList())
-        previewPhotosLoaded = true
+        previewPhotoState = Triple(entry.id, emptyList(), false)
+        previewPhotoFailed = false
+        try {
+            val photos = itemPhotosFor(entry.id)
+            if (previewEntry?.id == entry.id) {
+                previewPhotoState = Triple(entry.id, photos, true)
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (previewEntry?.id == entry.id) {
+                previewPhotoState = Triple(entry.id, emptyList(), true)
+                previewPhotoFailed = true
+            }
+        }
     }
     var consumedFilterSeq by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(externalFilterRequest) {
@@ -600,12 +615,20 @@ fun WardrobeScreen(
         previewEntry?.let { entry ->
             WardrobeLongPressPreview(
                 entry = entry,
-                photos = previewPhotos,
-                photosLoaded = previewPhotosLoaded,
+                photos = previewPhotoState
+                    ?.takeIf { it.first == entry.id }?.second.orEmpty(),
+                photosLoaded = previewPhotoState
+                    ?.takeIf { it.first == entry.id }?.third == true,
+                photosFailed = previewPhotoFailed,
+                onRetryPhotos = { previewRetrySeq++ },
                 isDemo = isDemo,
                 reduceMotion = reduceMotion,
                 photoFileFor = photoFileFor,
-                onDismiss = { previewEntry = null },
+                onDismiss = {
+                    previewEntry = null
+                    previewPhotoState = null
+                    previewPhotoFailed = false
+                },
                 onOpenDetail = {
                     previewEntry = null
                     onOpenItem(entry.id)

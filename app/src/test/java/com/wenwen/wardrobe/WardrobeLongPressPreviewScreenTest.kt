@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
-class WardrobeLongPressPreviewTest {
+class WardrobeLongPressPreviewScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     private fun entry() = WardrobeEntry(

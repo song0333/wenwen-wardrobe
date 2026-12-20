@@ -68,6 +68,8 @@ internal fun WardrobeLongPressPreview(
     entry: WardrobeEntry,
     photos: List<ItemPhoto>,
     photosLoaded: Boolean,
+    photosFailed: Boolean = false,
+    onRetryPhotos: () -> Unit = {},
     isDemo: Boolean,
     reduceMotion: Boolean,
     photoFileFor: (String) -> File?,
@@ -94,6 +96,15 @@ internal fun WardrobeLongPressPreview(
         initialPage = displayPhotos.indexOfFirst { it.isCover }.coerceAtLeast(0),
         pageCount = { displayPhotos.size },
     )
+    // 照片组异步到达后回到封面页（封面可能不是排序第一张）。
+    androidx.compose.runtime.LaunchedEffect(
+        entry.id, photosLoaded, displayPhotos.map { it.id },
+    ) {
+        if (photosLoaded && displayPhotos.size > 1) {
+            val cover = displayPhotos.indexOfFirst { it.isCover }
+            if (cover > 0) pagerState.scrollToPage(cover)
+        }
+    }
     val currentIndex = pagerState.currentPage.coerceIn(0, displayPhotos.lastIndex)
     val current = displayPhotos[currentIndex]
     fun goTo(index: Int) {
@@ -305,6 +316,23 @@ internal fun WardrobeLongPressPreview(
                             .background(colors.imageBadgeBackground)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
+                }
+            }
+            if (photosFailed) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "多图没读出来，先看封面",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onRetryPhotos) {
+                        Text("重新读取", color = colors.accentCamel)
+                    }
                 }
             }
             val previewTags = entry.tags.filter { it.isNotBlank() }.take(3)
