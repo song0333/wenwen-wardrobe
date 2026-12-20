@@ -52,7 +52,7 @@ class BackupArchiveTest {
                         kind = PhotoKind.FLAT, createdAt = 1000L, updatedAt = 2000L,
                     ),
                     ItemPhoto(
-                        id = "photo-2", itemId = "item-1", photoHash = hash,
+                        id = "photo-2", itemId = "item-1", photoHash = "d".repeat(64),
                         sortOrder = 2000, caption = "侧面", kind = PhotoKind.DETAIL,
                         createdAt = 1000L, updatedAt = 2000L,
                     ),
@@ -66,6 +66,13 @@ class BackupArchiveTest {
                 createdAt = 1000L,
                 updatedAt = 3000L,
                 deletedAt = 3000L,
+                photos = listOf(
+                    ItemPhoto(
+                        id = "photo-item-2", itemId = "item-2", photoHash = hash,
+                        sortOrder = 1000, isCover = true,
+                        createdAt = 1000L, updatedAt = 3000L, deletedAt = 3000L,
+                    ),
+                ),
             ),
         ),
         outfits = listOf(
@@ -81,8 +88,10 @@ class BackupArchiveTest {
 
     private fun photoDir(): File {
         val dir = temp.newFolder("photos-${System.nanoTime()}")
-        listOf("main", "list", "thumb").forEach { tier ->
-            File(dir, "$hash-$tier.webp").writeBytes(byteArrayOf(1, 2, 3, 4))
+        listOf(hash, "d".repeat(64)).forEach { h ->
+            listOf("main", "list", "thumb").forEach { tier ->
+                File(dir, "$h-$tier.webp").writeBytes(byteArrayOf(1, 2, 3, 4))
+            }
         }
         return dir
     }
@@ -121,7 +130,7 @@ class BackupArchiveTest {
         val parsed = BackupArchive.read(file, staging)
         assertEquals(sampleData(), parsed.data)
         assertEquals(setOf("item-1"), parsed.settings.likedItemIds)
-        assertEquals(3, parsed.photoNames.size)
+        assertEquals(6, parsed.photoNames.size)
         assertEquals(5000L, parsed.manifest.exportedAtMillis)
         assertTrue(File(staging, "$hash-main.webp").isFile)
     }

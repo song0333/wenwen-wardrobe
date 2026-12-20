@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.data.backup
 
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -88,12 +89,24 @@ object BackupMerge {
      * 列出两侧都有且内容不同的全部记录。无冲突记录（仅一侧、或两侧相同）
      * 不进预览，合并时自动处理。
      */
-    fun conflicts(local: WardrobeData, backup: WardrobeData): List<BackupConflictInfo> {
+    fun conflicts(
+        local: WardrobeData,
+        backup: WardrobeData,
+        backupFormatVersion: Int = BackupArchive.FORMAT_VERSION,
+    ): List<BackupConflictInfo> {
         val result = mutableListOf<BackupConflictInfo>()
         result += tableConflicts(
             "item", local.items, backup.items,
             id = { it.id }, label = { it.name },
             updatedAt = { it.updatedAt }, deleted = { it.deletedAt != null },
+            // 旧备份没有角度图信息：只比单品字段，不因本机多图误报冲突。
+            equal = { a, b ->
+                if (backupFormatVersion < 2) {
+                    a.copy(photos = emptyList()) == b.copy(photos = emptyList())
+                } else {
+                    a == b
+                }
+            },
         )
         result += tableConflicts(
             "outfit", local.outfits, backup.outfits,
@@ -116,14 +129,108 @@ object BackupMerge {
         local: WardrobeData,
         backup: WardrobeData,
         choices: Map<String, BackupConflictChoice> = emptyMap(),
+        backupFormatVersion: Int = BackupArchive.FORMAT_VERSION,
     ): WardrobeData = WardrobeData(
-        items = mergeTable("item", local.items, backup.items, choices, { it.id },
-            { it.updatedAt }, { it.deletedAt != null }),
+        items = mergeItems(local.items, backup.items, choices, backupFormatVersion),
         outfits = mergeTable("outfit", local.outfits, backup.outfits, choices, { it.id },
             { it.updatedAt }, { it.deletedAt != null }),
         wearRecords = mergeTable("wear", local.wearRecords, backup.wearRecords, choices,
             { it.id }, { it.updatedAt }, { it.deletedAt != null }),
     )
+
+    /**
+     * 单品合并：字段按冲突规则择优，照片组按 photo id 并集合并
+     * （Issue #272，codex 方案评审 P1）。同 id 墓碑优先、再取新，
+     * 两侧各自新增的角度图都不丢；旧备份没有角度图信息时并集
+     * 自然保留本机照片组。合并后封面对齐胜出记录的 photoHash，
+     * 同件活哈希重复只留一张。覆盖恢复不走这里，整包替换。
+     */
+    private fun mergeItems(
+        local: List<WardrobeItem>,
+        backup: List<WardrobeItem>,
+        choices: Map<String, BackupConflictChoice>,
+        backupFormatVersion: Int,
+    ): List<WardrobeItem> {
+        val merged = mergeTable(
+            "item", local, backup, choices, { it.id },
+            { it.updatedAt }, { it.deletedAt != null },
+        )
+        val localById = local.associateBy { it.id }
+        val backupById = backup.associateBy { it.id }
+        return merged.map { item ->
+            val localItem = localById[item.id]
+            val backupItem = backupById[item.id]
+            if (localItem == null || backupItem == null) {
+                item
+            } else {
+                item.copy(
+                    photos = unionPhotos(
+                        localItem, backupItem, item,
+                        includeBackupPhotos = backupFormatVersion >= 2,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun unionPhotos(
+        local: WardrobeItem,
+        backup: WardrobeItem,
+        winner: WardrobeItem,
+        includeBackupPhotos: Boolean,
+    ): List<ItemPhoto> {
+        val byId = linkedMapOf<String, ItemPhoto>()
+        val rows = local.photos +
+            if (includeBackupPhotos) backup.photos else emptyList()
+        rows.forEach { row ->
+            val existing = byId[row.id]
+            byId[row.id] = when {
+                existing == null -> row
+                existing.deletedAt != null && row.deletedAt == null -> existing
+                row.deletedAt != null && existing.deletedAt == null -> row
+                row.updatedAt > existing.updatedAt -> row
+                else -> existing
+            }
+        }
+        // 同件活哈希重复（两侧各加同一张图）：只留一张，封面优先。
+        val seenAliveHash = mutableSetOf<String>()
+        val deduped = byId.values
+            .sortedWith(
+                compareByDescending<ItemPhoto> { it.isCover }
+                    .thenBy { it.sortOrder }.thenBy { it.id },
+            )
+            .filter { row ->
+                row.deletedAt != null || seenAliveHash.add(row.photoHash)
+            }
+        if (winner.deletedAt != null) {
+            return deduped.map {
+                if (it.deletedAt == null && it.photoHash != winner.photoHash) {
+                    it.copy(isCover = false)
+                } else {
+                    it
+                }
+            }
+        }
+        val alive = deduped.filter { it.deletedAt == null }
+        if (alive.isEmpty()) return winner.photos
+        val target = alive.firstOrNull { it.photoHash == winner.photoHash }
+        return if (target != null) {
+            deduped.map {
+                if (it.deletedAt == null) it.copy(isCover = it.id == target.id) else it
+            }
+        } else {
+            val cover = alive.firstOrNull { it.isCover } ?: alive.first()
+            deduped.map {
+                when {
+                    it.id == cover.id -> it.copy(
+                        photoHash = winner.photoHash, isCover = true,
+                    )
+                    it.deletedAt == null -> it.copy(isCover = false)
+                    else -> it
+                }
+            }
+        }
+    }
 
     /** 默认赢家：修改时间新的胜；平局墓碑胜（删除不复活）；再平局保留本机。 */
     internal fun defaultChoice(
@@ -146,11 +253,12 @@ object BackupMerge {
         label: (T) -> String,
         updatedAt: (T) -> Long,
         deleted: (T) -> Boolean,
+        equal: (T, T) -> Boolean = { a, b -> a == b },
     ): List<BackupConflictInfo> {
         val backupById = backup.associateBy(id)
         return local.mapNotNull { localRow ->
             val backupRow = backupById[id(localRow)] ?: return@mapNotNull null
-            if (localRow == backupRow) return@mapNotNull null
+            if (equal(localRow, backupRow)) return@mapNotNull null
             BackupConflictInfo(
                 key = "$table:${id(localRow)}",
                 label = label(localRow),

@@ -11,6 +11,7 @@ import com.wenwen.wardrobe.data.backup.WardrobeData
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.local.toEntity
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -233,6 +234,60 @@ class BackupServiceTest {
         assertEquals(listOf("1"), service.loadData().items.map { it.id })
         // 照片仍被单品 1 引用，不许删
         assertTrue(File(context.filesDir, "photos/$hash-main.webp").exists())
+    }
+
+    @Test
+    fun expiredPhotoTombstonePurgedWithReferenceCount() = runBlocking {
+        // 段4（Issue #272）：删图墓碑超三十天删行删文件；
+        // 共用哈希与待确认保护哈希不删文件，未超期墓碑不动。
+        seed(item("1"), item("2"))
+        val photoDir = File(context.filesDir, "photos")
+        val old = now - 31L * 24 * 60 * 60 * 1000
+        val goneHash = "e".repeat(64)
+        val sharedHash = "f".repeat(64)
+        val pendingHash = "1".repeat(64)
+        listOf(goneHash, sharedHash, pendingHash).forEach { h ->
+            listOf("main", "list", "thumb").forEach { tier ->
+                File(photoDir, "$h-$tier.webp").writeBytes(byteArrayOf(9))
+            }
+        }
+        suspend fun photoRow(
+            id: String, itemId: String, h: String, deletedAt: Long?,
+            cover: Boolean = false,
+        ) = db.itemPhotoDao().upsert(
+            ItemPhoto(
+                id = id, itemId = itemId, photoHash = h, sortOrder = 1000,
+                isCover = cover, createdAt = old, updatedAt = old,
+                deletedAt = deletedAt,
+            ).toEntity(),
+        )
+        photoRow("cover-1", "1", hash, null, cover = true)
+        photoRow("gone", "1", goneHash, old)
+        photoRow("shared-dead", "1", sharedHash, old)
+        photoRow("shared-alive", "2", sharedHash, null)
+        photoRow("pending-dead", "1", pendingHash, old)
+        photoRow("fresh-dead", "1", "2".repeat(64), now)
+        val guarded = BackupService(
+            context, db, "test.31", { now },
+            protectedPhotoHashes = { setOf(pendingHash) },
+        )
+        guarded.purgeExpiredDeleted()
+        val rows = db.itemPhotoDao().getAllIncludingDeleted().map { it.id }
+        assertFalse("超期墓碑行应删", "gone" in rows)
+        assertFalse("shared-dead" in rows)
+        assertTrue("未超期墓碑保留", "fresh-dead" in rows)
+        assertFalse(
+            "独占哈希文件应删",
+            File(photoDir, "$goneHash-main.webp").exists(),
+        )
+        assertTrue(
+            "共用哈希文件保留",
+            File(photoDir, "$sharedHash-main.webp").exists(),
+        )
+        assertTrue(
+            "待确认保护哈希文件保留",
+            File(photoDir, "$pendingHash-main.webp").exists(),
+        )
     }
 
     @Test

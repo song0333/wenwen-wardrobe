@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
@@ -144,6 +146,11 @@ fun TryOnScreen(
     semiAuto: TryOnSemiAutoController? = null,
     /** 真实单品照片解析（Issue #233），宿主按 LIST 档给。 */
     photoFileFor: (String) -> File? = { null },
+    /**
+     * 单品照片组（Issue #272）：试穿选图封面加细节图，宿主接照片仓库；
+     * 不注入时只带封面，Preview 与截图测试几何不变。
+     */
+    itemPhotosFor: suspend (String) -> List<ItemPhoto> = { emptyList() },
     /** 已保存试穿照片解析，宿主按 MAIN 档给。 */
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     /** 收藏/喜欢落库（Issue #233）：成功返回 null，失败返回提示且不翻状态。 */
@@ -231,8 +238,24 @@ fun TryOnScreen(
             return
         }
         queueScope.launch {
-            val itemFiles = outfit.items.mapNotNull { item ->
-                item.photoHash?.let { photoFileFor(it) }?.takeIf { it.isFile }
+            // 试穿选图（Issue #272）：封面必带，细节/上身图补位，
+            // 单品图至多 MAX_PHOTOS-1 张，截断在结果提示里明示。
+            val selection = withContext(Dispatchers.IO) {
+                TryOnPhotoSelection.select(
+                    items = outfit.items.map { item ->
+                        TryOnPhotoSelection.ItemInput(
+                            itemId = item.id,
+                            itemName = item.name,
+                            coverHash = item.photoHash,
+                            photos = runCatching { itemPhotosFor(item.id) }
+                                .getOrDefault(emptyList()),
+                        )
+                    },
+                    maxItemPhotos = TryOnSemiAuto.MAX_PHOTOS - 1,
+                )
+            }
+            val itemFiles = selection.picks.mapNotNull { pick ->
+                photoFileFor(pick.photoHash)?.takeIf { it.isFile }
             }
             if (itemFiles.isEmpty()) {
                 queueNotice = "这套搭配还没有真实单品照片，没法上传排队。" +
@@ -253,10 +276,18 @@ fun TryOnScreen(
                 val items = itemFiles.mapNotNull { TryOnPhotoPreparer.prepareFile(it) }
                 semi.upload(request, person, items, System.currentTimeMillis())
             }
+            val dropped = selection.droppedDetailCount + selection.droppedCoverCount
+            val dropNote = if (dropped > 0) {
+                "这次带了 ${itemFiles.size} 张单品图（封面优先），" +
+                    "有 $dropped 张角度图因张数上限没带上。"
+            } else {
+                ""
+            }
             queueNotice = when (outcome) {
-                is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                is TryOnSemiAutoController.Outcome.Ok -> outcome.message + dropNote
                 is TryOnSemiAutoController.Outcome.Failed ->
-                    outcome.message + "也可以点「发给 Marley 生成」手动转发。"
+                    outcome.message + dropNote +
+                        "也可以点「发给 Marley 生成」手动转发。"
             }
             reloadSemi()
         }
@@ -411,13 +442,40 @@ fun TryOnScreen(
             }
             // 分享带本套真实单品照片（Issue #233），照片目录已登记
             // res/xml/file_paths.xml；缺图单品不带，文本里仍请附人物照。
+            // 选图口径同半自动（Issue #272）：封面加细节/上身图，
+            // 单品图至多 5 张，指令文本标注每张角度与省略张数。
+            val selection = withContext(Dispatchers.IO) {
+                TryOnPhotoSelection.select(
+                    items = outfit.items.map { item ->
+                        TryOnPhotoSelection.ItemInput(
+                            itemId = item.id,
+                            itemName = item.name,
+                            coverHash = item.photoHash,
+                            photos = runCatching { itemPhotosFor(item.id) }
+                                .getOrDefault(emptyList()),
+                        )
+                    },
+                    maxItemPhotos = TryOnSemiAuto.MAX_PHOTOS - 1,
+                )
+            }
+            val pickedFiles = selection.picks.mapNotNull { pick ->
+                photoFileFor(pick.photoHash)?.takeIf { it.isFile }
+                    ?.let { pick to it.absolutePath }
+            }
+            val dropped = selection.droppedDetailCount + selection.droppedCoverCount
             val payload = TryOnManualQueue.sharePayload(
                 request = request,
                 isDemo = isDemo,
-                photoPaths = outfit.items.mapNotNull { item ->
-                    item.photoHash?.let { photoFileFor(it) }
-                        ?.takeIf { it.isFile }?.absolutePath
-                },
+                photoPaths = pickedFiles.map { it.second },
+                photoNotes = pickedFiles.map { (pick, _) ->
+                    "${pick.itemName}·${pick.label}"
+                } + listOfNotNull(
+                    if (dropped > 0) {
+                        "另有 $dropped 张角度图因张数上限没带上，只带封面优先的图"
+                    } else {
+                        null
+                    },
+                ),
             )
             val send = if (payload.hasPhotos) {
                 val uris = payload.photoPaths.map { path ->

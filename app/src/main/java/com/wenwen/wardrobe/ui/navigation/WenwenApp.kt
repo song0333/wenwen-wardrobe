@@ -2117,9 +2117,21 @@ fun WenwenApp(
     // 请求代次：取消/重下/切渠道后，旧任务迟到回填一律丢弃（codex 评审 P1）。
     var checkGeneration by remember { mutableIntStateOf(0) }
     var downloadGeneration by remember { mutableIntStateOf(0) }
-    val backupService = remember(database) {
+    val backupService = remember(database, intakeStore) {
         database?.let {
-            BackupService(context, it, UpdateInstaller.currentVersion(context).first)
+            BackupService(
+                context, it, UpdateInstaller.currentVersion(context).first,
+                protectedPhotoHashes = {
+                    // 待确认队列与草稿照片不在 Room，墓碑清理不许误删（#272）。
+                    runCatching {
+                        (intakeStore.loadPending().flatMap { pending ->
+                            listOfNotNull(pending.photoHash) +
+                                pending.photos.map { it.hash }
+                        } + intakeStore.loadDraft().mapNotNull { it.photoHash })
+                            .toSet()
+                    }.getOrDefault(emptySet())
+                },
+            )
         }
     }
     // 打开通知类开关但没权限：先申请，被拒开关回弹并明示去系统设置；
@@ -3381,6 +3393,9 @@ fun WenwenApp(
                     manualQueue = tryOnManualQueue,
                     semiAuto = tryOnSemiAuto,
                     photoFileFor = photoFileFor,
+                    itemPhotosFor = { itemId ->
+                        itemPhotoRepository?.getPhotos(itemId).orEmpty()
+                    },
                     tryOnPhotoFileFor = tryOnPhotoFileFor,
                     onToggleFavorite = { outfit, target ->
                         writeTodayOutfitFlag(outfit, favorite = target)

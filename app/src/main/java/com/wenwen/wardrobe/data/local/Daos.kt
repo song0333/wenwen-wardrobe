@@ -190,6 +190,9 @@ interface ItemPhotoDao {
     @Query("DELETE FROM item_photos WHERE item_id = :itemId")
     suspend fun deleteForItem(itemId: String): Int
 
+    @Query("DELETE FROM item_photos WHERE id = :id")
+    suspend fun deleteRow(id: String): Int
+
     @Query("DELETE FROM item_photos")
     suspend fun deleteAll()
 }

@@ -35,6 +35,12 @@ class BackupService(
     private val database: WardrobeDatabase,
     private val appVersion: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Room 之外仍在用的照片哈希（待确认队列与草稿，Issue #272）：
+     * 墓碑文件清理前纳入保留集合，读不到时调用方返回空集，
+     * 清理只删超期墓碑独占哈希，不碰未知孤儿文件。
+     */
+    private val protectedPhotoHashes: () -> Set<String> = { emptySet() },
 ) {
     private val appContext = context.applicationContext
     private val filesDir: File = appContext.filesDir
@@ -167,7 +173,7 @@ class BackupService(
             val stagingPhotos = File(stagingDir, "photos")
             val parsed = BackupArchive.read(packageFile, stagingPhotos)
             val local = loadData()
-            val conflicts = BackupMerge.conflicts(local, parsed.data)
+            val conflicts = BackupMerge.conflicts(local, parsed.data, parsed.manifest.formatVersion)
             pending = PendingRestore(
                 parsed = parsed,
                 localFingerprint = fingerprint(local),
@@ -207,7 +213,10 @@ class BackupService(
             if (fingerprint(local) != current.localFingerprint) {
                 throw BackupException.LocalChanged()
             }
-            val merged = BackupMerge.merge(local, current.parsed.data, choices)
+            val merged = BackupMerge.merge(
+                local, current.parsed.data, choices,
+                current.parsed.manifest.formatVersion,
+            )
             val keptLocal = current.conflicts.count { conflict ->
                 (choices[conflict.key] ?: conflict.defaultChoice) ==
                     BackupConflictChoice.KEEP_LOCAL
@@ -475,9 +484,15 @@ class BackupService(
         likedPrefs.edit().putStringSet(KEY_LIKED_IDS, settings.likedItemIds).commit()
     }
 
-    /** 只删当前数据不再引用的照片文件；引用中的同名文件不动。 */
+    /**
+     * 只删当前数据不再引用的照片文件；引用中的同名文件不动。
+     * 待确认队列与草稿照片不在 Room，纳入保留集合不误删（#272）。
+     */
     private fun pruneUnreferencedPhotos(data: WardrobeData) {
-        val referenced = BackupArchive.referencedPhotoNames(data)
+        val referenced = BackupArchive.referencedPhotoNames(data) +
+            protectedPhotoHashes().flatMap { hash ->
+                listOf("main", "list", "thumb").map { tier -> "$hash-$tier.webp" }
+            }
         photoDir.listFiles()?.forEach { file ->
             if (BackupArchive.isPhotoName(file.name) && file.name !in referenced) {
                 file.delete()
@@ -561,19 +576,40 @@ class BackupService(
         }
     }
 
-    /** 超过三十天的已删除单品自动彻底删除。返回清掉件数。 */
+    /**
+     * 超过三十天的已删除单品自动彻底删除。返回清掉件数。
+     * 顺带清理超三十天的已删照片墓碑行（Issue #272）：删图先软删
+     * 保留撤销与备份恢复窗口，超期后删行，文件按引用计数决定去留，
+     * 同哈希仍被其他单品、封面缓存、抠图或试穿图引用时不删文件。
+     * 不认识的孤儿文件不自动批量删，避免误删待确认队列照片。
+     */
     suspend fun purgeExpiredDeleted(): Int = mutex.withLock {
         val cutoff = clock() - RECYCLE_WINDOW_MILLIS
         val expired = database.itemDao().getDeleted().filter {
             (it.deletedAt ?: Long.MAX_VALUE) < cutoff
         }
+        val expiredPhotos = database.itemPhotoDao().getAllIncludingDeleted()
+            .filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff }
         database.withTransaction {
             expired.forEach {
                 database.itemPhotoDao().deleteForItem(it.id)
                 database.itemDao().deleteRow(it.id)
             }
+            expiredPhotos.forEach { database.itemPhotoDao().deleteRow(it.id) }
         }
         if (expired.isNotEmpty()) pruneUnreferencedPhotos(loadData())
+        if (expiredPhotos.isNotEmpty()) {
+            val referenced = BackupArchive.referencedPhotoNames(loadData()) +
+                protectedPhotoHashes().flatMap { hash ->
+                    listOf("main", "list", "thumb").map { tier -> "$hash-$tier.webp" }
+                }
+            expiredPhotos.map { it.photoHash }.distinct().forEach { hash ->
+                listOf("main", "list", "thumb").forEach { tier ->
+                    val name = "$hash-$tier.webp"
+                    if (name !in referenced) File(photoDir, name).delete()
+                }
+            }
+        }
         expired.size
     }
 
