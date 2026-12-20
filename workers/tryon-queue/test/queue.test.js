@@ -77,11 +77,19 @@ async function claimOk(handler, id = "tryon-00000001") {
   assert.equal(res.status, 200, await res.clone().text());
   return res.json();
 }
-function resultForm(bytes = webpBytes()) {
+function resultForm(bytes = webpBytes(), claimId) {
   const form = new FormData();
   form.set("result", new Blob([bytes], { type: "image/webp" }), "result.webp");
   form.set("sha256", sha(bytes));
+  if (claimId) form.set("claimId", claimId);
   return form;
+}
+async function uploadResultOk(handler, claimId, id = "tryon-00000001", bytes) {
+  const res = await handler(req(`/v1/operator/requests/${id}/result`, {
+    method: "POST", token: OPERATOR, body: resultForm(bytes, claimId),
+  }));
+  assert.equal(res.status, 200, await res.clone().text());
+  return res;
 }
 async function statusOf(handler, id = "tryon-00000001") {
   const res = await handler(req(`/v1/requests/${id}`, { token: APP }));
@@ -106,21 +114,29 @@ test("case1 normal chain: upload, claim, inputs, result, download, ack, objects 
   const claimed = await claimOk(handler);
   assert.equal(claimed.status, "claimed");
   assert.ok(claimed.leaseExpiresAt);
+  assert.ok(claimed.claimId, "claim returns the claim generation id");
+  // claimId is not exposed to the App or in queue listings.
+  const appView = await (await handler(req("/v1/requests/tryon-00000001", { token: APP }))).json();
+  assert.equal(appView.claimId, undefined);
 
-  const input = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", { token: OPERATOR }));
+  const input = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+    token: OPERATOR, headers: { "x-claim-id": claimed.claimId },
+  }));
   assert.equal(input.status, 200);
   assert.equal(input.headers.get("x-content-sha256"), sha(pngBytes()));
   assert.equal((await input.arrayBuffer()).byteLength, pngBytes().length);
 
   const result = webpBytes();
   const up = await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(result),
+    method: "POST", token: OPERATOR, body: resultForm(result, claimed.claimId),
   }));
   assert.equal(up.status, 200);
   assert.equal((await up.json()).status, "result_ready");
   // Inputs deleted as soon as the result is stored; only the result remains.
   assert.equal(store.objects.size, 1);
-  const gone = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", { token: OPERATOR }));
+  const gone = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+    token: OPERATOR, headers: { "x-claim-id": claimed.claimId },
+  }));
   assert.equal(gone.status, 409);
 
   const download = await handler(req("/v1/requests/tryon-00000001/result", { token: APP }));
@@ -174,7 +190,7 @@ test("case2 auth: missing/wrong token 401, cross-role 403", async () => {
 test("case3 state conflicts: double claim, result after done, download after cancel", async () => {
   const { handler } = setup();
   await createOk(handler);
-  await claimOk(handler);
+  const claimed3 = await claimOk(handler);
   const again = await handler(req("/v1/operator/requests/tryon-00000001/claim", {
     method: "POST", token: OPERATOR,
   }));
@@ -188,12 +204,10 @@ test("case3 state conflicts: double claim, result after done, download after can
   }));
   assert.equal(early.status, 409);
 
-  await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(),
-  }));
+  await uploadResultOk(handler, claimed3.claimId);
   await handler(req("/v1/requests/tryon-00000001/ack", { method: "POST", token: APP }));
   const lateResult = await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(),
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), claimed3.claimId),
   }));
   assert.equal(lateResult.status, 409);
   assert.equal(await statusOf(handler), "done");
@@ -246,19 +260,19 @@ test("case4 idempotency: same upload, same result, double ack; different content
   assert.equal((await conflict.json()).error.code, "id_conflict");
   assert.equal(store.objects.size, 2, "conflicting upload left no orphans");
 
-  await claimOk(handler);
+  const claimed4 = await claimOk(handler);
   const first = await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(),
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), claimed4.claimId),
   }));
   assert.equal(first.status, 200);
   const second = await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(),
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), claimed4.claimId),
   }));
-  assert.equal(second.status, 200);
+  assert.equal(second.status, 200, "same claimer idempotent retry");
   assert.equal(store.objects.size, 1);
   const different = await handler(req("/v1/operator/requests/tryon-00000001/result", {
     method: "POST", token: OPERATOR,
-    body: resultForm(new Uint8Array([...webpBytes(), 9, 9, 9])),
+    body: resultForm(new Uint8Array([...webpBytes(), 9, 9, 9]), claimed4.claimId),
   }));
   assert.equal(different.status, 409);
 
@@ -291,10 +305,10 @@ test("case5 deletion paths: cancel, fail, queued expiry, result expiry, sweep", 
 
   // Fail deletes inputs and records the reason.
   await createOk(handler, "tryon-0000000b");
-  await claimOk(handler, "tryon-0000000b");
+  const claimedB = await claimOk(handler, "tryon-0000000b");
   const fail = await handler(req("/v1/operator/requests/tryon-0000000b/fail", {
     method: "POST", token: OPERATOR,
-    body: JSON.stringify({ reason: "照片太模糊" }),
+    body: JSON.stringify({ reason: "照片太模糊", claimId: claimedB.claimId }),
     headers: { "content-type": "application/json" },
   }));
   assert.equal(fail.status, 200);
@@ -314,10 +328,8 @@ test("case5 deletion paths: cancel, fail, queued expiry, result expiry, sweep", 
 
   // Result expiry: result_ready older than 3d is swept and deleted.
   await createOk(handler, "tryon-0000000d");
-  await claimOk(handler, "tryon-0000000d");
-  await handler(req("/v1/operator/requests/tryon-0000000d/result", {
-    method: "POST", token: OPERATOR, body: resultForm(),
-  }));
+  const claimedD = await claimOk(handler, "tryon-0000000d");
+  await uploadResultOk(handler, claimedD.claimId, "tryon-0000000d");
   assert.equal(store.objects.size, 1);
   advance(DEFAULTS.resultTtlMs + 1000);
   const summary2 = await sweep(store, now(), DEFAULTS, () => {});
@@ -432,9 +444,9 @@ test("case6b rate limit: polling over the minute window gets 429", async () => {
 test("case6c oversize result rejected, request stays claimed", async () => {
   const { store, handler } = setup({ maxResultBytes: 64 });
   await createOk(handler);
-  await claimOk(handler);
+  const claimed6c = await claimOk(handler);
   const res = await handler(req("/v1/operator/requests/tryon-00000001/result", {
-    method: "POST", token: OPERATOR, body: resultForm(pngBytes(256)),
+    method: "POST", token: OPERATOR, body: resultForm(pngBytes(256), claimed6c.claimId),
   }));
   assert.equal(res.status, 413);
   assert.equal(await statusOf(handler), "claimed");
@@ -454,6 +466,7 @@ test("case7 claim lease timeout returns to queued, photos kept, re-claim works",
   assert.equal(queue.requests.length, 1);
   const reclaimed = await claimOk(handler);
   assert.equal(reclaimed.status, "claimed");
+  assert.ok(reclaimed.claimId);
 });
 
 test("case7b sweep also recovers expired leases", async () => {
@@ -468,3 +481,256 @@ test("case7b sweep also recovers expired leases", async () => {
 
 // Case 8 (free-tier quota figures) is a documentation check owned by #262;
 // this code makes no quota claim. README records it as unverified.
+
+// ------------------------------------- P1-1: claim generation isolation
+
+test("P1-1 stale claimer: after lease expiry and re-claim, old claimId gets 409 everywhere, new claimId works", async () => {
+  const { store, handler, advance } = setup();
+  await createOk(handler);
+  const first = await claimOk(handler);
+  assert.ok(first.claimId);
+
+  // Missing / wrong claimId is rejected even while the lease is valid.
+  for (const headers of [{}, { "x-claim-id": "not-the-claim" }]) {
+    const res = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+      token: OPERATOR, headers,
+    }));
+    assert.equal(res.status, 409);
+  }
+  const noClaimResult = await handler(req("/v1/operator/requests/tryon-00000001/result", {
+    method: "POST", token: OPERATOR, body: resultForm(),
+  }));
+  assert.equal(noClaimResult.status, 409);
+  assert.equal(await statusOf(handler), "claimed");
+
+  // Lease expires, a new claim mints a new generation.
+  advance(DEFAULTS.leaseMs + 1000);
+  const second = await claimOk(handler);
+  assert.ok(second.claimId);
+  assert.notEqual(second.claimId, first.claimId);
+
+  // Old claimer: download, result upload and fail all 409, no advance.
+  const oldDownload = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+    token: OPERATOR, headers: { "x-claim-id": first.claimId },
+  }));
+  assert.equal(oldDownload.status, 409);
+  const oldResult = await handler(req("/v1/operator/requests/tryon-00000001/result", {
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), first.claimId),
+  }));
+  assert.equal(oldResult.status, 409);
+  assert.equal(await statusOf(handler), "claimed", "stale result did not advance state");
+  assert.equal(store.objects.size, 2, "stale result object was cleaned up, inputs kept");
+  const oldFail = await handler(req("/v1/operator/requests/tryon-00000001/fail", {
+    method: "POST", token: OPERATOR,
+    body: JSON.stringify({ reason: "旧领取者", claimId: first.claimId }),
+    headers: { "content-type": "application/json" },
+  }));
+  assert.equal(oldFail.status, 409);
+  assert.equal(await statusOf(handler), "claimed", "stale fail did not advance state");
+
+  // New claimer: download and result succeed.
+  const newDownload = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+    token: OPERATOR, headers: { "x-claim-id": second.claimId },
+  }));
+  assert.equal(newDownload.status, 200);
+  await uploadResultOk(handler, second.claimId);
+  assert.equal(await statusOf(handler), "result_ready");
+
+  // Even an identical-image retry from the stale generation is 409;
+  // the producing claimer's retry stays idempotent.
+  const staleRetry = await handler(req("/v1/operator/requests/tryon-00000001/result", {
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), first.claimId),
+  }));
+  assert.equal(staleRetry.status, 409);
+  const ownRetry = await handler(req("/v1/operator/requests/tryon-00000001/result", {
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), second.claimId),
+  }));
+  assert.equal(ownRetry.status, 200);
+});
+
+// ------------------------------------- P1-2: delete-failure tracking
+
+test("P1-2 id-conflict cleanup delete failure is tracked and swept, not dropped", async () => {
+  const { store, handler, now } = setup();
+  await createOk(handler);
+  // Orphan cleanup deletion fails once.
+  const realDelete = store.deleteObject.bind(store);
+  let failDeletes = true;
+  store.deleteObject = async (key) => {
+    if (failDeletes) throw new Error("R2 delete unavailable");
+    return realDelete(key);
+  };
+  const conflict = await handler(req("/v1/requests", {
+    method: "POST", token: APP,
+    body: uploadForm("tryon-00000001", { person: pngBytes(64) }),
+  }));
+  assert.equal(conflict.status, 409);
+  assert.equal(store.objects.size, 3, "orphan still present because delete failed");
+  const pending = await store.listPendingDeletes();
+  assert.equal(pending.length, 1, "failed orphan delete is tracked");
+  assert.match(pending[0].key, /inputs\/0-/);
+
+  failDeletes = false;
+  const summary = await sweep(store, now(), DEFAULTS, () => {});
+  assert.equal(summary.pendingDeleted, 1);
+  assert.equal(store.objects.size, 2, "sweep removed the orphan, originals kept");
+  assert.equal((await store.listPendingDeletes()).length, 0);
+});
+
+test("P1-2 create half-written failure: written objects cleaned up, delete failure tracked and swept", async () => {
+  const { store, handler, now } = setup();
+  const realPut = store.putObject.bind(store);
+  let puts = 0;
+  store.putObject = async (key, bytes, contentType) => {
+    puts++;
+    if (puts === 2) throw new Error("R2 put unavailable");
+    return realPut(key, bytes, contentType);
+  };
+  const realDelete = store.deleteObject.bind(store);
+  let failDeletes = true;
+  store.deleteObject = async (key) => {
+    if (failDeletes) throw new Error("R2 delete unavailable");
+    return realDelete(key);
+  };
+  const res = await handler(req("/v1/requests", {
+    method: "POST", token: APP, body: uploadForm("tryon-00000021"),
+  }));
+  assert.equal(res.status, 500);
+  assert.equal(store.records.size, 0, "no record for the failed create");
+  assert.equal(store.objects.size, 1, "first object landed before the failure");
+  assert.equal((await store.listPendingDeletes()).length, 1,
+    "cleanup delete failure is tracked, not dropped");
+
+  failDeletes = false;
+  const summary = await sweep(store, now(), DEFAULTS, () => {});
+  assert.equal(summary.pendingDeleted, 1);
+  assert.equal(store.objects.size, 0, "sweep removed the half-written object");
+});
+
+test("P1-2 ack delete failure is tracked in pending_deletes and swept", async () => {
+  const { store, handler, now } = setup();
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  await uploadResultOk(handler, claimed.claimId);
+  assert.equal(store.objects.size, 1);
+  const realDelete = store.deleteObject.bind(store);
+  let failDeletes = true;
+  store.deleteObject = async (key) => {
+    if (failDeletes) throw new Error("R2 delete unavailable");
+    return realDelete(key);
+  };
+  const ack = await handler(req("/v1/requests/tryon-00000001/ack", {
+    method: "POST", token: APP,
+  }));
+  assert.equal(ack.status, 200);
+  assert.equal((await ack.json()).status, "done");
+  assert.equal(store.objects.size, 1, "result object survived the failed delete");
+  assert.equal((await store.listPendingDeletes()).length, 1);
+
+  failDeletes = false;
+  const summary = await sweep(store, now(), DEFAULTS, () => {});
+  assert.equal(summary.pendingDeleted, 1);
+  assert.equal(store.objects.size, 0);
+  assert.equal((await store.listPendingDeletes()).length, 0);
+});
+
+// ------------------------------------- P1-3: bounded body before formData
+
+function streamingRequest(path, token, totalBytes, contentType) {
+  // No Content-Length: a streamed body the server must measure itself.
+  const stream = new ReadableStream({
+    start(controller) {
+      const chunk = new Uint8Array(1024).fill(65);
+      for (let sent = 0; sent < totalBytes; sent += chunk.length)
+        controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  const request = new Request(BASE + path, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": contentType },
+    body: stream,
+    duplex: "half",
+  });
+  assert.equal(request.headers.get("content-length"), null);
+  return request;
+}
+
+test("P1-3 create body over cap without Content-Length: 413, nothing stored", async () => {
+  const { store, handler } = setup({ maxCreateBodyBytes: 4096 });
+  const res = await handler(streamingRequest(
+    "/v1/requests", APP, 64 * 1024, "multipart/form-data; boundary=x",
+  ));
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error.code, "payload_too_large");
+  assert.equal(store.objects.size, 0);
+  assert.equal(store.records.size, 0);
+});
+
+test("P1-3 result body over cap without Content-Length: 413, stays claimed, inputs kept", async () => {
+  const { store, handler } = setup({ maxResultBodyBytes: 4096 });
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  const res = await handler(streamingRequest(
+    "/v1/operator/requests/tryon-00000001/result", OPERATOR, 64 * 1024,
+    "multipart/form-data; boundary=x",
+  ));
+  assert.equal(res.status, 413);
+  assert.equal(await statusOf(handler), "claimed");
+  assert.equal(store.objects.size, 2, "inputs untouched, no result stored");
+  // The claim is still usable after the rejected upload.
+  await uploadResultOk(handler, claimed.claimId);
+  assert.equal(await statusOf(handler), "result_ready");
+});
+
+test("P1-3 default body caps are ~16MB create / ~9MB result", () => {
+  assert.equal(DEFAULTS.maxCreateBodyBytes, 16 * 1024 * 1024);
+  assert.equal(DEFAULTS.maxResultBodyBytes, 9 * 1024 * 1024);
+});
+
+test("P1-2 record-write failure after objects landed: cleanup tracked and swept", async () => {
+  const { store, handler, now } = setup();
+  const realCreate = store.create.bind(store);
+  let failCreate = true;
+  store.create = async (record) => {
+    if (failCreate) throw new Error("D1 unavailable");
+    return realCreate(record);
+  };
+  const realDelete = store.deleteObject.bind(store);
+  let failDeletes = true;
+  store.deleteObject = async (key) => {
+    if (failDeletes) throw new Error("R2 delete unavailable");
+    return realDelete(key);
+  };
+  const res = await handler(req("/v1/requests", {
+    method: "POST", token: APP, body: uploadForm("tryon-00000022"),
+  }));
+  assert.equal(res.status, 500);
+  assert.equal(store.objects.size, 2);
+  assert.equal((await store.listPendingDeletes()).length, 2,
+    "both landed objects tracked for deletion");
+  failCreate = false;
+  failDeletes = false;
+  const summary = await sweep(store, now(), DEFAULTS, () => {});
+  assert.equal(summary.pendingDeleted, 2);
+  assert.equal(store.objects.size, 0);
+});
+
+test("P1-2 idempotent-retry write failure does not delete the live request's photos", async () => {
+  const { store, handler } = setup();
+  await createOk(handler);
+  const realPut = store.putObject.bind(store);
+  let puts = 0;
+  store.putObject = async (key, bytes, contentType) => {
+    puts++;
+    if (puts === 2) throw new Error("R2 put unavailable");
+    return realPut(key, bytes, contentType);
+  };
+  const res = await handler(req("/v1/requests", {
+    method: "POST", token: APP, body: uploadForm("tryon-00000001"),
+  }));
+  assert.equal(res.status, 500);
+  assert.equal(store.objects.size, 2, "stored inputs untouched by retry cleanup");
+  assert.equal((await store.listPendingDeletes()).length, 0);
+  assert.equal(await statusOf(handler), "queued");
+});

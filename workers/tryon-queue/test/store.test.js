@@ -152,3 +152,123 @@ test("D1R2Store refuses missing bindings (fail closed, no memory fallback)", () 
   assert.throws(() => new D1R2Store(null, new FakeR2()));
   assert.throws(() => new D1R2Store(new FakeD1(), null));
 });
+
+// ------------------------------------------------ P1-1: claim guard
+
+test("memory transition guard: stale claimId or expired lease cannot advance", async () => {
+  const store = new MemoryStore();
+  await store.create({ ...record(), claimId: null });
+  const claimed = await store.transition("tryon-00000001", ["queued"], {
+    status: "claimed", claimId: "claim-new", leaseExpiresAt: 5000, updatedAt: 2000,
+  });
+  assert.equal(claimed.claimId, "claim-new");
+  const patch = { status: "result_ready", updatedAt: 3000 };
+  assert.equal(
+    await store.transition("tryon-00000001", ["claimed"], patch,
+      { claimId: "claim-old", leaseValidAt: 3000 }),
+    null, "stale claim generation rejected atomically");
+  assert.equal(
+    await store.transition("tryon-00000001", ["claimed"], patch,
+      { claimId: "claim-new", leaseValidAt: 5000 }),
+    null, "lease expired at leaseValidAt rejected");
+  assert.equal(
+    await store.transition("tryon-00000001", ["claimed"], patch,
+      { claimId: null, leaseValidAt: 3000 }),
+    null, "missing claimId rejected");
+  const won = await store.transition("tryon-00000001", ["claimed"], patch,
+    { claimId: "claim-new", leaseValidAt: 4999 });
+  assert.equal(won.status, "result_ready");
+});
+
+test("claim-guard SQL matches status + claim_id + unexpired lease in one UPDATE", () => {
+  const { sql, params, guardParams } = buildTransitionSql(
+    ["claimed"],
+    { status: "result_ready", updatedAt: 3000 },
+    { claimId: "claim-new", leaseValidAt: 3000 },
+  );
+  assert.match(sql, /WHERE id = \? AND status IN \(\?\) AND claim_id = \? AND lease_expires_at > \?$/);
+  assert.deepEqual(params, ["result_ready", 3000]);
+  assert.deepEqual(guardParams, ["claim-new", 3000]);
+  assert.match(CREATE_TABLE_SQL, /claim_id TEXT/);
+  assert.match(CREATE_TABLE_SQL, /CREATE TABLE IF NOT EXISTS pending_deletes/);
+});
+
+test("D1 transition binds guard params after id and fromStates", async () => {
+  const db = new FakeD1();
+  const store = new D1R2Store(db, new FakeR2());
+  db.changesQueue = [0];
+  const lost = await store.transition("tryon-00000001", ["claimed"],
+    { status: "failed", updatedAt: 3000 },
+    { claimId: "claim-old", leaseValidAt: 3000 });
+  assert.equal(lost, null, "stale claimer loses the conditional update");
+  assert.deepEqual(db.statements[0].params,
+    ["failed", 3000, "tryon-00000001", "claimed", "claim-old", 3000]);
+});
+
+// ------------------------------------------------ P1-2: pending deletes
+
+test("memory pending deletes: re-adding rotates behind newer keys", async () => {
+  const store = new MemoryStore();
+  await store.addPendingDeletes(["k-old"], 1000);
+  await store.addPendingDeletes(["k-new"], 2000);
+  assert.deepEqual(
+    (await store.listPendingDeletes()).map((e) => e.key), ["k-old", "k-new"]);
+  // A failed retry bumps lastAttemptAt: k-old rotates to the back.
+  await store.addPendingDeletes(["k-old"], 3000);
+  const listed = await store.listPendingDeletes();
+  assert.deepEqual(listed.map((e) => e.key), ["k-new", "k-old"]);
+  assert.equal(listed[1].attempts, 2);
+  await store.removePendingDeletes(["k-new", "k-old"]);
+  assert.equal((await store.listPendingDeletes()).length, 0);
+});
+
+test("D1 pending deletes: upsert bumps attempt, list ordered, remove by key", async () => {
+  const db = new FakeD1();
+  const store = new D1R2Store(db, new FakeR2());
+  await store.addPendingDeletes(["requests/tryon-00000001/inputs/0-abc"], 1000);
+  assert.match(db.statements[0].sql, /INSERT INTO pending_deletes/);
+  assert.match(db.statements[0].sql, /ON CONFLICT\(key\) DO UPDATE SET/);
+  assert.match(db.statements[0].sql, /last_attempt_at = excluded\.last_attempt_at/);
+
+  db.allRows = [{
+    key: "k1", created_at: 1000, last_attempt_at: 2000, attempts: 2,
+  }];
+  const listed = await store.listPendingDeletes(200);
+  assert.deepEqual(listed, [{
+    key: "k1", createdAt: 1000, lastAttemptAt: 2000, attempts: 2,
+  }]);
+  assert.match(db.statements[1].sql,
+    /FROM pending_deletes\s+ORDER BY last_attempt_at ASC, created_at ASC, key ASC LIMIT \?/);
+
+  await store.removePendingDeletes(["k1", "k2"]);
+  assert.match(db.statements[2].sql,
+    /DELETE FROM pending_deletes WHERE key IN \(\?, \?\)/);
+  assert.deepEqual(db.statements[2].params, ["k1", "k2"]);
+});
+
+// ------------------------------------------------ P2: sweep ordering
+
+test("memory sweep candidates: oldest updatedAt first, capped at 200", async () => {
+  const store = new MemoryStore();
+  for (let i = 0; i < 205; i++) {
+    const id = `tryon-${i.toString(16).padStart(8, "0")}`;
+    await store.create({
+      ...record(id), claimId: null,
+      createdAt: 1000, updatedAt: 1000 + i,
+      pendingDeleteKeys: [`orphan-${i}`],
+    });
+  }
+  const candidates = await store.listSweepCandidates(
+    2000, { queuedTtlMs: 100, resultTtlMs: 100 });
+  assert.equal(candidates.length, 200);
+  assert.equal(candidates[0].updatedAt, 1000);
+  assert.equal(candidates[199].updatedAt, 1199);
+});
+
+test("D1 sweep candidates SQL orders by updated_at before the 200 cap", async () => {
+  const db = new FakeD1();
+  const store = new D1R2Store(db, new FakeR2());
+  db.allRows = [];
+  await store.listSweepCandidates(5000, { queuedTtlMs: 100, resultTtlMs: 200 });
+  assert.match(db.statements[0].sql, /ORDER BY updated_at ASC, id ASC LIMIT 200/);
+});

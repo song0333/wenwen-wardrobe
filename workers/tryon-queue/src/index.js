@@ -9,6 +9,13 @@
 // in parallel); if this file and #262 disagree, #262 wins and this file
 // must be fixed. NOT DEPLOYED: no domain, no bindings, no billing yet.
 //
+// Claim generations: every claim mints a fresh claimId and returns it to
+// the claimer only. Downloading inputs, uploading the result and marking
+// failed must present that claimId while the lease is still valid; the
+// store checks status + claimId + unexpired lease in one atomic update.
+// A previous claimer whose lease expired (and who may have been replaced
+// by a new claim) gets 409 and cannot advance the request.
+//
 // Auth: two separate bearer tokens from Worker secrets.
 //   APP_TOKEN       - App side routes  (/v1/requests...)
 //   OPERATOR_TOKEN  - side-chat routes (/v1/operator/...)
@@ -37,6 +44,13 @@ export const DEFAULTS = {
   maxPhotoBytes: 5 * 1024 * 1024,
   maxTotalBytes: 15 * 1024 * 1024,
   maxResultBytes: 8 * 1024 * 1024,
+  // Whole-request-body caps, enforced by bounded streaming reads BEFORE
+  // formData parsing (see readFormBounded), so an oversize or
+  // Content-Length-less upload is rejected 413 without being buffered
+  // whole or stored. Slightly above the photo totals to leave room for
+  // multipart framing and meta.
+  maxCreateBodyBytes: 16 * 1024 * 1024,
+  maxResultBodyBytes: 9 * 1024 * 1024,
   leaseMs: 2 * 60 * 60 * 1000, // claim lease: 2h, then back to queued
   queuedTtlMs: 7 * 24 * 60 * 60 * 1000, // queued 7d -> expired
   resultTtlMs: 3 * 24 * 60 * 60 * 1000, // result_ready 3d -> expired
@@ -124,7 +138,7 @@ function errorResponse(e) {
   return jsonResponse(e.status, { error: { code: e.code, message: e.message } });
 }
 
-function publicView(record, { operator = false } = {}) {
+function publicView(record, { operator = false, includeClaimId = false } = {}) {
   const view = {
     id: record.id,
     status: record.status,
@@ -140,6 +154,10 @@ function publicView(record, { operator = false } = {}) {
   if (record.status === "failed" && record.failReason)
     view.failReason = record.failReason;
   if (operator) {
+    // claimId is returned to the claimer in the claim response only; it
+    // is never listed in the queue or shown to the App, so a stale
+    // claimer cannot learn the current generation from a listing.
+    if (includeClaimId) view.claimId = record.claimId ?? null;
     view.outfitId = record.meta?.outfitId ?? null;
     view.note = record.meta?.note ?? null;
     view.inputs = record.inputs.map(({ index, role, sha256, size, contentType }) => ({
@@ -219,6 +237,66 @@ async function readImage(file, { maxBytes, label }) {
   return { bytes, contentType, size: bytes.length, sha256: await sha256Hex(bytes) };
 }
 
+/** Read a request body with a hard byte cap, streaming chunk by chunk.
+ *  Content-Length is never consulted: the running total of bytes
+ *  actually streamed decides, and the stream is cancelled as soon as it
+ *  passes the cap, so memory stays bounded by the cap plus one chunk
+ *  regardless of
+ *  what the client declares or sends. Throws 413 over the cap. */
+async function readBodyBounded(request, maxBytes) {
+  // Content-Length is ignored entirely (absent, understated and
+  // overstated values all occur): only the bytes actually streamed count.
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw err.tooLarge("请求体超过大小上限");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/** Bounded-read the body, then parse it as multipart form data. The cap
+ *  is enforced before any form parsing or storage happens. */
+async function readFormBounded(request, maxBytes) {
+  const bytes = await readBodyBounded(request, maxBytes);
+  const headers = new Headers(request.headers);
+  headers.delete("content-length"); // measured body wins over any claim
+  const replay = new Request(request.url, {
+    method: "POST",
+    headers,
+    body: bytes,
+  });
+  try {
+    return await replay.formData();
+  } catch {
+    throw err.invalid("请求必须是 multipart/form-data");
+  }
+}
+
+/** The claimId a claimer presents, or null. Missing/malformed is treated
+ *  the same as a stale one: 409, no state advance. */
+function presentedClaimId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 128
+    ? value
+    : null;
+}
+const staleClaim = () =>
+  err.stateConflict("领取已失效或 claimId 不匹配，请重新领取");
+
 // ------------------------------------------------------------------- sweep
 // Expiry / lease recovery / pending-delete retry. Runs from the scheduled
 // handler and lazily before reads, so a missed cron never leaves photos
@@ -233,11 +311,24 @@ async function deleteKeys(store, keys, record, nowMs) {
       remaining.push(key);
     }
   }
-  if (remaining.length && record) {
-    await store.transition(record.id, [record.status], {
-      pendingDeleteKeys: [...new Set([...(record.pendingDeleteKeys ?? []), ...remaining])],
-      updatedAt: nowMs,
-    }).catch(() => {});
+  if (remaining.length) {
+    // A failed deletion is never dropped, including orphan cleanup with
+    // no record to attach to (id-conflict upload, half-written create,
+    // lost result race): the keys go to the independent pending_deletes
+    // tracking, which the scheduled sweep retries. If that write itself
+    // fails and a record exists, fall back to the record's
+    // pendingDeleteKeys; if both fail, surface the error instead of
+    // silently losing track of a photo object.
+    try {
+      await store.addPendingDeletes(remaining, nowMs);
+    } catch (trackingError) {
+      if (!record) throw trackingError;
+      const attached = await store.transition(record.id, [record.status], {
+        pendingDeleteKeys: [...new Set([...(record.pendingDeleteKeys ?? []), ...remaining])],
+        updatedAt: nowMs,
+      }).catch(() => null);
+      if (!attached) throw trackingError;
+    }
   }
   return remaining;
 }
@@ -258,13 +349,15 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     for (const key of current.pendingDeleteKeys) {
       try { await store.deleteObject(key); } catch { remaining.push(key); }
     }
-    if (remaining.length !== current.pendingDeleteKeys.length) {
-      const updated = await store.transition(current.id, [current.status], {
-        pendingDeleteKeys: remaining,
-        updatedAt: nowMs,
-      });
-      if (updated) current = updated;
-    }
+    // Always write back with a fresh updatedAt, even when nothing could
+    // be deleted: sweep candidates are ordered by updatedAt, so a record
+    // whose deletes keep failing rotates to the back of the 200-cap
+    // window instead of hiding newer candidates behind it forever.
+    const updated = await store.transition(current.id, [current.status], {
+      pendingDeleteKeys: remaining,
+      updatedAt: nowMs,
+    });
+    if (updated) current = updated;
   }
 
   const queuedExpired = current.createdAt + cfg.queuedTtlMs <= nowMs;
@@ -277,7 +370,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     const updated = await store.transition(current.id, [current.status], {
       status: "expired", inputs: [], result: current.result
         ? { ...current.result, key: null } : null,
-      leaseExpiresAt: null, updatedAt: nowMs,
+      leaseExpiresAt: null, claimId: null, updatedAt: nowMs,
     });
     if (updated) {
       log("expired", updated, nowMs);
@@ -293,7 +386,8 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     current.leaseExpiresAt <= nowMs
   ) {
     const updated = await store.transition(current.id, ["claimed"], {
-      status: "queued", claimedAt: null, leaseExpiresAt: null, updatedAt: nowMs,
+      status: "queued", claimedAt: null, leaseExpiresAt: null,
+      claimId: null, updatedAt: nowMs,
     });
     if (updated) {
       log("lease_expired_requeued", updated, nowMs);
@@ -311,7 +405,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     const updated = await store.transition(current.id, ["result_ready"], {
       status: "expired", inputs: [],
       result: current.result ? { ...current.result, key: null } : null,
-      updatedAt: nowMs,
+      claimId: null, updatedAt: nowMs,
     });
     if (updated) {
       log("expired", updated, nowMs);
@@ -325,8 +419,31 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
 }
 
 export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
+  const summary = {
+    scanned: 0, expired: 0, requeued: 0, pendingDeleted: 0, pendingRemaining: 0,
+  };
+  // Independent pending deletes first (orphan cleanup failures etc.).
+  // Least-recently-attempted first; a key that fails again is re-added,
+  // which bumps its last-attempt time and rotates it behind the rest, so
+  // 200 permanently failing keys cannot starve newer ones.
+  const pending = await store.listPendingDeletes(200);
+  const deleted = [];
+  const stillFailing = [];
+  for (const entry of pending) {
+    try {
+      await store.deleteObject(entry.key);
+      deleted.push(entry.key);
+    } catch {
+      stillFailing.push(entry.key);
+    }
+  }
+  if (deleted.length) await store.removePendingDeletes(deleted);
+  if (stillFailing.length) await store.addPendingDeletes(stillFailing, nowMs);
+  summary.pendingDeleted = deleted.length;
+  summary.pendingRemaining = stillFailing.length;
+
   const candidates = await store.listSweepCandidates(nowMs, cfg);
-  const summary = { scanned: candidates.length, expired: 0, requeued: 0 };
+  summary.scanned = candidates.length;
   for (const candidate of candidates) {
     const after = await applyTimeRules(store, candidate, nowMs, cfg, log);
     if (after.status === "expired" && candidate.status !== "expired") summary.expired++;
@@ -393,15 +510,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   // ------------------------------------------------------------ App routes
 
   async function createRequest(request, nowMs) {
-    const declared = Number(request.headers.get("content-length") ?? 0);
-    if (declared > cfg.maxTotalBytes + 1024 * 1024)
-      throw err.tooLarge("上传总大小超过上限");
-    let form;
-    try {
-      form = await request.formData();
-    } catch {
-      throw err.invalid("请求必须是 multipart/form-data");
-    }
+    // Bounded streaming read before form parsing: ~16MB cap, enforced on
+    // the actual bytes, not on a (possibly absent) Content-Length.
+    const form = await readFormBounded(request, cfg.maxCreateBodyBytes);
     const metaRaw = form.get("meta");
     if (typeof metaRaw !== "string") throw err.invalidMeta("缺少 meta 字段");
     const meta = validateMeta(metaRaw);
@@ -439,13 +550,35 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
     })));
 
-    for (const input of inputs)
-      await store.putObject(input.key, input.bytes, input.contentType);
+    // Write objects, tracking what landed: if a write fails halfway, the
+    // objects already written are cleaned up (and tracked in
+    // pending_deletes if that cleanup deletion also fails), never left
+    // as untracked orphans.
+    const writtenKeys = [];
+    try {
+      for (const input of inputs) {
+        await store.putObject(input.key, input.bytes, input.contentType);
+        writtenKeys.push(input.key);
+      }
+    } catch (writeError) {
+      // Clean up what landed, except keys that belong to an already
+      // stored request with this id (content-addressed keys: an
+      // idempotent retry writes the same keys, and its failure must not
+      // delete the live request's photos). If cleanup deletion fails,
+      // deleteKeys tracks the keys in pending_deletes; if even tracking
+      // fails it throws, which surfaces here instead of dropping keys.
+      const existing = await store.get(meta.id).catch(() => null);
+      const kept = new Set(existing ? allKeys(existing) : []);
+      await deleteKeys(
+        store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
+      );
+      throw writeError;
+    }
 
     const record = {
       id: meta.id, status: "queued",
       createdAt: nowMs, updatedAt: nowMs,
-      claimedAt: null, leaseExpiresAt: null, resultReadyAt: null,
+      claimedAt: null, leaseExpiresAt: null, claimId: null, resultReadyAt: null,
       meta: {
         outfitId: meta.outfitId ?? null, note: meta.note ?? null,
         photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
@@ -453,7 +586,21 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       inputs: inputs.map(({ bytes, ...rest }) => rest),
       result: null, failReason: null, contentHash, pendingDeleteKeys: [],
     };
-    const { created, record: stored } = await store.create(record);
+    let created;
+    let stored;
+    try {
+      ({ created, record: stored } = await store.create(record));
+    } catch (createError) {
+      // Objects landed but the record write failed: remove whatever is
+      // not part of a record that did get stored (tracked in
+      // pending_deletes if removal fails), then surface the failure.
+      const existing = await store.get(meta.id).catch(() => null);
+      const kept = new Set(existing ? allKeys(existing) : []);
+      await deleteKeys(
+        store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
+      );
+      throw createError;
+    }
     if (!created) {
       // Idempotent retry or id conflict. Either way the objects just
       // written that are not part of the stored request are orphans.
@@ -494,7 +641,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     const updated = await store.transition(id, ["result_ready"], {
       status: "done", inputs: [],
       result: record.result ? { ...record.result, key: null } : null,
-      updatedAt: nowMs,
+      claimId: null, updatedAt: nowMs,
     });
     if (!updated) {
       const fresh = await store.get(id);
@@ -518,7 +665,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       {
         status: "cancelled", inputs: [],
         result: record.result ? { ...record.result, key: null } : null,
-        leaseExpiresAt: null, updatedAt: nowMs,
+        leaseExpiresAt: null, claimId: null, updatedAt: nowMs,
       },
     );
     if (!updated) {
@@ -545,24 +692,50 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 
   async function claim(id, nowMs) {
     await getFresh(id, nowMs); // applies lease recovery / expiry first
+    // Fresh claim generation. The previous claimer's claimId (if any)
+    // stops matching from this moment, even though the operator token is
+    // the same: isolation is per claim, not per token holder.
+    const claimId = crypto.randomUUID();
     const updated = await store.transition(id, ["queued"], {
-      status: "claimed", claimedAt: nowMs,
+      status: "claimed", claimedAt: nowMs, claimId,
       leaseExpiresAt: nowMs + cfg.leaseMs, updatedAt: nowMs,
     });
     if (!updated) throw err.stateConflict("请求不在排队状态，领取失败");
     log("claimed", updated, nowMs);
-    return jsonResponse(200, publicView(updated, { operator: true }));
+    return jsonResponse(200, publicView(updated, { operator: true, includeClaimId: true }));
   }
 
-  async function downloadInput(id, indexRaw, nowMs) {
+  /** The record must currently be claimed by exactly this claimId with an
+   *  unexpired lease. getFresh has already applied lease recovery, so a
+   *  stale claimer sees either queued (claimId cleared) or a newer
+   *  claimId; both are 409 here, and the atomic transition guard covers
+   *  the race between this check and the write. */
+  function requireCurrentClaim(record, claimId, nowMs) {
+    if (
+      record.status !== "claimed" ||
+      !claimId ||
+      record.claimId !== claimId ||
+      record.leaseExpiresAt == null ||
+      record.leaseExpiresAt <= nowMs
+    ) throw staleClaim();
+  }
+
+  async function downloadInput(id, indexRaw, request, nowMs) {
+    // claimId travels in a header, never the URL (URLs get logged).
+    const claimId = presentedClaimId(request.headers.get("x-claim-id"));
     const record = await getFresh(id, nowMs);
-    if (record.status !== "claimed")
-      throw err.stateConflict("只有已领取的请求可以下载输入照片");
+    requireCurrentClaim(record, claimId, nowMs);
     const index = Number(indexRaw);
     const input = record.inputs.find((i) => i.index === index);
     if (!input?.key) throw err.notFound();
     const obj = await store.getObject(input.key);
     if (!obj) throw err.stateConflict("输入照片对象已删除");
+    // Re-check after the object read: if the lease expired and the
+    // request was re-claimed while reading, this claimer no longer owns
+    // the inputs and must not receive them.
+    const fresh = await store.get(id);
+    if (!fresh) throw staleClaim();
+    requireCurrentClaim(fresh, claimId, nowMs);
     return new Response(obj.bytes, {
       status: 200,
       headers: {
@@ -575,15 +748,13 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 
   async function uploadResult(id, request, nowMs) {
     const record = await getFresh(id, nowMs);
-    let form;
-    try {
-      form = await request.formData();
-    } catch {
-      throw err.invalid("请求必须是 multipart/form-data");
-    }
+    // Bounded streaming read before form parsing: ~9MB cap on actual
+    // bytes, Content-Length or not. Over the cap: 413, nothing stored.
+    const form = await readFormBounded(request, cfg.maxResultBodyBytes);
     for (const key of form.keys())
-      if (key !== "result" && key !== "sha256")
+      if (key !== "result" && key !== "sha256" && key !== "claimId")
         throw err.invalid(`不允许的表单字段: ${key}`);
+    const claimId = presentedClaimId(form.get("claimId"));
     const image = await readImage(form.get("result"), {
       maxBytes: cfg.maxResultBytes, label: "result",
     });
@@ -595,34 +766,61 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     }
 
     if (record.status === "result_ready") {
+      // Idempotent retry only for the claimer who produced this result:
+      // claimId is retained through result_ready for exactly this check.
+      // A stale claimer (older generation) gets 409 even with the same
+      // image, and a different image is a conflict either way.
+      if (!claimId || record.claimId !== claimId) throw staleClaim();
       if (record.result?.sha256 === image.sha256)
         return jsonResponse(200, publicView(record, { operator: true }));
       throw err.stateConflict("结果已回传且内容不同");
     }
-    if (record.status !== "claimed")
-      throw err.stateConflict("只有已领取的请求可以回传结果");
+    requireCurrentClaim(record, claimId, nowMs);
 
     const key = `requests/${id}/result-${image.sha256}`;
-    await store.putObject(key, image.bytes, image.contentType);
+    try {
+      await store.putObject(key, image.bytes, image.contentType);
+    } catch (writeError) {
+      // The object may or may not have landed; remove it unless it is
+      // already the stored result (concurrent same-image upload), and
+      // track the key in pending_deletes if removal also fails.
+      const fresh = await store.get(id).catch(() => null);
+      if (fresh?.result?.key !== key)
+        await deleteKeys(store, [key], null, nowMs);
+      throw writeError;
+    }
     const inputKeys = record.inputs.map((i) => i.key).filter(Boolean);
-    const updated = await store.transition(id, ["claimed"], {
-      status: "result_ready", resultReadyAt: nowMs, leaseExpiresAt: null,
-      inputs: [],
-      result: {
-        sha256: image.sha256, size: image.size,
-        contentType: image.contentType, key,
-      },
-      updatedAt: nowMs,
-    });
+    // Atomic guard: status + this claimId + unexpired lease must still
+    // hold at write time. If the lease expired and someone re-claimed in
+    // the meantime, this returns null and the stale result is removed
+    // (tracked in pending_deletes if that deletion fails).
+    let updated;
+    try {
+      updated = await store.transition(id, ["claimed"], {
+        status: "result_ready", resultReadyAt: nowMs, leaseExpiresAt: null,
+        inputs: [],
+        result: {
+          sha256: image.sha256, size: image.size,
+          contentType: image.contentType, key,
+        },
+        updatedAt: nowMs,
+      }, { claimId, leaseValidAt: nowMs });
+    } catch (transitionError) {
+      const fresh = await store.get(id).catch(() => null);
+      if (fresh?.result?.key !== key)
+        await deleteKeys(store, [key], null, nowMs);
+      throw transitionError;
+    }
     if (!updated) {
-      // Lost a race (cancelled / failed / another result). Remove the
-      // object we just wrote unless it is the stored result.
       const fresh = await store.get(id);
       if (fresh?.result?.key !== key)
         await deleteKeys(store, [key], null, nowMs);
-      if (fresh?.status === "result_ready" && fresh.result?.sha256 === image.sha256)
-        return jsonResponse(200, publicView(fresh, { operator: true }));
-      throw err.stateConflict();
+      if (
+        fresh?.status === "result_ready" &&
+        fresh.claimId === claimId &&
+        fresh.result?.sha256 === image.sha256
+      ) return jsonResponse(200, publicView(fresh, { operator: true }));
+      throw staleClaim();
     }
     log("result_ready", updated, nowMs);
     // Input photos are deleted as soon as the result is safely stored.
@@ -632,29 +830,37 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 
   async function fail(id, request, nowMs) {
     const record = await getFresh(id, nowMs);
-    if (record.status === "failed")
-      return jsonResponse(200, publicView(record, { operator: true }));
     let body;
     try {
-      body = await request.json();
-    } catch {
+      const bytes = await readBodyBounded(request, 64 * 1024);
+      body = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
       throw err.invalid("请求体必须是 JSON");
+    }
+    const claimId = presentedClaimId(body?.claimId);
+    if (record.status === "failed") {
+      // Idempotent retry only for the claimer who marked it failed.
+      if (!claimId || record.claimId !== claimId) throw staleClaim();
+      return jsonResponse(200, publicView(record, { operator: true }));
     }
     const reason = body?.reason;
     if (typeof reason !== "string" || reason.trim() === "" || reason.length > 500)
       throw err.invalid("reason 必填且最多 500 字");
-    if (record.status !== "queued" && record.status !== "claimed")
-      throw err.stateConflict("当前状态不能标记失败");
+    // Failing requires holding the current claim (claim first if queued):
+    // a stale claimer must not be able to fail a request that has since
+    // been re-claimed by someone else.
+    requireCurrentClaim(record, claimId, nowMs);
     const keys = allKeys(record);
-    const updated = await store.transition(id, ["queued", "claimed"], {
+    const updated = await store.transition(id, ["claimed"], {
       status: "failed", failReason: reason.trim(), inputs: [],
       leaseExpiresAt: null, updatedAt: nowMs,
-    });
+    }, { claimId, leaseValidAt: nowMs });
     if (!updated) {
       const fresh = await store.get(id);
-      if (fresh?.status === "failed")
+      if (fresh?.status === "failed" && fresh.claimId === claimId)
         return jsonResponse(200, publicView(fresh, { operator: true }));
-      throw err.stateConflict();
+      throw staleClaim();
     }
     log("failed", updated, nowMs);
     await deleteKeys(store, keys, updated, nowMs);
@@ -696,7 +902,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
           if (seg.length === 5 && seg[4] === "claim" && method === "POST")
             return await claim(id, nowMs);
           if (seg.length === 6 && seg[4] === "inputs" && method === "GET")
-            return await downloadInput(id, seg[5], nowMs);
+            return await downloadInput(id, seg[5], request, nowMs);
           if (seg.length === 5 && seg[4] === "result" && method === "POST")
             return await uploadResult(id, request, nowMs);
           if (seg.length === 5 && seg[4] === "fail" && method === "POST")

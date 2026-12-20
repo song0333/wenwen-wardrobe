@@ -27,10 +27,10 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 | POST | `/v1/requests/:id/ack` | App | 确认下载，删结果转 `done`，幂等 |
 | POST | `/v1/requests/:id/cancel` | App | 取消，删全部照片转 `cancelled`，幂等 |
 | GET | `/v1/operator/queue` | 旁聊 | 列排队中的请求（最旧在前，最多 50） |
-| POST | `/v1/operator/requests/:id/claim` | 旁聊 | 原子领取，租约 2 小时 |
-| GET | `/v1/operator/requests/:id/inputs/:index` | 旁聊 | 下载输入照片，仅 `claimed` |
-| POST | `/v1/operator/requests/:id/result` | 旁聊 | multipart 回传结果图（字段 `result`，可选 `sha256`） |
-| POST | `/v1/operator/requests/:id/fail` | 旁聊 | JSON `{"reason": "..."}` 标记失败，删全部照片 |
+| POST | `/v1/operator/requests/:id/claim` | 旁聊 | 原子领取，租约 2 小时，响应带本次 `claimId` |
+| GET | `/v1/operator/requests/:id/inputs/:index` | 旁聊 | 下载输入照片，仅 `claimed`，请求头 `x-claim-id` 必须与本次领取一致 |
+| POST | `/v1/operator/requests/:id/result` | 旁聊 | multipart 回传结果图（字段 `result`、`claimId`，可选 `sha256`） |
+| POST | `/v1/operator/requests/:id/fail` | 旁聊 | JSON `{"reason": "...", "claimId": "..."}` 标记失败，删全部照片 |
 
 `meta` 字段白名单（未知字段直接拒绝，不落存储）：
 
@@ -53,14 +53,25 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 `failed` / `cancelled` / `expired`。终态（`done`、`failed`、
 `cancelled`、`expired`）不回退。
 
+领取代次隔离：每次领取生成一个新的 `claimId`，只在领取响应里
+返回给领取者，不进队列列表、不给 App。下载输入（请求头
+`x-claim-id`，不进 URL）、回传结果（表单字段 `claimId`）、标记
+失败（JSON 字段 `claimId`）都必须带本次 `claimId` 且租约未过期；
+存储层在同一次条件更新里同时校验状态、`claimId` 和租约未过期。
+租约超时被重新领取后，旧 `claimId` 的下载、回传、失败全部返回
+409 且不推进状态。`claimId` 在 `result_ready` / `failed` 时保留，
+只用于同一次领取者的幂等重试核对；租约回收、取消、过期、ack
+时清除。排队中的请求要标记失败，先领取再失败。
+
 幂等口径：
 
 - 同 id 同内容重复上传返回已有请求（200），不产生副本；
   同 id 异内容返回 409 `id_conflict`，且不覆盖原照片
   （对象键带内容哈希，冲突上传的对象会被清理）。
-- `result_ready` 时同哈希重复回传返回已有状态；异哈希 409；
-  `done` 后再回传 409。
-- 重复 `ack`、重复 `cancel`、重复 `fail` 返回已有终态。
+- `result_ready` 时同一次领取者同哈希重复回传返回已有状态；
+  异哈希 409；旧代次 `claimId` 回传 409；`done` 后再回传 409。
+- 重复 `ack`、重复 `cancel` 返回已有终态；重复 `fail` 只认
+  标记失败的那次 `claimId`。
 
 错误响应统一 `{"error": {"code": "...", "message": "..."}}`。
 App 侧查不存在的 id 和格式错误的 id 都返回同样的 404，
@@ -74,15 +85,26 @@ App 侧查不存在的 id 和格式错误的 id 都返回同样的 404，
 
 ## 限额与过期
 
-- 最多 6 张照片，单图 5MB，总量 15MB，结果图 8MB。
+- 最多 6 张照片，单图 5MB，总量 15MB，结果图 8MB。请求体另有
+  总上限：建请求约 16MB、回传结果约 9MB，在解析表单之前按
+  实际流式读到的字节数有界读取，超限直接 413 且不落存储；
+  不看 `Content-Length`（缺失、写小、写大都不影响判定）。
 - 只接受 webp/jpeg/png，按文件头校验，声明类型与文件头
   不一致也拒绝。拒绝的上传不落任何存储。
 - 领取租约 2 小时，超时未回传回到 `queued`，照片不删。
 - `queued` 超过 7 天转 `expired` 并删照片；
   `result_ready` 超过 3 天转 `expired` 并删结果。
 - 结果回传成功立即删输入照片；`ack` 删结果；
-  取消、失败、过期删全部。删除失败的对象记入
-  `pendingDeleteKeys`，定时清扫重试。
+  取消、失败、过期删全部。删除失败的对象一律记入独立的
+  `pending_deletes` 表（不依赖请求记录），定时清扫重试：
+  同 id 异内容冲突的孤儿清理、建请求写一半失败时已写的对象、
+  回传竞态落败时已写的结果对象，清理删除失败也走这张表，
+  不丢弃。记录自身的 `pendingDeleteKeys` 只作追踪表写入失败
+  时的兜底。
+- 清扫防遮挡：待清扫记录按 `updated_at` 从旧到新取最多 200 条，
+  尝试无进展会刷新 `updated_at` 轮转到队尾；`pending_deletes`
+  按最近尝试时间从旧到新取最多 200 条，失败重试刷新尝试时间
+  同样轮转。200 条永久失败的记录挡不住后面的记录。
 - 定时清扫由 cron 触发（示例配置每 15 分钟），同时每次
   读取前做懒过期，cron 漏跑也不会让照片超期滞留。
 - 日志只记请求 id、状态和时间，不记令牌、照片和 meta。
@@ -95,10 +117,13 @@ Cloudflare 限流规则，部署时按 #262 口径决定。
 
 ## 存储
 
-- 元数据：D1，绑定名 `DB`，表结构见 `schema.sql`。
+- 元数据：D1，绑定名 `DB`，表结构见 `schema.sql`
+  （`tryon_requests` 含 `claim_id` 列，另有 `pending_deletes` 表）。
   领取原子性靠条件更新
   `UPDATE ... WHERE id = ? AND status IN ('queued')`，
-  两个领取同时到达只有一个能改到行。
+  两个领取同时到达只有一个能改到行；回传和失败的条件更新
+  还同时带 `claim_id = ? AND lease_expires_at > ?`，旧领取者
+  在竞态窗口里也推进不了。
 - 照片对象：R2，绑定名 `BUCKET`，键形如
   `requests/<id>/inputs/<index>-<sha256>`、
   `requests/<id>/result-<sha256>`，私有存储，不开公开访问。
@@ -124,7 +149,10 @@ node --test
 
 覆盖 #263 八个用例中的前七个（正常链路删对象、鉴权越权、
 状态冲突、幂等、取消/失败/过期/ack 删除与清扫、超大/
-非图片/张数/限流、领取超时恢复）加存储适配层单测。
+非图片/张数/限流、领取超时恢复）、领取代次隔离（旧
+`claimId` 全 409、新 `claimId` 成功）、删除失败追踪清扫
+（冲突孤儿、写一半、记录写失败、ack）、无 `Content-Length`
+超限请求体 413、清扫排序轮转，加存储适配层单测。
 第八个用例（免费额度口径）归 #262，本目录不下结论。
 
 ## 部署（未来步骤，本次未执行）
