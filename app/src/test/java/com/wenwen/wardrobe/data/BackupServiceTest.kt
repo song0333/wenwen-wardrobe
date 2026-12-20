@@ -295,6 +295,8 @@ class BackupServiceTest {
             File(photoDir, "$failHash-$tier.webp").writeBytes(byteArrayOf(9))
         }
         photoRow("fail-dead", "1", failHash, old)
+        seed(item("9", updatedAt = old, deletedAt = old))
+        photoRow("fail-item-photo", "9", failHash, null)
         BackupService(
             context, db, "test.31",
             protectedPhotoHashes = { null },
@@ -305,6 +307,14 @@ class BackupServiceTest {
                 db.itemPhotoDao().getAllIncludingDeleted().map { it.id },
         )
         assertTrue(File(photoDir, "$failHash-main.webp").exists())
+        assertTrue(
+            "过期单品在失败关闭时保留",
+            service.loadData().items.any { it.id == "9" },
+        )
+        assertTrue(
+            "fail-item-photo" in
+                db.itemPhotoDao().getAllIncludingDeleted().map { it.id },
+        )
     }
 
     @Test

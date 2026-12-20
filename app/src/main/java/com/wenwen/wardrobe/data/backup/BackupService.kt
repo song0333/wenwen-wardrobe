@@ -585,18 +585,15 @@ class BackupService(
      * 不认识的孤儿文件不自动批量删，避免误删待确认队列照片。
      */
     suspend fun purgeExpiredDeleted(): Int = mutex.withLock {
+        // 待确认保护集合读不到：整轮清理失败关闭，下次启动重试，
+        // 过期单品与照片墓碑都不动（Issue #272 终审 P1）。
+        val protectedHashes = protectedPhotoHashes() ?: return@withLock 0
         val cutoff = clock() - RECYCLE_WINDOW_MILLIS
         val expired = database.itemDao().getDeleted().filter {
             (it.deletedAt ?: Long.MAX_VALUE) < cutoff
         }
-        val protectedHashes = protectedPhotoHashes()
-        val expiredPhotos = if (protectedHashes == null) {
-            // 待确认保护集合读不到：墓碑清理失败关闭，下次启动重试。
-            emptyList()
-        } else {
-            database.itemPhotoDao().getAllIncludingDeleted()
-                .filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff }
-        }
+        val expiredPhotos = database.itemPhotoDao().getAllIncludingDeleted()
+            .filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff }
         database.withTransaction {
             expired.forEach {
                 database.itemPhotoDao().deleteForItem(it.id)
@@ -607,7 +604,7 @@ class BackupService(
         if (expired.isNotEmpty()) pruneUnreferencedPhotos(loadData())
         if (expiredPhotos.isNotEmpty()) {
             val referenced = BackupArchive.referencedPhotoNames(loadData()) +
-                protectedHashes.orEmpty().flatMap { hash ->
+                protectedHashes.flatMap { hash ->
                     listOf("main", "list", "thumb").map { tier -> "$hash-$tier.webp" }
                 }
             expiredPhotos.map { it.photoHash }.distinct().forEach { hash ->
