@@ -11,6 +11,7 @@ import com.wenwen.wardrobe.domain.model.Lightness
 import com.wenwen.wardrobe.domain.model.MaterialLook
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Pattern
 import com.wenwen.wardrobe.domain.model.PatternIntensity
 import com.wenwen.wardrobe.domain.model.Saturation
@@ -189,6 +190,15 @@ class FlowImportController(
     }
 }
 
+/** 待确认一件的一张角度图（Issue #271）。恰好一张封面，photoHash 是封面缓存。 */
+data class PendingPhoto(
+    val hash: String,
+    val sortOrder: Int = 0,
+    val isCover: Boolean = false,
+    val caption: String? = null,
+    val kind: PhotoKind = PhotoKind.UNKNOWN,
+)
+
 /** 待确认必填字段，固定三项封顶（Issue #144），不许再加必填。 */
 enum class PendingField { CATEGORY, NAME, SEASON }
 
@@ -221,7 +231,18 @@ data class PendingItem(
     val tags: List<String> = emptyList(),
     /** 结构化标签参数（Issue #144），自动标签胶囊与更多参数共用。 */
     val tagParams: ItemTagParams? = null,
+    /** 全部角度图按 sortOrder 排序（Issue #271）。旧队列与单图录入为空，photoHash 即封面。 */
+    val photos: List<PendingPhoto> = emptyList(),
+    /** 封面选择来源（Issue #271）：朋友改过记 USER，重导与旧快照不许覆盖。 */
+    val coverSource: ParamSource? = null,
 ) {
+    /** 封面图。photos 为空时由 photoHash 兜底成单图。 */
+    val coverPhoto: PendingPhoto?
+        get() = photos.firstOrNull { it.isCover }
+            ?: photoHash?.let { PendingPhoto(hash = it, isCover = true) }
+
+    val photoCount: Int get() = maxOf(photos.size, if (photoHash != null) 1 else 0)
+
     /**
      * 低把握：还有拿不准的字段没核对。朋友改过后不确定标记清除，
      * 这件就退出低把握筛选，不看置信百分比（Issue #234 去百分比）。
@@ -467,6 +488,26 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         it.copy(tagParams = params)
     }
 
+    /**
+     * 待确认里点选角度图设封面（Issue #271）：封面标记、photoHash 缓存
+     * 与 USER 来源同改，落盘后重导同包不覆盖朋友的选择。
+     * 哈希不在本件照片组里返回 false，不猜。
+     */
+    fun setCoverPhoto(hash: String): Boolean {
+        val item = current ?: return false
+        if (item.photos.none { it.hash == hash }) return false
+        updateCurrent {
+            it.copy(
+                photos = it.photos.map { photo ->
+                    photo.copy(isCover = photo.hash == hash)
+                },
+                photoHash = hash,
+                coverSource = ParamSource.USER,
+            )
+        }
+        return true
+    }
+
     /** 季节多选切换。改过季节就清掉季节的不确定标记。 */
     fun toggleSeason(season: Season) = updateCurrent {
         val next = if (season in it.seasons) it.seasons - season else it.seasons + season
@@ -653,4 +694,35 @@ fun demoPendingParams(): ItemTagParams = ItemTagParams(
     confidence = mapOf(TagParamField.WARMTH to 0.62),
     uncertainFields = setOf(TagParamField.WARMTH),
     source = mapOf(TagParamField.WARMTH to ParamSource.MODEL),
+)
+
+/** 设计图 17 多图演示（Issue #271）：一件三张角度图，封面已标。 */
+val demoPendingMultiState = PendingUiState.Content(
+    items = listOf(
+        PendingItem(
+            id = "pending-multi-1",
+            name = "黑色皮鞋",
+            aiLine = "Muse 标签包：黑色皮鞋",
+            confidencePercent = 92,
+            categoryLabel = "鞋子",
+            category = Category.SHOES,
+            seasons = setOf(Season.SPRING, Season.AUTUMN),
+            photoHash = "demo-cover-hash",
+            photos = listOf(
+                PendingPhoto(
+                    hash = "demo-cover-hash", sortOrder = 0, isCover = true,
+                    caption = "俯视平放", kind = PhotoKind.FLAT,
+                ),
+                PendingPhoto(
+                    hash = "demo-side-hash", sortOrder = 1,
+                    caption = "侧面", kind = PhotoKind.FLAT,
+                ),
+                PendingPhoto(
+                    hash = "demo-worn-hash", sortOrder = 2,
+                    caption = "上身图", kind = PhotoKind.WORN,
+                ),
+            ),
+            coverSource = ParamSource.MODEL,
+        ),
+    ),
 )

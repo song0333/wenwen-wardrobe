@@ -1,9 +1,12 @@
 {
   "format": "wenwen-muse-import",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "packageId": "3f6b0f5e-2c1a-4b8d-9e7f-1a2b3c4d5e6f",
   "createdAt": "2026-12-19T22:00:00+08:00",
-  "producer": { "name": "muse", "version": "example-1" },
+  "producer": {
+    "name": "muse",
+    "version": "example-1"
+  },
   "itemCount": 1,
   "tagSchemaVersion": 1,
   "modelVersion": "example-model",

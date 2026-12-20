@@ -6,11 +6,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
@@ -186,5 +188,28 @@ class PendingOverviewScreenTest {
         assertEquals(3, savedQueue.size)
         assertTrue(savedQueue.all { it.seasons == setOf(Season.WINTER) })
         composeRule.onNodeWithText("已把 3 件改成冬").assertIsDisplayed()
+    }
+
+    /** Issue #271：多图件总览角标、逐件角度图条、点选设封面记 USER。 */
+    @Test fun multiPhotoStripSetsCoverAsUser() {
+        var queue: List<PendingItem> = emptyList()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingMultiState,
+                    onQueueChange = { queue = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("3 张").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，点开核对").performClick()
+        composeRule.onNodeWithText("角度图 3 张，点一张设为封面").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("侧面，点按设为封面").performClick()
+        composeRule.onNodeWithContentDescription("侧面，当前封面").assertIsDisplayed()
+        val updated = queue.single()
+        assertEquals("demo-side-hash", updated.photoHash)
+        assertEquals(ParamSource.USER, updated.coverSource)
+        assertEquals(1, updated.photos.count { it.isCover })
     }
 }

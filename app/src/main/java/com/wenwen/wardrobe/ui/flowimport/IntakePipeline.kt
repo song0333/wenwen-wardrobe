@@ -10,11 +10,13 @@ import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ColorFamily
 import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.Lightness
 import com.wenwen.wardrobe.domain.model.MaterialLook
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Pattern
 import com.wenwen.wardrobe.domain.model.PatternIntensity
 import com.wenwen.wardrobe.domain.model.Saturation
@@ -288,6 +290,29 @@ fun PendingItem.toWardrobeItem(): WardrobeItem? {
         photoHash = hash,
         tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
         tagParams = tagParams?.copy(photoHash = tagParams.photoHash ?: hash),
+        // 多图整组带入（Issue #271）：upsertItem 单事务写全部照片行与封面缓存。
+        // 封面标记以 photoHash 为准归一，排序按 sortOrder，入库时重写步进。
+        photos = photos.sortedBy { it.sortOrder }
+            // 重拍换了封面哈希而照片组还是旧的：封面行换新哈希，
+            // 与角度图撞哈希时去掉重复行，保证恰好一张封面。
+            .map { photo ->
+                if (photo.isCover && photos.none { it.hash == hash }) {
+                    photo.copy(hash = hash)
+                } else {
+                    photo
+                }
+            }
+            .distinctBy { it.hash }
+            .map { photo ->
+                ItemPhoto(
+                    itemId = itemId ?: "",
+                    photoHash = photo.hash,
+                    sortOrder = photo.sortOrder,
+                    isCover = photo.hash == hash,
+                    caption = photo.caption,
+                    kind = photo.kind,
+                )
+            },
     )
 }
 
@@ -547,13 +572,29 @@ object IntakeCodec {
         // 旧 16 字段、减法前 17 字段记录照常恢复，参数留空。
         enc(TagParamsCodec.encode(item.tagParams)),
         enc((item.tagParams?.schemaVersion ?: 0).toString()),
+        // 第 19、20 字段（Issue #271）：角度图组与封面来源。
+        // 逐图字段逐个编码后用 | 连接、图间换行，整段再编码，旧记录无此二字段。
+        enc(
+            item.photos.joinToString("\n") { photo ->
+                listOf(
+                    enc(photo.hash),
+                    enc(photo.sortOrder.toString()),
+                    enc(photo.isCover.toString()),
+                    enc(photo.caption),
+                    enc(photo.kind.name),
+                ).joinToString("|")
+            },
+        ),
+        enc(item.coverSource?.name),
     ).joinToString(".")
 
     fun decodePending(line: String): PendingItem {
         val f = line.split(".")
         // 17 字段是减法前旧队列（第 8 个是已删的单品状态，Issue #132），
         // 升级后照常恢复、状态丢弃不带回；新记录写 16 字段。
-        require(f.size == 16 || f.size == 17 || f.size == 18) { "待确认记录字段数不对" }
+        require(f.size == 16 || f.size == 17 || f.size == 18 || f.size == 20) {
+            "待确认记录字段数不对"
+        }
         val o = if (f.size == 17) 1 else 0
         return PendingItem(
             id = dec(f[0]) ?: throw IllegalArgumentException("待确认记录缺 id"),
@@ -575,8 +616,35 @@ object IntakeCodec {
             colorName = dec(f[13 + o]),
             colorHex = dec(f[14 + o]),
             tags = decList(f[15 + o]),
-            tagParams = if (f.size == 18) TagParamsCodec.decode(dec(f[16])) else null,
+            tagParams = if (f.size == 18 || f.size == 20) {
+                TagParamsCodec.decode(dec(f[16]))
+            } else {
+                null
+            },
+            photos = if (f.size == 20) decodePendingPhotos(dec(f[18])) else emptyList(),
+            coverSource = if (f.size == 20) {
+                dec(f[19])?.let { runCatching { ParamSource.valueOf(it) }.getOrNull() }
+            } else {
+                null
+            },
         )
+    }
+
+    private fun decodePendingPhotos(text: String?): List<PendingPhoto> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return text.split("\n").map { row ->
+            val p = row.split("|")
+            require(p.size == 5) { "待确认照片记录字段数不对" }
+            PendingPhoto(
+                hash = dec(p[0]) ?: throw IllegalArgumentException("待确认照片缺哈希"),
+                sortOrder = dec(p[1])?.toIntOrNull() ?: 0,
+                isCover = dec(p[2]) == "true",
+                caption = dec(p[3]),
+                kind = dec(p[4])?.let {
+                    runCatching { PhotoKind.valueOf(it) }.getOrDefault(PhotoKind.UNKNOWN)
+                } ?: PhotoKind.UNKNOWN,
+            )
+        }
     }
 
     fun encodeShot(shot: CapturedShot): String = listOf(
@@ -1014,8 +1082,21 @@ fun mergePendingQueue(
         .filter { it.id !in confirmedIds && it.id !in deletedIds }
         .map { item ->
             // 编辑件不在最新队列且未确认：可能是纠正新入队，保留；
-            // 在最新队列的用编辑版（用户选择优先）。
-            if (item.id in latestById) item else item
+            // 在最新队列的用编辑版（用户选择优先）。例外：落盘件封面是
+            // 朋友改的（USER）而编辑快照不是时，旧快照不许把封面改回去
+            // （Issue #271 封面保护），其余字段仍用编辑版。
+            val latestItem = latestById[item.id]
+            if (latestItem != null && latestItem.coverSource == ParamSource.USER &&
+                item.coverSource != ParamSource.USER
+            ) {
+                item.copy(
+                    photos = latestItem.photos,
+                    photoHash = latestItem.photoHash,
+                    coverSource = ParamSource.USER,
+                )
+            } else {
+                item
+            }
         }
         .toMutableList()
     val mergedIds = merged.map { it.id }.toSet()
@@ -1316,12 +1397,22 @@ class IntakeService(
                     outcomes[item.id] = MuseImportItemRecord(
                     item.id, MuseItemOutcome.QUEUED, pendingId,
                 )
+                // 判重只按封面哈希（Issue #271）：角度图跨件共用不跳整件，
+                // 封面相同才算同一件重复。knownHashes 只收各件封面。
                 item.photoSha256 in knownHashes -> outcomes[item.id] =
                     MuseImportItemRecord(item.id, MuseItemOutcome.SKIPPED_DUPLICATE)
                 else -> try {
-                    val imported = importPhoto(item.photoBytes)
-                    require(imported.photoHash == item.photoSha256) { "照片哈希对不上" }
-                    newPending += musePendingItem(pkg, item, pendingId, imported, now)
+                    // 全部角度图逐张落盘验哈希，任一张失败整件 FAILED 续导重试，
+                    // 已落盘的哈希文件复用不重复存。
+                    val importedByEntry = item.photos.associate { photo ->
+                        val imported = importPhoto(photo.bytes)
+                        require(imported.photoHash == photo.sha256) { "照片哈希对不上" }
+                        photo.entry to imported
+                    }
+                    val coverImported = importedByEntry.getValue(item.photoEntry)
+                    newPending += musePendingItem(
+                        pkg, item, pendingId, coverImported, now,
+                    )
                     knownHashes += item.photoSha256
                     outcomes[item.id] = MuseImportItemRecord(
                         item.id, MuseItemOutcome.QUEUED, pendingId,
@@ -1421,7 +1512,20 @@ class IntakeService(
     suspend fun confirmPending(item: PendingItem): WardrobeItem =
         serviceMutex.withLock { confirmPendingLocked(item) }
 
-    private suspend fun confirmPendingLocked(item: PendingItem): WardrobeItem {
+    private suspend fun confirmPendingLocked(rawItem: PendingItem): WardrobeItem {
+        // 落盘队列里朋友改的封面（USER）优先于页面旧对象（Issue #271）。
+        val queued = queueStore.loadPending().firstOrNull { it.id == rawItem.id }
+        val item = if (queued != null && queued.coverSource == ParamSource.USER &&
+            rawItem.coverSource != ParamSource.USER
+        ) {
+            rawItem.copy(
+                photos = queued.photos,
+                photoHash = queued.photoHash,
+                coverSource = ParamSource.USER,
+            )
+        } else {
+            rawItem
+        }
         val wardrobeItem = item.toWardrobeItem()
             ?: throw IllegalStateException("品类、季节填完并有照片才能入库")
         // 先把单品 id 写回队列再写 Room：中途失败重试同 id 更新，不重复建行；
@@ -1632,6 +1736,16 @@ internal fun musePendingItem(
         uncertainFields = uncertainIdentity,
         photoHash = imported.photoHash,
         photoPath = imported.files[PhotoTier.LIST]?.absolutePath,
+        photos = item.photos.map { photo ->
+            PendingPhoto(
+                hash = photo.sha256,
+                sortOrder = photo.sortOrder,
+                isCover = photo.isCover,
+                caption = photo.caption,
+                kind = photo.kind,
+            )
+        },
+        coverSource = ParamSource.MODEL,
         lowConfidenceReason = if (anyUncertain) "Muse 标签有拿不准的字段，请核对" else null,
         isDemoRecognition = false,
         colorName = firstColor?.name,

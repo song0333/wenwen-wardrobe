@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -539,6 +540,12 @@ fun PendingConfirmScreen(
                                 refresh(null)
                             }
                         },
+                        onSetCover = { hash ->
+                            if (!confirming && controller.setCoverPhoto(hash)) {
+                                queueChanged()
+                                refresh("封面已换，衣橱里就显示这张")
+                            }
+                        },
                     )
                 }
             }
@@ -1054,6 +1061,16 @@ private fun PendingOverviewRow(
                     modifier = Modifier.size(28.dp),
                 )
             }
+            if (item.photoCount > 1) {
+                Text(
+                    "${item.photoCount} 张",
+                    style = WenwenTokens.Typography.nano,
+                    color = colors.onImageBadge,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .background(colors.imageBadgeBackground)
+                        .padding(horizontal = 4.dp),
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -1165,6 +1182,99 @@ private val PendingField.label: String
         PendingField.SEASON -> "季节"
     }
 
+/**
+ * 待确认角度图条（Issue #271）：多图才显示，点一张设为封面，
+ * 封面带蜜桃粉描边与「封面」小标，角度说明写在图下。
+ * 缩略图文件按封面路径同目录的哈希命名派生，与照片三档落盘口径一致。
+ */
+@Composable
+private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
+    val colors = LocalWenwenColors.current
+    Text(
+        "角度图 ${item.photos.size} 张，点一张设为封面",
+        style = WenwenTokens.Typography.caption,
+        color = colors.textSecondary,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item.photos.sortedBy { it.sortOrder }.forEach { photo ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(56.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(WenwenTokens.darkColors.productCardBackground)
+                        .border(
+                            width = if (photo.isCover) 2.dp else 1.dp,
+                            color = if (photo.isCover) {
+                                colors.accentPink
+                            } else {
+                                colors.iconBackground
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable(role = Role.Button) { onSetCover(photo.hash) }
+                        .semantics {
+                            contentDescription = buildString {
+                                append(photo.caption ?: "角度图")
+                                append(if (photo.isCover) "，当前封面" else "，点按设为封面")
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val thumbFile = item.photoPath?.let { path ->
+                        java.io.File(path).parentFile?.let { dir ->
+                            java.io.File(dir, "${photo.hash}-thumb.webp")
+                        }
+                    }
+                    val bitmap = rememberAsyncPhotoByFile(
+                        photoHash = photo.hash,
+                        file = thumbFile,
+                        variant = PhotoVariant.Thumbnail200,
+                    )
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_dress),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    if (photo.isCover) {
+                        Text(
+                            "封面",
+                            style = WenwenTokens.Typography.nano,
+                            color = colors.textPrimary,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .background(colors.accentPink)
+                                .padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    photo.caption ?: "",
+                    style = WenwenTokens.Typography.nano,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(56.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun PendingForm(
     item: PendingItem,
@@ -1174,6 +1284,7 @@ private fun PendingForm(
     onNameChange: (String) -> Unit,
     onTagParamsChange: (com.wenwen.wardrobe.domain.model.ItemTagParams) -> Unit,
     onSeason: (Season) -> Unit,
+    onSetCover: (String) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
@@ -1252,6 +1363,10 @@ private fun PendingForm(
                 FlowChip(label = "放大照片", selected = false, onClick = onPhotoZoom)
             }
         }
+    }
+    if (item.photos.size > 1) {
+        Spacer(Modifier.height(14.dp))
+        PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
     Spacer(Modifier.height(20.dp))
     FieldLabel("品类（必填）", uncertain = PendingField.CATEGORY in item.uncertainFields)

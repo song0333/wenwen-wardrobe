@@ -211,7 +211,7 @@ class MusePackageParserTest {
     @Test fun versionTooNewRejected() {
         assertEquals(
             MusePackageFailure.VERSION_TOO_NEW,
-            failure(buildPackage(manifestJson = manifest().put("formatVersion", 2))).reason,
+            failure(buildPackage(manifestJson = manifest().put("formatVersion", 3))).reason,
         )
         assertEquals(
             MusePackageFailure.VERSION_TOO_NEW,
@@ -363,7 +363,7 @@ class MusePackageParserTest {
     }
 
     @Test fun entryLimitRejected() {
-        val many = (1..101).associate { "photos/x$it.jpg" to jpeg }
+        val many = (1..300).associate { "photos/x$it.jpg" to jpeg }
         assertEquals(
             MusePackageFailure.LIMIT_EXCEEDED,
             failure(buildPackage(extraEntries = many)).reason,

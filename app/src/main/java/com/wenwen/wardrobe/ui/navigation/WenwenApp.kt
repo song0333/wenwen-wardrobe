@@ -48,6 +48,7 @@ import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
+import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
@@ -1600,6 +1601,18 @@ fun WenwenApp(
                                         photoHash = imported.photoHash,
                                         photoPath = imported.files[PhotoTier.LIST]
                                             ?.absolutePath,
+                                        // 重拍换封面图（Issue #271）：照片组封面行
+                                        // 同步新哈希并记朋友修改，角度图保留。
+                                        photos = item.photos.map { photo ->
+                                            if (photo.isCover) {
+                                                photo.copy(hash = imported.photoHash)
+                                            } else {
+                                                photo
+                                            }
+                                        }.filter {
+                                            it.isCover || it.hash != imported.photoHash
+                                        },
+                                        coverSource = ParamSource.USER,
                                     )
                                 } else {
                                     item
