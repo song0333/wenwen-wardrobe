@@ -1457,12 +1457,7 @@ private fun PendingForm(
         Spacer(Modifier.height(8.dp))
         PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
-    Spacer(Modifier.height(20.dp))
-    FieldLabel(
-        "品类（必填）",
-        uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.CATEGORY) },
-    )
+    Spacer(Modifier.height(6.dp))
     Row(
         Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(14.dp))
@@ -1473,6 +1468,11 @@ private fun PendingForm(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RequiredLabel(
+            "品类（必填）",
+            uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
             item.categoryLabel,
             style = WenwenTokens.Typography.body
@@ -1486,6 +1486,9 @@ private fun PendingForm(
             tint = colors.textSecondary,
             modifier = Modifier.size(18.dp),
         )
+        if (PendingField.CATEGORY in item.unverifiedRequiredFields) {
+            AcceptChip("品类（必填）") { onAcceptField(PendingField.CATEGORY) }
+        }
     }
     if (item.category == null) {
         Spacer(Modifier.height(4.dp))
@@ -1495,40 +1498,44 @@ private fun PendingForm(
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(12.dp))
-    FieldLabel(
-        "名称（必填）",
-        uncertain = PendingField.NAME in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.NAME) },
-    )
-    Spacer(Modifier.height(6.dp))
-    Box(
+    Spacer(Modifier.height(8.dp))
+    Row(
         Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (item.name.isEmpty()) {
-            Text(
-                "给这件起个名字",
-                style = WenwenTokens.Typography.body,
-                color = colors.textSecondary,
+        RequiredLabel(
+            "名称（必填）",
+            uncertain = PendingField.NAME in item.unverifiedRequiredFields,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (item.name.isEmpty()) {
+                Text(
+                    "给这件起个名字",
+                    style = WenwenTokens.Typography.body,
+                    color = colors.textSecondary,
+                )
+            }
+            BasicTextField(
+                value = item.name,
+                onValueChange = onNameChange,
+                singleLine = true,
+                textStyle = WenwenTokens.Typography.body.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
+                ),
+                cursorBrush = SolidColor(colors.accentCamel),
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { contentDescription = "名称，必填，最长 30 字" },
             )
         }
-        BasicTextField(
-            value = item.name,
-            onValueChange = onNameChange,
-            singleLine = true,
-            textStyle = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
-            ),
-            cursorBrush = SolidColor(colors.accentCamel),
-            modifier = Modifier.fillMaxWidth()
-                .semantics { contentDescription = "名称，必填，最长 30 字" },
-        )
+        if (PendingField.NAME in item.unverifiedRequiredFields) {
+            AcceptChip("名称（必填）") { onAcceptField(PendingField.NAME) }
+        }
     }
     if (item.name.isBlank()) {
         Spacer(Modifier.height(6.dp))
@@ -1538,13 +1545,15 @@ private fun PendingForm(
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(12.dp))
-    FieldLabel(
-        "季节（必填）",
-        uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.SEASON) },
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Spacer(Modifier.height(4.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RequiredLabel(
+            "季节（必填）",
+            uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
+        )
         listOf(
             Season.SPRING to "春",
             Season.SUMMER to "夏",
@@ -1557,6 +1566,9 @@ private fun PendingForm(
                 onClick = { onSeason(season) },
             )
         }
+        if (PendingField.SEASON in item.unverifiedRequiredFields) {
+            AcceptChip("季节（必填）") { onAcceptField(PendingField.SEASON) }
+        }
     }
     if (item.seasons.isEmpty()) {
         Text(
@@ -1565,7 +1577,7 @@ private fun PendingForm(
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(4.dp))
     TagParamsSection(
         params = item.tagParams,
         category = item.category,
@@ -1584,58 +1596,47 @@ private fun PendingForm(
     }
 }
 
+/** 必填行内标签（Issue #298 一屏）：请核对就近标在行内，不另占一行。 */
 @Composable
-private fun FieldLabel(
-    text: String,
-    uncertain: Boolean,
-    onAccept: (() -> Unit)? = null,
-) {
+private fun RequiredLabel(text: String, uncertain: Boolean) {
     val colors = LocalWenwenColors.current
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+    Text(
+        text + if (uncertain) " · 请核对" else "",
+        style = WenwenTokens.Typography.caption.copy(
+            fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal,
+        ),
+        color = if (uncertain) colors.accentCamel else colors.textSecondary,
+        maxLines = 1,
+        modifier = Modifier.semantics {
+            contentDescription = if (uncertain) "$text，不确定，请核对" else text
+        },
+    )
+}
+
+/**
+ * 接受原值（Issue #296）：核对无误不改值，点按记已核对，
+ * 这件才进批量确认 ready；也可以直接改值或跳过这件。触摸不小于 44dp。
+ */
+@Composable
+private fun AcceptChip(text: String, onAccept: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .clickable(role = Role.Button) { onAccept() }
+            .semantics { contentDescription = "$text 核对无误，接受原值" }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            text,
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
+            "核对无误",
+            style = WenwenTokens.Typography.caption
+                .copy(fontWeight = FontWeight.SemiBold),
+            color = colors.accentCamel,
+            maxLines = 1,
         )
-        if (uncertain) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "· 不确定，请核对",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accentCamel,
-                modifier = Modifier.semantics {
-                    contentDescription = "$text，不确定，请核对"
-                },
-            )
-            Spacer(Modifier.weight(1f))
-            // 接受原值（Issue #296）：核对无误不改值，点按记已核对，
-            // 这件才进批量确认 ready；也可以直接改值或跳过这件。
-            if (onAccept != null) {
-                Box(
-                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                        .clickable(role = Role.Button) { onAccept() }
-                        .semantics {
-                            contentDescription = "$text 核对无误，接受原值"
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "核对无误",
-                        style = WenwenTokens.Typography.caption
-                            .copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accentCamel,
-                    )
-                }
-            }
-        }
     }
 }
 
