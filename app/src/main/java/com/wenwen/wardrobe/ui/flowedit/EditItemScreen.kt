@@ -831,63 +831,80 @@ private fun EditPhotoStrip(
         )
     }
     captionTarget?.let { photo ->
-        var draft by remember(photo.id) { mutableStateOf(photo.caption.orEmpty()) }
-        var kind by remember(photo.id) { mutableStateOf(photo.kind) }
-        AlertDialog(
-            onDismissRequest = { captionTarget = null },
-            title = { Text("改角度说明") },
-            text = {
-                Column {
-                    Box(
-                        Modifier.fillMaxWidth().height(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            singleLine = true,
-                            textStyle = WenwenTokens.Typography.body.copy(
-                                color = colors.textPrimary,
-                            ),
-                            cursorBrush = SolidColor(colors.accentCamel),
-                            modifier = Modifier.fillMaxWidth()
-                                .semantics { contentDescription = "角度说明" },
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "例如侧面、鞋底、平铺正面，最多 ${EditItemController.MAX_CAPTION_LENGTH} 字",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
-                        color = colors.textSecondary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            PhotoKind.FLAT, PhotoKind.WORN,
-                            PhotoKind.DETAIL, PhotoKind.UNKNOWN,
-                        ).forEach { option ->
-                            FlowChip(
-                                label = option.label(),
-                                selected = kind == option,
-                                onClick = { kind = option },
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    captionTarget = null
-                    onUpdateCaption(photo, draft, kind)
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { captionTarget = null }) { Text("取消") }
+        EditCaptionDialog(
+            photo = photo,
+            onDismiss = { captionTarget = null },
+            onSave = { caption, kind ->
+                captionTarget = null
+                onUpdateCaption(photo, caption, kind)
             },
         )
     }
+
+}
+
+/** 改角度说明对话框（Issue #270）：说明输入加种类四选，保存才落库。 */
+@Composable
+internal fun EditCaptionDialog(
+    photo: ItemPhoto,
+    onDismiss: () -> Unit,
+    onSave: (String?, PhotoKind) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var draft by remember(photo.id) { mutableStateOf(photo.caption.orEmpty()) }
+    var kind by remember(photo.id) { mutableStateOf(photo.kind) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("改角度说明") },
+        text = {
+            Column {
+                Box(
+                    Modifier.fillMaxWidth().height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = WenwenTokens.Typography.body.copy(
+                            color = colors.textPrimary,
+                        ),
+                        cursorBrush = SolidColor(colors.accentCamel),
+                        modifier = Modifier.fillMaxWidth()
+                            .semantics { contentDescription = "角度说明" },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "例如侧面、鞋底、平铺正面，最多 " +
+                        "${EditItemController.MAX_CAPTION_LENGTH} 字",
+                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        PhotoKind.FLAT, PhotoKind.WORN,
+                        PhotoKind.DETAIL, PhotoKind.UNKNOWN,
+                    ).forEach { option ->
+                        FlowChip(
+                            label = option.label(),
+                            selected = kind == option,
+                            onClick = { kind = option },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft, kind) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
