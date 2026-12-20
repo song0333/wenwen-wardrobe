@@ -411,7 +411,7 @@ class BackupArchiveTest {
             }
         }
         val manifest = String(entries.getValue("manifest.json"))
-            .replace("\"backupFormatVersion\":1", "\"backupFormatVersion\":99")
+            .replace("\"backupFormatVersion\":2", "\"backupFormatVersion\":99")
         entries["manifest.json"] = manifest.toByteArray()
         val checksums = org.json.JSONObject(String(entries.getValue("checksums.json")))
         val digest = java.security.MessageDigest.getInstance("SHA-256")

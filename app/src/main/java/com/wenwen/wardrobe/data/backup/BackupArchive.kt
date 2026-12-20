@@ -375,7 +375,21 @@ object BackupArchive {
                     .put(
                         "photos",
                         JSONArray().apply {
-                            item.photos.forEach { photo ->
+                            // 库里偶有无照片行的旧单品：写包时补封面行，
+                            // v2 包不出现空照片组（Issue #272）。
+                            val rows = item.photos.ifEmpty {
+                                listOf(
+                                    ItemPhoto(
+                                        id = "photo-" + item.id, itemId = item.id,
+                                        photoHash = item.photoHash, sortOrder = 1000,
+                                        isCover = true, createdAt = item.createdAt,
+                                        updatedAt = item.updatedAt,
+                                        deletedAt = item.deletedAt,
+                                        syncState = item.syncState,
+                                    ),
+                                )
+                            }
+                            rows.forEach { photo ->
                                 put(
                                     JSONObject()
                                         .put("id", photo.id)
