@@ -56,6 +56,7 @@ import com.wenwen.wardrobe.domain.model.WearSource
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.ui.detail.DetailPhotoRemoval
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -932,6 +933,12 @@ fun WenwenApp(
     var editExternalMessage by remember { mutableStateOf<String?>(null) }
     var wardrobeActionMessage by remember { mutableStateOf<String?>(null) }
     var detailExternalMessage by remember { mutableStateOf<String?>(null) }
+    // 详情删除快照（信任批 P0-7）：删除成功后单品从观察列表消失、
+    // 解析成 Missing，靠快照保留已删除态与撤销入口；第二项记来源
+    // 是否真实单品，撤销按来源分流，不按当前列表猜。
+    var detailDeletedSnapshot by remember {
+        mutableStateOf<Pair<ItemDetailData, Boolean>?>(null)
+    }
     var finalizeSessionSeq by remember { mutableIntStateOf(0) }
     var likedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 编辑会话来源与快照：删除后单品从本地库观察列表消失、演示会话也查不到，
@@ -3252,6 +3259,7 @@ fun WenwenApp(
     // ---- 20/21 接线辅助（Issue #126 线 A） ----
     fun openItem(itemId: String) {
         detailExternalMessage = null
+        detailDeletedSnapshot = null
         navigator.navigate(WenwenRoute.ItemDetail, itemId = itemId)
     }
     fun openEdit(data: ItemDetailData) {
@@ -4137,9 +4145,12 @@ fun WenwenApp(
                 }
                 val detailState = when (resolution) {
                     ItemResolution.Loading -> ItemDetailUiState.Loading
-                    ItemResolution.Missing -> ItemDetailUiState.Error(
-                        "这件单品已经不在衣橱里了，返回上一页看看。",
-                    )
+                    ItemResolution.Missing -> detailDeletedSnapshot
+                        ?.takeIf { it.first.id == itemId }
+                        ?.let { ItemDetailUiState.Content(it.first) }
+                        ?: ItemDetailUiState.Error(
+                            "这件单品已经不在衣橱里了，返回上一页看看。",
+                        )
                     is ItemResolution.Persisted -> if (
                         itemPhotoRepository != null && detailPhotos == null
                     ) {
@@ -4175,8 +4186,83 @@ fun WenwenApp(
                     onDataChanged = { applyDetailChange(it) },
                     onRecordWear = ::applyDetailRecordWear,
                     onDeleted = {
+                        // 确认后才删（信任批 P0-7）：与编辑回写同一把锁
+                        // 串行，落库成功才报 true 进已删除态；失败明示
+                        // 原因，页面留原样可重试，不假报已删。
                         val data = (detailState as? ItemDetailUiState.Content)?.data
-                        if (data != null) applyDetailChange(data, deleted = true)
+                        val persisted = resolution is ItemResolution.Persisted
+                        if (data == null) {
+                            false
+                        } else {
+                            val result = runCatching {
+                                editMutex.withLock {
+                                    if (persisted && itemRepository != null) {
+                                        withContext(Dispatchers.IO) {
+                                            itemRepository.deleteItem(data.id)
+                                            // 删单品即撤销其试穿缓存标记，
+                                            // 服务端删除待下次队列交互重试；
+                                            // 撤销删除不恢复该标记。
+                                            tryOnSemiAuto.onItemPhotosRemoved(
+                                                data.id,
+                                                System.currentTimeMillis(),
+                                            )
+                                        }
+                                    } else {
+                                        demoStore.applyDetail(data, deleted = true)
+                                        demoVersion++
+                                    }
+                                }
+                            }
+                            result.fold(
+                                onSuccess = {
+                                    detailDeletedSnapshot = data to persisted
+                                    detailExternalMessage = null
+                                    true
+                                },
+                                onFailure = {
+                                    detailExternalMessage =
+                                        "删除没成功，这件还在，可以再试一次"
+                                    false
+                                },
+                            )
+                        }
+                    },
+                    onUndoDelete = {
+                        // 按删除时快照的来源恢复（信任批 P0-7）：真实
+                        // 单品清删除标记，演示单品回写演示会话；成功
+                        // 才清快照，失败保留已删除态与入口可重试。
+                        val snapshot = detailDeletedSnapshot
+                        if (snapshot == null) {
+                            false
+                        } else {
+                            val (data, persisted) = snapshot
+                            val result = runCatching {
+                                editMutex.withLock {
+                                    if (persisted && itemRepository != null) {
+                                        withContext(Dispatchers.IO) {
+                                            itemRepository.restoreItem(data.id)
+                                        }
+                                    } else {
+                                        demoStore.applyDetail(
+                                            data, deleted = false,
+                                        )
+                                        demoVersion++
+                                    }
+                                }
+                            }
+                            result.fold(
+                                onSuccess = {
+                                    detailDeletedSnapshot = null
+                                    detailExternalMessage = null
+                                    true
+                                },
+                                onFailure = {
+                                    detailExternalMessage =
+                                        "撤销没成功，这件还没回来，可以再点撤销"
+                                    false
+                                },
+                            )
+                        }
                     },
                     isDemo = resolution is ItemResolution.Demo,
                     externalMessage = detailExternalMessage,
@@ -4214,37 +4300,72 @@ fun WenwenApp(
                         itemPhotoRepository != null
                     ) {
                         { photo ->
-                            scope.launch {
-                                val result = runCatching {
-                                    editMutex.withLock {
-                                        withContext(Dispatchers.IO) {
-                                            itemPhotoRepository.removePhoto(photo.id)
-                                        }
+                            // 确认后才删（信任批 P0-7）：同一把锁串行，
+                            // 成功返回递补封面给撤销条，失败返回 null
+                            // 并明示原因，照片与原封面保留。
+                            val result = runCatching {
+                                editMutex.withLock {
+                                    withContext(Dispatchers.IO) {
+                                        itemPhotoRepository.removePhoto(photo.id)
                                     }
                                 }
-                                val message = result.fold(
-                                    onSuccess = { remaining ->
-                                        if (photo.isCover) {
-                                            val cover = remaining
-                                                .firstOrNull { it.isCover }
-                                            val name = cover?.caption
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?.let { "「$it」" } ?: "下一张"
-                                            "封面已删，新封面是$name"
-                                        } else {
-                                            "已删一张照片"
-                                        }
-                                    },
-                                    onFailure = {
-                                        it.message ?: "这张没删掉，可以再试一次"
-                                    },
-                                )
-                                detailExternalMessage = message
-                                delay(2500)
-                                if (detailExternalMessage == message) {
+                            }
+                            result.fold(
+                                onSuccess = { remaining ->
                                     detailExternalMessage = null
+                                    DetailPhotoRemoval(
+                                        promotedCoverId = if (photo.isCover) {
+                                            remaining.firstOrNull { it.isCover }?.id
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                },
+                                onFailure = {
+                                    detailExternalMessage =
+                                        it.message ?: "这张没删掉，可以再试一次"
+                                    null
+                                },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onRestorePhoto = if (
+                        resolution is ItemResolution.Persisted &&
+                        itemPhotoRepository != null
+                    ) {
+                        { photo, promotedCoverId ->
+                            // 撤销删照片（信任批 P0-7）：恢复库里软删行；
+                            // 封面被用户改选过则保持现封面并明示。
+                            // 失败保留撤销条可重试。
+                            val result = runCatching {
+                                editMutex.withLock {
+                                    withContext(Dispatchers.IO) {
+                                        itemPhotoRepository.restorePhoto(
+                                            photo, promotedCoverId,
+                                        )
+                                    }
                                 }
                             }
+                            result.fold(
+                                onSuccess = { restored ->
+                                    detailExternalMessage = when {
+                                        photo.isCover &&
+                                            !restored.coverRestored ->
+                                            "照片已恢复，封面保持现在的"
+                                        photo.isCover -> "封面已恢复"
+                                        else -> "已恢复这张照片"
+                                    }
+                                    true
+                                },
+                                onFailure = {
+                                    detailExternalMessage =
+                                        it.message
+                                            ?: "撤销没成功，这张还没回来，可以再点撤销"
+                                    false
+                                },
+                            )
                         }
                     } else {
                         null

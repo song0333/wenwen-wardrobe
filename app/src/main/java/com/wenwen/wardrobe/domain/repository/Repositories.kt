@@ -87,6 +87,12 @@ interface WearRecordRepository {
  * 一件多角度多图（Issue #269）。每个写接口单事务维护照片行、封面标记与
  * 单品 photoHash 封面缓存；恰好一张封面、最后一张不许删、同件哈希不重复。
  */
+/** 撤销删照片结果：恢复后的照片组，及封面身份是否一并恢复。 */
+data class RestorePhotoResult(
+    val photos: List<ItemPhoto>,
+    val coverRestored: Boolean,
+)
+
 interface ItemPhotoRepository {
     fun observePhotos(itemId: String): Flow<List<ItemPhoto>>
     suspend fun getPhotos(itemId: String): List<ItemPhoto>
@@ -94,6 +100,18 @@ interface ItemPhotoRepository {
     suspend fun addPhotos(itemId: String, photos: List<ItemPhoto>): List<ItemPhoto>
     /** 删一张；删封面按顺序递补，最后一张被拦。返回剩余照片。 */
     suspend fun removePhoto(photoId: String): List<ItemPhoto>
+    /**
+     * 撤销删照片（信任批 P0-7）：按 id 恢复数据库里那一行软删记录，
+     * 原顺序、角度说明、种类以库里为准，不用界面快照整行写回。
+     * 被删的是封面且当前封面仍是删除时递补的那张（promotedCoverId），
+     * 才恢复封面身份与单品封面缓存；用户后来改选过封面则保持现封面。
+     * 默认实现明确不支持，测试替身不会假报恢复成功。
+     */
+    suspend fun restorePhoto(
+        photo: ItemPhoto,
+        promotedCoverId: String?,
+    ): RestorePhotoResult =
+        throw UnsupportedOperationException("这张照片暂时不能撤销删除")
     suspend fun setCover(photoId: String): List<ItemPhoto>
     /** 按给定 id 顺序整组重排，须与现有照片集合一致。 */
     suspend fun reorderPhotos(itemId: String, orderedIds: List<String>): List<ItemPhoto>

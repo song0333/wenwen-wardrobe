@@ -74,4 +74,40 @@ class ItemDetailScreenTest {
         assertEquals(321f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
     }
+
+    @Test
+    fun deleteItemConfirmsFirstAndUndoRestores() {
+        var deleteCalls = 0
+        var undoCalls = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemDetailScreen(
+                    onBack = {},
+                    onNavigate = {},
+                    initialState = ItemDetailUiState.Content(ItemDetailData()),
+                    isDemo = true,
+                    onDeleted = { deleteCalls++; true },
+                    onUndoDelete = { undoCalls++; true },
+                )
+            }
+        }
+        // 先确认再删（信任批 P0-7）：取消不删、内容还在。
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("删除单品").performClick()
+        composeRule.onNodeWithText("删除「羊绒大衣」？").assertExists()
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(0, deleteCalls)
+        composeRule.onNodeWithText("羊绒大衣").assertExists()
+        // 确认后进已删除态，文案与编辑页一致；撤销后内容回来。
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("删除单品").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { deleteCalls == 1 }
+        composeRule.onNodeWithText(
+            "「羊绒大衣」已删除。已保存的搭配不会被删，收藏里会提示移除。",
+        ).assertExists()
+        composeRule.onNodeWithContentDescription("撤销删除").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { undoCalls == 1 }
+        composeRule.onNodeWithText("羊绒大衣").assertExists()
+    }
 }

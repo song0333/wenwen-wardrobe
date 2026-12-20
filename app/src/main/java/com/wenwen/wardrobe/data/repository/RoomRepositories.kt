@@ -13,6 +13,7 @@ import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.repository.ItemPhotoRepository
 import com.wenwen.wardrobe.domain.repository.ItemRepository
+import com.wenwen.wardrobe.domain.repository.RestorePhotoResult
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
 import kotlinx.coroutines.flow.Flow
@@ -319,6 +320,50 @@ class RoomItemPhotoRepository(
             }
             getPhotos(target.itemId)
         }
+
+    override suspend fun restorePhoto(
+        photo: ItemPhoto,
+        promotedCoverId: String?,
+    ): RestorePhotoResult = db.withTransaction {
+        // 以库里软删行为准（信任批 P0-7）：界面快照只带 id 与删除时
+        // 的封面身份，顺序、说明、哈希都读库，不把旧字段写回去。
+        val target = dao.getByIdIncludingDeleted(photo.id)
+            ?: error("照片不存在，撤销不了")
+        check(target.itemId == photo.itemId) { "照片不属于这件单品，撤销不了" }
+        check(itemDao.getById(target.itemId) != null) {
+            "单品已删除，先撤销删除单品"
+        }
+        val existing = dao.getForItem(target.itemId)
+        if (target.deletedAt == null) {
+            // 已恢复过：幂等返回现状，不重复清封面。
+            return@withTransaction RestorePhotoResult(
+                photos = existing.map { it.toDomain() },
+                coverRestored = target.isCover,
+            )
+        }
+        check(existing.none { it.photoHash == target.photoHash }) {
+            "同一张照片已经在照片组里，撤销不了"
+        }
+        val now = clock()
+        val currentCover = existing.firstOrNull { it.isCover }
+        // 只有当前封面仍是删除时递补的那张，才把封面还回去；
+        // 用户后来改选的封面不覆盖，照片恢复为普通角度图。
+        val reclaimCover = photo.isCover &&
+            (currentCover == null || currentCover.id == promotedCoverId)
+        if (reclaimCover) dao.clearCover(target.itemId, now)
+        dao.upsert(
+            target.copy(
+                isCover = reclaimCover, deletedAt = null, updatedAt = now,
+            ),
+        )
+        if (reclaimCover) {
+            dao.updateItemCoverCache(target.itemId, target.photoHash, now)
+        }
+        RestorePhotoResult(
+            photos = getPhotos(target.itemId),
+            coverRestored = reclaimCover,
+        )
+    }
 
     override suspend fun setCover(photoId: String): List<ItemPhoto> =
         db.withTransaction {

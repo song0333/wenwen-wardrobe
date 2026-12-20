@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
+import com.wenwen.wardrobe.ui.detail.DetailPhotoRemoval
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -55,7 +56,7 @@ class ItemDetailMultiPhotoScreenTest {
                 ItemDetailScreen(
                     initialState = ItemDetailUiState.Content(data(photos())),
                     onSetCoverPhoto = {},
-                    onRemovePhoto = {},
+                    onRemovePhoto = { DetailPhotoRemoval(null) },
                 )
             }
         }
@@ -75,7 +76,7 @@ class ItemDetailMultiPhotoScreenTest {
                     initialState = ItemDetailUiState.Content(data(photos())),
                     reduceMotion = true,
                     onSetCoverPhoto = { coverId = it.id },
-                    onRemovePhoto = {},
+                    onRemovePhoto = { DetailPhotoRemoval(null) },
                 )
             }
         }
@@ -94,22 +95,43 @@ class ItemDetailMultiPhotoScreenTest {
         assertEquals("p2", coverId)
     }
 
-    @Test fun longPressMenuDeletesPhoto() {
+    @Test fun longPressMenuDeletesPhotoAfterConfirmAndUndoRestores() {
         var removedId: String? = null
+        var restoredId: String? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 ItemDetailScreen(
                     initialState = ItemDetailUiState.Content(data(photos())),
                     onSetCoverPhoto = {},
-                    onRemovePhoto = { removedId = it.id },
+                    onRemovePhoto = { photo ->
+                        removedId = photo.id
+                        DetailPhotoRemoval(promotedCoverId = null)
+                    },
+                    onRestorePhoto = { photo, _ ->
+                        restoredId = photo.id
+                        true
+                    },
                 )
             }
         }
+        // 先确认再删（信任批 P0-7）：取消什么都不发生。
         composeRule.onNodeWithContentDescription(
             "第 2 张照片，侧面，点开查看，长按设封面或删除",
         ).performTouchInput { longClick() }
         composeRule.onNodeWithText("删除这张").performClick()
-        assertEquals("p2", removedId)
+        composeRule.onNodeWithText("删除「侧面」？").assertExists()
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(null, removedId)
+        // 确认后才删，删后显撤销条，点撤销真回调恢复。
+        composeRule.onNodeWithContentDescription(
+            "第 2 张照片，侧面，点开查看，长按设封面或删除",
+        ).performTouchInput { longClick() }
+        composeRule.onNodeWithText("删除这张").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { removedId == "p2" }
+        composeRule.onNodeWithText("已删一张照片").assertExists()
+        composeRule.onNodeWithContentDescription("撤销删除照片").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { restoredId == "p2" }
     }
 
     @Test fun singlePhotoKeepsOldLayoutWithoutPagerControls() {
@@ -120,7 +142,7 @@ class ItemDetailMultiPhotoScreenTest {
                         data(photos().take(1)),
                     ),
                     onSetCoverPhoto = {},
-                    onRemovePhoto = {},
+                    onRemovePhoto = { DetailPhotoRemoval(null) },
                 )
             }
         }

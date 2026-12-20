@@ -18,6 +18,15 @@ class ItemDetailControllerTest {
         assertNull(c.outfitLockId())
     }
 
+    @Test fun undoDeleteRestoresLock() {
+        val c = ItemDetailController()
+        c.delete()
+        assertTrue(c.deleted)
+        c.undoDelete()
+        assertFalse(c.deleted)
+        assertEquals("coat", c.outfitLockId())
+    }
+
     @Test fun recordWearOnlyReturnsBackgroundSignalMessage() {
         val c = ItemDetailController(ItemDetailData(combos = emptyList()))
         assertEquals("已记录穿着", c.recordWear())

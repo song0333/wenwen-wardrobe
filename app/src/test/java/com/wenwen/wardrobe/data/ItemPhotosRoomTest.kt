@@ -385,4 +385,72 @@ class ItemPhotosRoomTest {
                 photos.getPhotos(item.id).first { it.isCover }.photoHash,
             )
         }
+
+    @Test fun restorePhotoUndoDeleteKeepsOrderAndCover() = runBlocking {
+        // 信任批 P0-7：撤销删照片恢复原行、原顺序；删封面撤销后
+        // 封面身份与单品封面缓存一并回来。
+        val saved = items.upsertItem(sampleItem())
+        val added = photos.addPhotos(
+            saved.id,
+            listOf(
+                ItemPhoto(itemId = saved.id, photoHash = "side.webp", caption = "侧面"),
+                ItemPhoto(itemId = saved.id, photoHash = "back.webp", caption = "背面"),
+            ),
+        )
+        val side = added.first { it.photoHash == "side.webp" }
+        photos.removePhoto(side.id)
+        assertEquals(
+            listOf("cover.webp", "back.webp"),
+            photos.getPhotos(saved.id).map { it.photoHash },
+        )
+        val restoredSide = photos.restorePhoto(side, promotedCoverId = null)
+        assertEquals(
+            listOf("cover.webp", "side.webp", "back.webp"),
+            restoredSide.photos.map { it.photoHash },
+        )
+        assertEquals("侧面", restoredSide.photos[1].caption)
+        assertEquals(false, restoredSide.coverRestored)
+
+        val cover = restoredSide.photos.first { it.isCover }
+        val remaining = photos.removePhoto(cover.id)
+        val promoted = remaining.first { it.isCover }
+        assertEquals("side.webp", promoted.photoHash)
+        val restoredCover = photos.restorePhoto(cover, promoted.id)
+        assertEquals(true, restoredCover.coverRestored)
+        assertEquals(
+            "cover.webp",
+            restoredCover.photos.first { it.isCover }.photoHash,
+        )
+        assertEquals("cover.webp", items.getItem(saved.id)?.photoHash)
+        // 重复撤销幂等，不重复清封面。
+        val again = photos.restorePhoto(cover, promoted.id)
+        assertEquals(3, again.photos.size)
+        assertEquals(
+            "cover.webp", again.photos.first { it.isCover }.photoHash,
+        )
+    }
+
+    @Test fun restorePhotoKeepsUserChosenCoverAfterDelete() = runBlocking {
+        // 删封面后用户自己改选了封面，撤销只恢复照片，不抢封面。
+        val saved = items.upsertItem(sampleItem())
+        val added = photos.addPhotos(
+            saved.id,
+            listOf(
+                ItemPhoto(itemId = saved.id, photoHash = "side.webp"),
+                ItemPhoto(itemId = saved.id, photoHash = "back.webp"),
+            ),
+        )
+        val cover = added.first { it.isCover }
+        val remaining = photos.removePhoto(cover.id)
+        val promoted = remaining.first { it.isCover }
+        val back = remaining.first { it.photoHash == "back.webp" }
+        photos.setCover(back.id)
+        val restored = photos.restorePhoto(cover, promoted.id)
+        assertEquals(false, restored.coverRestored)
+        assertEquals(3, restored.photos.size)
+        assertEquals(
+            "back.webp", restored.photos.first { it.isCover }.photoHash,
+        )
+        assertEquals("back.webp", items.getItem(saved.id)?.photoHash)
+    }
 }
