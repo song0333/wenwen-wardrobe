@@ -766,19 +766,17 @@ private fun WardrobeHeader(
 }
 
 /**
- * 顶栏圆钮组：视觉圆钮 27dp、间距 10dp，右边缘对齐页边距，顶边缘对齐标题行。
- * 触摸盒仍为 44x48dp 并向内重叠，视觉位置不再被触摸盒推离右上角。
+ * 顶栏搜索收起圆钮（Issue #255）：展开态不占位，收起时扩到 37dp
+ * 放 27dp 放大镜圆钮。录入与设置已去重到底栏（Issue #291）。
  */
 @Composable
-private fun HeaderCircleButtons(
+private fun HeaderSearchButton(
     searchCollapseProgress: Float = 0f,
     onSearchClick: () -> Unit = {},
 ) {
-    // 展开态宽 80 与原基准一致不预留搜索位；收起时扩到 117，
-    // 放大镜、录入、设置三个 27dp 圆钮间距各 10dp。
     Box(
         modifier = Modifier.size(
-            width = (80f + 37f * searchCollapseProgress).dp,
+            width = (37f * searchCollapseProgress).dp,
             height = 48.dp,
         ),
     ) {
@@ -787,31 +785,12 @@ private fun HeaderCircleButtons(
                 iconRes = R.drawable.ic_search,
                 description = "展开搜索",
                 onClick = onSearchClick,
-                modifier = Modifier.align(Alignment.TopStart)
+                modifier = Modifier.align(Alignment.TopEnd)
                     .graphicsLayer { alpha = searchCollapseProgress },
-                visualAlignment = Alignment.TopStart,
-                visualOffsetX = 16.dp,
+                visualAlignment = Alignment.TopEnd,
                 iconSize = 17.dp,
             )
         }
-        CircleIconButton(
-            iconRes = R.drawable.ic_plus,
-            description = "录入衣服",
-            onClick = onImportClick,
-            modifier = Modifier.align(Alignment.TopStart)
-                .offset(x = (4f + 33f * searchCollapseProgress).dp),
-            visualAlignment = Alignment.TopStart,
-            visualOffsetX = 12.dp,
-            iconSize = 17.dp,
-        )
-        CircleIconButton(
-            iconRes = R.drawable.ic_settings,
-            description = "打开设置",
-            onClick = onSettingsClick,
-            modifier = Modifier.align(Alignment.TopEnd),
-            visualAlignment = Alignment.TopEnd,
-            iconSize = 18.dp,
-        )
     }
 }
 
