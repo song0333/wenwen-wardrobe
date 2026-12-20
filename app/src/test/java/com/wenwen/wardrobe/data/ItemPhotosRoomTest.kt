@@ -149,7 +149,8 @@ class ItemPhotosRoomTest {
         val saved = items.upsertItem(sampleItem())
         photos.addPhotos(saved.id, listOf(ItemPhoto(itemId = saved.id, photoHash = "side.webp")))
         items.deleteItem(saved.id)
-        assertEquals(0, photos.getPhotos(saved.id).size)
+        // 照片行不打删除标记，随单品进出回收站，恢复不误伤单独删图。
+        assertEquals(2, photos.getPhotos(saved.id).size)
         items.restoreItem(saved.id)
         val rows = photos.getPhotos(saved.id)
         assertEquals(2, rows.size)
@@ -264,7 +265,7 @@ class ItemPhotosRoomTest {
         items.restoreItem(saved.id)
         items.deleteItem(saved.id)
         items.deleteItem(saved.id)
-        assertEquals(0, photos.getPhotos(saved.id).size)
+        assertEquals(1, photos.getPhotos(saved.id).size)
         items.restoreItem(saved.id)
         assertEquals(1, photos.getPhotos(saved.id).size)
         // 空哈希加图拒绝。

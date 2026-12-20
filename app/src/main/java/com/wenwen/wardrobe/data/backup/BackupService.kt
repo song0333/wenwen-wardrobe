@@ -545,15 +545,7 @@ class BackupService(
     suspend fun deletedItems() = database.itemDao().getDeleted().map { it.toDomain() }
 
     suspend fun restoreDeletedItem(id: String) {
-        mutex.withLock {
-            val now = clock()
-            database.withTransaction {
-                val deletedAt = database.itemDao().getByIdIncludingDeleted(id)?.deletedAt
-                if (deletedAt != null && database.itemDao().restore(id, now) > 0) {
-                    database.itemPhotoDao().restoreForItem(id, deletedAt, now)
-                }
-            }
-        }
+        mutex.withLock { database.itemDao().restore(id, clock()) }
     }
 
     /** 彻底删除回收站单品：删行，照片无其他引用时才删文件。 */

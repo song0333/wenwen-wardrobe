@@ -121,23 +121,14 @@ class RoomItemRepository(
         }
     }
 
+    // 单品软删不打照片行标记：照片组随单品可见性进出回收站，
+    // 避免与单独删图同毫秒时间戳碰撞误恢复（Issue #269 终审 P2）。
     override suspend fun deleteItem(id: String) {
-        val now = clock()
-        db.withTransaction {
-            if (dao.softDelete(id, now) > 0) {
-                db.itemPhotoDao().softDeleteForItem(id, now)
-            }
-        }
+        dao.softDelete(id, clock())
     }
 
     override suspend fun restoreItem(id: String) {
-        val now = clock()
-        db.withTransaction {
-            val deletedAt = dao.getByIdIncludingDeleted(id)?.deletedAt
-            if (deletedAt != null && dao.restore(id, now) > 0) {
-                db.itemPhotoDao().restoreForItem(id, deletedAt, now)
-            }
-        }
+        dao.restore(id, clock())
     }
 }
 
