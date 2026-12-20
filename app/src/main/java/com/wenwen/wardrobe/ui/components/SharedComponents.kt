@@ -3,19 +3,25 @@ package com.wenwen.wardrobe.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -91,7 +98,12 @@ fun WenwenTitleBar(
     }
 }
 
-/** 主按钮。每屏一个，高 56，执行中显示加载并禁用重复点击。 */
+/**
+ * 主按钮。每屏一个，默认高 56，执行中显示加载并禁用重复点击。
+ * Issue #124 第一批：内部换 Material 3 Button，几何与语义保持原契约；
+ * 二级流程传 height 52/48 与水平内边距保留各自设计契约，不另造重复件。
+ * 禁用只降背景透明度到 0.4，文字保持原色，与原自绘实现一致。
+ */
 @Composable
 fun WenwenPrimaryButton(
     text: String,
@@ -99,21 +111,32 @@ fun WenwenPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    height: Dp = WenwenTokens.Size.primaryButtonHeight,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val colors = LocalWenwenColors.current
     val clickable = enabled && !loading
-    Box(
+    // Button 会提供自己的文字样式，未指定行高字距会被它改掉；
+    // 先取外层样式合并，文字量测与原自绘实现保持一致。
+    val outerTextStyle = LocalTextStyle.current
+    Button(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(WenwenTokens.Size.primaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton.copy(alpha = if (clickable) 1f else 0.4f))
-            .clickable(enabled = clickable) { onClick() }
+            .height(height)
             .semantics {
-                role = Role.Button
                 contentDescription = if (loading) "$text，正在处理" else text
             },
-        contentAlignment = Alignment.Center,
+        enabled = clickable,
+        shape = WenwenTokens.Radius.capsule,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.primaryButton,
+            contentColor = colors.onPrimaryButton,
+            disabledContainerColor = colors.primaryButton.copy(alpha = 0.4f),
+            disabledContentColor = colors.onPrimaryButton,
+        ),
+        elevation = null,
+        contentPadding = contentPadding,
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -123,7 +146,9 @@ fun WenwenPrimaryButton(
         } else {
             Text(
                 text,
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = outerTextStyle.merge(
+                    WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                ),
                 color = colors.onPrimaryButton,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -132,29 +157,48 @@ fun WenwenPrimaryButton(
     }
 }
 
-/** 次按钮。高 48，描边加表面底，不和主按钮抢视觉。 */
+/**
+ * 次按钮。高 48，描边加表面底，不和主按钮抢视觉。
+ * Issue #124 第一批：内部换 Material 3 OutlinedButton；
+ * 禁用底色描边不变、文字转次级色，与原自绘实现一致。
+ * contentDescription 供二级流程保留原有读屏与测试定位契约。
+ */
 @Composable
 fun WenwenSecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentDescription: String? = null,
 ) {
     val colors = LocalWenwenColors.current
-    Box(
+    val outerTextStyle = LocalTextStyle.current
+    OutlinedButton(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .height(WenwenTokens.Size.secondaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center,
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+        enabled = enabled,
+        shape = WenwenTokens.Radius.capsule,
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.surface,
+            contentColor = colors.textPrimary,
+            disabledContainerColor = colors.surface,
+            disabledContentColor = colors.textSecondary,
+        ),
+        border = BorderStroke(1.dp, colors.iconBackground),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.body,
+            style = outerTextStyle.merge(WenwenTokens.Typography.body),
             color = if (enabled) colors.textPrimary else colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

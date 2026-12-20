@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
@@ -16,7 +17,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -877,6 +881,40 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/components-dark.png")
+    }
+
+    // 默认容器角色弹层（Issue #124）：不传 containerColor，真实走
+    // surfaceContainerHigh / surfaceContainer 映射，亮暗各一份。
+    @Test fun defaultAlertDialogLight() {
+        setDefaultAlertDialog(darkTheme = false)
+        captureDialog("../docs/pr-evidence/default-alert-dialog-light.png")
+    }
+
+    @Test fun defaultAlertDialogDark() {
+        setDefaultAlertDialog(darkTheme = true)
+        captureDialog("../docs/pr-evidence/default-alert-dialog-dark.png")
+    }
+
+    private fun setDefaultAlertDialog(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("删除这件衣服？") },
+                    text = { Text("删除后搭配里引用它的地方会提示移除。") },
+                    confirmButton = {
+                        TextButton(onClick = {}) { Text("删除") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {}) { Text("取消") }
+                    },
+                )
+            }
+        }
     }
 
     @Composable

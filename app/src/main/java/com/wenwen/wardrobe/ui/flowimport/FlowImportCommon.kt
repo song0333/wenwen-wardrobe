@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -94,7 +97,11 @@ internal fun FlowHeader(
     }
 }
 
-/** 主按钮。契约高 52 圆角 26，亮黑底白字、暗奶油底深字，走 primaryButton 令牌。 */
+/**
+ * 主按钮。契约高 52 圆角 26，亮黑底白字、暗奶油底深字，走 primaryButton 令牌。
+ * Issue #124 第一批：委托共享 WenwenPrimaryButton（内部 Material 3 Button），
+ * 本包只保留 52dp 高与左右 20dp 文字内边距的契约差异。
+ */
 @Composable
 internal fun FlowPrimaryButton(
     text: String,
@@ -102,52 +109,31 @@ internal fun FlowPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = modifier.fillMaxWidth().height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(colors.primaryButton.copy(alpha = if (enabled) 1f else 0.4f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = text },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.onPrimaryButton,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = WenwenTokens.Spacing.pageMargin),
-        )
-    }
+    WenwenPrimaryButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        height = 52.dp,
+        contentPadding = PaddingValues(
+            horizontal = WenwenTokens.Spacing.pageMargin,
+        ),
+    )
 }
 
-/** 次按钮。surface 底描边，高 48，不和主按钮抢视觉。 */
+/** 次按钮。surface 底描边，高 48；委托共享件，保留原读屏描述。 */
 @Composable
 internal fun FlowSecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = modifier.fillMaxWidth()
-            .height(WenwenTokens.Size.secondaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = text },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = WenwenTokens.Typography.body,
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    WenwenSecondaryButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        contentDescription = text,
+    )
 }
 
 /**
