@@ -474,6 +474,20 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         return true
     }
 
+    /** 批量确认只收必填齐的件，缺必填跳过留在队列逐件补（Issue #239）。 */
+    fun batchConfirmable(ids: Set<String>): List<PendingItem> =
+        _queue.filter { it.id in ids && it.canConfirm }
+
+    /** 批量删除：按队列顺序逐件删，返回撤销快照组；不存在的 id 忽略。 */
+    fun batchDelete(ids: Set<String>): List<DeletedPending> {
+        val order = _queue.map { it.id }
+        return order.filter { it in ids }.mapNotNull { deleteById(it, order) }
+    }
+
+    /** 撤销批量删除：逆序恢复到原相邻位置，已在队列的件不重复插。 */
+    fun undoBatchDelete(deleted: List<DeletedPending>): Int =
+        deleted.asReversed().count { undoDelete(it) }
+
     fun confirmCurrent(): Boolean {
         val item = current ?: return false
         if (!item.canConfirm) return false

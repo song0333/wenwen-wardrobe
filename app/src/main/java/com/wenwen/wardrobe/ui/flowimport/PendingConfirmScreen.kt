@@ -132,6 +132,10 @@ fun PendingConfirmScreen(
     var lastDeleted by remember { mutableStateOf<DeletedPending?>(null) }
     var deletedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var zoomItem by remember { mutableStateOf<PendingItem?>(null) }
+    // 批量处理（Issue #239）：多选只在总览，默认关；批量删除可整组撤销。
+    var batchMode by remember { mutableStateOf(false) }
+    var batchSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lastBatchDeleted by remember { mutableStateOf<List<DeletedPending>>(emptyList()) }
     fun refresh(message: String? = null) {
         version++
         if (message != null) statusText = message
@@ -291,7 +295,110 @@ fun PendingConfirmScreen(
                         refresh(null)
                     },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!batchMode) {
+                        PendingNavText("批量处理", enabled = !confirming && visibleItems.isNotEmpty()) {
+                            batchMode = true
+                            batchSelected = emptySet()
+                            refresh(null)
+                        }
+                        Text(
+                            "点一件开始核对",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    } else {
+                        PendingNavText("全选", enabled = !confirming) {
+                            batchSelected = visibleItems.map { it.id }.toSet()
+                            refresh(null)
+                        }
+                        Text(
+                            "已选 ${batchSelected.size} 件",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                        PendingNavText("退出批量", enabled = !confirming) {
+                            batchMode = false
+                            batchSelected = emptySet()
+                            refresh(null)
+                        }
+                    }
+                }
+                if (batchMode) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PendingNavText(
+                            "批量确认入库",
+                            enabled = !confirming && batchSelected.isNotEmpty(),
+                        ) {
+                            val targets = controller.batchConfirmable(batchSelected)
+                            val skipped = batchSelected.size - targets.size
+                            if (targets.isEmpty()) {
+                                refresh("选中的件都还差必填，先逐件补齐再入库")
+                            } else {
+                                confirming = true
+                                var done = 0
+                                var failed = 0
+                                fun next(index: Int) {
+                                    if (index >= targets.size) {
+                                        confirming = false
+                                        batchSelected = batchSelected -
+                                            controller.confirmed.map { it.id }.toSet()
+                                        if (controller.current == null) batchMode = false
+                                        queueChanged()
+                                        refresh(
+                                            "已入库 $done 件" +
+                                                (if (skipped > 0) "，$skipped 件缺必填已跳过" else "") +
+                                                (if (failed > 0) "，$failed 件没成功保留待确认" else ""),
+                                        )
+                                        return
+                                    }
+                                    val target = targets[index]
+                                    fun after(ok: Boolean) {
+                                        if (ok && controller.confirmById(target.id)) {
+                                            onConfirmed(target)
+                                            done++
+                                        } else {
+                                            failed++
+                                        }
+                                        next(index + 1)
+                                    }
+                                    if (onConfirmRequest != null) {
+                                        onConfirmRequest(target) { ok -> after(ok) }
+                                    } else {
+                                        after(true)
+                                    }
+                                }
+                                next(0)
+                            }
+                        }
+                        PendingNavText(
+                            "批量删除",
+                            enabled = !confirming && batchSelected.isNotEmpty(),
+                        ) {
+                            val deleted = controller.batchDelete(batchSelected)
+                            if (deleted.isNotEmpty()) {
+                                lastBatchDeleted = deleted
+                                lastDeleted = null
+                                deletedIds = deletedIds + deleted.map { it.item.id }
+                                onDeletedIdsChange?.invoke(deletedIds)
+                                batchSelected = emptySet()
+                                if (controller.current == null) batchMode = false
+                                queueChanged()
+                                refresh("已删除 ${deleted.size} 件，可以撤销")
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 if (visibleItems.isEmpty()) {
                     Column(Modifier.weight(1f)) {
                         FlowMessageCard("这个筛选下没有待确认的件。", "查看全部") {
@@ -311,8 +418,18 @@ fun PendingConfirmScreen(
                         PendingOverviewRow(
                             item = item,
                             hasConflict = item.id in conflictIds,
+                            batchSelected = if (batchMode) item.id in batchSelected else null,
                             onClick = {
-                                if (!confirming && controller.select(item.id)) {
+                                if (batchMode) {
+                                    if (!confirming) {
+                                        batchSelected = if (item.id in batchSelected) {
+                                            batchSelected - item.id
+                                        } else {
+                                            batchSelected + item.id
+                                        }
+                                        refresh(null)
+                                    }
+                                } else if (!confirming && controller.select(item.id)) {
                                     inDetail = true
                                     refresh(null)
                                 }
@@ -384,6 +501,46 @@ fun PendingConfirmScreen(
                                 refresh(null)
                             }
                         },
+                    )
+                }
+            }
+        }
+        if (lastBatchDeleted.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "已批量删除 ${lastBatchDeleted.size} 件",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button) {
+                            if (!confirming) {
+                                val restored = controller.undoBatchDelete(lastBatchDeleted)
+                                deletedIds = deletedIds -
+                                    lastBatchDeleted.map { it.item.id }.toSet()
+                                onDeletedIdsChange?.invoke(deletedIds)
+                                lastBatchDeleted = emptyList()
+                                queueChanged()
+                                refresh("已恢复 $restored 件")
+                            }
+                        }
+                        .semantics { contentDescription = "撤销批量删除" }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "撤销",
+                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentCamel,
                     )
                 }
             }
@@ -557,6 +714,7 @@ private fun PendingOverviewRow(
     hasConflict: Boolean,
     onClick: () -> Unit,
     onPhotoZoom: () -> Unit,
+    batchSelected: Boolean? = null,
 ) {
     val colors = LocalWenwenColors.current
     Row(
@@ -566,7 +724,11 @@ private fun PendingOverviewRow(
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button) { onClick() }
             .semantics {
-                contentDescription = "${item.name.ifBlank { "未命名" }}，${item.categoryLabel}，点开核对"
+                contentDescription = when (batchSelected) {
+                    null -> "${item.name.ifBlank { "未命名" }}，${item.categoryLabel}，点开核对"
+                    true -> "${item.name.ifBlank { "未命名" }}，已选中"
+                    false -> "${item.name.ifBlank { "未命名" }}，未选中，点按选中"
+                }
             }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -626,7 +788,23 @@ private fun PendingOverviewRow(
                 )
             }
         }
-        Icon(
+        if (batchSelected != null) {
+            Box(
+                Modifier.size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (batchSelected) colors.accentPink else colors.surface)
+                    .border(1.dp, colors.iconBackground, RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (batchSelected) {
+                    Text(
+                        "✓",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.onChipSelected,
+                    )
+                }
+            }
+        } else Icon(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
