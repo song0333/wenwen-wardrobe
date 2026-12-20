@@ -4,7 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.update.UpdateDialog
@@ -41,8 +42,8 @@ class UpdateDialogScreenTest {
             }
         }
         composeRule.onNodeWithText("v0.1.0-test.21").assertIsDisplayed()
-        composeRule.onNodeWithText("多了什么：\n- 打开 App 有新版会弹窗。")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("多了什么：").assertIsDisplayed()
+        composeRule.onNodeWithText("- 打开 App 有新版会弹窗。").assertIsDisplayed()
         composeRule.onNodeWithText("稍后").assertIsDisplayed().performClick()
         assertEquals("later", action)
         composeRule.onNodeWithText("立即更新").assertIsDisplayed().performClick()
@@ -83,10 +84,14 @@ class UpdateDialogScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("升级详情，可上下滑动看全文")
+        val container = composeRule
+            .onNodeWithContentDescription("升级详情，可上下滑动看全文")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("- 最后一行日志")
-            .performScrollTo().assertIsDisplayed()
+        repeat(6) {
+            container.performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("- 最后一行日志").assertIsDisplayed()
         composeRule.onNodeWithText("立即更新").assertIsDisplayed()
     }
 }
