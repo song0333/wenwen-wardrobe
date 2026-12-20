@@ -126,7 +126,11 @@ class TagParamsLayers298ScreenTest {
             .performClick()
         // 确认吸底：361x681 折叠态不滚动也能点确认。
         composeRule.onNodeWithText("确认入库，下一件").assertIsDisplayed()
-        composeRule.onNodeWithText("更多参数").assertIsDisplayed()
+        val moreBounds = composeRule.onNodeWithText("更多参数")
+            .fetchSemanticsNode().boundsInRoot
+        val confirmBounds = composeRule.onNodeWithText("确认入库，下一件")
+            .fetchSemanticsNode().boundsInRoot
+        throw AssertionError("DEBUG more=$moreBounds confirm=$confirmBounds")
         composeRule.onNodeWithText("跳过这件").assertIsDisplayed()
     }
 
