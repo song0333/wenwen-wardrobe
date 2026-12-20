@@ -122,7 +122,7 @@ class TagParamsLayers298ScreenTest {
                 PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
             }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         // 确认吸底：361x681 不滚动也能点确认；更多参数行在折叠区，
         // 零滚动整表可见尚未达成（见 PR 未验证），这里只断言可达。
@@ -154,7 +154,7 @@ class TagParamsLayers298ScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣，季节待定，点开核对")
             .performClick()
         composeRule.onNodeWithText("季节还没选", substring = true)
             .performScrollTo().assertIsDisplayed()
@@ -170,7 +170,7 @@ class TagParamsLayers298ScreenTest {
                 PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
             }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         composeRule.onNodeWithContentDescription("展开更多参数")
             .performScrollTo().performClick()
