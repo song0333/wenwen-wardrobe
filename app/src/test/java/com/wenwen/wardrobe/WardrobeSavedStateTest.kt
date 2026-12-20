@@ -157,53 +157,53 @@ class WardrobeSavedStateTest {
 
     @Test
     fun gridIndexMappingCoversWarning() {
-        // 无警告：标题 0、搜索 1、单品从 2 起连续排（风格入口已移
-        // 设置页，Issue #236，网格不再插口行）。
-        assertEquals(2, wardrobeGridIndexOfVisible(0, hasWarning = false))
-        assertEquals(7, wardrobeGridIndexOfVisible(5, hasWarning = false))
-        assertEquals(8, wardrobeGridIndexOfVisible(6, hasWarning = false))
-        assertEquals(0, wardrobeVisibleIndexOfGrid(2, 24, hasWarning = false))
-        assertEquals(5, wardrobeVisibleIndexOfGrid(7, 24, hasWarning = false))
-        assertEquals(6, wardrobeVisibleIndexOfGrid(8, 24, hasWarning = false))
-        assertNull(wardrobeVisibleIndexOfGrid(1, 24, hasWarning = false))
+        // 无警告：标题、搜索、筛选常驻网格外（Issue #255），
+        // 单品从 0 起连续排，网格不再插结构行。
+        assertEquals(0, wardrobeGridIndexOfVisible(0, hasWarning = false))
+        assertEquals(5, wardrobeGridIndexOfVisible(5, hasWarning = false))
+        assertEquals(6, wardrobeGridIndexOfVisible(6, hasWarning = false))
+        assertEquals(0, wardrobeVisibleIndexOfGrid(0, 24, hasWarning = false))
+        assertEquals(5, wardrobeVisibleIndexOfGrid(5, 24, hasWarning = false))
+        assertEquals(6, wardrobeVisibleIndexOfGrid(6, 24, hasWarning = false))
         assertNull(wardrobeVisibleIndexOfGrid(99, 24, hasWarning = false))
-        // 警告行出现时整体后移一位，按当前结构映射不错位。
-        assertEquals(3, wardrobeGridIndexOfVisible(0, hasWarning = true))
-        assertEquals(9, wardrobeGridIndexOfVisible(6, hasWarning = true))
-        assertEquals(6, wardrobeVisibleIndexOfGrid(9, 24, hasWarning = true))
+        // 警告行是网格内唯一结构项，出现时整体后移一位。
+        assertEquals(1, wardrobeGridIndexOfVisible(0, hasWarning = true))
+        assertEquals(7, wardrobeGridIndexOfVisible(6, hasWarning = true))
+        assertEquals(6, wardrobeVisibleIndexOfGrid(7, 24, hasWarning = true))
+        assertNull(wardrobeVisibleIndexOfGrid(0, 24, hasWarning = true))
     }
 
     @Test
     fun anchorCaptureAndResolveSurviveDataChanges() {
         val ids = (0 until 24).map { "item-$it" }
         // 首个可见是第七件，锚定单品 id。
-        val anchor = captureWardrobeScrollAnchor(8, 30, ids, hasWarning = false)
-        assertEquals(WardrobeScrollAnchor("item-6", 8, 30), anchor)
+        val anchor = captureWardrobeScrollAnchor(6, 30, ids, hasWarning = false)
+        assertEquals(WardrobeScrollAnchor("item-6", 6, 30), anchor)
         // 锚点前新增两件，恢复按 id 定位到新序号，不用旧序号。
         val grown = listOf("new-1", "new-2") + ids
         assertEquals(
-            10 to 30,
+            8 to 30,
             resolveWardrobeScrollTarget(anchor, grown, hasWarning = false),
         )
         // 警告行出现时按当前结构定位。
         assertEquals(
-            9 to 30,
+            7 to 30,
             resolveWardrobeScrollTarget(anchor, ids, hasWarning = true),
         )
         // 锚点已删（159-4-03）：落原序号附近合法位置，不跳顶不越界。
         val shrunk = ids - "item-6"
         assertEquals(
-            8 to 30,
+            6 to 30,
             resolveWardrobeScrollTarget(anchor, shrunk, hasWarning = false),
         )
         // 全部删到只剩三件：序号夹到最后一项。
         assertEquals(
-            4 to 30,
+            2 to 30,
             resolveWardrobeScrollTarget(anchor, ids.take(3), hasWarning = false),
         )
-        // 空结果（159-4-04）：只落结构项范围，不定位不存在的单品。
+        // 空结果（159-4-04）：只落无结果一行，不定位不存在的单品。
         assertEquals(
-            2 to 30,
+            0 to 30,
             resolveWardrobeScrollTarget(anchor, emptyList(), hasWarning = false),
         )
     }
@@ -211,16 +211,53 @@ class WardrobeSavedStateTest {
     @Test
     fun structuralAnchorRestoresByIndexOnly() {
         val ids = (0 until 24).map { "item-$it" }
-        // 首个可见是搜索行：不锚单品，恢复保留标题和搜索的相对位置。
-        val anchor = captureWardrobeScrollAnchor(1, 12, ids, hasWarning = false)
-        assertEquals(WardrobeScrollAnchor(null, 1, 12), anchor)
+        // 首个可见是警告行：不锚单品，恢复保留警告行位置。
+        val anchor = captureWardrobeScrollAnchor(0, 12, ids, hasWarning = true)
+        assertEquals(WardrobeScrollAnchor(null, 0, 12), anchor)
         assertEquals(
-            1 to 12,
-            resolveWardrobeScrollTarget(anchor, ids, hasWarning = false),
+            0 to 12,
+            resolveWardrobeScrollTarget(anchor, ids, hasWarning = true),
         )
         assertTrue(resolveWardrobeScrollTarget(
             WardrobeScrollAnchor(), ids, hasWarning = false,
         ) == (0 to 0))
+    }
+
+    @Test
+    fun legacyGridAnchorMigratesToResidentHeader() {
+        val ids = (0 until 24).map { "item-$it" }
+        // 旧结构版本 1：标题 0、搜索 1、单品从 2 起。
+        // 旧结构项锚点回网格顶，偏移清零。
+        assertEquals(
+            0 to 0,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 1, 12, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
+        // 旧单品序号按旧前缀上限换算，偏移保留；警告出现时再加一位。
+        assertEquals(
+            5 to 30,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
+        assertEquals(
+            6 to 30,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
+                ids, hasWarning = true,
+            ),
+        )
+        // 旧锚点带 id 时仍按 id 优先，不走序号迁移。
+        assertEquals(
+            6 to 30,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor("item-6", 8, 30, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
     }
 
     @Test
