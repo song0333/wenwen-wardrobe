@@ -99,6 +99,9 @@ internal object TryOnRequestJson {
         append("\"itemNames\":[")
         append(request.itemNames.joinToString(",") { quote(it) })
         append("],")
+        append("\"itemIds\":[")
+        append(request.itemIds.joinToString(",") { quote(it) })
+        append("],")
         append("\"status\":").append(quote(request.status.wireName)).append(',')
         append("\"resultPath\":").append(request.resultPath?.let { quote(it) } ?: "null").append(',')
         append("\"failureReason\":").append(request.failureReason?.let { quote(it) } ?: "null")
@@ -115,6 +118,10 @@ internal object TryOnRequestJson {
             val itemNames = (fields["itemNames"] as? List<*>)
                 ?.map { it as? String ?: return null }
                 ?: return null
+            // 旧记录没有 itemIds（Issue #309 前），解码为空表不丢记录。
+            val itemIds = (fields["itemIds"] as? List<*>)
+                ?.map { it as? String ?: return null }
+                ?: emptyList()
             val status = TryOnRequestStatus.fromWireName(
                 fields["status"] as? String ?: return null,
             ) ?: return null
@@ -123,6 +130,7 @@ internal object TryOnRequestJson {
                 createdAtMillis = createdAt,
                 outfitId = outfitId,
                 itemNames = itemNames,
+                itemIds = itemIds,
                 status = status,
                 resultPath = fields["resultPath"] as? String,
                 failureReason = fields["failureReason"] as? String,

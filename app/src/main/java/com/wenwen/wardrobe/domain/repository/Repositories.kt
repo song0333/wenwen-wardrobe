@@ -45,6 +45,19 @@ interface OutfitRepository {
 
     /** 只改喜欢标记；不存在或已删除返回 null，同 [updateFavorite]。 */
     suspend fun updateLiked(id: String, value: Boolean): Outfit?
+
+    /**
+     * 只改试穿图哈希（Issue #309 导入回写），不整体覆盖搭配行；
+     * 不存在或已删除返回 null，调用方据此如实提示，不复活已删行。
+     * 默认实现供测试替身，Room 实现走 DAO 局部更新。
+     */
+    suspend fun updateTryOnPhotoHash(id: String, hash: String): Outfit? {
+        val existing = getOutfit(id) ?: return null
+        return upsertOutfit(existing.copy(tryOnPhotoHash = hash))
+    }
+
+    /** 含已删除行查询，区分「不存在可建行」与「已删除不复活」。 */
+    suspend fun getOutfitIncludingDeleted(id: String): Outfit? = getOutfit(id)
 }
 
 interface WearRecordRepository {

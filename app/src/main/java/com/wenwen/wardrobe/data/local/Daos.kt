@@ -75,6 +75,13 @@ interface OutfitDao {
     )
     suspend fun updateLiked(id: String, value: Boolean, now: Long): Int
 
+    /** 只改试穿图哈希并推进修改时间；已删除行不更新、不复活，返回受影响行数。 */
+    @Query(
+        "UPDATE outfits SET try_on_photo_hash = :hash, updated_at = :now " +
+            "WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun updateTryOnPhotoHash(id: String, hash: String, now: Long): Int
+
     @Query("SELECT * FROM outfits WHERE id = :id AND deleted_at IS NULL")
     suspend fun getById(id: String): OutfitEntity?
 

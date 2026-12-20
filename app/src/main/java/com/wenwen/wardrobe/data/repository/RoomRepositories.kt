@@ -182,6 +182,18 @@ class RoomOutfitRepository(
         db.withTransaction {
             if (dao.updateLiked(id, value, clock()) == 0) null else getOutfit(id)
         }
+
+    override suspend fun updateTryOnPhotoHash(id: String, hash: String): Outfit? =
+        db.withTransaction {
+            if (dao.updateTryOnPhotoHash(id, hash, clock()) == 0) {
+                null
+            } else {
+                getOutfit(id)
+            }
+        }
+
+    override suspend fun getOutfitIncludingDeleted(id: String): Outfit? =
+        dao.getByIdIncludingDeleted(id)?.toDomain()
 }
 
 class RoomWearRecordRepository(

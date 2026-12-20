@@ -54,6 +54,20 @@ class PhotoStoreTest {
     }
 
     @Test
+    fun `试穿图只落 MAIN 档并可重复导入复用`() {
+        val source = "fake-tryon-result".toByteArray()
+        val hash = store().importMainOnlyPhoto(source)
+        assertEquals(PhotoHash.of(source), hash)
+        assertEquals(listOf(PhotoTier.MAIN), encodedTiers)
+        assertTrue(File(root, "$hash-main.webp").isFile)
+        assertFalse(File(root, "$hash-list.webp").exists())
+        assertFalse(File(root, "$hash-thumb.webp").exists())
+        // 重复导入同图直接复用，不再编码。
+        assertEquals(hash, store().importMainOnlyPhoto(source))
+        assertEquals(listOf(PhotoTier.MAIN), encodedTiers)
+    }
+
+    @Test
     fun `导入复制三档进应用目录并按哈希命名`() {
         val source = "fake-jpeg-bytes".toByteArray()
         val result = store().importPhoto(source)

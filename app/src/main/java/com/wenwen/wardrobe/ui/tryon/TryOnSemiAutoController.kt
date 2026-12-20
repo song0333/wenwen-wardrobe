@@ -35,6 +35,15 @@ class TryOnSemiAutoController(
     private val imageValidator: (File) -> Boolean = {
         TryOnManualQueueController.isSupportedImageFile(it)
     },
+    /**
+     * 下载导入结果回写搭配 tryOnPhotoHash（Issue #309），宿主注入
+     * 真实现，在本地标 done 与 ack 之前同步执行（本控制器约定
+     * 后台线程调用）。回写失败不 ack，保留 result_ready 重试；
+     * 未注入时明说已保存未挂上。
+     */
+    private val resultWriteback: (
+        (outfitId: String, itemIds: List<String>, bytes: ByteArray) -> TryOnWritebackResult
+    )? = null,
 ) {
     /** 上传、刷新、取消、撤回串行，避免网络返回覆盖取消终态。 */
     private val lock = Any()
@@ -934,6 +943,36 @@ class TryOnSemiAutoController(
                 target.delete()
                 check(tmp.renameTo(target)) { "结果图保存失败" }
             }
+            // 回写搭配 tryOnPhotoHash 在标 done 与 ack 之前
+            // （Issue #309）：回写失败不 ack、不标 done，请求保持
+            // result_ready，下次刷新重新下载重试；已保存未挂上
+            // 则照常 ack 并在提示里明说，不让远端一直留着结果。
+            val manualRequest = queueStore.load()
+                .firstOrNull { it.id == record.id }
+            val writeback = when {
+                manualRequest == null -> TryOnWritebackResult.SavedNotLinked(
+                    "试穿图已保存，但找不到对应搭配，没挂到搭配上。",
+                )
+                resultWriteback == null -> TryOnWritebackResult.SavedNotLinked(
+                    "试穿图已保存，但还没挂到搭配上。",
+                )
+                else -> resultWriteback.invoke(
+                    manualRequest.outfitId,
+                    manualRequest.itemIds,
+                    response.bytes,
+                )
+            }
+            if (writeback is TryOnWritebackResult.Failed) {
+                return Outcome.Failed(
+                    writeback.message + "可以再刷新一次重试。",
+                    record,
+                )
+            }
+            val writebackNote = when (writeback) {
+                is TryOnWritebackResult.Linked -> "已挂到这套搭配上。"
+                is TryOnWritebackResult.SavedNotLinked -> writeback.message
+                is TryOnWritebackResult.Failed -> ""
+            }
             // 本地落盘成功才 ack；ack 失败记 ackPending，下次补发不重复导入。
             markManualDone(record.id, relativePath)
             val sha = TryOnSemiAuto.sha256Hex(response.bytes)
@@ -944,13 +983,17 @@ class TryOnSemiAutoController(
                 updatedAtMillis = nowMillis,
             )
             store.upsertRecord(imported)
-            ackPending(imported, nowMillis)
+            ackPending(imported, nowMillis, writebackNote)
         } catch (e: Exception) {
             Outcome.Failed("结果图保存失败，还没导入，可以再刷新一次或改走手动导入", record)
         }
     }
 
-    private fun ackPending(record: TryOnRemoteRecord, nowMillis: Long): Outcome {
+    private fun ackPending(
+        record: TryOnRemoteRecord,
+        nowMillis: Long,
+        writebackNote: String = "",
+    ): Outcome {
         val response = try {
             client.ack(record.id)
         } catch (e: Exception) {
@@ -962,11 +1005,15 @@ class TryOnSemiAutoController(
                 updatedAtMillis = nowMillis,
             )
             store.upsertRecord(next)
-            Outcome.Ok("试穿图已取回，请求 ${record.id} 已完成。", next)
+            Outcome.Ok(
+                "试穿图已取回，请求 ${record.id} 已完成。$writebackNote",
+                next,
+            )
         } else {
             // 结果已在本机，ack 没确认如实说，下次刷新补发。
             Outcome.Ok(
-                "试穿图已取回并保存，队列那边还没确认，下次刷新会自动补确认。",
+                "试穿图已取回并保存，队列那边还没确认，下次刷新会自动补确认。" +
+                    writebackNote,
                 record,
             )
         }
