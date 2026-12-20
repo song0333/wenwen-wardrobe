@@ -3455,6 +3455,8 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                     // 生产传 Room 真实状态与照片，演示不进生产路径（Issue #164）。
                     state = wardrobeState,
+                    // 减少动效与底栏同口径，胶囊收放直接切换（Issue #255）。
+                    reduceMotion = reduceMotion,
                     isDemo = false,
                     onRetry = { retryRoomItems() },
                     deleteState = wardrobeDeleteController.state,

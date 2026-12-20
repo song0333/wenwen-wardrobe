@@ -570,6 +570,34 @@ class ScreenshotTest {
         capture("src/test/screenshots/wardrobe-content-dark.png")
     }
 
+    // 搜索胶囊收起态（Issue #255）：标题行放大镜圆钮加常驻筛选行，
+    // 361x800 亮暗基准；展开态沿用 wardrobe-content 基准。
+    @Test fun wardrobeContentCollapsedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-content-collapsed-light.png")
+    }
+
+    @Test fun wardrobeContentCollapsedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-content-collapsed-dark.png")
+    }
+
     // 生产真实态（Issue #164）：真实条目加照片文件、缺图占位，无演示徽标。
     @Test fun wardrobeRealLight() {
         setWardrobeReal(darkTheme = false)
@@ -630,6 +658,7 @@ class ScreenshotTest {
         initialQuery: String = "",
         isDemo: Boolean = false,
         photoFileFor: (String) -> java.io.File? = { null },
+        initialSearchCollapsed: Boolean = false,
     ) {
         // 与生产宿主同一脚手架：底栏悬浮叠加，内容铺满整屏（Issue #164）。
         WenwenShell(
@@ -643,6 +672,9 @@ class ScreenshotTest {
                 initialQuery = initialQuery,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
+                // 收起态基准直接落终态，不依赖动画时序。
+                reduceMotion = initialSearchCollapsed,
+                initialSearchCollapsed = initialSearchCollapsed,
                 modifier = Modifier.fillMaxSize(),
             )
         }

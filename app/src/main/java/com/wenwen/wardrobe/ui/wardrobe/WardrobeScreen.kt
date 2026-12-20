@@ -1,5 +1,8 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -43,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +57,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -98,7 +113,9 @@ import kotlinx.coroutines.launch
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
  * 标题和件数、右上角录入和设置、搜索框、固定筛选行（品类与排序
  * 下拉，不横滚，Issue #236）、三列单品网格。我的风格已移设置页，
- * 网格不再插口行。
+ * 网格不再插口行。标题、搜索、筛选常驻网格外（Issue #255）：
+ * 下滑搜索胶囊收成标题行放大镜圆钮，点圆钮原地展开聚焦，
+ * 有搜索词或正在输入不收，筛选行始终常驻。
  * 生产宿主传 Room 真实状态（Issue #164）：空/加载/错误诚实显示，
  * 删除软删除落库后才报已删除并给五秒撤销，失败保留条目可重试，
  * 重试只回调宿主真读，不塞演示数据。演示只在 Preview/截图显式注入。
@@ -139,6 +156,10 @@ fun WardrobeScreen(
      * 消费后只改分类并回顶，搜索与更多筛选保留，不靠重挂清状态。
      */
     externalFilterRequest: Pair<Long, WardrobeFilter>? = null,
+    /** 减少动效（Issue #255）：胶囊收放直接切换，不动画。 */
+    reduceMotion: Boolean = false,
+    /** 只有 Preview/截图显式注入收起态时为 true，生产恒 false。 */
+    initialSearchCollapsed: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -186,9 +207,78 @@ fun WardrobeScreen(
     // 两个恢复来源不互相覆盖（Issue #186）。
     val gridState = remember { LazyGridState() }
     val scope = rememberCoroutineScope()
+    // 搜索胶囊收放（Issue #255）：状态只在本页，不进保存态；
+    // 恢复页面默认展开，靠用户下滑再收。点圆钮展开后待聚焦一次。
+    var searchCollapsed by remember { mutableStateOf(initialSearchCollapsed) }
+    var searchFocused by remember { mutableStateOf(false) }
+    var pendingSearchFocus by remember { mutableStateOf(false) }
+    var downwardPx by remember { mutableFloatStateOf(0f) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val collapseThresholdPx = with(LocalDensity.current) {
+        WARDROBE_SEARCH_COLLAPSE_THRESHOLD_DP.dp.toPx()
+    }
+    val collapseProgress by animateFloatAsState(
+        targetValue = if (searchCollapsed) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(180),
+        label = "wardrobeSearchCollapse",
+    )
+    // 有搜索词不收：外部改词进来也强制展开，词留着显示。
+    LaunchedEffect(query) {
+        if (query.isNotEmpty()) searchCollapsed = false
+    }
+    // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
+    LaunchedEffect(collapseProgress, pendingSearchFocus) {
+        if (pendingSearchFocus && collapseProgress == 0f) {
+            pendingSearchFocus = false
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+    val latestQuery by rememberUpdatedState(query)
+    val latestSearchEnabled by rememberUpdatedState(uiState is WardrobeUiState.Content)
+    val latestSearchFocused by rememberUpdatedState(searchFocused)
+    // 只累计网格实际消费的用户滚动；程序化回顶、锚点恢复不走这里。
+    val searchNestedScroll = remember(gridState, collapseThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (consumed.y < 0f) {
+                    downwardPx = wardrobeSearchDownwardAccumulation(
+                        downwardPx, consumed.y,
+                    )
+                    if (wardrobeSearchShouldCollapse(
+                            accumulatedDownPx = downwardPx,
+                            thresholdPx = collapseThresholdPx,
+                            query = latestQuery,
+                            isFocused = latestSearchFocused,
+                            enabled = latestSearchEnabled,
+                        )
+                    ) {
+                        searchCollapsed = true
+                    }
+                } else if (consumed.y > 0f) {
+                    downwardPx = 0f
+                    // 上滑真实回顶才展开；中段点圆钮展开不被位置打回。
+                    if (gridState.firstVisibleItemIndex == 0 &&
+                        gridState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        searchCollapsed = false
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
     // 主动改搜索或筛选回顶并清锚点，新结果不从中间开始；数据增删不走这里，
     // 靠网格 key 和锚点保持位置不跳顶。
     fun updateSavedState(next: WardrobeSavedState) {
+        // 主动改搜索/筛选回顶的同时展开胶囊，清下滑累计。
+        searchCollapsed = false
+        downwardPx = 0f
         savedState = next
         scrollAnchor = WardrobeScrollAnchor()
         scope.launch { gridState.scrollToItem(0) }
@@ -251,63 +341,113 @@ fun WardrobeScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             ),
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            state = gridState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 13.dp,
-                end = 13.dp,
-                top = 9.dp,
-                // 收起为底栏留白 92+导航栏；键盘打开改取 ime+16，不留底栏空洞
-                bottom = wenwenBottomContentPadding(
-                    bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
-                    imeBottomSpacing = 16.dp,
-                ),
-            ),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    WardrobeHeader(
-                        subtitle = when (uiState) {
-                            WardrobeUiState.Loading -> "正在整理衣橱"
-                            WardrobeUiState.Empty -> "还没有衣服，先录常穿的"
-                            is WardrobeUiState.Error -> "衣橱没能读出来"
-                            is WardrobeUiState.Content ->
-                                if (controller.isFiltering) {
-                                    "筛出 ${visibleEntries.size} 件 · 共 $totalCount 件"
-                                } else {
-                                    "共 $totalCount 件"
-                                }
-                        },
-                        isDemo = isDemo,
-                        onImportClick = { onNavigate(WenwenRoute.Import) },
-                        onSettingsClick = { onNavigate(WenwenRoute.Settings) },
+        // 常驻层（Issue #255）：标题、搜索、筛选提出网格，
+        // 间距逐段对齐原网格结构项，展开态与原基准零差异。
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp),
+            ) {
+                WardrobeHeader(
+                    subtitle = when (uiState) {
+                        WardrobeUiState.Loading -> "正在整理衣橱"
+                        WardrobeUiState.Empty -> "还没有衣服，先录常穿的"
+                        is WardrobeUiState.Error -> "衣橱没能读出来"
+                        is WardrobeUiState.Content ->
+                            if (controller.isFiltering) {
+                                "筛出 ${visibleEntries.size} 件 · 共 $totalCount 件"
+                            } else {
+                                "共 $totalCount 件"
+                            }
+                    },
+                    isDemo = isDemo,
+                    onImportClick = { onNavigate(WenwenRoute.Import) },
+                    onSettingsClick = { onNavigate(WenwenRoute.Settings) },
+                    searchCollapseProgress = collapseProgress,
+                    onSearchClick = {
+                        // 点圆钮原地展开并待聚焦，不滚回顶部。
+                        downwardPx = 0f
+                        pendingSearchFocus = true
+                        searchCollapsed = false
+                    },
+                )
+                if (pendingCount > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    WardrobePendingBanner(
+                        pendingCount = pendingCount,
+                        onClick = { onNavigate(WenwenRoute.PendingConfirm) },
                     )
-                    if (pendingCount > 0) {
-                        Spacer(Modifier.height(10.dp))
-                        WardrobePendingBanner(
-                            pendingCount = pendingCount,
-                            onClick = { onNavigate(WenwenRoute.PendingConfirm) },
-                        )
-                    }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            when (uiState) {
+                WardrobeUiState.Loading -> WardrobeSearchAndFilters(
+                    query = query,
+                    onQueryChange = {},
+                    filter = activeFilter,
+                    onFilterChange = {},
+                    paramFilter = controller.paramFilter,
+                    onParamFilterChange = {},
+                    sort = sort,
+                    onSortChange = {},
+                    enabled = false,
+                    modifier = Modifier.padding(start = 13.dp, end = 13.dp),
+                )
+                is WardrobeUiState.Content -> WardrobeSearchAndFilters(
+                    query = query,
+                    onQueryChange = {
+                        updateSavedState(savedState.copy(query = it))
+                    },
+                    filter = activeFilter,
+                    onFilterChange = {
+                        updateSavedState(
+                            wardrobeSavedStateOf(
+                                query, it, controller.paramFilter,
+                            ),
+                        )
+                    },
+                    paramFilter = controller.paramFilter,
+                    onParamFilterChange = {
+                        updateSavedState(
+                            wardrobeSavedStateOf(query, activeFilter, it),
+                        )
+                    },
+                    sort = sort,
+                    onSortChange = { sortName = it.name },
+                    enabled = true,
+                    collapseProgress = collapseProgress,
+                    focusRequester = searchFocusRequester,
+                    onSearchFocusChanged = { searchFocused = it },
+                    modifier = Modifier.padding(start = 13.dp, end = 13.dp),
+                )
+                else -> Unit
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = gridState,
+                modifier = Modifier.weight(1f).nestedScroll(searchNestedScroll),
+                contentPadding = PaddingValues(
+                    start = 13.dp,
+                    end = 13.dp,
+                    // 搜索筛选常驻层与网格首项之间保留原结构项间距 14；
+                    // 空/错误态无搜索层，标题下 14 已由 Spacer 给出。
+                    top = if (uiState is WardrobeUiState.Content ||
+                        uiState is WardrobeUiState.Loading
+                    ) {
+                        14.dp
+                    } else {
+                        0.dp
+                    },
+                    // 收起为底栏留白 92+导航栏；键盘打开改取 ime+16，不留底栏空洞
+                    bottom = wenwenBottomContentPadding(
+                        bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
+                        imeBottomSpacing = 16.dp,
+                    ),
+                ),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             when (val state = uiState) {
                 WardrobeUiState.Loading -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) { WardrobeSearchAndFilters(
-                        query = query,
-                        onQueryChange = {},
-                        filter = activeFilter,
-                        onFilterChange = {},
-                        paramFilter = controller.paramFilter,
-                        onParamFilterChange = {},
-                        sort = sort,
-                        onSortChange = {},
-                        enabled = false,
-                    ) }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -349,31 +489,6 @@ fun WardrobeScreen(
                     }
                 }
                 is WardrobeUiState.Content -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        WardrobeSearchAndFilters(
-                            query = query,
-                            onQueryChange = {
-                                updateSavedState(savedState.copy(query = it))
-                            },
-                            filter = activeFilter,
-                            onFilterChange = {
-                                updateSavedState(
-                                    wardrobeSavedStateOf(
-                                        query, it, controller.paramFilter,
-                                    ),
-                                )
-                            },
-                            paramFilter = controller.paramFilter,
-                            onParamFilterChange = {
-                                updateSavedState(
-                                    wardrobeSavedStateOf(query, activeFilter, it),
-                                )
-                            },
-                            sort = sort,
-                            onSortChange = { sortName = it.name },
-                            enabled = true,
-                        )
-                    }
                     state.warning?.let { warning ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             WardrobeWarningBar(
@@ -427,6 +542,7 @@ fun WardrobeScreen(
                         }
                     }
                 }
+            }
             }
         }
         if (actionMessage != null) {
@@ -502,6 +618,9 @@ private fun WardrobeHeader(
     isDemo: Boolean,
     onImportClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    /** 搜索胶囊收起进度：0 展开不占位，1 收成放大镜圆钮（Issue #255）。 */
+    searchCollapseProgress: Float = 0f,
+    onSearchClick: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     Row(
@@ -531,7 +650,9 @@ private fun WardrobeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderCircleButtons(onImportClick, onSettingsClick)
+        HeaderCircleButtons(
+            onImportClick, onSettingsClick, searchCollapseProgress, onSearchClick,
+        )
     }
 }
 
@@ -540,13 +661,38 @@ private fun WardrobeHeader(
  * 触摸盒仍为 44x48dp 并向内重叠，视觉位置不再被触摸盒推离右上角。
  */
 @Composable
-private fun HeaderCircleButtons(onImportClick: () -> Unit, onSettingsClick: () -> Unit) {
-    Box(modifier = Modifier.size(width = 80.dp, height = 48.dp)) {
+private fun HeaderCircleButtons(
+    onImportClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    searchCollapseProgress: Float = 0f,
+    onSearchClick: () -> Unit = {},
+) {
+    // 展开态宽 80 与原基准一致不预留搜索位；收起时扩到 117，
+    // 放大镜、录入、设置三个 27dp 圆钮间距各 10dp。
+    Box(
+        modifier = Modifier.size(
+            width = (80f + 37f * searchCollapseProgress).dp,
+            height = 48.dp,
+        ),
+    ) {
+        if (searchCollapseProgress > 0.5f) {
+            CircleIconButton(
+                iconRes = R.drawable.ic_search,
+                description = "展开搜索",
+                onClick = onSearchClick,
+                modifier = Modifier.align(Alignment.TopStart)
+                    .graphicsLayer { alpha = searchCollapseProgress },
+                visualAlignment = Alignment.TopStart,
+                visualOffsetX = 16.dp,
+                iconSize = 17.dp,
+            )
+        }
         CircleIconButton(
             iconRes = R.drawable.ic_plus,
             description = "录入衣服",
             onClick = onImportClick,
-            modifier = Modifier.align(Alignment.TopStart).offset(x = 4.dp),
+            modifier = Modifier.align(Alignment.TopStart)
+                .offset(x = (4f + 33f * searchCollapseProgress).dp),
             visualAlignment = Alignment.TopStart,
             visualOffsetX = 12.dp,
             iconSize = 17.dp,
@@ -602,19 +748,33 @@ private fun WardrobeSearchAndFilters(
     sort: WardrobeSort,
     onSortChange: (WardrobeSort) -> Unit,
     enabled: Boolean,
+    /** 胶囊收起进度：只收搜索行，筛选行常驻（Issue #255）。 */
+    collapseProgress: Float = 0f,
+    focusRequester: FocusRequester? = null,
+    onSearchFocusChanged: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     var showMore by remember { mutableStateOf(false) }
     var sheetField by remember { mutableStateOf<String?>(null) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
-    Column(
-        modifier = Modifier.padding(bottom = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    Column(modifier = modifier) {
+        // 搜索区高 33 加与筛选行间距 14，收起时整段收到 0；
+        // 飞行途中只剩淡出外观，收完真输入框离开组合。
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .height(
+                    (WenwenTokens.Size.searchFieldHeight + 14.dp) *
+                        (1f - collapseProgress),
+                )
+                .clipToBounds(),
+        ) {
+        if (collapseProgress < 1f) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = 1f - collapseProgress }
                 .height(WenwenTokens.Size.searchFieldHeight)
                 .clip(WenwenTokens.Radius.searchField)
                 .background(colors.surface)
@@ -647,6 +807,14 @@ private fun WardrobeSearchAndFilters(
                     cursorBrush = SolidColor(colors.textPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (focusRequester != null) {
+                                Modifier.focusRequester(focusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .onFocusChanged { onSearchFocusChanged(it.isFocused) }
                         .semantics { contentDescription = "搜索单品、颜色、标签" },
                 )
             }
@@ -670,8 +838,14 @@ private fun WardrobeSearchAndFilters(
                 }
             }
         }
+        }
+        }
+        Column(
+            modifier = Modifier.padding(bottom = 3.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         // 固定高频筛选一行排开不横滚（Issue #236）：品类和排序走下拉，
-        // 季节、色系直达，更多筛选二次点选展开。
+        // 季节、色系直达，更多筛选二次点选展开。筛选行常驻不随胶囊收。
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -786,6 +960,7 @@ private fun WardrobeSearchAndFilters(
                     },
                 )
             }
+        }
         }
     }
 

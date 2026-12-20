@@ -344,7 +344,8 @@ data class WardrobeParamFilter(
  * 字段口径：category 是 WardrobeFilter 的枚举名，全部为 null；seasons 是
  * Season 枚举名集合；moreFilters 键是 TagParamField 稳定键，值是枚举名集合
  * （保暖度、正式度是 1 到 5 的数字字符串），单选维度只存一个值。
- * firstVisibleIndex 是网格元素序号（含标题、搜索等结构项），不是单品序号；
+ * firstVisibleIndex 是网格元素序号（标题、搜索、筛选已常驻网格外，
+ * Issue #255；网格内结构项只剩旧数据警告行），不是单品序号；
  * anchorItemId 是首个可见网格元素为单品时的该单品 id，首个可见元素是
  * 结构项时为 null，此时只按序号加偏移恢复。恢复先按筛选重算结果集，
  * 再以 anchorItemId 定位滚动，锚点已删或不在结果集时落最近合法位置。
@@ -358,26 +359,34 @@ data class WardrobeSavedState(
     val anchorItemId: String? = null,
     val firstVisibleIndex: Int = 0,
     val firstVisibleOffset: Int = 0,
+    /** 网格结构版本：1 是标题搜索在网格内，2 是常驻网格外（Issue #255）。 */
+    val gridVersion: Int = WARDROBE_GRID_VERSION,
 ) {
     /** 滚动锚点投影。页面把筛选态与滚动态分开保存，滚动写入不触发全屏重组。 */
     fun scrollAnchor(): WardrobeScrollAnchor = WardrobeScrollAnchor(
         anchorItemId = anchorItemId,
         firstVisibleIndex = firstVisibleIndex,
         firstVisibleOffset = firstVisibleOffset,
+        gridVersion = gridVersion,
     )
 
     fun withScrollAnchor(anchor: WardrobeScrollAnchor): WardrobeSavedState = copy(
         anchorItemId = anchor.anchorItemId,
         firstVisibleIndex = anchor.firstVisibleIndex,
         firstVisibleOffset = anchor.firstVisibleOffset,
+        gridVersion = anchor.gridVersion,
     )
 }
 
-/** 网格滚动锚点，语义与 WardrobeSavedState 的滚动三字段一致。 */
+/** 当前网格结构版本（Issue #255 常驻头部后为 2）。 */
+const val WARDROBE_GRID_VERSION: Int = 2
+
+/** 网格滚动锚点，语义与 WardrobeSavedState 的滚动字段一致。 */
 data class WardrobeScrollAnchor(
     val anchorItemId: String? = null,
     val firstVisibleIndex: Int = 0,
     val firstVisibleOffset: Int = 0,
+    val gridVersion: Int = WARDROBE_GRID_VERSION,
 )
 
 /** 当前筛选加锚点编成可保存状态，枚举一律存稳定名不存序号。 */
@@ -405,6 +414,7 @@ fun wardrobeSavedStateOf(
         anchorItemId = anchor.anchorItemId,
         firstVisibleIndex = anchor.firstVisibleIndex,
         firstVisibleOffset = anchor.firstVisibleOffset,
+        gridVersion = anchor.gridVersion,
     )
 }
 
@@ -494,6 +504,7 @@ val WardrobeSavedStateSaver: Saver<WardrobeSavedState, Any> = listSaver(
             state.anchorItemId.orEmpty(),
             state.firstVisibleIndex.toString(),
             state.firstVisibleOffset.toString(),
+            state.gridVersion.toString(),
         )
     },
     restore = { saved ->
@@ -513,6 +524,8 @@ val WardrobeSavedStateSaver: Saver<WardrobeSavedState, Any> = listSaver(
                 anchorItemId = saved[5].takeIf { it.isNotEmpty() },
                 firstVisibleIndex = saved[6].toInt(),
                 firstVisibleOffset = saved[7].toInt(),
+                // 旧保存态没有网格版本字段，按标题搜索在网格内的版本 1 读。
+                gridVersion = saved.getOrNull(8)?.toInt() ?: 1,
             ).validated()
         }.getOrNull() ?: WardrobeSavedState()
     },
@@ -525,6 +538,7 @@ val WardrobeScrollAnchorSaver: Saver<WardrobeScrollAnchor, Any> = listSaver(
             anchor.anchorItemId.orEmpty(),
             anchor.firstVisibleIndex.toString(),
             anchor.firstVisibleOffset.toString(),
+            anchor.gridVersion.toString(),
         )
     },
     restore = { saved ->
@@ -533,13 +547,14 @@ val WardrobeScrollAnchorSaver: Saver<WardrobeScrollAnchor, Any> = listSaver(
                 anchorItemId = saved[0].takeIf { it.isNotEmpty() },
                 firstVisibleIndex = saved[1].toInt().coerceAtLeast(0),
                 firstVisibleOffset = saved[2].toInt().coerceAtLeast(0),
+                gridVersion = saved.getOrNull(3)?.toInt() ?: 1,
             )
         }.getOrNull() ?: WardrobeScrollAnchor()
     },
 )
 
-/** 网格结构项数量：标题加搜索，旧数据警告出现时再加一行。 */
-fun wardrobeGridPrefixCount(hasWarning: Boolean): Int = if (hasWarning) 3 else 2
+/** 网格结构项数量：标题、搜索、筛选常驻网格外，只剩旧数据警告行。 */
+fun wardrobeGridPrefixCount(hasWarning: Boolean): Int = if (hasWarning) 1 else 0
 
 /**
  * 网格元素总数。空结果只有无结果一行；有结果就是单品连续排
@@ -595,16 +610,50 @@ fun resolveWardrobeScrollTarget(
     val anchorVisibleIndex = anchor.anchorItemId
         ?.let { visibleIds.indexOf(it) }
         ?.takeIf { it >= 0 }
-    val targetIndex = if (anchorVisibleIndex != null) {
-        wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning)
-    } else {
-        anchor.firstVisibleIndex.coerceIn(
+    if (anchorVisibleIndex != null) {
+        return wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning) to
+            anchor.firstVisibleOffset.coerceAtLeast(0)
+    }
+    // 旧结构（版本 1）序号含标题、搜索两项：结构项回网格顶，单品序号
+    // 减旧前缀再加当前警告前缀，偏移只对单品保留（Issue #255）。
+    if (anchor.gridVersion < WARDROBE_GRID_VERSION) {
+        if (anchor.firstVisibleIndex < 2) return 0 to 0
+        val migrated = anchor.firstVisibleIndex - 2 +
+            wardrobeGridPrefixCount(hasWarning)
+        return migrated.coerceIn(
             0,
             (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
-        )
+        ) to anchor.firstVisibleOffset.coerceAtLeast(0)
     }
+    val targetIndex = anchor.firstVisibleIndex.coerceIn(
+        0,
+        (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
+    )
     return targetIndex to anchor.firstVisibleOffset.coerceAtLeast(0)
 }
+
+/** 搜索胶囊下滑收起阈值（dp），页面换算成像素累计（Issue #255）。 */
+const val WARDROBE_SEARCH_COLLAPSE_THRESHOLD_DP: Float = 24f
+
+/**
+ * 累计用户下滑距离：向列表后部滚动（consumedY 为负）累加，反向清零。
+ * 程序化回顶与锚点恢复不走嵌套滚动，不会被误计成下滑。
+ */
+fun wardrobeSearchDownwardAccumulation(currentPx: Float, consumedYPx: Float): Float =
+    if (consumedYPx < 0f) currentPx - consumedYPx else 0f
+
+/**
+ * 是否收起搜索胶囊：累计下滑达阈值、没有搜索词、没在聚焦输入、
+ * 搜索可用（内容态）四条同时满足才收。有词不收，词留着显示。
+ */
+fun wardrobeSearchShouldCollapse(
+    accumulatedDownPx: Float,
+    thresholdPx: Float,
+    query: String,
+    isFocused: Boolean,
+    enabled: Boolean,
+): Boolean = enabled && query.isEmpty() && !isFocused &&
+    accumulatedDownPx >= thresholdPx
 
 /**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。
