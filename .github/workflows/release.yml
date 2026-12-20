@@ -10,6 +10,11 @@ on:
         description: 要发布的 tag，如 v0.1.0-test.32
         required: true
         type: string
+      sha:
+        description: tag 应绑定的提交（版本标题引入提交）；已有 tag 不移位
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -25,12 +30,70 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.sha || inputs.tag || github.ref }}
+          fetch-depth: 0
+      # 自动发版逐版本建 tag（Issue #285 终审修复）：不再预打全部
+      # tag。已有 tag 绝不移位，按 tag 指向的提交构建；tag 不存在
+      # 时打在 detect 解析出的版本引入提交上，不绑当前提交。
+      - name: Resolve or create tag
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            TAG_SHA="$(git rev-list -n 1 "$TAG")"
+            if [ -n "$SHA" ] && [ "$TAG_SHA" != "$SHA" ]; then
+              echo "::warning::$TAG 已存在且指向 $TAG_SHA，与版本引入提交 $SHA 不同；tag 不移位，按 tag 提交构建"
+            fi
+            git checkout -q "$TAG"
+            echo "$TAG 已存在，构建提交 $TAG_SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [ -z "$SHA" ]; then
+              echo "tag $TAG 不存在且未提供绑定提交，拒绝打到当前提交凑数" >&2
+              exit 1
+            fi
+            git config user.name song0333
+            git config user.email 241665633+song0333@users.noreply.github.com
+            git tag "$TAG" "$SHA"
+            git push origin "$TAG"
+            git checkout -q "$SHA"
+            echo "已创建 $TAG 绑定提交 $SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # 断点补齐：Release 资产已齐全则跳过构建（渠道补同步时
+      # 不重打 APK、不覆盖已发布文件）；资产不齐则继续构建，
+      # 发布步补传资产把半成品补完整。
+      - name: Check existing release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          COMPLETE=false
+          if gh release view "$TAG" --json assets > /tmp/release-assets.json 2>/dev/null; then
+            COMPLETE="$(python3 - "$TAG" <<'PYEOF'
+          import json, sys
+          names = {a["name"] for a in json.load(open("/tmp/release-assets.json"))["assets"]}
+          need = {f"wenwen-wardrobe-{sys.argv[1]}.apk", "manifest.json", "manifest.json.sig"}
+          print("true" if need <= names else "false")
+          PYEOF
+          )"
+            echo "已有 Release $TAG，资产齐全: $COMPLETE"
+          fi
+          echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
+          if [ "$COMPLETE" = "true" ]; then
+            echo "✅ $TAG 源码 Release 已完整，跳过构建" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.existing.outputs.complete != 'true'
         with:
           distribution: temurin
           java-version: '17'
       - name: Cache Gradle
+        if: steps.existing.outputs.complete != 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -39,6 +102,7 @@ jobs:
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
           restore-keys: gradle-
       - name: Derive version from tag
+        if: steps.existing.outputs.complete != 'true'
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
@@ -60,10 +124,12 @@ jobs:
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "Version $VERSION_NAME build $CODE"
       - name: Decode signing keystore
+        if: steps.existing.outputs.complete != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > release.jks
       - name: Build signed release APK
+        if: steps.existing.outputs.complete != 'true'
         env:
           KEYSTORE: release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -71,6 +137,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon && cp app/build/outputs/apk/release/*.apk "wenwen-wardrobe-v${VERSION_NAME}.apk"
       - name: Generate signed update manifest
+        if: steps.existing.outputs.complete != 'true'
         env:
           UPDATE_MANIFEST_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
         run: |
@@ -108,14 +175,21 @@ jobs:
           printf '\n' >> manifest.json.sig
           rm -f update-manifest-private.pem manifest.sig.bin
       - name: Publish release
+        if: steps.existing.outputs.complete != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig \
-            --title "$TAG" \
-            --notes-file <(python3 scripts/release-notes.py "$VERSION_NAME") \
-            --verify-tag
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 半成品补齐：Release 已存在但资产不齐，补传本次构建的
+            # 一致资产组（APK 与清单同批生成，哈希对应）。
+            gh release upload "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig --clobber
+          else
+            gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig \
+              --title "$TAG" \
+              --notes-file <(python3 scripts/release-notes.py "$VERSION_NAME") \
+              --verify-tag
+          fi
       - name: Clean up keystore
         if: always()
         run: rm -f release.jks update-manifest-private.pem manifest.sig.bin

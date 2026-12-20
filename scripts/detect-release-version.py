@@ -2,26 +2,49 @@
 """从 CHANGELOG.md 检测是否需要自动发版（Issue #285）。
 
 规则：
-- 候选版本是「未发布」之后第一个 `## vX.Y.Z...` 标题。
-- 只有测试版（-test.N 或 -test.N.M）允许自动发版；稳定版保留手动打 tag，
-  防止更新日志合入误发朋友机 stable 渠道。
-- 候选 tag 已存在则跳过：普通文档改动、旧版本日志修订不重复发版。
-- 候选版本必须大于所有已有同基线测试 tag，versionCode 只增不减。
+- 候选版本是「未发布」之后、第一个稳定版标题之前的版本标题。
+  首候选是稳定版时一律不自动发（稳定版保留手动打 tag，防误发
+  朋友机 stable 渠道）；稳定版标题之后的旧测试版也不再补发，
+  避免稳定版之后倒退发旧测试版。生产入口 decide_all 与 decide
+  共用这道门禁。
+- 只有测试版（-test.N 或 -test.N.M）允许自动发版。
+- 新 tag 只打大于所有已有测试 tag 的版本，versionCode 只增不减。
+- 断点补齐：tag 已存在但源码 Release 不完整（缺 APK/清单/签名），
+  或 Release 完整但 test 渠道 versionCode 还没跟上，都重新纳入
+  本次待发列表。先打全部 tag 再构建时中途失败留下的半成品，
+  靠这条在下一次运行补齐，不会因为 tag 已存在被永久跳过。
+  渠道已越过的旧版本不再补（已被新版取代，补了也进不了渠道），
+  标题标草稿/未发布的版本永不自动发，避免把历史草稿翻出来。
+- 每个待发 tag 绑定它自己的提交：已有 tag 用 tag 指向的提交，
+  新 tag 用该版本标题首次进入 CHANGELOG 的提交。补发旧版不会
+  把旧版本号打到当前提交上，代码与更新日志不失配。找不到引入
+  提交时直接报错，不回退到当前提交凑数。
 
 用法：
-  detect-release-version.py [--changelog CHANGELOG.md] [--tags-file tags.txt]
+  detect-release-version.py [--changelog CHANGELOG.md]
+      [--tags-file tags.txt] [--releases-file complete-releases.txt]
+      [--channel-code 100310] [--resolve-commits]
+  releases-file 一行一个「Release 资产齐全」的 tag；不给则按旧口径
+  只看 tag。channel-code 是 test 渠道当前 versionCode，读不到时
+  不给（未知），绝不传 0 冒充渠道为空。
 输出 key=value 行，供 GitHub Actions 写入 GITHUB_OUTPUT：
   should_release=true|false
-  version=0.1.0-test.32（无候选时为空）
-  tag=v0.1.0-test.32
+  version / tag：待发列表第一个（升序），无待发时为空
+  tags_json=["v0.1.0-test.32", ...]
+  matrix_json=[{"tag": "v0.1.0-test.32", "sha": "..."}, ...]
+      （--resolve-commits 时 sha 为绑定提交，否则为空字符串）
   reason=中文原因
 """
 import argparse
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-HEADING = re.compile(r"^## v(\d+\.\d+\.\d+(?:-test\.\d+(?:\.\d)?)?)(?:（[^）]*）)?\s*$", re.MULTILINE)
+HEADING = re.compile(
+    r"^## v(\d+\.\d+\.\d+(?:-test\.\d+(?:\.\d)?)?)(?:（([^）]*)）)?\s*$",
+    re.MULTILINE)
 TEST_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-test\.(\d+)(?:\.(\d))?$")
 
 
@@ -30,7 +53,8 @@ def candidate_versions(changelog: str) -> list[str]:
     marker = re.search(r"^## 未发布\s*$", changelog, re.MULTILINE)
     if not marker:
         return []
-    return HEADING.findall(changelog[marker.end():])
+    return [version for version, note in HEADING.findall(changelog[marker.end():])
+            if "草稿" not in note and "未发布" not in note]
 
 
 def candidate_version(changelog: str) -> str | None:
@@ -45,6 +69,20 @@ def version_code(version: str) -> int | None:
     major, minor, patch, test_n, sub = match.groups()
     base = int(major) * 10000 + int(minor) * 100 + int(patch)
     return base * 1000 + int(test_n) * 10 + int(sub or 0)
+
+
+def eligible_test_versions(changelog: str) -> list[str]:
+    """稳定版门禁：扫描到第一个稳定版标题为止（不含），其后全截断。
+
+    首候选是稳定版时返回空，与 decide 的稳定版拒绝口径一致；
+    decide_all 不得绕过这道门禁去发稳定版标题下面的旧测试版。
+    """
+    versions = []
+    for version in candidate_versions(changelog):
+        if not TEST_VERSION.match(version):
+            break
+        versions.append(version)
+    return versions
 
 
 def decide(changelog: str, existing_tags: set[str]) -> dict:
@@ -69,41 +107,115 @@ def decide(changelog: str, existing_tags: set[str]) -> dict:
             "reason": f"{tag} 是未发布的新测试版，自动发版"}
 
 
-def decide_all(changelog: str, existing_tags: set[str]) -> dict:
-    """补齐漏发：返回所有未打 tag、且大于已有最高测试版的测试版本（升序）。
+def decide_all(changelog: str, existing_tags: set[str],
+               complete_releases: set[str] | None = None,
+               channel_code: int | None = None) -> dict:
+    """返回所有待自动发版/补齐的测试版 tag（versionCode 升序）。
 
-    并发组可能丢弃排队中的工作流运行（codex 终审 P1），下一次运行靠
-    本函数把漏掉的版本一并补发，不依赖每次合入都得到一次运行。
+    纳入条件（满足其一）：
+    - 新版本：无 tag，且大于已有最高测试 tag（防倒退）；
+    - 半成品补齐：有 tag 但 Release 资产不齐（complete_releases
+      给定时判断），且渠道还没越过它（channel_code 已知时
+      code 必须大于渠道；渠道未知时不设此限）；
+    - 渠道补同步：Release 已齐，但渠道 versionCode 小于本版
+      （channel_code 给定时判断）。
+    并发组丢弃排队运行、构建中途失败、渠道同步失败，都会在
+    下一次运行被这里重新纳入，不依赖每次合入都得到一次运行。
     """
-    import json
     codes = [c for t in existing_tags
              if (c := version_code(t.removeprefix("v"))) is not None]
     floor = max(codes, default=-1)
-    tags = []
-    for version in candidate_versions(changelog):
+    pending = []
+    for version in eligible_test_versions(changelog):
         code = version_code(version)
-        if code is None or f"v{version}" in existing_tags or code <= floor:
-            continue
-        tags.append((code, f"v{version}"))
-    tags = [tag for _, tag in sorted(set(tags))]
+        tag = f"v{version}"
+        if tag not in existing_tags:
+            if code > floor:
+                pending.append((code, tag))
+        elif (complete_releases is not None and tag not in complete_releases
+              and (channel_code is None or code > channel_code)):
+            pending.append((code, tag))
+        elif (complete_releases is not None and channel_code is not None
+              and code > channel_code):
+            pending.append((code, tag))
+    tags = [tag for _, tag in sorted(set(pending))]
+    if tags:
+        reason = f"待自动发版或补齐 {', '.join(tags)}"
+    elif candidate_version(changelog) is not None and not TEST_VERSION.match(
+            candidate_version(changelog)):
+        reason = decide(changelog, existing_tags)["reason"]
+    elif eligible_test_versions(changelog):
+        reason = "候选测试版均已发布且渠道已同步，跳过"
+    else:
+        reason = decide(changelog, existing_tags)["reason"]
     return {"should_release": "true" if tags else "false",
             "tags_json": json.dumps(tags),
             "tag": tags[0] if tags else "",
             "version": tags[0].removeprefix("v") if tags else "",
-            "reason": (f"待自动发版 {', '.join(tags)}" if tags
-                       else decide(changelog, existing_tags)["reason"])}
+            "reason": reason}
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True,
+                          capture_output=True, text=True).stdout
+
+
+def resolve_tag_commit(tag: str, existing_tags: set[str],
+                       changelog_path: str = "CHANGELOG.md") -> str:
+    """待发 tag 绑定的提交：已有 tag 不移位，新 tag 用标题引入提交。"""
+    if tag in existing_tags:
+        return _git("rev-list", "-n", "1", tag).strip()
+    version = tag.removeprefix("v")
+    # -G 按行正则找标题增删的提交；test.32 不能误配 test.320，
+    # 标题后必须是全角括号、空格或行尾。再逐个核对该提交的
+    # CHANGELOG 里确实有这个标题，取最早一个，即引入提交。
+    pattern = rf"^## v{re.escape(version)}([（ ]|$)"
+    commits = _git("log", "--reverse", "--format=%H", "-G", pattern,
+                   "--", changelog_path).split()
+    heading = re.compile(rf"^## v{re.escape(version)}(?:（[^）]*）)?\s*$",
+                         re.MULTILINE)
+    for sha in commits:
+        try:
+            text = _git("show", f"{sha}:{changelog_path}")
+        except subprocess.CalledProcessError:
+            continue
+        if heading.search(text):
+            return sha
+    raise SystemExit(
+        f"找不到 {tag} 版本标题进入 {changelog_path} 的提交，"
+        "拒绝把 tag 打到当前提交上凑数；请检查历史是否完整（fetch-depth 0）")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--changelog", default="CHANGELOG.md")
     parser.add_argument("--tags-file", help="已有 tag 列表文件，一行一个；缺省读 stdin")
+    parser.add_argument("--releases-file",
+                        help="Release 资产齐全的 tag 列表文件，一行一个")
+    parser.add_argument("--channel-code", type=int,
+                        help="test 渠道当前 versionCode；读不到时不要传")
+    parser.add_argument("--resolve-commits", action="store_true",
+                        help="为每个待发 tag 解析绑定提交，输出 matrix_json")
     args = parser.parse_args()
     changelog = Path(args.changelog).read_text(encoding="utf-8")
     raw = Path(args.tags_file).read_text(encoding="utf-8") if args.tags_file else sys.stdin.read()
     tags = {line.strip() for line in raw.splitlines() if line.strip()}
-    result = decide_all(changelog, tags)
-    for key in ("should_release", "version", "tag", "tags_json", "reason"):
+    complete = None
+    if args.releases_file:
+        complete = {line.strip() for line in
+                    Path(args.releases_file).read_text(encoding="utf-8").splitlines()
+                    if line.strip()}
+    result = decide_all(changelog, tags, complete, args.channel_code)
+    matrix = []
+    for tag in json.loads(result["tags_json"]):
+        sha = (resolve_tag_commit(tag, tags, args.changelog)
+               if args.resolve_commits else "")
+        matrix.append({"tag": tag, "sha": sha})
+    # 无待发时放一个占位元素：GitHub Actions 空矩阵会报错，
+    # 实际 job 由 should_release=false 门禁跳过，占位不会执行。
+    result["matrix_json"] = json.dumps(matrix or [{"tag": "none", "sha": ""}])
+    for key in ("should_release", "version", "tag", "tags_json",
+                "matrix_json", "reason"):
         print(f"{key}={result[key]}")
     return 0
 

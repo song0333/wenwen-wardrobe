@@ -2,6 +2,13 @@ name: Auto release
 # Issue #285：版本号与更新日志合入 main 后自动发版。
 # 只自动发测试版（-test.N）到 test 渠道；稳定版保留手动打 tag，
 # 防止更新日志合入误发朋友机 stable 渠道。
+#
+# 断点补齐（终审修复）：detect 只检测、不预打全部 tag。每个待发
+# 版本在自己的矩阵腿里建 tag、构建、发布、同步渠道，腿与腿互不
+# 取消（fail-fast: false）。任一腿中途失败，下一次运行 detect 会
+# 按「tag 在但 Release 不齐 / Release 齐但渠道没跟上」重新纳入
+# 该版本补齐，不会留下打了 tag 却永远跳过的半成品。补发 tag
+# 绑定该版本标题首次进入 CHANGELOG 的提交，不绑当前提交。
 on:
   push:
     branches: [main]
@@ -18,35 +25,49 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: read
     outputs:
       should_release: ${{ steps.detect.outputs.should_release }}
       tag: ${{ steps.detect.outputs.tag }}
       tags_json: ${{ steps.detect.outputs.tags_json }}
+      matrix_json: ${{ steps.detect.outputs.matrix_json }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Detect new test version in CHANGELOG
+      - name: Detect pending test versions in CHANGELOG
         id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           git tag --list 'v*' > /tmp/existing-tags.txt
-          python3 scripts/detect-release-version.py --tags-file /tmp/existing-tags.txt \
+          # Release 资产齐全（APK + 清单 + 签名）的 tag 列表。
+          # 读不到就让本步失败，不猜测哪些版本已发完。
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(([.assets[].name] | any(endswith(".apk")))
+              and ([.assets[].name] | index("manifest.json"))
+              and ([.assets[].name] | index("manifest.json.sig"))) | .tag_name' \
+            > /tmp/complete-releases.txt
+          # test 渠道当前 versionCode。读不到时不传该参数（未知），
+          # 绝不回退 0 冒充渠道为空；渠道防倒退在同步脚本里以
+          # 克隆到的更新仓清单为准、失败即报错。
+          CHANNEL_ARGS=()
+          if curl -fsSL --max-time 15 \
+              "https://raw.githubusercontent.com/song0333/wenwen-wardrobe-updates/main/channels/test/manifest.json" \
+              -o /tmp/channel-manifest.json 2>/dev/null \
+              && CHANNEL_CODE="$(python3 -c 'import json; code=json.load(open("/tmp/channel-manifest.json"))["versionCode"]; assert isinstance(code, int); print(code)' 2>/dev/null)"; then
+            CHANNEL_ARGS=(--channel-code "$CHANNEL_CODE")
+            echo "test 渠道当前 versionCode: $CHANNEL_CODE"
+          else
+            echo "::warning::读不到 test 渠道清单，本次按未知处理，不回退 0"
+          fi
+          python3 scripts/detect-release-version.py \
+            --tags-file /tmp/existing-tags.txt \
+            --releases-file /tmp/complete-releases.txt \
+            "${CHANNEL_ARGS[@]}" --resolve-commits \
             | tee /tmp/detect.txt >> "$GITHUB_OUTPUT"
           cat /tmp/detect.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Create and push tag
-        if: steps.detect.outputs.should_release == 'true'
-        env:
-          TAGS_JSON: ${{ steps.detect.outputs.tags_json }}
-        run: |
-          git config user.name song0333
-          git config user.email 241665633+song0333@users.noreply.github.com
-          # 补齐漏发：并发组可能丢弃排队运行，本次把所有未打 tag 的新测试版一并打上
-          for TAG in $(python3 -c 'import json,os; print(" ".join(json.loads(os.environ["TAGS_JSON"])))'); do
-            git tag "$TAG"
-            git push origin "$TAG"
-            echo "已自动创建 tag $TAG，继续同工作流构建发布" >> "$GITHUB_STEP_SUMMARY"
-          done
   release:
     name: Build and publish release
     needs: detect
@@ -54,22 +75,29 @@ jobs:
     permissions:
       contents: write
     strategy:
+      # 一条腿失败不取消其他版本；串行避免 tag/Release 并发写。
+      fail-fast: false
       matrix:
-        tag: ${{ fromJson(needs.detect.outputs.tags_json) }}
+        include: ${{ fromJson(needs.detect.outputs.matrix_json) }}
       max-parallel: 1
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ matrix.tag }}
+      sha: ${{ matrix.sha }}
     secrets: inherit
   publish-channel:
     name: Publish test channel
     needs: [detect, release]
-    if: needs.detect.outputs.should_release == 'true'
+    # 某个版本构建失败不阻断已成功版本的渠道同步：只要不是整轮
+    # 被取消就逐腿同步，失败版本的腿会在下载 Release 时如实失败，
+    # 下一次运行 detect 重新纳入补齐。
+    if: ${{ !cancelled() && needs.detect.outputs.should_release == 'true' && needs.release.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        tag: ${{ fromJson(needs.detect.outputs.tags_json) }}
+        include: ${{ fromJson(needs.detect.outputs.matrix_json) }}
       max-parallel: 1
     permissions:
       contents: read

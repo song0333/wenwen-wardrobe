@@ -9,7 +9,7 @@
 - 关联 PR：Refs #261 #264 #265 #267，本 PR 链接见 PR 描述。
 ## 2026-12-20 发版自动化：版本号与更新日志合入 main 自动触发 CI 发版（Issue #285）
 
-- 改了什么：新增 `.github/workflows/auto-release.yml` 与 `scripts/detect-release-version.py`（带自测）：CHANGELOG 合入 main 后自动检测新测试版、打 tag、同工作流调用可复用的 `release.yml` 构建签名发布，再同步 test 更新渠道；已有 tag、版本倒退、稳定版一律跳过。`release.yml` 增加 workflow_call 入口，原 tag 推送触发保留给稳定版与手动补发。`scripts/publish-update-channel.sh` 支持 `UPDATES_REPO_TOKEN` 环境变量做跨仓同步，本地手动运行不变。
+- 改了什么：新增 `.github/workflows/auto-release.yml` 与 `scripts/detect-release-version.py`（带自测）：CHANGELOG 合入 main 后自动检测新测试版，逐版本在自己的矩阵腿里建 tag、同工作流调用可复用的 `release.yml` 构建签名发布，再同步 test 更新渠道。终审修复后口径：detect 只检测不预打全部 tag，矩阵 fail-fast 关闭且渠道同步不被单个版本失败阻断，中途失败的半成品（tag 已打但 Release 不齐、或渠道没跟上）下一次运行自动补齐，Release 已完整则跳过构建；补发 tag 绑版本标题引入提交不绑当前提交；首候选稳定版一律不发且其下旧测试版截断，草稿标题永不自动发，渠道已越过的旧版不补。`release.yml` 增加 workflow_call 入口（tag 加绑定提交），原 tag 推送触发保留给稳定版与手动补发。`scripts/publish-update-channel.sh` 支持 `UPDATES_REPO_TOKEN` 环境变量做跨仓同步，渠道防倒退改以克隆到的更新仓清单为准、损坏报错不覆盖、并发推送顶掉后重判，本地手动运行不变。
 - 为什么改：用户 2026-12-20 提出版本号跟更新日志合入后自动触发工作流发版，省掉手动打 tag 与手动同步渠道两步。
 - 影响页面：不涉及界面；影响发版流程。跨仓令牌未配置前渠道同步仍需手动一步，工作流会明示警告不假装已同步；稳定版不自动发，朋友机渠道防误发。真机验收口径不变。
 - 谁确认：用户 2026-12-20 19:36 提出并要求建 Issue 跟踪实现；codex 终审绑定 PR head 记录在 PR。

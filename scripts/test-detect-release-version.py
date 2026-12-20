@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
-"""detect-release-version.py 自测（Issue #285）。"""
+"""detect-release-version.py 自测（Issue #285）。
+
+覆盖生产入口 decide_all（main 实际调用的函数），不只测 decide：
+稳定版门禁、漏发补齐、半成品补齐、渠道补同步、tag 绑定提交。
+"""
 import importlib.util
+import json
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -22,6 +30,15 @@ CHANGELOG = """# 文文衣橱更新记录
 旧版。
 """
 
+failed = 0
+
+
+def check(name, ok, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}")
+    failed += 0 if ok else 1
+
+
 cases = [
     ("新测试版自动发", CHANGELOG, {"v0.1.0-test.31"}, "true"),
     ("已有 tag 跳过", CHANGELOG, {"v0.1.0-test.32", "v0.1.0-test.31"}, "false"),
@@ -31,20 +48,167 @@ cases = [
     ("小序号测试版可发", CHANGELOG.replace("test.32", "test.31.1"),
      {"v0.1.0-test.31"}, "true"),
 ]
-failed = 0
 for name, changelog, tags, expected in cases:
     result = detect.decide(changelog, tags)
-    ok = result["should_release"] == expected
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {result}")
-    failed += 0 if ok else 1
-# 补齐漏发与未发布区块限定（codex 终审 P1/P2）
-multi = CHANGELOG.replace("## v0.1.0-test.31", "## v0.1.0-test.33（2026-12-22）\n\n更新。\n\n## v0.1.0-test.31")
+    check(name, result["should_release"] == expected, result)
+
+# 漏发补齐升序 + 无未发布区块不发
+multi = CHANGELOG.replace(
+    "## v0.1.0-test.31",
+    "## v0.1.0-test.33（2026-12-22）\n\n更新。\n\n## v0.1.0-test.31")
 result = detect.decide_all(multi, {"v0.1.0-test.31"})
-ok = result["tags_json"] == '["v0.1.0-test.32", "v0.1.0-test.33"]'
-print(f"{'PASS' if ok else 'FAIL'} 漏发补齐升序: {result}")
-failed += 0 if ok else 1
+check("漏发补齐升序",
+      result["tags_json"] == '["v0.1.0-test.32", "v0.1.0-test.33"]', result)
 result = detect.decide_all(CHANGELOG.replace("## 未发布\n", ""), set())
-ok = result["should_release"] == "false"
-print(f"{'PASS' if ok else 'FAIL'} 无未发布区块不发: {result}")
-failed += 0 if ok else 1
+check("无未发布区块不发", result["should_release"] == "false", result)
+
+# 终审 P2：生产 decide_all 不得绕过首候选稳定版门禁。
+# 首候选稳定版、其下有未打 tag 的测试版，一律不发。
+stable_first = CHANGELOG.replace("## v0.1.0-test.32（2026-12-21）",
+                                 "## v0.1.0（2026-12-21）")
+result = detect.decide_all(stable_first, {"v0.1.0-test.30"})
+check("decide_all 首候选稳定版不发其下测试版",
+      result["should_release"] == "false" and result["tags_json"] == "[]"
+      and "稳定版" in result["reason"], result)
+# 稳定版在中间：只发稳定版之上的新测试版，其下旧测试版截断不补。
+stable_mid = """# 记录
+
+## 未发布
+
+## v0.2.0-test.1（2026-12-23）
+
+新版。
+
+## v0.1.0（2026-12-21）
+
+稳定版。
+
+## v0.1.0-test.32（2026-12-21）
+
+旧测试版。
+"""
+result = detect.decide_all(stable_mid, {"v0.1.0-test.31"})
+check("decide_all 稳定版截断其下旧测试版",
+      result["tags_json"] == '["v0.2.0-test.1"]', result)
+
+# 终审 P1：半成品补齐。tag 已打但 Release 不齐、渠道还没越过它，
+# 重新纳入；同批已齐但渠道落后的版本一并补同步。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.33"},
+    channel_code=100310)
+check("tag 在但 Release 不齐补齐",
+      result["tags_json"] == '["v0.1.0-test.32", "v0.1.0-test.33"]', result)
+# 渠道已越过的历史半成品不再翻出来补（已被新版取代）。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.33"},
+    channel_code=100330)
+check("渠道已越过的旧半成品不补",
+      result["should_release"] == "false", result)
+# 标题标草稿的历史版本永不自动发（真实 CHANGELOG 的 test.3 草稿）。
+draft = CHANGELOG + "\n## v0.1.0-test.3（草稿，未发布）\n\n草稿。\n"
+result = detect.decide_all(
+    draft, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.3"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=None)
+check("草稿标题不自动发", result["should_release"] == "false", result)
+# Release 齐但渠道没跟上，重新纳入补同步；渠道已跟上则跳过。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=100310)
+check("Release 齐但渠道落后补同步",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=100320)
+check("Release 齐且渠道已同步跳过",
+      result["should_release"] == "false", result)
+# 渠道读不到（None）不冒充为空：已齐版本不因未知被重复纳入。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=None)
+check("渠道未知不重复纳入已齐版本",
+      result["should_release"] == "false", result)
+# 新 tag 倒退仍拒绝：无 tag 且低于已有最高 tag 不纳入。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.33"}, channel_code=100330)
+check("无 tag 旧版拒绝倒退补打",
+      result["should_release"] == "false", result)
+
+# 终审 P2：补发 tag 绑定版本标题引入提交，不绑当前提交。
+with tempfile.TemporaryDirectory() as tmp:
+    repo = Path(tmp)
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, env=env,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    (repo / "CHANGELOG.md").write_text(
+        "# 记录\n\n## 未发布\n\n## v0.1.0-test.32（2026-12-21）\n\n甲。\n",
+        encoding="utf-8")
+    (repo / "code.txt").write_text("v32\n")
+    git("add", ".")
+    git("commit", "-qm", "test.32")
+    sha32 = git("rev-parse", "HEAD")
+    (repo / "CHANGELOG.md").write_text(
+        "# 记录\n\n## 未发布\n\n## v0.1.0-test.33（2026-12-22）\n\n乙。\n\n"
+        "## v0.1.0-test.32（2026-12-21）\n\n甲。\n", encoding="utf-8")
+    (repo / "code.txt").write_text("v33\n")
+    git("add", ".")
+    git("commit", "-qm", "test.33")
+    sha33 = git("rev-parse", "HEAD")
+    cwd = os.getcwd()
+    os.chdir(repo)
+    try:
+        got32 = detect.resolve_tag_commit("v0.1.0-test.32", set())
+        got33 = detect.resolve_tag_commit("v0.1.0-test.33", set())
+        check("补发 tag 绑引入提交", got32 == sha32 and got33 == sha33,
+              f"32={got32[:7]} 期望{sha32[:7]} 33={got33[:7]} 期望{sha33[:7]}")
+        # 已有 tag 不移位：tag 打在当前提交时以 tag 为准。
+        git("tag", "v0.1.0-test.32")
+        got = detect.resolve_tag_commit("v0.1.0-test.32", {"v0.1.0-test.32"})
+        check("已有 tag 以 tag 提交为准", got == sha33, got[:7])
+        # 找不到引入提交直接报错，不回退当前提交。
+        try:
+            detect.resolve_tag_commit("v0.1.0-test.99", set())
+            check("找不到引入提交报错", False, "未报错")
+        except SystemExit as exc:
+            check("找不到引入提交报错", "拒绝" in str(exc), exc)
+        # CLI 生产路径：matrix_json 带每版绑定提交。
+        (repo / "tags.txt").write_text("")
+        out = subprocess.run(
+            ["python3", str(Path(__file__).with_name("detect-release-version.py")),
+             "--tags-file", "tags.txt", "--resolve-commits"],
+            cwd=repo, check=True, capture_output=True, text=True).stdout
+        matrix = json.loads(dict(
+            line.split("=", 1) for line in out.splitlines())["matrix_json"])
+        check("CLI matrix_json 绑定提交",
+              matrix == [{"tag": "v0.1.0-test.32", "sha": sha32},
+                         {"tag": "v0.1.0-test.33", "sha": sha33}], matrix)
+    finally:
+        os.chdir(cwd)
+
+# CLI 无待发时 matrix_json 是占位元素（防 GitHub 空矩阵报错），
+# should_release=false 保证占位腿不会执行。
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp) / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    (Path(tmp) / "tags.txt").write_text("v0.1.0-test.31\nv0.1.0-test.32\n")
+    out = subprocess.run(
+        ["python3", str(Path(__file__).with_name("detect-release-version.py")),
+         "--tags-file", "tags.txt"],
+        cwd=tmp, check=True, capture_output=True, text=True).stdout
+    fields = dict(line.split("=", 1) for line in out.splitlines())
+    check("无待发 matrix 占位",
+          fields["should_release"] == "false"
+          and json.loads(fields["matrix_json"]) == [{"tag": "none", "sha": ""}],
+          fields)
+
 raise SystemExit(1 if failed else 0)
