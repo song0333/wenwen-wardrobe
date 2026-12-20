@@ -137,10 +137,10 @@ class IntakeScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("常穿2/30件").assertIsDisplayed()
+        composeRule.onNodeWithText("衣橱共2件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("相册批量，从相册选择多张图片，一次导入多件")
             .performClick()
-        composeRule.onNodeWithContentDescription("待确认，AI 识别待核对，确认后加入衣橱，3 件待确认")
+        composeRule.onNodeWithContentDescription("待确认，标签待核对，确认后加入衣橱，3 件待确认")
             .performClick()
         assertTrue(ImportEntry.ALBUM in entries)
         assertTrue(ImportEntry.PENDING in entries)
