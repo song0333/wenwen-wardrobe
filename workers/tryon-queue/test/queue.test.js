@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createHandler, sweep, DEFAULTS } from "../src/index.js";
+import { createHandler, sweep, DEFAULTS, readBodyBounded } from "../src/index.js";
 import { MemoryStore } from "../src/store.js";
 
 const APP = "app-token-for-tests";
@@ -733,4 +733,121 @@ test("P1-2 idempotent-retry write failure does not delete the live request's pho
   assert.equal(store.objects.size, 2, "stored inputs untouched by retry cleanup");
   assert.equal((await store.listPendingDeletes()).length, 0);
   assert.equal(await statusOf(handler), "queued");
+});
+
+// ---------------- P1 lease clock: processing crosses the lease deadline
+// The lease must be judged when the operation actually happens, not at
+// request start: a transfer that crosses the deadline must not let the
+// old claimer download inputs, upload a result, or mark failed. Each
+// scenario advances the injected clock mid-processing, after the
+// request-start time was captured and the lease was still valid.
+
+test("P1 lease clock: input download crossing lease expiry is rejected, no bytes served", async () => {
+  const { store, handler, advance } = setup();
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  // The object read itself crosses the lease deadline.
+  const realGetObject = store.getObject.bind(store);
+  store.getObject = async (key) => {
+    const obj = await realGetObject(key);
+    advance(DEFAULTS.leaseMs + 1000);
+    return obj;
+  };
+  const res = await handler(req("/v1/operator/requests/tryon-00000001/inputs/0", {
+    token: OPERATOR, headers: { "x-claim-id": claimed.claimId },
+  }));
+  assert.equal(res.status, 409, "lease expired during the read: stale claim rejected");
+  assert.equal(store.objects.size, 2, "inputs kept for the next claimer");
+  assert.equal(await statusOf(handler), "queued", "expired lease requeues on read");
+});
+
+test("P1 lease clock: result upload crossing lease expiry is rejected, object cleaned, re-claim works", async () => {
+  const { store, handler, advance } = setup();
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  // The result object write crosses the lease deadline; the atomic
+  // transition guard must judge the lease at transition time.
+  const realPut = store.putObject.bind(store);
+  let crossed = false;
+  store.putObject = async (key, bytes, contentType) => {
+    if (!crossed) { crossed = true; advance(DEFAULTS.leaseMs + 1000); }
+    return realPut(key, bytes, contentType);
+  };
+  const res = await handler(req("/v1/operator/requests/tryon-00000001/result", {
+    method: "POST", token: OPERATOR, body: resultForm(webpBytes(), claimed.claimId),
+  }));
+  assert.equal(res.status, 409, "lease expired during the write: stale claim rejected");
+  assert.equal(store.objects.size, 2, "stale result object removed, inputs kept");
+  assert.equal(await statusOf(handler), "queued", "request did not advance, lease requeues");
+  // A fresh claim (new generation) can still complete the request.
+  const reclaimed = await claimOk(handler);
+  assert.notEqual(reclaimed.claimId, claimed.claimId);
+  await uploadResultOk(handler, reclaimed.claimId);
+  assert.equal(await statusOf(handler), "result_ready");
+});
+
+test("P1 lease clock: fail crossing lease expiry is rejected, request not failed", async () => {
+  const { store, handler, advance } = setup();
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  // The clock crosses the lease deadline while the fail request is being
+  // processed (after its start time and record read, before transition).
+  const realGet = store.get.bind(store);
+  let crossed = false;
+  store.get = async (id) => {
+    const record = await realGet(id);
+    if (!crossed) { crossed = true; advance(DEFAULTS.leaseMs + 1000); }
+    return record;
+  };
+  const res = await handler(req("/v1/operator/requests/tryon-00000001/fail", {
+    method: "POST", token: OPERATOR,
+    body: JSON.stringify({ reason: "处理中租约过期", claimId: claimed.claimId }),
+    headers: { "content-type": "application/json" },
+  }));
+  assert.equal(res.status, 409, "lease expired during processing: stale fail rejected");
+  assert.equal(store.objects.size, 2, "inputs kept, nothing deleted by the stale fail");
+  assert.equal(await statusOf(handler), "queued", "request requeues instead of failing");
+});
+
+// ---------------- P2 readBodyBounded: single bounded buffer
+
+test("P2 readBodyBounded reassembles many chunks, exact cap ok, over cap 413 and stream cancelled", async () => {
+  const chunked = (sizes, onCancel) => {
+    let next = 0;
+    return new Request(BASE + "/x", {
+      method: "POST",
+      // Pull-based, so the stream is still open when the cap trips and
+      // the reader's cancel is observable.
+      body: new ReadableStream({
+        pull(controller) {
+          if (next >= sizes.length) { controller.close(); return; }
+          controller.enqueue(new Uint8Array(sizes[next]).fill(next % 251));
+          next++;
+        },
+        cancel() { onCancel?.(); },
+      }),
+      duplex: "half",
+    });
+  };
+
+  // Growth across several buffer doublings reassembles byte-exactly.
+  const sizes = [1, 100, 5000, 70000, 300000];
+  const bytes = await readBodyBounded(chunked(sizes), 1024 * 1024);
+  assert.equal(bytes.length, sizes.reduce((a, b) => a + b, 0));
+  let offset = 0;
+  sizes.forEach((size, i) => {
+    assert.equal(bytes[offset], i % 251);
+    assert.equal(bytes[offset + size - 1], i % 251);
+    offset += size;
+  });
+
+  // Exactly at the cap is accepted; one byte over is 413.
+  const atCap = await readBodyBounded(chunked([4096, 4096]), 8192);
+  assert.equal(atCap.length, 8192);
+  let cancelled = false;
+  await assert.rejects(
+    readBodyBounded(chunked([4096, 4097], () => { cancelled = true; }), 8192),
+    (e) => e.status === 413 && e.code === "payload_too_large",
+  );
+  assert.equal(cancelled, true, "over-cap stream is cancelled, not drained");
 });

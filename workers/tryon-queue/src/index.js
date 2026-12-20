@@ -14,7 +14,10 @@
 // failed must present that claimId while the lease is still valid; the
 // store checks status + claimId + unexpired lease in one atomic update.
 // A previous claimer whose lease expired (and who may have been replaced
-// by a new claim) gets 409 and cannot advance the request.
+// by a new claim) gets 409 and cannot advance the request. Lease checks
+// re-read the clock at the moment of the actual operation, never the
+// request-start time: a slow body/object transfer that crosses the lease
+// deadline does not extend the lease.
 //
 // Auth: two separate bearer tokens from Worker secrets.
 //   APP_TOKEN       - App side routes  (/v1/requests...)
@@ -237,36 +240,43 @@ async function readImage(file, { maxBytes, label }) {
   return { bytes, contentType, size: bytes.length, sha256: await sha256Hex(bytes) };
 }
 
-/** Read a request body with a hard byte cap, streaming chunk by chunk.
- *  Content-Length is never consulted: the running total of bytes
- *  actually streamed decides, and the stream is cancelled as soon as it
- *  passes the cap, so memory stays bounded by the cap plus one chunk
- *  regardless of
- *  what the client declares or sends. Throws 413 over the cap. */
-async function readBodyBounded(request, maxBytes) {
+/** Read a request body with a hard byte cap, streaming chunk by chunk
+ *  into a single bounded buffer (capacity grows geometrically, never
+ *  past the cap; the returned view shares that one buffer, there is no
+ *  chunk list and no final copy). Content-Length is never consulted:
+ *  the running total of bytes actually streamed decides, and the stream
+ *  is cancelled as soon as it passes the cap, whatever the client
+ *  declares or sends. Peak memory of this read itself: the buffer
+ *  (<= cap) plus the one incoming chunk, and briefly old + new buffer
+ *  (<= 2x cap) while growing; callers that then parse the body (form
+ *  data) make their own copies on top of the retained buffer.
+ *  Throws 413 over the cap. Exported for tests. */
+export async function readBodyBounded(request, maxBytes) {
   // Content-Length is ignored entirely (absent, understated and
   // overstated values all occur): only the bytes actually streamed count.
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
-  const chunks = [];
+  let buffer = new Uint8Array(Math.min(maxBytes, 64 * 1024));
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
+    if (total + value.byteLength > maxBytes) {
       await reader.cancel().catch(() => {});
       throw err.tooLarge("请求体超过大小上限");
     }
-    chunks.push(value);
+    if (total + value.byteLength > buffer.length) {
+      const grown = new Uint8Array(Math.min(
+        maxBytes,
+        Math.max(total + value.byteLength, buffer.length * 2),
+      ));
+      grown.set(buffer.subarray(0, total));
+      buffer = grown;
+    }
+    buffer.set(value, total);
+    total += value.byteLength;
   }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  return buffer.subarray(0, total);
 }
 
 /** Bounded-read the body, then parse it as multipart form data. The cap
@@ -709,7 +719,10 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
    *  unexpired lease. getFresh has already applied lease recovery, so a
    *  stale claimer sees either queued (claimId cleared) or a newer
    *  claimId; both are 409 here, and the atomic transition guard covers
-   *  the race between this check and the write. */
+   *  the race between this check and the write. Callers must pass a
+   *  freshly read now() from just before the actual operation, not the
+   *  request-start time: processing (body/object transfer) may cross
+   *  the lease deadline, and the old claim must then be rejected. */
   function requireCurrentClaim(record, claimId, nowMs) {
     if (
       record.status !== "claimed" ||
@@ -724,18 +737,20 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     // claimId travels in a header, never the URL (URLs get logged).
     const claimId = presentedClaimId(request.headers.get("x-claim-id"));
     const record = await getFresh(id, nowMs);
-    requireCurrentClaim(record, claimId, nowMs);
+    requireCurrentClaim(record, claimId, now());
     const index = Number(indexRaw);
     const input = record.inputs.find((i) => i.index === index);
     if (!input?.key) throw err.notFound();
     const obj = await store.getObject(input.key);
     if (!obj) throw err.stateConflict("输入照片对象已删除");
-    // Re-check after the object read: if the lease expired and the
-    // request was re-claimed while reading, this claimer no longer owns
-    // the inputs and must not receive them.
+    // Re-check after the object read, against a freshly read clock: if
+    // the lease expired while reading (whether or not the request was
+    // re-claimed meanwhile), this claimer no longer owns the inputs and
+    // must not receive them. Checking against the request-start time
+    // would let a read that crosses the deadline through.
     const fresh = await store.get(id);
     if (!fresh) throw staleClaim();
-    requireCurrentClaim(fresh, claimId, nowMs);
+    requireCurrentClaim(fresh, claimId, now());
     return new Response(obj.bytes, {
       status: 200,
       headers: {
@@ -775,7 +790,12 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         return jsonResponse(200, publicView(record, { operator: true }));
       throw err.stateConflict("结果已回传且内容不同");
     }
-    requireCurrentClaim(record, claimId, nowMs);
+    // Fresh clock after the body transfer: if streaming the result
+    // crossed the lease deadline, this claim is already stale and
+    // nothing is stored. (The record snapshot's leaseExpiresAt is what
+    // is compared, so a re-claim during the transfer is caught too:
+    // the snapshot lease is the expired one.)
+    requireCurrentClaim(record, claimId, now());
 
     const key = `requests/${id}/result-${image.sha256}`;
     try {
@@ -786,35 +806,39 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // track the key in pending_deletes if removal also fails.
       const fresh = await store.get(id).catch(() => null);
       if (fresh?.result?.key !== key)
-        await deleteKeys(store, [key], null, nowMs);
+        await deleteKeys(store, [key], null, now());
       throw writeError;
     }
     const inputKeys = record.inputs.map((i) => i.key).filter(Boolean);
     // Atomic guard: status + this claimId + unexpired lease must still
-    // hold at write time. If the lease expired and someone re-claimed in
-    // the meantime, this returns null and the stale result is removed
-    // (tracked in pending_deletes if that deletion fails).
+    // hold at write time, judged against a clock read just before the
+    // transition — not the request-start time, so an object write that
+    // crosses the lease deadline cannot advance the request. If the
+    // lease expired (and someone may have re-claimed) in the meantime,
+    // this returns null and the stale result is removed (tracked in
+    // pending_deletes if that deletion fails).
+    const transitionAt = now();
     let updated;
     try {
       updated = await store.transition(id, ["claimed"], {
-        status: "result_ready", resultReadyAt: nowMs, leaseExpiresAt: null,
+        status: "result_ready", resultReadyAt: transitionAt, leaseExpiresAt: null,
         inputs: [],
         result: {
           sha256: image.sha256, size: image.size,
           contentType: image.contentType, key,
         },
-        updatedAt: nowMs,
-      }, { claimId, leaseValidAt: nowMs });
+        updatedAt: transitionAt,
+      }, { claimId, leaseValidAt: transitionAt });
     } catch (transitionError) {
       const fresh = await store.get(id).catch(() => null);
       if (fresh?.result?.key !== key)
-        await deleteKeys(store, [key], null, nowMs);
+        await deleteKeys(store, [key], null, now());
       throw transitionError;
     }
     if (!updated) {
       const fresh = await store.get(id);
       if (fresh?.result?.key !== key)
-        await deleteKeys(store, [key], null, nowMs);
+        await deleteKeys(store, [key], null, now());
       if (
         fresh?.status === "result_ready" &&
         fresh.claimId === claimId &&
@@ -822,9 +846,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       ) return jsonResponse(200, publicView(fresh, { operator: true }));
       throw staleClaim();
     }
-    log("result_ready", updated, nowMs);
+    log("result_ready", updated, transitionAt);
     // Input photos are deleted as soon as the result is safely stored.
-    await deleteKeys(store, inputKeys, updated, nowMs);
+    await deleteKeys(store, inputKeys, updated, now());
     return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
   }
 
@@ -849,21 +873,25 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       throw err.invalid("reason 必填且最多 500 字");
     // Failing requires holding the current claim (claim first if queued):
     // a stale claimer must not be able to fail a request that has since
-    // been re-claimed by someone else.
-    requireCurrentClaim(record, claimId, nowMs);
+    // been re-claimed by someone else. Judged against a clock read just
+    // before the transition, after the body transfer — not the
+    // request-start time — so processing that crosses the lease
+    // deadline cannot fail the request either.
+    const transitionAt = now();
+    requireCurrentClaim(record, claimId, transitionAt);
     const keys = allKeys(record);
     const updated = await store.transition(id, ["claimed"], {
       status: "failed", failReason: reason.trim(), inputs: [],
-      leaseExpiresAt: null, updatedAt: nowMs,
-    }, { claimId, leaseValidAt: nowMs });
+      leaseExpiresAt: null, updatedAt: transitionAt,
+    }, { claimId, leaseValidAt: transitionAt });
     if (!updated) {
       const fresh = await store.get(id);
       if (fresh?.status === "failed" && fresh.claimId === claimId)
         return jsonResponse(200, publicView(fresh, { operator: true }));
       throw staleClaim();
     }
-    log("failed", updated, nowMs);
-    await deleteKeys(store, keys, updated, nowMs);
+    log("failed", updated, transitionAt);
+    await deleteKeys(store, keys, updated, now());
     return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
   }
 
