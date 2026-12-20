@@ -3,6 +3,8 @@ package com.wenwen.wardrobe.ui.imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,6 +52,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
 import com.wenwen.wardrobe.ui.flowimport.FlowSecondaryButton
@@ -718,9 +722,28 @@ private fun MuseInterruptConfirmDialog(
     onInterrupt: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    Dialog(onDismissRequest = onContinue) {
+    Dialog(
+        onDismissRequest = onContinue,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(colors.imageBadgeBackground)
+                .clickable(
+                    interactionSource = androidx.compose.runtime.remember {
+                        MutableInteractionSource()
+                    },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onContinue,
+                )
+                .semantics { contentDescription = "关闭中断导入确认弹窗" },
+            contentAlignment = Alignment.Center,
+        ) {
         Column(
             Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .clip(RoundedCornerShape(18.dp))
                 .background(colors.pageBackground)
                 .semantics { contentDescription = "中断导入确认弹窗" }
@@ -742,6 +765,7 @@ private fun MuseInterruptConfirmDialog(
             FlowPrimaryButton(text = "继续导入", onClick = onContinue)
             Spacer(Modifier.height(8.dp))
             FlowSecondaryButton(text = "中断导入", onClick = onInterrupt)
+        }
         }
     }
 }
@@ -767,9 +791,28 @@ private fun MuseSummaryDialog(
         summary.skippedDuplicates > 0 -> "这些衣服已经有了"
         else -> "标签包里没有可导入的衣服"
     }
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(colors.imageBadgeBackground)
+                .clickable(
+                    interactionSource = androidx.compose.runtime.remember {
+                        MutableInteractionSource()
+                    },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onDismiss,
+                )
+                .semantics { contentDescription = "关闭标签包导入摘要弹窗" },
+            contentAlignment = Alignment.Center,
+        ) {
         Column(
             Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .clip(RoundedCornerShape(18.dp))
                 .background(colors.pageBackground)
                 .semantics { contentDescription = "标签包导入摘要弹窗" }
@@ -835,6 +878,7 @@ private fun MuseSummaryDialog(
                 Spacer(Modifier.height(8.dp))
             }
             FlowSecondaryButton(text = "知道了", onClick = onDismiss)
+        }
         }
     }
 }
