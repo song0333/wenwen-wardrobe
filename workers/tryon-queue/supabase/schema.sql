@@ -96,7 +96,7 @@ create table if not exists public.photo_markers (
 create index if not exists photo_markers_device_idx
   on public.photo_markers (device_id_hash, status);
 create index if not exists photo_markers_expires_idx
-  on public.photo_markers (expires_at_ms) where status in ('active','revoked');
+  on public.photo_markers (expires_at_ms) where status in ('active','revoked','expired');
 
 -- --------------------------------------------------------------- consent
 -- Server-checkable consent. Default is no row = no consent = no
@@ -166,9 +166,11 @@ on conflict (id) do update set public = false;
 -- All functions: security definer with a pinned search_path, execute
 -- revoked from public/anon/authenticated, granted to service_role.
 
--- Atomic create: duplicate public_id returns the existing row
--- unchanged (idempotent retry / id conflict decided by the Worker
--- comparing content_hash), never overwrites.
+-- Atomic create: consent (p_row.consent_checks) and marker references
+-- are validated under row locks in the same transaction as the
+-- insert. Duplicate public_id returns the existing row unchanged
+-- (idempotent retry / id conflict decided by the Worker comparing
+-- content_hash), never overwrites.
 create or replace function public.tryon_create_job(p_row jsonb)
 returns jsonb
 language plpgsql
@@ -178,7 +180,82 @@ as $$
 declare
   v_job public.tryon_jobs;
   v_created boolean := false;
+  v_check jsonb;
+  v_consent public.tryon_consents;
+  v_input jsonb;
+  v_marker public.photo_markers;
+  v_consent_ok boolean := true;
 begin
+  select * into v_job from public.tryon_jobs
+   where public_id = p_row->>'public_id' for update;
+  if found and v_job.status in ('done','failed','cancelled','expired') then
+    -- Terminal tombstone: idempotent retry returns it as-is; there is
+    -- no live photo left for a revocation to protect.
+    return jsonb_build_object('created', false, 'job', to_jsonb(v_job));
+  end if;
+
+  -- Consent is validated inside this transaction with the consent
+  -- rows locked FOR SHARE, in scope order. A concurrent revocation
+  -- (which updates those rows) either commits first, and this create
+  -- is refused, or waits until this job is committed, after which
+  -- the revocation's job sweep sees and cancels it. Checking consent
+  -- in the Worker before this RPC would leave both races open.
+  for v_check in
+    select value from jsonb_array_elements(coalesce(p_row->'consent_checks', '[]'::jsonb))
+     order by value->>'scope'
+  loop
+    -- Advisory lock also serializes against grant/revoke creating the
+    -- consent row (tombstone) when none exists yet, which a row lock
+    -- alone cannot do. Scope order is sorted everywhere to avoid
+    -- deadlocks between multi-scope operations.
+    perform pg_advisory_xact_lock(hashtextextended(
+      (p_row->>'device_id_hash') || ':' || (v_check->>'scope'), 0));
+    select * into v_consent from public.tryon_consents
+     where device_id_hash = p_row->>'device_id_hash'
+       and scope = v_check->>'scope'
+     for share;
+    if not found then
+      if coalesce((v_check->>'required')::boolean, true) then
+        v_consent_ok := false;
+      end if;
+    elsif v_consent.revoked_at_ms is not null
+       or v_consent.version <> (v_check->>'version')::int then
+      v_consent_ok := false;
+    end if;
+  end loop;
+  if not v_consent_ok then
+    return jsonb_build_object(
+      'created', false, 'consent_required', true,
+      'job', case when v_job.public_id is null then null
+                  else to_jsonb(v_job) end);
+  end if;
+  if v_job.public_id is not null then
+    -- Idempotent retry of a live job, consent still valid.
+    return jsonb_build_object('created', false, 'job', to_jsonb(v_job));
+  end if;
+
+  -- Marker references are validated and locked FOR SHARE in marker
+  -- order, so a marker revoke/expire racing this create either
+  -- commits first (create is refused marker_missing) or waits and
+  -- then sees the live job referencing the marker.
+  for v_input in
+    select value from jsonb_array_elements(coalesce(p_row->'inputs', '[]'::jsonb))
+     where value->>'markerId' is not null
+     order by value->>'markerId'
+  loop
+    select * into v_marker from public.photo_markers
+     where marker_id = v_input->>'markerId' for share;
+    if not found
+       or v_marker.status <> 'active'
+       or v_marker.expires_at_ms <= (p_row->>'created_at_ms')::bigint
+       or v_marker.device_id_hash is distinct from p_row->>'device_id_hash'
+       or v_marker.role <> v_input->>'role'
+       or v_marker.sha256 <> v_input->>'sha256' then
+      return jsonb_build_object(
+        'created', false, 'marker_missing', true, 'job', null);
+    end if;
+  end loop;
+
   insert into public.tryon_jobs (
     public_id, status, device_id_hash, job_secret_hash, consent_version,
     meta, inputs, result, marker_refs, claim_id, lease_until_ms,
@@ -241,7 +318,9 @@ $$;
 -- transition can win because the update is conditional on the
 -- current status (and, when given, claim_id + unexpired lease).
 -- Same-status patches are allowed only for pending-delete tracking
--- and updated_at rotation during sweeps.
+-- and updated_at rotation during sweeps. queued -> claimed is NOT a
+-- generic transition: only tryon_claim may claim, so attempts and
+-- the lease are always set atomically with the claim.
 create or replace function public.tryon_transition(
   p_public_id text, p_from text[], p_patch jsonb,
   p_claim_id text default null, p_lease_valid_at_ms bigint default null)
@@ -263,7 +342,7 @@ begin
 
   if v_target is not null and v_target <> v_current then
     v_allowed := case
-      when v_current = 'queued'  and v_target in ('claimed','cancelled','expired') then true
+      when v_current = 'queued'  and v_target in ('cancelled','expired') then true
       when v_current = 'claimed' and v_target in ('queued','result_ready','failed','cancelled','expired') then true
       when v_current = 'result_ready' and v_target in ('done','cancelled','expired') then true
       else false
@@ -291,7 +370,15 @@ begin
     fail_reason = case when p_patch ? 'failReason'
       then p_patch->>'failReason' else fail_reason end,
     pending_delete_keys = case when p_patch ? 'pendingDeleteKeys'
-      then p_patch->'pendingDeleteKeys' else pending_delete_keys end
+      then p_patch->'pendingDeleteKeys' else pending_delete_keys end,
+    meta = case when p_patch ? 'meta'
+      then p_patch->'meta' else meta end,
+    marker_refs = case when p_patch ? 'markerRefs'
+      then p_patch->'markerRefs' else marker_refs end,
+    device_id_hash = case when p_patch ? 'deviceIdHash'
+      then p_patch->>'deviceIdHash' else device_id_hash end,
+    consent_version = case when p_patch ? 'consentVersion'
+      then (p_patch->>'consentVersion')::int else consent_version end
    where public_id = p_public_id
      and status = v_current
      and (p_claim_id is null or claim_id = p_claim_id)
@@ -333,10 +420,16 @@ language sql
 security definer
 set search_path = public
 as $$
-  select * from public.pending_deletes
-   where completed_at_ms is null
-     and coalesce(next_retry_at_ms, 0) <= p_now_ms
-   order by last_attempt_at_ms asc, created_at_ms asc, path asc
+  select pd.* from public.pending_deletes pd
+   where pd.completed_at_ms is null
+     and coalesce(pd.next_retry_at_ms, 0) <= p_now_ms
+     -- A path that is again the object of an active marker (re-upload
+     -- after an earlier deletion) must never be deleted by a stale
+     -- outbox row.
+     and not exists (
+       select 1 from public.photo_markers pm
+        where pm.object_path = pd.path and pm.status = 'active')
+   order by pd.last_attempt_at_ms asc, pd.created_at_ms asc, pd.path asc
    limit least(p_limit, 200);
 $$;
 
@@ -360,34 +453,79 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare v_applied boolean;
 begin
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_device_id_hash || ':' || p_scope, 0));
+  -- p_now_ms is the request-start time. A grant that was in flight
+  -- when a revocation landed is not newer than the revocation and
+  -- must not resurrect consent; it returns false instead.
   insert into public.tryon_consents
     (device_id_hash, scope, version, granted_at_ms, revoked_at_ms)
   values (p_device_id_hash, p_scope, p_version, p_now_ms, null)
   on conflict (device_id_hash, scope) do update set
     version = excluded.version,
     granted_at_ms = excluded.granted_at_ms,
-    revoked_at_ms = null;
-  return true;
+    revoked_at_ms = null
+  where (public.tryon_consents.revoked_at_ms is not null
+         and excluded.granted_at_ms > public.tryon_consents.revoked_at_ms)
+     or (public.tryon_consents.revoked_at_ms is null
+         and excluded.granted_at_ms >= public.tryon_consents.granted_at_ms)
+  returning true into v_applied;
+  return coalesce(v_applied, false);
 end;
 $$;
 
+drop function if exists public.tryon_revoke_consent(text, text, bigint);
 create or replace function public.tryon_revoke_consent(
   p_device_id_hash text, p_scope text, p_now_ms bigint)
-returns int
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
 as $$
-declare v_n int;
+declare
+  v_scope text;
+  v_row public.tryon_consents;
+  v_revoked text[] := '{}';
+  v_stale text[] := '{}';
 begin
-  update public.tryon_consents
-     set revoked_at_ms = p_now_ms
-   where device_id_hash = p_device_id_hash
-     and (p_scope is null or scope = p_scope)
-     and revoked_at_ms is null;
-  get diagnostics v_n = row_count;
-  return v_n;
+  -- Revoking a scope with no row writes a tombstone, so an older
+  -- in-flight grant cannot create consent after the revocation. A
+  -- revocation older than the current grant is stale: it revokes
+  -- nothing and is reported so the Worker skips job/marker cleanup.
+  foreach v_scope in array
+    (case when p_scope is null
+      then array['marker_item','marker_person','queue']
+      else array[p_scope] end)
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(
+      p_device_id_hash || ':' || v_scope, 0));
+    select * into v_row from public.tryon_consents
+     where device_id_hash = p_device_id_hash and scope = v_scope
+     for update;
+    if not found then
+      insert into public.tryon_consents
+        (device_id_hash, scope, version, granted_at_ms, revoked_at_ms)
+      values (p_device_id_hash, v_scope, 0, 0, p_now_ms);
+      v_revoked := v_revoked || v_scope;
+    elsif v_row.revoked_at_ms is not null then
+      if p_now_ms > v_row.revoked_at_ms then
+        update public.tryon_consents set revoked_at_ms = p_now_ms
+         where device_id_hash = p_device_id_hash and scope = v_scope;
+      end if;
+      v_revoked := v_revoked || v_scope;
+    elsif v_row.granted_at_ms > p_now_ms then
+      v_stale := v_stale || v_scope;
+    else
+      update public.tryon_consents set revoked_at_ms = p_now_ms
+       where device_id_hash = p_device_id_hash and scope = v_scope;
+      v_revoked := v_revoked || v_scope;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'revoked_scopes', to_jsonb(v_revoked),
+    'stale_scopes', to_jsonb(v_stale));
 end;
 $$;
 
@@ -417,6 +555,9 @@ set search_path = public
 as $$
 declare v_ok boolean;
 begin
+  if p_jobs < 0 or p_bytes < 0 or p_max_jobs <= 0 or p_max_bytes <= 0 then
+    return false;
+  end if;
   insert into public.tryon_usage_daily (day, jobs, bytes)
   values (p_day, 0, 0)
   on conflict (day) do nothing;
@@ -430,7 +571,8 @@ begin
 end;
 $$;
 
--- Marker create: same marker + same device/hash/role is idempotent;
+-- Marker create: namespace consent is validated atomically (above);
+-- same marker + same device/hash/role reactivates/idempotent,
 -- anything else is a conflict and never overwrites.
 create or replace function public.tryon_create_marker(p_marker jsonb)
 returns jsonb
@@ -441,44 +583,88 @@ as $$
 declare
   v_marker public.photo_markers;
   v_created boolean := false;
-  v_conflict boolean := false;
+  v_consent public.tryon_consents;
 begin
-  -- Same marker id + same device/role/hash re-upload reactivates an
-  -- expired/revoked marker and refreshes TTL (the App re-sends
-  -- missing photos under the same marker id). A different device,
-  -- role or hash under the same id is a conflict and changes nothing.
-  insert into public.photo_markers (
-    marker_id, device_id_hash, role, sha256, size_bytes, content_type,
-    object_path, status, consent_version, created_at_ms, expires_at_ms)
-  values (
-    p_marker->>'marker_id', p_marker->>'device_id_hash', p_marker->>'role',
-    p_marker->>'sha256', (p_marker->>'size_bytes')::bigint,
-    p_marker->>'content_type', p_marker->>'object_path', 'active',
-    (p_marker->>'consent_version')::int,
-    (p_marker->>'created_at_ms')::bigint, (p_marker->>'expires_at_ms')::bigint)
-  on conflict (marker_id) do update set
-    status = 'active',
-    size_bytes = excluded.size_bytes,
-    content_type = excluded.content_type,
-    object_path = excluded.object_path,
-    consent_version = excluded.consent_version,
-    created_at_ms = excluded.created_at_ms,
-    expires_at_ms = excluded.expires_at_ms,
-    revoked_at_ms = null
-  where public.photo_markers.device_id_hash = excluded.device_id_hash
-    and public.photo_markers.sha256 = excluded.sha256
-    and public.photo_markers.role = excluded.role
-  returning (xmax = 0) into v_created;
-  if found then
+  -- The namespace consent is validated under a FOR SHARE lock in the
+  -- same transaction as the insert/reactivation: a revocation racing
+  -- this upload either commits first (refused here) or waits, after
+  -- which its marker sweep sees and deletes this marker.
+  perform pg_advisory_xact_lock(hashtextextended(
+    (p_marker->>'device_id_hash') || ':marker_' || (p_marker->>'role'), 0));
+  select * into v_consent from public.tryon_consents
+   where device_id_hash = p_marker->>'device_id_hash'
+     and scope = 'marker_' || (p_marker->>'role')
+   for share;
+  if not found
+     or v_consent.revoked_at_ms is not null
+     or v_consent.version <> (p_marker->>'consent_version')::int then
     select * into v_marker from public.photo_markers
      where marker_id = p_marker->>'marker_id';
-  else
-    select * into v_marker from public.photo_markers
-     where marker_id = p_marker->>'marker_id';
-    v_conflict := true;
+    return jsonb_build_object(
+      'created', false, 'conflict', false, 'consent_required', true,
+      'marker', case when v_marker.marker_id is null then null
+                     else to_jsonb(v_marker) end);
   end if;
+  if (p_marker->>'expires_at_ms')::bigint
+       <= (p_marker->>'created_at_ms')::bigint then
+    select * into v_marker from public.photo_markers
+     where marker_id = p_marker->>'marker_id';
+    return jsonb_build_object(
+      'created', false, 'conflict', true,
+      'marker', case when v_marker.marker_id is null then null
+                     else to_jsonb(v_marker) end);
+  end if;
+
+  select * into v_marker from public.photo_markers
+   where marker_id = p_marker->>'marker_id' for update;
+  if found then
+    if v_marker.device_id_hash <> p_marker->>'device_id_hash'
+       or v_marker.sha256 <> p_marker->>'sha256'
+       or v_marker.role <> p_marker->>'role' then
+      return jsonb_build_object(
+        'created', false, 'conflict', true, 'marker', to_jsonb(v_marker));
+    end if;
+    -- A deletion already in flight owns this path until the marker
+    -- row is removed; reactivating now could let that deletion
+    -- remove the live object. The caller retries after the sweep.
+    if v_marker.status <> 'active' and exists (
+      select 1 from public.pending_deletes
+       where path = v_marker.object_path and completed_at_ms is null) then
+      return jsonb_build_object(
+        'created', false, 'conflict', true, 'marker', to_jsonb(v_marker));
+    end if;
+    -- Same marker id + same device/role/hash re-upload reactivates an
+    -- expired/revoked marker and refreshes TTL (the App re-sends
+    -- missing photos under the same marker id).
+    update public.photo_markers set
+      status = 'active',
+      size_bytes = (p_marker->>'size_bytes')::bigint,
+      content_type = p_marker->>'content_type',
+      object_path = p_marker->>'object_path',
+      consent_version = (p_marker->>'consent_version')::int,
+      created_at_ms = (p_marker->>'created_at_ms')::bigint,
+      expires_at_ms = (p_marker->>'expires_at_ms')::bigint,
+      revoked_at_ms = null
+     where marker_id = p_marker->>'marker_id'
+    returning * into v_marker;
+  else
+    insert into public.photo_markers (
+      marker_id, device_id_hash, role, sha256, size_bytes, content_type,
+      object_path, status, consent_version, created_at_ms, expires_at_ms)
+    values (
+      p_marker->>'marker_id', p_marker->>'device_id_hash', p_marker->>'role',
+      p_marker->>'sha256', (p_marker->>'size_bytes')::bigint,
+      p_marker->>'content_type', p_marker->>'object_path', 'active',
+      (p_marker->>'consent_version')::int,
+      (p_marker->>'created_at_ms')::bigint, (p_marker->>'expires_at_ms')::bigint)
+    returning * into v_marker;
+    v_created := true;
+  end if;
+  -- The object at this path is live again; a completed/stale outbox
+  -- row for it must not delete it later.
+  delete from public.pending_deletes where path = v_marker.object_path;
   return jsonb_build_object(
-    'created', v_created, 'conflict', v_conflict, 'marker', to_jsonb(v_marker));
+    'created', v_created, 'conflict', false, 'marker', to_jsonb(v_marker));
 end;
 $$;
 
@@ -507,6 +693,20 @@ begin
      where status in ('queued','claimed','result_ready')
        and marker_refs @> to_jsonb(p_marker_id)
   ) into v_referenced;
+  if not v_referenced then
+    -- Outbox row first, in this transaction; the marker row stays
+    -- until the Worker confirms the object is gone and calls
+    -- tryon_remove_marker_record. Deleting the row here would orphan
+    -- the object if the delete then failed or the Worker died.
+    insert into public.pending_deletes
+      (path, reason, attempts, created_at_ms, last_attempt_at_ms, next_retry_at_ms)
+    values (v_marker.object_path, 'marker_revoked', 1, p_now_ms, p_now_ms, p_now_ms)
+    on conflict (path) do update set
+      reason = excluded.reason,
+      last_attempt_at_ms = p_now_ms,
+      next_retry_at_ms = p_now_ms,
+      completed_at_ms = null;
+  end if;
   return jsonb_build_object(
     'marker', to_jsonb(v_marker),
     'deletable_path', case when v_referenced then null else v_marker.object_path end);
@@ -527,6 +727,12 @@ begin
   select * into v_marker from public.photo_markers
    where marker_id = p_marker_id for update;
   if not found then return null; end if;
+  -- Re-check expiry under the row lock: a marker reactivated after
+  -- the sweep listed it must not be expired by that stale list.
+  if v_marker.status = 'active' and v_marker.expires_at_ms > p_now_ms then
+    return jsonb_build_object(
+      'marker', to_jsonb(v_marker), 'deletable_path', null);
+  end if;
   if v_marker.status = 'active' then
     update public.photo_markers set status = 'expired'
      where marker_id = p_marker_id returning * into v_marker;
@@ -537,11 +743,40 @@ begin
        and marker_refs @> to_jsonb(p_marker_id)
   ) into v_referenced;
   if not v_referenced then
-    delete from public.photo_markers where marker_id = p_marker_id;
+    -- Same outbox-first rule as revoke: never delete the marker row
+    -- before the object deletion is confirmed.
+    insert into public.pending_deletes
+      (path, reason, attempts, created_at_ms, last_attempt_at_ms, next_retry_at_ms)
+    values (v_marker.object_path, 'marker_expired', 1, p_now_ms, p_now_ms, p_now_ms)
+    on conflict (path) do update set
+      reason = excluded.reason,
+      last_attempt_at_ms = p_now_ms,
+      next_retry_at_ms = p_now_ms,
+      completed_at_ms = null;
   end if;
   return jsonb_build_object(
     'marker', to_jsonb(v_marker),
     'deletable_path', case when v_referenced then null else v_marker.object_path end);
+end;
+$$;
+
+-- Remove a revoked/expired marker row (and its pending-delete row)
+-- after the Worker confirmed the object is gone. Active markers are
+-- refused, so a reactivation racing the sweep keeps its metadata.
+create or replace function public.tryon_remove_marker_record(p_marker_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v_path text;
+begin
+  delete from public.photo_markers
+   where marker_id = p_marker_id and status in ('revoked','expired')
+  returning object_path into v_path;
+  if not found then return false; end if;
+  delete from public.pending_deletes where path = v_path;
+  return true;
 end;
 $$;
 
@@ -575,6 +810,7 @@ revoke execute on function public.tryon_reserve_usage(date, int, bigint, int, bi
 revoke execute on function public.tryon_create_marker(jsonb) from public, anon, authenticated;
 revoke execute on function public.tryon_revoke_marker(text, text, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_expire_marker(text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_remove_marker_record(text) from public, anon, authenticated;
 revoke execute on function public.tryon_purge_audit(bigint) from public, anon, authenticated;
 grant execute on function public.tryon_create_job(jsonb) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint) to service_role;
@@ -589,4 +825,5 @@ grant execute on function public.tryon_reserve_usage(date, int, bigint, int, big
 grant execute on function public.tryon_create_marker(jsonb) to service_role;
 grant execute on function public.tryon_revoke_marker(text, text, bigint) to service_role;
 grant execute on function public.tryon_expire_marker(text, bigint) to service_role;
+grant execute on function public.tryon_remove_marker_record(text) to service_role;
 grant execute on function public.tryon_purge_audit(bigint) to service_role;

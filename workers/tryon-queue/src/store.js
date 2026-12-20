@@ -90,13 +90,58 @@ export class MemoryStore {
     return clone(this.records.get(id) ?? null);
   }
 
+  consentValid({ deviceIdHash, scope, version, required = true }) {
+    const row = this.consents.get(`${deviceIdHash}:${scope}`);
+    if (!row) return !required;
+    return !row.revokedAt && row.version === version;
+  }
+
   // No await between check and set: the critical section is synchronous,
-  // so concurrent creates for the same id cannot both win.
+  // so concurrent creates for the same id cannot both win. Consent and
+  // marker references are re-validated inside the same section: a
+  // revocation that landed after the handler's pre-check (but before
+  // this create) must not leave a live job behind, and a marker that
+  // was revoked/expired in between must not be referenced by a new job.
   async create(record) {
+    const { consentChecks = [], ...stored } = record;
     const existing = this.records.get(record.id);
-    if (existing) return { created: false, record: clone(existing) };
-    this.records.set(record.id, clone(record));
-    return { created: true, record: clone(record) };
+    const consentOk = consentChecks.every((check) =>
+      this.consentValid({ deviceIdHash: record.deviceIdHash, ...check }));
+    if (existing) {
+      const live = ["queued", "claimed", "result_ready"].includes(existing.status);
+      if (live && !consentOk)
+        return { created: false, consentRequired: true, record: clone(existing) };
+      return { created: false, record: clone(existing) };
+    }
+    if (!consentOk)
+      return { created: false, consentRequired: true, record: null };
+    for (const input of stored.inputs ?? []) {
+      if (!input.markerId) continue;
+      const marker = this.markers.get(input.markerId);
+      const usable = marker && marker.status === "active" &&
+        marker.expiresAt > stored.createdAt &&
+        marker.deviceIdHash === stored.deviceIdHash &&
+        marker.role === input.role && marker.sha256 === input.sha256;
+      if (!usable)
+        return { created: false, markerMissing: true, record: null };
+    }
+    this.records.set(record.id, clone(stored));
+    return { created: true, record: clone(stored) };
+  }
+
+  // Atomic claim mirroring the Supabase RPC: queued only, attempts
+  // increments in the same synchronous section.
+  async claim(id, claimId, nowMs, leaseMs) {
+    const current = this.records.get(id);
+    if (!current || current.status !== "queued") return null;
+    if (current.createdAt + 7 * 24 * 60 * 60 * 1000 <= nowMs) return null;
+    const next = {
+      ...clone(current), status: "claimed", claimedAt: nowMs, claimId,
+      leaseExpiresAt: nowMs + leaseMs, updatedAt: nowMs,
+      attempts: (current.attempts ?? 0) + 1,
+    };
+    this.records.set(id, next);
+    return clone(next);
   }
 
   // Synchronous critical section, same reasoning as create(). The guard
@@ -159,7 +204,10 @@ export class MemoryStore {
   }
 
   async listPendingDeletes(limit = 200) {
+    const liveMarkerKeys = new Set([...this.markers.values()]
+      .filter((m) => m.status === "active").map((m) => m.key));
     return [...this.pendingDeletes.values()]
+      .filter((entry) => !liveMarkerKeys.has(entry.key))
       .sort((a, b) =>
         a.lastAttemptAt - b.lastAttemptAt ||
         a.createdAt - b.createdAt ||
@@ -181,21 +229,48 @@ export class MemoryStore {
       .map(clone);
   }
 
+  // Grant/revoke carry the request-start timestamp. A grant that was
+  // already in flight when a revocation landed (its timestamp is not
+  // newer than the revocation) must not resurrect consent; likewise a
+  // stale revocation must not overwrite a newer grant. Revoking a
+  // scope with no row writes a tombstone so an older in-flight grant
+  // cannot create consent after the revocation.
   async grantConsent({ deviceIdHash, scope, version, nowMs }) {
-    this.consents.set(`${deviceIdHash}:${scope}`, {
+    const key = `${deviceIdHash}:${scope}`;
+    const existing = this.consents.get(key);
+    if (existing?.revokedAt != null && nowMs <= existing.revokedAt) return false;
+    if (existing && existing.revokedAt == null && nowMs < existing.grantedAt)
+      return false;
+    this.consents.set(key, {
       deviceIdHash, scope, version, grantedAt: nowMs, revokedAt: null,
     });
     return true;
   }
 
   async revokeConsent({ deviceIdHash, scope = null, nowMs }) {
-    let n = 0;
-    for (const row of this.consents.values()) {
-      if (row.deviceIdHash !== deviceIdHash) continue;
-      if (scope && row.scope !== scope) continue;
-      if (!row.revokedAt) { row.revokedAt = nowMs; n++; }
+    const scopes = scope ? [scope] : ["queue", "marker_person", "marker_item"];
+    const revokedScopes = [];
+    const staleScopes = [];
+    for (const oneScope of scopes) {
+      const key = `${deviceIdHash}:${oneScope}`;
+      const row = this.consents.get(key);
+      if (!row) {
+        this.consents.set(key, {
+          deviceIdHash, scope: oneScope, version: 0,
+          grantedAt: 0, revokedAt: nowMs,
+        });
+        revokedScopes.push(oneScope);
+      } else if (row.revokedAt != null) {
+        if (nowMs > row.revokedAt) row.revokedAt = nowMs;
+        revokedScopes.push(oneScope);
+      } else if (row.grantedAt > nowMs) {
+        staleScopes.push(oneScope);
+      } else {
+        row.revokedAt = nowMs;
+        revokedScopes.push(oneScope);
+      }
     }
-    return n;
+    return { revokedScopes, staleScopes };
   }
 
   async checkConsent({ deviceIdHash, scope, version }) {
@@ -206,18 +281,42 @@ export class MemoryStore {
   // Synchronous check-and-add: concurrent reservations cannot both
   // pass the cap (same critical-section reasoning as create()).
   async reserveUsage({ day, jobs, bytes, maxJobs, maxBytes }) {
+    if (!(jobs >= 0) || !(bytes >= 0) || !(maxJobs > 0) || !(maxBytes > 0))
+      return false;
     const cur = this.usage.get(day) ?? { jobs: 0, bytes: 0 };
     if (cur.jobs + jobs > maxJobs || cur.bytes + bytes > maxBytes) return false;
     this.usage.set(day, { jobs: cur.jobs + jobs, bytes: cur.bytes + bytes });
     return true;
   }
 
+  // Marker creation validates its namespace consent inside the same
+  // synchronous section as the insert/reactivation, so a revocation
+  // racing the upload cannot leave a live cached photo behind.
   async createMarker(marker) {
     const existing = this.markers.get(marker.markerId);
+    const consentOk = this.consentValid({
+      deviceIdHash: marker.deviceIdHash,
+      scope: `marker_${marker.role}`,
+      version: marker.consentVersion,
+      required: true,
+    });
+    if (!consentOk)
+      return {
+        created: false, conflict: false, consentRequired: true,
+        marker: clone(existing ?? null),
+      };
+    if (!(marker.expiresAt > marker.createdAt))
+      return { created: false, conflict: true, marker: clone(existing ?? null) };
     if (existing) {
       const same = existing.deviceIdHash === marker.deviceIdHash &&
         existing.sha256 === marker.sha256 && existing.role === marker.role;
       if (!same) return { created: false, conflict: true, marker: clone(existing) };
+      // A deletion already in flight for this object (pending outbox
+      // row) owns the path until the row is removed; reactivating now
+      // could let that deletion remove the live object. The caller
+      // retries after the sweep finishes.
+      if (existing.status !== "active" && this.pendingDeletes.has(existing.key))
+        return { created: false, conflict: true, marker: clone(existing) };
       // Re-uploading the same photo bytes under the same marker
       // reactivates an expired/revoked marker and refreshes its TTL:
       // the App re-sends missing photos under the same marker id, and
@@ -230,8 +329,10 @@ export class MemoryStore {
       existing.contentType = marker.contentType;
       existing.consentVersion = marker.consentVersion;
       delete existing.revokedAt;
+      this.pendingDeletes.delete(existing.key);
       return { created: false, conflict: false, marker: clone(existing) };
     }
+    this.pendingDeletes.delete(marker.key);
     const stored = { ...clone(marker), status: "active" };
     this.markers.set(marker.markerId, stored);
     return { created: true, conflict: false, marker: clone(stored) };
@@ -249,7 +350,7 @@ export class MemoryStore {
 
   async listExpiredMarkers(nowMs, limit = 200) {
     return [...this.markers.values()]
-      .filter((m) => m.status === "revoked" ||
+      .filter((m) => m.status === "revoked" || m.status === "expired" ||
         (m.status === "active" && m.expiresAt <= nowMs))
       .sort((a, b) => a.expiresAt - b.expiresAt)
       .slice(0, limit)
@@ -262,6 +363,22 @@ export class MemoryStore {
       (r.markerRefs ?? []).includes(markerId));
   }
 
+  // The pending-delete outbox row is written in the same section that
+  // makes the object deletable, and the marker row is kept until the
+  // caller confirms the object is gone (removeMarkerRecord). Deleting
+  // the row first would orphan the object if the process died or the
+  // object delete and its tracking both failed.
+  trackMarkerDelete(key, nowMs) {
+    const existing = this.pendingDeletes.get(key);
+    if (existing) {
+      existing.lastAttemptAt = nowMs;
+    } else {
+      this.pendingDeletes.set(key, {
+        key, createdAt: nowMs, lastAttemptAt: nowMs, attempts: 1,
+      });
+    }
+  }
+
   async revokeMarker(markerId, deviceIdHash, nowMs) {
     const marker = this.markers.get(markerId);
     if (!marker) return null;
@@ -269,20 +386,29 @@ export class MemoryStore {
     marker.status = "revoked";
     marker.revokedAt = nowMs;
     const deletablePath = this.markerReferencedByLiveJob(markerId) ? null : marker.key;
+    if (deletablePath) this.trackMarkerDelete(deletablePath, nowMs);
     return { marker: clone(marker), deletablePath };
   }
 
   async expireMarker(markerId, nowMs) {
     const marker = this.markers.get(markerId);
     if (!marker) return null;
+    // Re-check expiry under the same section: a marker reactivated
+    // after the sweep listed it must not be expired by that stale list.
+    if (marker.status === "active" && marker.expiresAt > nowMs)
+      return { marker: clone(marker), deletablePath: null };
     if (marker.status === "active") marker.status = "expired";
     const deletablePath = this.markerReferencedByLiveJob(markerId) ? null : marker.key;
-    if (deletablePath) this.markers.delete(markerId);
+    if (deletablePath) this.trackMarkerDelete(deletablePath, nowMs);
     return { marker: clone(marker), deletablePath };
   }
 
   async removeMarkerRecord(markerId) {
+    const marker = this.markers.get(markerId);
+    if (!marker || marker.status === "active") return false;
+    this.pendingDeletes.delete(marker.key);
     this.markers.delete(markerId);
+    return true;
   }
 
   async addAudit(entry) {

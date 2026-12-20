@@ -37,6 +37,7 @@ const RPC_FUNCTIONS = new Set([
   "tryon_create_marker",
   "tryon_revoke_marker",
   "tryon_expire_marker",
+  "tryon_remove_marker_record",
   "tryon_purge_audit",
 ]);
 
@@ -108,10 +109,13 @@ function recordToRow(record) {
 const PATCH_FIELDS = new Set([
   "status", "updatedAt", "claimedAt", "leaseExpiresAt", "claimId",
   "resultReadyAt", "inputs", "result", "failReason", "pendingDeleteKeys",
+  // Terminal metadata scrub (note/outfit/photo hashes, marker refs,
+  // device hash, consent version) on revoke/cancel/done/failed/expired.
+  "meta", "markerRefs", "deviceIdHash", "consentVersion",
 ]);
 
 function markerRowToMarker(row) {
-  if (!row) return null;
+  if (!row?.marker_id) return null;
   return {
     markerId: row.marker_id,
     deviceIdHash: row.device_id_hash,
@@ -191,9 +195,21 @@ export class SupabaseStore {
   }
 
   async create(record) {
-    const out = await this.rpc("tryon_create_job", { p_row: recordToRow(record) });
-    // RPC returns { created: boolean, job: row }
-    return { created: out?.created === true, record: rowToRecord(out?.job ?? null) };
+    const out = await this.rpc("tryon_create_job", {
+      p_row: {
+        ...recordToRow(record),
+        // Validated atomically inside the RPC (consent rows locked
+        // FOR SHARE), never stored as a column.
+        consent_checks: record.consentChecks ?? [],
+      },
+    });
+    // RPC returns { created, consent_required?, marker_missing?, job }
+    return {
+      created: out?.created === true,
+      consentRequired: out?.consent_required === true,
+      markerMissing: out?.marker_missing === true,
+      record: rowToRecord(out?.job ?? null),
+    };
   }
 
   async transition(id, fromStates, patch, guard = null) {
@@ -287,17 +303,25 @@ export class SupabaseStore {
   }
 
   // ---------------------------------------------------------- consent
+  /** False when the grant is stale (not newer than a revocation). */
   async grantConsent({ deviceIdHash, scope, version, nowMs }) {
-    return this.rpc("tryon_grant_consent", {
+    const out = await this.rpc("tryon_grant_consent", {
       p_device_id_hash: deviceIdHash, p_scope: scope,
       p_version: version, p_now_ms: nowMs,
     });
+    return out === true;
   }
 
+  /** { revokedScopes, staleScopes }: a stale revocation (older than
+   *  the current grant) revokes nothing and must not trigger cleanup. */
   async revokeConsent({ deviceIdHash, scope = null, nowMs }) {
-    return this.rpc("tryon_revoke_consent", {
+    const out = await this.rpc("tryon_revoke_consent", {
       p_device_id_hash: deviceIdHash, p_scope: scope, p_now_ms: nowMs,
     });
+    return {
+      revokedScopes: out?.revoked_scopes ?? [],
+      staleScopes: out?.stale_scopes ?? [],
+    };
   }
 
   async checkConsent({ deviceIdHash, scope, version }) {
@@ -334,7 +358,12 @@ export class SupabaseStore {
         expires_at_ms: marker.expiresAt,
       },
     });
-    return { created: out?.created === true, conflict: out?.conflict === true, marker: markerRowToMarker(out?.marker ?? null) };
+    return {
+      created: out?.created === true,
+      conflict: out?.conflict === true,
+      consentRequired: out?.consent_required === true,
+      marker: markerRowToMarker(out?.marker ?? null),
+    };
   }
 
   async getMarker(markerId) {
@@ -359,7 +388,7 @@ export class SupabaseStore {
     const rows = await this.select(
       "photo_markers",
       `select=marker_id,device_id_hash,role,sha256,size_bytes,content_type,object_path,status,consent_version,created_at_ms,expires_at_ms` +
-        `&or=(status.eq.revoked,and(status.eq.active,expires_at_ms.lte.${nowMs}))` +
+        `&or=(status.in.(revoked,expired),and(status.eq.active,expires_at_ms.lte.${nowMs}))` +
         `&order=expires_at_ms.asc&limit=${Math.min(limit, 200)}`,
     );
     return (rows ?? []).map(markerRowToMarker);
@@ -385,10 +414,15 @@ export class SupabaseStore {
   }
 
   async removeMarkerRecord(markerId) {
-    // Marker rows are deleted by the expire/revoke RPCs once the
-    // object delete is confirmed through pending_deletes completion;
-    // there is intentionally no generic delete path here.
-    void markerId;
+    // Only after the caller confirmed the object is gone. The RPC
+    // refuses active markers and clears the pending-delete row for
+    // the marker path in the same transaction, so marker metadata
+    // (device hash, photo hash, object path) does not outlive the
+    // cached photo.
+    const out = await this.rpc("tryon_remove_marker_record", {
+      p_marker_id: markerId,
+    });
+    return out === true;
   }
 
   // ------------------------------------------------------------- audit

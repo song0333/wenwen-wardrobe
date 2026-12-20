@@ -369,3 +369,280 @@ test("production handler caches rate-limit state across fetches", async () => {
   }
   assert.deepEqual(statuses, [404, 429, 429]);
 });
+
+test("stale grant cannot overwrite revocation; stale revoke cannot overwrite newer grant", async () => {
+  const { store, handler, advance, now } = setup({
+    markerCacheEnabled: true, requireServerConsent: true,
+  });
+  await grantAll(handler);
+  advance(10);
+  const revoke = await handler(jsonReq("/v1/consent/revoke", { deviceId: DEVICE }));
+  assert.equal(revoke.status, 200);
+  // An in-flight grant stamped before the revocation lands late.
+  const deviceIdHash = [...store.consents.values()][0].deviceIdHash;
+  assert.equal(await store.grantConsent({
+    deviceIdHash, scope: "queue", version: 1, nowMs: now() - 5,
+  }), false, "old grant must not resurrect revoked consent");
+  assert.equal(await store.checkConsent(
+    { deviceIdHash, scope: "queue", version: 1 }), false);
+  // Handler surfaces a same-instant re-grant as stale, a later one works.
+  const staleGrant = await handler(jsonReq("/v1/consent",
+    { deviceId: DEVICE, scopes: ["queue"], version: 1 }));
+  assert.equal(staleGrant.status, 409);
+  assert.equal((await staleGrant.json()).error.code, "consent_stale");
+  advance(10);
+  await grant(handler, ["queue"], 1);
+  // A revocation stamped before this grant is stale and cancels nothing.
+  const staleRevoke = await store.revokeConsent(
+    { deviceIdHash, scope: "queue", nowMs: now() - 5 });
+  assert.deepEqual(staleRevoke, { revokedScopes: [], staleScopes: ["queue"] });
+  assert.equal(await store.checkConsent(
+    { deviceIdHash, scope: "queue", version: 1 }), true);
+  // Revoking before any grant writes a tombstone an old grant cannot beat.
+  const fresh = setup({ requireServerConsent: true });
+  const tomb = await fresh.handler(jsonReq("/v1/consent/revoke",
+    { deviceId: DEVICE2, scope: "queue" }));
+  assert.equal(tomb.status, 200);
+  const hash2 = [...fresh.store.consents.values()][0].deviceIdHash;
+  assert.equal(await fresh.store.grantConsent({
+    deviceIdHash: hash2, scope: "queue", version: 1, nowMs: fresh.now() - 1,
+  }), false);
+  fresh.advance(1);
+  await grant(fresh.handler, ["queue"], 1, DEVICE2);
+});
+
+test("mixed-version grant applies nothing; negative usage reservation refused", async () => {
+  const { store, handler } = setup({ requireServerConsent: true });
+  const res = await handler(jsonReq("/v1/consent",
+    { deviceId: DEVICE, scopes: ["queue", "marker_person"], version: 1 }));
+  assert.equal(res.status, 422);
+  assert.equal(store.consents.size, 0, "no partial grant");
+  assert.equal(await store.reserveUsage({
+    day: "2026-12-20", jobs: -1, bytes: 0, maxJobs: 20, maxBytes: 100,
+  }), false);
+  assert.equal(await store.reserveUsage({
+    day: "2026-12-20", jobs: 0, bytes: -100, maxJobs: 20, maxBytes: 100,
+  }), false);
+});
+
+test("marker create validates consent in the store, not only in the handler", async () => {
+  const { store, handler, now } = setup({
+    markerCacheEnabled: true, requireServerConsent: true,
+  });
+  await grant(handler, ["marker_person"], 2);
+  const deviceIdHash = [...store.consents.values()][0].deviceIdHash;
+  const marker = {
+    markerId: MARKER_PERSON, deviceIdHash, role: "person",
+    sha256: sha(png()), size: png().length, contentType: "image/png",
+    key: `markers/${MARKER_PERSON}-${sha(png())}`,
+    consentVersion: 2, createdAt: now(), expiresAt: now() + 1000,
+  };
+  assert.equal((await store.createMarker(marker)).created, true);
+  // Revoke, then a direct reactivation attempt must be refused.
+  await store.revokeConsent({ deviceIdHash, scope: "marker_person", nowMs: now() + 1 });
+  const again = await store.createMarker(
+    { ...marker, createdAt: now() + 2, expiresAt: now() + 2000 });
+  assert.equal(again.consentRequired, true);
+  assert.equal(store.markers.get(MARKER_PERSON).status, "active",
+    "row untouched by refused reactivation (revoke cleanup is separate)");
+  // No consent at all for item namespace.
+  const item = await store.createMarker({
+    ...marker, markerId: MARKER_ITEM, role: "item",
+    key: `markers/${MARKER_ITEM}-${sha(png())}`,
+  });
+  assert.equal(item.consentRequired, true);
+  assert.equal(store.markers.has(MARKER_ITEM), false);
+});
+
+test("revocation racing job/marker create leaves no live record or object", async () => {
+  const { store, handler, now } = setup({
+    markerCacheEnabled: true, requireServerConsent: true,
+  });
+  await grantAll(handler);
+  const deviceIdHash = [...store.consents.values()][0].deviceIdHash;
+  // Marker upload: consent revoked after handler pre-check, before
+  // the atomic store create.
+  const origCreateMarker = store.createMarker.bind(store);
+  store.createMarker = async (marker) => {
+    await store.revokeConsent(
+      { deviceIdHash, scope: "marker_person", nowMs: now() + 1 });
+    return origCreateMarker(marker);
+  };
+  assert.equal((await uploadMarker(handler, MARKER_PERSON, "person", png())).status, 403);
+  store.createMarker = origCreateMarker;
+  assert.equal(store.markers.size, 0);
+  assert.equal(store.objects.size, 0, "written object cleaned up");
+
+  // Job create with inline photos: queue consent revoked mid-create.
+  const origCreate = store.create.bind(store);
+  store.create = async (record) => {
+    await store.revokeConsent(
+      { deviceIdHash, scope: "queue", nowMs: now() + 2 });
+    return origCreate(record);
+  };
+  const form = new FormData();
+  form.set("meta", JSON.stringify({
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1,
+    photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
+  }));
+  form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
+  form.set("photo1", new Blob([jpeg()], { type: "image/jpeg" }), "b.jpg");
+  assert.equal((await handler(req("/v1/requests",
+    { method: "POST", token: APP, body: form }))).status, 403);
+  store.create = origCreate;
+  assert.equal(store.records.size, 0, "no live job after raced revocation");
+  assert.equal(store.objects.size, 0, "inline objects cleaned up");
+});
+
+test("expired marker: outbox row before object delete, row kept until confirmed", async () => {
+  const { store, handler, advance, now } = setup({
+    markerCacheEnabled: true, requireServerConsent: true, markerTtlMs: 1000,
+  });
+  await grantAll(handler);
+  await uploadMarker(handler, MARKER_PERSON, "person", png());
+  advance(1001);
+  // Object deletion fails on the first sweep: marker row and pending
+  // outbox must both survive so the object is never orphaned.
+  const origDelete = store.deleteObject.bind(store);
+  store.deleteObject = async () => { throw new Error("storage down"); };
+  const first = await sweep(
+    store, now(), { ...DEFAULTS, markerCacheEnabled: true }, () => {});
+  assert.equal(first.markersExpired, 1);
+  assert.equal(store.objects.size, 1, "object still there");
+  assert.equal(store.markers.get(MARKER_PERSON).status, "expired",
+    "marker row kept, not deleted before the object");
+  assert.equal(store.pendingDeletes.size, 1, "outbox tracks the object");
+  // Reactivation is refused while that deletion is in flight.
+  const re = await uploadMarker(handler, MARKER_PERSON, "person", png());
+  assert.equal(re.status, 409);
+  // Next sweep with storage back finishes object + row + outbox.
+  store.deleteObject = origDelete;
+  await sweep(store, now(), { ...DEFAULTS, markerCacheEnabled: true }, () => {});
+  assert.equal(store.objects.size, 0);
+  assert.equal(store.markers.size, 0);
+  assert.equal(store.pendingDeletes.size, 0);
+  // And the same marker id can be created fresh afterwards.
+  assert.equal((await uploadMarker(handler, MARKER_PERSON, "person", png())).status, 201);
+});
+
+test("consent revoke scrubs job metadata and marker rows; failed delete keeps tracking", async () => {
+  const { store, handler } = setup({
+    markerCacheEnabled: true, requireServerConsent: true,
+  });
+  await grantAll(handler);
+  await uploadMarker(handler, MARKER_PERSON, "person", png());
+  await uploadMarker(handler, MARKER_ITEM, "item", jpeg());
+  const created = await handler(req("/v1/requests", {
+    method: "POST", token: APP,
+    body: markerJobForm("tryon-00000001", { extra: { outfitId: "outfit-1", note: "note" } }),
+  }));
+  assert.equal(created.status, 201);
+  const revoke = await handler(jsonReq("/v1/consent/revoke", { deviceId: DEVICE }));
+  assert.equal(revoke.status, 200);
+  const record = store.records.get("tryon-00000001");
+  assert.equal(record.status, "cancelled");
+  assert.deepEqual(record.meta, { photoCount: 2 },
+    "note/outfit/photo hashes scrubbed");
+  assert.deepEqual(record.markerRefs, []);
+  assert.equal(record.deviceIdHash, null);
+  assert.equal(record.consentVersion, null);
+  assert.deepEqual(record.inputs, []);
+  assert.equal(store.markers.size, 0, "marker metadata rows removed");
+  assert.equal(store.objects.size, 0);
+  assert.equal(store.pendingDeletes.size, 0);
+  // Status view still reports the photo count from the scrubbed meta.
+  const status = await handler(req("/v1/requests/tryon-00000001", { token: APP }));
+  assert.equal((await status.json()).photoCount, 2);
+});
+
+test("single marker revoke works with cache disabled; ack rejects malformed body", async () => {
+  const enabled = setup({ markerCacheEnabled: true, requireServerConsent: true });
+  await grantAll(enabled.handler);
+  await uploadMarker(enabled.handler, MARKER_PERSON, "person", png());
+  // Same store, cache switch now off: deletion must still work.
+  const disabled = createHandler({
+    store: enabled.store,
+    env: { APP_TOKEN: APP, OPERATOR_TOKEN: OPERATOR },
+    now: enabled.now, log: () => {}, config: { requireServerConsent: true },
+  });
+  const revoke = await disabled(jsonReq(
+    `/v1/markers/${MARKER_PERSON}/revoke`, { deviceId: DEVICE }));
+  assert.equal(revoke.status, 200, await revoke.clone().text());
+  assert.equal(enabled.store.objects.size, 0);
+  assert.equal(enabled.store.markers.size, 0);
+
+  // Ack with malformed JSON / unknown fields keeps the result.
+  const { store, handler } = setup({ requireServerConsent: true });
+  await grant(handler, ["queue"], 1);
+  const form = new FormData();
+  form.set("meta", JSON.stringify({
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1,
+    photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
+  }));
+  form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
+  form.set("photo1", new Blob([jpeg()], { type: "image/jpeg" }), "b.jpg");
+  assert.equal((await handler(req("/v1/requests",
+    { method: "POST", token: APP, body: form }))).status, 201);
+  const claim = await handler(req("/v1/operator/requests/tryon-00000001/claim",
+    { method: "POST", token: OPERATOR }));
+  const { claimId } = await claim.json();
+  const rf = new FormData();
+  rf.set("result", new Blob([png(16)], { type: "image/png" }), "r.png");
+  rf.set("claimId", claimId);
+  assert.equal((await handler(req("/v1/operator/requests/tryon-00000001/result",
+    { method: "POST", token: OPERATOR, body: rf }))).status, 200);
+  const badAck = await handler(req("/v1/requests/tryon-00000001/ack", {
+    method: "POST", token: APP,
+    headers: { "content-type": "application/json" }, body: "{not json",
+  }));
+  assert.equal(badAck.status, 400);
+  const unknownAck = await handler(req("/v1/requests/tryon-00000001/ack", {
+    method: "POST", token: APP,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sha256: sha(png(16)), extra: 1 }),
+  }));
+  assert.equal(unknownAck.status, 400);
+  assert.equal(store.records.get("tryon-00000001").status, "result_ready",
+    "result kept after malformed ack");
+  const goodAck = await handler(req("/v1/requests/tryon-00000001/ack", {
+    method: "POST", token: APP,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sha256: sha(png(16)) }),
+  }));
+  assert.equal(goodAck.status, 200);
+  assert.deepEqual(store.records.get("tryon-00000001").meta, { photoCount: 2 });
+});
+
+test("stale sweep list cannot expire a reactivated marker; legacy terminal metadata scrubbed", async () => {
+  const { store, handler, advance, now } = setup({
+    markerCacheEnabled: true, requireServerConsent: true, markerTtlMs: 1000,
+  });
+  await grantAll(handler);
+  await uploadMarker(handler, MARKER_PERSON, "person", png());
+  advance(1001);
+  const staleList = await store.listExpiredMarkers(now());
+  assert.equal(staleList.length, 1);
+  // Re-upload reactivates before the sweep acts on its stale list.
+  assert.equal((await uploadMarker(handler, MARKER_PERSON, "person", png())).status, 200);
+  const out = await store.expireMarker(MARKER_PERSON, now());
+  assert.equal(out.deletablePath, null);
+  assert.equal(store.markers.get(MARKER_PERSON).status, "active");
+  assert.equal(store.objects.size, 1);
+
+  // A terminal record carrying pre-scrub metadata is cleaned on read.
+  store.records.set("tryon-00000009", {
+    id: "tryon-00000009", status: "cancelled", createdAt: now(), updatedAt: now(),
+    claimedAt: null, leaseExpiresAt: null, claimId: null, resultReadyAt: null,
+    meta: { outfitId: "o1", note: "n", photos: [{ role: "person", sha256: "a".repeat(64), markerId: MARKER_PERSON }] },
+    inputs: [], result: null, failReason: null, contentHash: "x",
+    pendingDeleteKeys: [], deviceIdHash: "dh", jobSecretHash: null,
+    consentVersion: 1, markerRefs: [MARKER_PERSON], attempts: 0,
+  });
+  const status = await handler(req("/v1/requests/tryon-00000009", { token: APP }));
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).photoCount, 1);
+  const scrubbed = store.records.get("tryon-00000009");
+  assert.deepEqual(scrubbed.meta, { photoCount: 1 });
+  assert.deepEqual(scrubbed.markerRefs, []);
+  assert.equal(scrubbed.deviceIdHash, null);
+});

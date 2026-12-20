@@ -177,13 +177,16 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   for (const fn of ["tryon_create_job", "tryon_claim", "tryon_transition",
     "tryon_upsert_pending_deletes", "tryon_grant_consent", "tryon_revoke_consent",
     "tryon_check_consent", "tryon_reserve_usage", "tryon_create_marker",
-    "tryon_revoke_marker", "tryon_expire_marker", "tryon_purge_audit"]) {
+    "tryon_revoke_marker", "tryon_expire_marker", "tryon_remove_marker_record",
+    "tryon_purge_audit"]) {
     assert.match(sql, new RegExp(`create or replace function public\\.${fn}`));
     assert.match(sql, new RegExp(`revoke execute on function public\\.${fn}`));
     assert.match(sql, new RegExp(`grant execute on function public\\.${fn}[^;]*to service_role`));
   }
   // Transition table + terminal states have no outgoing edge.
-  assert.match(sql, /v_current = 'queued'\s+and v_target in \('claimed','cancelled','expired'\)/);
+  // queued -> claimed only via tryon_claim, never the generic transition.
+  assert.match(sql, /v_current = 'queued'\s+and v_target in \('cancelled','expired'\)/);
+  assert.ok(!/v_current = 'queued'[^\n]*'claimed'/.test(sql));
   assert.match(sql, /v_current = 'claimed' and v_target in \('queued','result_ready','failed','cancelled','expired'\)/);
   assert.match(sql, /v_current = 'result_ready' and v_target in \('done','cancelled','expired'\)/);
   assert.ok(!/v_current in \('done'/.test(sql));
@@ -192,4 +195,79 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   assert.match(sql, /marker_id ~ '\^mk_/);
   assert.match(sql, /role in \('person','item'\)/);
   assert.match(sql, /scope in \('queue','marker_person','marker_item'\)/);
+  // Atomic consent: create job/marker validate consent under FOR SHARE
+  // locks inside the RPC, not only in the Worker pre-check.
+  assert.match(sql, /consent_checks/);
+  assert.match(sql, /from public\.tryon_consents[\s\S]*?for share/);
+  assert.match(sql, /'consent_required', true/);
+  assert.match(sql, /'marker_missing', true/);
+  // Stale grant/revoke guards + revocation tombstone.
+  assert.match(sql, /excluded\.granted_at_ms > public\.tryon_consents\.revoked_at_ms/);
+  assert.match(sql, /v_row\.granted_at_ms > p_now_ms/);
+  assert.match(sql, /'stale_scopes'/);
+  // Expiry/revoke write the pending-delete outbox and keep the marker
+  // row; only tryon_remove_marker_record deletes it, after the object
+  // deletion is confirmed, and never for an active marker.
+  assert.match(sql, /'marker_expired'/);
+  assert.match(sql, /'marker_revoked'/);
+  const expireFn = sql.slice(sql.indexOf("tryon_expire_marker"),
+    sql.indexOf("tryon_remove_marker_record"));
+  assert.ok(!/delete from public\.photo_markers/.test(expireFn),
+    "expire must not delete the marker row before the object");
+  assert.match(sql, /delete from public\.photo_markers\s+where marker_id = p_marker_id and status in \('revoked','expired'\)/);
+  // Terminal metadata scrub fields are patchable through transition.
+  for (const field of ["meta", "markerRefs", "deviceIdHash", "consentVersion"])
+    assert.match(sql, new RegExp(`p_patch \\? '${field}'`));
+  // Negative usage reservations are refused in SQL too.
+  assert.match(sql, /p_jobs < 0 or p_bytes < 0/);
+});
+
+test("supabase adapter maps consent flags, stale scopes, marker removal, scrub patch", async () => {
+  const { store, calls } = makeStore((url) => {
+    if (url.includes("tryon_create_job"))
+      return jsonRes({ created: false, consent_required: true, job: null });
+    if (url.includes("tryon_grant_consent")) return jsonRes(false);
+    if (url.includes("tryon_revoke_consent"))
+      return jsonRes({ revoked_scopes: [], stale_scopes: ["queue"] });
+    if (url.includes("tryon_create_marker"))
+      return jsonRes({ created: false, conflict: false, consent_required: true, marker: null });
+    if (url.includes("tryon_remove_marker_record")) return jsonRes(true);
+    if (url.includes("tryon_transition")) return jsonRes(null);
+    if (url.includes("photo_markers")) return jsonRes([]);
+    throw new Error(`unexpected ${url}`);
+  });
+  const created = await store.create({
+    id: "tryon-00000001", status: "queued", createdAt: 1, updatedAt: 1,
+    meta: {}, inputs: [], contentHash: "x", pendingDeleteKeys: [],
+    consentChecks: [{ scope: "queue", version: 1, required: true }],
+  });
+  assert.equal(created.consentRequired, true);
+  assert.equal(created.record, null);
+  assert.deepEqual(JSON.parse(calls[0].init.body).p_row.consent_checks,
+    [{ scope: "queue", version: 1, required: true }]);
+  assert.equal(await store.grantConsent(
+    { deviceIdHash: "dh", scope: "queue", version: 1, nowMs: 1 }), false);
+  assert.deepEqual(await store.revokeConsent(
+    { deviceIdHash: "dh", scope: "queue", nowMs: 1 }),
+    { revokedScopes: [], staleScopes: ["queue"] });
+  const marker = await store.createMarker({
+    markerId: `mk_${"a".repeat(24)}`, deviceIdHash: "dh", role: "person",
+    sha256: "b".repeat(64), size: 10, contentType: "image/png",
+    key: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`,
+    consentVersion: 2, createdAt: 1, expiresAt: 2,
+  });
+  assert.equal(marker.consentRequired, true);
+  assert.equal(await store.removeMarkerRecord(`mk_${"a".repeat(24)}`), true);
+  await store.transition("tryon-00000001", ["queued"], {
+    status: "cancelled", meta: { photoCount: 2 }, markerRefs: [],
+    deviceIdHash: null, consentVersion: null, evilField: "drop-me",
+  });
+  const patch = JSON.parse(calls.at(-1).init.body).p_patch;
+  assert.deepEqual(patch, {
+    status: "cancelled", meta: { photoCount: 2 }, markerRefs: [],
+    deviceIdHash: null, consentVersion: null,
+  });
+  await store.listExpiredMarkers(1000);
+  assert.match(decodeURIComponent(calls.at(-1).url),
+    /status\.in\.\(revoked,expired\)/);
 });
