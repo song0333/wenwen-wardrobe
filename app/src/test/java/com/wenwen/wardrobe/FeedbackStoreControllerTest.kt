@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /** Issue #239 反馈本机记录：追加、中文多行、空白拒绝、写失败抛错。 */
-class FeedbackStoreTest {
+class FeedbackStoreControllerTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun recordAppendsWithVersionAndTimestamp() {
