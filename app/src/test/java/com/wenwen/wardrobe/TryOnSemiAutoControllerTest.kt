@@ -594,4 +594,43 @@ class TryOnSemiAutoControllerTest {
                 is TryOnSemiAutoController.Outcome.Ok,
         )
     }
+
+    @Test fun clientUrlsAndStoreConsentBranches() {
+        val transport = FakeTransport()
+        val (controller, store, _) = fixture(transport)
+        configured(controller)
+        val client = com.wenwen.wardrobe.data.tryon.TryOnSemiAutoClient(
+            config = { store.loadConfig() }, transport = transport,
+        )
+        client.fetchStatus("tryon-0123abcd")
+        client.downloadResult("tryon-0123abcd")
+        client.ack("tryon-0123abcd")
+        client.cancel("tryon-0123abcd")
+        assertTrue(transport.calls.any { it.contains("/v1/requests/tryon-0123abcd/result") })
+        assertTrue(transport.calls.any { it.endsWith("/ack") })
+        // 同意记录落盘与撤回时间
+        val consent = store.loadConsent()
+        assertTrue(consent.isConsented)
+        store.recordRevoke(now + 5)
+        assertFalse(store.loadConsent().isConsented)
+        store.recordConsent(now + 10)
+        assertTrue(store.loadConsent().isConsented)
+        // 配置清空后令牌不残留
+        store.saveConfig(TryOnSemiAuto.Config("", ""))
+        assertEquals("", store.loadConfig().token)
+        // 图片处理空输入
+        assertNull(TryOnPhotoPreparer.prepareStream(java.io.ByteArrayInputStream(ByteArray(0))))
+        assertNull(
+            TryOnPhotoPreparer.prepareStream(
+                java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3)),
+            ),
+        )
+        assertNull(TryOnPhotoPreparer.prepareFile(File(tempFolder.root, "missing.jpg")))
+        // 响应字段解析分支
+        val resp = TryOnHttpResponse(409, "{\"error\":{\"code\":\"state_conflict\"},\"status\":\"done\"}")
+        assertEquals("state_conflict", resp.errorCode)
+        assertEquals(TryOnRemoteState.DONE, resp.remoteState)
+        assertFalse(resp.isSuccess)
+        assertTrue(TryOnHttpResponse(200).isSuccess)
+    }
 }
