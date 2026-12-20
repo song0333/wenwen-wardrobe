@@ -1613,6 +1613,7 @@ fun WenwenApp(
                                             it.isCover || it.hash != imported.photoHash
                                         },
                                         coverSource = ParamSource.USER,
+                                        coverEditedAt = System.currentTimeMillis(),
                                     )
                                 } else {
                                     item

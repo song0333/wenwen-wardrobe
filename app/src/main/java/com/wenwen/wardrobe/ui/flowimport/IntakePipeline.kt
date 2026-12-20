@@ -586,13 +586,15 @@ object IntakeCodec {
             },
         ),
         enc(item.coverSource?.name),
+        // 第 21 字段（Issue #271 终审）：封面选择时间，两份 USER 快照取较新。
+        enc(item.coverEditedAt.toString()),
     ).joinToString(".")
 
     fun decodePending(line: String): PendingItem {
         val f = line.split(".")
         // 17 字段是减法前旧队列（第 8 个是已删的单品状态，Issue #132），
         // 升级后照常恢复、状态丢弃不带回；新记录写 16 字段。
-        require(f.size == 16 || f.size == 17 || f.size == 18 || f.size == 20) {
+        require(f.size == 16 || f.size == 17 || f.size == 18 || f.size == 20 || f.size == 21) {
             "待确认记录字段数不对"
         }
         val o = if (f.size == 17) 1 else 0
@@ -616,17 +618,18 @@ object IntakeCodec {
             colorName = dec(f[13 + o]),
             colorHex = dec(f[14 + o]),
             tags = decList(f[15 + o]),
-            tagParams = if (f.size == 18 || f.size == 20) {
+            tagParams = if (f.size == 18 || f.size >= 20) {
                 TagParamsCodec.decode(dec(f[16]))
             } else {
                 null
             },
-            photos = if (f.size == 20) decodePendingPhotos(dec(f[18])) else emptyList(),
-            coverSource = if (f.size == 20) {
+            photos = if (f.size >= 20) decodePendingPhotos(dec(f[18])) else emptyList(),
+            coverSource = if (f.size >= 20) {
                 dec(f[19])?.let { runCatching { ParamSource.valueOf(it) }.getOrNull() }
             } else {
                 null
             },
+            coverEditedAt = if (f.size == 21) dec(f[20])?.toLongOrNull() ?: 0L else 0L,
         )
     }
 
@@ -1087,12 +1090,14 @@ fun mergePendingQueue(
             // （Issue #271 封面保护），其余字段仍用编辑版。
             val latestItem = latestById[item.id]
             if (latestItem != null && latestItem.coverSource == ParamSource.USER &&
-                item.coverSource != ParamSource.USER
+                (item.coverSource != ParamSource.USER ||
+                    latestItem.coverEditedAt > item.coverEditedAt)
             ) {
                 item.copy(
                     photos = latestItem.photos,
                     photoHash = latestItem.photoHash,
                     coverSource = ParamSource.USER,
+                    coverEditedAt = latestItem.coverEditedAt,
                 )
             } else {
                 item
@@ -1516,12 +1521,14 @@ class IntakeService(
         // 落盘队列里朋友改的封面（USER）优先于页面旧对象（Issue #271）。
         val queued = queueStore.loadPending().firstOrNull { it.id == rawItem.id }
         val item = if (queued != null && queued.coverSource == ParamSource.USER &&
-            rawItem.coverSource != ParamSource.USER
+            (rawItem.coverSource != ParamSource.USER ||
+                queued.coverEditedAt > rawItem.coverEditedAt)
         ) {
             rawItem.copy(
                 photos = queued.photos,
                 photoHash = queued.photoHash,
                 coverSource = ParamSource.USER,
+                coverEditedAt = queued.coverEditedAt,
             )
         } else {
             rawItem
@@ -1533,8 +1540,11 @@ class IntakeService(
         // 可能是旧对象，先复用队列里已落盘的 id，再用待确认 id 确定性派生。
         val queuedItemId = queueStore.loadPending()
             .firstOrNull { it.id == item.id }?.itemId
+        val resolvedId = wardrobeItem.id.ifBlank { queuedItemId ?: "item-${item.id}" }
         val withId = wardrobeItem.copy(
-            id = wardrobeItem.id.ifBlank { queuedItemId ?: "item-${item.id}" },
+            id = resolvedId,
+            // 照片行绑定最终单品 id（Issue #271 终审），不带空 id 进仓库。
+            photos = wardrobeItem.photos.map { it.copy(itemId = resolvedId) },
         )
         if (item.itemId != withId.id) {
             val queue = queueStore.loadPending().map {
@@ -1746,6 +1756,7 @@ internal fun musePendingItem(
             )
         },
         coverSource = ParamSource.MODEL,
+        coverEditedAt = now,
         lowConfidenceReason = if (anyUncertain) "Muse 标签有拿不准的字段，请核对" else null,
         isDemoRecognition = false,
         colorName = firstColor?.name,

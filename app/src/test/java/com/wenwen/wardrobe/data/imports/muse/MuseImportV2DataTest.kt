@@ -185,7 +185,7 @@ class MuseImportV2DataTest {
         service.importMusePackage(bytes, ::importedPhoto, now = 1000)
         val queued = store.loadPending().single()
         val controller = PendingConfirmController(listOf(queued))
-        assertTrue(controller.setCoverPhoto(sha256(jpeg(2))))
+        assertTrue(controller.setCoverPhoto(sha256(jpeg(2)), editedAt = 5000))
         val edited = controller.queue.single()
         assertEquals(sha256(jpeg(2)), edited.photoHash)
         assertEquals(ParamSource.USER, edited.coverSource)
@@ -223,6 +223,7 @@ class MuseImportV2DataTest {
         assertEquals(1, saved.photos.count { it.isCover })
         assertEquals(saved.photoHash, saved.photos.first { it.isCover }.photoHash)
         assertEquals("平铺正面", saved.photos[0].caption)
+        assertTrue(saved.photos.all { it.itemId == saved.id })
         assertTrue(store.loadPending().isEmpty())
     }
 
@@ -264,5 +265,22 @@ class MuseImportV2DataTest {
         assertEquals(MuseImportState.REJECTED, summary.state)
         assertTrue(store.loadPending().isEmpty())
         assertTrue(store.loadMuseImports().isEmpty())
+    }
+
+    /** Issue #271 终审：两份 USER 封面快照，确认时取较新的落盘选择。 */
+    @Test fun confirmPrefersNewerUserCoverOverStaleSnapshot() = runBlocking {
+        val repo = FakeItemRepository()
+        val (service, store) = service(repo = repo)
+        service.importMusePackage(buildV2Package(), ::importedPhoto, now = 1000)
+        val queued = store.loadPending().single()
+        val staleController = PendingConfirmController(listOf(queued))
+        assertTrue(staleController.setCoverPhoto(sha256(jpeg(2)), editedAt = 2000))
+        val stale = staleController.queue.single()
+        val newerController = PendingConfirmController(listOf(queued))
+        assertTrue(newerController.setCoverPhoto(sha256(jpeg(3)), editedAt = 3000))
+        store.savePending(listOf(newerController.queue.single()))
+        val saved = service.confirmPending(stale)
+        assertEquals(sha256(jpeg(3)), saved.photoHash)
+        assertEquals(sha256(jpeg(3)), saved.photos.first { it.isCover }.photoHash)
     }
 }

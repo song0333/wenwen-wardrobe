@@ -235,6 +235,8 @@ data class PendingItem(
     val photos: List<PendingPhoto> = emptyList(),
     /** 封面选择来源（Issue #271）：朋友改过记 USER，重导与旧快照不许覆盖。 */
     val coverSource: ParamSource? = null,
+    /** 封面选择时间（Issue #271）：两份 USER 快照以较新者为准，旧快照不覆盖新选择。 */
+    val coverEditedAt: Long = 0L,
 ) {
     /** 封面图。photos 为空时由 photoHash 兜底成单图。 */
     val coverPhoto: PendingPhoto?
@@ -493,7 +495,7 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
      * 与 USER 来源同改，落盘后重导同包不覆盖朋友的选择。
      * 哈希不在本件照片组里返回 false，不猜。
      */
-    fun setCoverPhoto(hash: String): Boolean {
+    fun setCoverPhoto(hash: String, editedAt: Long = System.currentTimeMillis()): Boolean {
         val item = current ?: return false
         if (item.photos.none { it.hash == hash }) return false
         updateCurrent {
@@ -503,6 +505,7 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
                 },
                 photoHash = hash,
                 coverSource = ParamSource.USER,
+                coverEditedAt = editedAt,
             )
         }
         return true
