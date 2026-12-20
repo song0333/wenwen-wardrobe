@@ -276,7 +276,7 @@ class ItemPhotosRoomTest {
         }
     }
 
-    @Test fun roomOpensAfterMigration4To5WithPartialIndices() {
+    @Test fun roomOpensAfterMigration4To5WithGuards() {
         // 真 v4 文件库经 Room 迁移开库，验证额外部分索引不被 Room 拒绝。
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = java.io.File(context.cacheDir, "mig45-${System.nanoTime()}.db")

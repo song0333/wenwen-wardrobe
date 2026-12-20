@@ -39,7 +39,7 @@ abstract class WardrobeDatabase : RoomDatabase() {
                 .addMigrations(*Migrations.ALL)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
-                        Migrations.createItemPhotoPartialIndices(db)
+                        Migrations.createItemPhotoGuards(db)
                     }
                 })
                 .build()
@@ -114,18 +114,30 @@ object Migrations {
     }
 
     /**
-     * 部分唯一索引：每件恰好一张未删封面、同件未删哈希不重复（Issue #269）。
-     * Room 2.6.1 @Index 无 where 参数（CI 编译实证），迁移与新建库回调共用此函数。
+     * 封面不变量触发器：每件至多一张未删封面、同件未删哈希不重复（Issue #269）。
+     * Room 2.6.1 @Index 无 where 参数（CI 编译实证），额外部分索引会被 Room
+     * 开库校验拒绝（真 v4 迁移开库测试实证），改触发器，迁移与新建库回调共用。
      */
-    fun createItemPhotoPartialIndices(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `index_item_photos_one_cover` " +
-                "ON `item_photos` (`item_id`) WHERE `is_cover` = 1 AND `deleted_at` IS NULL",
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `index_item_photos_item_hash` " +
-                "ON `item_photos` (`item_id`, `photo_hash`) WHERE `deleted_at` IS NULL",
-        )
+    fun createItemPhotoGuards(db: SupportSQLiteDatabase) {
+        listOf("INSERT", "UPDATE").forEach { op ->
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS `item_photos_one_cover_$op` " +
+                    "BEFORE $op ON `item_photos` " +
+                    "WHEN NEW.`is_cover` = 1 AND NEW.`deleted_at` IS NULL AND EXISTS (" +
+                    "SELECT 1 FROM `item_photos` WHERE `item_id` = NEW.`item_id` " +
+                    "AND `id` != NEW.`id` AND `is_cover` = 1 AND `deleted_at` IS NULL) " +
+                    "BEGIN SELECT RAISE(ABORT, 'one cover per item'); END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS `item_photos_unique_hash_$op` " +
+                    "BEFORE $op ON `item_photos` " +
+                    "WHEN NEW.`deleted_at` IS NULL AND EXISTS (" +
+                    "SELECT 1 FROM `item_photos` WHERE `item_id` = NEW.`item_id` " +
+                    "AND `id` != NEW.`id` AND `photo_hash` = NEW.`photo_hash` " +
+                    "AND `deleted_at` IS NULL) " +
+                    "BEGIN SELECT RAISE(ABORT, 'duplicate photo hash'); END",
+            )
+        }
     }
 
     /**
@@ -150,7 +162,7 @@ object Migrations {
                 "CREATE INDEX IF NOT EXISTS `index_item_photos_deleted_at` " +
                     "ON `item_photos` (`deleted_at`)",
             )
-            createItemPhotoPartialIndices(db)
+            createItemPhotoGuards(db)
             db.execSQL(
                 "INSERT INTO `item_photos` (`id`, `item_id`, `photo_hash`, `sort_order`, " +
                     "`is_cover`, `caption`, `kind`, `created_at`, `updated_at`, `deleted_at`, " +
