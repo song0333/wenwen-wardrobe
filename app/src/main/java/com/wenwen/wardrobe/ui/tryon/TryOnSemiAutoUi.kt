@@ -1,6 +1,10 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,15 +31,7 @@ fun TryOnConsentDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("上传照片前先确认") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(TryOnSemiAuto.CONSENT_TEXT)
-            }
-        },
+        text = { TryOnConsentContent() },
         confirmButton = {
             TextButton(onClick = onAgree) { Text("同意并发送") }
         },
@@ -43,6 +39,37 @@ fun TryOnConsentDialog(
             TextButton(onClick = onDismiss) { Text("先不发") }
         },
     )
+}
+
+/** 同意文案全文，可滚动。弹窗与截图证据共用同一组件。 */
+@Composable
+fun TryOnConsentContent(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .heightIn(max = 420.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(TryOnSemiAuto.CONSENT_TEXT)
+    }
+}
+
+/** 同意弹窗整屏证据形态（361x800 截图用）：标题、全文、双按钮。 */
+@Composable
+fun TryOnConsentScreenshotContent() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("上传照片前先确认")
+        TryOnConsentContent()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = {}) { Text("先不发") }
+            TextButton(onClick = {}) { Text("同意并发送") }
+        }
+    }
 }
 
 /**

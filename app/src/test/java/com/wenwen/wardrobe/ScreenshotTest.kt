@@ -77,7 +77,7 @@ import com.wenwen.wardrobe.data.tryon.SecretCipher
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
-import com.wenwen.wardrobe.ui.tryon.TryOnConsentDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
@@ -1649,7 +1649,7 @@ class ScreenshotTest {
                     Modifier.fillMaxSize()
                         .background(LocalWenwenColors.current.pageBackground),
                 )
-                TryOnConsentDialog(onAgree = {}, onDismiss = {})
+                TryOnConsentScreenshotContent()
             }
         }
         capture("src/test/screenshots/tryon-consent-light.png")
@@ -1662,7 +1662,7 @@ class ScreenshotTest {
                     Modifier.fillMaxSize()
                         .background(LocalWenwenColors.current.pageBackground),
                 )
-                TryOnConsentDialog(onAgree = {}, onDismiss = {})
+                TryOnConsentScreenshotContent()
             }
         }
         capture("src/test/screenshots/tryon-consent-dark.png")
