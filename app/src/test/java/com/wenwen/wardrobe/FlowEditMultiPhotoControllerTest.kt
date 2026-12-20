@@ -135,6 +135,39 @@ class FlowEditMultiPhotoControllerTest {
         assertEquals("hash-detail", controller.item.photoHash)
     }
 
+    @Test fun edgeBranchesAreHonest() {
+        val controller = EditItemController(item(threePhotos()))
+        assertEquals(0, controller.addPhotos(emptyList()))
+        assertTrue(controller.message!!.contains("还没选"))
+        assertFalse(controller.setCover("p1"))
+        assertTrue(controller.message!!.contains("已经是封面"))
+        assertFalse(controller.setCover("missing"))
+        assertFalse(controller.removePhoto("missing"))
+        assertFalse(controller.movePhoto("missing", 1))
+        assertFalse(controller.movePhoto("p3", 1))
+        assertTrue(controller.message!!.contains("最后一张"))
+        assertFalse(controller.updateCaption("missing", "侧面", PhotoKind.FLAT))
+        assertTrue(controller.removePhoto("p3"))
+        assertTrue(controller.message!!.contains("已删一张"))
+        assertTrue(controller.undo())
+        assertEquals(3, controller.item.photos.size)
+    }
+
+    @Test fun helpersCoverLabelsAndNames() {
+        val photos = threePhotos()
+        assertEquals("第 2 张", com.wenwen.wardrobe.ui.flowedit.photoDisplayName(photos[1], photos))
+        assertEquals(
+            "「侧面」",
+            com.wenwen.wardrobe.ui.flowedit.photoDisplayName(
+                photos[1].copy(caption = "侧面"), photos,
+            ),
+        )
+        assertEquals("平面图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.FLAT.label() })
+        assertEquals("上身图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.WORN.label() })
+        assertEquals("细节图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.DETAIL.label() })
+        assertEquals("未标注", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.UNKNOWN.label() })
+    }
+
     @Test fun renameDoesNotMarkPhotosDirty() {
         val controller = EditItemController(item(threePhotos()))
         assertTrue(controller.rename("黑色裤子"))

@@ -94,6 +94,24 @@ class ItemDetailMultiPhotoScreenTest {
         assertEquals("p2", coverId)
     }
 
+    @Test fun longPressMenuDeletesPhoto() {
+        var removedId: String? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemDetailScreen(
+                    initialState = ItemDetailUiState.Content(data(photos())),
+                    onSetCoverPhoto = {},
+                    onRemovePhoto = { removedId = it.id },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            "第 2 张照片，侧面，点开查看，长按设封面或删除",
+        ).performTouchInput { longClick() }
+        composeRule.onNodeWithText("删除这张").performClick()
+        assertEquals("p2", removedId)
+    }
+
     @Test fun singlePhotoKeepsOldLayoutWithoutPagerControls() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
