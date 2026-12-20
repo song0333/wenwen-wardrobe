@@ -1738,6 +1738,35 @@ MyOutfitsShot(
         capture("src/test/screenshots/flow-import-capture-dark.png")
     }
 
+    // 相机被拒降级（Issue #312）：已拍 3 件不隐藏，横幅非阻断。
+    @Test fun flowImportCaptureDeniedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = demoCaptureState,
+                    cameraDenied = true,
+                    showRetryCamera = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-denied-light.png")
+    }
+
+    @Test fun flowImportCaptureDeniedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = demoCaptureState,
+                    cameraDenied = true,
+                    showRetryCamera = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-denied-dark.png")
+    }
+
     @Test fun flowImportPendingLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
@@ -1955,6 +1984,46 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/import-empty-light.png")
+    }
+
+    @Test fun importCameraDeniedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(onBack = {}, initialState = ImportUiState.CameraDenied)
+            }
+        }
+        capture("src/test/screenshots/import-camera-denied-light.png")
+    }
+
+    // 录入页被拒有内容（Issue #312）：横幅置顶，品类与待确认照常可达。
+    @Test fun importDeniedContentLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState.copy(pendingCount = 3),
+                    cameraDenied = true,
+                    onAlbumImport = {},
+                    onRetryOpenCamera = {},
+                )
+            }
+        }
+        capture("src/test/screenshots/import-denied-content-light.png")
+    }
+
+    @Test fun importDeniedContentDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState.copy(pendingCount = 3),
+                    cameraDenied = true,
+                    onAlbumImport = {},
+                    onRetryOpenCamera = {},
+                )
+            }
+        }
+        capture("src/test/screenshots/import-denied-content-dark.png")
     }
 
     @Test fun importCameraDeniedDark() {

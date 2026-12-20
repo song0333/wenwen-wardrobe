@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
@@ -79,6 +80,74 @@ class IntakeScreenTest {
         assertEquals(1, album)
         composeRule.onNodeWithText("重新申请相机权限").assertIsDisplayed().performClick()
         assertEquals(1, retry)
+    }
+
+    @Test fun captureDeniedWithShotsCanFinishAndRemove() {
+        var finishRequests = 0
+        var shutter = 0
+        val removed = mutableListOf<String>()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = CaptureUiState.Content(emptyList()),
+                    externalShots = listOf(
+                        CapturedShot("s1", "第1件", ShotStatus.READY, 0.96f),
+                        CapturedShot("s2", "第2件", ShotStatus.READY, 0.96f),
+                    ),
+                    cameraDenied = true,
+                    onAlbumImport = {},
+                    onRetryOpenCamera = {},
+                    showRetryCamera = true,
+                    onRemoveShot = { removed += it.id },
+                    onShutterRequest = { shutter++ },
+                    onFinishRequest = { _, _ -> finishRequests++ },
+                )
+            }
+        }
+        // 已拍不被拒绝横幅藏掉（Issue #312）：计数、移除、确认都在。
+        composeRule.onNodeWithText("已拍 2 件 · 识别中 0 件").assertExists()
+        composeRule.onNodeWithContentDescription("移除第1件").assertExists()
+            .performScrollTo().performClick()
+        assertEquals(listOf("s1"), removed)
+        // 可重试拒绝点快门也不反复弹框，只走横幅重新申请按钮。
+        composeRule.onNodeWithContentDescription("快门，拍一件").assertExists()
+            .performScrollTo().performClick()
+        assertEquals(0, shutter)
+        composeRule.onNodeWithContentDescription("拍完了，去确认（1）")
+            .assertExists().performScrollTo().performClick()
+        assertEquals(1, finishRequests)
+    }
+
+    @Test fun capturePermanentlyDeniedOffersSettingsAndShutterDoesNotRequest() {
+        var shutter = 0
+        var settings = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                CaptureFlowScreen(
+                    onBack = {},
+                    initialState = CaptureUiState.Content(emptyList()),
+                    externalShots = listOf(
+                        CapturedShot("s1", "第1件", ShotStatus.READY, 0.96f),
+                    ),
+                    cameraDenied = true,
+                    cameraPermanentlyDenied = true,
+                    onShutterRequest = { shutter++ },
+                    onOpenCameraSettings = { settings++ },
+                    showRetryCamera = true,
+                )
+            }
+        }
+        composeRule.onNodeWithText("去设置开启相机").assertIsDisplayed()
+            .performClick()
+        assertEquals(1, settings)
+        composeRule.onNodeWithText("重新申请相机权限").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("快门，拍一件").assertExists()
+            .performScrollTo().performClick()
+        // 永久拒绝点快门不盲目申请，系统不会弹窗。
+        assertEquals(0, shutter)
+        composeRule.onNodeWithText("相机权限已关闭，点上面去设置开启，或从相册导入")
+            .assertExists()
     }
 
     @Test fun pendingConfirmFailureKeepsItemAndInput() {

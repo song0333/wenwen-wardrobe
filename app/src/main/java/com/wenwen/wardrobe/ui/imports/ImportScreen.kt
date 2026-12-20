@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
 import com.wenwen.wardrobe.ui.flowimport.FlowSecondaryButton
 import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
@@ -110,6 +111,12 @@ fun ImportScreen(
      */
     onManualCamera: (() -> Unit)? = null,
     onManualAlbum: (() -> Unit)? = null,
+    /** 相机被拒只降级拍照入口（Issue #312），不整屏替换录入页。 */
+    cameraDenied: Boolean = false,
+    cameraPermanentlyDenied: Boolean = false,
+    cameraUnavailable: Boolean = false,
+    onRetryOpenCamera: (() -> Unit)? = null,
+    onOpenCameraSettings: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -189,17 +196,6 @@ fun ImportScreen(
             is ImportUiState.Error -> MessageCard(state.message, "重新读取") {
                 statusText = "正在重新读取"
             }
-            ImportUiState.CameraDenied -> MessageCard(
-                "相机用来拍衣服录入，不开相机也能从相册批量导入。",
-                "从相册批量导入",
-            ) {
-                if (onAlbumImport != null) {
-                    onAlbumImport()
-                    statusText = "从相册选多张，一次导入多件"
-                } else {
-                    statusText = "已切换到相册批量"
-                }
-            }
             else -> {
                 val content = when (state) {
                     ImportUiState.Empty -> ImportUiState.Content(0, 0)
@@ -208,6 +204,50 @@ fun ImportScreen(
                 }
                 val controller = remember(content) {
                     ImportController(content.importedCount, content.pendingCount)
+                }
+                // 被拒横幅非阻断（Issue #312）：品类、标签包、四宫格、
+                // 待确认主按钮照常可达，只提示拍照入口降级。
+                if (cameraDenied || cameraUnavailable ||
+                    state is ImportUiState.CameraDenied
+                ) {
+                    FlowMessageCard(
+                        when {
+                            cameraUnavailable ->
+                                "相机打不开，不影响相册导入和待确认核对。"
+                            cameraPermanentlyDenied ->
+                                "相机权限已关闭，不影响相册导入和待确认核对；" +
+                                    "想拍照录入，去设置里开启相机。"
+                            else ->
+                                "相机用来拍衣服录入，不开相机也能从相册批量导入，" +
+                                    "待确认照常核对。"
+                        },
+                        "从相册批量导入",
+                    ) {
+                        if (onAlbumImport != null) {
+                            onAlbumImport()
+                            statusText = "从相册选多张，一次导入多件"
+                        } else {
+                            statusText = "已切换到相册批量"
+                        }
+                    }
+                    if (!cameraUnavailable &&
+                        (cameraPermanentlyDenied && onOpenCameraSettings != null ||
+                            !cameraPermanentlyDenied && onRetryOpenCamera != null)
+                    ) {
+                        Spacer(Modifier.height(10.dp))
+                        if (cameraPermanentlyDenied) {
+                            FlowSecondaryButton("去设置开启相机", onClick = {
+                                onOpenCameraSettings?.invoke()
+                                statusText = "在设置里开启相机后回来"
+                            })
+                        } else {
+                            FlowSecondaryButton("重新申请相机权限", onClick = {
+                                onRetryOpenCamera?.invoke()
+                                statusText = "正在申请相机权限"
+                            })
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
                 CategoryCard(
                     controller = controller,
