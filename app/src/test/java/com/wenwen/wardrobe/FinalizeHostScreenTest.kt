@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
@@ -169,8 +170,12 @@ class FinalizeHostScreenTest {
             assertEquals(1, wears.observeWearRecords(coat.id).first().size)
             assertEquals(1, wears.observeWearRecords(top.id).first().size)
         }
+        // 纠正入口在滚动区末尾：滚动后用语义 OnClick 触发真实 clickable，
+        // 不靠触摸落点（CI run 50655950433 该触摸点击后等「就穿这套」
+        // 10 秒超时未翻回；语义动作仍走真实 clickable、recorder 与 Room）。
         composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
-            .performScrollTo().performClick()
+            .performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("就穿这套").fetchSemanticsNodes().isNotEmpty()
         }

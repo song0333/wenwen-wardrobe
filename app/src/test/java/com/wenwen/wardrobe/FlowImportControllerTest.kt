@@ -14,13 +14,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 16/17 纯逻辑：分流、部分失败、草稿、必填两项、跳过队列、直入库纠正。 */
+/** 16/17 纯逻辑：分流全进总览、部分失败、草稿、必填三项、跳过队列、纠正回队。 */
 class FlowImportControllerTest {
 
     private fun shot(id: String, status: ShotStatus, confidence: Float? = null) =
         CapturedShot(id = id, label = id, status = status, confidence = confidence)
 
-    @Test fun finishSplitsDirectPendingAndFailed() {
+    @Test fun finishSendsHighConfidenceToPendingOverviewNotDirect() {
         val c = FlowImportController(
             listOf(
                 shot("a", ShotStatus.READY, 0.96f),
@@ -30,8 +30,8 @@ class FlowImportControllerTest {
             ),
         )
         val summary = c.finish()
-        assertEquals(listOf("a"), summary.directImported.map { it.id })
-        assertEquals(listOf("b", "c"), summary.pending.map { it.id })
+        // 高置信 a 也不直入库，一律进待确认总览一键确认（Issue #300）。
+        assertEquals(listOf("a", "b", "c"), summary.pending.map { it.id })
         assertEquals(listOf("d"), summary.failed.map { it.id })
         assertTrue(summary.hasPartialFailure)
         assertEquals(4, summary.total)
@@ -41,7 +41,7 @@ class FlowImportControllerTest {
         val c = FlowImportController(listOf(shot("a", ShotStatus.RECOGNIZING)))
         c.recognitionFailed("a", "照片复制失败，空间不足")
         val summary = c.finish()
-        assertTrue(summary.directImported.isEmpty())
+        assertTrue(summary.pending.isEmpty())
         assertEquals("照片复制失败，空间不足", summary.failed.single().failureReason)
     }
 
@@ -135,12 +135,12 @@ class FlowImportControllerTest {
         assertEquals(1, single.remaining)
     }
 
-    @Test fun correctDirectImportedRequeuesAtFront() {
+    @Test fun requeueForCorrectionPutsItemAtFront() {
         val c = PendingConfirmController(listOf(pending("b")))
-        c.correctDirectImported(pending("a"))
+        c.requeueForCorrection(pending("a"))
         assertEquals(listOf("a", "b"), c.queue.map { it.id })
         assertTrue(c.confirmCurrent())
-        c.correctDirectImported(c.confirmed.single())
+        c.requeueForCorrection(c.confirmed.single())
         assertEquals("a", c.current!!.id)
         assertTrue(c.confirmed.isEmpty())
     }

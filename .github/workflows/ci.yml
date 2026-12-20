@@ -197,8 +197,10 @@ jobs:
         # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据。
         # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
         # 新页面测试照此命名，不再每个页面 PR 改 ci.yml 名单。
+        # 录入分流与测量单测不在命名约定内，逐个点名进名单（Issue #300），
+        # 不点名 CI 绿也不代表跑过。
         # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.EntryMeasure300Test" --tests "com.wenwen.wardrobe.IntakePipelineTest" --tests "com.wenwen.wardrobe.IntakeRoomTest" --tests "com.wenwen.wardrobe.ManualEntry299Test" --tests "com.wenwen.wardrobe.PendingOverviewControllerTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
       - name: Verify long-press preview screenshot baselines
         # 长按预览基准像素对比链（Issue #292）：CI 渲染候选图覆盖工作区
         # 基准路径，再与提交基准逐字节比对，任一变化判失败并上传候选图。
@@ -284,6 +286,10 @@ jobs:
           python3 scripts/test-auto-release-workflows.py
           bash scripts/test-create-pending-tags.sh
           bash scripts/test-publish-update-channel.sh
+      - name: Test entry measure script
+        # 20 件样本测量计数自测（Issue #300）：合成夹具只验算术，
+        # 不代表真机达成，口径见 docs/ENTRY-MEASURE-300.md。
+        run: python3 scripts/entry-measure-300.py --self-test
       - name: Test tryon operator scripts
         # 旁聊领取工具零依赖 Node 脚本：单测 + 本地端到端自检
         # （MemoryStore 起真实接口，建请求到删除审计完整圈，#266）

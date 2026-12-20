@@ -46,8 +46,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** 线 C 录入管线：模拟识别、汇总分流、队列落盘、确认写库与失败保留。 */
+/**
+ * 线 C 录入管线：模拟识别、汇总分流、队列落盘、确认写库与失败保留。
+ * 队列编解码走 TagParamsCodec 的 org.json，须 Robolectric 环境；
+ * 本类此前不在 CI 测试名单内，两条 codec 用例潜伏失败（Issue #300
+ * 点名进 CI 后暴露），不许再靠不跑保持绿。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class IntakePipelineTest {
     @get:Rule val temp = TemporaryFolder()
 
@@ -161,7 +171,7 @@ class IntakePipelineTest {
         } else {
             assertNull(first.pending.lowConfidenceReason)
         }
-        // 哈希不同结果可不同；遍历一批哈希应同时出现直入库与待确认分流。
+        // 哈希不同结果可不同；遍历一批哈希应同时出现高置信与请核对两档。
         val confidences = (0 until 40).map { i ->
             recognizer.recognize(photo("%064x".format(i * 2654435761L)), CaptureSource.BURST)
                 .confidence
@@ -198,16 +208,16 @@ class IntakePipelineTest {
         assertThrows(IllegalArgumentException::class.java) { reloaded.loadPending() }
     }
 
-    @Test fun commitSplitsDirectPendingFailedAndPersistsQueue() = runBlocking {
+    @Test fun commitSendsAllToPendingOverviewAndPersistsQueue() = runBlocking {
         val repo = FakeItemRepository()
         val store = FileIntakeQueueStore(temp.newFolder("intake2"))
         val service = IntakeService(repo, store)
-        val directItem = pending(id = "pending-direct", hash = "c".repeat(64))
+        val highItem = pending(id = "pending-high", hash = "c".repeat(64))
         val lowItem = pending(id = "pending-low", hash = "d".repeat(64))
         val shots = listOf(
             CapturedShot(
                 "s1", "第1件", ShotStatus.READY, 0.96f,
-                photoHash = directItem.photoHash, recognition = directItem,
+                photoHash = highItem.photoHash, recognition = highItem,
             ),
             CapturedShot(
                 "s2", "第2件", ShotStatus.READY, 0.82f,
@@ -216,19 +226,16 @@ class IntakePipelineTest {
             CapturedShot("s3", "第3件", ShotStatus.FAILED, null, "照片没存上"),
         )
         val result = service.commitSummary(shots)
-        assertEquals(1, result.directImported.size)
-        assertEquals(1, result.pending.size)
+        // 高置信也不直入库（Issue #300）：两件都进总览，Room 还没有行。
+        assertEquals(2, result.pending.size)
         assertEquals(1, result.failed.size)
-        assertEquals(1, repo.items.value.size)
-        assertEquals(directItem.photoHash, repo.items.value.single().photoHash)
-        assertEquals(listOf(lowItem), store.loadPending())
-        // 同一 shot 带着已生成的单品 id 重试提交，不重复建行、不重复排队。
-        val again = service.commitSummary(
-            result.directImported + result.pending + result.failed,
-        )
-        assertEquals(1, again.directImported.size)
-        assertEquals(1, repo.items.value.size)
-        assertEquals(1, store.loadPending().size)
+        assertTrue(repo.items.value.isEmpty())
+        assertEquals(listOf(highItem, lowItem), store.loadPending())
+        // 同一批重试提交不重复排队、不写 Room。
+        val again = service.commitSummary(result.pending + result.failed)
+        assertEquals(2, again.pending.size)
+        assertTrue(repo.items.value.isEmpty())
+        assertEquals(2, store.loadPending().size)
     }
 
     @Test fun samePhotoCanBecomeTwoItems() = runBlocking {
@@ -244,7 +251,10 @@ class IntakePipelineTest {
             )
         }
         val result = service.commitSummary(shots)
-        assertEquals(2, result.directImported.size)
+        assertEquals(2, result.pending.size)
+        assertTrue(repo.items.value.isEmpty())
+        // 总览逐件确认后同照片成两件，id 不撞。
+        store.loadPending().forEach { service.confirmPending(it) }
         assertEquals(2, repo.items.value.size)
         assertEquals(2, repo.items.value.map { it.id }.distinct().size)
     }
@@ -404,7 +414,7 @@ class IntakePipelineTest {
         assertFalse(store.loadPending().isNotEmpty())
     }
 
-    @Test fun commitQueueSaveFailureRetryDoesNotDuplicateDirectImport() = runBlocking {
+    @Test fun commitQueueSaveFailureRetryQueuesOnceWithoutRoomWrite() = runBlocking {
         val repo = FakeItemRepository()
         val dir = temp.newFolder("intake6")
         val realStore = FileIntakeQueueStore(dir)
@@ -425,7 +435,7 @@ class IntakePipelineTest {
                 realStore.saveCommitStates(states)
         }
         val service = IntakeService(repo, flaky)
-        val item = pending(id = "pending-direct", hash = "f".repeat(64))
+        val item = pending(id = "pending-high", hash = "f".repeat(64))
         val shots = listOf(
             CapturedShot(
                 "s1", "第1件", ShotStatus.READY, 0.96f,
@@ -435,11 +445,14 @@ class IntakePipelineTest {
         assertThrows(IllegalStateException::class.java) {
             runBlocking { service.commitSummary(shots) }
         }
-        assertEquals(1, repo.items.value.size)
-        // 原草稿重试（没有拿到上次生成的 id）仍不重复建行。
+        // 汇总只入队不写 Room，队列没存上就什么都没落定。
+        assertTrue(repo.items.value.isEmpty())
+        assertTrue(realStore.loadPending().isEmpty())
+        // 原草稿重试只入队一次，仍不写 Room。
         val retry = service.commitSummary(shots)
-        assertEquals(1, retry.directImported.size)
-        assertEquals(1, repo.items.value.size)
+        assertEquals(1, retry.pending.size)
+        assertEquals(listOf(item), realStore.loadPending())
+        assertTrue(repo.items.value.isEmpty())
     }
 
     @Test fun confirmRetryWithStaleObjectReusesPersistedId() = runBlocking {
@@ -570,12 +583,12 @@ class IntakePipelineTest {
         val dir = temp.newFolder("intake-commit-state")
         val store = FileIntakeQueueStore(dir)
         val service = IntakeService(repo, store)
-        val directItem = pending(id = "pending-s1", hash = "c".repeat(64))
+        val highItem = pending(id = "pending-s1", hash = "c".repeat(64))
         val lowItem = pending(id = "pending-s2", hash = "d".repeat(64))
         val shots = listOf(
             CapturedShot(
                 "s1", "第1件", ShotStatus.READY, 0.96f,
-                photoHash = directItem.photoHash, recognition = directItem,
+                photoHash = highItem.photoHash, recognition = highItem,
             ),
             CapturedShot(
                 "s2", "第2件", ShotStatus.READY, 0.82f,
@@ -584,16 +597,21 @@ class IntakePipelineTest {
         )
         store.saveDraft(shots)
         val result = service.commitSummary(shots)
+        assertEquals(2, result.pending.size)
+        assertTrue(repo.items.value.isEmpty())
         // 队列已保存、草稿清理前中断：草稿文件仍是提交前整表。
         assertEquals(shots.map { it.id }, store.loadDraft().map { it.id })
         // 重启对账：已分流草稿不再成为可提交输入。
         val store2 = FileIntakeQueueStore(dir)
         val service2 = IntakeService(repo, store2)
         assertTrue(service2.reconcileDraft(store2.loadDraft()).isEmpty())
-        // 用户纠正直入库件并确认，再确认低置信件。
-        val correction = result.directImported.single().recognition!!.copy(
+        // 总览确认高置信件后纠正改名，再确认低置信件。
+        val savedHigh = service2.confirmPending(
+            store2.loadPending().first { it.id == "pending-s1" },
+        )
+        val correction = highItem.copy(
             name = "纠正后开衫",
-            itemId = result.directImported.single().itemId,
+            itemId = savedHigh.id,
         )
         service2.enqueueCorrection(correction)
         service2.confirmPending(store2.loadPending().first { it.id == correction.id })
@@ -613,12 +631,12 @@ class IntakePipelineTest {
         val repo = FakeItemRepository()
         val store = FileIntakeQueueStore(temp.newFolder("intake-committing"))
         val service = IntakeService(repo, store)
-        val directItem = pending(id = "pending-s1", hash = "c".repeat(64))
+        val highItem = pending(id = "pending-s1", hash = "c".repeat(64))
         val lowItem = pending(id = "pending-s2", hash = "d".repeat(64))
         val shots = listOf(
             CapturedShot(
                 "s1", "第1件", ShotStatus.READY, 0.96f,
-                photoHash = directItem.photoHash, recognition = directItem,
+                photoHash = highItem.photoHash, recognition = highItem,
             ),
             CapturedShot(
                 "s2", "第2件", ShotStatus.READY, 0.82f,
@@ -634,10 +652,9 @@ class IntakePipelineTest {
         )
         assertEquals(shots, service.reconcileDraft(shots))
         val result = service.commitSummary(shots)
-        assertEquals(1, result.directImported.size)
-        assertEquals(1, result.pending.size)
-        assertEquals(1, repo.items.value.size)
-        assertEquals(listOf(lowItem), store.loadPending())
+        assertEquals(2, result.pending.size)
+        assertTrue(repo.items.value.isEmpty())
+        assertEquals(listOf(highItem, lowItem), store.loadPending())
         assertEquals(
             ShotCommitState.COMMITTED,
             store.loadCommitStates()["s1"],
@@ -666,13 +683,18 @@ class IntakePipelineTest {
         val item = pending().copy(tagParams = params)
         val decoded = IntakeCodec.decodePending(IntakeCodec.encodePending(item))
         assertEquals(item, decoded)
-        assertEquals(params, item.toWardrobeItem()!!.tagParams)
+        // 转单品时参数照片哈希以封面哈希补齐（#271），其余参数原样带入。
+        assertEquals(
+            params.copy(photoHash = item.photoHash),
+            item.toWardrobeItem()!!.tagParams,
+        )
     }
 
     @Test fun legacy16FieldPendingDecodesWithEmptyParams() {
         val item = pending()
         val fields = IntakeCodec.encodePending(item).split(".")
-        assertEquals(18, fields.size)
+        // 现行 21 字段（#271 加角度图组、封面来源与封面选择时间）。
+        assertEquals(21, fields.size)
         val legacy = fields.take(16).joinToString(".")
         assertEquals(item, IntakeCodec.decodePending(legacy))
     }
@@ -1354,13 +1376,13 @@ class IntakePipelineTest {
         }
     }
 
-    private fun directAndLowShots(): List<CapturedShot> {
-        val directItem = pending(id = "pending-s1", hash = "c".repeat(64))
+    private fun highAndLowShots(): List<CapturedShot> {
+        val highItem = pending(id = "pending-s1", hash = "c".repeat(64))
         val lowItem = pending(id = "pending-s2", hash = "d".repeat(64))
         return listOf(
             CapturedShot(
                 "s1", "第1件", ShotStatus.READY, 0.96f,
-                photoHash = directItem.photoHash, recognition = directItem,
+                photoHash = highItem.photoHash, recognition = highItem,
             ),
             CapturedShot(
                 "s2", "第2件", ShotStatus.READY, 0.82f,
@@ -1382,15 +1404,18 @@ class IntakePipelineTest {
                 fail
             }),
         )
-        val shots = directAndLowShots()
+        val shots = highAndLowShots()
         realStore.saveDraft(shots)
         // 队列写成功、登记 COMMITTED 失败/中断：提交抛错，登记停在
-        // COMMITTING，但去向证据（Room 单品、队列件）都在。
+        // COMMITTING，但两件都已入队、Room 还没有行。
         assertThrows(IllegalStateException::class.java) {
             runBlocking { service.commitSummary(shots) }
         }
-        assertEquals(1, repo.items.value.size)
-        assertEquals(listOf("pending-s2"), realStore.loadPending().map { it.id })
+        assertTrue(repo.items.value.isEmpty())
+        assertEquals(
+            listOf("pending-s1", "pending-s2"),
+            realStore.loadPending().map { it.id },
+        )
         assertEquals(ShotCommitState.COMMITTING, realStore.loadCommitStates()["s1"])
         assertEquals(ShotCommitState.COMMITTING, realStore.loadCommitStates()["s2"])
         // 重启对账：已分流草稿全部剔除并补登记 COMMITTED。
@@ -1399,10 +1424,13 @@ class IntakePipelineTest {
         assertTrue(service2.reconcileDraft(store2.loadDraft()).isEmpty())
         assertEquals(ShotCommitState.COMMITTED, store2.loadCommitStates()["s1"])
         assertEquals(ShotCommitState.COMMITTED, store2.loadCommitStates()["s2"])
-        // 用户纠正直入库件并确认，再确认低置信件，旧草稿重提交不复活
-        // 队列、不覆盖纠正结果。
+        // 总览确认高置信件后纠正改名，再确认低置信件，旧草稿重提交
+        // 不复活队列、不覆盖纠正结果。
+        val savedHigh = service2.confirmPending(
+            store2.loadPending().first { it.id == "pending-s1" },
+        )
         val correction = shots[0].recognition!!.copy(
-            name = "纠正后开衫", itemId = "item-s1",
+            name = "纠正后开衫", itemId = savedHigh.id,
         )
         service2.enqueueCorrection(correction)
         service2.confirmPending(store2.loadPending().first { it.id == correction.id })
@@ -1412,46 +1440,41 @@ class IntakePipelineTest {
         service2.commitSummary(shots)
         assertEquals(itemsBefore, repo.items.value)
         assertEquals(upsertsBefore, repo.upsertCount)
-        assertEquals("纠正后开衫", repo.items.value.first { it.id == "item-s1" }.name)
+        assertEquals(
+            "纠正后开衫",
+            repo.items.value.first { it.id == savedHigh.id }.name,
+        )
         assertTrue(store2.loadPending().isEmpty())
     }
 
-    @Test fun roomWrittenButQueueSaveFailsRestartResumesPendingOnce() = runBlocking {
+    @Test fun legacyDirectImportInterruptedDoesNotDuplicateOnResubmit() = runBlocking {
         val repo = FakeItemRepository()
-        val dir = temp.newFolder("intake-room-then-fail")
-        val realStore = FileIntakeQueueStore(dir)
-        var failPending = true
-        val service = IntakeService(
-            repo,
-            flakyStore(realStore, failSavePending = {
-                val fail = failPending
-                failPending = false
-                fail
-            }),
+        val dir = temp.newFolder("intake-legacy-direct")
+        val store = FileIntakeQueueStore(dir)
+        val service = IntakeService(repo, store)
+        val shots = highAndLowShots()
+        // 旧版直入库已写 Room、登记落定前被杀：高置信件已在衣橱，
+        // 登记停在 COMMITTING，低置信件还没进队列。
+        repo.upsertItem(
+            shots[0].recognition!!.toWardrobeItem()!!.copy(id = "item-s1"),
         )
-        val shots = directAndLowShots()
-        realStore.saveDraft(shots)
-        // Room 写成功后、队列写成功前中断：直入库件已在 Room，
-        // 低置信件还没进队列，登记停在 COMMITTING。
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { service.commitSummary(shots) }
-        }
-        assertEquals(1, repo.items.value.size)
-        assertEquals(1, repo.upsertCount)
-        assertTrue(realStore.loadPending().isEmpty())
-        // 重启对账：直入库件凭 Room 证据剔除，低置信件无证据保留续提交。
-        val store2 = FileIntakeQueueStore(dir)
-        val service2 = IntakeService(repo, store2)
-        val kept = service2.reconcileDraft(store2.loadDraft())
+        store.saveDraft(shots)
+        store.saveCommitStates(
+            mapOf(
+                "s1" to ShotCommitState.COMMITTING,
+                "s2" to ShotCommitState.COMMITTING,
+            ),
+        )
+        // 重启对账：旧直入库件凭 Room 证据剔除，低置信件保留续提交。
+        val kept = service.reconcileDraft(store.loadDraft())
         assertEquals(listOf("s2"), kept.map { it.id })
-        // 旧整表草稿重提交：直入库不重写 Room，低置信只入队一次。
-        val result = service2.commitSummary(shots)
-        assertEquals(1, result.directImported.size)
-        assertEquals(1, result.pending.size)
+        // 旧整表草稿重提交：已入库件不补队列造重复，低置信只入队一次。
+        val result = service.commitSummary(shots)
+        assertEquals(listOf("s2"), result.pending.map { it.id })
         assertEquals(1, repo.upsertCount)
-        assertEquals(listOf("pending-s2"), store2.loadPending().map { it.id })
-        assertEquals(ShotCommitState.COMMITTED, store2.loadCommitStates()["s1"])
-        assertEquals(ShotCommitState.COMMITTED, store2.loadCommitStates()["s2"])
+        assertEquals(listOf("pending-s2"), store.loadPending().map { it.id })
+        assertEquals(ShotCommitState.COMMITTED, store.loadCommitStates()["s1"])
+        assertEquals(ShotCommitState.COMMITTED, store.loadCommitStates()["s2"])
     }
 
     @Test fun concurrentCommitSummarySerializedInsideService() = runBlocking {
@@ -1474,16 +1497,19 @@ class IntakePipelineTest {
         }
         val store = FileIntakeQueueStore(temp.newFolder("intake-concurrent"))
         val service = IntakeService(slowRepo, store)
-        val shots = directAndLowShots()
+        val shots = highAndLowShots()
         // 两个入口并发提交同一批：service 内串行，不靠宿主持锁，
-        // 写库不交错、不重复建行、不重复排队。
+        // 不写 Room、不重复排队。
         val first = async { service.commitSummary(shots) }
         val second = async { service.commitSummary(shots) }
         first.await()
         second.await()
-        assertEquals(1, maxActiveUpserts)
-        assertEquals(1, backing.items.value.size)
-        assertEquals(1, backing.upsertCount)
-        assertEquals(listOf("pending-s2"), store.loadPending().map { it.id })
+        assertEquals(0, maxActiveUpserts)
+        assertTrue(backing.items.value.isEmpty())
+        assertEquals(0, backing.upsertCount)
+        assertEquals(
+            listOf("pending-s1", "pending-s2"),
+            store.loadPending().map { it.id },
+        )
     }
 }

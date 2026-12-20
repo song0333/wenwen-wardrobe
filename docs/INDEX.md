@@ -9,6 +9,7 @@
 - DESIGN-SPEC-AUDIT-20261217.md：设计方案预览逐节审计与统一方案，十五屏缺陷、令牌口径、待裁决清单（底栏、图标、搜索口径已按 #48/#49/#50 与 #18 实测更新）
 - DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
 - FLOW-DESIGN-SPEC.md：二级流程设计规范 P0/P1/P2 全量，16–29 页设计包 design-package/v20261218-flow/，设置二级菜单全量
+- ENTRY-MEASURE-300.md：录入分流口径登记（高置信全进总览不直入库）与 20 件样本测量方法、计数口径和可测验收（Issue #300）
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - TRYON-MANUAL-QUEUE.md：试穿手动队列流程、状态、频率阈值与隐私口径
 - TRYON-SEMI-AUTO-QUEUE.md：试穿半自动队列契约、隐私与成本定版（#261/#262）

@@ -5,7 +5,8 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 
 /**
  * 06 录入页状态与纯逻辑。数据先模拟，接口形状按真服务预留：
- * 连拍不打断、批量逐张进度、必填标签不超过 3 个、低置信度进待确认、
+ * 连拍不打断、批量逐张进度、必填标签不超过 3 个、识别一律进待确认
+ * 总览（高置信也不直入库，Issue #300）、
  * 相机权限被拒时给相册批量替代入口、录满 30 件给完成反馈。
  */
 enum class ImportEntry(val title: String, val line1: String, val line2: String) {
@@ -53,9 +54,9 @@ class ImportController(
     val percent: Int get() = (importedCount * 100 / TARGET_COUNT).coerceAtMost(100)
     val isComplete: Boolean get() = importedCount >= TARGET_COUNT
 
-    /** 识别准确的直接入库，拿不准的进待确认并计数，不打断连拍。 */
-    fun recordRecognized(confident: Boolean) {
-        if (confident) importedCount++ else pendingCount++
+    /** 识别完成一律进待确认总览计数，高置信也不直入库，不打断连拍。 */
+    fun recordRecognized() {
+        pendingCount++
     }
 
     /** 待确认核对通过一件：从待确认移到已录入。 */
@@ -73,10 +74,10 @@ class ImportController(
     }
 
     /** 逐张推进批量进度，返回是否全部处理完。 */
-    fun advanceBatch(confident: Boolean): Boolean {
+    fun advanceBatch(): Boolean {
         val done = batchDone ?: return true
         if (done >= batchTotal) return true
-        recordRecognized(confident)
+        recordRecognized()
         batchDone = done + 1
         return batchDone == batchTotal
     }

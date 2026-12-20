@@ -46,10 +46,11 @@ import kotlinx.coroutines.sync.withLock
  * 照片三档复制压缩走 data/photo 的 PhotoStore（主 1600、列表 600、缩略 200，
  * 全部 WebP，内容哈希命名）。本文件负责照片落盘之后的部分：
  * 识别（当前模拟、带演示标签，真 AI 服务后续替换同一接口）、
- * 待确认队列与录入草稿的本机持久化、结束汇总时直入库与确认入库写 Room。
+ * 待确认队列与录入草稿的本机持久化、结束汇总入队与确认入库写 Room。
  *
  * 批次语义按 docs/FLOW-DESIGN-SPEC.md 16 节：连拍过程只复制照片和识别，
- * 拍完进汇总才分流——高置信直入库、低置信进待确认、失败单列。
+ * 拍完进汇总分流（Issue #300）：识别结果一律进待确认总览，
+ * 高置信也不直入库、总览一键批量确认，失败单列。
  * 汇总前移除一件只是不录这一件，不动衣橱已有数据。
  */
 
@@ -66,7 +67,7 @@ interface ClothingRecognizer {
 
 /**
  * 模拟识别：按照片内容哈希确定性选模板，同一张照片每次结果一致。
- * 置信度由哈希派生，一部分达到直入库门槛，一部分进待确认并标原因。
+ * 置信度由哈希派生，一部分达到高置信门槛，一部分标请核对原因。
  * 结果一律带演示标签，不冒充真 AI。必填预填品类、名称、季节三项（Issue #144），
  * 结构化参数一并预填供胶囊核对，不进必填校验。真模型接入前参数来源记 MODEL
  * 但 isDemoRecognition 明示演示，不冒充真 AI。
@@ -79,16 +80,16 @@ class MockClothingRecognizer : ClothingRecognizer {
         val hash = photo.photoHash
         val seed = hash.fold(0) { acc, c -> acc * 31 + c.code }
         val template = TEMPLATES[Math.floorMod(seed, TEMPLATES.size)]
-        // 置信度 0.72..0.97：哈希决定，约四成达到 0.90 直入库门槛。
+        // 置信度 0.72..0.97：哈希决定，约四成达到 0.90 高置信门槛。
         val confidence = 0.72f + Math.floorMod(seed / 7, 26) / 100f
         val percent = (confidence * 100).toInt()
-        val direct = confidence >= FlowImportController.HIGH_CONFIDENCE
-        val uncertain = if (direct) {
+        val high = confidence >= FlowImportController.HIGH_CONFIDENCE
+        val uncertain = if (high) {
             emptySet()
         } else {
             setOf(template.uncertainField)
         }
-        val reason = if (direct) {
+        val reason = if (high) {
             null
         } else {
             "演示识别：${template.uncertainField.reasonText}，请核对"
@@ -119,7 +120,7 @@ class MockClothingRecognizer : ClothingRecognizer {
                     TagParamField.CATEGORY to confidence.toDouble(),
                     TagParamField.WARMTH to (confidence - 0.18f).coerceAtLeast(0.3f).toDouble(),
                 ),
-                uncertainFields = if (direct) {
+                uncertainFields = if (high) {
                     emptySet()
                 } else {
                     setOf(TagParamField.WARMTH)
@@ -1050,7 +1051,6 @@ fun mergeDraftShots(
 
 /** 汇总提交结果：每件的去向与失败原因，失败件照片和识别结果保留可重试。 */
 data class IntakeCommitResult(
-    val directImported: List<CapturedShot>,
     val pending: List<CapturedShot>,
     val failed: List<CapturedShot>,
 )
@@ -1066,7 +1066,7 @@ data class BatchConfirmUndoResult(
 )
 
 /**
- * 录入提交服务：汇总分流写 Room / 入待确认队列，17 页确认写 Room。
+ * 录入提交服务：汇总分流一律入待确认队列，17 页确认才写 Room。
  * 所有写操作失败都抛错或记入 failed，绝不先出队再写库。
  */
 /**
@@ -1123,10 +1123,12 @@ class IntakeService(
     private val serviceMutex = Mutex()
 
     /**
-     * 拍完汇总提交。高置信且必填齐的直入库写 Room；低置信或识别未完的
-     * 进待确认队列并落盘；识别失败的单列。单件写库失败只记这一件失败，
-     * 成功件保留，不整批回滚。提交状态登记见 ShotCommitState：已分流
-     * 落定的旧草稿重提交只报去向，不再写 Room、不再入队。
+     * 拍完汇总提交（Issue #300 分流口径）：识别结果一律进待确认
+     * 队列并落盘，高置信也不直入库、到总览一键批量确认；
+     * 识别失败的单列。提交状态登记见 ShotCommitState：已分流
+     * 落定的旧草稿重提交只报去向，不再入队、不复活已确认件。
+     * 旧版已直入库且提交中断的件凭 Room 证据认作已分流，
+     * 不再补入队列造重复件。
      */
     suspend fun commitSummary(shots: List<CapturedShot>): IntakeCommitResult =
         serviceMutex.withLock { commitSummaryLocked(shots) }
@@ -1150,7 +1152,6 @@ class IntakeService(
 
         val queue = queueStore.loadPending().toMutableList()
         val queuedIds = queue.map { it.id }.toMutableSet()
-        val direct = mutableListOf<CapturedShot>()
         val pending = mutableListOf<CapturedShot>()
         val failed = mutableListOf<CapturedShot>()
         val divertedIds = mutableSetOf<String>()
@@ -1159,45 +1160,18 @@ class IntakeService(
             val alreadyCommitted = states[shot.id] == ShotCommitState.COMMITTED
             when {
                 shot.status == ShotStatus.FAILED -> failed += shot
-                shot.isDirectImport && shot.recognition?.canConfirm == true -> {
-                    val item = shot.recognition.toWardrobeItem()
-                    if (item == null) {
-                        failed += shot.copy(
-                            status = ShotStatus.FAILED,
-                            failureReason = "照片还没存好，没有入库，再试一次",
-                        )
-                    } else {
-                        // 单品 id 由 shot id 确定性派生：汇总末尾保存队列失败或
-                        // 写库后进程回收，重试同一 shot 仍是同 id 更新，不重复建行。
-                        val withId = item.copy(
-                            id = shot.itemId ?: item.id.ifBlank { "item-${shot.id}" },
-                        )
-                        when {
-                            alreadyCommitted -> {
-                                // 已分流落定：旧草稿重提交不许再写 Room，
-                                // 用户纠正确认的结果不被旧识别覆盖。
-                                direct += shot.copy(itemId = withId.id)
-                                divertedIds += shot.id
-                            }
-                            states[shot.id] == ShotCommitState.COMMITTING &&
-                                itemRepository.getItem(withId.id) != null -> {
-                                // 上次提交写库后被杀：单品已在 Room，不重写。
-                                direct += shot.copy(itemId = withId.id)
-                                divertedIds += shot.id
-                            }
-                            else -> try {
-                                val saved = itemRepository.upsertItem(withId)
-                                direct += shot.copy(itemId = saved.id)
-                                divertedIds += shot.id
-                            } catch (e: Exception) {
-                                failed += shot.copy(
-                                    status = ShotStatus.FAILED,
-                                    failureReason = "入库没成功，照片已保留，再试一次",
-                                    itemId = withId.id,
-                                )
-                            }
-                        }
-                    }
+                states[shot.id] == ShotCommitState.COMMITTING &&
+                    shot.isHighConfidence &&
+                    shot.recognition?.canConfirm == true &&
+                    itemRepository.getItem(
+                        shot.itemId?.takeIf { it.isNotBlank() }
+                            ?: shot.recognition.itemId?.takeIf { it.isNotBlank() }
+                            ?: "item-${shot.id}",
+                    ) != null -> {
+                    // 旧版直入库写库后、登记落定前被杀：单品已在
+                    // Room，认作已分流，不补入队列造重复件，
+                    // 也不再报待确认（Issue #300 历史对账）。
+                    divertedIds += shot.id
                 }
                 else -> {
                     val recognition = shot.recognition
@@ -1220,7 +1194,11 @@ class IntakeService(
                         // COMMITTED 的旧草稿不补入队，已确认出队的件不复活。
                         queue += pendingItem
                     }
-                    pending += shot.copy(recognition = pendingItem)
+                    // 回执只报真在队列里的件：已分流且已确认出队的
+                    // 旧草稿重提交不再报待确认，汇总件数与队列一致。
+                    if (pendingItem.id in queuedIds) {
+                        pending += shot.copy(recognition = pendingItem)
+                    }
                     divertedIds += shot.id
                 }
             }
@@ -1236,13 +1214,13 @@ class IntakeService(
             }
         }
         if (finalized) queueStore.saveCommitStates(states)
-        return IntakeCommitResult(direct, pending, failed)
+        return IntakeCommitResult(pending, failed)
     }
 
     /**
      * 启动对账：草稿里已分流的件不再作为可提交输入恢复。
      * COMMITTED 直接剔除；COMMITTING 且去向已有证据（待确认队列里
-     * 有这一件，或直入库单品已在 Room）登记为 COMMITTED 后剔除；
+     * 有这一件，或旧版直入库单品已在 Room）登记为 COMMITTED 后剔除；
      * COMMITTING 无证据保留，重提交时续完去向。没有登记但队列里
      * 已有这一件的旧草稿（登记机制上线前的中断）同样剔除并补登记。
      * 返回仍可继续录入的草稿，调用方把结果写回草稿文件。
@@ -1265,11 +1243,11 @@ class IntakeService(
                 ShotCommitState.COMMITTED -> true
                 ShotCommitState.COMMITTING, null -> {
                     val inQueue = pendingId in queuedIds
-                    val directItemId = shot.itemId
-                        ?: shot.recognition?.itemId
+                    val legacyItemId = shot.itemId?.takeIf { it.isNotBlank() }
+                        ?: shot.recognition?.itemId?.takeIf { it.isNotBlank() }
                         ?: "item-${shot.id}"
-                    val inRoom = shot.isDirectImport &&
-                        itemRepository.getItem(directItemId) != null
+                    val inRoom = shot.isHighConfidence &&
+                        itemRepository.getItem(legacyItemId) != null
                     if (inQueue || inRoom) {
                         states[shot.id] = ShotCommitState.COMMITTED
                         statesChanged = true
@@ -1513,7 +1491,7 @@ class IntakeService(
 
     /**
      * 17 页确认入库：先写 Room，成功后才从队列移除并落盘。
-     * 写库失败抛错，队列和用户已填选择原样保留。直入库纠正带 itemId，
+     * 写库失败抛错，队列和用户已填选择原样保留。纠正件带 itemId，
      * 同 id 更新，不重复建行。
      */
     suspend fun confirmPending(item: PendingItem): WardrobeItem =
@@ -1619,7 +1597,7 @@ class IntakeService(
             BatchConfirmUndoResult(restoredIds = restored, failedIds = failed)
         }
 
-    /** 直入库纠正：已入库件放回待确认队首，确认时同 id 更新。 */
+    /** 纠正已入库件：放回待确认队首，确认时同 id 更新。 */
     suspend fun enqueueCorrection(item: PendingItem): List<PendingItem> =
         serviceMutex.withLock {
             val queue = queueStore.loadPending().filterNot { it.id == item.id }
