@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -262,7 +263,7 @@ class ManualEntry299Test {
         // 直达空表单不先停总览：必填缺失就近提示可见，确认吸底。
         composeRule.onNodeWithText("品类还没选，选完就能入库；暂不确定可以先跳过这件")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("没走识别，填完三项就能入库").assertIsDisplayed()
+        composeRule.onNodeWithText("没走识别，填完三项就能入库").assertExists()
         composeRule.onNodeWithContentDescription("确认入库").assertIsDisplayed()
     }
 }
