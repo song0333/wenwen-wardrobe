@@ -91,6 +91,38 @@ class TryOnPhotoSelectionTest {
     }
 
     @Test
+    fun wornLabelAndCoverCaptionAndDroppedCover() {
+        val worn = TryOnPhotoSelection.select(
+            listOf(
+                input(
+                    "1", "cover",
+                    listOf(
+                        photo(
+                            "p1", "cover", cover = true,
+                            caption = "平铺正面",
+                        ),
+                        photo("p2", "worn", kind = PhotoKind.WORN, sort = 2000),
+                    ),
+                ),
+            ),
+            maxItemPhotos = 5,
+        )
+        assertEquals("封面·平铺正面", worn.picks[0].label)
+        assertEquals("上身图", worn.picks[1].label)
+        val capped = TryOnPhotoSelection.select(
+            (1..6).map { input("$it", "cover$it", emptyList()) },
+            maxItemPhotos = 5,
+        )
+        assertEquals(5, capped.picks.size)
+        assertEquals(1, capped.droppedCoverCount)
+        val blank = TryOnPhotoSelection.select(
+            listOf(input("1", "", emptyList())),
+            maxItemPhotos = 5,
+        )
+        assertTrue(blank.picks.isEmpty())
+    }
+
+    @Test
     fun noPhotoGroupFallsBackToCoverHash() {
         val result = TryOnPhotoSelection.select(
             listOf(input("1", "cover", emptyList())),

@@ -181,6 +181,32 @@ class BackupMultiPhoto272Test {
     }
 
     @Test
+    fun captionTooLongAndDuplicatePhotoIdRejected() {
+        val longCaption = multiItem().let { item ->
+            item.copy(
+                photos = item.photos.mapIndexed { index, photo ->
+                    if (index == 1) photo.copy(caption = "长".repeat(31)) else photo
+                },
+            )
+        }
+        assertThrows(BackupException.Corrupt::class.java) {
+            BackupArchive.read(
+                writePackage(WardrobeData(items = listOf(longCaption))),
+            )
+        }
+        val dupId = multiItem().let { item ->
+            item.copy(
+                photos = item.photos.mapIndexed { index, photo ->
+                    if (index == 1) photo.copy(id = "p1") else photo
+                },
+            )
+        }
+        assertThrows(BackupException.Corrupt::class.java) {
+            BackupArchive.read(writePackage(WardrobeData(items = listOf(dupId))))
+        }
+    }
+
+    @Test
     fun unknownKindRejected() {
         val bad = rebuild(writePackage(WardrobeData(items = listOf(multiItem())))) {
             val items = JSONArray(String(it.getValue("data/items.json")))
