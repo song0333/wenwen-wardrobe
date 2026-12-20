@@ -130,6 +130,7 @@ fun ImportScreen(
             Box(
                 Modifier.align(Alignment.CenterStart)
                     .size(WenwenTokens.Spacing.minTouchTarget)
+                    .semantics { contentDescription = "返回" }
                     .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack),
                 contentAlignment = Alignment.CenterStart,
             ) {
