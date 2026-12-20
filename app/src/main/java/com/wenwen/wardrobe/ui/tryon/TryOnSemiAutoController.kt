@@ -120,7 +120,12 @@ class TryOnSemiAutoController(
                 local
             }
             return Outcome.Failed(
-                TryOnSemiAuto.friendlyError(response.status, response.errorCode),
+                if (response.status >= 500) {
+                    "发送结果还没确认，照片可能已经在队列排队。先点刷新试穿队列看状态，" +
+                        "确认没排上再重试，不要同时手动转发同一套，避免 Marley 收到两份"
+                } else {
+                    TryOnSemiAuto.friendlyError(response.status, response.errorCode)
+                },
                 next,
             )
         }
@@ -146,11 +151,12 @@ class TryOnSemiAutoController(
         if (!config().isConfigured) {
             return Outcome.Failed("试穿队列还没配置好，没法刷新状态。可以改走手动导入", local)
         }
-        if (local.ackPending) {
-            return ackPending(local, nowMillis)
-        }
+        // 待确认取消优先于补 ack：撤回后不再确认下载，只重试删除。
         if (local.cancelUnconfirmed) {
             return cancelLocked(requestId, nowMillis)
+        }
+        if (local.ackPending) {
+            return ackPending(local, nowMillis)
         }
         if (local.state.isTerminal) {
             return Outcome.Ok("请求 $requestId：${local.state.label}。", local)
@@ -170,8 +176,12 @@ class TryOnSemiAutoController(
                 return Outcome.Ok("请求 $requestId：${next.state.label}。", next)
             }
             return Outcome.Failed(
-                "状态还没刷新成功，请求还在队列里，稍后再刷新。" +
-                    TryOnSemiAuto.friendlyError(response.status, response.errorCode),
+                when (response.status) {
+                    401, 403 -> "队列令牌不对或已失效，状态还没刷新成功。" +
+                        "到隐私与数据里检查令牌，请求还在队列里"
+                    429 -> "查得太密了，稍等一会儿再刷新，请求还在队列里"
+                    else -> "状态还没刷新成功，请求还在队列里，稍后再刷新"
+                },
                 local,
             )
         }
@@ -327,6 +337,7 @@ class TryOnSemiAutoController(
         } else {
             val next = local.copy(
                 state = TryOnRemoteState.CANCELLED, cancelUnconfirmed = true,
+                ackPending = false,
                 updatedAtMillis = nowMillis,
             )
             store.upsertRecord(next)

@@ -535,4 +535,39 @@ class TryOnSemiAutoControllerTest {
         assertFalse(controller.recordFor("tryon-0123abcd")!!.ackPending)
         assertEquals(TryOnRemoteState.CANCELLED, controller.recordFor("tryon-0123abcd")?.state)
     }
+
+    @Test fun revokeAckPendingCancelFailureRetriesDeleteNotAck() {
+        val transport = FakeTransport().apply {
+            cancelResponse = TryOnHttpResponse(503, "{}")
+        }
+        val (controller, store, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(
+            TryOnRemoteRecord(
+                "tryon-0123abcd", TryOnRemoteState.DONE, ackPending = true,
+            ),
+        )
+        controller.revokeConsent(now + 10)
+        val after = controller.recordFor("tryon-0123abcd")!!
+        assertTrue(after.cancelUnconfirmed)
+        assertFalse(after.ackPending)
+        transport.cancelResponse = TryOnHttpResponse(200, "{\"status\":\"cancelled\"}")
+        controller.refresh("tryon-0123abcd", now + 20)
+        assertFalse(controller.recordFor("tryon-0123abcd")!!.cancelUnconfirmed)
+        assertFalse(transport.calls.any { it.endsWith("/ack") })
+    }
+
+    @Test fun uploadServerErrorWordingUnknown() {
+        val transport = FakeTransport().apply {
+            createResponse = TryOnHttpResponse(503, "{}")
+        }
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        val outcome = controller.upload(request(), jpeg, listOf(jpeg), now)
+        val message = (outcome as TryOnSemiAutoController.Outcome.Failed).message
+        assertTrue(message.contains("还没确认"))
+        assertFalse(message.contains("还没发出去"))
+    }
 }
