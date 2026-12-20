@@ -11,6 +11,8 @@
 - FLOW-DESIGN-SPEC.md：二级流程设计规范 P0/P1/P2 全量，16–29 页设计包 design-package/v20261218-flow/，设置二级菜单全量
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - TRYON-MANUAL-QUEUE.md：试穿手动队列流程、状态、频率阈值与隐私口径
+- TRYON-SEMI-AUTO-QUEUE.md：试穿半自动队列契约、隐私与成本定版（#261/#262）
+- TRYON-OPERATOR-RUNBOOK.md：旁聊领取回传规程、令牌入机轮换与本地验证（#266）
 - UI-SPECS.md：加载失败空状态、动效清单、无障碍
 - TAG-PARAMS-SPEC.md：结构化标签参数词表、字段约束、来源置信度与筛选口径（Issue #144）
 - SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
