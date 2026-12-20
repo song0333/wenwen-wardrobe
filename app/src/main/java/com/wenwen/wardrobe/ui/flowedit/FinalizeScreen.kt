@@ -310,7 +310,7 @@ private fun FinalizeContent(
                     tryOnGenerator == null -> {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "自动上身预览还没接好，先看本套单品，确认就穿这套不受影响。",
+                            "自动上身预览还没接好，先看本套单品。",
                             style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
