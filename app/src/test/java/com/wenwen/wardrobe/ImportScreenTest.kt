@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
 import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
 import com.wenwen.wardrobe.ui.flowimport.MuseImportStage
@@ -114,7 +115,8 @@ class ImportScreenTest {
         composeRule.onNodeWithText("去设置开启相机").assertIsDisplayed().performClick()
         org.junit.Assert.assertEquals(1, settings)
         composeRule.onNodeWithText("衣橱共7件").assertExists()
-        composeRule.onNodeWithText("先核对待确认 3 件").assertExists().performClick()
+        composeRule.onNodeWithText("先核对待确认 3 件").assertExists()
+            .performScrollTo().performClick()
         org.junit.Assert.assertEquals(
             com.wenwen.wardrobe.ui.navigation.WenwenRoute.PendingConfirm,
             navigated,

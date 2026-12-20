@@ -342,9 +342,14 @@ fun CaptureFlowScreen(
                         retakeTargetId = null
                         if (cameraUnavailable) {
                             statusText = "相机打不开，从相册批量导入，或先确认已拍的"
-                        } else if (permissionDenied && cameraPermanentlyDenied) {
-                            // 永久拒绝点快门不再盲目申请，系统不会弹窗。
-                            statusText = "相机权限已关闭，点上面去设置开启，或从相册导入"
+                        } else if (permissionDenied) {
+                            // 被拒后快门不反复弹权限框（codex 终审 P1）：
+                            // 重新申请只走横幅按钮，永久拒绝去设置。
+                            statusText = if (cameraPermanentlyDenied) {
+                                "相机权限已关闭，点上面去设置开启，或从相册导入"
+                            } else {
+                                "相机权限没开，点上面重新申请，或从相册导入"
+                            }
                         } else if (onShutterRequest != null) {
                             onShutterRequest()
                             statusText = "正在打开相机，拍完自动接着录"
@@ -370,8 +375,12 @@ fun CaptureFlowScreen(
                             statusText = "还没拍，先点快门拍一件"
                         } else if (cameraUnavailable) {
                             statusText = "相机打不开，原图保留，可以从相册添加后再移除这张"
-                        } else if (permissionDenied && cameraPermanentlyDenied) {
-                            statusText = "相机权限已关闭，原图保留，去设置开启后再重拍"
+                        } else if (permissionDenied) {
+                            statusText = if (cameraPermanentlyDenied) {
+                                "相机权限已关闭，原图保留，去设置开启后再重拍"
+                            } else {
+                                "相机权限没开，原图保留，点上面重新申请后再重拍"
+                            }
                         } else if (onShutterRequest != null) {
                             retakeTargetId = latest.id
                             retakeKnownIds = controller.shots.map { it.id }.toSet()
