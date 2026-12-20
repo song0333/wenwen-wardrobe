@@ -4,7 +4,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wenwen.wardrobe.data.local.IntakeItemEntity
 import com.wenwen.wardrobe.data.local.IntakeJobEntity
+import com.wenwen.wardrobe.data.local.Converters
 import com.wenwen.wardrobe.data.local.Migrations
+import com.wenwen.wardrobe.data.local.toDomain
+import com.wenwen.wardrobe.data.local.toEntity
+import com.wenwen.wardrobe.domain.intake.IntakeItemRecord
+import com.wenwen.wardrobe.domain.intake.IntakeJob
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.domain.intake.IntakeFailureCode
 import com.wenwen.wardrobe.domain.intake.IntakeItemStatus
@@ -121,5 +126,35 @@ class IntakeDataLayerTest {
         assertEquals(1, db.intakeJobDao().markCancelled("job-1", now + 3))
         assertEquals(0, db.intakeJobDao().markCancelled("job-1", now + 4))
         assertEquals("hash-a", dao.getByPhotoHash("hash-a")?.photoHash)
+    }
+
+    @Test fun convertersAndMappersRoundTripAndUnknownFallback() {
+        val c = Converters()
+        CaptureSource.entries.forEach {
+            assertEquals(it, c.stringToCaptureSource(c.captureSourceToString(it)))
+        }
+        assertEquals(CaptureSource.BURST, c.stringToCaptureSource("NOPE"))
+        IntakeItemStatus.entries.forEach {
+            assertEquals(it, c.stringToIntakeStatus(c.intakeStatusToString(it)))
+        }
+        assertEquals(IntakeItemStatus.QUEUED, c.stringToIntakeStatus("NOPE"))
+        IntakeFailureCode.entries.forEach {
+            assertEquals(it, c.stringToIntakeFailure(c.intakeFailureToString(it)))
+        }
+        assertNull(c.intakeFailureToString(null))
+        assertNull(c.stringToIntakeFailure(null))
+        assertNull(c.stringToIntakeFailure("NOPE"))
+        val job = IntakeJob(
+            id = "j", source = CaptureSource.BURST, totalCount = 2,
+            createdAt = now, updatedAt = now,
+        )
+        assertEquals(job, job.toEntity().toDomain())
+        val record = IntakeItemRecord(
+            id = "r", jobId = "j", photoHash = "h",
+            status = IntakeItemStatus.FAILED,
+            failureCode = IntakeFailureCode.UNKNOWN, attemptCount = 2,
+            createdAt = now, updatedAt = now,
+        )
+        assertEquals(record, record.toEntity().toDomain())
     }
 }
