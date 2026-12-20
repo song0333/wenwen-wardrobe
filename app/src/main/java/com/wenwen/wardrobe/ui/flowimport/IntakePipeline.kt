@@ -1628,6 +1628,32 @@ class IntakeService(
             next
         }
 
+    /**
+     * B 手动添加入队（Issue #299）：空表单件进同一待确认队列，
+     * 与识别件同库同推荐。必须有照片，无哈希拒绝建件。去重：
+     * 同一张照片已在队列返回那件打开继续填，已在衣橱
+     * （[wardrobePhotoHashes] 含封面与角度图哈希）不建第二件。
+     * 队列读改写在 service 互斥内，落盘后才报已入队。
+     */
+    suspend fun enqueueManual(
+        item: PendingItem,
+        wardrobePhotoHashes: Set<String>,
+    ): ManualEnqueueResult = serviceMutex.withLock {
+        val hash = item.photoHash
+        require(!hash.isNullOrBlank()) { "手动添加必须先有一张照片" }
+        if (hash in wardrobePhotoHashes) {
+            return@withLock ManualEnqueueResult.AlreadyInWardrobe
+        }
+        val queue = queueStore.loadPending()
+        val existing = pendingItemWithPhoto(queue, hash)
+        if (existing != null) {
+            return@withLock ManualEnqueueResult.AlreadyPending(queue, existing)
+        }
+        val next = queue + item
+        queueStore.savePending(next)
+        ManualEnqueueResult.Enqueued(next, item)
+    }
+
     /** 队列编辑/跳过后落盘，顺序和选择都保留。 */
     suspend fun saveQueue(items: List<PendingItem>) {
         serviceMutex.withLock { queueStore.savePending(items) }

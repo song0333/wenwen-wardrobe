@@ -124,12 +124,21 @@ fun PendingConfirmScreen(
     onGoWardrobe: (() -> Unit)? = null,
     onGoToday: (() -> Unit)? = null,
     onGoIntake: (() -> Unit)? = null,
+    /**
+     * 直达逐件一屏表单的件 id（Issue #299 手动添加）：拍或选
+     * 一张后直接进这件的空表单，不先停总览。id 不在队列时
+     * 回总览，不猜件。
+     */
+    initialDetailItemId: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     var statusText by remember { mutableStateOf<String?>(null) }
-    val controller = remember(initialState) {
+    val controller = remember(initialState, initialDetailItemId) {
         when (initialState) {
-            is PendingUiState.Content -> PendingConfirmController(initialState.items)
+            is PendingUiState.Content ->
+                PendingConfirmController(initialState.items).also { c ->
+                    if (initialDetailItemId != null) c.select(initialDetailItemId)
+                }
             else -> PendingConfirmController()
         }
     }
@@ -140,7 +149,13 @@ fun PendingConfirmScreen(
     var confirming by remember { mutableStateOf(false) }
     // 总览是入口（Issue #234）：先看全队列筛选计数，点件进逐件表单。
     // 重拍失败反馈在逐件表单里，带反馈进来直接进详情，不让总览挡住恢复操作。
-    var inDetail by remember { mutableStateOf(retakeNotice != null) }
+    var inDetail by remember(initialDetailItemId) {
+        mutableStateOf(
+            retakeNotice != null ||
+                (initialDetailItemId != null &&
+                    controller.queue.any { it.id == initialDetailItemId }),
+        )
+    }
     var filter by remember { mutableStateOf(PendingFilter.ALL) }
     var lastDeleted by remember { mutableStateOf<DeletedPending?>(null) }
     var deletedIds by remember { mutableStateOf<Set<String>>(emptySet()) }

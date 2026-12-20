@@ -93,6 +93,11 @@ fun CaptureFlowScreen(
     /** 汇总提交：宿主写 Room/入队后回结果汇总，传 null 表示提交失败保留本页。 */
     onFinishRequest: ((IntakeSummary, (IntakeSummary?) -> Unit) -> Unit)? = null,
     showRetryCamera: Boolean = false,
+    /**
+     * 识别失败手动出口（Issue #299）：失败件不重试识别，
+     * 用这张照片进一屏空表单自己填。为空不显示，不假装可填。
+     */
+    onManualFillFailed: ((CapturedShot) -> Unit)? = null,
     /** 宿主导入汇总（压缩包导入），跳页后仍可见。 */
     notice: String? = null,
 ) {
@@ -212,6 +217,14 @@ fun CaptureFlowScreen(
                         onCorrectDirectImported(shot)
                         statusText = "打开${shot.label}查看并修改"
                     },
+                    onManualFillFailed = onManualFillFailed?.let { manual ->
+                        { shot: CapturedShot ->
+                            // 先清汇总快照：手动填成功后这一件离开草稿，
+                            // 返回本页不再看到旧失败行；没成功草稿还在。
+                            summary = null
+                            manual(shot)
+                        }
+                    },
                 )
             }
             else -> {
@@ -263,6 +276,16 @@ fun CaptureFlowScreen(
                         }
                     },
                 )
+                if (controller.hasFailure && onManualFillFailed != null) {
+                    Spacer(Modifier.height(10.dp))
+                    controller.failedShots.forEach { shot ->
+                        FlowSecondaryButton(
+                            text = "${shot.label}识别失败，手动填这一件",
+                            onClick = { onManualFillFailed(shot) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
                 if (controller.hasFailure) {
                     Spacer(Modifier.height(10.dp))
                     FlowMessageCard(
@@ -619,6 +642,7 @@ private fun CaptureSummary(
     onRetryFailed: () -> Unit,
     onGoPending: () -> Unit,
     onCorrectDirect: (CapturedShot) -> Unit,
+    onManualFillFailed: ((CapturedShot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     Column(Modifier.fillMaxWidth()) {
@@ -673,6 +697,15 @@ private fun CaptureSummary(
                     color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(4.dp))
+            }
+            if (onManualFillFailed != null) {
+                summary.failed.forEach { shot ->
+                    FlowSecondaryButton(
+                        text = "${shot.label}手动填这一件",
+                        onClick = { onManualFillFailed(shot) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
             }
             FlowSecondaryButton("只重试失败件", onRetryFailed)
         }

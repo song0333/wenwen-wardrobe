@@ -103,6 +103,13 @@ fun ImportScreen(
     onMuseSummaryGoPending: (() -> Unit)? = null,
     /** 宿主导入汇总或失败提示，显示在底部状态行。 */
     notice: String? = null,
+    /**
+     * B 手动添加次级入口（Issue #299）：拍一张或从相册选一张，
+     * 不识别直接进一屏空表单。必须有照片，不做无照片件。
+     * 为空保持演示状态文案，不假装已打开相机或相册。
+     */
+    onManualCamera: (() -> Unit)? = null,
+    onManualAlbum: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -276,6 +283,35 @@ fun ImportScreen(
                     },
                 )
                 Spacer(Modifier.height(12.dp))
+                // B 手动添加次级入口（Issue #299）：不抢主按钮，
+                // 拍或选一张进空表单自己填，不走识别。
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FlowSecondaryButton(
+                        text = "手动添加 · 拍一张",
+                        onClick = {
+                            if (onManualCamera != null) {
+                                onManualCamera()
+                            } else {
+                                statusText = "拍一张，自己填品类、名称、季节"
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlowSecondaryButton(
+                        text = "手动添加 · 选一张",
+                        onClick = {
+                            if (onManualAlbum != null) {
+                                onManualAlbum()
+                            } else {
+                                statusText = "从相册选一张，自己填品类、名称、季节"
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth().height(16.dp)
