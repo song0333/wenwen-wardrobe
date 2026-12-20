@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -294,32 +296,42 @@ private fun TodayHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
+                // 热区真 44 高（增量终审 P2）：父行固定 20 会把
+                // height(44) 压回 20。requiredHeight 不受父约束，
+                // 整体上移 22 让热区底边停在大卡上方不被大卡抢触摸，
+                // 文字贴底留 5，视觉位置与日期行对齐不变。
+                Box(
                     modifier = Modifier
-                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .offset(y = (-22).dp)
+                        .requiredHeight(WenwenTokens.Spacing.minTouchTarget)
                         .clickable { onWeatherClick() }
                         .semantics {
                             role = Role.Button
                             contentDescription = "查看天气，打开本地天气应用"
                         }
                         .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        "查看天气",
-                        style = WenwenTokens.Typography.label.copy(
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(12.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "查看天气",
+                            style = WenwenTokens.Typography.label.copy(
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
                 }
             }
             if (weatherNotice != null) {
@@ -492,7 +504,10 @@ private fun TodayOutfitSection(
     // 失败明说且不假装撤销成功；成功再恢复卡片与喜好分。
     val onUndoSwipe: () -> Unit = {
         val pending = pendingUndo
-        if (pending != null && controller.canUndoSwipe && !toggleBusy) {
+        // 换套动画中禁止撤销（增量终审 P2）：换套协程会清
+        // pendingUndo，撤销回调若后到只取消落库喜欢却恢复不了
+        // 喜好分与控制器状态。等换套结束撤销入口随凭据一并消失。
+        if (pending != null && controller.canUndoSwipe && !toggleBusy && !swapping) {
             toggleBusy = true
             scope.launch {
                 val error = if (pending.liked && !pending.wasRoomLiked && !isDemo) {
@@ -728,7 +743,7 @@ private fun TodayOutfitSection(
                     Box(
                         modifier = Modifier
                             .height(WenwenTokens.Spacing.minTouchTarget)
-                            .clickable { onUndoSwipe() }
+                            .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
                             .semantics {
                                 role = Role.Button
                                 contentDescription = "撤销刚才的滑动"
