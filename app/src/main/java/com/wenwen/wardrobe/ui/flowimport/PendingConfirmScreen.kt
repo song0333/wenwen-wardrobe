@@ -670,7 +670,7 @@ fun PendingConfirmScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         FlowStatusText(statusText)
         if (showBatchAction) {
             Spacer(Modifier.height(8.dp))
@@ -716,7 +716,7 @@ fun PendingConfirmScreen(
             val orderIds = visibleItems.map { it.id }
                 .ifEmpty { controller.queue.map { it.id } }
             val position = orderIds.indexOf(item.id)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
             FlowPrimaryButton(
                 text = when {
                     confirming -> "正在入库…"
@@ -1420,7 +1420,7 @@ private fun PendingForm(
                 style = WenwenTokens.Typography.body
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
-                maxLines = 2,
+                maxLines = 1,
             )
             Spacer(Modifier.height(4.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
