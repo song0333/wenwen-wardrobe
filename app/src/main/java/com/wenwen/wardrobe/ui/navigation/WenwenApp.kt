@@ -176,8 +176,11 @@ import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.ManualEnqueueResult
 import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
 import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
+import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
+import com.wenwen.wardrobe.ui.flowimport.shouldDeleteManualSourceOnFailure
 import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
 import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
 import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
@@ -1040,6 +1043,11 @@ fun WenwenApp(
     // 照片复制拿到哈希之前一直可凭它重试，进程重启不丢唯一原图。
     var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRetakeItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // B 手动添加拍照中（Issue #299）：与连拍、重拍共用相机启动器，
+    // 靠这个标记分流结果；进程回收后凭它回收手动照片不走识别。
+    var pendingManualCamera by rememberSaveable { mutableStateOf(false) }
+    // 手动添加成功直达一屏表单的件 id，普通进待确认先看总览。
+    var pendingFocusItemId by remember { mutableStateOf<String?>(null) }
     // 启动恢复门禁：草稿和队列读完前到达的相机/相册结果先暂存，
     // 恢复合并后按顺序放行，不整表覆盖旧草稿、不放弃旧草稿。
     val intakeRestoreBuffer = remember { IntakeRestoreBuffer<() -> Unit>() }
@@ -1664,17 +1672,200 @@ fun WenwenApp(
         }
     }
 
+    fun openPendingQueue(focusItemId: String? = null) {
+        pendingFocusItemId = focusItemId
+        pendingState = when {
+            intakeLoadError != null && intakeQueue.isEmpty() ->
+                PendingUiState.Error(intakeLoadError!!)
+            intakeQueue.isEmpty() -> PendingUiState.Empty
+            else -> PendingUiState.Content(intakeQueue)
+        }
+        pendingSessionSeq++
+        navigator.navigate(WenwenRoute.PendingConfirm)
+    }
+
+    /**
+     * B 手动添加（Issue #299）：照片落盘后建空表单件进同一待确认
+     * 队列直达 A 一屏，不走识别、不做无照片件。去重：同一张照片
+     * 已在待确认打开那件，已在衣橱明示不建第二件。取消拍或选
+     * 不建件。识别失败件手动填成功后离开草稿，失败保留原草稿。
+     */
+    fun manualBlockedNotice(): String? = when {
+        !intakeReal || intakeService == null -> "本地库还没接好，手动添加还没开始"
+        roomItems == null -> "衣橱还在读取，稍后再手动添加"
+        intakeQueueLoadFailed || intakeDraftCorrupt ->
+            "待确认或草稿读取失败，先别重复录入，重启 App 再试"
+        else -> null
+    }
+
+    fun wardrobePhotoHashes(): Set<String> =
+        roomItems.orEmpty().flatMap { item ->
+            listOf(item.photoHash) + item.photos.map { it.photoHash }
+        }.toSet()
+
+    fun enqueueManualItem(item: PendingItem, failedShot: CapturedShot?) {
+        val service = intakeService ?: return
+        scope.launch {
+            try {
+                val result = withContext(intakePersistDispatcher) {
+                    intakePersistMutex.withLock {
+                        service.enqueueManual(item, wardrobePhotoHashes())
+                    }
+                }
+                when (result) {
+                    is ManualEnqueueResult.Enqueued -> {
+                        intakeQueue = refreshPhotoPaths(result.queue)
+                        if (failedShot != null) {
+                            intakeShots = intakeShots.filterNot {
+                                it.id == failedShot.id
+                            }
+                            persistDraft(intakeShots)
+                            deleteShotSource(failedShot)
+                        }
+                        importNotice = null
+                        openPendingQueue(focusItemId = result.item.id)
+                    }
+                    is ManualEnqueueResult.AlreadyPending -> {
+                        intakeQueue = refreshPhotoPaths(result.queue)
+                        if (failedShot != null) {
+                            intakeShots = intakeShots.filterNot {
+                                it.id == failedShot.id
+                            }
+                            persistDraft(intakeShots)
+                            deleteShotSource(failedShot)
+                        }
+                        importNotice = "这张照片已经在待确认里，打开那件继续填"
+                        openPendingQueue(focusItemId = result.existing.id)
+                    }
+                    ManualEnqueueResult.AlreadyInWardrobe -> {
+                        importNotice = "这张照片已经在衣橱里了，没有再建一件"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                importNotice = "手动添加没存上，照片和已录的都保留，再试一次"
+            }
+        }
+    }
+
+    fun processManualUri(
+        uri: Uri,
+        extraPhotoHashes: List<String> = emptyList(),
+        failedShot: CapturedShot? = null,
+    ) {
+        val store = photoStore ?: return
+        manualBlockedNotice()?.let {
+            importNotice = it
+            return
+        }
+        scope.launch {
+            intakeMutex.withLock {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        store.importFromUri(context.contentResolver, uri)
+                    }
+                    val item = manualPendingItem(
+                        id = "pending-manual-" +
+                            IntakeService.newShotId().removePrefix("shot-"),
+                        photoHash = imported.photoHash,
+                        photoPath = imported.files[PhotoTier.LIST]?.absolutePath,
+                        extraPhotoHashes = extraPhotoHashes,
+                    )
+                    // 识别失败件的相机原图等入队成功再删，入队失败
+                    // 草稿来源还在可重试；新拍手动件照片已落盘可删缓存。
+                    if (failedShot == null) deleteCameraCache(uri)
+                    enqueueManualItem(item, failedShot)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 识别失败件的来源是草稿唯一恢复源，再导入
+                    // 失败也保留，清出空间后还能重试；成功入队
+                    // 后 enqueueManualItem 才清理来源。
+                    if (shouldDeleteManualSourceOnFailure(failedShot)) {
+                        deleteCameraCache(uri)
+                    }
+                    importNotice =
+                        (e as? PhotoImportException)?.message
+                            ?: if (failedShot != null) {
+                                "这张照片没存上，原图和草稿都保留，清出空间后再试"
+                            } else {
+                                "这张照片没存上，手动添加没开始，换一张再试"
+                            }
+                }
+            }
+        }
+    }
+
+    fun manualFromFailedShot(shot: CapturedShot) {
+        manualBlockedNotice()?.let {
+            importNotice = it
+            return
+        }
+        val hash = shot.photoHash
+        val store = photoStore
+        when {
+            hash != null && store != null -> enqueueManualItem(
+                manualPendingItem(
+                    id = "pending-manual-" +
+                        IntakeService.newShotId().removePrefix("shot-"),
+                    photoHash = hash,
+                    photoPath = store.resolve(hash, PhotoTier.LIST).absolutePath,
+                    extraPhotoHashes =
+                        shot.recognition?.photos?.map { it.hash }.orEmpty(),
+                ),
+                failedShot = shot,
+            )
+            shot.sourceUri != null ->
+                processManualUri(Uri.parse(shot.sourceUri), failedShot = shot)
+            else -> importNotice = "这一件的原图来源已失效，移除后重新拍或选一张手动填"
+        }
+    }
+
+    val manualAlbumLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) {
+            // 取消选图不建件，明示没有手动添加。
+            importNotice = "已取消手动添加，没有建件"
+        } else if (!intakeRestoreBuffer.offer { processManualUri(uri) }) {
+            processManualUri(uri)
+        }
+    }
+    fun launchManualAlbum() {
+        manualBlockedNotice()?.let {
+            importNotice = it
+            return
+        }
+        try {
+            manualAlbumLauncher.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            importNotice = "相册打不开，手动添加没开始，可以拍一张手动填"
+        }
+    }
+
     fun handleCameraResultNow(success: Boolean, uriText: String?, retakeId: String?) {
         if (!success || uriText == null) {
-            // 取消拍照不改原批次，清理无效临时文件。
+            // 取消拍照不改原批次，清理无效临时文件；手动添加取消不建件。
+            if (pendingManualCamera) {
+                pendingManualCamera = false
+                importNotice = "已取消手动添加，没有建件"
+            }
             uriText?.let { deleteCameraCache(Uri.parse(it)) }
             return
         }
         val uri = Uri.parse(uriText)
-        if (retakeId == null) {
-            enqueueIntakeUri(uri, intakeSource)
-        } else {
-            replacePendingPhoto(uri, retakeId)
+        when {
+            pendingManualCamera -> {
+                pendingManualCamera = false
+                processManualUri(uri)
+            }
+            retakeId == null -> enqueueIntakeUri(uri, intakeSource)
+            else -> replacePendingPhoto(uri, retakeId)
         }
     }
     fun handleCameraResult(success: Boolean) {
@@ -1749,7 +1940,10 @@ fun WenwenApp(
             // 17 页重拍在本页明示失败并给相册替换/重新申请权限。
             pendingCameraUri = null
             pendingRetakeItemId = null
-            if (retakeItemId != null) {
+            if (pendingManualCamera) {
+                pendingManualCamera = false
+                importNotice = "相机打不开，手动添加没开始，可以从相册选一张手动填"
+            } else if (retakeItemId != null) {
                 intakeRetakeNotice =
                     "相机打不开，重拍没成功。原来的照片和选择保留，" +
                     "可以从相册选一张替换，或重新申请相机权限。"
@@ -1764,6 +1958,9 @@ fun WenwenApp(
         if (granted) {
             intakeCameraDenied = false
             launchCamera(pendingRetakeItemId)
+        } else if (pendingManualCamera) {
+            pendingManualCamera = false
+            importNotice = "相机权限没开，手动添加没开始。可以从相册选一张手动填。"
         } else if (pendingRetakeItemId != null) {
             // 17 页重拍权限被拒：在 17 页明示，不只改 16 页拒绝状态。
             pendingRetakeItemId = null
@@ -1774,8 +1971,9 @@ fun WenwenApp(
             intakeCameraDenied = true
         }
     }
-    fun requestCamera(retakeItemId: String? = null) {
+    fun requestCamera(retakeItemId: String? = null, manual: Boolean = false) {
         pendingRetakeItemId = retakeItemId
+        pendingManualCamera = manual
         if (retakeItemId != null) intakeRetakeNotice = null
         if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -1787,16 +1985,14 @@ fun WenwenApp(
         }
     }
 
-    fun openPendingQueue() {
-        pendingState = when {
-            intakeLoadError != null && intakeQueue.isEmpty() ->
-                PendingUiState.Error(intakeLoadError!!)
-            intakeQueue.isEmpty() -> PendingUiState.Empty
-            else -> PendingUiState.Content(intakeQueue)
+    fun launchManualCamera() {
+        manualBlockedNotice()?.let {
+            importNotice = it
+            return
         }
-        pendingSessionSeq++
-        navigator.navigate(WenwenRoute.PendingConfirm)
+        requestCamera(manual = true)
     }
+
 
     // 各页 onNavigate 统一走这里（终审 P1）：真实模式进待确认必须先
     // openPendingQueue 按当前 intakeQueue 刷新 pendingState 并换会话，
@@ -1937,12 +2133,14 @@ fun WenwenApp(
             }
             if (cameraFile != null && cameraFile.length() > 0) {
                 val retakeId = pendingRetakeItemId
+                val manual = pendingManualCamera
                 pendingCameraUri = null
                 pendingRetakeItemId = null
-                if (retakeId == null) {
-                    enqueueIntakeUri(pendingUri, intakeSource)
-                } else {
-                    replacePendingPhoto(pendingUri, retakeId)
+                pendingManualCamera = false
+                when {
+                    manual -> processManualUri(pendingUri)
+                    retakeId == null -> enqueueIntakeUri(pendingUri, intakeSource)
+                    else -> replacePendingPhoto(pendingUri, retakeId)
                 }
             }
         }
@@ -3698,6 +3896,16 @@ fun WenwenApp(
                         navigateRoute(WenwenRoute.PendingConfirm)
                     },
                     notice = importNotice,
+                    onManualCamera = if (intakeReal) {
+                        { launchManualCamera() }
+                    } else {
+                        null
+                    },
+                    onManualAlbum = if (intakeReal) {
+                        { launchManualAlbum() }
+                    } else {
+                        null
+                    },
                 )
             } else if (route == WenwenRoute.Match) {
                 MatchScreen(
@@ -4230,6 +4438,11 @@ fun WenwenApp(
                     },
                     onRetryOpenCamera = { if (intakeReal) requestCamera() },
                     showRetryCamera = intakeReal,
+                    onManualFillFailed = if (intakeReal) {
+                        { shot -> manualFromFailedShot(shot) }
+                    } else {
+                        null
+                    },
                 )
             } else if (route == WenwenRoute.PendingConfirm) {
                 key(pendingSessionSeq) {
@@ -4386,6 +4599,7 @@ fun WenwenApp(
                         onGoIntake = {
                             navigator.navigate(WenwenRoute.Import)
                         },
+                        initialDetailItemId = pendingFocusItemId,
                     )
                 }
             } else if (route == WenwenRoute.ItemSelector) {

@@ -109,6 +109,8 @@ import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
 import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
 import com.wenwen.wardrobe.ui.flowimport.MuseImportState
 import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
@@ -1769,6 +1771,34 @@ MyOutfitsShot(
         capture("src/test/screenshots/flow-import-pending-multi-dark.png")
     }
 
+    @Test fun manualEmptyFormLight() {
+        val manual = manualPendingItem("pending-manual-shot", "f".repeat(64))
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(listOf(manual)),
+                    initialDetailItemId = manual.id,
+                )
+            }
+        }
+        capture("src/test/screenshots/manual-empty-form-light.png")
+    }
+
+    @Test fun manualEmptyFormDark() {
+        val manual = manualPendingItem("pending-manual-shot", "f".repeat(64))
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(listOf(manual)),
+                    initialDetailItemId = manual.id,
+                )
+            }
+        }
+        capture("src/test/screenshots/manual-empty-form-dark.png")
+    }
+
     @Test fun flowImportPendingBatchSeasonLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
@@ -1883,6 +1913,22 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
         }
         capture("src/test/screenshots/import-content-dark.png")
+    }
+
+    @Test fun importManualEntryLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }
+        }
+        composeRule.onNodeWithContentDescription("手动添加 · 拍一张").performScrollTo()
+        capture("src/test/screenshots/import-manual-entry-light.png")
+    }
+
+    @Test fun importManualEntryDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
+        }
+        composeRule.onNodeWithContentDescription("手动添加 · 拍一张").performScrollTo()
+        capture("src/test/screenshots/import-manual-entry-dark.png")
     }
 
     @Test fun importEmptyLight() {
