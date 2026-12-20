@@ -538,7 +538,7 @@ class MatchController(
         empties.forEach { slot ->
             val pick = recommendedBySlot[slot] ?: optionsOf(slot)
                 .sortedWith(
-                    wearSignalComparator(wearSignals) { it.id }
+                    wearSignalComparator<MatchItem>(wearSignals) { it.id }
                         .thenBy { poolItems.indexOf(it) },
                 )
                 .firstOrNull()
