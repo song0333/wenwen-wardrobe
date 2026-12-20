@@ -1,0 +1,41 @@
+name: tmp-record-323
+on:
+  push:
+    branches: [feat/trust-p0-8-style]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: head
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e41d29952384238dc3b9fd4c816faa1af6bee37f
+          path: before
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Record head baselines
+        working-directory: head
+        run: ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.styleContentLight" --tests "com.wenwen.wardrobe.ScreenshotTest.styleContentDark" --tests "com.wenwen.wardrobe.ScreenshotTest.styleInsufficientLight" --tests "com.wenwen.wardrobe.ScreenshotTest.styleInsufficientDark" --no-daemon
+      - name: Record before baselines
+        working-directory: before
+        run: ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.styleContentLight" --tests "com.wenwen.wardrobe.ScreenshotTest.styleContentDark" --tests "com.wenwen.wardrobe.ScreenshotTest.styleInsufficientLight" --tests "com.wenwen.wardrobe.ScreenshotTest.styleInsufficientDark" --no-daemon
+      - name: Collect
+        run: |
+          mkdir -p out/head out/before
+          cp head/app/src/test/screenshots/style-*.png out/head/
+          cp before/app/src/test/screenshots/style-*.png out/before/
+          git -C head rev-parse HEAD > out/head-sha.txt
+          git -C before rev-parse HEAD > out/before-sha.txt
+          sha256sum out/head/*.png out/before/*.png | tee out/sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: style-323-record
+          path: out/
+          retention-days: 7
