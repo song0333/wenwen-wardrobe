@@ -684,7 +684,9 @@ fun PendingConfirmScreen(
                     )
                 },
             )
-            if (batchPreview.skipCount > 0 && batchPreview.readyCount > 0) {
+            // 跳过构成始终显示（终审 P2）：ready 为 0 时更要说清
+            // 缺必填与待核对各几件，不然只剩一句暂无可确认。
+            if (batchPreview.skipCount > 0) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "跳过的 ${batchPreview.skipCount} 件留待确认：" +

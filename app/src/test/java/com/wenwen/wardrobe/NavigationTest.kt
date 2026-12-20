@@ -7,6 +7,7 @@ import com.wenwen.wardrobe.ui.navigation.BackGestureGuard
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
 import com.wenwen.wardrobe.ui.navigation.wenwenSaveableStateKey
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.shouldRefreshPendingQueue
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -612,5 +613,41 @@ class NavigationTest {
         assertFalse(keyed.tryAccept(2_010, "page-c"))
         assertTrue(keyed.tryAccept(2_020, "page-b"))
         assertFalse(keyed.tryAccept(2_030, "page-b"))
+    }
+
+    // 终审 P1：录入页主按钮等入口 onNavigate(PendingConfirm) 在真实
+    // 模式必须先 openPendingQueue 刷新 pendingState，裸 navigate 会
+    // 看到初始空队列或旧队列；演示模式不刷新，免清演示队列。
+    @Test fun realPendingNavigationRefreshesQueueFirst() {
+        assertTrue(shouldRefreshPendingQueue(WenwenRoute.PendingConfirm, true))
+        assertFalse(shouldRefreshPendingQueue(WenwenRoute.PendingConfirm, false))
+        assertFalse(shouldRefreshPendingQueue(WenwenRoute.Import, true))
+        assertFalse(shouldRefreshPendingQueue(WenwenRoute.Today, true))
+        // 宿主接线审计：各页 onNavigate 与 Muse 摘要去待确认都走
+        // navigateRoute，不许再出现裸 navigator.navigate(it) 绕过刷新。
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        var host: File? = null
+        repeat(5) {
+            val fromRoot = File(
+                dir,
+                "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenApp.kt",
+            )
+            val fromModule = File(
+                dir,
+                "src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenApp.kt",
+            )
+            if (host == null && fromRoot.isFile) host = fromRoot
+            if (host == null && fromModule.isFile) host = fromModule
+            dir = dir?.parentFile
+        }
+        val source = host?.readText()
+            ?: error("找不到 WenwenApp.kt，user.dir=${System.getProperty("user.dir")}")
+        assertFalse(
+            "onNavigate 裸跳绕过待确认队列刷新",
+            "navigator.navigate(it)" in source,
+        )
+        assertTrue("navigateRoute(it)" in source)
+        assertTrue("navigateRoute(WenwenRoute.PendingConfirm)" in source)
+        assertTrue("openPendingQueue()" in source)
     }
 }

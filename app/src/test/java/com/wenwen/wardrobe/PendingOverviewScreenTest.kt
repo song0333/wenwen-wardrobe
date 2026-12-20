@@ -10,6 +10,7 @@ import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
@@ -249,6 +250,46 @@ class PendingOverviewScreenTest {
         )
         assertEquals(accepted, decoded)
         assertTrue(decoded.isReadyForBatch)
+    }
+
+    /** 终审 P2：ready 为 0 时跳过构成仍显示，缺必填与待核对各几件。 */
+    @Test fun zeroReadyStillShowsSkipComposition() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(
+                        listOf(
+                            PendingItem(
+                                id = "missing",
+                                name = "缺品类件",
+                                aiLine = "missing",
+                                confidencePercent = 82,
+                                categoryLabel = "请选择品类",
+                                category = null,
+                                seasons = setOf(Season.SPRING),
+                            ),
+                            PendingItem(
+                                id = "unverified",
+                                name = "待核对件",
+                                aiLine = "unverified",
+                                confidencePercent = 82,
+                                categoryLabel = "上衣",
+                                category =
+                                    com.wenwen.wardrobe.domain.model.Category.TOP,
+                                seasons = setOf(Season.SPRING),
+                                uncertainFields = setOf(PendingField.SEASON),
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("暂无可直接确认的件，跳过 2 件")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "跳过的 2 件留待确认：缺必填 1 件、待核对 1 件",
+        ).assertIsDisplayed()
     }
 
     /** Issue #271：多图件总览角标、逐件角度图条、点选设封面记 USER。 */
