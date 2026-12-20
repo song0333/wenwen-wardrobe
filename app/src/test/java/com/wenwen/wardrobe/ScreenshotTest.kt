@@ -1266,6 +1266,28 @@ class ScreenshotTest {
         capture("src/test/screenshots/flow-import-pending-detail-dark.png")
     }
 
+    @Test fun flowImportPendingBatchSeasonLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量改季节").performClick()
+        composeRule.onNodeWithContentDescription("目标季节冬").performClick()
+        capture("src/test/screenshots/flow-import-pending-batch-season-light.png")
+    }
+
+    @Test fun flowImportPendingBatchSeasonDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量改季节").performClick()
+        composeRule.onNodeWithContentDescription("目标季节冬").performClick()
+        capture("src/test/screenshots/flow-import-pending-batch-season-dark.png")
+    }
+
     @Test fun importContentLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }

@@ -10,6 +10,8 @@ import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
+import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
+import com.wenwen.wardrobe.ui.flowimport.MuseImportStage
 import com.wenwen.wardrobe.ui.flowimport.MuseImportState
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import java.io.ByteArrayOutputStream
@@ -377,5 +379,80 @@ class MuseImportDataTest {
         val summary = service.importMusePackage(bytes, ::importedPhoto, now = 2000)
         assertTrue(summary.alreadyImported)
         assertTrue(store.loadPending().isEmpty())
+    }
+
+    /** Issue #239：进度三阶段件数、失败详情、包详情总件数。 */
+    @Test fun progressStagesFailureDetailsAndPackageTotals() = runBlocking {
+        val (service, _) = service()
+        val bytes = buildPackage(
+            items = listOf(itemJson("item-001"), itemJson("item-002", name = "黑色长裤")),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        val flaky: (ByteArray) -> ImportedPhoto = { data ->
+            if (data.contentEquals(jpeg(9))) throw IllegalStateException("存储不足")
+            importedPhoto(data)
+        }
+        val progress = mutableListOf<MuseImportProgress>()
+        val summary = service.importMusePackage(bytes, flaky, now = 1000) {
+            progress += it
+        }
+        // 三阶段顺序：校验（总件数未知）→ 逐件导入 → 落盘收尾。
+        assertEquals(MuseImportStage.VALIDATING, progress.first().stage)
+        assertEquals(0, progress.first().total)
+        assertEquals(MuseImportStage.FINISHING, progress.last().stage)
+        val importing = progress.filter { it.stage == MuseImportStage.IMPORTING }
+        assertTrue(importing.isNotEmpty())
+        assertTrue(importing.all { it.total == 2 })
+        assertEquals(listOf(0, 1, 2), importing.map { it.processed })
+        assertEquals(2, progress.last().processed)
+        assertEquals(1, progress.last().queued)
+        assertEquals(1, progress.last().failed)
+        // 包详情只报件数：总件数与三类计数对得上。
+        assertEquals(2, summary.totalItems)
+        assertEquals(
+            summary.totalItems,
+            summary.queued + summary.skippedDuplicates + summary.failed,
+        )
+        // 失败详情带衣服名和原因，界面可直接列出。
+        assertEquals(1, summary.failures.size)
+        assertEquals("item-002", summary.failures[0].itemId)
+        assertEquals("黑色长裤", summary.failures[0].itemName)
+        assertTrue(summary.failures[0].reason.contains("重新导入"))
+    }
+
+    /** Issue #239：续导时已处理件计入进度，件数仍对得上总件数。 */
+    @Test fun resumeProgressCountsSkippedProcessedItems() = runBlocking {
+        val dir = temp.newFolder()
+        val (service, _) = service(dir)
+        val bytes = buildPackage(
+            items = listOf(itemJson("item-001"), itemJson("item-002", name = "黑色长裤")),
+            photos = mapOf(
+                "photos/item-001.jpg" to jpeg(1),
+                "photos/item-002.jpg" to jpeg(9),
+            ),
+        )
+        var failSecond = true
+        val flaky: (ByteArray) -> ImportedPhoto = { data ->
+            if (failSecond && data.contentEquals(jpeg(9))) {
+                throw IllegalStateException("存储不足")
+            }
+            importedPhoto(data)
+        }
+        service.importMusePackage(bytes, flaky, now = 1000)
+        failSecond = false
+        val (restarted, _) = service(dir)
+        val progress = mutableListOf<MuseImportProgress>()
+        val summary = restarted.importMusePackage(bytes, flaky, now = 2000) {
+            progress += it
+        }
+        assertEquals(MuseImportState.COMPLETED, summary.state)
+        assertEquals(2, progress.last().processed)
+        assertEquals(2, progress.last().total)
+        // 本轮只新排队失败件，续导跳过的已排队件不算本轮新增。
+        assertEquals(1, progress.last().queued)
+        assertEquals(0, summary.failures.size)
     }
 }
