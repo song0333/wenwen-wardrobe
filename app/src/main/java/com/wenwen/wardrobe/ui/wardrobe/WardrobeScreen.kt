@@ -1306,14 +1306,26 @@ internal fun WardrobeFilterDrawerContent(
                 TagParamField.WARMTH, TagParamField.STYLE_TAGS,
                 TagParamField.OCCASIONS, TagParamField.FORMALITY,
             ).forEach { field ->
-                val spec = paramSpec(field)
+                // 子品类不在参数规格表里（旧 sheet 同样特判），选项直取枚举。
+                val title = if (field == TagParamField.SUBCATEGORY) {
+                    "子品类"
+                } else {
+                    paramSpec(field).title
+                }
+                val options = if (field == TagParamField.SUBCATEGORY) {
+                    Subcategory.entries.map {
+                        com.wenwen.wardrobe.ui.tagparams.ParamOption(it.name, it.label)
+                    }
+                } else {
+                    paramSpec(field).options
+                }
                 val selectedKey = draftParamSelectedKey(param, field)
-                DrawerSectionTitle(spec.title)
+                DrawerSectionTitle(title)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    spec.options.forEach { option ->
+                    options.forEach { option ->
                         val selected = option.key == selectedKey
                         WardrobeChip(
                             label = option.label,

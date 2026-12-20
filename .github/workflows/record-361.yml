@@ -50,3 +50,4 @@ jobs:
         with:
           name: wardrobe-filter-361
           path: app/src/test/screenshots/*.png
+# re-record after subcategory fix
