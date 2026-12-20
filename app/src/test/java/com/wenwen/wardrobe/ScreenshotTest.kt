@@ -888,22 +888,24 @@ MyOutfitsShot(
     // surfaceContainerHigh / surfaceContainer 映射，亮暗各一份。
     @Test fun defaultAlertDialogLight() {
         setDefaultAlertDialog(darkTheme = false)
-        captureDialog("src/test/screenshots/default-alert-dialog-light.png")
+        captureDialog("../docs/pr-evidence/default-alert-dialog-light.png")
     }
 
     @Test fun defaultAlertDialogDark() {
         setDefaultAlertDialog(darkTheme = true)
-        captureDialog("src/test/screenshots/default-alert-dialog-dark.png")
+        captureDialog("../docs/pr-evidence/default-alert-dialog-dark.png")
     }
 
     @Test fun defaultDropdownMenuLight() {
         setDefaultDropdownMenu(darkTheme = false)
-        captureDialog("src/test/screenshots/default-dropdown-menu-light.png")
+        composeRule.waitForIdle()
+        captureDialog("../docs/pr-evidence/default-dropdown-menu-light.png")
     }
 
     @Test fun defaultDropdownMenuDark() {
         setDefaultDropdownMenu(darkTheme = true)
-        captureDialog("src/test/screenshots/default-dropdown-menu-dark.png")
+        composeRule.waitForIdle()
+        captureDialog("../docs/pr-evidence/default-dropdown-menu-dark.png")
     }
 
     private fun setDefaultAlertDialog(darkTheme: Boolean) {

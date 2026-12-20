@@ -46,7 +46,7 @@ jobs:
         with:
           name: dialog-289
           path: |
-            app/src/test/screenshots/default-*.png
+            docs/pr-evidence/default-*.png
             app/src/test/screenshots/favorites-*.png
             app/src/test/screenshots/likes-*.png
             app/src/test/screenshots/match-content-*.png
