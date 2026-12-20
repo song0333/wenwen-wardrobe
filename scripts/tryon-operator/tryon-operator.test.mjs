@@ -1,0 +1,80 @@
+// Unit tests for the operator CLI pure helpers (#266).
+// Run: node --test scripts/tryon-operator/tryon-operator.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  CliError, detectImageType, isInsideGitWorktree, parseArgs, validateBaseUrl,
+} from "./tryon-operator.mjs";
+
+test("https base accepted and normalized", () => {
+  assert.equal(
+    validateBaseUrl("https://queue.example.workers.dev/"),
+    "https://queue.example.workers.dev");
+  assert.equal(
+    validateBaseUrl("https://queue.example.com/prefix"),
+    "https://queue.example.com/prefix");
+});
+
+test("missing base rejected, no default", () => {
+  assert.throws(() => validateBaseUrl(""), CliError);
+  assert.throws(() => validateBaseUrl(undefined), CliError);
+});
+
+test("remote http rejected even with local switch", () => {
+  assert.throws(
+    () => validateBaseUrl("http://queue.example.com", { allowLocalHttp: true }),
+    /HTTPS/);
+  assert.throws(
+    () => validateBaseUrl("http://192.168.1.10:8787", { allowLocalHttp: true }),
+    /HTTPS/);
+});
+
+test("loopback http only with explicit switch", () => {
+  assert.throws(() => validateBaseUrl("http://127.0.0.1:8787"), /TRYON_ALLOW_LOCAL_HTTP/);
+  assert.throws(() => validateBaseUrl("http://localhost:8787"), /TRYON_ALLOW_LOCAL_HTTP/);
+  assert.equal(
+    validateBaseUrl("http://127.0.0.1:8787", { allowLocalHttp: true }),
+    "http://127.0.0.1:8787");
+});
+
+test("userinfo, query and fragment rejected", () => {
+  assert.throws(() => validateBaseUrl("https://user:pass@queue.example.com"), CliError);
+  assert.throws(() => validateBaseUrl("https://queue.example.com/?token=x"), CliError);
+  assert.throws(() => validateBaseUrl("https://queue.example.com/#x"), CliError);
+});
+
+test("image magic sniffing", () => {
+  assert.equal(detectImageType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])).ext, "jpg");
+  assert.equal(
+    detectImageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])).ext, "png");
+  const webp = new Uint8Array([
+    ...new TextEncoder().encode("RIFF"), 0, 0, 0, 0,
+    ...new TextEncoder().encode("WEBP"),
+  ]);
+  assert.equal(detectImageType(webp).ext, "webp");
+  assert.equal(detectImageType(new TextEncoder().encode("not an image")), null);
+  assert.equal(detectImageType(new Uint8Array([])), null);
+});
+
+test("argv cannot carry token or claimId", () => {
+  assert.throws(() => parseArgs(["list", "--token", "x"]), CliError);
+  assert.throws(() => parseArgs(["claim", "tryon-00000001", "--claim-id", "x"]), CliError);
+  const parsed = parseArgs(["fail", "tryon-00000001", "--reason", "看不清"]);
+  assert.equal(parsed.command, "fail");
+  assert.equal(parsed.flags.reason, "看不清");
+});
+
+test("git worktree detection", () => {
+  const root = mkdtempSync(join(tmpdir(), "tryon-operator-test-"));
+  try {
+    assert.equal(isInsideGitWorktree(root), false);
+    mkdirSync(join(root, ".git"));
+    mkdirSync(join(root, "sub"));
+    assert.equal(isInsideGitWorktree(join(root, "sub")), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -226,6 +226,13 @@ jobs:
         run: |
           python3 -m py_compile scripts/*.py
           for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Test tryon operator scripts
+        # 旁聊领取工具零依赖 Node 脚本：单测 + 本地端到端自检
+        # （MemoryStore 起真实接口，建请求到删除审计完整圈，#266）
+        run: |
+          node --version
+          node --test scripts/tryon-operator/tryon-operator.test.mjs
+          node scripts/tryon-operator/e2e-local.mjs
       - name: Install Pillow
         run: pip install --quiet 'pillow>=11,<13'
       - name: Check screenshot baseline size
