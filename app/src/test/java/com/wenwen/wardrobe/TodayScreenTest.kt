@@ -149,7 +149,6 @@ class TodayScreenTest {
     @Test fun reduceMotionSwipeStillRecordsPreferenceAndUndoExpires() {
         // 终审 P1：减少动效不位移，但左右滑入口保留；撤回 5 秒到期消失。
         val preferences = mutableListOf<Boolean>()
-        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TodayScreen(
@@ -161,13 +160,12 @@ class TodayScreenTest {
                 )
             }
         }
-        composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithContentDescription("演示素材，试穿效果，共 5 件单品")
             .performTouchInput { swipeRight() }
-        composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         assertEquals(listOf(true), preferences)
         composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(5_200)
         composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertDoesNotExist()
         // 到期只清入口，已记喜欢不回滚
