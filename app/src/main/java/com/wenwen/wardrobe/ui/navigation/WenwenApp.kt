@@ -2002,7 +2002,16 @@ fun WenwenApp(
                 cameraAccessNow() == CameraAccess.DENIED_PERMANENT
             if (pendingManualCamera) {
                 pendingManualCamera = false
-                importNotice = "相机权限没开，手动添加没开始。可以从相册选一张手动填。"
+                if (permanent) {
+                    importNotice =
+                        "相机权限已关闭，手动添加没开始。可以从相册选一张手动填，" +
+                        "或去设置里开启相机。"
+                    intakeCameraDenied = true
+                    intakeCameraPermanentlyDenied = true
+                    intakeCameraUnavailable = false
+                } else {
+                    importNotice = "相机权限没开，手动添加没开始。可以从相册选一张手动填。"
+                }
             } else if (pendingRetakeItemId != null) {
                 // 17 页重拍权限被拒：在 17 页明示，不只改 16 页拒绝状态。
                 pendingRetakeItemId = null
