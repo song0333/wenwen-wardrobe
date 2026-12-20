@@ -130,12 +130,12 @@ class SystemBackScreenTest {
         composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
         composeRule.onNodeWithContentDescription("衣橱").performClick()
         composeRule.onNodeWithContentDescription("打开设置").performClick()
-        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+        composeRule.onNodeWithText("主题外观").assertIsDisplayed()
         composeRule.onNodeWithText("通知").performScrollTo().performClick()
         systemBack()
         assertFalse(activity.isFinishing)
-        // 设置列表保留滚动位置，外观模式可能在首屏上方，只断言存在
-        composeRule.onNodeWithText("外观模式").assertExists()
+        // 设置列表保留滚动位置，主题外观可能在首屏上方，只断言存在
+        composeRule.onNodeWithText("主题外观").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
         composeRule.onNodeWithText("我的衣橱").assertExists()

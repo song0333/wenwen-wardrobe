@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
@@ -116,6 +117,50 @@ class PendingOverviewScreenTest {
         composeRule.onNodeWithText("已批量删除 3 件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("撤销批量删除").performClick()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
+    }
+
+    /** Issue #239：批量确认入库可整批撤销，件回到待确认总览。 */
+    @Test fun batchConfirmThenUndoRestoresAll() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        composeRule.onNodeWithText("已批量入库 3 件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("撤销批量入库").performClick()
+        composeRule.onNodeWithText("已撤销入库 3 件，回到待确认").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
+    }
+
+    /** Issue #239：整批撤销部分失败只恢复成功的，失败件保留撤销条重试。 */
+    @Test fun batchConfirmUndoPartialFailureKeepsRetryBar() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    onConfirmRequest = { _, done -> done(true) },
+                    onUndoConfirmRequest = { items, _, done ->
+                        done(
+                            BatchConfirmUndoResult(
+                                restoredIds = listOf(items.first().id),
+                                failedIds = items.drop(1).map { it.id },
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        composeRule.onNodeWithContentDescription("撤销批量入库").performClick()
+        composeRule.onNodeWithText("已撤销 1 件，2 件没撤销成，还在衣橱里，可以再试")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("已批量入库 2 件").assertIsDisplayed()
     }
 
     /** Issue #239：批量改季节先预览再应用，整队通知宿主落盘。 */

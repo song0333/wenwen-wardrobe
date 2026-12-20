@@ -144,6 +144,22 @@ class PendingOverviewControllerTest {
         assertEquals(4, c.queue.size)
     }
 
+    @Test fun batchConfirmUndoRestoresOrderAndIdempotent() {
+        val c = PendingConfirmController(
+            listOf(pending("a"), pending("b"), pending("c"), pending("d")),
+        )
+        val snapshots = c.batchConfirmSnapshots(setOf("b", "d"))
+        snapshots.forEach { assertTrue(c.confirmById(it.item.id)) }
+        assertEquals(listOf("a", "c"), c.queue.map { it.id })
+        assertEquals(2, c.confirmed.size)
+        assertEquals(2, c.restoreConfirmedBatch(snapshots))
+        assertEquals(listOf("a", "b", "c", "d"), c.queue.map { it.id })
+        assertTrue(c.confirmed.isEmpty())
+        // 重复撤销不重复插入
+        assertEquals(0, c.restoreConfirmedBatch(snapshots))
+        assertEquals(4, c.queue.size)
+    }
+
     @Test fun batchConfirmableSkipsMissingRequired() {
         val c = PendingConfirmController(
             listOf(pending("ok"), pending("nocat", category = null), pending("noseason", seasons = emptySet())),

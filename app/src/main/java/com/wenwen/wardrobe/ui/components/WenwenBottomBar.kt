@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,6 +78,8 @@ fun WenwenBottomBar(
     selectedTab: WenwenRoute,
     onSelectTab: (WenwenRoute) -> Unit,
     modifier: Modifier = Modifier,
+    /** 减少动效（Issue #239）：药丸滑动与按压缩放直接落位，不动画。 */
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
@@ -122,7 +125,11 @@ fun WenwenBottomBar(
             val pillCenter = gap + tabWidth / 2 + (tabWidth + gap) * selectedIndex
             val pillX by animateDpAsState(
                 targetValue = pillCenter - WenwenTokens.BottomBar.pillWidth / 2,
-                animationSpec = tween(WenwenTokens.BottomBar.pillSlideMs),
+                animationSpec = if (reduceMotion) {
+                    snap()
+                } else {
+                    tween(WenwenTokens.BottomBar.pillSlideMs)
+                },
                 label = "bottomBarPillX",
             )
             val pressedStates = tabs.map { tab ->
@@ -156,7 +163,11 @@ fun WenwenBottomBar(
                             isSelected -> WenwenTokens.BottomBar.selectedScale
                             else -> 1f
                         },
-                        animationSpec = tween(WenwenTokens.BottomBar.pillSlideMs),
+                        animationSpec = if (reduceMotion) {
+                            snap()
+                        } else {
+                            tween(WenwenTokens.BottomBar.pillSlideMs)
+                        },
                         label = "bottomBarTabScale",
                     )
                     Column(

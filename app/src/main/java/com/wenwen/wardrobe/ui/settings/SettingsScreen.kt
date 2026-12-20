@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe.ui.settings
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,18 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +40,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
-import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -60,43 +52,29 @@ import com.wenwen.wardrobe.update.UpdateInstaller
 data class SettingsScreenshotFixture(
     val versionName: String,
     val backupSummary: String,
-    val storageSummary: String,
 ) {
     companion object {
         val Design09 = SettingsScreenshotFixture(
             versionName = "0.1.0",
             backupSummary = "上次备份 12月15日",
-            storageSummary = "186 MB",
         )
     }
 }
 
-/** 09 设置页。严格按设计包：居中衬线标题、细 chevron、白卡细描边、蜜桃小开关、分段米底。 */
+/** 09 设置页。居中衬线标题、细 chevron、白卡细描边；每项设置只有一个入口，开关本体在二级页（Issue #239 重复入口清理）。 */
 @Composable
 fun SettingsScreen(
-    appearance: AppearanceMode = AppearanceMode.System,
-    onAppearanceChange: (AppearanceMode) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     screenshotFixture: SettingsScreenshotFixture? = null,
     onNavigate: (WenwenRoute) -> Unit = {},
-    /** 宿主共享状态（与 23/27/28 同一真源）；为空时读本机偏好，截图与独立预览用。 */
-    sharedReminder: Boolean? = null,
-    onReminderChange: ((Boolean) -> Unit)? = null,
-    sharedReduceMotion: Boolean? = null,
-    onReduceMotionChange: ((Boolean) -> Unit)? = null,
+    /** 每日提醒摘要：开启时是时间，关闭时宿主传"已关闭"。开关本体只在 23 页。 */
     reminderTimeLabel: String = "早上 7:30",
     /** 宿主真数据摘要（26 备份页同一数据源）；为空显示暂无，不冒充已统计。 */
     backupSummary: String? = null,
-    storageSummary: String? = null,
 ) {
     val context = LocalContext.current
     val colors = LocalWenwenColors.current
-    val prefs = remember { context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE) }
-    var localReduceMotion by remember { mutableStateOf(prefs.getBoolean("reduce-motion", false)) }
-    var localReminder by remember { mutableStateOf(prefs.getBoolean("reminder", true)) }
-    val reduceMotion = sharedReduceMotion ?: localReduceMotion
-    val reminder = sharedReminder ?: localReminder
     val version = screenshotFixture?.versionName
         ?: remember { UpdateInstaller.currentVersion(context).first }
     val navigationBarBottom =
@@ -138,64 +116,14 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(27.dp))
 
+        // 外观三档与减少动效开关只在 27 主题外观页，09 不再内嵌第二套（Issue #239）。
         Group("外观") {
-            Row(
-                Modifier.fillMaxWidth().height(47.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("外观模式", style = WenwenTokens.Typography.body, color = colors.textPrimary)
-                Spacer(Modifier.weight(1f))
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.width(190.dp).height(28.dp).align(Alignment.Center)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .background(colors.settingsSegmentTrack),
-                    )
-                    Row(
-                        Modifier.width(190.dp).height(44.dp).padding(horizontal = 2.dp).selectableGroup(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                    AppearanceMode.entries.forEach { item ->
-                        val selected = appearance == item
-                        Box(
-                            Modifier.height(44.dp)
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.RadioButton,
-                                    onClick = { onAppearanceChange(item) },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.clip(WenwenTokens.Radius.capsule)
-                                    .background(
-                                        if (selected) colors.chipSelected
-                                        else colors.settingsSegmentTrack,
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    item.label,
-                                    style = WenwenTokens.Typography.caption,
-                                    color = if (selected) colors.onChipSelected
-                                    else colors.textSecondary,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    }
-                }
-            }
-            Divider()
-            SwitchRow("减少动效", reduceMotion) {
-                if (onReduceMotionChange != null) {
-                    onReduceMotionChange(it)
-                } else {
-                    localReduceMotion = it
-                    prefs.edit().putBoolean("reduce-motion", it).apply()
-                }
-            }
+            ValueRow(
+                "主题外观",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.ThemeSettings) },
+            )
         }
         Spacer(Modifier.height(22.dp))
 
@@ -210,18 +138,10 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(22.dp))
 
+        // 每日提醒开关与时间只在 23 提醒页，09 只报摘要进二级页。
         Group("提醒") {
-            SwitchRow("每日搭配提醒", reminder) {
-                if (onReminderChange != null) {
-                    onReminderChange(it)
-                } else {
-                    localReminder = it
-                    prefs.edit().putBoolean("reminder", it).apply()
-                }
-            }
-            Divider()
             ValueRow(
-                "提醒时间",
+                "每日搭配提醒",
                 reminderTimeLabel,
                 chevron = true,
                 onClick = { onNavigate(WenwenRoute.ReminderSettings) },
@@ -229,33 +149,13 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(22.dp))
 
+        // 备份、恢复、存储、回收站都在 26 页，09 只留一个入口，不四行同去一页。
         Group("数据") {
             ValueRow(
-                "备份衣橱",
+                "备份与恢复",
                 screenshotFixture?.backupSummary ?: backupSummary ?: "暂无备份",
                 chevron = true,
                 demoValue = screenshotFixture != null,
-                onClick = { onNavigate(WenwenRoute.BackupSettings) },
-            )
-            Divider()
-            ValueRow(
-                "从备份恢复",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.BackupSettings) },
-            )
-            Divider()
-            ValueRow(
-                "存储占用",
-                screenshotFixture?.storageSummary ?: storageSummary ?: "暂无统计",
-                demoValue = screenshotFixture != null,
-                onClick = { onNavigate(WenwenRoute.BackupSettings) },
-            )
-            Divider()
-            ValueRow(
-                "回收站",
-                "",
-                chevron = true,
                 onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
         }
@@ -284,15 +184,7 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(22.dp))
 
-        // 27/28/29 在 09 设计图没有对应行，滚动底部补入口，首屏不变。
         Group("更多设置") {
-            ValueRow(
-                "主题外观",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.ThemeSettings) },
-            )
-            Divider()
             ValueRow(
                 "通知",
                 "",
@@ -333,33 +225,6 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun Divider() {
     HorizontalDivider(color = LocalWenwenColors.current.bottomBarBorder)
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = LocalWenwenColors.current
-    Row(
-        Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = WenwenTokens.Typography.body, color = colors.textPrimary)
-        Spacer(Modifier.weight(1f))
-        // 蜜桃小开关：轨道 44x26，拇指 22，整行是触摸目标
-        Box(
-            Modifier.size(width = 44.dp, height = 26.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(if (checked) colors.accentPink else colors.settingsSegmentTrack)
-                .padding(2.dp),
-        ) {
-            Box(
-                Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                    .size(22.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.settingsSwitchThumb),
-            )
-        }
-    }
 }
 
 @Composable

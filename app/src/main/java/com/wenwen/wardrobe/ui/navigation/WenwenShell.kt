@@ -25,6 +25,7 @@ fun WenwenShell(
     showsBottomBar: Boolean,
     selectedTab: WenwenRoute,
     onSelectTab: (WenwenRoute) -> Unit,
+    reduceMotion: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -42,6 +43,7 @@ fun WenwenShell(
             WenwenBottomBar(
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
+                reduceMotion = reduceMotion,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -70,6 +72,7 @@ fun TodayRouteContent(
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     /** 进试穿带当前套（Issue #233）。 */
     onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
+    reduceMotion: Boolean = false,
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -77,6 +80,7 @@ fun TodayRouteContent(
         showsBottomBar = true,
         selectedTab = WenwenRoute.Today,
         onSelectTab = onSelectTab,
+        reduceMotion = reduceMotion,
     ) {
         TodayScreen(
             onNavigate = onNavigate,
@@ -91,6 +95,7 @@ fun TodayRouteContent(
             onToggleFavorite = onToggleFavorite,
             onToggleLike = onToggleLike,
             onOpenTryOn = onOpenTryOn,
+            reduceMotion = reduceMotion,
         )
     }
 }

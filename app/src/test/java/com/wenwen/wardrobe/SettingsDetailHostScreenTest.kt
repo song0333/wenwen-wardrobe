@@ -34,7 +34,7 @@ class SettingsDetailHostScreenTest {
         composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
         composeRule.onNodeWithContentDescription("衣橱").performClick()
         composeRule.onNodeWithContentDescription("打开设置").performClick()
-        composeRule.onNodeWithText("外观模式").assertIsDisplayed()
+        composeRule.onNodeWithText("主题外观").assertIsDisplayed()
     }
 
     private fun openAndBack(entry: String, marker: String, scroll: Boolean = false) {
@@ -51,18 +51,21 @@ class SettingsDetailHostScreenTest {
         )
         composeRule.onNodeWithContentDescription("返回").performClick()
         // 返回设置页保留滚动位置（Issue #183 页面状态保留），
-        // 外观模式可能不在首屏，滚回再断言
-        composeRule.onNodeWithText("外观模式").performScrollTo().assertIsDisplayed()
+        // 主题外观可能不在首屏，滚回再断言
+        composeRule.onNodeWithText("主题外观").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun dailyReminderSharedAcross23And28AndPersisted() {
+    @Test fun dailyReminderOnlyIn23AndPersisted() {
         launchToSettings()
-        // 28 关每日搭配
+        // 28 不再重复每日搭配开关（Issue #239）
         composeRule.onNodeWithText("通知").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条").performClick()
+        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条")
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("返回").performClick()
-        // 23 同一开关已关，提醒时间行禁用文案仍在
-        composeRule.onNodeWithText("提醒时间").performClick()
+        // 23 是每日提醒开关唯一处，关掉后 09 摘要报已关闭并落盘
+        composeRule.onNodeWithText("每日搭配提醒").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("每日搭配提醒，已开启").performClick()
+        composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.onNodeWithText("已关闭").assertIsDisplayed()
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
@@ -88,7 +91,7 @@ class SettingsDetailHostScreenTest {
     @Test fun backupPageShowsPickFileEntryAndHonestUnwiredWithoutDatabase() {
         // 宿主测试不注入 database：执行未接线必须明示，不假装可恢复。
         launchToSettings()
-        composeRule.onNodeWithText("备份衣橱").performScrollTo().performClick()
+        composeRule.onNodeWithText("备份与恢复").performScrollTo().performClick()
         composeRule.onNodeWithText("照片和记录都在本机").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("从备份恢复，默认合并，可选覆盖")
             .performClick()
@@ -98,8 +101,8 @@ class SettingsDetailHostScreenTest {
 
     @Test fun allSevenSettingsEntriesOpenAndReturn() {
         launchToSettings()
-        openAndBack("提醒时间", "每天最多一条，不催不愧疚")
-        openAndBack("备份衣橱", "照片和记录都在本机", scroll = true)
+        openAndBack("每日搭配提醒", "每天最多一条，不催不愧疚")
+        openAndBack("备份与恢复", "照片和记录都在本机", scroll = true)
         openAndBack("检查更新", "更新渠道", scroll = true)
         openAndBack("关于文文衣橱", "设计与规范", scroll = true)
         openAndBack("主题外观", "底栏形态", scroll = true)

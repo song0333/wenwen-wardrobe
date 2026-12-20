@@ -324,6 +324,14 @@ data class DeletedPending(
     val nextId: String?,
 )
 
+/** 批量确认撤销快照（Issue #239）：确认前的位置，整批撤销时插回原处。 */
+data class ConfirmedPending(
+    val item: PendingItem,
+    val index: Int,
+    val previousId: String?,
+    val nextId: String?,
+)
+
 class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     private val _queue = initialItems.toMutableList()
     private val _confirmed = mutableListOf<PendingItem>()
@@ -389,18 +397,30 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
 
     /** 撤销删除：插回原相邻件之间，相邻件已出队时按原位置钳制插入。 */
     fun undoDelete(deleted: DeletedPending): Boolean {
-        if (_queue.any { it.id == deleted.item.id }) return false
-        val afterPrevious = deleted.previousId?.let { pid ->
+        if (!insertAtSnapshot(deleted.item, deleted.index, deleted.previousId, deleted.nextId)) {
+            return false
+        }
+        if (deletedCount > 0) deletedCount--
+        return true
+    }
+
+    /** 按快照位置插回队列；已在队列返回 false，不重复插（撤销幂等）。 */
+    private fun insertAtSnapshot(
+        item: PendingItem,
+        index: Int,
+        previousId: String?,
+        nextId: String?,
+    ): Boolean {
+        if (_queue.any { it.id == item.id }) return false
+        val afterPrevious = previousId?.let { pid ->
             _queue.indexOfFirst { it.id == pid }
         }?.takeIf { it >= 0 }?.plus(1)
-        val beforeNext = deleted.nextId?.let { nid ->
+        val beforeNext = nextId?.let { nid ->
             _queue.indexOfFirst { it.id == nid }
         }?.takeIf { it >= 0 }
-        val insertAt = afterPrevious ?: beforeNext
-            ?: deleted.index.coerceIn(0, _queue.size)
-        _queue.add(insertAt, deleted.item)
-        if (deletedCount > 0) deletedCount--
-        selectedId = deleted.item.id
+        val insertAt = afterPrevious ?: beforeNext ?: index.coerceIn(0, _queue.size)
+        _queue.add(insertAt, item)
+        selectedId = item.id
         return true
     }
 
@@ -487,6 +507,32 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     /** 撤销批量删除：逆序恢复到原相邻位置，已在队列的件不重复插。 */
     fun undoBatchDelete(deleted: List<DeletedPending>): Int =
         deleted.asReversed().count { undoDelete(it) }
+
+    /** 批量确认前拍位置快照，只收必填齐的件（Issue #239 整批撤销）。 */
+    fun batchConfirmSnapshots(ids: Set<String>): List<ConfirmedPending> =
+        _queue.withIndex()
+            .filter { (_, item) -> item.id in ids && item.canConfirm }
+            .map { (index, item) ->
+                ConfirmedPending(
+                    item = item,
+                    index = index,
+                    previousId = _queue.getOrNull(index - 1)?.id,
+                    nextId = _queue.getOrNull(index + 1)?.id,
+                )
+            }
+
+    /**
+     * 整批撤销确认：把已入库件插回原位置并移出已确认名单。
+     * 已在队列的件不重复插（重复撤销幂等），返回实际恢复件数。
+     */
+    fun restoreConfirmedBatch(snapshots: List<ConfirmedPending>): Int =
+        snapshots.asReversed().count { snapshot ->
+            val restored = insertAtSnapshot(
+                snapshot.item, snapshot.index, snapshot.previousId, snapshot.nextId,
+            )
+            if (restored) _confirmed.removeAll { it.id == snapshot.item.id }
+            restored
+        }
 
     fun confirmCurrent(): Boolean {
         val item = current ?: return false

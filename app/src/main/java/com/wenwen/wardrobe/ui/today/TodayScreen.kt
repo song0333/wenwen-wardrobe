@@ -120,6 +120,8 @@ fun TodayScreen(
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     /** 进试穿带当前滑到的套（Issue #233），宿主存所选套再导航。 */
     onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
+    /** 减少动效（Issue #239）：大卡不拖动位移、不飞出，按钮直接切换。 */
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     var uiState by remember(initialState) { mutableStateOf(initialState) }
@@ -217,6 +219,7 @@ fun TodayScreen(
                         onWeatherClick = onWeatherClick,
                         weatherNotice = weatherNotice,
                         onOpenTryOn = onOpenTryOn,
+                        reduceMotion = reduceMotion,
                     )
                 }
             }
@@ -249,6 +252,7 @@ fun TodayScreen(
                 onWeatherClick = onWeatherClick,
                 weatherNotice = weatherNotice,
                 onOpenTryOn = onOpenTryOn,
+                reduceMotion = reduceMotion,
             )
         }
     }
@@ -411,6 +415,7 @@ private fun TodayOutfitSection(
     onWeatherClick: () -> Unit = {},
     weatherNotice: String? = null,
     onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -559,6 +564,7 @@ private fun TodayOutfitSection(
             swapping = swapping,
             isDemo = isDemo,
             flyRequest = flyRequest,
+            reduceMotion = reduceMotion,
             photoFileFor = photoFileFor,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
@@ -952,6 +958,7 @@ private fun TryOnHero(
     isDemo: Boolean,
     /** 底部按钮飞出请求（方向加序号，Issue #232），与手势同一飞出流程。 */
     flyRequest: Pair<Boolean, Int>? = null,
+    reduceMotion: Boolean = false,
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onSwipe: (TodaySwipe) -> Unit,
@@ -970,6 +977,11 @@ private fun TryOnHero(
     // 按钮与无障碍动作统一飞出（Issue #232）：标记随位移渐显，
     // 动画完成才提交滑动，与手势过阈值飞出口径一致。
     fun requestFly(liked: Boolean) {
+        if (reduceMotion) {
+            // 减少动效：不飞出，直接提交滑动，按钮与无障碍动作同义。
+            onSwipe(if (liked) TodaySwipe.LIKE else TodaySwipe.SKIP)
+            return
+        }
         if (flying) return
         offsetJob?.cancel()
         flying = true
@@ -1022,8 +1034,8 @@ private fun TryOnHero(
                 .background(colors.productCardBackground)
                 // 跟手水平拖拽，竖滑仍归页面滚动；判定纯逻辑在
                 // todaySwipeDecision，单测覆盖。松手回弹或飞出。
-                .pointerInput(swipeThresholdPx, outfit.id) {
-                    detectHorizontalDragGestures(
+                .pointerInput(swipeThresholdPx, outfit.id, reduceMotion) {
+                    if (!reduceMotion) detectHorizontalDragGestures(
                         onDragStart = {
                                 if (!flying) {
                                     offsetJob?.cancel()

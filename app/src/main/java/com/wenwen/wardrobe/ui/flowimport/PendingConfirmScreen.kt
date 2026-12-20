@@ -98,6 +98,12 @@ fun PendingConfirmScreen(
      * 失败回调 false，当前件和已填选择原样保留。为空保持演示行为。
      */
     onConfirmRequest: ((PendingItem, (Boolean) -> Unit) -> Unit)? = null,
+    /**
+     * 整批撤销确认（Issue #239）：宿主删 Room 行并恢复落盘队列，
+     * 逐件报 restored/failed，本页只恢复成功的件，失败的保留撤销条重试。
+     * 为空保持演示行为，本页本地恢复。
+     */
+    onUndoConfirmRequest: ((List<PendingItem>, Long, (BatchConfirmUndoResult) -> Unit) -> Unit)? = null,
     /** 队列编辑、跳过、确认后通知宿主落盘，重启不丢。 */
     onQueueChange: ((List<PendingItem>) -> Unit)? = null,
     /**
@@ -141,6 +147,13 @@ fun PendingConfirmScreen(
     var batchMode by remember { mutableStateOf(false) }
     var batchSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var lastBatchDeleted by remember { mutableStateOf<List<DeletedPending>>(emptyList()) }
+    // 批量确认整批撤销（Issue #239）：只记本批成功入库的件，失败件不进撤销条。
+    var lastBatchConfirmed by remember {
+        mutableStateOf<List<ConfirmedPending>>(emptyList())
+    }
+    var undoingBatchConfirm by remember { mutableStateOf(false) }
+    // 本批确认起始时间：宿主据此只删本批新建行，纠正件原行保留。
+    var lastBatchConfirmedAt by remember { mutableStateOf(0L) }
     // 批量改季节（Issue #239）：先选目标季节看预览，朋友改过的件跳过。
     var showBatchSeason by remember { mutableStateOf(false) }
     var batchSeasonTarget by remember { mutableStateOf<Set<Season>>(emptySet()) }
@@ -347,17 +360,24 @@ fun PendingConfirmScreen(
                             "批量确认入库",
                             enabled = !confirming && batchSelected.isNotEmpty(),
                         ) {
-                            val targets = controller.batchConfirmable(batchSelected)
+                            val snapshots = controller.batchConfirmSnapshots(batchSelected)
+                            val targets = snapshots.map { it.item }
                             val skipped = batchSelected.size - targets.size
                             if (targets.isEmpty()) {
                                 refresh("选中的件都还差必填，先逐件补齐再入库")
                             } else {
                                 confirming = true
+                                val batchStartedAt = System.currentTimeMillis()
                                 var done = 0
                                 var failed = 0
+                                val succeeded = mutableListOf<ConfirmedPending>()
                                 fun next(index: Int) {
                                     if (index >= targets.size) {
                                         confirming = false
+                                        if (succeeded.isNotEmpty()) {
+                                            lastBatchConfirmed = succeeded.toList()
+                                            lastBatchConfirmedAt = batchStartedAt
+                                        }
                                         batchSelected = batchSelected -
                                             controller.confirmed.map { it.id }.toSet()
                                         if (controller.current == null) batchMode = false
@@ -365,7 +385,8 @@ fun PendingConfirmScreen(
                                         refresh(
                                             "已入库 $done 件" +
                                                 (if (skipped > 0) "，$skipped 件缺必填已跳过" else "") +
-                                                (if (failed > 0) "，$failed 件没成功保留待确认" else ""),
+                                                (if (failed > 0) "，$failed 件没成功保留待确认" else "") +
+                                                (if (done > 0) "，可以整批撤销" else ""),
                                         )
                                         return
                                     }
@@ -373,6 +394,7 @@ fun PendingConfirmScreen(
                                     fun after(ok: Boolean) {
                                         if (ok && controller.confirmById(target.id)) {
                                             onConfirmed(target)
+                                            succeeded += snapshots[index]
                                             done++
                                         } else {
                                             failed++
@@ -521,83 +543,92 @@ fun PendingConfirmScreen(
                 }
             }
         }
+        if (lastBatchConfirmed.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            PendingUndoBar(
+                text = if (undoingBatchConfirm) {
+                    "正在撤销入库…"
+                } else {
+                    "已批量入库 ${lastBatchConfirmed.size} 件"
+                },
+                actionDescription = "撤销批量入库",
+            ) {
+                if (!confirming && !undoingBatchConfirm) {
+                    val snapshots = lastBatchConfirmed
+                    fun applyResult(result: BatchConfirmUndoResult) {
+                        undoingBatchConfirm = false
+                        val restoredIds = result.restoredIds.toSet()
+                        controller.restoreConfirmedBatch(
+                            snapshots.filter { it.item.id in restoredIds },
+                        )
+                        // 失败件保留撤销条原样重试，不假报整批撤销成功。
+                        lastBatchConfirmed = snapshots.filter {
+                            it.item.id in result.failedIds
+                        }
+                        if (result.restoredIds.isNotEmpty()) {
+                            inDetail = false
+                            queueChanged()
+                        }
+                        refresh(
+                            when {
+                                result.failedIds.isEmpty() ->
+                                    "已撤销入库 ${result.restoredIds.size} 件，回到待确认"
+                                result.restoredIds.isNotEmpty() ->
+                                    "已撤销 ${result.restoredIds.size} 件，" +
+                                        "${result.failedIds.size} 件没撤销成，" +
+                                        "还在衣橱里，可以再试"
+                                else ->
+                                    "撤销没成功，${result.failedIds.size} 件还在衣橱里，可以再试"
+                            },
+                        )
+                    }
+                    if (onUndoConfirmRequest != null) {
+                        undoingBatchConfirm = true
+                        refresh("正在撤销入库，照片和已填的都保留")
+                        onUndoConfirmRequest(snapshots.map { it.item }, lastBatchConfirmedAt) { result ->
+                            applyResult(result)
+                        }
+                    } else {
+                        applyResult(
+                            BatchConfirmUndoResult(
+                                restoredIds = snapshots.map { it.item.id },
+                                failedIds = emptyList(),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
         if (lastBatchDeleted.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.surface)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            PendingUndoBar(
+                text = "已批量删除 ${lastBatchDeleted.size} 件",
+                actionDescription = "撤销批量删除",
             ) {
-                Text(
-                    "已批量删除 ${lastBatchDeleted.size} 件",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(role = Role.Button) {
-                            if (!confirming) {
-                                val restored = controller.undoBatchDelete(lastBatchDeleted)
-                                deletedIds = deletedIds -
-                                    lastBatchDeleted.map { it.item.id }.toSet()
-                                onDeletedIdsChange?.invoke(deletedIds)
-                                lastBatchDeleted = emptyList()
-                                queueChanged()
-                                refresh("已恢复 $restored 件")
-                            }
-                        }
-                        .semantics { contentDescription = "撤销批量删除" }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "撤销",
-                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accentCamel,
-                    )
+                if (!confirming) {
+                    val restored = controller.undoBatchDelete(lastBatchDeleted)
+                    deletedIds = deletedIds - lastBatchDeleted.map { it.item.id }.toSet()
+                    onDeletedIdsChange?.invoke(deletedIds)
+                    lastBatchDeleted = emptyList()
+                    queueChanged()
+                    refresh("已恢复 $restored 件")
                 }
             }
         }
         if (lastDeleted != null && !finished) {
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.surface)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            PendingUndoBar(
+                text = "已删除${lastDeleted!!.item.name}",
+                actionDescription = "撤销删除",
             ) {
-                Text(
-                    "已删除${lastDeleted!!.item.name}",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(role = Role.Button) {
-                            val deleted = lastDeleted!!
-                            if (!confirming && controller.undoDelete(deleted)) {
-                                deletedIds = deletedIds - deleted.item.id
-                                onDeletedIdsChange?.invoke(deletedIds)
-                                lastDeleted = null
-                                inDetail = true
-                                queueChanged()
-                                refresh("已恢复${deleted.item.name}")
-                            }
-                        }
-                        .semantics { contentDescription = "撤销删除" }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "撤销",
-                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accentCamel,
-                    )
+                val deleted = lastDeleted!!
+                if (!confirming && controller.undoDelete(deleted)) {
+                    deletedIds = deletedIds - deleted.item.id
+                    onDeletedIdsChange?.invoke(deletedIds)
+                    lastDeleted = null
+                    inDetail = true
+                    queueChanged()
+                    refresh("已恢复${deleted.item.name}")
                 }
             }
         }
@@ -914,6 +945,39 @@ private fun BatchSeasonDialog(
             Spacer(Modifier.height(8.dp))
             FlowSecondaryButton(text = "取消", onClick = onDismiss)
         }
+        }
+    }
+}
+
+/** 撤销条：批量入库、批量删除、单件删除共用同一几何与触摸目标。 */
+@Composable
+private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                .clickable(role = Role.Button) { onUndo() }
+                .semantics { contentDescription = actionDescription }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "撤销",
+                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+            )
         }
     }
 }
