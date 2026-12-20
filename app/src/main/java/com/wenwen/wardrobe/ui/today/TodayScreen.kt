@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -81,7 +82,9 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,8 +92,9 @@ import kotlinx.coroutines.launch
 
 /**
  * 01 今日页。按设计包 v20261217 的 01 今日亮暗图实现：
- * 今日穿搭标题和真实日期、查看天气入口、右上换一套胶囊、
- * 真人试穿大图、本套搭配横条、就穿这套黑按钮、收藏入口，
+ * 今日穿搭标题和真实日期、右上查看天气胶囊、
+ * 真人试穿大图、本套单品横条（标题行右侧书签收藏）、
+ * 换一套与就穿这套双按钮并排、固定反馈槽位（Issue #363），
  * 首屏全露、不被底栏遮挡。演示套大图和单品图是设计包演示素材
  * 并明示演示；真实套按实际件数拼真实照片，缺图占位不冒充
  * （Issue #169/#232）。不显示写死的假温度。
@@ -177,7 +181,9 @@ fun TodayScreen(
                 ),
             )
             .verticalScroll(scrollState)
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+            // Issue #363：今日页左右边距 16dp，内容宽 361-32=329dp，
+            // 双按钮平分与天气/书签距边都按此口径量测。
+            .padding(horizontal = 16.dp)
             .padding(
                 top = 6.dp,
                 bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
@@ -185,12 +191,12 @@ fun TodayScreen(
     ) {
         when (val state = uiState) {
             TodayUiState.Loading -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
+                TodayHeader(subtitle = subtitle, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayLoadingCard()
             }
             is TodayUiState.Empty -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
+                TodayHeader(subtitle = subtitle, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayEmptyGuide(
                     state = state,
@@ -198,7 +204,7 @@ fun TodayScreen(
                 )
             }
             is TodayUiState.Error -> {
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
+                TodayHeader(subtitle = subtitle, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayErrorBanner(
                     message = state.message,
@@ -227,7 +233,7 @@ fun TodayScreen(
             }
             is TodayUiState.Content -> if (state.outfits.isEmpty()) {
                 // 宿主旧路径传空套时也不崩：按缺部位引导录入（Issue #232）
-                TodayHeader(subtitle = subtitle, swapEnabled = false, onSwapClick = null, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
+                TodayHeader(subtitle = subtitle, onWeatherClick = onWeatherClick, weatherNotice = weatherNotice)
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 TodayEmptyGuide(
                     state = TodayUiState.Empty(),
@@ -261,130 +267,99 @@ fun TodayScreen(
 }
 
 /**
- * 标题行：今日穿搭加真实日期与查看天气入口，右上换一套胶囊。
- * 不显示假温度（Issue #232）；无内容状态换一套胶囊停用，
- * 查看天气始终可点，没找到天气应用时在日期下明说。
+ * 顶栏 56dp（Issue #363 定版）：左侧今日穿搭标题加真实日期，
+ * 日期行只留日期；查看天气胶囊移到右上角原换一套位置，
+ * 热区高 48dp、距右 16dp（页边距），视觉胶囊高 40dp。
+ * 不显示假温度（Issue #232）；没找到天气应用时在顶栏下明说。
  */
 @Composable
 private fun TodayHeader(
     subtitle: String,
-    swapEnabled: Boolean,
-    onSwapClick: (() -> Unit)?,
     onWeatherClick: () -> Unit = {},
     weatherNotice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "今日穿搭",
-                style = WenwenTokens.Typography.titleLarge.copy(lineHeight = 32.sp),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            // 日期与天气同行高 44（Issue #257）：天气热区真 44
-            // 独立占位，不再上移压标题；大卡收高补偿，收藏不被底栏遮。
-            Row(
-                modifier = Modifier.height(WenwenTokens.Spacing.minTouchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(5.dp)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.accentPink),
-                )
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    subtitle,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
+                    "今日穿搭",
+                    style = WenwenTokens.Typography.titleLarge.copy(lineHeight = 32.sp),
+                    color = colors.textPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier = Modifier
-                        .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable { onWeatherClick() }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "查看天气，打开本地天气应用"
-                        }
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "查看天气",
-                            style = WenwenTokens.Typography.label.copy(
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
+                    Box(
+                        Modifier
+                            .size(5.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.accentPink),
+                    )
+                    Text(
+                        subtitle,
+                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            if (weatherNotice != null) {
-                Text(
-                    weatherNotice,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            // 查看天气胶囊：热区 48dp 高，内胶囊 40dp，文字单行不撑高顶栏。
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clickable { onWeatherClick() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "查看天气，打开本地天气应用"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(
+                            if (dark) colors.iconBackground
+                            else colors.accentPink.copy(alpha = 0.38f),
+                        )
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "查看天气",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
-        // 换一套胶囊：视觉高 36，可点区补到 44。亮色蜜桃粉底，暗色暖棕底。
-        Box(
-            modifier = Modifier
-                .height(WenwenTokens.Spacing.minTouchTarget)
-                .clickable(enabled = swapEnabled && onSwapClick != null) { onSwapClick?.invoke() }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "换一套搭配"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                modifier = Modifier
-                    .height(WenwenTokens.Size.capsuleHeight)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(
-                        if (dark) colors.iconBackground
-                        else colors.accentPink.copy(alpha = 0.38f),
-                    )
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_replace),
-                    contentDescription = null,
-                    tint = if (swapEnabled) colors.textPrimary else colors.textSecondary,
-                    modifier = Modifier.size(17.dp),
-                )
-                Text(
-                    "换一套",
-                    style = WenwenTokens.Typography.caption,
-                    color = if (swapEnabled) colors.textPrimary else colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
+        if (weatherNotice != null) {
+            Text(
+                weatherNotice,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }
@@ -453,8 +428,23 @@ private fun TodayOutfitSection(
     // 右滑喜欢落库的标记撤销时一并取消，滑动前已喜欢则不动。
     var pendingUndo by remember { mutableStateOf<PendingTodayUndo?>(null) }
     var swapNotice by remember { mutableStateOf<String?>(null) }
-    // 底部按钮飞出请求：方向加序号，大卡统一走飞出动画后提交滑动。
-    var flyRequest by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    // 收藏成功提示进固定反馈槽位（Issue #363），与喜欢提示分开说。
+    var favoriteNotice by remember { mutableStateOf<String?>(null) }
+    // 滑动提示前 3 次曝光后淡出，首次成功滑动也淡出（Issue #363
+    // 评论定版，先发生者）；页码常留。曝光计数持久化在本机偏好。
+    val hintShownCount = remember {
+        TodayPreferenceStore.loadSwipeHintShownCount(context)
+    }
+    var hintDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (hintShownCount < 3) {
+            TodayPreferenceStore.recordSwipeHintShown(context)
+        }
+    }
+    val showSwipeHint = hintShownCount < 3 && !hintDismissed
+    // 撤回 5 秒单步（Issue #363）：只保留最后一次已提交滑动，
+    // 再次滑动替换凭据并重新计时；TalkBack 焦点在撤回上时暂停。
+    var undoFocused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -482,6 +472,8 @@ private fun TodayOutfitSection(
                 wasRoomLiked = wasRoomLiked,
             )
             swapNotice = null
+            favoriteNotice = null
+            hintDismissed = true
             onPreference(swiped, liked)
             persistSavedState()
         }
@@ -495,6 +487,7 @@ private fun TodayOutfitSection(
             scope.launch {
                 delay(WenwenTokens.Motion.durationSwap.toLong())
                 pendingUndo = null
+                favoriteNotice = null
                 swapNotice = if (controller.swap()) {
                     "已换一套，没记喜欢或不喜欢。"
                 } else {
@@ -532,7 +525,7 @@ private fun TodayOutfitSection(
                     }
                     pendingUndo = null
                     toggleError = null
-                    swapNotice = "已撤销，回到刚才那套。"
+                    swapNotice = "已撤回，回到刚才那套。"
                     persistSavedState()
                 }
                 toggleBusy = false
@@ -541,30 +534,34 @@ private fun TodayOutfitSection(
         }
     }
 
+    LaunchedEffect(pendingUndo, undoFocused) {
+        if (pendingUndo != null && !undoFocused) {
+            delay(5_000)
+            // 到期只清撤回入口，不回滚已提交的喜欢/不喜欢信号。
+            pendingUndo = null
+            version++
+        }
+    }
+
     Column {
         if (showHeader) {
             TodayHeader(
                 subtitle = subtitle,
-                swapEnabled = swapEnabled,
-                onSwapClick = onSwap,
                 onWeatherClick = onWeatherClick,
                 weatherNotice = weatherNotice,
             )
-            // 段内间距收紧共 16dp（终审 P2）：整屏含状态栏时
-            // 收藏这套文案也要完整露在底栏上方，不被玻璃栏遮挡。
             Spacer(Modifier.height(2.dp))
         }
         TryOnHero(
             outfit = outfit,
-            pageLabel = controller.pageLabel,
             swapping = swapping,
             isDemo = isDemo,
-            flyRequest = flyRequest,
             reduceMotion = reduceMotion,
             photoFileFor = photoFileFor,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
-            // 大卡左右滑收集喜好（Issue #137）：左滑跳过、右滑喜欢，
-            // 都进下一套；已确认、刷完或换套动画中停用。
+            // 大卡左右滑收集喜好（Issue #137/#363）：左滑不喜欢、
+            // 右滑喜欢，都进下一套；可见喜欢按钮已删，TalkBack
+            // 自定义动作保留。已确认、刷完或换套动画中停用。
             onSwipe = { swipe ->
                 if (swapEnabled) {
                     when (swipe) {
@@ -575,53 +572,26 @@ private fun TodayOutfitSection(
                 }
             },
         )
-        Spacer(Modifier.height(4.dp))
-        // 底部不喜欢/喜欢按钮与左右滑等价（Issue #150/#232）：
-        // 点按同样飞出大卡并渐显标记，动画后才提交喜好。
+        Spacer(Modifier.height(2.dp))
+        // 本套单品标题行（Issue #363）：收藏书签在右侧，热区
+        // 48x48dp、本体距右 16dp（页边距），图标 24dp；标题与
+        // 件数截断不挤压热区。收藏用书签不用爱心，与喜欢区分。
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            PreferenceButton(
-                iconRes = R.drawable.ic_skip,
-                label = "不喜欢",
-                description = "不喜欢这套，左滑同义",
-                enabled = swapEnabled,
-                tintPink = false,
-                onClick = {
-                    if (swapEnabled) {
-                        flyRequest = false to ((flyRequest?.second ?: 0) + 1)
-                    }
-                },
-            )
-            Spacer(Modifier.width(28.dp))
-            PreferenceButton(
-                iconRes = R.drawable.ic_like_filled,
-                label = "喜欢",
-                description = "喜欢这套，右滑同义",
-                enabled = swapEnabled,
-                tintPink = true,
-                onClick = {
-                    if (swapEnabled) {
-                        flyRequest = true to ((flyRequest?.second ?: 0) + 1)
-                    }
-                },
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(20.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "本套搭配",
+                "本套单品",
                 style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "  ${outfit.items.size} 件",
                 style = WenwenTokens.Typography.label,
                 color = colors.textSecondary,
+                maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
             Row(
@@ -638,13 +608,15 @@ private fun TodayOutfitSection(
                     .semantics {
                         role = Role.Button
                         contentDescription = "查看搭配详情"
-                    },
+                    }
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "查看详情",
                     style = WenwenTokens.Typography.label,
                     color = colors.textSecondary,
+                    maxLines = 1,
                 )
                 Icon(
                     painterResource(R.drawable.ic_chevron_right),
@@ -653,130 +625,211 @@ private fun TodayOutfitSection(
                     modifier = Modifier.size(14.dp),
                 )
             }
+            FavoriteBookmarkButton(
+                favorited = controller.favorited,
+                reduceMotion = reduceMotion,
+                onClick = {
+                    if (!toggleBusy) {
+                        toggleBusy = true
+                        val target = !controller.favorited
+                        val current = controller.current
+                        scope.launch {
+                            val error = onToggleFavorite(current, target)
+                            if (error == null) {
+                                controller.setFavoritedFor(current.id, target)
+                                toggleError = null
+                                favoriteNotice = if (target) {
+                                    "已收藏，保存以后穿。"
+                                } else {
+                                    "已取消收藏。"
+                                }
+                            } else {
+                                toggleError = error
+                            }
+                            toggleBusy = false
+                            version++
+                        }
+                    }
+                },
+            )
         }
-        Spacer(Modifier.height(6.dp))
         TodayItemStrip(
             items = outfit.items,
             isDemo = isDemo,
             photoFileFor = photoFileFor,
             onItemClick = { item -> onOpenItem(item.id) },
         )
-        Spacer(Modifier.height(4.dp))
-        // 就穿这套：整宽黑按钮（暗色奶油），高 48，设计图约 38，
-        // 触摸目标不小于 44，取 48 保首屏四入口全露。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WenwenTokens.Size.secondaryButtonHeight)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    colors.primaryButton.copy(
-                        alpha = if (!controller.confirmed && !swapping) 1f else 0.45f,
-                    ),
-                )
-                .clickable(enabled = !controller.confirmed && !swapping && !toggleBusy) {
-                    controller.confirm()
-                    pendingUndo = null
-                    swapNotice = null
-                    persistSavedState()
-                    version++
-                }
-                .semantics {
-                    role = Role.Button
-                    contentDescription =
-                        if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套"
-                },
-            contentAlignment = Alignment.Center,
+        Spacer(Modifier.height(8.dp))
+        // 双按钮一行平分（Issue #363）：内容宽 329dp、间距 12dp，
+        // 各 (329-12)/2=158.5dp（361dp 下约 158+159），高 48dp，
+        // 等宽不随文字撑开；换一套描边次操作，就穿这套实心主操作。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.surface.copy(alpha = if (swapEnabled) 1f else 0.45f))
+                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                    .clickable(enabled = swapEnabled) { onSwap() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "换一套搭配"
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套",
-                    style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.onPrimaryButton,
-                    maxLines = 1,
-                )
-                if (!controller.confirmed) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Icon(
-                        painterResource(R.drawable.ic_arrow_right),
+                        painterResource(R.drawable.ic_replace),
                         contentDescription = null,
-                        tint = colors.onPrimaryButton,
+                        tint = if (swapEnabled) colors.textPrimary else colors.textSecondary,
                         modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        "换一套",
+                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (swapEnabled) colors.textPrimary else colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        SecondaryEntries(
-            favorited = controller.favorited,
-            onFavoriteClick = {
-                if (!toggleBusy) {
-                    toggleBusy = true
-                    val target = !controller.favorited
-                    val current = controller.current
-                    scope.launch {
-                        val error = onToggleFavorite(current, target)
-                        if (error == null) {
-                            controller.setFavoritedFor(current.id, target)
-                            toggleError = null
-                        } else {
-                            toggleError = error
-                        }
-                        toggleBusy = false
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(
+                        colors.primaryButton.copy(
+                            alpha = if (!controller.confirmed && !swapping) 1f else 0.45f,
+                        ),
+                    )
+                    .clickable(enabled = !controller.confirmed && !swapping && !toggleBusy) {
+                        controller.confirm()
+                        pendingUndo = null
+                        swapNotice = null
+                        favoriteNotice = null
+                        persistSavedState()
                         version++
                     }
-                }
-            },
-        )
-        // 三意图分开说（Issue #232）：喜欢多推类似、收藏存进收藏、
-        // 就穿这套是今天穿它；确认不谎称已写穿着记录。
-        val notice = toggleError ?: swapNotice ?: when {
-            controller.confirmed -> "已确认今天穿这套，明天再给你搭新的。"
-            controller.finished ->
-                "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
-            controller.lastSwipeLiked == true ->
-                "已记下喜欢，会多推类似的。共喜欢 ${controller.likedCount} 套，继续滑。"
-            controller.lastSwipeLiked == false ->
-                "已记下不喜欢，会少推类似的。继续滑。"
-            else -> null
-        }
-        if (notice != null) {
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    notice,
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                if (pendingUndo != null && controller.canUndoSwipe) {
-                    Box(
-                        modifier = Modifier
-                            .height(WenwenTokens.Spacing.minTouchTarget)
-                            .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = "撤销刚才的滑动"
-                            }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "撤销",
-                            style = WenwenTokens.Typography.caption.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.textPrimary,
+                    .semantics {
+                        role = Role.Button
+                        contentDescription =
+                            if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        if (controller.confirmed) "已确认" else "就穿这套",
+                        style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onPrimaryButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!controller.confirmed) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_right),
+                            contentDescription = null,
+                            tint = colors.onPrimaryButton,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        // 固定反馈槽位 44dp 不跳动（Issue #363 评论定版 40-48dp）：
+        // 常态左滑动提示、右页码；滑动/收藏/换套后原位结果加撤回，
+        // 不用 Toast。提示单行省略，140% 字体不换行不遮挡。
+        val notice = toggleError ?: favoriteNotice ?: swapNotice ?: when {
+            controller.confirmed -> "已确认今天穿这套，明天再给你搭新的。"
+            controller.finished ->
+                "今天 ${controller.outfitCount} 套看完了，喜欢了 ${controller.likedCount} 套。"
+            controller.lastSwipeLiked == true ->
+                "已标记喜欢，会多推类似的。共喜欢 ${controller.likedCount} 套。"
+            controller.lastSwipeLiked == false ->
+                "已标记不喜欢，会少推类似的。"
+            else -> null
+        }
+        val hintAlpha by animateFloatAsState(
+            targetValue = if (notice == null && showSwipeHint) 1f else 0f,
+            animationSpec = tween(
+                if (reduceMotion) 0 else WenwenTokens.Motion.durationFeedback,
+            ),
+            label = "todaySwipeHintAlpha",
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (notice != null) {
+                Text(
+                    notice,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            } else {
+                Text(
+                    "左滑不喜欢 · 右滑喜欢",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer { alpha = hintAlpha }
+                        .semantics {
+                            contentDescription = "左滑不喜欢，右滑喜欢，每天推荐十套"
+                        },
+                )
+            }
+            if (pendingUndo != null && controller.canUndoSwipe) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .onFocusChanged { undoFocused = it.isFocused }
+                        .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "撤回刚才的滑动"
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "撤回",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+            // 页码常留（Issue #363）：提示淡出后页码仍在反馈槽右侧。
+            Text(
+                controller.pageLabel,
+                style = WenwenTokens.Typography.label,
+                color = colors.textSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         YesterdayCard(
             wore = controller.yesterdayWore,
             onConfirm = {
@@ -788,102 +841,52 @@ private fun TodayOutfitSection(
     }
 }
 
-/** 今日喜好按钮：胶囊形，高 44 满足触摸目标，与左右滑等价。 */
+/**
+ * 收藏书签按钮（Issue #363）：仓内共享集书签图标（亮暗同尺寸，
+ * assets/icons/bookmark.svg 与 bookmark-filled.svg），不用爱心。
+ * 热区 48x48dp、图标 24dp；状态落库成功后 160ms 轻缩放动画，
+ * 减少动效时不缩放；TalkBack 读收藏/取消收藏本套搭配。
+ */
 @Composable
-private fun PreferenceButton(
-    iconRes: Int,
-    label: String,
-    description: String,
-    enabled: Boolean,
-    tintPink: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = Modifier
-            .width(104.dp)
-            .height(WenwenTokens.Spacing.minTouchTarget)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface.copy(alpha = if (enabled) 1f else 0.45f))
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painterResource(iconRes),
-            contentDescription = null,
-            tint = if (tintPink) colors.accentPink else colors.accentCamel,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            label,
-            style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textPrimary,
-            maxLines = 1,
-        )
-    }
-}
-
-/** 次级入口行：只留收藏（周计划、尺码、分享已随减法删除，Issue #132），居中收拢。 */
-@Composable
-private fun SecondaryEntries(
+private fun FavoriteBookmarkButton(
     favorited: Boolean,
-    onFavoriteClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        SecondaryEntry(
-            iconRes = if (favorited) R.drawable.ic_like_filled else R.drawable.ic_like,
-            label = if (favorited) "已收藏" else "收藏这套",
-            description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配，存进收藏",
-            onClick = onFavoriteClick,
-            tintPink = favorited,
-            modifier = Modifier.width(104.dp),
-        )
-    }
-}
-
-@Composable
-private fun SecondaryEntry(
-    iconRes: Int,
-    label: String,
-    description: String,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tintPink: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
-    Column(
-        modifier = modifier
-            .height(44.dp)
+    val scale = remember { Animatable(1f) }
+    var firstComposition by remember { mutableStateOf(true) }
+    LaunchedEffect(favorited) {
+        if (firstComposition) {
+            firstComposition = false
+        } else if (!reduceMotion) {
+            scale.animateTo(1.25f, animationSpec = tween(80))
+            scale.animateTo(1f, animationSpec = tween(80))
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
-                contentDescription = description
+                contentDescription =
+                    if (favorited) "取消收藏本套搭配" else "收藏本套搭配"
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painterResource(iconRes),
+            painterResource(
+                if (favorited) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+            ),
             contentDescription = null,
-            tint = if (tintPink) colors.accentPink else colors.textPrimary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            label,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
-            color = colors.textSecondary,
-            maxLines = 1,
+            tint = if (favorited) colors.accentPink else colors.textPrimary,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                },
         )
     }
 }
@@ -891,9 +894,12 @@ private fun SecondaryEntry(
 @Composable
 private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
     val colors = LocalWenwenColors.current
+    // 昨日卡紧凑化 88dp（Issue #363 定版 80-96dp）：次级信息，
+    // 内容底部留白 92dp 令牌不变，滚到底完整露出不被底栏压。
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(88.dp)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.pageBackground)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
@@ -943,17 +949,14 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
  * 左滑渐显驼棕「不喜欢」标记，右滑渐显蜜桃粉「喜欢」标记；
  * 松手未过阈值回弹，过阈值飞出并收集喜好。静止时标记不挡图。
  * 演示素材照片不随暗色变暗，亮暗共用同一张。
- * 外框高 356，前面卡片高 344，背层在底部露边；
- * 设计图约 422，整屏占用下压到 356 保首屏入口全露，差值登记超差。
+ * 外框高 280，前面卡片高 268（Issue #363 主卡预算 264-280dp），
+ * 背层在底部露边；滑动阈值水平 72dp 防与纵滚冲突。
  */
 @Composable
 private fun TryOnHero(
     outfit: TodayOutfit,
-    pageLabel: String,
     swapping: Boolean,
     isDemo: Boolean,
-    /** 底部按钮飞出请求（方向加序号，Issue #232），与手势同一飞出流程。 */
-    flyRequest: Pair<Boolean, Int>? = null,
     reduceMotion: Boolean = false,
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
@@ -962,7 +965,7 @@ private fun TryOnHero(
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 56.dp.toPx() }
+    val swipeThresholdPx = with(density) { 72.dp.toPx() }
     val flyOutPx = with(density) { 420.dp.toPx() }
     val scope = rememberCoroutineScope()
     var dragOffsetPx by remember(outfit.id) { mutableFloatStateOf(0f) }
@@ -970,8 +973,8 @@ private fun TryOnHero(
     // 回弹/飞出动画任务：新手势开始先取消，避免旧动画覆盖新拖动位移（评审 P2）
     var offsetJob by remember(outfit.id) { mutableStateOf<Job?>(null) }
     val progress = (dragOffsetPx / swipeThresholdPx).coerceIn(-1f, 1f)
-    // 按钮与无障碍动作统一飞出（Issue #232）：标记随位移渐显，
-    // 动画完成才提交滑动，与手势过阈值飞出口径一致。
+    // TalkBack 自定义动作统一飞出（Issue #232/#363）：可见喜欢
+    // 按钮已删，无障碍动作保留；动画完成才提交滑动。
     fun requestFly(liked: Boolean) {
         if (reduceMotion) {
             // 减少动效：不飞出，直接提交滑动，按钮与无障碍动作同义。
@@ -992,13 +995,10 @@ private fun TryOnHero(
             flying = false
         }
     }
-    LaunchedEffect(flyRequest?.second) {
-        flyRequest?.let { (liked, _) -> requestFly(liked) }
-    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(316.dp),
+            .height(280.dp),
     ) {
         // 叠卡背层：两层露边，颜色只用现有令牌，不加新点缀色。
         Box(
@@ -1021,7 +1021,7 @@ private fun TryOnHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(304.dp)
+                .height(268.dp)
                 .graphicsLayer {
                     translationX = dragOffsetPx
                     rotationZ = (progress * 5f).coerceIn(-8f, 8f)
@@ -1085,11 +1085,11 @@ private fun TryOnHero(
                     }
                     // TalkBack 自定义动作与左右滑同义，收集喜好（Issue #137）
                     customActions = listOf(
-                        CustomAccessibilityAction("不喜欢这套") {
+                        CustomAccessibilityAction("不喜欢，等同向左滑") {
                             requestFly(liked = false)
                             true
                         },
-                        CustomAccessibilityAction("喜欢这套") {
+                        CustomAccessibilityAction("喜欢，等同向右滑") {
                             requestFly(liked = true)
                             true
                         },
@@ -1174,43 +1174,10 @@ private fun TryOnHero(
                     } else if (tryOnBitmap != null) {
                         "试穿效果"
                     } else {
-                        "本套单品"
+                        "单品照片"
                     },
                     style = WenwenTokens.Typography.label,
                     color = colors.textPrimary,
-                    maxLines = 1,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 8.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.imageBadgeBackground)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                    .semantics {
-                        contentDescription = "左滑不喜欢，右滑喜欢，每天推荐十套"
-                    },
-            ) {
-                Text(
-                    "左滑不喜欢 · 右滑喜欢",
-                    style = WenwenTokens.Typography.label,
-                    color = colors.onImageBadge,
-                    maxLines = 1,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 8.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.imageBadgeBackground)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    pageLabel,
-                    style = WenwenTokens.Typography.label,
-                    color = colors.onImageBadge,
                     maxLines = 1,
                 )
             }
@@ -1484,22 +1451,15 @@ private fun TodayItemStrip(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
+                // 单品短名一行（Issue #363）：4-6 字，超长省略，
+                // 不再叠详情第二行改卡高；详情进单品页与读屏文案。
                 Text(
-                    item.name,
+                    todayShortItemName(item.name),
                     style = WenwenTokens.Typography.label.copy(
                         fontWeight = FontWeight.Medium,
                         lineHeight = 13.sp,
                     ).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp)
-                        .scaledContent(LocalContentFontScale.current),
-                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,

@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -47,6 +48,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
 class TodaySavedStateScreenTest {
     @get:Rule val composeRule = createComposeRule()
+
+
+    /** Issue #363 删可见喜欢按钮后，保存态用例走 TalkBack 自定义动作同义滑动。 */
+    private fun swipeHeroByTalkBack(liked: Boolean) {
+        val label = if (liked) "喜欢，等同向右滑" else "不喜欢，等同向左滑"
+        composeRule.onNodeWithContentDescription("演示素材，试穿效果，共 5 件单品")
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .first { it.label == label }.action()
+    }
 
     private val saverScope = object : SaverScope {
         override fun canBeSaved(value: Any): Boolean = true
@@ -222,7 +232,7 @@ class TodaySavedStateScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        swipeHeroByTalkBack(liked = true)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("就穿这套").performClick()
@@ -260,7 +270,7 @@ class TodaySavedStateScreenTest {
                 }
             }
         }
-        composeRule.onNodeWithContentDescription("不喜欢这套，左滑同义").performClick()
+        swipeHeroByTalkBack(liked = false)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         // 切走先断言确实离页防假绿，再切回仍第 2 套。
@@ -281,7 +291,7 @@ class TodaySavedStateScreenTest {
             }
         }
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        swipeHeroByTalkBack(liked = true)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("就穿这套").performClick()
@@ -334,9 +344,7 @@ class TodaySavedStateScreenTest {
         composeRule.onNodeWithText("昨天穿什么？").performScrollTo()
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("昨天穿什么？").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义")
-            .performScrollTo()
-            .performClick()
+swipeHeroByTalkBack(liked = true)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertExists()
         tester.emulateSavedInstanceStateRestore()
@@ -362,7 +370,7 @@ class TodaySavedStateScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        swipeHeroByTalkBack(liked = true)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         composeRule.runOnIdle {

@@ -477,6 +477,15 @@ enum class TodaySwipe { SKIP, LIKE, NONE }
  * 按水平拖拽总位移判定切换方向。阈值由界面按 dp 换算传入，
  * 纯逻辑方便单元测试；位移不足或阈值非法都不切换。
  */
+/**
+ * 单品短名（Issue #363）：一行 4-6 字，超长取前 5 字加省略号，
+ * 不改卡高；完整名称仍在读屏文案与单品详情里。
+ */
+fun todayShortItemName(name: String): String {
+    val trimmed = name.trim()
+    return if (trimmed.length <= 6) trimmed else trimmed.take(5) + "…"
+}
+
 fun todaySwipeDecision(totalDragPx: Float, thresholdPx: Float): TodaySwipe {
     if (thresholdPx <= 0f) return TodaySwipe.NONE
     return when {
