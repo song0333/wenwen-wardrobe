@@ -477,6 +477,9 @@ object BackupArchive {
         .put("notifyUpdateAvailable", settings.notifyUpdateAvailable)
         .put("notifyBackup", settings.notifyBackup)
         .put("reduceMotionManual", settings.reduceMotionManual)
+        .apply {
+            settings.contentFontScalePercent?.let { put("contentFontScalePercent", it) }
+        }
         .put("likedItemIds", JSONArray(settings.likedItemIds.sorted()))
 
     // ---- JSON 读 ----
@@ -672,6 +675,12 @@ object BackupArchive {
             reduceMotionManual = json.optBoolean(
                 "reduceMotionManual", defaults.reduceMotionManual,
             ),
+            // 旧备份缺字段保留 null（恢复不覆盖本机值）；有字段才读，归一化在应用层。
+            contentFontScalePercent = if (json.has("contentFontScalePercent")) {
+                json.optInt("contentFontScalePercent", 100)
+            } else {
+                null
+            },
             likedItemIds = json.optJSONArray("likedItemIds")?.strings()?.toSet()
                 ?: emptySet(),
         )

@@ -20,11 +20,16 @@ import androidx.core.view.WindowCompat
 
 val LocalWenwenColors = staticCompositionLocalOf { WenwenTokens.lightColors }
 
+/** 当前内容字体缩放倍率，内容文字据此 scaledContent，界面小字不读它。 */
+val LocalContentFontScale = staticCompositionLocalOf { 1f }
+
 @Composable
 fun WenwenWardrobeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    contentFontScalePercent: Int = ContentFontScale.DEFAULT_PERCENT,
     content: @Composable () -> Unit,
 ) {
+    val contentFontScale = ContentFontScale.toScale(contentFontScalePercent)
     val tokens = if (darkTheme) WenwenTokens.darkColors else WenwenTokens.lightColors
     val scheme = if (darkTheme) {
         darkColorScheme(
@@ -94,7 +99,12 @@ fun WenwenWardrobeTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalWenwenColors provides tokens) {
+    // 只提供内容倍率：内容文字调用 scaledContent 缩放，界面小字与系统
+    // fontScale 不动（fluxdo 口径，不改 LocalDensity 以免误伤按钮/角标/底栏）。
+    CompositionLocalProvider(
+        LocalWenwenColors provides tokens,
+        LocalContentFontScale provides contentFontScale,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }
 }

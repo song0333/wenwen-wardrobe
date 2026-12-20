@@ -86,6 +86,8 @@ import com.wenwen.wardrobe.data.tryon.SecretCipher
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
+import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
@@ -2144,6 +2146,38 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
                 PrivacySettingsScreen(onBack = {}, semiAuto = controller)
+            }
+        }
+    }
+
+    // 27 主题外观内容字体滑杆（Issue #122）：361x800 亮暗，100% 与 140% 两档。
+    @Test fun themeFontLight100() {
+        setThemeFont(darkTheme = false, percent = 100)
+        capture("src/test/screenshots/theme-font-light-100.png")
+    }
+
+    @Test fun themeFontDark100() {
+        setThemeFont(darkTheme = true, percent = 100)
+        capture("src/test/screenshots/theme-font-dark-100.png")
+    }
+
+    @Test fun themeFontLight140() {
+        setThemeFont(darkTheme = false, percent = 140)
+        capture("src/test/screenshots/theme-font-light-140.png")
+    }
+
+    @Test fun themeFontDark140() {
+        setThemeFont(darkTheme = true, percent = 140)
+        capture("src/test/screenshots/theme-font-dark-140.png")
+    }
+
+    private fun setThemeFont(darkTheme: Boolean, percent: Int) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme, contentFontScalePercent = percent) {
+                ThemeSettingsScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(contentFontScalePercent = percent),
+                )
             }
         }
     }

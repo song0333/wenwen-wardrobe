@@ -108,7 +108,9 @@ import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
@@ -1468,7 +1470,8 @@ private fun WardrobeItemCell(
         }
         Text(
             entry.name,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+            style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+                .scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1477,7 +1480,8 @@ private fun WardrobeItemCell(
         Text(
             entry.detail,
             modifier = Modifier.offset(y = (-1).dp),
-            style = WenwenTokens.Typography.label.copy(fontSize = 11.sp, lineHeight = 13.sp),
+            style = WenwenTokens.Typography.label.copy(fontSize = 11.sp, lineHeight = 13.sp)
+                .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

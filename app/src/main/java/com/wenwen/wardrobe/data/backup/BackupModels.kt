@@ -34,6 +34,8 @@ data class BackupSettings(
     val notifyUpdateAvailable: Boolean = true,
     val notifyBackup: Boolean = false,
     val reduceMotionManual: Boolean = false,
+    /** 内容字体缩放百分比（Issue #122）；旧备份缺字段为 null，恢复保留本机值。 */
+    val contentFontScalePercent: Int? = null,
     val likedItemIds: Set<String> = emptySet(),
 )
 

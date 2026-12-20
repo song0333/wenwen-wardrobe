@@ -20,6 +20,7 @@ import com.wenwen.wardrobe.data.repository.RoomWearRecordRepository
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.AppearancePrefs
+import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 class MainActivity : ComponentActivity() {
@@ -69,6 +70,9 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         setContent {
             var appearance by remember { mutableStateOf(AppearancePrefs.load(this)) }
+            var contentFontScalePercent by remember {
+                mutableStateOf(ContentFontScalePrefs.load(this))
+            }
             // 20 编辑与 21 定版读本机 Room：同一数据库实例注入单品、搭配、
             // 穿着记录三仓储，定版记录器由宿主按会话创建，纠正撤销同一批记录。
             val database = remember { WardrobeDatabase.create(this) }
@@ -77,12 +81,20 @@ class MainActivity : ComponentActivity() {
             val wearRecordRepository = remember { RoomWearRecordRepository(database) }
             // 06/16/17 录入照片仓库：三档 WebP 复制进应用目录。
             val photoStore = remember { PhotoStores.create(this) }
-            WenwenWardrobeTheme(darkTheme = appearance.isDark(isSystemInDarkTheme())) {
+            WenwenWardrobeTheme(
+                darkTheme = appearance.isDark(isSystemInDarkTheme()),
+                contentFontScalePercent = contentFontScalePercent,
+            ) {
                 WenwenApp(
                     appearance = appearance,
                     onAppearanceChange = { mode: AppearanceMode ->
                         appearance = mode
                         AppearancePrefs.save(this, mode)
+                    },
+                    contentFontScalePercent = contentFontScalePercent,
+                    onContentFontScaleChange = { percent: Int ->
+                        contentFontScalePercent = percent
+                        ContentFontScalePrefs.save(this, percent)
                     },
                     // 23-29 备份/恢复/清空与三仓储共用同一数据库实例，
                     // 恢复后观察列表立刻刷新，不另开第二个 Room 实例。

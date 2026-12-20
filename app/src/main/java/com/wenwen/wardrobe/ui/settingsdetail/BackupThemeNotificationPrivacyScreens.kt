@@ -1,10 +1,20 @@
 package com.wenwen.wardrobe.ui.settingsdetail
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,6 +37,11 @@ import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.ContentFontScale
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import kotlinx.coroutines.Dispatchers
@@ -309,6 +329,15 @@ fun ThemeSettingsScreen(
             onClick = { apply(controller.setAppearance(AppearanceMode.Dark)) },
         )
         SettingsRowGap()
+        ContentFontScaleCard(
+            percent = state.contentFontScalePercent,
+            onPercentChange = { percent ->
+                if (percent != state.contentFontScalePercent) {
+                    apply(controller.setContentFontScalePercent(percent))
+                }
+            },
+        )
+        SettingsRowGap()
         // 底栏形态是说明，不是切换入口
         SettingsCardRow(
             title = "底栏形态",
@@ -325,7 +354,71 @@ fun ThemeSettingsScreen(
             switchChecked = state.reduceMotionManual,
             onSwitchChange = { apply(controller.setReduceMotionManual(it)) },
         )
-        SettingsFootnote("照片不随模式变暗；切换即时生效。")
+        SettingsFootnote("照片不随模式变暗；字体与亮暗切换即时生效。")
+    }
+}
+
+@Composable
+private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
+    val colors = LocalWenwenColors.current
+    val normalized = ContentFontScale.normalizePercent(percent)
+    Column(
+        Modifier.fillMaxWidth()
+            .background(colors.settingsCardSurface, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                "内容字体大小",
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+            )
+            Text(
+                "$normalized%",
+                style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+            )
+        }
+        Slider(
+            value = normalized.toFloat(),
+            onValueChange = { onPercentChange(ContentFontScale.normalizePercent(it)) },
+            valueRange = ContentFontScale.MIN_PERCENT.toFloat()..ContentFontScale.MAX_PERCENT.toFloat(),
+            steps = (ContentFontScale.MAX_PERCENT - ContentFontScale.MIN_PERCENT) /
+                ContentFontScale.STEP_PERCENT - 1,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accentCamel,
+                activeTrackColor = colors.accentCamel,
+                inactiveTrackColor = colors.settingsSegmentTrack,
+            ),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+                .semantics {
+                    contentDescription = "内容字体大小"
+                    stateDescription = "$normalized%"
+                },
+        )
+        // 100% 在量程三分之一处（中点是 110%），按数值位置对齐，不居中。
+        Row(Modifier.fillMaxWidth()) {
+            Text("80%", style = WenwenTokens.Typography.label, color = colors.textSecondary)
+            Spacer(Modifier.weight(1f))
+            Text("100%", style = WenwenTokens.Typography.label, color = colors.textSecondary)
+            Spacer(Modifier.weight(2f))
+            Text("140%", style = WenwenTokens.Typography.label, color = colors.textSecondary)
+        }
+        Spacer(Modifier.height(8.dp))
+        val contentScale = LocalContentFontScale.current
+        Text(
+            "米白针织开衫",
+            style = WenwenTokens.Typography.titleSmall.scaledContent(contentScale),
+            color = colors.textPrimary,
+        )
+        Text(
+            "可在 80% 到 140% 之间调整衣服名称、搭配理由和说明文字，底栏小字不变。",
+            style = WenwenTokens.Typography.body.scaledContent(contentScale),
+            color = colors.textSecondary,
+        )
     }
 }
 

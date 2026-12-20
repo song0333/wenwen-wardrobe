@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /** 界面层单品展示模型。数据层落地后由仓库数据映射过来，组件不直接读数据库。 */
@@ -69,14 +71,16 @@ fun ItemStrip(
                 )
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption
+                        .scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label,
+                    style = WenwenTokens.Typography.label
+                        .scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -108,7 +112,8 @@ fun OutfitCard(
             ) {
                 Text(
                     title,
-                    style = WenwenTokens.Typography.titleSmall,
+                    style = WenwenTokens.Typography.titleSmall
+                        .scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -118,7 +123,8 @@ fun OutfitCard(
             }
             Text(
                 reason,
-                style = WenwenTokens.Typography.caption,
+                style = WenwenTokens.Typography.caption
+                    .scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

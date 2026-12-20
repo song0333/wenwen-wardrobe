@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
@@ -233,6 +234,8 @@ private sealed interface SelectorContext {
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
+    contentFontScalePercent: Int = 100,
+    onContentFontScaleChange: (Int) -> Unit = {},
     /** 23-29 备份/恢复/清空共用同一数据库实例；为空时执行入口明示未接线。 */
     database: WardrobeDatabase? = null,
     /** 20/21 本地库仓储。生产由 MainActivity 同一数据库注入；为空时只走演示会话。 */
@@ -2324,6 +2327,7 @@ fun WenwenApp(
                     1f,
                 ) == 0f,
                 appearance = appearance,
+                contentFontScalePercent = contentFontScalePercent,
                 executionWired = database != null,
             ),
         )
@@ -2430,6 +2434,9 @@ fun WenwenApp(
             .putBoolean("reduce-motion", next.reduceMotionManual)
             .apply()
         if (next.appearance != appearance) onAppearanceChange(next.appearance)
+        if (next.contentFontScalePercent != prev.contentFontScalePercent) {
+            onContentFontScaleChange(next.contentFontScalePercent)
+        }
         if (next.dailyReminder != prev.dailyReminder ||
             next.notifyBackup != prev.notifyBackup ||
             next.reminderHour != prev.reminderHour ||
@@ -2906,8 +2913,18 @@ fun WenwenApp(
             notifyBackup = applied.notifyBackup,
             reduceMotionManual = applied.reduceMotionManual,
             appearance = mode,
+            contentFontScalePercent = applied.contentFontScalePercent
+                ?.let { com.wenwen.wardrobe.ui.theme.ContentFontScale.normalizePercent(it) }
+                ?: settingsDetailState.contentFontScalePercent,
         )
         if (mode != appearance) onAppearanceChange(mode)
+        applied.contentFontScalePercent?.let { percent ->
+            val normalized =
+                com.wenwen.wardrobe.ui.theme.ContentFontScale.normalizePercent(percent)
+            if (normalized != contentFontScalePercent) {
+                onContentFontScaleChange(normalized)
+            }
+        }
         likedIds = applied.likedItemIds
         ReminderScheduler.reschedule(context)
     }
@@ -2922,9 +2939,17 @@ fun WenwenApp(
             message
         }
         if (recoveryMessage != null) {
+            // 启动恢复中断的备份已把设置写入偏好（终审 P1）：内容字体倍率
+            // 必须重读偏好同步到主题与设置页，旧备份缺字段时偏好未改、
+            // 重读即本机原值，不覆盖。普通恢复/撤销走 syncAppliedSettings。
+            val recoveredPercent = ContentFontScalePrefs.load(context)
             settingsDetailState = settingsDetailState.copy(
                 restoreMessage = recoveryMessage,
+                contentFontScalePercent = recoveredPercent,
             )
+            if (recoveredPercent != contentFontScalePercent) {
+                onContentFontScaleChange(recoveredPercent)
+            }
         }
         refreshSettingsData()
     }

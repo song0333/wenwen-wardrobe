@@ -102,6 +102,14 @@ def main():
             f"wardrobe-longpress-preview-{mode}.png"
         if not preview.exists() or png_size(preview) != (361, 800):
             errors.append(f"{mode}: 长按预览基准缺失或尺寸不是 (361, 800)：{preview}")
+        # 主题字体基准（Issue #122）同口径：存在加尺寸校验，CI Test
+        # 作业另有 recordRoborazzi 渲染逐字节对比持续门禁。
+        for percent in (100, 140):
+            theme_font = ROOT / "app/src/test/screenshots" / \
+                f"theme-font-{mode}-{percent}.png"
+            if not theme_font.exists() or png_size(theme_font) != (361, 800):
+                errors.append(
+                    f"{mode}-{percent}: 主题字体基准缺失或尺寸不是 (361, 800)：{theme_font}")
     if args.base_sha:
         r = subprocess.run(
             ["git", "diff", "--name-only", f"{args.base_sha}...HEAD", "--",

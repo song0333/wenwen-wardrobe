@@ -59,7 +59,9 @@ import com.wenwen.wardrobe.ui.likes.LikesUiState
 import com.wenwen.wardrobe.ui.likes.demoLikeEntries
 import com.wenwen.wardrobe.ui.navigation.SavedOutfitSegment
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
@@ -544,7 +546,7 @@ private fun SavedOutfitCard(
                 style = WenwenTokens.Typography.titleSmall.copy(
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                ),
+                ).scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -553,7 +555,7 @@ private fun SavedOutfitCard(
             card.dateLabel?.let { date ->
                 Text(
                     date,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     modifier = Modifier.padding(top = 5.dp),
                 )
@@ -561,7 +563,7 @@ private fun SavedOutfitCard(
             card.detailLine?.let { detail ->
                 Text(
                     detail,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.accentCamel,
                     modifier = Modifier.padding(top = 5.dp),
                     maxLines = 2,
