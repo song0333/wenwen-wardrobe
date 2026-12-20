@@ -28,7 +28,11 @@
 // result download is token + status check, and ack deletes the object,
 // which is what makes the download effectively one-time).
 
-import { D1R2Store } from "./store.js";
+import { D1R2Store, DoKvStore } from "./store.js";
+
+// The Durable Object class must be exported from the Worker entry for
+// the QUEUE_DO binding (SQLite-backed, see wrangler.toml.example).
+export { TryonQueueDO } from "./store.js";
 
 export const ID_PATTERN = /^tryon-[0-9a-f]{8}$/;
 export const STATUSES = [
@@ -951,15 +955,29 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 }
 
 // ------------------------------------------------------------ Worker entry
-// Production bindings: DB (D1), BUCKET (R2), secrets APP_TOKEN and
-// OPERATOR_TOKEN. Undeployed and unverified against real Cloudflare; see
-// README.md. If bindings are missing the Worker fails closed with 500
-// instead of falling back to in-memory storage (which would silently
-// lose photos and break deletion guarantees).
+// Production bindings, exactly one adapter pair (see README.md):
+//   QUEUE_DO (Durable Object) + PHOTOS (KV)  - no-card path, preferred
+//   DB (D1) + BUCKET (R2)                    - kept alternative
+// plus secrets APP_TOKEN and OPERATOR_TOKEN. Undeployed and unverified
+// against real Cloudflare. If no complete pair is configured the
+// Worker fails closed with 500 instead of falling back to in-memory
+// storage (which would silently lose photos and break deletion
+// guarantees) or mixing halves of two adapters. If both pairs are
+// configured, DO+KV wins; switching pairs with live requests queued
+// would orphan their records, so only switch when the queue is empty.
+
+export function storeFromEnv(env) {
+  if (env?.QUEUE_DO && env?.PHOTOS)
+    return new DoKvStore(env.QUEUE_DO, env.PHOTOS);
+  if (env?.DB && env?.BUCKET)
+    return new D1R2Store(env.DB, env.BUCKET);
+  return null;
+}
 
 function productionHandler(env) {
-  if (!env?.DB || !env?.BUCKET) return null;
-  return createHandler({ store: new D1R2Store(env.DB, env.BUCKET), env });
+  const store = storeFromEnv(env);
+  if (!store) return null;
+  return createHandler({ store, env });
 }
 
 export default {
@@ -970,8 +988,8 @@ export default {
     return handler(request);
   },
   async scheduled(_event, env, ctx) {
-    if (!env?.DB || !env?.BUCKET) return;
-    const store = new D1R2Store(env.DB, env.BUCKET);
+    const store = storeFromEnv(env);
+    if (!store) return;
     ctx.waitUntil(sweep(store, Date.now(), DEFAULTS, defaultLog));
   },
 };

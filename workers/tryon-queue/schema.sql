@@ -1,7 +1,9 @@
 -- D1 schema for the try-on semi-auto queue (#263).
--- Apply only at deployment time, after the #262 contract/cost decision and
--- the user's explicit approval. Nothing here has been run against a real
--- Cloudflare account yet.
+-- Only for the alternative D1 + R2 adapter pair. The primary DO + KV
+-- pair (user decision 2026-12-20, no payment method) needs no schema
+-- step: TryonQueueDO creates these same tables in its own SQLite.
+-- Apply only at deployment time, after the user's explicit approval.
+-- Nothing here has been run against a real Cloudflare account yet.
 CREATE TABLE IF NOT EXISTS tryon_requests (
   id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
