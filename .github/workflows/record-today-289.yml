@@ -51,3 +51,5 @@ jobs:
             app/src/test/screenshots/likes-*.png
             app/src/test/screenshots/match-content-*.png
           retention-days: 3
+
+# rerun for dropdown clock
