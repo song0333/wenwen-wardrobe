@@ -252,7 +252,7 @@ fun PendingConfirmScreen(
             // 键盘避让统一走共享 Modifier：收起为导航栏+12，与迁移前一致
             .wenwenScrollableContent(bottomOccupied = 12.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(8.dp))
         FlowHeader(
             title = "待确认",
             subtitle = when {
@@ -755,17 +755,6 @@ fun PendingConfirmScreen(
                     }
                 },
             )
-            if (item.canConfirm && item.unverifiedRequiredFields.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "必填${item.unverifiedRequiredFields.joinToString("、") { it.label }}" +
-                        "请核对：点核对无误或改值，批量会跳过未核对",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.accentCamel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             if (!item.canConfirm) {
                 Spacer(Modifier.height(8.dp))
                 Text(
