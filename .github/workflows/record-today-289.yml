@@ -1,0 +1,47 @@
+name: Record flow 289 screenshots (temporary)
+on:
+  push:
+    branches: [feat/124-m3-primitives]
+    paths: [.github/workflows/record-today-289.yml]
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-
+      - name: Restore Robolectric cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6-flow289
+          restore-keys: |
+            robolectric-android-all-14-robolectric-10818077-i6-
+      - name: Record flow screenshots
+        run: >-
+          ./gradlew :app:recordRoborazziDebug
+          --tests "com.wenwen.wardrobe.ScreenshotTest.flowImportPendingDetailLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.flowImportPendingDetailDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.flowImportPendingMultiLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.flowImportPendingMultiDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.defaultAlertDialogLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.defaultAlertDialogDark"
+          --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flow-289
+          path: |
+            app/src/test/screenshots/flow-import-pending-*.png
+            docs/pr-evidence/default-alert-dialog-*.png
+          retention-days: 3
