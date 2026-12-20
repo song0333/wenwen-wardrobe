@@ -259,7 +259,8 @@ class ItemPhotosRoomTest {
                 )
             }
         }
-        // 重复删除与恢复未删除件不报错、照片组不变。
+        // 重复删除与恢复未删除件不报错、照片组不变。推进时钟避开同毫秒碰撞。
+        now += 1000
         items.restoreItem(saved.id)
         items.deleteItem(saved.id)
         items.deleteItem(saved.id)
