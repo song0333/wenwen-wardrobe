@@ -181,10 +181,9 @@ class MatchHostScreenTest {
     fun hostSavePersistsFavoriteOutfit() {
         val outfits = setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），不再滚动寻找；
+        // 宿主底栏悬浮仍可能遮中心点，接线用语义点击。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.size == 1
@@ -203,10 +202,9 @@ class MatchHostScreenTest {
         val outfits = FakeOutfitRepository().apply { failNextUpsert = true }
         setHost(FakeItemRepository(realItems()), outfits)
         waitForText("我的针织衫")
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），不再滚动寻找；
+        // 宿主底栏悬浮仍可能遮中心点，接线用语义点击。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         waitForText("保存失败，当前选择还在，可以再试一次。")
         composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
@@ -215,10 +213,9 @@ class MatchHostScreenTest {
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithText("我的直筒裤").assertExists()
 
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），不再滚动寻找；
+        // 宿主底栏悬浮仍可能遮中心点，接线用语义点击。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.size == 1
