@@ -381,20 +381,18 @@ async function cmdClaim(client, dir, id, flags) {
       });
     return;
   }
+  // Probe state-dir writability before claiming: discovering after the
+  // server confirms that claimId cannot be saved would lose it for good.
+  ensurePrivateDir(dir);
+  const probe = join(dir, `.write-probe-${process.pid}`);
+  writeFileNoFollow(probe, "");
+  rmSync(probe, { force: true });
   // No retry: if the claim response is lost, the claimId is unrecoverable
   // and a retry only earns a 409. The lease expires in 2h and the request
   // re-queues; the runbook writes this down as the fixed procedure.
   const data = await client.callJson(`/v1/operator/requests/${id}/claim`, { method: "POST" });
   if (!data.claimId)
     throw new CliError("领取响应缺少 claimId，停领并记录，不要继续下载。", 2);
-  if (existing) {
-    // Re-claim confirmed: delete the previous round's local photos
-    // (including custom --dir files only reachable through the old
-    // state) before overwriting state, or they would be orphaned with
-    // no record left for cleanup to find. If the claim above failed,
-    // old state and photos stay registered and cleanup can find them.
-    cleanupLocal(dir, id);
-  }
   const state = {
     id,
     claimId: data.claimId,
@@ -405,11 +403,25 @@ async function cmdClaim(client, dir, id, flags) {
       index: i.index, role: i.role, sha256: i.sha256,
       size: i.size, contentType: i.contentType,
     })),
+    // Carry the previous round's downloaded-file registration into the
+    // new state first, so old photos stay findable even if deleting
+    // them below fails. New claimId custody comes before any cleanup.
+    downloaded: existing?.downloaded ?? [],
   };
-  // A previous expired claim of the same id may have left photos behind;
-  // they belong to the old generation and must not mix into this one.
-  rmSync(requestDir(dir, id), { recursive: true, force: true });
   saveState(dir, state);
+  if (existing) {
+    try {
+      for (const entry of state.downloaded)
+        if (entry.file) rmSync(entry.file, { force: true });
+      rmSync(requestDir(dir, id), { recursive: true, force: true });
+      state.downloaded = [];
+      saveState(dir, state);
+    } catch {
+      // Claim stands and claimId is saved; old paths stay registered in
+      // state, so result/fail/cleanup will retry deleting them.
+      console.error("警告：已领取且 claimId 已保管，但旧一轮本地照片清理失败，路径已保留登记，回传或标记失败时会自动重试删除。");
+    }
+  }
   print({ id, status: data.status, leaseExpiresAt: state.leaseExpiresAt, inputs: state.inputs },
     flags.json, () => {
       console.log(`已领取 ${id}，租约到 ${state.leaseExpiresAt}（2 小时）。claimId 已保管，不打印。`);

@@ -365,6 +365,36 @@ async function main() {
     assert.equal(store.objects.size, 0);
     pass("负例：重领被拒时旧照片与状态保留登记，cleanup 仍可清理");
 
+    // Re-claim succeeds but old-photo cleanup fails (registered path is
+    // now a non-empty directory): new claimId must still be saved and
+    // the old path stay registered for later deletion.
+    const stuckId = "tryon-0000e2eb";
+    await createRequest(stuckId, "person-k", "item-k");
+    await cliOk(["claim", stuckId]);
+    const stuckDir = join(work, "stuck-download");
+    mkdirSync(stuckDir);
+    await cliOk(["download", stuckId, "--dir", stuckDir]);
+    const stuckStateFile = join(stateDir, `${stuckId}.json`);
+    const stuckBefore = JSON.parse(readFileSync(stuckStateFile, "utf8"));
+    const stuckPath = join(stuckDir, "input-0-person.png");
+    rmSync(stuckPath, { force: true });
+    mkdirSync(stuckPath);
+    writeFileSync(join(stuckPath, "keep.txt"), "x");
+    store.records.get(stuckId).leaseExpiresAt = Date.now() - 1000;
+    stuckBefore.leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+    writeFileSync(stuckStateFile, JSON.stringify(stuckBefore));
+    const stuckClaim = await cliOk(["claim", stuckId]);
+    assert.ok(stuckClaim.stderr.includes("清理失败"));
+    const stuckAfter = JSON.parse(readFileSync(stuckStateFile, "utf8"));
+    assert.ok(stuckAfter.claimId && stuckAfter.claimId !== stuckBefore.claimId);
+    assert.ok(stuckAfter.downloaded.some((d) => d.file === stuckPath),
+      "old path stays registered after cleanup failure");
+    rmSync(stuckPath, { recursive: true, force: true });
+    await cliOk(["fail", stuckId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.deepEqual(readdirSync(stuckDir), []);
+    assert.equal(store.objects.size, 0);
+    pass("负例：重领成功但旧照片清理失败时新 claimId 已保管，旧路径保留登记");
+
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");
     assert.ok(!allOutput.includes(operatorToken), "operator token leaked to CLI output");
