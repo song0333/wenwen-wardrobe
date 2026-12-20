@@ -108,7 +108,7 @@ class ProductionDemoIsolationTest {
             "风格宿主段应传真实推导状态",
             "styleUiState(roomItems, wardrobeLoadFailed)" in segment,
         )
-        val styleScreen = File(root, "ui/style/StyleScreen.kt").readText()
+        val styleScreen = File(sourceRoot(), "ui/style/StyleScreen.kt").readText()
         assertFalse(
             "风格页不许有默认状态",
             "initialState: StyleUiState =" in styleScreen,
