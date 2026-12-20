@@ -5,7 +5,7 @@ import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.ui.flowedit.EditItemController
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.label
-import photoDisplayName
+import com.wenwen.wardrobe.ui.flowedit.photoDisplayName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
