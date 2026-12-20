@@ -1,10 +1,89 @@
 {
-  "coordinate_system": {"design": "361x800", "impl": "361x800", "source_px_width": 361},
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 361
+  },
   "elements": [
-    {"name": "预览卡片", "design": {"x": 20.6, "y": 139.4, "w": 320, "h": 544.9}, "impl": {"x": 20.6, "y": 139.4, "w": 320, "h": 544.9}, "basis": "期望值来自真实 Dialog 平台默认窗口宽与代码定版（新增浮层无设计图，不冒充设计图量测）；ins redroid 361x800dp 真实 Dialog 亮暗截图量测，dp=px/3.5，head e51ebcec"},
-    {"name": "照片区", "design": {"x": 36.6, "y": 211.4, "w": 288, "h": 340}, "impl": {"x": 36.6, "y": 211.4, "w": 288, "h": 340}, "basis": "代码 height 340dp、卡内边距 16dp；真实 Dialog 截图像素 y740-1929 x128-1135 换算"},
-    {"name": "标题行", "design": {"x": 36.6, "y": 156, "w": 288, "h": 44}, "impl": {"x": 36.6, "y": 156, "w": 288, "h": 44}, "basis": "titleSmall 17sp 加 caption 13sp，更多/关闭触摸区 minTouchTarget 44dp；UIAutomator bounds 量测"},
-    {"name": "标签行", "design": {"x": 36.6, "y": 563.4, "w": 288, "h": 32}, "impl": {"x": 36.6, "y": 563.4, "w": 288, "h": 32}, "basis": "chip heightIn min 32dp，与照片间隔 12dp；截图像素 chip y1972-2084 换算"},
-    {"name": "查看详情按钮", "design": {"x": 36.6, "y": 612.3, "w": 288, "h": 56}, "impl": {"x": 36.6, "y": 612.3, "w": 288, "h": 56}, "basis": "主按钮高 56dp，距卡底 16dp；截图像素 y2143-2338 换算"}
+    {
+      "name": "预览卡片",
+      "design": {
+        "x": 20,
+        "y": 139.4,
+        "w": 321,
+        "h": 544.9
+      },
+      "impl": {
+        "x": 20.6,
+        "y": 139.4,
+        "w": 320,
+        "h": 544.9
+      },
+      "basis": "设计参考 docs/DESIGN-TOKENS.md pageMargin 20dp（卡左右边距），宽=361-2x20=321；y/h 无设计图定版，取方案居中大卡并标注非设计图量测；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌"
+    },
+    {
+      "name": "照片区",
+      "design": {
+        "x": 36,
+        "y": 211.4,
+        "w": 289,
+        "h": 340
+      },
+      "impl": {
+        "x": 36.6,
+        "y": 211.4,
+        "w": 288,
+        "h": 340
+      },
+      "basis": "设计参考 pageMargin20+卡内边距16=36，宽=321-32=289，高340为方案定版；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌"
+    },
+    {
+      "name": "标题行",
+      "design": {
+        "x": 36,
+        "y": 155.4,
+        "w": 289,
+        "h": 44
+      },
+      "impl": {
+        "x": 36.6,
+        "y": 156,
+        "w": 288,
+        "h": 44
+      },
+      "basis": "设计参考 DESIGN-TOKENS minTouchTarget 44dp，标题17sp/副题13sp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌"
+    },
+    {
+      "name": "标签行",
+      "design": {
+        "x": 36,
+        "y": 563.4,
+        "w": 289,
+        "h": 32
+      },
+      "impl": {
+        "x": 36.6,
+        "y": 563.4,
+        "w": 288,
+        "h": 32
+      },
+      "basis": "设计参考标签 chip 高32方案定版，与照片间隔12=cardGap令牌；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌"
+    },
+    {
+      "name": "查看详情按钮",
+      "design": {
+        "x": 36,
+        "y": 611.4,
+        "w": 289,
+        "h": 56
+      },
+      "impl": {
+        "x": 36.6,
+        "y": 612.3,
+        "w": 288,
+        "h": 56
+      },
+      "basis": "设计参考 DESIGN-TOKENS primaryButtonHeight 56dp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌"
+    }
   ]
 }
