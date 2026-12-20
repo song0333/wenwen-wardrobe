@@ -730,7 +730,7 @@ private fun TodayOutfitSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        if (controller.confirmed) "已确认" else "就穿这套",
+                        if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套",
                         style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onPrimaryButton,
                         maxLines = 1,
