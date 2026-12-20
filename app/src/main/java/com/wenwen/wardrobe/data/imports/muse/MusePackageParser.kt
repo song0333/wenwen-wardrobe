@@ -16,6 +16,7 @@ import com.wenwen.wardrobe.domain.model.MaterialLook
 import com.wenwen.wardrobe.domain.model.Neckline
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Pattern
 import com.wenwen.wardrobe.domain.model.PatternIntensity
 import com.wenwen.wardrobe.domain.model.Prominence
@@ -68,11 +69,30 @@ enum class MusePackageFailure {
     PHOTO_MISMATCH,
 }
 
+/** 包内一件的一张角度图（Issue #271）。封面恰好一张，排序同件不重复。 */
+data class MusePackagePhoto(
+    val entry: String,
+    val bytes: ByteArray,
+    val sha256: String,
+    val sortOrder: Int,
+    val isCover: Boolean,
+    val caption: String? = null,
+    val kind: PhotoKind = PhotoKind.UNKNOWN,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is MusePackagePhoto && entry == other.entry && sha256 == other.sha256
+
+    override fun hashCode(): Int = 31 * entry.hashCode() + sha256.hashCode()
+}
+
 data class MusePackageItem(
     val id: String,
+    /** 封面图条目。v1 单图与 v2 多图都指向封面，旧调用方口径不变。 */
     val photoEntry: String,
     val photoBytes: ByteArray,
     val photoSha256: String,
+    /** 全部角度图按 sortOrder 排序，含封面（Issue #271）。 */
+    val photos: List<MusePackagePhoto>,
     val name: String,
     val category: Category,
     val seasons: Set<Season>,
@@ -99,7 +119,11 @@ data class MusePackage(
     val promptVersion: String?,
     val items: List<MusePackageItem>,
     val ignoredUnknownParamFields: Int,
-)
+    /** 包格式版本 1 或 2（Issue #271）。 */
+    val formatVersion: Int = 1,
+) {
+    val photoCount: Int get() = items.sumOf { it.photos.size }
+}
 
 sealed interface MusePackageResult {
     data class Success(val pkg: MusePackage) : MusePackageResult
@@ -108,7 +132,12 @@ sealed interface MusePackageResult {
 
 object MusePackageLimits {
     const val MAX_ITEMS = 100
-    const val MAX_ENTRIES = 104
+    /** 每件最多角度图数（Issue #271）。 */
+    const val MAX_PHOTOS_PER_ITEM = 9
+    /** 全包照片总数上限（Issue #271）。 */
+    const val MAX_TOTAL_PHOTOS = 300
+    /** 条目上限：300 张照片加 4 个 JSON（Issue #271，v1 实际仍受件数约束）。 */
+    const val MAX_ENTRIES = 304
     const val MAX_PHOTO_BYTES = 25L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 300L * 1024 * 1024
     const val MAX_JSON_BYTES = 2L * 1024 * 1024
@@ -120,7 +149,7 @@ private fun reject(reason: MusePackageFailure, message: String): Nothing =
     throw Reject(reason, message)
 
 private val JSON_ENTRIES = listOf("manifest.json", "labels.json", "checksums.json", "signature.json")
-private val PHOTO_ENTRY_REGEX = Regex("""photos/([A-Za-z0-9_-]{1,64})\.(jpg|jpeg|png|webp|heic|heif)""")
+private val PHOTO_ENTRY_REGEX = Regex("""photos/([A-Za-z0-9_-]{1,80})\.(jpg|jpeg|png|webp|heic|heif)""")
 private val ID_REGEX = Regex("""[A-Za-z0-9_-]{1,64}""")
 private val SHA256_REGEX = Regex("""[0-9a-f]{64}""")
 private val PACKAGE_SEASONS = setOf(Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER)
@@ -163,10 +192,12 @@ private class Parser(private val bytes: ByteArray) {
             promptVersion = manifest.promptVersion,
             items = items,
             ignoredUnknownParamFields = items.sumOf { it.ignoredUnknownParamFields },
+            formatVersion = manifest.formatVersion,
         )
     }
 
     private data class Manifest(
+        val formatVersion: Int,
         val packageId: String,
         val createdAt: String,
         val producerVersion: String,
@@ -409,7 +440,7 @@ private class Parser(private val bytes: ByteArray) {
             reject(reason, "这不是 Muse 结果包")
         }
         val formatVersion = json.reqInt("formatVersion", reason)
-        if (formatVersion > 1) {
+        if (formatVersion > 2) {
             reject(MusePackageFailure.VERSION_TOO_NEW, "结果包版本太新，请先升级 App")
         }
         if (formatVersion < 1) reject(reason, "结果包版本不合法")
@@ -434,6 +465,7 @@ private class Parser(private val bytes: ByteArray) {
             reject(MusePackageFailure.LIMIT_EXCEEDED, "单品数量应在 1 到 ${MusePackageLimits.MAX_ITEMS} 件")
         }
         return Manifest(
+            formatVersion = formatVersion,
             packageId = packageId,
             createdAt = createdAt,
             producerVersion = producerVersion,
@@ -456,7 +488,13 @@ private class Parser(private val bytes: ByteArray) {
             reject(reason, "标签数量和包说明对不上")
         }
         val photoEntries = entries.keys.filter { it.startsWith("photos/") }.toSet()
-        if (photoEntries.size != manifest.itemCount) {
+        if (photoEntries.size > MusePackageLimits.MAX_TOTAL_PHOTOS) {
+            reject(
+                MusePackageFailure.LIMIT_EXCEEDED,
+                "照片太多，最多 ${MusePackageLimits.MAX_TOTAL_PHOTOS} 张",
+            )
+        }
+        if (manifest.formatVersion == 1 && photoEntries.size != manifest.itemCount) {
             reject(MusePackageFailure.PHOTO_MISMATCH, "照片数量和包说明对不上")
         }
         val seenIds = mutableSetOf<String>()
@@ -464,12 +502,123 @@ private class Parser(private val bytes: ByteArray) {
         val items = mutableListOf<MusePackageItem>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: reject(reason, "第 ${index + 1} 件标签不合法")
-            items += parseItem(item, entries, photoEntries, seenIds, seenPhotos)
+            items += parseItem(item, entries, photoEntries, seenIds, seenPhotos, manifest)
         }
         if (seenPhotos != photoEntries) {
             reject(MusePackageFailure.PHOTO_MISMATCH, "有照片没有对应的标签")
         }
         return items
+    }
+
+    /**
+     * 一件的照片组（Issue #271）：v1 单 photo 转一张封面；v2 photos 数组
+     * 1 到 9 张、恰好一张封面、排序不重复、同件哈希不重复。
+     * 任一项不过整包拒绝，不猜封面、不截断。
+     */
+    private fun parseItemPhotos(
+        json: JSONObject,
+        id: String,
+        entries: Map<String, ByteArray>,
+        photoEntries: Set<String>,
+        seenPhotos: MutableSet<String>,
+        manifest: Manifest,
+    ): List<MusePackagePhoto> {
+        val reason = MusePackageFailure.INVALID_LABELS
+        if (manifest.formatVersion == 1) {
+            if (json.has("photos")) reject(reason, "旧版结果包不能带多图字段")
+            val photo = json.reqString("photo", reason)
+            val match = PHOTO_ENTRY_REGEX.matchEntire(photo)
+                ?: reject(MusePackageFailure.PHOTO_MISMATCH, "照片路径不合法")
+            if (match.groupValues[1] != id || photo !in photoEntries) {
+                reject(MusePackageFailure.PHOTO_MISMATCH, "照片和标签对不上")
+            }
+            if (!seenPhotos.add(photo)) {
+                reject(MusePackageFailure.PHOTO_MISMATCH, "照片被重复引用")
+            }
+            val bytes = entries.getValue(photo)
+            verifyPhotoMagic(photo, match.groupValues[2], bytes)
+            return listOf(
+                MusePackagePhoto(
+                    entry = photo, bytes = bytes, sha256 = sha256Hex(bytes),
+                    sortOrder = 0, isCover = true,
+                ),
+            )
+        }
+        if (json.has("photo")) reject(reason, "新版结果包请用多图字段，不要再写单图字段")
+        val array = json.optJSONArray("photos")
+            ?: reject(reason, "缺少照片列表")
+        if (array.length() !in 1..MusePackageLimits.MAX_PHOTOS_PER_ITEM) {
+            reject(
+                MusePackageFailure.LIMIT_EXCEEDED,
+                "每件照片应在 1 到 ${MusePackageLimits.MAX_PHOTOS_PER_ITEM} 张",
+            )
+        }
+        val allowedKeys = setOf("file", "sortOrder", "isCover", "caption", "kind")
+        val photos = mutableListOf<MusePackagePhoto>()
+        val seenSortOrders = mutableSetOf<Int>()
+        val seenHashes = mutableSetOf<String>()
+        for (index in 0 until array.length()) {
+            val obj = array.optJSONObject(index)
+                ?: reject(reason, "第 ${index + 1} 张照片不合法")
+            if (obj.keys().asSequence().toSet() - allowedKeys != emptySet<String>()) {
+                reject(reason, "照片字段不认识")
+            }
+            val file = obj.reqString("file", reason)
+            val match = PHOTO_ENTRY_REGEX.matchEntire(file)
+                ?: reject(MusePackageFailure.PHOTO_MISMATCH, "照片路径不合法")
+            // v2 文件名固定 photos/<id>-NN.<ext>，NN 两位数字，件与图一一对应。
+            val stem = match.groupValues[1]
+            val suffix = stem.removePrefix("$id-")
+            if (!stem.startsWith("$id-") || suffix.length != 2 ||
+                suffix.any { !it.isDigit() } || file !in photoEntries
+            ) {
+                reject(MusePackageFailure.PHOTO_MISMATCH, "照片和标签对不上")
+            }
+            if (!seenPhotos.add(file)) {
+                reject(MusePackageFailure.PHOTO_MISMATCH, "照片被重复引用")
+            }
+            if (!obj.has("sortOrder") || obj.isNull("sortOrder")) {
+                reject(reason, "照片缺少排序")
+            }
+            val sortOrder = obj.reqInt("sortOrder", reason)
+            if (sortOrder !in 0..9999) reject(reason, "照片排序不合法")
+            if (!seenSortOrders.add(sortOrder)) reject(reason, "照片排序不能重复")
+            val isCover = obj.opt("isCover")
+            if (isCover !is Boolean) reject(reason, "照片缺少封面标记")
+            val caption = if (!obj.has("caption")) {
+                null
+            } else {
+                if (obj.isNull("caption")) reject(reason, "角度说明不能为 null")
+                val value = obj.opt("caption")
+                if (value !is String || value.isBlank() || value.length > 30) {
+                    reject(reason, "角度说明最长 30 字")
+                }
+                value
+            }
+            val kind = if (!obj.has("kind")) {
+                PhotoKind.UNKNOWN
+            } else {
+                if (obj.isNull("kind")) reject(reason, "照片种类不能为 null")
+                val value = obj.opt("kind")
+                if (value !is String) reject(reason, "照片种类不合法")
+                enumValue<PhotoKind>(value)
+            }
+            val bytes = entries.getValue(file)
+            verifyPhotoMagic(file, match.groupValues[2], bytes)
+            val sha = sha256Hex(bytes)
+            if (!seenHashes.add(sha)) {
+                reject(MusePackageFailure.PHOTO_MISMATCH, "同一件有重复照片")
+            }
+            photos += MusePackagePhoto(
+                entry = file, bytes = bytes, sha256 = sha,
+                sortOrder = sortOrder, isCover = isCover,
+                caption = caption, kind = kind,
+            )
+        }
+        if (photos.count { it.isCover } != 1) {
+            reject(reason, "每件要恰好有一张封面图")
+        }
+        return photos.sortedBy { it.sortOrder }
     }
 
     private fun parseItem(
@@ -478,20 +627,14 @@ private class Parser(private val bytes: ByteArray) {
         photoEntries: Set<String>,
         seenIds: MutableSet<String>,
         seenPhotos: MutableSet<String>,
+        manifest: Manifest,
     ): MusePackageItem {
         val reason = MusePackageFailure.INVALID_LABELS
         val id = json.reqString("id", reason)
         if (!ID_REGEX.matches(id)) reject(reason, "单品编号不合法")
         if (!seenIds.add(id)) reject(reason, "单品编号重复：$id")
-        val photo = json.reqString("photo", reason)
-        val photoMatch = PHOTO_ENTRY_REGEX.matchEntire(photo)
-            ?: reject(MusePackageFailure.PHOTO_MISMATCH, "照片路径不合法")
-        if (photoMatch.groupValues[1] != id || photo !in photoEntries) {
-            reject(MusePackageFailure.PHOTO_MISMATCH, "照片和标签对不上")
-        }
-        if (!seenPhotos.add(photo)) reject(MusePackageFailure.PHOTO_MISMATCH, "照片被重复引用")
-        val photoBytes = entries.getValue(photo)
-        verifyPhotoMagic(photo, photoMatch.groupValues[2], photoBytes)
+        val photos = parseItemPhotos(json, id, entries, photoEntries, seenPhotos, manifest)
+        val cover = photos.first { it.isCover }
 
         val name = json.reqString("name", reason)
         if (name.length > 30) reject(reason, "名称最长 30 字")
@@ -516,9 +659,10 @@ private class Parser(private val bytes: ByteArray) {
         }
         return MusePackageItem(
             id = id,
-            photoEntry = photo,
-            photoBytes = photoBytes,
-            photoSha256 = sha256Hex(photoBytes),
+            photoEntry = cover.entry,
+            photoBytes = cover.bytes,
+            photoSha256 = cover.sha256,
+            photos = photos,
             name = name,
             category = category,
             seasons = seasons,

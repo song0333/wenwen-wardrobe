@@ -2,10 +2,28 @@
   "items": [
     {
       "id": "item-001",
-      "photo": "photos/item-001.jpg",
+      "photos": [
+        {
+          "file": "photos/item-001-01.jpg",
+          "sortOrder": 0,
+          "isCover": true,
+          "caption": "平铺正面",
+          "kind": "FLAT"
+        },
+        {
+          "file": "photos/item-001-02.jpg",
+          "sortOrder": 1,
+          "isCover": false,
+          "caption": "上身图",
+          "kind": "WORN"
+        }
+      ],
       "name": "粉色针织开衫",
       "category": "TOP",
-      "seasons": ["SPRING", "AUTUMN"],
+      "seasons": [
+        "SPRING",
+        "AUTUMN"
+      ],
       "params": {
         "subcategory": "CARDIGAN",
         "colorFamily": "PINK",
@@ -16,8 +34,14 @@
         "materialLook": "KNIT",
         "thickness": "MEDIUM",
         "warmth": 3,
-        "styleTags": ["GENTLE", "SWEET"],
-        "occasions": ["DAILY", "DATE"],
+        "styleTags": [
+          "GENTLE",
+          "SWEET"
+        ],
+        "occasions": [
+          "DAILY",
+          "DATE"
+        ],
         "formality": 2
       },
       "confidence": {

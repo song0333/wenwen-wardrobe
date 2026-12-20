@@ -97,6 +97,7 @@ import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
+import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
@@ -1361,6 +1362,24 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-detail-dark.png")
+    }
+
+    @Test fun flowImportPendingMultiLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingMultiState) }
+        }
+        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，点开核对")
+            .performClick()
+        capture("src/test/screenshots/flow-import-pending-multi-light.png")
+    }
+
+    @Test fun flowImportPendingMultiDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingMultiState) }
+        }
+        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，点开核对")
+            .performClick()
+        capture("src/test/screenshots/flow-import-pending-multi-dark.png")
     }
 
     @Test fun flowImportPendingBatchSeasonLight() {

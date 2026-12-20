@@ -1,0 +1,872 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/song0333/wenwen-wardrobe/blob/main/docs/schemas/muse-import-v2.schema.json",
+  "title": "文文衣橱 Muse 结果包 v2 契约",
+  "description": "契约全文见 docs/MUSE-IMPORT-SPEC.md。跨文件一致性（哈希、计数、id 对应）由解析方校验，本 Schema 只管单文件结构与枚举。",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/manifest"
+    },
+    {
+      "$ref": "#/$defs/labels"
+    },
+    {
+      "$ref": "#/$defs/checksums"
+    },
+    {
+      "$ref": "#/$defs/signature"
+    }
+  ],
+  "$defs": {
+    "manifest": {
+      "type": "object",
+      "required": [
+        "format",
+        "formatVersion",
+        "packageId",
+        "createdAt",
+        "producer",
+        "itemCount",
+        "tagSchemaVersion"
+      ],
+      "properties": {
+        "format": {
+          "const": "wenwen-muse-import"
+        },
+        "formatVersion": {
+          "const": 2
+        },
+        "packageId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "producer": {
+          "type": "object",
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "const": "muse"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "tagSchemaVersion": {
+          "const": 1
+        },
+        "modelVersion": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "photos",
+        "name",
+        "category",
+        "seasons"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "photos": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "items": {
+            "$ref": "#/$defs/photo"
+          }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "TOP",
+            "BOTTOM",
+            "DRESS",
+            "OUTERWEAR",
+            "SHOES",
+            "BAG",
+            "ACCESSORY",
+            "OTHER"
+          ]
+        },
+        "seasons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "SPRING",
+              "SUMMER",
+              "AUTUMN",
+              "WINTER"
+            ]
+          }
+        },
+        "params": {
+          "$ref": "#/$defs/params"
+        },
+        "confidence": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "category",
+              "name",
+              "seasons",
+              "bagShape",
+              "bagSize",
+              "bottomShape",
+              "canLayerInner",
+              "canLayerOuter",
+              "closure",
+              "colorFamily",
+              "conflictColorFamilies",
+              "conflictPatterns",
+              "details",
+              "formality",
+              "layerRoles",
+              "length",
+              "lightness",
+              "materialLook",
+              "neckline",
+              "needsWaistDefinition",
+              "occasions",
+              "pairsWithBottom",
+              "pairsWithShoes",
+              "pairsWithTopLength",
+              "pattern",
+              "patternIntensity",
+              "prominence",
+              "saturation",
+              "secondaryColors",
+              "sheerness",
+              "shoeShape",
+              "silhouette",
+              "sleeveLength",
+              "sleeveShape",
+              "styleTags",
+              "stylingTips",
+              "subcategory",
+              "tempRange",
+              "temperature",
+              "texture",
+              "thickness",
+              "traits",
+              "waistline",
+              "warmth"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "photo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sortOrder",
+        "isCover"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^photos/[A-Za-z0-9_-]{1,64}-[0-9]{2}\\.(jpg|jpeg|png|webp|heic|heif)$"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "isCover": {
+          "type": "boolean"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "FLAT",
+            "WORN",
+            "DETAIL",
+            "UNKNOWN"
+          ]
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "properties": {
+        "subcategory": {
+          "type": "string",
+          "enum": [
+            "T_SHIRT",
+            "SHIRT",
+            "KNIT_TOP",
+            "CARDIGAN",
+            "SWEATER",
+            "HOODIE",
+            "VEST",
+            "CAMISOLE",
+            "BLOUSE",
+            "JEANS",
+            "TROUSERS",
+            "WIDE_LEG_PANTS",
+            "SHORTS",
+            "LEGGINGS",
+            "SKIRT",
+            "PLEATED_SKIRT",
+            "DRESS",
+            "SLIP_DRESS",
+            "SHIRT_DRESS",
+            "COAT",
+            "DOWN_JACKET",
+            "JACKET",
+            "BLAZER",
+            "TRENCH",
+            "DENIM_JACKET",
+            "PARKA",
+            "SNEAKERS",
+            "LOAFERS",
+            "MARY_JANES",
+            "BOOTS",
+            "HEELS",
+            "SANDALS",
+            "FLATS",
+            "TOTE",
+            "SHOULDER_BAG",
+            "CROSSBODY_BAG",
+            "HANDBAG",
+            "BACKPACK",
+            "SCARF",
+            "HAT",
+            "BELT",
+            "JEWELRY",
+            "SUNGLASSES",
+            "OTHER_SUB"
+          ]
+        },
+        "colorFamily": {
+          "type": "string",
+          "enum": [
+            "NEUTRAL",
+            "BEIGE_BROWN",
+            "PINK",
+            "RED",
+            "ORANGE",
+            "YELLOW",
+            "GREEN",
+            "BLUE",
+            "PURPLE",
+            "MULTI"
+          ]
+        },
+        "lightness": {
+          "type": "string",
+          "enum": [
+            "LIGHT",
+            "MEDIUM",
+            "DARK"
+          ]
+        },
+        "temperature": {
+          "type": "string",
+          "enum": [
+            "COLD",
+            "WARM",
+            "NEUTRAL"
+          ]
+        },
+        "saturation": {
+          "type": "string",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "enum": [
+            "SOLID",
+            "STRIPES",
+            "PLAID",
+            "FLORAL",
+            "POLKA_DOT",
+            "PRINT",
+            "COLOR_BLOCK",
+            "EMBROIDERY",
+            "OTHER_PATTERN"
+          ]
+        },
+        "patternIntensity": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "WEAK",
+            "MEDIUM",
+            "STRONG"
+          ]
+        },
+        "silhouette": {
+          "type": "string",
+          "enum": [
+            "SLIM",
+            "FITTED",
+            "LOOSE",
+            "OVERSIZE",
+            "A_LINE",
+            "STRAIGHT",
+            "COCOON",
+            "UMBRELLA"
+          ]
+        },
+        "length": {
+          "type": "string",
+          "enum": [
+            "SHORT",
+            "REGULAR",
+            "MIDI",
+            "LONG",
+            "MINI",
+            "KNEE",
+            "ANKLE"
+          ]
+        },
+        "sleeveLength": {
+          "type": "string",
+          "enum": [
+            "SLEEVELESS",
+            "SHORT_SLEEVE",
+            "HALF",
+            "THREE_QUARTER",
+            "LONG_SLEEVE"
+          ]
+        },
+        "sleeveShape": {
+          "type": "string",
+          "enum": [
+            "REGULAR",
+            "PUFF",
+            "LANTERN",
+            "BELL",
+            "DROP_SHOULDER"
+          ]
+        },
+        "neckline": {
+          "type": "string",
+          "enum": [
+            "ROUND",
+            "V_NECK",
+            "SQUARE",
+            "HIGH_NECK",
+            "LAPEL",
+            "HOODED",
+            "NONE"
+          ]
+        },
+        "waistline": {
+          "type": "string",
+          "enum": [
+            "HIGH_WAIST",
+            "MID_WAIST",
+            "LOW_WAIST",
+            "CINCHED",
+            "NO_WAIST"
+          ]
+        },
+        "bottomShape": {
+          "type": "string",
+          "enum": [
+            "STRAIGHT",
+            "WIDE_LEG",
+            "TAPERED",
+            "SKINNY",
+            "PLEATED",
+            "UMBRELLA",
+            "PENCIL",
+            "A_LINE"
+          ]
+        },
+        "closure": {
+          "type": "string",
+          "enum": [
+            "PULLOVER",
+            "ZIP",
+            "BUTTONS",
+            "TIE",
+            "OPEN_FRONT",
+            "NONE"
+          ]
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "POCKET",
+              "BELT",
+              "BOW",
+              "LACE",
+              "RUFFLE",
+              "PLEATS",
+              "FUR_COLLAR",
+              "SLIT"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 5
+        },
+        "shoeShape": {
+          "type": "string",
+          "enum": [
+            "FLAT",
+            "PLATFORM",
+            "LOW_HEEL",
+            "HIGH_HEEL"
+          ]
+        },
+        "bagShape": {
+          "type": "string",
+          "enum": [
+            "TOTE",
+            "SHOULDER",
+            "CROSSBODY",
+            "HANDBAG",
+            "BACKPACK"
+          ]
+        },
+        "bagSize": {
+          "type": "string",
+          "enum": [
+            "SMALL",
+            "MEDIUM",
+            "LARGE"
+          ]
+        },
+        "materialLook": {
+          "type": "string",
+          "enum": [
+            "KNIT",
+            "DENIM",
+            "TULLE",
+            "CHIFFON",
+            "LEATHER",
+            "FUR",
+            "COTTON",
+            "SATIN",
+            "DOWN"
+          ]
+        },
+        "texture": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "MATTE",
+              "GLOSSY",
+              "SOFT",
+              "STRUCTURED",
+              "DRAPEY",
+              "FLUFFY",
+              "ROUGH",
+              "BREATHABLE"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 3
+        },
+        "thickness": {
+          "type": "string",
+          "enum": [
+            "THIN",
+            "MEDIUM",
+            "THICK",
+            "VERY_THICK"
+          ]
+        },
+        "sheerness": {
+          "type": "string",
+          "enum": [
+            "OPAQUE",
+            "SEMI_SHEER",
+            "SHEER"
+          ]
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "WINDPROOF",
+              "WATER_RESISTANT",
+              "SPORTY",
+              "HOME",
+              "FORMAL"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "styleTags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "GENTLE",
+              "SWEET",
+              "CASUAL",
+              "COMMUTE",
+              "SHARP",
+              "RETRO",
+              "SPORTY",
+              "COLLEGE",
+              "MINIMAL",
+              "ROMANTIC"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 3
+        },
+        "occasions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WORK",
+              "DATE",
+              "PARTY",
+              "TRAVEL",
+              "SPORT",
+              "FORMAL",
+              "HOME"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 3
+        },
+        "prominence": {
+          "type": "string",
+          "enum": [
+            "LOW_KEY",
+            "NORMAL",
+            "STATEMENT"
+          ]
+        },
+        "layerRoles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "BASE",
+              "MID",
+              "OUTER",
+              "STANDALONE"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "pairsWithBottom": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "STRAIGHT",
+              "WIDE_LEG",
+              "TAPERED",
+              "SKINNY",
+              "PLEATED",
+              "UMBRELLA",
+              "PENCIL",
+              "A_LINE"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "pairsWithTopLength": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SHORT",
+              "REGULAR",
+              "MIDI",
+              "LONG",
+              "MINI",
+              "KNEE",
+              "ANKLE"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "pairsWithShoes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "T_SHIRT",
+              "SHIRT",
+              "KNIT_TOP",
+              "CARDIGAN",
+              "SWEATER",
+              "HOODIE",
+              "VEST",
+              "CAMISOLE",
+              "BLOUSE",
+              "JEANS",
+              "TROUSERS",
+              "WIDE_LEG_PANTS",
+              "SHORTS",
+              "LEGGINGS",
+              "SKIRT",
+              "PLEATED_SKIRT",
+              "DRESS",
+              "SLIP_DRESS",
+              "SHIRT_DRESS",
+              "COAT",
+              "DOWN_JACKET",
+              "JACKET",
+              "BLAZER",
+              "TRENCH",
+              "DENIM_JACKET",
+              "PARKA",
+              "SNEAKERS",
+              "LOAFERS",
+              "MARY_JANES",
+              "BOOTS",
+              "HEELS",
+              "SANDALS",
+              "FLATS",
+              "TOTE",
+              "SHOULDER_BAG",
+              "CROSSBODY_BAG",
+              "HANDBAG",
+              "BACKPACK",
+              "SCARF",
+              "HAT",
+              "BELT",
+              "JEWELRY",
+              "SUNGLASSES",
+              "OTHER_SUB"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "conflictPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SOLID",
+              "STRIPES",
+              "PLAID",
+              "FLORAL",
+              "POLKA_DOT",
+              "PRINT",
+              "COLOR_BLOCK",
+              "EMBROIDERY",
+              "OTHER_PATTERN"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "conflictColorFamilies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "NEUTRAL",
+              "BEIGE_BROWN",
+              "PINK",
+              "RED",
+              "ORANGE",
+              "YELLOW",
+              "GREEN",
+              "BLUE",
+              "PURPLE",
+              "MULTI"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "secondaryColors": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "hex"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12
+              },
+              "hex": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            }
+          }
+        },
+        "warmth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "formality": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "tempRange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "minC",
+            "maxC"
+          ],
+          "properties": {
+            "minC": {
+              "type": "integer",
+              "minimum": -40,
+              "maximum": 50
+            },
+            "maxC": {
+              "type": "integer",
+              "minimum": -40,
+              "maximum": 50
+            }
+          }
+        },
+        "canLayerInner": {
+          "type": "boolean"
+        },
+        "canLayerOuter": {
+          "type": "boolean"
+        },
+        "needsWaistDefinition": {
+          "type": "boolean"
+        },
+        "stylingTips": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          }
+        }
+      }
+    },
+    "checksums": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "files"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 3,
+          "propertyNames": {
+            "pattern": "^(manifest\\.json|labels\\.json|photos/[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|heic|heif))$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "source",
+        "packageId",
+        "checksumsSha256",
+        "createdAt"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256-integrity"
+        },
+        "source": {
+          "const": "muse"
+        },
+        "packageId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "checksumsSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}
