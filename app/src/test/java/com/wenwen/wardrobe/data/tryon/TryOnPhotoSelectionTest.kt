@@ -1,6 +1,5 @@
-package com.wenwen.wardrobe
+package com.wenwen.wardrobe.data.tryon
 
-import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import org.junit.Assert.assertEquals

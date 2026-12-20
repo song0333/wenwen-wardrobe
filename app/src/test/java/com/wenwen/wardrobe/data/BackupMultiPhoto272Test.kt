@@ -130,6 +130,25 @@ class BackupMultiPhoto272Test {
     }
 
     @Test
+    fun writeSynthesizesCoverRowForItemWithoutPhotos() {
+        // 无照片行旧单品写 v2 包补封面行，自校验能读回不整包拒绝。
+        val item = multiItem().copy(photos = emptyList())
+        val parsed = BackupArchive.read(
+            writePackage(WardrobeData(items = listOf(item))),
+        )
+        val photos = parsed.data.items.single().photos
+        assertEquals(1, photos.size)
+        assertTrue(photos.single().isCover)
+        assertEquals(coverHash, photos.single().photoHash)
+        // 本机空照片组与备份合成封面不误报冲突。
+        assertTrue(
+            BackupMerge.conflicts(
+                WardrobeData(items = listOf(item)), parsed.data,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun doubleCoverRejected() {
         val bad = multiItem().let { item ->
             item.copy(photos = item.photos.map { it.copy(isCover = true) })
