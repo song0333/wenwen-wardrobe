@@ -28,6 +28,7 @@ class ItemDetailScreenTest {
     @Test
     fun detailShowsBasicContentAndNavigates() {
         var navigated: WenwenRoute? = null
+        var lockItemId: String? = null
         var recordWearCalls = 0
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -37,6 +38,7 @@ class ItemDetailScreenTest {
                     initialState = ItemDetailUiState.Content(ItemDetailData()),
                     isDemo = true,
                     onRecordWear = { recordWearCalls++ },
+                    onUseInOutfit = { lockItemId = it },
                 )
             }
         }
@@ -50,8 +52,11 @@ class ItemDetailScreenTest {
         composeRule.onNodeWithContentDescription("记录穿着").performClick()
         composeRule.onNodeWithText("已记录穿着").assertExists()
         assertEquals(1, recordWearCalls)
+        // 用它搭一套必须把本件 id 交给宿主锁定（信任批 P0-3），
+        // 不能只跳搭配页把本件丢下。
         composeRule.onNodeWithContentDescription("用它搭一套").performClick()
-        assertEquals(WenwenRoute.Match, navigated)
+        assertEquals("coat", lockItemId)
+        assertEquals(null, navigated)
     }
 
     @Test

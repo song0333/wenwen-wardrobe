@@ -118,6 +118,12 @@ fun ItemDetailScreen(
     photoFileFor: (String) -> File? = { null },
     /** 点常搭卡：宿主按收藏/喜欢标记进对应列表；演示卡回搭配页。 */
     onOpenCombo: (ComboSuggestion) -> Unit = { onNavigate(WenwenRoute.Match) },
+    /**
+     * 用它搭一套：把本件 id 交给宿主换进搭配并锁定（信任批 P0-3）。
+     * 默认只跳搭配页保预览与旧调用方；生产宿主必须注入真接线，
+     * 换件或锁定失败留在详情明说，不假装已锁定。
+     */
+    onUseInOutfit: (String) -> Unit = { onNavigate(WenwenRoute.Match) },
     /** 减少动效（Issue #270）：轮播跳转直接切换不做滑动动画。 */
     reduceMotion: Boolean = false,
     /** 长按缩略图设封面，宿主落库；为空时不显菜单（演示单品）。 */
@@ -437,7 +443,9 @@ fun ItemDetailScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         PrimaryButton("用它搭一套") {
-                            onNavigate(WenwenRoute.Match)
+                            // 默认锁定本件：传本件 id 给宿主，
+                            // 已删除不给 id、不假装跳转成功（P0-3）。
+                            controller.outfitLockId()?.let(onUseInOutfit)
                         }
                         Row(Modifier.fillMaxWidth()) {
                             SecondaryAction(

@@ -486,6 +486,26 @@ class MatchController(
         return true
     }
 
+    /**
+     * 详情「用它搭一套」默认锁定本件（信任批 P0-3）：把本件换进
+     * 它自己的部位并锁定，一次完成。原部位锁的是另一件也换，
+     * 这是用户亲手选的件；本件已选且已锁定时重复点保持锁定，
+     * 不 toggle 成解锁。保存中拒绝且原选择、原锁定原样不动，
+     * 返回 false 让宿主留在详情明说。失败检查都在变更之前，
+     * 不存在换到一半失败要回滚的中间态。
+     */
+    fun selectAndLock(item: MatchItem): Boolean {
+        if (isSaving) return false
+        val slot = item.slot
+        if (selections[slot]?.id == item.id && slot in locked) return true
+        selections[slot] = item
+        locked.add(slot)
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
+        return true
+    }
+
     /** 同部位轮换到下一件单品。锁定、空部位、保存中或没有备选时返回 false。 */
     fun rotate(slot: MatchSlot): Boolean {
         if (isSaving) return false

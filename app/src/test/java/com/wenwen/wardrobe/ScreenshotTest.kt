@@ -1589,13 +1589,15 @@ MyOutfitsShot(
     private fun MatchWithBottomBar(
         state: MatchUiState,
         emptySlot: MatchSlot? = null,
+        controller: com.wenwen.wardrobe.ui.match.MatchController =
+            demoMatchController(emptySlot = emptySlot),
     ) {
         // 与 WenwenApp 一致：页面铺满整屏，底栏悬浮叠加，不用 Scaffold 预留高度。
         Box(Modifier.fillMaxSize()) {
             MatchScreen(
                 onNavigate = {},
                 state = state,
-                controller = demoMatchController(emptySlot = emptySlot),
+                controller = controller,
                 isDemo = true,
                 onSaveOutfit = {
                     SaveOutfitResult.Failure("演示数据不能保存。")
@@ -1608,6 +1610,29 @@ MyOutfitsShot(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+
+    // Issue #313 证据：详情「用它搭一套」把本件换进搭配并锁定。
+    // 外套位先空着，再用 selectAndLock 换进演示外套并锁定，截锁定态。
+    private fun setMatchDetailLocked(darkTheme: Boolean) {
+        val controller = demoMatchController(emptySlot = MatchSlot.OUTERWEAR)
+        val coat = controller.poolItems.first { it.slot == MatchSlot.OUTERWEAR }
+        check(controller.selectAndLock(coat)) { "selectAndLock 应成功" }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                MatchWithBottomBar(MatchUiState.Content(), controller = controller)
+            }
+        }
+    }
+
+    @Test fun matchDetailLockedLight() {
+        setMatchDetailLocked(darkTheme = false)
+        capture("../docs/pr-evidence/detail-lock-match-light.png")
+    }
+
+    @Test fun matchDetailLockedDark() {
+        setMatchDetailLocked(darkTheme = true)
+        capture("../docs/pr-evidence/detail-lock-match-dark.png")
     }
 
     @Test fun matchContentLight() {
