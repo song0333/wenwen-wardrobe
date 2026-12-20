@@ -399,7 +399,7 @@ class TryOnSemiAutoControllerTest {
         assertFalse(store.loadConfig().isConfigured)
         store.clearConfig()
         assertEquals("", store.loadConfig().baseUrl)
-        assertFalse(store.deletePersonPhoto())
+        assertTrue(store.deletePersonPhoto()) // 不存在也算删干净
         store.savePersonPhoto(jpeg)
         store.savePersonPhoto(jpeg)
         assertTrue(store.hasPersonPhoto())
