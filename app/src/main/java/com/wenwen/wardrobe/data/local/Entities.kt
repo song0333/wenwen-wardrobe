@@ -16,6 +16,9 @@ import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
+import com.wenwen.wardrobe.domain.intake.IntakeFailureCode
+import com.wenwen.wardrobe.domain.intake.IntakeItemStatus
+import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 
 /**
  * Room 三表：单品、搭配、穿着记录。周计划表已随减法删除（Issue #132）。
@@ -112,6 +115,16 @@ class Converters {
     @TypeConverter fun photoKindToString(v: PhotoKind): String = v.name
     @TypeConverter fun stringToPhotoKind(v: String): PhotoKind =
         runCatching { PhotoKind.valueOf(v) }.getOrDefault(PhotoKind.UNKNOWN)
+
+    @TypeConverter fun captureSourceToString(v: CaptureSource): String = v.name
+    @TypeConverter fun stringToCaptureSource(v: String): CaptureSource =
+        runCatching { CaptureSource.valueOf(v) }.getOrDefault(CaptureSource.BURST)
+    @TypeConverter fun intakeStatusToString(v: IntakeItemStatus): String = v.name
+    @TypeConverter fun stringToIntakeStatus(v: String): IntakeItemStatus =
+        runCatching { IntakeItemStatus.valueOf(v) }.getOrDefault(IntakeItemStatus.QUEUED)
+    @TypeConverter fun intakeFailureToString(v: IntakeFailureCode?): String? = v?.name
+    @TypeConverter fun stringToIntakeFailure(v: String?): IntakeFailureCode? =
+        v?.let { runCatching { IntakeFailureCode.valueOf(it) }.getOrNull() }
 
     @TypeConverter fun wearSourceToString(v: WearSource): String = v.name
     @TypeConverter fun stringToWearSource(v: String): WearSource = WearSource.valueOf(v)
