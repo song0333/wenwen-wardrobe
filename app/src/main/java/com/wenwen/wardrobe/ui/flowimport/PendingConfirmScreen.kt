@@ -233,11 +233,11 @@ fun PendingConfirmScreen(
     val batchPreview = controller.batchPreview(
         if (batchMode) batchSelected else null,
     )
+    val finished = initialState is PendingUiState.Content && controller.current == null &&
+        (controller.confirmed.isNotEmpty() || controller.sessionDeletedCount > 0)
     val showBatchAction = !inDetail && !finished &&
         initialState is PendingUiState.Content && controller.current != null &&
         !(showSummary && initialState is PendingUiState.Summary)
-    val finished = initialState is PendingUiState.Content && controller.current == null &&
-        (controller.confirmed.isNotEmpty() || controller.sessionDeletedCount > 0)
     // 主按钮与逐件导航固定在底部：参数区再长也不把它们推出首屏。
     val showActions = inDetail && initialState !is PendingUiState.Loading &&
         !(initialState is PendingUiState.Error && controller.current == null) &&
