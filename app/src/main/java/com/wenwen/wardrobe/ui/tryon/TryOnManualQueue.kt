@@ -30,6 +30,12 @@ val createdAtMillis: Long,
 val outfitId: String,
 /** 单品清单，写进换装指令文本。 */
 val itemNames: List<String>,
+/**
+* 单品 id 快照（Issue #309）：导入回写 tryOnPhotoHash 时，
+* 搭配行尚不存在就靠它建行，不从名称猜 id。旧记录没有
+* 这个字段，解码为空表，回写时明说没挂上。
+*/
+val itemIds: List<String> = emptyList(),
 val status: TryOnRequestStatus = TryOnRequestStatus.PENDING,
 /** 结果图在 App 私有目录里的相对路径，done 时才有。 */
 val resultPath: String? = null,
@@ -75,11 +81,13 @@ outfitId: String,
 itemNames: List<String>,
 nowMillis: Long,
 id: String = newRequestId(),
+itemIds: List<String> = emptyList(),
 ): TryOnRequest = TryOnRequest(
 id = id,
 createdAtMillis = nowMillis,
 outfitId = outfitId,
 itemNames = itemNames,
+itemIds = itemIds,
 )
 
 /**

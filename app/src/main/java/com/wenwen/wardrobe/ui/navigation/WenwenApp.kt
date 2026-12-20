@@ -101,6 +101,7 @@ import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
+import com.wenwen.wardrobe.ui.tryon.TryOnResultWriteback
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
@@ -2229,10 +2230,22 @@ fun WenwenApp(
             }
         }
     }
+    // 导入试穿结果回写搭配 tryOnPhotoHash（Issue #309）：手动与
+    // 半自动两条导入路共用，标 done / ack 之前同步回写；
+    // 与收藏回写共用 likeMutex，真实单品集合现读不猜。
+    val tryOnResultWriteback = remember {
+        TryOnResultWriteback(
+            outfitRepository = { outfitRepository },
+            photoStore = { photoStore },
+            realItemIds = { roomItems?.map { it.id }?.toSet() },
+            mutex = likeMutex,
+        )
+    }
     // 试穿手动队列（Issue #134）：请求记录存 App 私有目录，重启不丢。
     val tryOnManualQueue = remember {
         TryOnManualQueueController(
             store = TryOnQueueStore(context.filesDir),
+            resultWriteback = tryOnResultWriteback::writebackBlocking,
             // 导入结果图标记完成前真解码校验：文件头对但内容截断的
             // 文件解码不出像素，明确拒绝，请求保持排队中。
             imageValidator = { file ->
@@ -2268,6 +2281,7 @@ fun WenwenApp(
         TryOnSemiAutoController(
             store = TryOnSemiAutoStore(context.filesDir),
             queueStore = TryOnQueueStore(context.filesDir),
+            resultWriteback = tryOnResultWriteback::writebackBlocking,
             imageValidator = { file ->
                 runCatching {
                     val bounds = android.graphics.BitmapFactory.Options()

@@ -16,6 +16,14 @@ class TryOnManualQueueController(
      * （BitmapFactory 实际解码），默认只查文件头，单测可注入替身。
      */
     private val imageValidator: (File) -> Boolean = { isSupportedImageFile(it) },
+    /**
+     * 导入结果回写搭配 tryOnPhotoHash（Issue #309），宿主注入真实现，
+     * 在标 done 之前同步执行（本控制器约定后台线程调用）。
+     * 未注入时回写结果为 SavedNotLinked，提示如实，不假装挂上。
+     */
+    private val resultWriteback: (
+        (outfitId: String, itemIds: List<String>, bytes: ByteArray) -> TryOnWritebackResult
+    )? = null,
 ) {
 
     fun requests(): List<TryOnRequest> = store.load()
@@ -28,14 +36,22 @@ class TryOnManualQueueController(
         outfitId: String,
         itemNames: List<String>,
         nowMillis: Long,
+        itemIds: List<String> = emptyList(),
     ): TryOnRequest {
-        val request = TryOnManualQueue.newRequest(outfitId, itemNames, nowMillis)
+        val request = TryOnManualQueue.newRequest(
+            outfitId, itemNames, nowMillis, itemIds = itemIds,
+        )
         store.upsert(request)
         return request
     }
 
     sealed interface ImportOutcome {
-        data class Done(val request: TryOnRequest, val viaFileNameId: Boolean) : ImportOutcome
+        data class Done(
+            val request: TryOnRequest,
+            val viaFileNameId: Boolean,
+            /** 回写结果：挂上、已保存未挂上分开说（Issue #309）。 */
+            val writeback: TryOnWritebackResult,
+        ) : ImportOutcome
 
         /** 明确失败，文案直接给界面显示，结果图没有挂到任何搭配上。 */
         data class Rejected(val message: String) : ImportOutcome
@@ -87,9 +103,28 @@ class TryOnManualQueueController(
                         "请选 Marley 发回的结果图再导入。",
                 )
             }
+            // 回写搭配 tryOnPhotoHash 在标 done 之前（Issue #309）：
+            // 回写失败不标 done、不标 failed，请求保持排队中，
+            // 重新导入同一张图即可重试；已保存未挂上则完成队列
+            // 并在提示里明说。
+            val writeback = resultWriteback?.invoke(
+                request.outfitId, request.itemIds, target.readBytes(),
+            ) ?: TryOnWritebackResult.SavedNotLinked(
+                "试穿图已保存，但还没挂到搭配上。",
+            )
+            if (writeback is TryOnWritebackResult.Failed) {
+                return ImportOutcome.Rejected(
+                    writeback.message +
+                        "请求 ${request.id} 还在排队中，重新导入这张图就能重试。",
+                )
+            }
             val done = TryOnManualQueue.markDone(request, relativePath)
             store.upsert(done)
-            ImportOutcome.Done(done, viaFileNameId = matched.viaFileNameId)
+            ImportOutcome.Done(
+                done,
+                viaFileNameId = matched.viaFileNameId,
+                writeback = writeback,
+            )
         } catch (e: Exception) {
             val reason = e.message ?: "导入失败"
             runCatching { store.upsert(TryOnManualQueue.markFailed(request, reason)) }

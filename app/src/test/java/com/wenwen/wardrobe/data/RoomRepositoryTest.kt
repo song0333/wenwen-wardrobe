@@ -193,6 +193,30 @@ class RoomRepositoryTest {
         assertNotNull(db.outfitDao().getByIdIncludingDeleted(saved.id)!!.deletedAt)
     }
 
+    @Test fun updateTryOnPhotoHashOnlyChangesHashAndSkipsDeleted() = runBlocking {
+        val item = items.upsertItem(sampleItem())
+        val saved = outfits.upsertOutfit(
+            Outfit(name = "通勤一套", itemIds = listOf(item.id), isFavorite = true),
+        )
+        now += 1_000
+        val hash = "a".repeat(64)
+        val updated = outfits.updateTryOnPhotoHash(saved.id, hash)
+        assertEquals(hash, updated!!.tryOnPhotoHash)
+        assertEquals("通勤一套", updated.name)
+        assertEquals(true, updated.isFavorite)
+        assertEquals(now, updated.updatedAt)
+        assertEquals(saved.createdAt, updated.createdAt)
+
+        // 不存在或已删除返回 null，不复活已删行。
+        assertNull(outfits.updateTryOnPhotoHash("不存在", hash))
+        outfits.deleteOutfit(saved.id)
+        assertNull(outfits.updateTryOnPhotoHash(saved.id, "b".repeat(64)))
+        assertEquals(
+            hash,
+            outfits.getOutfitIncludingDeleted(saved.id)!!.tryOnPhotoHash,
+        )
+    }
+
     @Test fun migration2To3AddsTagParamsColumnKeepingOldRows() {
         // 还原 v2 结构与旧数据，跑迁移后旧行参数留空、基本字段不动。
         val sqlite = db.openHelper.writableDatabase

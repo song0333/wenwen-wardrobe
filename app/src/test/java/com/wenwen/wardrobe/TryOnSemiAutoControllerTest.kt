@@ -14,6 +14,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnManualQueue
 import com.wenwen.wardrobe.ui.tryon.TryOnRequest
 import com.wenwen.wardrobe.ui.tryon.TryOnRequestStatus
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
+import com.wenwen.wardrobe.ui.tryon.TryOnWritebackResult
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,7 +85,12 @@ class TryOnSemiAutoControllerTest {
         }
     }
 
-    private fun fixture(transport: FakeTransport = FakeTransport()): Triple<
+    private fun fixture(
+        transport: FakeTransport = FakeTransport(),
+        resultWriteback: (
+            (String, List<String>, ByteArray) -> TryOnWritebackResult
+        )? = null,
+    ): Triple<
         TryOnSemiAutoController, TryOnSemiAutoStore, TryOnQueueStore> {
         val filesDir = tempFolder.newFolder()
         val store = TryOnSemiAutoStore(filesDir, FakeCipher())
@@ -98,6 +104,7 @@ class TryOnSemiAutoControllerTest {
                 deviceCredential = { store.deviceCredential() },
             ),
             imageValidator = { true },
+            resultWriteback = resultWriteback,
         )
         return Triple(controller, store, queueStore)
     }
@@ -269,6 +276,60 @@ class TryOnSemiAutoControllerTest {
         assertEquals(
             1,
             queueStore.resultsDir.listFiles()?.count { it.name.endsWith("-result.webp") },
+        )
+    }
+
+    @Test fun writebackFailureNotAckedKeepsResultReadyForRetry() {
+        val transport = FakeTransport().apply {
+            statusResponse = TryOnHttpResponse(200, """{"status":"result_ready"}""")
+            resultResponse = TryOnHttpResponse(
+                200, bytes = webp, contentType = "image/webp",
+                sha256Header = TryOnSemiAuto.sha256Hex(webp),
+            )
+        }
+        val (controller, store, queueStore) = fixture(transport) { _, _, _ ->
+            TryOnWritebackResult.Failed("试穿图已保存，但没挂到搭配上，可以再试一次。")
+        }
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(TryOnRemoteRecord(request().id, TryOnRemoteState.CLAIMED))
+        val outcome = controller.refresh(request().id, now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertEquals(TryOnRemoteState.RESULT_READY, controller.recordFor(request().id)?.state)
+        assertEquals(
+            TryOnRequestStatus.PENDING,
+            queueStore.load().first { it.id == request().id }.status,
+        )
+        assertFalse(transport.calls.any { it.endsWith("/ack") })
+    }
+
+    @Test fun writebackLinkedAckedWithLinkedNote() {
+        val transport = FakeTransport().apply {
+            statusResponse = TryOnHttpResponse(200, """{"status":"result_ready"}""")
+            resultResponse = TryOnHttpResponse(
+                200, bytes = webp, contentType = "image/webp",
+                sha256Header = TryOnSemiAuto.sha256Hex(webp),
+            )
+        }
+        var seenOutfitId: String? = null
+        val (controller, store, queueStore) = fixture(transport) { outfitId, _, _ ->
+            seenOutfitId = outfitId
+            TryOnWritebackResult.Linked("a".repeat(64))
+        }
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(TryOnRemoteRecord(request().id, TryOnRemoteState.CLAIMED))
+        val outcome = controller.refresh(request().id, now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Ok)
+        assertTrue(
+            (outcome as TryOnSemiAutoController.Outcome.Ok)
+                .message.contains("已挂到这套搭配上"),
+        )
+        assertEquals("outfit-1", seenOutfitId)
+        assertTrue(transport.calls.any { it.endsWith("/ack") })
+        assertEquals(
+            TryOnRequestStatus.DONE,
+            queueStore.load().first { it.id == request().id }.status,
         )
     }
 

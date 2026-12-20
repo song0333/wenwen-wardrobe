@@ -90,6 +90,26 @@ class PhotoStore(
         return ImportedPhoto(photoHash, cutoutHash, files, deduplicated = false, totalOf(files))
     }
 
+    /**
+     * 试穿结果图只落 MAIN 档并返回哈希（Issue #309）：试穿图解析、
+     * 收藏封面回退与备份都只认 `<hash>-main.webp`，LIST/THUMB
+     * 没有消费方，不多存。同一张图重复导入直接复用已有 MAIN。
+     * 与三档导入共用串行锁和原子写，失败不留半成品。
+     */
+    fun importMainOnlyPhoto(source: ByteArray): String = synchronized(importLock) {
+        val photoHash = hashOf(source)
+        val target = File(rootDir, PhotoTier.MAIN.fileName(photoHash))
+        if (isComplete(target)) return@synchronized photoHash
+        ensureRoot()
+        val encoded = encodeChecked(source, PhotoTier.MAIN)
+        val available = availableBytes()
+        if (available < encoded.size.toLong()) {
+            throw PhotoImportException.StorageFull(encoded.size.toLong(), available)
+        }
+        writeAtomically(target, encoded)
+        photoHash
+    }
+
     /** 按哈希和档位找文件。哈希先校验，挡住路径穿越。 */
     fun resolve(hash: String, tier: PhotoTier): File = File(rootDir, tier.fileName(hash))
 

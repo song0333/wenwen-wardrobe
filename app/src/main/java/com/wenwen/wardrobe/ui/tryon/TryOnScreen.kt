@@ -279,6 +279,7 @@ fun TryOnScreen(
                     outfitId = outfit.id,
                     itemNames = outfit.items.map { it.name },
                     nowMillis = System.currentTimeMillis(),
+                    itemIds = outfit.items.map { it.id },
                 )
                 val person = if (semi.hasPersonPhoto()) {
                     semi.personPhotoFile().readBytes()
@@ -441,8 +442,13 @@ fun TryOnScreen(
                     } else {
                         "文件名没有请求编号，已挂到最近一条排队请求"
                     }
+                    val writebackNote = when (val writeback = outcome.writeback) {
+                        is TryOnWritebackResult.Linked -> "已挂到这套搭配上。"
+                        is TryOnWritebackResult.SavedNotLinked -> writeback.message
+                        is TryOnWritebackResult.Failed -> writeback.message
+                    }
                     "已导入试穿结果 ${outcome.request.id}，$how，状态已完成。" +
-                        frequency.summaryText()
+                        writebackNote + frequency.summaryText()
                 }
                 is TryOnManualQueueController.ImportOutcome.Rejected -> outcome.message
             }
@@ -462,6 +468,7 @@ fun TryOnScreen(
                     outfitId = outfit.id,
                     itemNames = outfit.items.map { it.name },
                     nowMillis = System.currentTimeMillis(),
+                    itemIds = outfit.items.map { it.id },
                 )
                 created to queue.frequency(System.currentTimeMillis())
             }
@@ -652,7 +659,7 @@ private fun TryOnHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "AI 智能搭配 · 真实上身效果",
+                "AI 生成示意 · 上身效果仅供参考",
                 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textSecondary,
                 maxLines = 1,
