@@ -591,8 +591,7 @@ private fun MessageCard(message: String, action: String?, onAction: () -> Unit) 
             PrimaryAction(action, onAction)
         }
     }
-
-
+}
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
