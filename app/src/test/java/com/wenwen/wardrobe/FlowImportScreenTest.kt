@@ -112,7 +112,7 @@ class FlowImportScreenTest {
         // 总览先行（Issue #234）：筛选计数实时，点件进逐件表单。
         composeRule.onNodeWithText("共 3 件，点一件开始核对").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("全部，共 3 件").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         composeRule.onNodeWithText("拿不准才要确认 · 还剩 3 件").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织开衫，适合春秋").assertIsDisplayed()
@@ -144,7 +144,7 @@ class FlowImportScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("未知单品，请选择品类，点开核对")
+        composeRule.onNodeWithContentDescription("未知单品，请选择品类，季节待定，点开核对")
             .performClick()
         composeRule.onNodeWithContentDescription("确认入库").assertIsNotEnabled()
         composeRule.onNodeWithText("还差品类、季节，填完就能入库").assertIsDisplayed()

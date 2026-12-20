@@ -253,15 +253,24 @@ fun ImportScreen(
                     },
                 )
                 Spacer(Modifier.height(18.dp))
+                // 待确认队列非空升第一行动（Issue #297）：先核对存量，
+                // 再录新的；队列空才恢复开始连拍主按钮。
                 PrimaryAction(
-                    text = if (controller.isComplete) "去看今日搭配" else "开始连拍",
+                    text = when {
+                        controller.pendingCount > 0 ->
+                            "先核对待确认 ${controller.pendingCount} 件"
+                        controller.isComplete -> "去看今日搭配"
+                        else -> "开始连拍"
+                    },
                     onClick = {
-                        if (onPrimaryAction != null && !controller.isComplete) {
-                            onPrimaryAction()
-                        } else if (controller.isComplete) {
-                            onNavigate(WenwenRoute.Today)
-                        } else {
-                            onNavigate(WenwenRoute.CaptureFlow)
+                        when {
+                            controller.pendingCount > 0 ->
+                                onNavigate(WenwenRoute.PendingConfirm)
+                            onPrimaryAction != null && !controller.isComplete ->
+                                onPrimaryAction()
+                            controller.isComplete ->
+                                onNavigate(WenwenRoute.Today)
+                            else -> onNavigate(WenwenRoute.CaptureFlow)
                         }
                     },
                 )

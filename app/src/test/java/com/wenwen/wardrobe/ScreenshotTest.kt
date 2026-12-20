@@ -1535,7 +1535,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-detail-light.png")
     }
@@ -1544,7 +1544,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-detail-dark.png")
     }
@@ -1553,7 +1553,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingMultiState) }
         }
-        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，点开核对")
+        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，春秋，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-multi-light.png")
     }
@@ -1562,7 +1562,7 @@ class ScreenshotTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingMultiState) }
         }
-        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，点开核对")
+        composeRule.onNodeWithContentDescription("黑色皮鞋，鞋子，春秋，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-multi-dark.png")
     }
@@ -1595,7 +1595,7 @@ class ScreenshotTest {
         }
         composeRule.onNodeWithContentDescription("批量处理").performClick()
         composeRule.onNodeWithContentDescription("全选").performClick()
-        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        composeRule.onNodeWithContentDescription("批量确认 1 件，跳过 2 件").performClick()
         capture("src/test/screenshots/flow-import-pending-batch-undo-light.png")
     }
 
@@ -1605,7 +1605,7 @@ class ScreenshotTest {
         }
         composeRule.onNodeWithContentDescription("批量处理").performClick()
         composeRule.onNodeWithContentDescription("全选").performClick()
-        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        composeRule.onNodeWithContentDescription("批量确认 1 件，跳过 2 件").performClick()
         capture("src/test/screenshots/flow-import-pending-batch-undo-dark.png")
     }
 

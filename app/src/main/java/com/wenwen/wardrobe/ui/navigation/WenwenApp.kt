@@ -1798,6 +1798,19 @@ fun WenwenApp(
         navigator.navigate(WenwenRoute.PendingConfirm)
     }
 
+    // 各页 onNavigate 统一走这里（终审 P1）：真实模式进待确认必须先
+    // openPendingQueue 按当前 intakeQueue 刷新 pendingState 并换会话，
+    // 裸 navigate 会看到初始空队列或上一轮旧队列；录入页主按钮
+    // 「先核对待确认 N 件」、衣橱待确认入口都经此路。演示模式
+    // pendingState 由演示流程预置，不刷新以免清掉演示队列。
+    fun navigateRoute(route: WenwenRoute) {
+        if (shouldRefreshPendingQueue(route, intakeReal)) {
+            openPendingQueue()
+        } else {
+            navigator.navigate(route)
+        }
+    }
+
     LaunchedEffect(intakeReal, intakeStore) {
         if (!intakeReal) return@LaunchedEffect
         // 启动恢复与新输入互斥协议：队列与草稿在持久化单线程加互斥锁内
@@ -3215,7 +3228,7 @@ fun WenwenApp(
             todayState = todayState,
             isDemo = todayIsDemo,
             onNavigate = {
-                navigator.navigate(it)
+                navigateRoute(it)
             },
             onOpenItem = ::openItem,
             onSelectTab = {
@@ -3287,7 +3300,7 @@ fun WenwenApp(
                     },
                     modifier = Modifier.fillMaxSize(),
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     reminderTimeLabel = if (!settingsDetailState.dailyReminder) {
                         "已关闭"
@@ -3316,7 +3329,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     onFinalize = { outfit ->
                         if (tryOnIsDemo) {
@@ -3449,7 +3462,7 @@ fun WenwenApp(
             } else if (route == WenwenRoute.Wardrobe) {
                 WardrobeScreen(
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
@@ -3533,7 +3546,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     modifier = Modifier.fillMaxSize(),
                     // 真实牌组到达但会话控制器还没建好时先加载，
@@ -3568,7 +3581,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     modifier = Modifier.fillMaxSize(),
                     // 真数据模式件数读 Room 与待确认队列；演示模式保持原演示数。
@@ -3646,14 +3659,14 @@ fun WenwenApp(
                     museSummary = museSummary,
                     onDismissMuseSummary = { museSummary = null },
                     onMuseSummaryGoPending = {
-                        navigator.navigate(WenwenRoute.PendingConfirm)
+                        navigateRoute(WenwenRoute.PendingConfirm)
                     },
                     notice = importNotice,
                 )
             } else if (route == WenwenRoute.Match) {
                 MatchScreen(
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     state = matchState,
                     controller = matchController,
@@ -3765,7 +3778,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     modifier = Modifier.fillMaxSize(),
                     initialState = detailState,
@@ -3865,7 +3878,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     // 生产传 Room 真实喜欢状态与照片，演示不进生产
                     // 路径（Issue #168）。
@@ -3956,7 +3969,7 @@ fun WenwenApp(
                         requestSystemBack()
                     },
                     onNavigate = {
-                        navigator.navigate(it)
+                        navigateRoute(it)
                     },
                     // 生产读 Room 收藏真数据，演示只在显式演示会话（Issue #167）。
                     state = favoritesState,
@@ -4958,6 +4971,10 @@ private fun WenwenAppLightPreview() {
 private fun WenwenAppDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) { WenwenApp() }
 }
+
+/** 真实模式进待确认页前必须刷新队列状态（终审 P1），演示模式不刷新。 */
+internal fun shouldRefreshPendingQueue(route: WenwenRoute, intakeReal: Boolean): Boolean =
+    route == WenwenRoute.PendingConfirm && intakeReal
 
 /** 已拍一件转待确认一件：识别结果未接真服务前，两项必填留给用户核对，不虚构品类。 */
 private fun CapturedShot.toPendingItem(): PendingItem {

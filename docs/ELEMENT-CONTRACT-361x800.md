@@ -388,7 +388,7 @@
 | 17 待确认 | 标题区 | 20 | 20 | 321 | 58 | 标题 19sp/24 衬线 SemiBold，副题 10.5sp/14 | chevron-left 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 同 16 |
 | 17 待确认 | 照片卡 | 20 | 92 | 130 | 170 | micro 9.5sp | dress 56 占位 | darkColors.productCardBackground、accentCamel | 1dp | 否 | 缺素材登记 | 照片卡亮暗都浅米底，不随暗色变暗 |
 | 17 待确认 | AI 摘要 | 166 | 92 | 175 | 170 | caption 13sp，titleSmall 17sp SemiBold | 无 | accentCamel、textPrimary、textSecondary | 1dp | 否 | 缺素材登记 | 重拍/裁剪旋转图标缺素材用文字胶囊 |
-| 17 待确认 | 品类行 | 20 | 306 | 321 | 56 | caption 13sp 标签，body 15sp Medium 值 | chevron-right 18，触摸 56 | surface、iconBackground、textPrimary | 1dp | 否 | 已定版 | 字段 y282 起，必填两项之一 |
+| 17 待确认 | 品类行 | 20 | 306 | 321 | 56 | caption 13sp 标签，body 15sp Medium 值 | chevron-right 18，触摸 56 | surface、iconBackground、textPrimary | 1dp | 否 | 已定版 | 字段 y282 起，必填三项之一（品类含子品类、名称、季节） |
 | 17 待确认 | 季节胶囊 | 20 | 384 | 321 | 32 | caption 13sp 标签，胶囊字 12sp | 胶囊视觉 32，触摸 44 | chipSelected、onChipSelected、surface | 1dp | 否 | 保留差异 | 胶囊高 32 按 FLOW 契约，共享令牌 36 |
 | 17 待确认 | 主按钮 | 20 | 700 | 321 | 52 | body 15sp SemiBold | 无 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 同 16 |
 | 17 待确认 | 跳过行 | 20 | 752 | 321 | 44 | caption 13sp | 触摸 44 | textSecondary | 1dp | 否 | 已定版 | 设计字形 y768-777，跳过保留队列 |

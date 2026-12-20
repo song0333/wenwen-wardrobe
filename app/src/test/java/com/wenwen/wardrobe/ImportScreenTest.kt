@@ -56,6 +56,29 @@ class ImportScreenTest {
         )
     }
 
+    /** Issue #297：待确认队列非空升第一行动，主按钮先去核对。 */
+    @Test fun pendingQueueBecomesFirstAction() {
+        var navigated: com.wenwen.wardrobe.ui.navigation.WenwenRoute? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    onNavigate = { navigated = it },
+                    initialState = ImportUiState.Content(
+                        importedCount = 24,
+                        pendingCount = 5,
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("开始连拍").assertDoesNotExist()
+        composeRule.onNodeWithText("先核对待确认 5 件").performClick()
+        org.junit.Assert.assertEquals(
+            com.wenwen.wardrobe.ui.navigation.WenwenRoute.PendingConfirm,
+            navigated,
+        )
+    }
+
     @Test fun cameraDeniedOffersAlbumFallback() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
