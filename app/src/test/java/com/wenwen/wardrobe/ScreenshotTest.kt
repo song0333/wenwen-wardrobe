@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
+import com.wenwen.wardrobe.ui.components.AddEntryDrawerContent
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
@@ -605,27 +606,41 @@ MyOutfitsShot(
     // 加号抽屉打开态（Issue #291）：衣橱根页点中间加号，
     // 五入口加待确认件数，亮暗双份 361x800。
     private fun setAddDrawer(darkTheme: Boolean) {
+        // 模态抽屉是独立窗口根，整屏截图截不到；同一根里渲染
+        // 衣橱根页加遮罩加抽屉内容本体，与生产模态同一份内容。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
-                WenwenShell(
-                    showsBottomBar = true,
-                    selectedTab = WenwenRoute.Wardrobe,
-                    onSelectTab = {},
-                    pendingCount = 3,
-                ) {
-                    WardrobeScreen(
-                        onNavigate = {},
-                        state = WardrobeUiState.Content(demoWardrobeEntries),
-                        isDemo = true,
+                Box(Modifier.fillMaxSize()) {
+                    WenwenShell(
+                        showsBottomBar = true,
+                        selectedTab = WenwenRoute.Wardrobe,
+                        onSelectTab = {},
                         pendingCount = 3,
-                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        WardrobeScreen(
+                            onNavigate = {},
+                            state = WardrobeUiState.Content(demoWardrobeEntries),
+                            isDemo = true,
+                            pendingCount = 3,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(
+                                androidx.compose.ui.graphics.Color.Black
+                                    .copy(alpha = 0.32f),
+                            ),
+                    )
+                    AddEntryDrawerContent(
+                        pendingCount = 3,
+                        onEntrySelected = {},
+                        onDismiss = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
         }
-        composeRule.onNodeWithContentDescription(
-            "添加，按钮，打开录入菜单，3件待确认",
-        ).performClick()
         composeRule.waitForIdle()
     }
 

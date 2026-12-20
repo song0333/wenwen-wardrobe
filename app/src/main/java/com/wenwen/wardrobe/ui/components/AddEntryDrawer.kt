@@ -106,9 +106,28 @@ fun AddEntryDrawer(
         containerColor = colors.pageBackground,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
+        AddEntryDrawerContent(pendingCount, onEntrySelected, onDismiss)
+    }
+}
+
+/**
+ * 抽屉内容本体，与模态窗口分开：截图测试在同一根节点里
+ * 渲染遮罩加抽屉（模态窗口是独立根，整屏截图截不到），
+ * 生产走上面的 ModalBottomSheet 包同一份内容。
+ */
+@Composable
+fun AddEntryDrawerContent(
+    pendingCount: Int?,
+    onEntrySelected: (AddEntry) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(colors.pageBackground)
+            .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(bottom = 16.dp)
@@ -201,4 +220,3 @@ fun AddEntryDrawer(
             }
         }
     }
-}
