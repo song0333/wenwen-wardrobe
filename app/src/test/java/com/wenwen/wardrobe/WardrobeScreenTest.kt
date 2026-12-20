@@ -150,6 +150,7 @@ class WardrobeScreenTest {
         composeRule.onNodeWithContentDescription("衬衫，白色")
             .performTouchInput { longClick() }
         // 长按操作单选删除，再在确认弹窗点删除（Issue #236）。
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.onNodeWithText("删除").performClick()
         composeRule.onNodeWithText("删除这件？").assertExists()
         composeRule.onNodeWithContentDescription("确认删除").performClick()

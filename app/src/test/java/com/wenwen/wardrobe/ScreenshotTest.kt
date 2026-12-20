@@ -6,7 +6,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -607,6 +609,65 @@ class ScreenshotTest {
     @Test fun wardrobeRealDark() {
         setWardrobeReal(darkTheme = true)
         capture("src/test/screenshots/wardrobe-real-dark.png")
+    }
+
+    // Issue #292：衣橱长按预览浮层 361x800 亮暗基准。
+    @Test fun wardrobeLongPressPreviewLight() {
+        setWardrobeLongPressPreview(darkTheme = false)
+        capture("src/test/screenshots/wardrobe-longpress-preview-light.png")
+    }
+
+    @Test fun wardrobeLongPressPreviewDark() {
+        setWardrobeLongPressPreview(darkTheme = true)
+        capture("src/test/screenshots/wardrobe-longpress-preview-dark.png")
+    }
+
+    private fun setWardrobeLongPressPreview(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("preview-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(168, 196, 222))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val entry = WardrobeEntry(
+            id = "preview-coat", name = "浅蓝长款连帽羽绒服",
+            colorName = "浅蓝", category = Category.OUTERWEAR,
+            tags = listOf("连帽", "长款", "保暖"),
+            kind = GarmentKind.COAT, photoHash = "hash-preview",
+            seasons = setOf(Season.WINTER), photoCount = 2,
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                com.wenwen.wardrobe.ui.wardrobe.WardrobeLongPressPreview(
+                    entry = entry,
+                    photos = listOf(
+                        ItemPhoto(
+                            id = "pp1", itemId = entry.id,
+                            photoHash = "hash-preview",
+                            sortOrder = 0, isCover = true, caption = "正面",
+                        ),
+                        ItemPhoto(
+                            id = "pp2", itemId = entry.id,
+                            photoHash = "hash-preview-2",
+                            sortOrder = 1, caption = "侧面",
+                        ),
+                    ),
+                    photosLoaded = true,
+                    isDemo = false,
+                    reduceMotion = false,
+                    photoFileFor = { photoFile },
+                    onDismiss = {},
+                    onOpenDetail = {},
+                    onEdit = {},
+                    onUseInOutfit = {},
+                    onDelete = {},
+                    embeddedForScreenshot = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     private fun setWardrobeReal(darkTheme: Boolean) {

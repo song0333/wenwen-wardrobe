@@ -118,6 +118,7 @@ class WardrobeHostScreenTest {
 
         composeRule.onNodeWithContentDescription("我的大衣，驼色")
             .performTouchInput { longClick() }
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.onNodeWithText("删除").performClick()
         composeRule.onNodeWithText("删除这件？").assertExists()
         composeRule.onNodeWithContentDescription("确认删除").performClick()
