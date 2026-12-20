@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.local.toDomain
 import com.wenwen.wardrobe.data.local.toEntity
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -428,8 +429,24 @@ class BackupService(
         database.withTransaction {
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
+            database.itemPhotoDao().deleteAll()
             database.itemDao().deleteAll()
-            data.items.forEach { database.itemDao().upsert(it.toEntity()) }
+            data.items.forEach { item ->
+                database.itemDao().upsert(item.toEntity())
+                // 照片组同步（Issue #269）：备份带 photos 用其全量，
+                // 旧备份只有封面哈希时回填一行封面，恢复不丢封面不变量。
+                val rows = item.photos.ifEmpty {
+                    listOf(
+                        ItemPhoto(
+                            id = "photo-" + item.id, itemId = item.id,
+                            photoHash = item.photoHash, sortOrder = 1000, isCover = true,
+                            createdAt = item.createdAt, updatedAt = item.updatedAt,
+                            deletedAt = item.deletedAt, syncState = item.syncState,
+                        ),
+                    )
+                }
+                rows.forEach { database.itemPhotoDao().upsert(it.copy(itemId = item.id).toEntity()) }
+            }
             data.outfits.forEach { database.outfitDao().upsert(it.toEntity()) }
             data.wearRecords.forEach { database.wearRecordDao().upsert(it.toEntity()) }
         }
@@ -519,7 +536,15 @@ class BackupService(
     suspend fun deletedItems() = database.itemDao().getDeleted().map { it.toDomain() }
 
     suspend fun restoreDeletedItem(id: String) {
-        mutex.withLock { database.itemDao().restore(id, clock()) }
+        mutex.withLock {
+            val now = clock()
+            database.withTransaction {
+                val deletedAt = database.itemDao().getByIdIncludingDeleted(id)?.deletedAt
+                if (deletedAt != null && database.itemDao().restore(id, now) > 0) {
+                    database.itemPhotoDao().restoreForItem(id, deletedAt, now)
+                }
+            }
+        }
     }
 
     /** 彻底删除回收站单品：删行，照片无其他引用时才删文件。 */
@@ -527,7 +552,10 @@ class BackupService(
         mutex.withLock {
             val item = database.itemDao().getByIdIncludingDeleted(id) ?: return@withLock
             if (item.deletedAt == null) return@withLock
-            database.itemDao().deleteRow(id)
+            database.withTransaction {
+                database.itemPhotoDao().deleteForItem(id)
+                database.itemDao().deleteRow(id)
+            }
             pruneUnreferencedPhotos(loadData())
         }
     }
@@ -538,7 +566,12 @@ class BackupService(
         val expired = database.itemDao().getDeleted().filter {
             (it.deletedAt ?: Long.MAX_VALUE) < cutoff
         }
-        expired.forEach { database.itemDao().deleteRow(it.id) }
+        database.withTransaction {
+            expired.forEach {
+                database.itemPhotoDao().deleteForItem(it.id)
+                database.itemDao().deleteRow(it.id)
+            }
+        }
         if (expired.isNotEmpty()) pruneUnreferencedPhotos(loadData())
         expired.size
     }
@@ -557,6 +590,7 @@ class BackupService(
         database.withTransaction {
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
+            database.itemPhotoDao().deleteAll()
             database.itemDao().deleteAll()
         }
         var leftover = 0

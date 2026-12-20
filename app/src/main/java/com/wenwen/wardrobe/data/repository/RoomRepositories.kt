@@ -62,6 +62,12 @@ class RoomItemRepository(
                 "同一件照片不能重复"
             }
             val keepIds = item.photos.map { it.id }.filter { it.isNotBlank() }.toSet()
+            keepIds.forEach { photoId ->
+                val owner = photoDao.getByIdIncludingDeleted(photoId)
+                require(owner == null || owner.itemId == item.id) {
+                    "照片属于其他单品，不能挪用"
+                }
+            }
             photoDao.getForItem(item.id).filter { it.id !in keepIds }.forEach {
                 photoDao.upsert(it.copy(deletedAt = now, isCover = false, updatedAt = now))
             }

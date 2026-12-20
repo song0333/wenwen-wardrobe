@@ -177,6 +177,12 @@ interface ItemPhotoDao {
     )
     suspend fun restoreForItem(itemId: String, deletedAt: Long, now: Long): Int
 
+    @Query("SELECT * FROM item_photos WHERE id = :id")
+    suspend fun getByIdIncludingDeleted(id: String): ItemPhotoEntity?
+
+    @Query("DELETE FROM item_photos WHERE item_id = :itemId")
+    suspend fun deleteForItem(itemId: String): Int
+
     @Query("DELETE FROM item_photos")
     suspend fun deleteAll()
 }
