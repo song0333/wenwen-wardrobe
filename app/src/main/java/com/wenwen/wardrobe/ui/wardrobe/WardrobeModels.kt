@@ -553,27 +553,36 @@ val WardrobeScrollAnchorSaver: Saver<WardrobeScrollAnchor, Any> = listSaver(
     },
 )
 
-/** 网格结构项数量：标题、搜索、筛选常驻网格外，只剩旧数据警告行。 */
-fun wardrobeGridPrefixCount(hasWarning: Boolean): Int = if (hasWarning) 1 else 0
+/** 网格结构项数量：标题、搜索常驻网格外，网格内只剩警告行与已选胶囊行（Issue #361，胶囊随内容滚）。 */
+fun wardrobeGridPrefixCount(hasWarning: Boolean, hasChips: Boolean = false): Int =
+    (if (hasWarning) 1 else 0) + (if (hasChips) 1 else 0)
 
 /**
  * 网格元素总数。空结果只有无结果一行；有结果就是单品连续排
  * （我的风格入口已移设置页，Issue #236，网格不再插口行）。
  */
-fun wardrobeGridItemCount(visibleCount: Int, hasWarning: Boolean): Int =
-    wardrobeGridPrefixCount(hasWarning) + if (visibleCount == 0) 1 else visibleCount
+fun wardrobeGridItemCount(
+    visibleCount: Int,
+    hasWarning: Boolean,
+    hasChips: Boolean = false,
+): Int = wardrobeGridPrefixCount(hasWarning, hasChips) +
+    if (visibleCount == 0) 1 else visibleCount
 
 /** 可见单品序号换网格元素序号，映射只在这里定一次，恢复和采样共用。 */
-fun wardrobeGridIndexOfVisible(visibleIndex: Int, hasWarning: Boolean): Int =
-    wardrobeGridPrefixCount(hasWarning) + visibleIndex
+fun wardrobeGridIndexOfVisible(
+    visibleIndex: Int,
+    hasWarning: Boolean,
+    hasChips: Boolean = false,
+): Int = wardrobeGridPrefixCount(hasWarning, hasChips) + visibleIndex
 
 /** 网格元素序号换可见单品序号，结构项和越界返回 null。 */
 fun wardrobeVisibleIndexOfGrid(
     gridIndex: Int,
     visibleCount: Int,
     hasWarning: Boolean,
+    hasChips: Boolean = false,
 ): Int? {
-    val visibleIndex = gridIndex - wardrobeGridPrefixCount(hasWarning)
+    val visibleIndex = gridIndex - wardrobeGridPrefixCount(hasWarning, hasChips)
     return visibleIndex.takeIf { it in 0 until visibleCount }
 }
 
@@ -586,9 +595,10 @@ fun captureWardrobeScrollAnchor(
     firstVisibleOffset: Int,
     visibleIds: List<String>,
     hasWarning: Boolean,
+    hasChips: Boolean = false,
 ): WardrobeScrollAnchor {
     val visibleIndex = wardrobeVisibleIndexOfGrid(
-        firstVisibleGridIndex, visibleIds.size, hasWarning,
+        firstVisibleGridIndex, visibleIds.size, hasWarning, hasChips,
     )
     return WardrobeScrollAnchor(
         anchorItemId = visibleIndex?.let { visibleIds[it] },
@@ -606,12 +616,13 @@ fun resolveWardrobeScrollTarget(
     anchor: WardrobeScrollAnchor,
     visibleIds: List<String>,
     hasWarning: Boolean,
+    hasChips: Boolean = false,
 ): Pair<Int, Int> {
     val anchorVisibleIndex = anchor.anchorItemId
         ?.let { visibleIds.indexOf(it) }
         ?.takeIf { it >= 0 }
     if (anchorVisibleIndex != null) {
-        return wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning) to
+        return wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning, hasChips) to
             anchor.firstVisibleOffset.coerceAtLeast(0)
     }
     // 旧结构（版本 1）序号含标题、搜索，警告出现时再加一行；旧保存态
@@ -621,21 +632,27 @@ fun resolveWardrobeScrollTarget(
     if (anchor.gridVersion < WARDROBE_GRID_VERSION) {
         if (anchor.firstVisibleIndex <= 2) return 0 to 0
         val migrated = (anchor.firstVisibleIndex - 3 +
-            wardrobeGridPrefixCount(hasWarning)).coerceAtLeast(0)
+            wardrobeGridPrefixCount(hasWarning, hasChips)).coerceAtLeast(0)
         return migrated.coerceIn(
             0,
-            (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
+            (wardrobeGridItemCount(visibleIds.size, hasWarning, hasChips) - 1)
+                .coerceAtLeast(0),
         ) to anchor.firstVisibleOffset.coerceAtLeast(0)
     }
     val targetIndex = anchor.firstVisibleIndex.coerceIn(
         0,
-        (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
+        (wardrobeGridItemCount(visibleIds.size, hasWarning, hasChips) - 1)
+            .coerceAtLeast(0),
     )
     return targetIndex to anchor.firstVisibleOffset.coerceAtLeast(0)
 }
 
-/** 搜索胶囊下滑收起阈值（dp），页面换算成像素累计（Issue #255）。 */
-const val WARDROBE_SEARCH_COLLAPSE_THRESHOLD_DP: Float = 24f
+/**
+ * 搜索与筛选下滑收起阈值（dp），页面换算成像素累计（Issue #255/#361）。
+ * 收起要累计下滑满 48dp，展开只在真实回顶时发生，两头留缓冲，
+ * 临界位置来回拖动不闪跳、不带动列表跳位。
+ */
+const val WARDROBE_SEARCH_COLLAPSE_THRESHOLD_DP: Float = 48f
 
 /**
  * 累计用户下滑距离：向列表后部滚动（consumedY 为负）累加，反向清零。
@@ -645,17 +662,43 @@ fun wardrobeSearchDownwardAccumulation(currentPx: Float, consumedYPx: Float): Fl
     if (consumedYPx < 0f) currentPx - consumedYPx else 0f
 
 /**
- * 是否收起搜索胶囊：累计下滑达阈值、没有搜索词、没在聚焦输入、
- * 搜索可用（内容态）四条同时满足才收。有词不收，词留着显示。
+ * 是否收起搜索与筛选行（Issue #361）：累计下滑达阈值、没在聚焦输入、
+ * 内容态三条同时满足才收。有搜索词也可收起，词与搜索条件继续生效，
+ * 点放大镜展开聚焦原词；聚焦或键盘打开时不因普通滚动强制收起。
  */
 fun wardrobeSearchShouldCollapse(
     accumulatedDownPx: Float,
     thresholdPx: Float,
-    query: String,
     isFocused: Boolean,
     enabled: Boolean,
-): Boolean = enabled && query.isEmpty() && !isFocused &&
-    accumulatedDownPx >= thresholdPx
+): Boolean = enabled && !isFocused && accumulatedDownPx >= thresholdPx
+
+/**
+ * 筛选抽屉草稿（Issue #361）：打开时复制已应用的品类、参数与排序，
+ * 抽屉内只改草稿；点应用一次提交，取消、点外关闭、系统返回丢弃草稿；
+ * 重置只清草稿，不清搜索词。搜索词不进草稿，搜索与筛选互不清对方。
+ */
+data class WardrobeFilterDraft(
+    val category: WardrobeFilter = WardrobeFilter.ALL,
+    val paramFilter: WardrobeParamFilter = WardrobeParamFilter(),
+    val sort: WardrobeSort = WardrobeSort.RECENT,
+) {
+    /** 草稿里的筛选数量，口径与已应用角标一致，不含排序。 */
+    val filterCount: Int get() = wardrobeAppliedFilterCount(category, paramFilter)
+
+    /** 重置只清草稿：品类、参数、非默认排序回默认，仍需点应用才提交。 */
+    fun reset(): WardrobeFilterDraft = WardrobeFilterDraft()
+}
+
+/** 已应用筛选数量（Issue #361 角标口径）：含品类与参数，不含搜索词与排序。 */
+fun wardrobeAppliedFilterCount(
+    category: WardrobeFilter,
+    paramFilter: WardrobeParamFilter,
+): Int = (if (category != WardrobeFilter.ALL) 1 else 0) + paramFilter.activeCount
+
+/** 非默认排序的单独摘要（Issue #361）：默认排序不显示，不混进角标数量。 */
+fun wardrobeSortSummary(sort: WardrobeSort): String? =
+    if (sort == WardrobeSort.RECENT) null else sort.label
 
 /**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。

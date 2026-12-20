@@ -218,8 +218,9 @@ class WardrobeHostScreenTest {
             .performTextInput("大衣")
         // 全部筛选下衬衫已被搜索挡住，单独证明搜索作用于结果集。
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("品类 ▾").performClick()
-        composeRule.onNodeWithText("外套").performClick()
+        composeRule.onNodeWithContentDescription("筛选").performClick()
+        composeRule.onNodeWithContentDescription("外套").performClick()
+        composeRule.onNodeWithText("应用").performClick()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 切今日再回衣橱：宿主 holder 按 Tab 隔离保留本页状态。
@@ -231,7 +232,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("筛选，已应用 1 项").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
 
@@ -245,7 +246,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("筛选，已应用 1 项").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 保存实例状态恢复：模拟进程被杀后重建，状态仍在。
@@ -254,7 +255,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("筛选，已应用 1 项").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
         // 搜索值本身恢复为原词，不只看清空按钮存在。
@@ -264,8 +265,10 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
         composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        // 筛选行常驻网格外（Issue #255），不再需要滚动到它。
+        // 品类在筛选抽屉里（Issue #361）：开抽屉选全部，应用提交。
+        composeRule.onNodeWithContentDescription("筛选，已应用 1 项").performClick()
         composeRule.onNodeWithContentDescription("全部").performClick()
+        composeRule.onNodeWithText("应用").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
                 .fetchSemanticsNodes().isNotEmpty()

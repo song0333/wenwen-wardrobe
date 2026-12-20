@@ -12,6 +12,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -36,12 +41,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,14 +107,13 @@ import com.wenwen.wardrobe.domain.model.Silhouette
 import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
-import com.wenwen.wardrobe.ui.tagparams.ParamOption
-import com.wenwen.wardrobe.ui.tagparams.ParamOptionSheet
 import com.wenwen.wardrobe.ui.tagparams.paramSpec
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -117,13 +122,14 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 /**
- * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
- * 标题和件数、搜索框、固定筛选行（品类与排序
- * 录入走底栏中间加号、设置走底栏设置 Tab，右上无重复圆钮（Issue #291）。
- * 下拉，不横滚，Issue #236）、三列单品网格。我的风格已移设置页，
- * 网格不再插口行。标题、搜索、筛选常驻网格外（Issue #255）：
- * 下滑搜索胶囊收成标题行放大镜圆钮，点圆钮原地展开聚焦，
- * 有搜索词或正在输入不收，筛选行始终常驻。
+ * 02 衣橱页。标题和件数、搜索框加筛选钮一行（Issue #361 方案 A）：
+ * 品类、季节、色系、参数、排序全部进底部抽屉草稿态，应用一次提交，
+ * 取消、点外、返回丢弃，重置只清草稿不清搜索词；已选胶囊行有已应用
+ * 筛选才出现，横滑单行、清空固定可见，随网格内容滚动。下滑累计满
+ * 阈值后搜索与筛选双图标收进右上角标题行并排，筛选带已应用角标
+ * （含品类与参数，不含搜索词，排序单独摘要）；有词可收起，点放大镜
+ * 展开聚焦原词，聚焦或键盘打开时不强制收起。录入走底栏中间加号、
+ * 设置走底栏设置 Tab，右上无重复圆钮（Issue #291）。
  * 生产宿主传 Room 真实状态（Issue #164）：空/加载/错误诚实显示，
  * 删除软删除落库后才报已删除并给五秒撤销，失败保留条目可重试，
  * 重试只回调宿主真读，不塞演示数据。演示只在 Preview/截图显式注入。
@@ -233,10 +239,7 @@ fun WardrobeScreen(
         animationSpec = if (reduceMotion) snap() else tween(180),
         label = "wardrobeSearchCollapse",
     )
-    // 有搜索词不收：外部改词进来也强制展开，词留着显示。
-    LaunchedEffect(query) {
-        if (query.isNotEmpty()) searchCollapsed = false
-    }
+    // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。
     // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
     LaunchedEffect(collapseProgress, pendingSearchFocus) {
         if (pendingSearchFocus && collapseProgress == 0f &&
@@ -247,7 +250,6 @@ fun WardrobeScreen(
             keyboardController?.show()
         }
     }
-    val latestQuery by rememberUpdatedState(query)
     val latestSearchEnabled by rememberUpdatedState(uiState is WardrobeUiState.Content)
     val latestSearchFocused by rememberUpdatedState(searchFocused)
     val latestPendingFocus by rememberUpdatedState(pendingSearchFocus)
@@ -268,11 +270,9 @@ fun WardrobeScreen(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // 待聚焦、有词、聚焦输入期间不累计也不收：
-                // 惯性滚动不能打断展开，旧累计不能在清词后误触发。
-                if (latestPendingFocus || latestQuery.isNotEmpty() ||
-                    latestSearchFocused
-                ) {
+                // 待聚焦、聚焦输入期间不累计也不收：
+                // 惯性滚动不能打断展开。有词可收，词不参与判定。
+                if (latestPendingFocus || latestSearchFocused) {
                     downwardPx = 0f
                     return Offset.Zero
                 }
@@ -287,7 +287,6 @@ fun WardrobeScreen(
                     if (wardrobeSearchShouldCollapse(
                             accumulatedDownPx = downwardPx,
                             thresholdPx = collapseThresholdPx,
-                            query = latestQuery,
                             isFocused = latestSearchFocused,
                             enabled = latestSearchEnabled,
                         )
@@ -309,13 +308,48 @@ fun WardrobeScreen(
     }
     // 主动改搜索或筛选回顶并清锚点，新结果不从中间开始；数据增删不走这里，
     // 靠网格 key 和锚点保持位置不跳顶。
-    fun updateSavedState(next: WardrobeSavedState) {
-        // 主动改搜索/筛选回顶的同时展开胶囊，清下滑累计。
-        searchCollapsed = false
-        downwardPx = 0f
+    fun updateSavedState(
+        next: WardrobeSavedState,
+        scrollToTop: Boolean = true,
+        expand: Boolean = true,
+    ) {
+        if (expand) {
+            searchCollapsed = false
+            downwardPx = 0f
+        }
         savedState = next
-        scrollAnchor = WardrobeScrollAnchor()
-        scope.launch { gridState.scrollToItem(0) }
+        if (scrollToTop) {
+            scrollAnchor = WardrobeScrollAnchor()
+            scope.launch { gridState.scrollToItem(0) }
+        }
+    }
+    // 筛选抽屉草稿态（Issue #361）：打开复制已应用，应用一次提交回顶展开，
+    // 取消、点外、返回丢弃并回到原滚动位置与原收展态，重置只清草稿。
+    var filterDrawerOpen by remember { mutableStateOf(false) }
+    var filterDraft by remember { mutableStateOf(WardrobeFilterDraft()) }
+    val appliedFilterCount = wardrobeAppliedFilterCount(
+        activeFilter, controller.paramFilter,
+    )
+    val hasAppliedChips = appliedFilterCount > 0 || sort != WardrobeSort.RECENT
+    fun openFilterDrawer() {
+        filterDraft = WardrobeFilterDraft(activeFilter, controller.paramFilter, sort)
+        filterDrawerOpen = true
+    }
+    fun applyFilterDraft() {
+        val draft = filterDraft
+        filterDrawerOpen = false
+        sortName = draft.sort.name
+        updateSavedState(
+            wardrobeSavedStateOf(query, draft.category, draft.paramFilter),
+        )
+    }
+    fun clearAppliedFilters() {
+        sortName = WardrobeSort.RECENT.name
+        updateSavedState(
+            wardrobeSavedStateOf(query, WardrobeFilter.ALL, WardrobeParamFilter()),
+            scrollToTop = false,
+            expand = false,
+        )
     }
     var previewEntry by remember { mutableStateOf<WardrobeEntry?>(null) }
     // 照片组状态绑单品 id（Issue #292 终审）：快速切换不串图，
@@ -348,12 +382,26 @@ fun WardrobeScreen(
         val request = externalFilterRequest ?: return@LaunchedEffect
         if (request.first <= consumedFilterSeq) return@LaunchedEffect
         consumedFilterSeq = request.first
-        updateSavedState(
-            savedState.copy(
-                category = request.second
-                    .takeIf { it != WardrobeFilter.ALL }?.name,
-            ),
-        )
+        if (filterDrawerOpen) {
+            // 抽屉打开时外部新值同步已应用与草稿品类，不回顶不关抽屉，
+            // 取消也不会把外部入口的效果撤掉（Issue #361）。
+            filterDraft = filterDraft.copy(category = request.second)
+            updateSavedState(
+                savedState.copy(
+                    category = request.second
+                        .takeIf { it != WardrobeFilter.ALL }?.name,
+                ),
+                scrollToTop = false,
+                expand = false,
+            )
+        } else {
+            updateSavedState(
+                savedState.copy(
+                    category = request.second
+                        .takeIf { it != WardrobeFilter.ALL }?.name,
+                ),
+            )
+        }
     }
     // 首次真实内容到达才恢复滚动：加载期不消费锚点，临时空列表不覆盖它。
     // 进详情返回或切 Tab 回来时组合重建，恢复重新执行一次；同一组合内
@@ -369,6 +417,7 @@ fun WardrobeScreen(
                 scrollAnchor,
                 visibleEntries.map { it.id },
                 hasWarning,
+                hasAppliedChips,
             )
             if (targetIndex > 0 || targetOffset > 0) {
                 gridState.scrollToItem(targetIndex, targetOffset)
@@ -382,6 +431,7 @@ fun WardrobeScreen(
     // （加载骨架）不采样，不覆盖待恢复锚点。
     val latestVisibleIds by rememberUpdatedState(visibleEntries.map { it.id })
     val latestHasWarning by rememberUpdatedState(hasWarning)
+    val latestHasChips by rememberUpdatedState(hasAppliedChips)
     val latestIsContent by rememberUpdatedState(isContent)
     LaunchedEffect(gridState, restoreConsumed) {
         if (!restoreConsumed) return@LaunchedEffect
@@ -390,7 +440,7 @@ fun WardrobeScreen(
         }.collect { (index, offset) ->
             if (!latestIsContent) return@collect
             scrollAnchor = captureWardrobeScrollAnchor(
-                index, offset, latestVisibleIds, latestHasWarning,
+                index, offset, latestVisibleIds, latestHasWarning, latestHasChips,
             )
         }
     }
@@ -421,6 +471,10 @@ fun WardrobeScreen(
                     },
                     isDemo = isDemo,
                     searchCollapseProgress = collapseProgress,
+                    appliedFilterCount = appliedFilterCount,
+                    onFilterClick = {
+                        if (uiState is WardrobeUiState.Content) openFilterDrawer()
+                    },
                     onSearchClick = {
                         if (uiState !is WardrobeUiState.Content) {
                             return@WardrobeHeader
@@ -444,12 +498,8 @@ fun WardrobeScreen(
                 WardrobeUiState.Loading -> WardrobeSearchAndFilters(
                     query = query,
                     onQueryChange = {},
-                    filter = activeFilter,
-                    onFilterChange = {},
-                    paramFilter = controller.paramFilter,
-                    onParamFilterChange = {},
-                    sort = sort,
-                    onSortChange = {},
+                    appliedFilterCount = appliedFilterCount,
+                    onFilterClick = {},
                     enabled = false,
                     modifier = Modifier.padding(start = 13.dp, end = 13.dp),
                 )
@@ -458,22 +508,8 @@ fun WardrobeScreen(
                     onQueryChange = {
                         updateSavedState(savedState.copy(query = it))
                     },
-                    filter = activeFilter,
-                    onFilterChange = {
-                        updateSavedState(
-                            wardrobeSavedStateOf(
-                                query, it, controller.paramFilter,
-                            ),
-                        )
-                    },
-                    paramFilter = controller.paramFilter,
-                    onParamFilterChange = {
-                        updateSavedState(
-                            wardrobeSavedStateOf(query, activeFilter, it),
-                        )
-                    },
-                    sort = sort,
-                    onSortChange = { sortName = it.name },
+                    appliedFilterCount = appliedFilterCount,
+                    onFilterClick = { openFilterDrawer() },
                     enabled = true,
                     collapseProgress = collapseProgress,
                     focusRequester = searchFocusRequester,
@@ -500,7 +536,9 @@ fun WardrobeScreen(
                     top = if (uiState is WardrobeUiState.Content ||
                         uiState is WardrobeUiState.Loading
                     ) {
-                        14.dp
+                        // 展开态搜索行与网格间距 14；收起后标题下 Spacer
+                        // 已给 14，这里随收起进度收到 0 不叠加（Issue #361）。
+                        (14f * (1f - collapseProgress)).dp
                     } else {
                         0.dp
                     },
@@ -565,6 +603,41 @@ fun WardrobeScreen(
                             )
                         }
                     }
+                    // 已选胶囊行（Issue #361）：有已应用筛选或非默认排序才出现，
+                    // 在网格内随内容滚动，收起态靠筛选角标持续提示。
+                    if (hasAppliedChips) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            WardrobeAppliedChipsRow(
+                                category = activeFilter,
+                                paramFilter = controller.paramFilter,
+                                sort = sort,
+                                onRemoveCategory = {
+                                    updateSavedState(
+                                        wardrobeSavedStateOf(
+                                            query, WardrobeFilter.ALL,
+                                            controller.paramFilter,
+                                        ),
+                                        scrollToTop = false, expand = false,
+                                    )
+                                },
+                                onRemoveParamField = { field ->
+                                    updateSavedState(
+                                        wardrobeSavedStateOf(
+                                            query, activeFilter,
+                                            clearFilterField(
+                                                controller.paramFilter, field,
+                                            ),
+                                        ),
+                                        scrollToTop = false, expand = false,
+                                    )
+                                },
+                                onRemoveSort = {
+                                    sortName = WardrobeSort.RECENT.name
+                                },
+                                onClearAll = { clearAppliedFilters() },
+                            )
+                        }
+                    }
                     if (visibleEntries.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             WardrobeNoResult(
@@ -574,20 +647,20 @@ fun WardrobeScreen(
                                 filterLabel = activeFilter.label,
                                 onClear = {
                                     // 清空只清当前空因：搜索无结果只清搜索，
-                                    // 筛选无结果只清参数筛选，互不误清。
-                                    updateSavedState(
-                                        when (emptyReason) {
-                                            WardrobeEmptyReason.SEARCH_NO_RESULT ->
-                                                savedState.copy(query = "")
-                                            WardrobeEmptyReason.FILTER_NO_RESULT ->
-                                                wardrobeSavedStateOf(
-                                                    query, activeFilter,
-                                                    WardrobeParamFilter(),
-                                                )
-                                            else -> WardrobeSavedState()
-                                        },
-                                    )
+                                    // 筛选无结果清品类与参数，互不误清（Issue #361）。
+                                    when (emptyReason) {
+                                        WardrobeEmptyReason.SEARCH_NO_RESULT ->
+                                            updateSavedState(
+                                                savedState.copy(query = ""),
+                                            )
+                                        WardrobeEmptyReason.FILTER_NO_RESULT ->
+                                            clearAppliedFilters()
+                                        else -> updateSavedState(
+                                            WardrobeSavedState(),
+                                        )
+                                    }
                                 },
+                                onOpenFilter = { openFilterDrawer() },
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
                             )
                         }
@@ -612,6 +685,14 @@ fun WardrobeScreen(
                 }
             }
             }
+        }
+        if (filterDrawerOpen) {
+            WardrobeFilterDrawer(
+                draft = filterDraft,
+                onDraftChange = { filterDraft = it },
+                onApply = { applyFilterDraft() },
+                onDismiss = { filterDrawerOpen = false },
+            )
         }
         previewEntry?.let { entry ->
             WardrobeLongPressPreview(
@@ -731,9 +812,11 @@ fun WardrobeScreen(
 private fun WardrobeHeader(
     subtitle: String,
     isDemo: Boolean,
-    /** 搜索胶囊收起进度：0 展开不占位，1 收成放大镜圆钮（Issue #255）。 */
+    /** 收起进度：0 展开不占位，1 搜索与筛选双图标进标题行（Issue #361）。 */
     searchCollapseProgress: Float = 0f,
+    appliedFilterCount: Int = 0,
     onSearchClick: () -> Unit = {},
+    onFilterClick: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     Row(
@@ -752,6 +835,8 @@ private fun WardrobeHeader(
                     style = WenwenTokens.Typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = colors.textPrimary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isDemo) DemoBadge()
             }
@@ -763,383 +848,288 @@ private fun WardrobeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderSearchButton(searchCollapseProgress, onSearchClick)
+        // 双图标各 48x48dp 热区并排，展开态整段不占宽，标题不被压缩热区。
+        Box(
+            modifier = Modifier.size(
+                width = (96f * searchCollapseProgress).dp,
+                height = 48.dp,
+            ),
+        ) {
+            if (searchCollapseProgress > 0.5f) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .graphicsLayer { alpha = searchCollapseProgress },
+                ) {
+                    HeaderSearchButton(onSearchClick)
+                    WardrobeFilterIconButton(
+                        appliedCount = appliedFilterCount,
+                        onClick = onFilterClick,
+                    )
+                }
+            }
+        }
     }
 }
 
-/**
- * 顶栏搜索收起圆钮（Issue #255）：展开态不占位，收起时扩到 37dp
- * 放 27dp 放大镜圆钮。录入与设置已去重到底栏（Issue #291）。
- */
+/** 标题行搜索圆钮（Issue #361）：48x48dp 热区，27dp 圆钮，17dp 放大镜。 */
 @Composable
-private fun HeaderSearchButton(
-    searchCollapseProgress: Float = 0f,
-    onSearchClick: () -> Unit = {},
-) {
+private fun HeaderSearchButton(onSearchClick: () -> Unit = {}) {
+    val colors = LocalWenwenColors.current
     Box(
-        modifier = Modifier.size(
-            width = (37f * searchCollapseProgress).dp,
-            height = 48.dp,
-        ),
+        modifier = Modifier.size(48.dp).clickable { onSearchClick() }
+            .semantics { role = Role.Button; contentDescription = "搜索" },
+        contentAlignment = Alignment.TopCenter,
     ) {
-        if (searchCollapseProgress > 0.5f) {
-            CircleIconButton(
-                iconRes = R.drawable.ic_search,
-                description = "展开搜索",
-                onClick = onSearchClick,
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .graphicsLayer { alpha = searchCollapseProgress },
-                visualAlignment = Alignment.TopEnd,
-                iconSize = 17.dp,
+        Box(
+            modifier = Modifier.size(27.dp).clip(WenwenTokens.Radius.capsule)
+                .background(colors.pageBackground)
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(17.dp),
             )
         }
     }
 }
 
+/**
+ * 筛选图标钮（Issue #361）：展开态筛选钮与收起态筛选图标共用。
+ * 48x48dp 热区，27dp 生成图圆钮（亮色白圆驼棕漏斗、暗色黑圆奶油漏斗，
+ * 与搜索圆钮同尺寸），角标只数已应用筛选，0 项不显示，不单独获焦。
+ */
 @Composable
-private fun CircleIconButton(
-    iconRes: Int,
-    description: String,
+private fun WardrobeFilterIconButton(
+    appliedCount: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    visualAlignment: Alignment = Alignment.Center,
-    visualOffsetX: androidx.compose.ui.unit.Dp = 0.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
+    enabled: Boolean = true,
+    visualAlignment: Alignment = Alignment.TopCenter,
 ) {
     val colors = LocalWenwenColors.current
+    val darkTheme = LocalWenwenDarkTheme.current
     Box(
-        modifier = modifier.size(width = 44.dp, height = 48.dp).clickable { onClick() }
-            .semantics { role = Role.Button; contentDescription = description },
+        modifier = Modifier.size(48.dp)
+            .clickable(enabled = enabled) { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = if (appliedCount > 0) {
+                    "筛选，已应用 $appliedCount 项"
+                } else {
+                    "筛选"
+                }
+            },
         contentAlignment = visualAlignment,
     ) {
-        Box(
-            modifier = Modifier.offset(x = visualOffsetX).size(27.dp).clip(WenwenTokens.Radius.capsule)
-                .background(colors.pageBackground)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(iconRes), contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(iconSize))
+        Box(contentAlignment = Alignment.TopEnd) {
+            Image(
+                painter = painterResource(
+                    if (darkTheme) {
+                        R.drawable.ic_filter_funnel_dark
+                    } else {
+                        R.drawable.ic_filter_funnel_light
+                    },
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(27.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+            )
+            if (appliedCount > 0) {
+                Box(
+                    modifier = Modifier.offset(x = 7.dp, y = (-5).dp)
+                        .heightIn(min = 16.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.primaryButton)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$appliedCount",
+                        style = WenwenTokens.Typography.label.copy(
+                            fontSize = 10.sp, lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.onPrimaryButton,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
 
-
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 顶部展开态一行（Issue #361）：搜索框加筛选钮，条件全部进底部抽屉。
+ * 行高 48dp（筛选钮热区），搜索胶囊视觉高 33dp 居中；下滑收起时
+ * 整行收到 0，双图标进标题行。飞行途中只放无输入假外观。
+ */
 @Composable
 private fun WardrobeSearchAndFilters(
     query: String,
     onQueryChange: (String) -> Unit,
-    filter: WardrobeFilter,
-    onFilterChange: (WardrobeFilter) -> Unit,
-    paramFilter: WardrobeParamFilter,
-    onParamFilterChange: (WardrobeParamFilter) -> Unit,
-    sort: WardrobeSort,
-    onSortChange: (WardrobeSort) -> Unit,
+    appliedFilterCount: Int,
+    onFilterClick: () -> Unit,
     enabled: Boolean,
-    /** 胶囊收起进度：只收搜索行，筛选行常驻（Issue #255）。 */
     collapseProgress: Float = 0f,
     focusRequester: FocusRequester? = null,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    var showMore by remember { mutableStateOf(false) }
-    var sheetField by remember { mutableStateOf<String?>(null) }
-    var categoryMenuOpen by remember { mutableStateOf(false) }
-    var sortMenuOpen by remember { mutableStateOf(false) }
-    Column(modifier = modifier) {
-        // 搜索区高 33 加与筛选行间距 14，收起时整段收到 0。
-        // 飞行途中只放无输入、无点击、无语义的假胶囊外观；
-        // 真输入框只在展开落稳（进度 0）时挂载，焦点不丢不抢。
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .height(
-                    (WenwenTokens.Size.searchFieldHeight + 14.dp) *
-                        (1f - collapseProgress),
-                )
-                .clipToBounds(),
-        ) {
-        if (collapseProgress > 0f && collapseProgress < 1f) {
+    Box(
+        modifier = modifier.fillMaxWidth()
+            .height((48.dp) * (1f - collapseProgress))
+            .clipToBounds(),
+    ) {
+        if (collapseProgress < 1f) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = 1f - collapseProgress }
-                    .height(WenwenTokens.Size.searchFieldHeight)
-                    .clip(WenwenTokens.Radius.searchField)
-                    .background(colors.surface)
-                    .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .graphicsLayer { alpha = 1f - collapseProgress },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    "搜索单品、颜色、标签",
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 13.sp, lineHeight = 17.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-        if (collapseProgress == 0f) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = 1f - collapseProgress }
-                .height(WenwenTokens.Size.searchFieldHeight)
-                .clip(WenwenTokens.Radius.searchField)
-                .background(colors.surface)
-                .semantics { contentDescription = "搜索框" }
-                .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_search),
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp),
-            )
-            Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text(
-                        "搜索单品、颜色、标签",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    enabled = enabled,
-                    singleLine = true,
-                    textStyle = WenwenTokens.Typography.body.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.textPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (focusRequester != null) {
-                                Modifier.focusRequester(focusRequester)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .onFocusChanged { onSearchFocusChanged(it.isFocused) }
-                        .semantics { contentDescription = "搜索单品、颜色、标签" },
-                )
-            }
-            if (query.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(enabled = enabled) { onQueryChange("") }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "清空搜索"
-                        },
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.weight(1f)
+                        .height(WenwenTokens.Size.searchFieldHeight)
+                        .clip(WenwenTokens.Radius.searchField)
+                        .background(colors.surface)
+                        .semantics { contentDescription = "搜索框" }
+                        .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_skip),
+                        painterResource(R.drawable.ic_search),
                         contentDescription = null,
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
-                }
-            }
-        }
-        }
-        }
-        Column(
-            modifier = Modifier.padding(bottom = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-        // 固定高频筛选一行排开不横滚（Issue #236）：品类和排序走下拉，
-        // 季节、色系直达，更多筛选二次点选展开。筛选行常驻不随胶囊收。
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            WardrobeChip(
-                label = WardrobeFilter.ALL.label,
-                selected = filter == WardrobeFilter.ALL,
-                onClick = { if (enabled) onFilterChange(WardrobeFilter.ALL) },
-            )
-            Box {
-                WardrobeChip(
-                    label = if (filter == WardrobeFilter.ALL) {
-                        "品类 ▾"
-                    } else {
-                        "${filter.label} ▾"
-                    },
-                    selected = filter != WardrobeFilter.ALL,
-                    onClick = { if (enabled) categoryMenuOpen = true },
-                )
-                DropdownMenu(
-                    expanded = categoryMenuOpen,
-                    onDismissRequest = { categoryMenuOpen = false },
-                ) {
-                    WardrobeFilter.entries
-                        .filter { it != WardrobeFilter.ALL }
-                        .forEach { item ->
-                            DropdownMenuItem(
-                                text = { Text(item.label) },
-                                onClick = {
-                                    categoryMenuOpen = false
-                                    onFilterChange(item)
-                                },
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "搜索单品、颜色、标签",
+                                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+                                color = colors.textSecondary,
+                                maxLines = 1,
                             )
                         }
-                }
-            }
-            WardrobeChip(
-                label = "季节",
-                selected = paramFilter.seasons.isNotEmpty(),
-                onClick = { if (enabled) sheetField = TagParamField.SEASONS },
-            )
-            WardrobeChip(
-                label = "色系",
-                selected = paramFilter.colorFamily != null,
-                onClick = { if (enabled) sheetField = TagParamField.COLOR_FAMILY },
-            )
-            val moreCount = paramFilter.activeCount -
-                (if (paramFilter.seasons.isNotEmpty()) 1 else 0) -
-                (if (paramFilter.colorFamily != null) 1 else 0)
-            WardrobeChip(
-                label = if (moreCount > 0) "更多筛选·$moreCount" else "更多筛选",
-                selected = showMore || moreCount > 0,
-                onClick = { if (enabled) showMore = !showMore },
-            )
-            Box {
-                WardrobeChip(
-                    label = "${sort.label} ▾",
-                    selected = sort != WardrobeSort.RECENT,
-                    onClick = { if (enabled) sortMenuOpen = true },
-                )
-                DropdownMenu(
-                    expanded = sortMenuOpen,
-                    onDismissRequest = { sortMenuOpen = false },
-                ) {
-                    WardrobeSort.entries.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(item.label) },
-                            onClick = {
-                                sortMenuOpen = false
-                                onSortChange(item)
-                            },
-                        )
+                        if (collapseProgress == 0f) {
+                            BasicTextField(
+                                value = query,
+                                onValueChange = onQueryChange,
+                                enabled = enabled,
+                                singleLine = true,
+                                textStyle = WenwenTokens.Typography.body.copy(color = colors.textPrimary),
+                                cursorBrush = SolidColor(colors.textPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                                    .then(
+                                        if (focusRequester != null) {
+                                            Modifier.focusRequester(focusRequester)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .onFocusChanged {
+                                        onSearchFocusChanged(it.isFocused)
+                                    }
+                                    .semantics {
+                                        contentDescription = "搜索单品、颜色、标签"
+                                    },
+                            )
+                        } else if (query.isNotEmpty()) {
+                            Text(
+                                query,
+                                style = WenwenTokens.Typography.body,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (query.isNotEmpty() && collapseProgress == 0f) {
+                        Box(
+                            modifier = Modifier
+                                .size(WenwenTokens.Spacing.minTouchTarget)
+                                .clickable(enabled = enabled) { onQueryChange("") }
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "清空搜索"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_skip),
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
-            }
-        }
-        if (showMore) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                moreFilterDimensions(paramFilter).forEach { (field, label, selected) ->
-                    WardrobeChip(
-                        label = label,
-                        selected = selected,
-                        onClick = { if (enabled) sheetField = field },
-                    )
-                }
-            }
-        }
-        if (paramFilter.isActive) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                activeFilterChips(paramFilter).forEach { (field, label) ->
-                    WardrobeChip(
-                        label = "$label ×",
-                        selected = true,
-                        onClick = {
-                            if (enabled) {
-                                onParamFilterChange(clearFilterField(paramFilter, field))
-                            }
-                        },
-                    )
-                }
-                WardrobeChip(
-                    label = "清空筛选（已筛选 ${paramFilter.activeCount} 项）",
-                    selected = false,
-                    onClick = {
-                        if (enabled) onParamFilterChange(WardrobeParamFilter())
-                    },
+                WardrobeFilterIconButton(
+                    appliedCount = appliedFilterCount,
+                    onClick = onFilterClick,
+                    enabled = enabled,
+                    visualAlignment = Alignment.Center,
                 )
             }
         }
-        }
-    }
-
-    sheetField?.let { field ->
-        WardrobeFilterSheet(
-            field = field,
-            paramFilter = paramFilter,
-            onConfirm = { next ->
-                onParamFilterChange(next)
-                sheetField = null
-            },
-            onDismiss = { sheetField = null },
-        )
     }
 }
 
-/** 更多筛选维度：字段键、胶囊文案、是否已选。 */
-private fun moreFilterDimensions(
-    filter: WardrobeParamFilter,
-): List<Triple<String, String, Boolean>> = listOf(
-    Triple(
-        TagParamField.SUBCATEGORY,
-        filter.subcategory?.let { "子品类·${it.label}" } ?: "子品类",
-        filter.subcategory != null,
-    ),
-    Triple(
-        TagParamField.PATTERN,
-        filter.pattern?.let { "图案·${it.label}" } ?: "图案",
-        filter.pattern != null,
-    ),
-    Triple(
-        TagParamField.LENGTH,
-        filter.length?.let { "长度·${it.label}" } ?: "长度",
-        filter.length != null,
-    ),
-    Triple(
-        TagParamField.SILHOUETTE,
-        filter.silhouette?.let { "廓形·${it.label}" } ?: "廓形",
-        filter.silhouette != null,
-    ),
-    Triple(
-        TagParamField.WARMTH,
-        filter.warmth?.let { "保暖度·$it" } ?: "保暖度",
-        filter.warmth != null,
-    ),
-    Triple(
-        TagParamField.STYLE_TAGS,
-        filter.styleTag?.let { "风格·${it.label}" } ?: "风格",
-        filter.styleTag != null,
-    ),
-    Triple(
-        TagParamField.OCCASIONS,
-        filter.occasion?.let { "场合·${it.label}" } ?: "场合",
-        filter.occasion != null,
-    ),
-    Triple(
-        TagParamField.FORMALITY,
-        filter.formality?.let { "正式度·$it" } ?: "正式度",
-        filter.formality != null,
-    ),
-)
+/**
+ * 已选胶囊行（Issue #361）：横滑单行逐项可删，「清空」固定在右侧
+ * 不随横滑消失；排序非默认单独以胶囊摘要，不混进角标数量。
+ */
+@Composable
+private fun WardrobeAppliedChipsRow(
+    category: WardrobeFilter,
+    paramFilter: WardrobeParamFilter,
+    sort: WardrobeSort,
+    onRemoveCategory: () -> Unit,
+    onRemoveParamField: (String) -> Unit,
+    onRemoveSort: () -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (category != WardrobeFilter.ALL) {
+                WardrobeChip(
+                    label = "品类·${category.label} ×",
+                    selected = true,
+                    onClick = onRemoveCategory,
+                )
+            }
+            activeFilterChips(paramFilter).forEach { (field, label) ->
+                WardrobeChip(
+                    label = "$label ×",
+                    selected = true,
+                    onClick = { onRemoveParamField(field) },
+                )
+            }
+            wardrobeSortSummary(sort)?.let { summary ->
+                WardrobeChip(
+                    label = "排序·$summary ×",
+                    selected = true,
+                    onClick = onRemoveSort,
+                )
+            }
+        }
+        WardrobeChip(label = "清空", selected = false, onClick = onClearAll)
+    }
+}
 
 private fun activeFilterChips(filter: WardrobeParamFilter): List<Pair<String, String>> =
     buildList {
@@ -1178,104 +1168,268 @@ private fun clearFilterField(
     else -> filter
 }
 
+/**
+ * 筛选底部抽屉（Issue #361）：品类、季节、色系、参数、排序全部进抽屉
+ * 改草稿，应用一次提交；取消、点外关闭、系统返回走 onDismiss 丢弃草稿；
+ * 重置只清草稿不清搜索词。载体沿用 Material3 ModalBottomSheet。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WardrobeFilterSheet(
-    field: String,
-    paramFilter: WardrobeParamFilter,
-    onConfirm: (WardrobeParamFilter) -> Unit,
+private fun WardrobeFilterDrawer(
+    draft: WardrobeFilterDraft,
+    onDraftChange: (WardrobeFilterDraft) -> Unit,
+    onApply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    when (field) {
-        TagParamField.SEASONS -> ParamOptionSheet(
-            title = "季节",
-            options = listOf(
-                Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER,
-            ).map { ParamOption(it.name, seasonShortLabel(it)) },
-            selectedKeys = paramFilter.seasons.map { it.name }.toSet(),
-            multi = true,
-            maxSelect = 4,
-            onConfirm = { keys ->
-                onConfirm(
-                    paramFilter.copy(
-                        seasons = Season.entries.filter { it.name in keys }.toSet(),
-                    ),
-                )
-            },
+    val colors = LocalWenwenColors.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.pageBackground,
+    ) {
+        WardrobeFilterDrawerContent(
+            draft = draft,
+            onDraftChange = onDraftChange,
+            onApply = onApply,
             onDismiss = onDismiss,
         )
-        TagParamField.SUBCATEGORY -> ParamOptionSheet(
-            title = "子品类",
-            options = Subcategory.entries.map { ParamOption(it.name, it.label) },
-            selectedKeys = paramFilter.subcategory?.let { setOf(it.name) } ?: emptySet(),
-            multi = false,
-            maxSelect = 1,
-            onConfirm = { keys ->
-                onConfirm(
-                    paramFilter.copy(
-                        subcategory = Subcategory.entries.firstOrNull { it.name in keys },
-                    ),
-                )
-            },
-            onDismiss = onDismiss,
-        )
-        else -> {
-            val spec = paramSpec(field)
-            val selected = when (field) {
-                TagParamField.COLOR_FAMILY -> paramFilter.colorFamily?.name
-                TagParamField.PATTERN -> paramFilter.pattern?.name
-                TagParamField.LENGTH -> paramFilter.length?.name
-                TagParamField.SILHOUETTE -> paramFilter.silhouette?.name
-                TagParamField.WARMTH -> paramFilter.warmth?.toString()
-                TagParamField.STYLE_TAGS -> paramFilter.styleTag?.name
-                TagParamField.OCCASIONS -> paramFilter.occasion?.name
-                TagParamField.FORMALITY -> paramFilter.formality?.toString()
-                else -> null
+    }
+}
+
+/** 抽屉内容独立成件，截图基准直接截内容，不依赖弹层窗口时序。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WardrobeFilterDrawerContent(
+    draft: WardrobeFilterDraft,
+    onDraftChange: (WardrobeFilterDraft) -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val param = draft.paramFilter
+    fun setParam(next: WardrobeParamFilter) =
+        onDraftChange(draft.copy(paramFilter = next))
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 13.dp)
+            .padding(bottom = 20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "筛选",
+                style = WenwenTokens.Typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (draft.filterCount > 0) {
+                    "已选 ${draft.filterCount} 项"
+                } else {
+                    "未选条件"
+                },
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(
+            modifier = Modifier.heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            DrawerSectionTitle("品类")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                WardrobeFilter.entries.forEach { item ->
+                    WardrobeChip(
+                        label = item.label,
+                        selected = draft.category == item,
+                        onClick = { onDraftChange(draft.copy(category = item)) },
+                    )
+                }
             }
-            ParamOptionSheet(
-                title = spec.title,
-                options = spec.options,
-                selectedKeys = selected?.let { setOf(it) } ?: emptySet(),
-                multi = false,
-                maxSelect = 1,
-                onConfirm = { keys ->
-                    val key = keys.firstOrNull()
-                    onConfirm(
-                        when (field) {
-                            TagParamField.COLOR_FAMILY -> paramFilter.copy(
-                                colorFamily = ColorFamily.entries
-                                    .firstOrNull { it.name == key },
+            DrawerSectionTitle("季节")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf(
+                    Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER,
+                ).forEach { season ->
+                    val selected = season in param.seasons
+                    WardrobeChip(
+                        label = seasonShortLabel(season),
+                        selected = selected,
+                        onClick = {
+                            setParam(
+                                param.copy(
+                                    seasons = if (selected) {
+                                        param.seasons - season
+                                    } else {
+                                        param.seasons + season
+                                    },
+                                ),
                             )
-                            TagParamField.PATTERN -> paramFilter.copy(
-                                pattern = Pattern.entries.firstOrNull { it.name == key },
-                            )
-                            TagParamField.LENGTH -> paramFilter.copy(
-                                length = GarmentLength.entries
-                                    .firstOrNull { it.name == key },
-                            )
-                            TagParamField.SILHOUETTE -> paramFilter.copy(
-                                silhouette = Silhouette.entries
-                                    .firstOrNull { it.name == key },
-                            )
-                            TagParamField.WARMTH -> paramFilter.copy(
-                                warmth = key?.toIntOrNull(),
-                            )
-                            TagParamField.STYLE_TAGS -> paramFilter.copy(
-                                styleTag = StyleTag.entries.firstOrNull { it.name == key },
-                            )
-                            TagParamField.OCCASIONS -> paramFilter.copy(
-                                occasion = Occasion.entries.firstOrNull { it.name == key },
-                            )
-                            TagParamField.FORMALITY -> paramFilter.copy(
-                                formality = key?.toIntOrNull(),
-                            )
-                            else -> paramFilter
                         },
                     )
-                },
-                onDismiss = onDismiss,
+                }
+            }
+            DrawerSectionTitle("色系")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                ColorFamily.entries.forEach { family ->
+                    val selected = param.colorFamily == family
+                    WardrobeChip(
+                        label = family.label,
+                        selected = selected,
+                        onClick = {
+                            setParam(
+                                param.copy(
+                                    colorFamily = if (selected) null else family,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+            // 参数维度：子品类、图案、长度、廓形、保暖度、风格、场合、正式度，
+            // 单选再点一次取消，选项口径与参数规格 paramSpec 一致。
+            listOf(
+                TagParamField.SUBCATEGORY, TagParamField.PATTERN,
+                TagParamField.LENGTH, TagParamField.SILHOUETTE,
+                TagParamField.WARMTH, TagParamField.STYLE_TAGS,
+                TagParamField.OCCASIONS, TagParamField.FORMALITY,
+            ).forEach { field ->
+                // 子品类不在参数规格表里（旧 sheet 同样特判），选项直取枚举。
+                val title = if (field == TagParamField.SUBCATEGORY) {
+                    "子品类"
+                } else {
+                    paramSpec(field).title
+                }
+                val options = if (field == TagParamField.SUBCATEGORY) {
+                    Subcategory.entries.map {
+                        com.wenwen.wardrobe.ui.tagparams.ParamOption(it.name, it.label)
+                    }
+                } else {
+                    paramSpec(field).options
+                }
+                val selectedKey = draftParamSelectedKey(param, field)
+                DrawerSectionTitle(title)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    options.forEach { option ->
+                        val selected = option.key == selectedKey
+                        WardrobeChip(
+                            label = option.label,
+                            selected = selected,
+                            onClick = {
+                                setParam(
+                                    draftParamWithKey(
+                                        param, field,
+                                        if (selected) null else option.key,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            DrawerSectionTitle("排序")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                WardrobeSort.entries.forEach { item ->
+                    WardrobeChip(
+                        label = item.label,
+                        selected = draft.sort == item,
+                        onClick = { onDraftChange(draft.copy(sort = item)) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WardrobeChip(
+                label = "重置",
+                selected = false,
+                onClick = { onDraftChange(draft.reset()) },
+            )
+            WardrobeChip(label = "取消", selected = false, onClick = onDismiss)
+            WenwenPrimaryButton(
+                text = "应用",
+                onClick = onApply,
+                modifier = Modifier.weight(1f),
             )
         }
     }
+}
+
+@Composable
+private fun DrawerSectionTitle(title: String) {
+    val colors = LocalWenwenColors.current
+    Text(
+        title,
+        style = WenwenTokens.Typography.caption.copy(
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = colors.accentCamel,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+    )
+}
+
+private fun draftParamSelectedKey(
+    param: WardrobeParamFilter,
+    field: String,
+): String? = when (field) {
+    TagParamField.SUBCATEGORY -> param.subcategory?.name
+    TagParamField.PATTERN -> param.pattern?.name
+    TagParamField.LENGTH -> param.length?.name
+    TagParamField.SILHOUETTE -> param.silhouette?.name
+    TagParamField.WARMTH -> param.warmth?.toString()
+    TagParamField.STYLE_TAGS -> param.styleTag?.name
+    TagParamField.OCCASIONS -> param.occasion?.name
+    TagParamField.FORMALITY -> param.formality?.toString()
+    else -> null
+}
+
+private fun draftParamWithKey(
+    param: WardrobeParamFilter,
+    field: String,
+    key: String?,
+): WardrobeParamFilter = when (field) {
+    TagParamField.SUBCATEGORY -> param.copy(
+        subcategory = Subcategory.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.PATTERN -> param.copy(
+        pattern = Pattern.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.LENGTH -> param.copy(
+        length = GarmentLength.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.SILHOUETTE -> param.copy(
+        silhouette = Silhouette.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.WARMTH -> param.copy(warmth = key?.toIntOrNull())
+    TagParamField.STYLE_TAGS -> param.copy(
+        styleTag = StyleTag.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.OCCASIONS -> param.copy(
+        occasion = Occasion.entries.firstOrNull { it.name == key },
+    )
+    TagParamField.FORMALITY -> param.copy(formality = key?.toIntOrNull())
+    else -> param
 }
 
 
@@ -1536,6 +1690,7 @@ private fun WardrobeNoResult(
     query: String,
     filterLabel: String,
     onClear: () -> Unit,
+    onOpenFilter: () -> Unit = {},
     onImportClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -1593,6 +1748,25 @@ private fun WardrobeNoResult(
             contentAlignment = Alignment.Center,
         ) {
             Text(actionLabel, style = WenwenTokens.Typography.body, color = colors.textPrimary)
+        }
+        if (reason == WardrobeEmptyReason.FILTER_NO_RESULT) {
+            // 应用后无结果可重开抽屉放宽条件（Issue #361），与清空并列。
+            Box(
+                modifier = Modifier
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.surface)
+                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                    .clickable { onOpenFilter() }
+                    .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "调整筛选"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("调整筛选", style = WenwenTokens.Typography.body, color = colors.textPrimary)
+            }
         }
     }
 }

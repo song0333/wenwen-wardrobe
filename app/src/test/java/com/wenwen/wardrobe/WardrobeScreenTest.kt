@@ -96,9 +96,10 @@ class WardrobeScreenTest {
     @Test
     fun categoryChipFiltersGrid() {
         setWardrobe()
-        // 品类走下拉（Issue #236）：先点品类胶囊，再选上衣。
-        composeRule.onNodeWithContentDescription("品类 ▾").performClick()
-        composeRule.onNodeWithText("上衣").performClick()
+        // 品类进筛选抽屉（Issue #361）：开抽屉选上衣，应用一次提交。
+        composeRule.onNodeWithContentDescription("筛选").performClick()
+        composeRule.onNodeWithContentDescription("上衣").performClick()
+        composeRule.onNodeWithText("应用").performClick()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
@@ -160,7 +161,7 @@ class WardrobeScreenTest {
                 .fetchSemanticsNode().boundsInRoot
 
         val search = bounds("搜索框")
-        assertTrue("搜索框 y=${search.top}", search.top in 68f..78f)
+        assertTrue("搜索框 y=${search.top}", search.top in 74f..84f)
         assertTrue("搜索框 x=${search.left}", search.left in 12f..14f)
 
         // Issue #291：右上录入圆钮已去重，录入走底栏中间加号
