@@ -2129,7 +2129,7 @@ fun WenwenApp(
                                 pending.photos.map { it.hash }
                         } + intakeStore.loadDraft().mapNotNull { it.photoHash })
                             .toSet()
-                    }.getOrDefault(emptySet())
+                    }.getOrNull()
                 },
             )
         }

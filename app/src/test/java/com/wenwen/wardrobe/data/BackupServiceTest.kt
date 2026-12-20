@@ -289,6 +289,22 @@ class BackupServiceTest {
             "待确认保护哈希文件保留",
             File(photoDir, "$pendingHash-main.webp").exists(),
         )
+        // 保护集合读不到时失败关闭：新墓碑行与文件整轮不动。
+        val failHash = "3".repeat(64)
+        listOf("main", "list", "thumb").forEach { tier ->
+            File(photoDir, "$failHash-$tier.webp").writeBytes(byteArrayOf(9))
+        }
+        photoRow("fail-dead", "1", failHash, old)
+        BackupService(
+            context, db, "test.31",
+            protectedPhotoHashes = { null },
+            clock = { now },
+        ).purgeExpiredDeleted()
+        assertTrue(
+            "fail-dead" in
+                db.itemPhotoDao().getAllIncludingDeleted().map { it.id },
+        )
+        assertTrue(File(photoDir, "$failHash-main.webp").exists())
     }
 
     @Test

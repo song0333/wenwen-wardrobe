@@ -36,10 +36,10 @@ class BackupService(
     private val appVersion: String,
     /**
      * Room 之外仍在用的照片哈希（待确认队列与草稿，Issue #272）：
-     * 墓碑文件清理前纳入保留集合，读不到时调用方返回空集，
-     * 清理只删超期墓碑独占哈希，不碰未知孤儿文件。
+     * 墓碑文件清理前纳入保留集合；返回 null 表示读不到，
+     * 清理失败关闭整轮跳过，不把未知引用当无引用删文件。
      */
-    private val protectedPhotoHashes: () -> Set<String> = { emptySet() },
+    private val protectedPhotoHashes: () -> Set<String>? = { emptySet() },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val appContext = context.applicationContext
@@ -489,8 +489,9 @@ class BackupService(
      * 待确认队列与草稿照片不在 Room，纳入保留集合不误删（#272）。
      */
     private fun pruneUnreferencedPhotos(data: WardrobeData) {
+        val protectedHashes = protectedPhotoHashes() ?: return
         val referenced = BackupArchive.referencedPhotoNames(data) +
-            protectedPhotoHashes().flatMap { hash ->
+            protectedHashes.flatMap { hash ->
                 listOf("main", "list", "thumb").map { tier -> "$hash-$tier.webp" }
             }
         photoDir.listFiles()?.forEach { file ->
@@ -588,8 +589,14 @@ class BackupService(
         val expired = database.itemDao().getDeleted().filter {
             (it.deletedAt ?: Long.MAX_VALUE) < cutoff
         }
-        val expiredPhotos = database.itemPhotoDao().getAllIncludingDeleted()
-            .filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff }
+        val protectedHashes = protectedPhotoHashes()
+        val expiredPhotos = if (protectedHashes == null) {
+            // 待确认保护集合读不到：墓碑清理失败关闭，下次启动重试。
+            emptyList()
+        } else {
+            database.itemPhotoDao().getAllIncludingDeleted()
+                .filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff }
+        }
         database.withTransaction {
             expired.forEach {
                 database.itemPhotoDao().deleteForItem(it.id)
@@ -600,7 +607,7 @@ class BackupService(
         if (expired.isNotEmpty()) pruneUnreferencedPhotos(loadData())
         if (expiredPhotos.isNotEmpty()) {
             val referenced = BackupArchive.referencedPhotoNames(loadData()) +
-                protectedPhotoHashes().flatMap { hash ->
+                protectedHashes.orEmpty().flatMap { hash ->
                     listOf("main", "list", "thumb").map { tier -> "$hash-$tier.webp" }
                 }
             expiredPhotos.map { it.photoHash }.distinct().forEach { hash ->
