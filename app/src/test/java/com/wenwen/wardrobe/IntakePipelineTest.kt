@@ -46,8 +46,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** 线 C 录入管线：模拟识别、汇总分流、队列落盘、确认写库与失败保留。 */
+/**
+ * 线 C 录入管线：模拟识别、汇总分流、队列落盘、确认写库与失败保留。
+ * 队列编解码走 TagParamsCodec 的 org.json，须 Robolectric 环境；
+ * 本类此前不在 CI 测试名单内，两条 codec 用例潜伏失败（Issue #300
+ * 点名进 CI 后暴露），不许再靠不跑保持绿。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class IntakePipelineTest {
     @get:Rule val temp = TemporaryFolder()
 
@@ -673,13 +683,18 @@ class IntakePipelineTest {
         val item = pending().copy(tagParams = params)
         val decoded = IntakeCodec.decodePending(IntakeCodec.encodePending(item))
         assertEquals(item, decoded)
-        assertEquals(params, item.toWardrobeItem()!!.tagParams)
+        // 转单品时参数照片哈希以封面哈希补齐（#271），其余参数原样带入。
+        assertEquals(
+            params.copy(photoHash = item.photoHash),
+            item.toWardrobeItem()!!.tagParams,
+        )
     }
 
     @Test fun legacy16FieldPendingDecodesWithEmptyParams() {
         val item = pending()
         val fields = IntakeCodec.encodePending(item).split(".")
-        assertEquals(18, fields.size)
+        // 现行 21 字段（#271 加角度图组、封面来源与封面选择时间）。
+        assertEquals(21, fields.size)
         val legacy = fields.take(16).joinToString(".")
         assertEquals(item, IntakeCodec.decodePending(legacy))
     }
