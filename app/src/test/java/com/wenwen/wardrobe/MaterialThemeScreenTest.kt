@@ -37,19 +37,21 @@ import org.robolectric.annotation.GraphicsMode
 class MaterialThemeScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test fun containerRolesMapToSurfaceTokenLightAndDark() {
-        listOf(false, true).forEach { dark ->
-            composeRule.setContent {
-                WenwenWardrobeTheme(darkTheme = dark) {
-                    val scheme = MaterialTheme.colorScheme
-                    val tokens = LocalWenwenColors.current
-                    assertEquals(tokens.surface, scheme.surfaceContainerLow)
-                    assertEquals(tokens.surface, scheme.surfaceContainer)
-                    assertEquals(tokens.surface, scheme.surfaceContainerHigh)
-                    assertEquals(tokens.surface, scheme.surfaceTint)
-                    assertEquals(tokens.primaryButton, scheme.primary)
-                    assertEquals(tokens.pageBackground, scheme.background)
-                }
+    @Test fun containerRolesMapToSurfaceTokenLight() = assertContainerRoles(dark = false)
+
+    @Test fun containerRolesMapToSurfaceTokenDark() = assertContainerRoles(dark = true)
+
+    private fun assertContainerRoles(dark: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = dark) {
+                val scheme = MaterialTheme.colorScheme
+                val tokens = LocalWenwenColors.current
+                assertEquals(tokens.surface, scheme.surfaceContainerLow)
+                assertEquals(tokens.surface, scheme.surfaceContainer)
+                assertEquals(tokens.surface, scheme.surfaceContainerHigh)
+                assertEquals(tokens.surface, scheme.surfaceTint)
+                assertEquals(tokens.primaryButton, scheme.primary)
+                assertEquals(tokens.pageBackground, scheme.background)
             }
         }
     }
