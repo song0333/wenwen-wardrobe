@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * 本地库是唯一数据源。版本 5（Issue #269 一件多图 item_photos）。
+ * 本地库是唯一数据源。版本 6（Issue #160 治追踪录入状态两表）。
  * 表结构改动升版本并在 Migrations 里加迁移步骤，不许删库重建，
  * 所以这里不调 fallbackToDestructiveMigration，缺迁移就报错暴露问题。
  */
@@ -19,6 +19,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ItemPhotoEntity::class,
         OutfitEntity::class,
         WearRecordEntity::class,
+        IntakeJobEntity::class,
+        IntakeItemEntity::class,
     ],
     version = WardrobeDatabase.VERSION,
     exportSchema = true,
@@ -29,9 +31,11 @@ abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun itemPhotoDao(): ItemPhotoDao
     abstract fun outfitDao(): OutfitDao
     abstract fun wearRecordDao(): WearRecordDao
+    abstract fun intakeJobDao(): IntakeJobDao
+    abstract fun intakeItemDao(): IntakeItemDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
@@ -172,6 +176,38 @@ object Migrations {
         }
     }
 
+    /**
+     * 5 到 6（Issue #160 治追踪第一片）：新增 intake_jobs / intake_items 两表，
+     * 只建新表与索引，不动 items/outfits/wear_records/item_photos，旧数据零损失。
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `intake_jobs` (" +
+                    "`id` TEXT NOT NULL, `source` TEXT NOT NULL, " +
+                    "`total_count` INTEGER NOT NULL, `completed_count` INTEGER NOT NULL, " +
+                    "`cancelled_at` INTEGER, `created_at` INTEGER NOT NULL, " +
+                    "`updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, " +
+                    "`sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_jobs_deleted_at` ON `intake_jobs` (`deleted_at`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_jobs_created_at` ON `intake_jobs` (`created_at`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `intake_items` (" +
+                    "`id` TEXT NOT NULL, `job_id` TEXT NOT NULL, `photo_hash` TEXT, " +
+                    "`status` TEXT NOT NULL, `confidence` REAL, `failure_code` TEXT, " +
+                    "`failure_message` TEXT, `attempt_count` INTEGER NOT NULL, " +
+                    "`draft_json` TEXT, `saved_item_id` TEXT, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                    "`deleted_at` INTEGER, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_items_job_id` ON `intake_items` (`job_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_items_status` ON `intake_items` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_items_photo_hash` ON `intake_items` (`photo_hash`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_intake_items_deleted_at` ON `intake_items` (`deleted_at`)")
+        }
+    }
+
     val ALL: Array<Migration> =
-        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }
