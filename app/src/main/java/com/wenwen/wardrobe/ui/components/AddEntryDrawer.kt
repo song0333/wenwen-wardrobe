@@ -152,9 +152,9 @@ fun AddEntryDrawerContent(
                     modifier = Modifier
                         .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
                         .clip(WenwenTokens.Radius.capsule)
+                        .semantics { contentDescription = "关闭添加菜单" }
                         .clickable(role = Role.Button, onClick = onDismiss)
-                        .padding(horizontal = 12.dp)
-                        .semantics { contentDescription = "关闭添加菜单" },
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -172,13 +172,13 @@ fun AddEntryDrawerContent(
                         .heightIn(min = 64.dp)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.settingsSegmentTrack)
+                        .semantics {
+                            contentDescription = "${row.title}，${row.subtitle}"
+                        }
                         .clickable(role = Role.Button) {
                             onEntrySelected(row.entry)
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .semantics {
-                            contentDescription = "${row.title}，${row.subtitle}"
-                        },
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
