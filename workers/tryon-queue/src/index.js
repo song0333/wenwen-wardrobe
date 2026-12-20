@@ -1,0 +1,743 @@
+// Try-on semi-auto queue Worker (#261 / #263).
+//
+// The queue only moves photos: the App uploads a request, Marley claims it
+// from the side chat, generates the try-on image there (no image API is
+// called from here, no Bailian/DashScope), uploads the result, and the App
+// downloads it and acks. Photos are deleted at every terminal step.
+//
+// Contract source of truth is #262 (docs/TRYON-SEMI-AUTO-QUEUE.md, written
+// in parallel); if this file and #262 disagree, #262 wins and this file
+// must be fixed. NOT DEPLOYED: no domain, no bindings, no billing yet.
+//
+// Auth: two separate bearer tokens from Worker secrets.
+//   APP_TOKEN       - App side routes  (/v1/requests...)
+//   OPERATOR_TOKEN  - side-chat routes (/v1/operator/...)
+// Wrong/missing token -> 401. Valid token on the other side's routes -> 403.
+// Tokens are compared by SHA-256 hash with a constant-time compare, never
+// logged, and never accepted in a URL (so no public download links exist;
+// result download is token + status check, and ack deletes the object,
+// which is what makes the download effectively one-time).
+
+import { D1R2Store } from "./store.js";
+
+export const ID_PATTERN = /^tryon-[0-9a-f]{8}$/;
+export const STATUSES = [
+  "queued",
+  "claimed",
+  "result_ready",
+  "done",
+  "failed",
+  "cancelled",
+  "expired",
+];
+export const TERMINAL = new Set(["done", "failed", "cancelled", "expired"]);
+
+export const DEFAULTS = {
+  maxPhotos: 6,
+  maxPhotoBytes: 5 * 1024 * 1024,
+  maxTotalBytes: 15 * 1024 * 1024,
+  maxResultBytes: 8 * 1024 * 1024,
+  leaseMs: 2 * 60 * 60 * 1000, // claim lease: 2h, then back to queued
+  queuedTtlMs: 7 * 24 * 60 * 60 * 1000, // queued 7d -> expired
+  resultTtlMs: 3 * 24 * 60 * 60 * 1000, // result_ready 3d -> expired
+  rateLimitPerMinute: 120,
+};
+
+// ---------------------------------------------------------------- utilities
+
+const encoder = new TextEncoder();
+
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+/** Compare a presented token with the configured one via hashes, so the
+ *  comparison time does not depend on where the strings first differ. */
+async function tokenMatches(presented, expected) {
+  if (!presented || !expected) return false;
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(presented)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  return constantTimeEqual(new Uint8Array(a), new Uint8Array(b));
+}
+
+/** Detect image type from magic bytes; returns content type or null. */
+export function detectImageType(bytes) {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e &&
+    bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a &&
+    bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return "image/jpeg";
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+  ) return "image/webp";
+  return null;
+}
+
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const err = {
+  unauthorized: () => new ApiError(401, "unauthorized", "令牌无效或缺失"),
+  forbidden: () => new ApiError(403, "forbidden", "该令牌无权调用此接口"),
+  notFound: () => new ApiError(404, "not_found", "请求不存在"),
+  invalid: (msg) => new ApiError(400, "invalid_request", msg),
+  invalidMeta: (msg) => new ApiError(400, "invalid_meta", msg),
+  checksum: () => new ApiError(400, "checksum_mismatch", "照片校验和不一致"),
+  idConflict: () =>
+    new ApiError(409, "id_conflict", "同一请求 id 已存在且内容不同"),
+  stateConflict: (msg = "当前状态不允许此操作") =>
+    new ApiError(409, "state_conflict", msg),
+  tooLarge: (msg) => new ApiError(413, "payload_too_large", msg),
+  unsupported: () =>
+    new ApiError(415, "unsupported_media_type", "只接受 webp/jpeg/png 图片"),
+  rateLimited: () => new ApiError(429, "rate_limited", "请求过于频繁"),
+};
+
+function jsonResponse(status, body) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+function errorResponse(e) {
+  return jsonResponse(e.status, { error: { code: e.code, message: e.message } });
+}
+
+function publicView(record, { operator = false } = {}) {
+  const view = {
+    id: record.id,
+    status: record.status,
+    createdAt: new Date(record.createdAt).toISOString(),
+    updatedAt: new Date(record.updatedAt).toISOString(),
+    photoCount: record.meta?.photos?.length ?? record.inputs.length,
+  };
+  if (record.claimedAt) view.claimedAt = new Date(record.claimedAt).toISOString();
+  if (record.leaseExpiresAt && record.status === "claimed")
+    view.leaseExpiresAt = new Date(record.leaseExpiresAt).toISOString();
+  if (record.resultReadyAt)
+    view.resultReadyAt = new Date(record.resultReadyAt).toISOString();
+  if (record.status === "failed" && record.failReason)
+    view.failReason = record.failReason;
+  if (operator) {
+    view.outfitId = record.meta?.outfitId ?? null;
+    view.note = record.meta?.note ?? null;
+    view.inputs = record.inputs.map(({ index, role, sha256, size, contentType }) => ({
+      index, role, sha256, size, contentType,
+    }));
+  }
+  return view;
+}
+
+// ------------------------------------------------------------- meta schema
+// Minimal allowlist. Unknown fields (name, location, contacts, ...) are
+// rejected rather than stored: the queue must never become a place where
+// personal data accumulates.
+
+const META_KEYS = new Set(["id", "outfitId", "note", "photos"]);
+const PHOTO_KEYS = new Set(["field", "role", "sha256"]);
+
+function validateMeta(raw) {
+  let meta;
+  try {
+    meta = JSON.parse(raw);
+  } catch {
+    throw err.invalidMeta("meta 不是合法 JSON");
+  }
+  if (!meta || typeof meta !== "object" || Array.isArray(meta))
+    throw err.invalidMeta("meta 必须是对象");
+  for (const key of Object.keys(meta))
+    if (!META_KEYS.has(key)) throw err.invalidMeta(`meta 含不允许的字段: ${key}`);
+  if (!ID_PATTERN.test(meta.id ?? ""))
+    throw err.invalidMeta("id 格式必须是 tryon- 加 8 位十六进制");
+  if (
+    meta.outfitId !== undefined &&
+    (typeof meta.outfitId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(meta.outfitId))
+  ) throw err.invalidMeta("outfitId 不合法");
+  if (
+    meta.note !== undefined &&
+    (typeof meta.note !== "string" || meta.note.length > 200)
+  ) throw err.invalidMeta("note 最多 200 字");
+  if (!Array.isArray(meta.photos) || meta.photos.length === 0)
+    throw err.invalidMeta("photos 不能为空");
+  const fields = new Set();
+  let persons = 0;
+  let items = 0;
+  for (const photo of meta.photos) {
+    if (!photo || typeof photo !== "object" || Array.isArray(photo))
+      throw err.invalidMeta("photos 每项必须是对象");
+    for (const key of Object.keys(photo))
+      if (!PHOTO_KEYS.has(key))
+        throw err.invalidMeta(`photos 含不允许的字段: ${key}`);
+    if (!/^photo[0-9]+$/.test(photo.field ?? "") || fields.has(photo.field))
+      throw err.invalidMeta("photos.field 必须是互不重复的 photoN");
+    fields.add(photo.field);
+    if (photo.role === "person") persons++;
+    else if (photo.role === "item") items++;
+    else throw err.invalidMeta("photos.role 只能是 person 或 item");
+    if (
+      photo.sha256 !== undefined &&
+      !/^[0-9a-f]{64}$/.test(photo.sha256)
+    ) throw err.invalidMeta("photos.sha256 必须是 64 位十六进制");
+  }
+  if (persons === 0 || items === 0)
+    throw err.invalidMeta("至少需要一张人物照和一张单品照");
+  return meta;
+}
+
+async function readImage(file, { maxBytes, label }) {
+  if (!file || typeof file.arrayBuffer !== "function")
+    throw err.invalid(`${label} 缺失`);
+  if (file.size === 0) throw err.invalid(`${label} 是空文件`);
+  if (file.size > maxBytes) throw err.tooLarge(`${label} 超过大小上限`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const contentType = detectImageType(bytes);
+  if (!contentType) throw err.unsupported();
+  if (file.type && file.type !== "application/octet-stream" && file.type !== contentType)
+    throw err.unsupported();
+  return { bytes, contentType, size: bytes.length, sha256: await sha256Hex(bytes) };
+}
+
+// ------------------------------------------------------------------- sweep
+// Expiry / lease recovery / pending-delete retry. Runs from the scheduled
+// handler and lazily before reads, so a missed cron never leaves photos
+// sitting past their deadline. Logs carry id + status + time only.
+
+async function deleteKeys(store, keys, record, nowMs) {
+  const remaining = [];
+  for (const key of keys) {
+    try {
+      await store.deleteObject(key);
+    } catch {
+      remaining.push(key);
+    }
+  }
+  if (remaining.length && record) {
+    await store.transition(record.id, [record.status], {
+      pendingDeleteKeys: [...new Set([...(record.pendingDeleteKeys ?? []), ...remaining])],
+      updatedAt: nowMs,
+    }).catch(() => {});
+  }
+  return remaining;
+}
+
+function allKeys(record) {
+  const keys = record.inputs.map((i) => i.key).filter(Boolean);
+  if (record.result?.key) keys.push(record.result.key);
+  return keys;
+}
+
+/** Apply time-based transitions to one record. Returns the fresh record. */
+export async function applyTimeRules(store, record, nowMs, cfg, log) {
+  if (!record) return record;
+  let current = record;
+
+  if (current.pendingDeleteKeys?.length) {
+    const remaining = [];
+    for (const key of current.pendingDeleteKeys) {
+      try { await store.deleteObject(key); } catch { remaining.push(key); }
+    }
+    if (remaining.length !== current.pendingDeleteKeys.length) {
+      const updated = await store.transition(current.id, [current.status], {
+        pendingDeleteKeys: remaining,
+        updatedAt: nowMs,
+      });
+      if (updated) current = updated;
+    }
+  }
+
+  const queuedExpired = current.createdAt + cfg.queuedTtlMs <= nowMs;
+  if (
+    (current.status === "queued" && queuedExpired) ||
+    (current.status === "claimed" && queuedExpired &&
+      current.leaseExpiresAt != null && current.leaseExpiresAt <= nowMs)
+  ) {
+    const keys = allKeys(current);
+    const updated = await store.transition(current.id, [current.status], {
+      status: "expired", inputs: [], result: current.result
+        ? { ...current.result, key: null } : null,
+      leaseExpiresAt: null, updatedAt: nowMs,
+    });
+    if (updated) {
+      log("expired", updated, nowMs);
+      await deleteKeys(store, keys, updated, nowMs);
+      return (await store.get(current.id)) ?? updated;
+    }
+    return (await store.get(current.id)) ?? current;
+  }
+
+  if (
+    current.status === "claimed" &&
+    current.leaseExpiresAt != null &&
+    current.leaseExpiresAt <= nowMs
+  ) {
+    const updated = await store.transition(current.id, ["claimed"], {
+      status: "queued", claimedAt: null, leaseExpiresAt: null, updatedAt: nowMs,
+    });
+    if (updated) {
+      log("lease_expired_requeued", updated, nowMs);
+      return updated;
+    }
+    return (await store.get(current.id)) ?? current;
+  }
+
+  if (
+    current.status === "result_ready" &&
+    current.resultReadyAt != null &&
+    current.resultReadyAt + cfg.resultTtlMs <= nowMs
+  ) {
+    const keys = allKeys(current);
+    const updated = await store.transition(current.id, ["result_ready"], {
+      status: "expired", inputs: [],
+      result: current.result ? { ...current.result, key: null } : null,
+      updatedAt: nowMs,
+    });
+    if (updated) {
+      log("expired", updated, nowMs);
+      await deleteKeys(store, keys, updated, nowMs);
+      return (await store.get(current.id)) ?? updated;
+    }
+    return (await store.get(current.id)) ?? current;
+  }
+
+  return current;
+}
+
+export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
+  const candidates = await store.listSweepCandidates(nowMs, cfg);
+  const summary = { scanned: candidates.length, expired: 0, requeued: 0 };
+  for (const candidate of candidates) {
+    const after = await applyTimeRules(store, candidate, nowMs, cfg, log);
+    if (after.status === "expired" && candidate.status !== "expired") summary.expired++;
+    if (after.status === "queued" && candidate.status === "claimed") summary.requeued++;
+  }
+  return summary;
+}
+
+function defaultLog(event, record, nowMs) {
+  // id, status, time only. Never tokens, never photo content or meta.
+  console.log(JSON.stringify({
+    event, id: record.id, status: record.status,
+    at: new Date(nowMs).toISOString(),
+  }));
+}
+
+// ------------------------------------------------------------------ handler
+
+export function createHandler({ store, env = {}, now = () => Date.now(), log = defaultLog, config = {} }) {
+  const cfg = { ...DEFAULTS, ...config };
+  if (env.RATE_LIMIT_PER_MINUTE) {
+    const parsed = Number(env.RATE_LIMIT_PER_MINUTE);
+    if (Number.isFinite(parsed) && parsed > 0) cfg.rateLimitPerMinute = parsed;
+  }
+  // Simple per-token minute window. In production each Worker isolate has
+  // its own counter, so this is a soft abuse brake, not a hard quota;
+  // README states this limitation plainly.
+  const rateBuckets = new Map();
+
+  function checkRateLimit(role, nowMs) {
+    const windowStart = Math.floor(nowMs / 60000);
+    const key = `${role}:${windowStart}`;
+    const count = (rateBuckets.get(key) ?? 0) + 1;
+    rateBuckets.set(key, count);
+    if (rateBuckets.size > 1000) {
+      for (const k of rateBuckets.keys())
+        if (!k.endsWith(`:${windowStart}`)) rateBuckets.delete(k);
+    }
+    if (count > cfg.rateLimitPerMinute) throw err.rateLimited();
+  }
+
+  async function authenticate(request, requiredRole) {
+    const header = request.headers.get("authorization") ?? "";
+    const presented = header.startsWith("Bearer ") ? header.slice(7) : "";
+    const appToken = env.APP_TOKEN;
+    const operatorToken = env.OPERATOR_TOKEN;
+    if (!appToken || !operatorToken || appToken === operatorToken)
+      throw new ApiError(500, "internal_error", "队列未配置");
+    let role = null;
+    if (await tokenMatches(presented, appToken)) role = "app";
+    else if (await tokenMatches(presented, operatorToken)) role = "operator";
+    if (!role) throw err.unauthorized();
+    if (role !== requiredRole) throw err.forbidden();
+    return role;
+  }
+
+  async function getFresh(id, nowMs) {
+    if (!ID_PATTERN.test(id)) throw err.notFound();
+    const record = await store.get(id);
+    if (!record) throw err.notFound();
+    return applyTimeRules(store, record, nowMs, cfg, log);
+  }
+
+  // ------------------------------------------------------------ App routes
+
+  async function createRequest(request, nowMs) {
+    const declared = Number(request.headers.get("content-length") ?? 0);
+    if (declared > cfg.maxTotalBytes + 1024 * 1024)
+      throw err.tooLarge("上传总大小超过上限");
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      throw err.invalid("请求必须是 multipart/form-data");
+    }
+    const metaRaw = form.get("meta");
+    if (typeof metaRaw !== "string") throw err.invalidMeta("缺少 meta 字段");
+    const meta = validateMeta(metaRaw);
+    if (meta.photos.length > cfg.maxPhotos)
+      throw err.tooLarge(`最多 ${cfg.maxPhotos} 张照片`);
+
+    const declaredFields = new Set(meta.photos.map((p) => p.field));
+    for (const key of form.keys()) {
+      if (key !== "meta" && !declaredFields.has(key))
+        throw err.invalid(`不允许的表单字段: ${key}`);
+    }
+
+    // Validate everything before anything is stored: a rejected upload
+    // must leave no objects behind.
+    const inputs = [];
+    let total = 0;
+    for (let index = 0; index < meta.photos.length; index++) {
+      const photo = meta.photos[index];
+      const image = await readImage(form.get(photo.field), {
+        maxBytes: cfg.maxPhotoBytes, label: photo.field,
+      });
+      if (photo.sha256 && photo.sha256 !== image.sha256) throw err.checksum();
+      total += image.size;
+      if (total > cfg.maxTotalBytes) throw err.tooLarge("上传总大小超过上限");
+      inputs.push({
+        index, role: photo.role, sha256: image.sha256, size: image.size,
+        contentType: image.contentType,
+        key: `requests/${meta.id}/inputs/${index}-${image.sha256}`,
+        bytes: image.bytes,
+      });
+    }
+
+    const contentHash = await sha256Hex(encoder.encode(JSON.stringify({
+      id: meta.id, outfitId: meta.outfitId ?? null, note: meta.note ?? null,
+      photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
+    })));
+
+    for (const input of inputs)
+      await store.putObject(input.key, input.bytes, input.contentType);
+
+    const record = {
+      id: meta.id, status: "queued",
+      createdAt: nowMs, updatedAt: nowMs,
+      claimedAt: null, leaseExpiresAt: null, resultReadyAt: null,
+      meta: {
+        outfitId: meta.outfitId ?? null, note: meta.note ?? null,
+        photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
+      },
+      inputs: inputs.map(({ bytes, ...rest }) => rest),
+      result: null, failReason: null, contentHash, pendingDeleteKeys: [],
+    };
+    const { created, record: stored } = await store.create(record);
+    if (!created) {
+      // Idempotent retry or id conflict. Either way the objects just
+      // written that are not part of the stored request are orphans.
+      const kept = new Set(allKeys(stored));
+      await deleteKeys(
+        store, inputs.map((i) => i.key).filter((k) => !kept.has(k)), null, nowMs,
+      );
+      if (stored.contentHash !== contentHash) throw err.idConflict();
+      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log);
+      return jsonResponse(200, publicView(fresh));
+    }
+    log("queued", stored, nowMs);
+    return jsonResponse(201, publicView(stored));
+  }
+
+  async function downloadResult(id, nowMs) {
+    const record = await getFresh(id, nowMs);
+    if (record.status !== "result_ready" || !record.result?.key)
+      throw err.stateConflict("结果尚未就绪或已不可下载");
+    const obj = await store.getObject(record.result.key);
+    if (!obj) throw err.stateConflict("结果对象已删除");
+    return new Response(obj.bytes, {
+      status: 200,
+      headers: {
+        "content-type": record.result.contentType,
+        "cache-control": "no-store",
+        "x-content-sha256": record.result.sha256,
+      },
+    });
+  }
+
+  async function ack(id, nowMs) {
+    const record = await getFresh(id, nowMs);
+    if (record.status === "done") return jsonResponse(200, publicView(record));
+    if (record.status !== "result_ready")
+      throw err.stateConflict("只有结果已回传的请求可以确认下载");
+    const keys = allKeys(record);
+    const updated = await store.transition(id, ["result_ready"], {
+      status: "done", inputs: [],
+      result: record.result ? { ...record.result, key: null } : null,
+      updatedAt: nowMs,
+    });
+    if (!updated) {
+      const fresh = await store.get(id);
+      if (fresh?.status === "done") return jsonResponse(200, publicView(fresh));
+      throw err.stateConflict();
+    }
+    log("done", updated, nowMs);
+    await deleteKeys(store, keys, updated, nowMs);
+    return jsonResponse(200, publicView((await store.get(id)) ?? updated));
+  }
+
+  async function cancel(id, nowMs) {
+    const record = await getFresh(id, nowMs);
+    if (record.status === "cancelled")
+      return jsonResponse(200, publicView(record));
+    if (TERMINAL.has(record.status))
+      throw err.stateConflict("已结束的请求不能取消");
+    const keys = allKeys(record);
+    const updated = await store.transition(
+      id, ["queued", "claimed", "result_ready"],
+      {
+        status: "cancelled", inputs: [],
+        result: record.result ? { ...record.result, key: null } : null,
+        leaseExpiresAt: null, updatedAt: nowMs,
+      },
+    );
+    if (!updated) {
+      const fresh = await store.get(id);
+      if (fresh?.status === "cancelled")
+        return jsonResponse(200, publicView(fresh));
+      throw err.stateConflict();
+    }
+    log("cancelled", updated, nowMs);
+    await deleteKeys(store, keys, updated, nowMs);
+    return jsonResponse(200, publicView((await store.get(id)) ?? updated));
+  }
+
+  // -------------------------------------------------------- Operator routes
+
+  async function listQueue(nowMs) {
+    // Lazy expiry so the operator never sees (or claims) a stale request.
+    await sweep(store, nowMs, cfg, log);
+    const queued = await store.listQueued(50);
+    return jsonResponse(200, {
+      requests: queued.map((r) => publicView(r, { operator: true })),
+    });
+  }
+
+  async function claim(id, nowMs) {
+    await getFresh(id, nowMs); // applies lease recovery / expiry first
+    const updated = await store.transition(id, ["queued"], {
+      status: "claimed", claimedAt: nowMs,
+      leaseExpiresAt: nowMs + cfg.leaseMs, updatedAt: nowMs,
+    });
+    if (!updated) throw err.stateConflict("请求不在排队状态，领取失败");
+    log("claimed", updated, nowMs);
+    return jsonResponse(200, publicView(updated, { operator: true }));
+  }
+
+  async function downloadInput(id, indexRaw, nowMs) {
+    const record = await getFresh(id, nowMs);
+    if (record.status !== "claimed")
+      throw err.stateConflict("只有已领取的请求可以下载输入照片");
+    const index = Number(indexRaw);
+    const input = record.inputs.find((i) => i.index === index);
+    if (!input?.key) throw err.notFound();
+    const obj = await store.getObject(input.key);
+    if (!obj) throw err.stateConflict("输入照片对象已删除");
+    return new Response(obj.bytes, {
+      status: 200,
+      headers: {
+        "content-type": input.contentType,
+        "cache-control": "no-store",
+        "x-content-sha256": input.sha256,
+      },
+    });
+  }
+
+  async function uploadResult(id, request, nowMs) {
+    const record = await getFresh(id, nowMs);
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      throw err.invalid("请求必须是 multipart/form-data");
+    }
+    for (const key of form.keys())
+      if (key !== "result" && key !== "sha256")
+        throw err.invalid(`不允许的表单字段: ${key}`);
+    const image = await readImage(form.get("result"), {
+      maxBytes: cfg.maxResultBytes, label: "result",
+    });
+    const declaredHash = form.get("sha256");
+    if (declaredHash != null) {
+      if (typeof declaredHash !== "string" || !/^[0-9a-f]{64}$/.test(declaredHash))
+        throw err.invalid("sha256 格式不合法");
+      if (declaredHash !== image.sha256) throw err.checksum();
+    }
+
+    if (record.status === "result_ready") {
+      if (record.result?.sha256 === image.sha256)
+        return jsonResponse(200, publicView(record, { operator: true }));
+      throw err.stateConflict("结果已回传且内容不同");
+    }
+    if (record.status !== "claimed")
+      throw err.stateConflict("只有已领取的请求可以回传结果");
+
+    const key = `requests/${id}/result-${image.sha256}`;
+    await store.putObject(key, image.bytes, image.contentType);
+    const inputKeys = record.inputs.map((i) => i.key).filter(Boolean);
+    const updated = await store.transition(id, ["claimed"], {
+      status: "result_ready", resultReadyAt: nowMs, leaseExpiresAt: null,
+      inputs: [],
+      result: {
+        sha256: image.sha256, size: image.size,
+        contentType: image.contentType, key,
+      },
+      updatedAt: nowMs,
+    });
+    if (!updated) {
+      // Lost a race (cancelled / failed / another result). Remove the
+      // object we just wrote unless it is the stored result.
+      const fresh = await store.get(id);
+      if (fresh?.result?.key !== key)
+        await deleteKeys(store, [key], null, nowMs);
+      if (fresh?.status === "result_ready" && fresh.result?.sha256 === image.sha256)
+        return jsonResponse(200, publicView(fresh, { operator: true }));
+      throw err.stateConflict();
+    }
+    log("result_ready", updated, nowMs);
+    // Input photos are deleted as soon as the result is safely stored.
+    await deleteKeys(store, inputKeys, updated, nowMs);
+    return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
+  }
+
+  async function fail(id, request, nowMs) {
+    const record = await getFresh(id, nowMs);
+    if (record.status === "failed")
+      return jsonResponse(200, publicView(record, { operator: true }));
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      throw err.invalid("请求体必须是 JSON");
+    }
+    const reason = body?.reason;
+    if (typeof reason !== "string" || reason.trim() === "" || reason.length > 500)
+      throw err.invalid("reason 必填且最多 500 字");
+    if (record.status !== "queued" && record.status !== "claimed")
+      throw err.stateConflict("当前状态不能标记失败");
+    const keys = allKeys(record);
+    const updated = await store.transition(id, ["queued", "claimed"], {
+      status: "failed", failReason: reason.trim(), inputs: [],
+      leaseExpiresAt: null, updatedAt: nowMs,
+    });
+    if (!updated) {
+      const fresh = await store.get(id);
+      if (fresh?.status === "failed")
+        return jsonResponse(200, publicView(fresh, { operator: true }));
+      throw err.stateConflict();
+    }
+    log("failed", updated, nowMs);
+    await deleteKeys(store, keys, updated, nowMs);
+    return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
+  }
+
+  // ---------------------------------------------------------------- router
+
+  return async function fetchHandler(request) {
+    const nowMs = now();
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname.replace(/\/+$/, "") || "/";
+      const method = request.method.toUpperCase();
+      const seg = path.split("/").filter(Boolean);
+
+      const isOperator = seg[0] === "v1" && seg[1] === "operator";
+      const role = await authenticate(request, isOperator ? "operator" : "app");
+      checkRateLimit(role, nowMs);
+
+      if (!isOperator && seg[0] === "v1" && seg[1] === "requests") {
+        if (seg.length === 2 && method === "POST")
+          return await createRequest(request, nowMs);
+        const id = seg[2] ?? "";
+        if (seg.length === 3 && method === "GET")
+          return jsonResponse(200, publicView(await getFresh(id, nowMs)));
+        if (seg.length === 4 && seg[3] === "result" && method === "GET")
+          return await downloadResult(id, nowMs);
+        if (seg.length === 4 && seg[3] === "ack" && method === "POST")
+          return await ack(id, nowMs);
+        if (seg.length === 4 && seg[3] === "cancel" && method === "POST")
+          return await cancel(id, nowMs);
+      }
+      if (isOperator) {
+        if (seg.length === 3 && seg[2] === "queue" && method === "GET")
+          return await listQueue(nowMs);
+        if (seg[2] === "requests" && seg[3]) {
+          const id = seg[3];
+          if (seg.length === 5 && seg[4] === "claim" && method === "POST")
+            return await claim(id, nowMs);
+          if (seg.length === 6 && seg[4] === "inputs" && method === "GET")
+            return await downloadInput(id, seg[5], nowMs);
+          if (seg.length === 5 && seg[4] === "result" && method === "POST")
+            return await uploadResult(id, request, nowMs);
+          if (seg.length === 5 && seg[4] === "fail" && method === "POST")
+            return await fail(id, request, nowMs);
+        }
+      }
+      // Unknown route and nonexistent id share the same 404 shape, so the
+      // API does not reveal which request ids exist.
+      throw err.notFound();
+    } catch (e) {
+      if (e instanceof ApiError) return errorResponse(e);
+      console.log(JSON.stringify({
+        event: "internal_error", at: new Date(nowMs).toISOString(),
+      }));
+      return errorResponse(new ApiError(500, "internal_error", "队列内部错误"));
+    }
+  };
+}
+
+// ------------------------------------------------------------ Worker entry
+// Production bindings: DB (D1), BUCKET (R2), secrets APP_TOKEN and
+// OPERATOR_TOKEN. Undeployed and unverified against real Cloudflare; see
+// README.md. If bindings are missing the Worker fails closed with 500
+// instead of falling back to in-memory storage (which would silently
+// lose photos and break deletion guarantees).
+
+function productionHandler(env) {
+  if (!env?.DB || !env?.BUCKET) return null;
+  return createHandler({ store: new D1R2Store(env.DB, env.BUCKET), env });
+}
+
+export default {
+  async fetch(request, env) {
+    const handler = productionHandler(env);
+    if (!handler)
+      return errorResponse(new ApiError(500, "internal_error", "队列未配置"));
+    return handler(request);
+  },
+  async scheduled(_event, env, ctx) {
+    if (!env?.DB || !env?.BUCKET) return;
+    const store = new D1R2Store(env.DB, env.BUCKET);
+    ctx.waitUntil(sweep(store, Date.now(), DEFAULTS, defaultLog));
+  },
+};

@@ -1,0 +1,1 @@
+{"description":"Try-on semi-auto queue Worker (#261/#263). Not deployed.","name":"wenwen-tryon-queue","private":true,"scripts":{"test":"node --test"},"type":"module"}
