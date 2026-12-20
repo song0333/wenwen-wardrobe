@@ -33,11 +33,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.ItemPhoto
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.PhotoVariant
@@ -99,8 +103,13 @@ fun ItemDetailScreen(
     onDataChanged: (ItemDetailData) -> Unit = {},
     /** 记录穿着后回调，宿主写穿着记录或演示会话。 */
     onRecordWear: (ItemDetailData) -> Unit = onDataChanged,
-    /** 更多菜单删除后回调，宿主回写删除标记。 */
-    onDeleted: () -> Unit = {},
+    /**
+     * 更多菜单删除确认后回调（信任批 P0-7）：宿主落库成功返回 true，
+     * 页面才进已删除态；失败返回 false，页面留原样可重试。
+     */
+    onDeleted: suspend () -> Boolean = { true },
+    /** 已删除态撤销删除：宿主恢复成功返回 true，页面才回来。 */
+    onUndoDelete: suspend () -> Boolean = { true },
     /** 演示会话数据带演示徽标，真实单品不带。 */
     isDemo: Boolean = false,
     /** 宿主回写失败提示，覆盖页面状态文案，不假报已保存。 */
@@ -113,8 +122,14 @@ fun ItemDetailScreen(
     reduceMotion: Boolean = false,
     /** 长按缩略图设封面，宿主落库；为空时不显菜单（演示单品）。 */
     onSetCoverPhoto: ((ItemPhoto) -> Unit)? = null,
-    /** 长按缩略图删这张，宿主落库；为空时不显菜单（演示单品）。 */
-    onRemovePhoto: ((ItemPhoto) -> Unit)? = null,
+    /**
+     * 长按缩略图删这张（信任批 P0-7）：先确认，宿主落库成功返回
+     * 删除结果（含递补封面），页面才显撤销条；失败返回 null。
+     * 为空时不显菜单（演示单品）。
+     */
+    onRemovePhoto: (suspend (ItemPhoto) -> DetailPhotoRemoval?)? = null,
+    /** 撤销删照片：宿主恢复成功返回 true，撤销条才收起。 */
+    onRestorePhoto: (suspend (ItemPhoto, String?) -> Boolean)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -122,6 +137,23 @@ fun ItemDetailScreen(
     var statusText by remember { mutableStateOf<String?>(null) }
     var showMore by remember { mutableStateOf(false) }
     var deleted by remember { mutableStateOf(false) }
+    // 删除确认与撤销（信任批 P0-7，与编辑页一致）：点删除只弹确认，
+    // 取消什么都不发生；落库成功才进已删除态或显照片撤销条。
+    var confirmDeleteItem by remember { mutableStateOf(false) }
+    var confirmRemovePhoto by remember { mutableStateOf<ItemPhoto?>(null) }
+    var pendingUndoPhoto by remember {
+        mutableStateOf<Pair<ItemPhoto, String?>?>(null)
+    }
+    var actionBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // 照片撤销窗口五秒，与衣橱/收藏/喜欢撤销同口径；到期只收入口，
+    // 软删行不物理清理。操作中不收，失败保留入口可重试。
+    LaunchedEffect(pendingUndoPhoto?.first?.id) {
+        if (pendingUndoPhoto != null) {
+            delay(5000)
+            if (!actionBusy) pendingUndoPhoto = null
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -162,9 +194,31 @@ fun ItemDetailScreen(
                     version
                     val data = controller.data
                     if (deleted || controller.deleted) {
-                        MessageCard("这件已经删除")
+                        // 与编辑页已删除态同文案同撤销（信任批 P0-7）；
+                        // 宿主恢复成功才回来，失败留在已删除态可重试。
+                        MessageCard(
+                            "「${data.name}」已删除。已保存的搭配不会被删，" +
+                                "收藏里会提示移除。",
+                        )
                         Spacer(Modifier.height(16.dp))
-                        PrimaryButton("返回衣橱") { onBack() }
+                        PrimaryButton("撤销删除") {
+                            if (!actionBusy) {
+                                actionBusy = true
+                                scope.launch {
+                                    if (onUndoDelete()) {
+                                        controller.undoDelete()
+                                        deleted = false
+                                        statusText = "已恢复「${data.name}」"
+                                    }
+                                    actionBusy = false
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryAction(
+                            R.drawable.ic_chevron_left, "返回衣橱",
+                            Modifier.fillMaxWidth(),
+                        ) { onBack() }
                     } else {
                         if (data.photos.size > 1) {
                         // 多图轮播（Issue #270）：大图高不变，缩略图条在卡下；
@@ -175,7 +229,11 @@ fun ItemDetailScreen(
                             isDemo = isDemo,
                             reduceMotion = reduceMotion,
                             onSetCoverPhoto = onSetCoverPhoto,
-                            onRemovePhoto = onRemovePhoto,
+                            onRemovePhoto = if (onRemovePhoto != null) {
+                                { photo -> confirmRemovePhoto = photo }
+                            } else {
+                                null
+                            },
                             onToggleLiked = {
                                 statusText = if (controller.toggleLiked()) {
                                     version++; onDataChanged(controller.data); "已喜欢"
@@ -405,7 +463,10 @@ fun ItemDetailScreen(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = navigationBarBottom + 100.dp)
+                    .padding(
+                        bottom = navigationBarBottom +
+                            if (pendingUndoPhoto != null) 156.dp else 100.dp,
+                    )
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.chipSelected)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -426,13 +487,165 @@ fun ItemDetailScreen(
                     style = WenwenTokens.Typography.body.copy(lineHeight = 20.sp),
                     color = colors.textPrimary,
                     modifier = Modifier.clickable(role = Role.Button) {
+                        // 先确认再删（信任批 P0-7），取消什么都不发生。
                         showMore = false
-                        deleted = true
-                        onDeleted()
+                        confirmDeleteItem = true
                     }.padding(horizontal = 20.dp, vertical = 12.dp)
                         .semantics { contentDescription = "删除单品" },
                 )
             }
+        }
+        // 照片删除撤销条（信任批 P0-7）：落库成功才出现，五秒窗口；
+        // 撤销成功才收起，失败保留可重试，关闭只收入口不真删行。
+        pendingUndoPhoto?.let { (photo, promotedCoverId) ->
+            Row(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = navigationBarBottom + 100.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.chipSelected)
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (photo.isCover) {
+                        "封面已删，下一张已成为封面"
+                    } else {
+                        "已删一张照片"
+                    },
+                    style = WenwenTokens.Typography.caption.copy(
+                        lineHeight = 16.sp,
+                    ),
+                    color = colors.onChipSelected,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "撤销",
+                    style = WenwenTokens.Typography.caption.copy(
+                        lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.onChipSelected,
+                    modifier = Modifier
+                        .clip(WenwenTokens.Radius.capsule)
+                        .clickable(role = Role.Button) {
+                            val restore = onRestorePhoto
+                            if (!actionBusy && restore != null) {
+                                actionBusy = true
+                                scope.launch {
+                                    if (restore(photo, promotedCoverId)) {
+                                        pendingUndoPhoto = null
+                                    }
+                                    actionBusy = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .semantics { contentDescription = "撤销删除照片" },
+                )
+                Text(
+                    "关闭",
+                    style = WenwenTokens.Typography.caption.copy(
+                        lineHeight = 16.sp,
+                    ),
+                    color = colors.onChipSelected,
+                    modifier = Modifier
+                        .clip(WenwenTokens.Radius.capsule)
+                        .clickable(role = Role.Button) {
+                            if (!actionBusy) pendingUndoPhoto = null
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .semantics { contentDescription = "关闭撤销提示" },
+                )
+            }
+        }
+        // 删单品确认（信任批 P0-7）：文案与编辑页一致，另明示试穿
+        // 缓存标记撤销后不恢复；取消与系统返回都不删。
+        if (confirmDeleteItem) {
+            val itemName = (initialState as? ItemDetailUiState.Content)
+                ?.data?.name ?: "这件单品"
+            AlertDialog(
+                onDismissRequest = { if (!actionBusy) confirmDeleteItem = false },
+                title = { Text("删除「$itemName」？") },
+                text = {
+                    Text(
+                        "删除后可撤销。已保存的搭配不会被删，收藏里会提示移除。" +
+                            "试穿缓存标记会一并撤销，撤销删除不会恢复它。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !actionBusy,
+                        onClick = {
+                            actionBusy = true
+                            scope.launch {
+                                if (onDeleted()) {
+                                    deleted = true
+                                    pendingUndoPhoto = null
+                                }
+                                confirmDeleteItem = false
+                                actionBusy = false
+                            }
+                        },
+                    ) { Text("删除") }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !actionBusy,
+                        onClick = { confirmDeleteItem = false },
+                    ) { Text("取消") }
+                },
+            )
+        }
+        // 删照片确认（信任批 P0-7）：说明删的是哪张、封面递补与可撤销；
+        // 取消什么都不发生，落库成功才显撤销条。
+        confirmRemovePhoto?.let { photo ->
+            val label = photo.caption?.takeIf { it.isNotBlank() }
+                ?.let { "「$it」" } ?: "这张照片"
+            AlertDialog(
+                onDismissRequest = {
+                    if (!actionBusy) confirmRemovePhoto = null
+                },
+                title = { Text("删除$label？") },
+                text = {
+                    Text(
+                        if (photo.isCover) {
+                            "这是封面，删后下一张会自动成为封面。" +
+                                "删除后五秒内可撤销。"
+                        } else {
+                            "删除后五秒内可撤销。"
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !actionBusy,
+                        onClick = {
+                            val remove = onRemovePhoto
+                            if (remove == null) {
+                                confirmRemovePhoto = null
+                            } else {
+                                actionBusy = true
+                                scope.launch {
+                                    val result = remove(photo)
+                                    if (result != null) {
+                                        pendingUndoPhoto =
+                                            photo to result.promotedCoverId
+                                    }
+                                    confirmRemovePhoto = null
+                                    actionBusy = false
+                                }
+                            }
+                        },
+                    ) { Text("删除") }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !actionBusy,
+                        onClick = { confirmRemovePhoto = null },
+                    ) { Text("取消") }
+                },
+            )
         }
     }
 }

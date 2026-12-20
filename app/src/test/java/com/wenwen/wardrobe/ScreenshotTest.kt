@@ -319,13 +319,69 @@ class ScreenshotTest {
                     isDemo = false,
                     photoFileFor = { hash -> files[hash] },
                     onSetCoverPhoto = {},
-                    onRemovePhoto = {},
+                    onRemovePhoto = { null },
                 )
             }
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("1/3").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    // Issue #314：详情删单品确认框与已删除撤销态亮暗证据，
+    // 弹窗按内容 wrap 不进 361x800 基准目录，与 privacy 弹窗同口径。
+    @Test fun detailDeleteConfirmLight() {
+        setDetailDeleteConfirm(darkTheme = false)
+        captureDialog("../docs/pr-evidence/detail-delete-confirm-light.png")
+    }
+
+    @Test fun detailDeleteConfirmDark() {
+        setDetailDeleteConfirm(darkTheme = true)
+        captureDialog("../docs/pr-evidence/detail-delete-confirm-dark.png")
+    }
+
+    private fun setDetailDeleteConfirm(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(ItemDetailData()),
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("删除单品").performClick()
+        composeRule.onNodeWithText("删除后可撤销", substring = true)
+            .assertIsDisplayed()
+    }
+
+    @Test fun detailDeletedUndoLight() {
+        setDetailDeletedUndo(darkTheme = false)
+        capture("../docs/pr-evidence/detail-deleted-undo-light.png")
+    }
+
+    @Test fun detailDeletedUndoDark() {
+        setDetailDeletedUndo(darkTheme = true)
+        capture("../docs/pr-evidence/detail-deleted-undo-dark.png")
+    }
+
+    private fun setDetailDeletedUndo(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(ItemDetailData()),
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("删除单品").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("已删除", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("撤销删除").assertIsDisplayed()
     }
 
     @Test fun itemDetailMultiLight() {

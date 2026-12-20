@@ -75,7 +75,20 @@ class ItemDetailController(initial: ItemDetailData = ItemDetailData()) {
     fun delete() {
         deleted = true
     }
+
+    /** 撤销删除（信任批 P0-7）：与编辑页撤销删除同义，恢复后可再锁定搭配。 */
+    fun undoDelete() {
+        deleted = false
+    }
 }
+
+/**
+ * 详情删照片的宿主结果（信任批 P0-7）：删成功才有值，失败为 null。
+ * promotedCoverId 是删封面后自动递补的新封面 id，非封面删除为 null；
+ * 撤销时只有当前封面仍是这张递补封面，才把封面身份还给恢复的照片，
+ * 不覆盖用户删除后自己改选的封面。
+ */
+data class DetailPhotoRemoval(val promotedCoverId: String?)
 
 sealed interface ItemDetailUiState {
     data object Loading : ItemDetailUiState
