@@ -239,14 +239,14 @@ class NavigationTest {
     @Test fun decodeTruncatesNonAdjacentDuplicateEntries() {
         // 恢复数据里 A→B→A 截断到首次 A，同栈页面实例唯一
         val fields = listOf(
-            "2", "Wardrobe",
-            "1", "Today", "", "",
-            "4", "Wardrobe", "", "",
-            "ItemDetail", "a", "",
-            "EditItem", "a", "",
-            "ItemDetail", "a", "",
-            "1", "Match", "", "",
-            "1", "Settings", "", "",
+            "3", "Wardrobe",
+            "1", "Today", "", "", "Favorites",
+            "4", "Wardrobe", "", "", "Favorites",
+            "ItemDetail", "a", "", "Favorites",
+            "EditItem", "a", "", "Favorites",
+            "ItemDetail", "a", "", "Favorites",
+            "1", "Match", "", "", "Favorites",
+            "1", "Settings", "", "", "Favorites",
         )
         val restored = WenwenNavState.decodeOrDefault(
             fields.joinToString("") { "${it.length}:$it" },
@@ -357,7 +357,7 @@ class NavigationTest {
         navigator.selectTab(WenwenRoute.Settings)
         assertTrue(navigator.goBack())
         assertEquals(WenwenRoute.Today, navigator.currentTab)
-        assertEquals(WenwenRoute.Favorites, navigator.current)
+        assertEquals(WenwenRoute.MyOutfits, navigator.current)
     }
 
     @Test fun openSettingsDetailLandsOnSettingsStack() {
