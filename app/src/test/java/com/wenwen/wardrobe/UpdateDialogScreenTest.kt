@@ -85,7 +85,8 @@ class UpdateDialogScreenTest {
         }
         composeRule.onNodeWithContentDescription("升级详情，可上下滑动看全文")
             .assertIsDisplayed()
-        composeRule.onNodeWithText(notes).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("- 最后一行日志")
+            .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("立即更新").assertIsDisplayed()
     }
 }

@@ -129,13 +129,18 @@ fun UpdateDialogCard(
                     .verticalScroll(rememberScrollState())
                     .semantics { contentDescription = "升级详情，可上下滑动看全文" },
             ) {
-                Text(
-                    releaseNotes.trim().ifBlank {
-                        "这次更新没有附说明，更新后可以在设置页查看。"
-                    },
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 20.sp),
-                    color = colors.textPrimary,
-                )
+                // 逐行渲染：长日志每行独立节点，滚动到底末行可达可读。
+                releaseNotes.trim()
+                    .ifBlank { "这次更新没有附说明，更新后可以在设置页查看。" }
+                    .lines()
+                    .forEach { line ->
+                        Text(
+                            line,
+                            style = WenwenTokens.Typography.caption
+                                .copy(lineHeight = 20.sp),
+                            color = colors.textPrimary,
+                        )
+                    }
             }
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
