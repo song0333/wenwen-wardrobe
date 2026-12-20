@@ -628,4 +628,62 @@ class TryOnSemiAutoControllerTest {
         assertFalse(resp.isSuccess)
         assertTrue(TryOnHttpResponse(200).isSuccess)
     }
+
+    @Test fun networkExceptionPaths() {
+        val throwing = object : TryOnTransport {
+            override fun postMultipart(
+                url: String, token: String, metaJson: String,
+                photos: List<TryOnSemiAuto.UploadPhoto>,
+            ): TryOnHttpResponse = throw java.io.IOException("down")
+            override fun get(url: String, token: String, acceptBytes: Boolean):
+                TryOnHttpResponse = throw java.io.IOException("down")
+            override fun postEmpty(url: String, token: String):
+                TryOnHttpResponse = throw java.io.IOException("down")
+        }
+        val (controller, store, queueStore) = fixture()
+        val throwingController = TryOnSemiAutoController(
+            store = store, queueStore = queueStore,
+            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = throwing),
+            imageValidator = { true },
+        )
+        configured(throwingController)
+        queueStore.upsert(request())
+        val upload = throwingController.upload(request(), jpeg, listOf(jpeg), now)
+        assertTrue(
+            (upload as TryOnSemiAutoController.Outcome.Failed).message.contains("还没确认"),
+        )
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        assertTrue(
+            throwingController.refresh("tryon-0123abcd", now)
+                is TryOnSemiAutoController.Outcome.Failed,
+        )
+        val cancel = throwingController.cancel("tryon-0123abcd", now)
+        assertTrue(cancel is TryOnSemiAutoController.Outcome.Ok)
+        assertTrue(throwingController.recordFor("tryon-0123abcd")!!.cancelUnconfirmed)
+        assertTrue(controller.activeRecords().isNotEmpty())
+    }
+
+    @Test fun downloadValidatorRejects() {
+        val transport = FakeTransport().apply {
+            statusResponse = TryOnHttpResponse(200, "{\"status\":\"result_ready\"}")
+            resultResponse = TryOnHttpResponse(
+                200, bytes = webp, sha256Header = TryOnSemiAuto.sha256Hex(webp),
+            )
+        }
+        val filesDir = tempFolder.newFolder()
+        val store = TryOnSemiAutoStore(filesDir, FakeCipher())
+        val queueStore = TryOnQueueStore(filesDir)
+        val controller = TryOnSemiAutoController(
+            store = store, queueStore = queueStore,
+            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = transport),
+            imageValidator = { false },
+        )
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.CLAIMED))
+        val outcome = controller.refresh("tryon-0123abcd", now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertEquals(TryOnRemoteState.RESULT_READY, controller.recordFor("tryon-0123abcd")?.state)
+        assertFalse(transport.calls.any { it.endsWith("/ack") })
+    }
 }
