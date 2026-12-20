@@ -4,8 +4,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.domain.model.Category
@@ -266,6 +264,6 @@ class ManualEntry299Test {
             .assertIsDisplayed()
         composeRule.onNodeWithText("没走识别，填完三项就能入库", useUnmergedTree = true).assertExists()
         composeRule.waitForIdle()
-        assertTrue(composeRule.onRoot(useUnmergedTree = true).printToString(), false)
+        composeRule.onNodeWithContentDescription("确认入库，下一件").assertIsDisplayed()
     }
 }
