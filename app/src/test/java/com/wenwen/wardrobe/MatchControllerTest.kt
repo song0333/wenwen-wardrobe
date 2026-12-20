@@ -351,11 +351,14 @@ class MatchControllerTest {
             controller.selectedItemIds().toSet(),
         )
 
+        // 池里只有上衣时只填上衣，其余部位留空不冒充（Issue #235 部分填充）。
         val partial = MatchController(emptyList())
         partial.reconcilePool(
             listOf(realItem("only-top", Category.TOP)).map(WardrobeItem::toMatchItem),
         )
-        assertEquals(0, partial.selectedCount)
+        assertEquals(1, partial.selectedCount)
+        assertEquals("only-top", partial.itemOf(MatchSlot.TOP)?.id)
+        assertEquals(4, partial.emptySlots.size)
     }
 
     /** Issue #165：已选被删清空解锁，其余已选和锁定保留，不自动换件。 */

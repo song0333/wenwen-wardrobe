@@ -51,7 +51,8 @@ class MatchScreenTest {
         assertEquals(WenwenRoute.Shuffle, navigated)
     }
 
-    /** Issue #139：滚到底时底部次级入口必须完整可达可点，不被底栏安全区吞掉。 */
+    /** Issue #139、#235：AI 补全与保存常驻底栏上方不滚动即可达，
+     * 随机换一件与查看预览滚动可达，都不被底栏安全区吞掉。 */
     @Test fun bottomEntriesReachableAfterScroll() {
         var navigated: WenwenRoute? = null
         composeRule.setContent {
@@ -70,10 +71,10 @@ class MatchScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("AI 补全")
-            .performScrollTo().assertIsDisplayed().performClick()
+            .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo().assertIsDisplayed().performClick()
+            .assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("随机换一件未锁定的单品")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("查看试穿预览")
@@ -99,7 +100,7 @@ class MatchScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo().performClick()
+            .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("保存失败，当前选择还在，可以再试一次。")
             .performScrollTo().assertIsDisplayed()

@@ -238,10 +238,11 @@ class WardrobeSavedStateTest {
         }
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .performTextInput("针织")
-        composeRule.onNodeWithContentDescription("上衣").performClick()
+        composeRule.onNodeWithContentDescription("品类 ▾").performClick()
+        composeRule.onNodeWithText("上衣").performClick()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         tester.emulateSavedInstanceStateRestore()
-        composeRule.onNodeWithContentDescription("上衣").assertIsSelected()
+        composeRule.onNodeWithContentDescription("上衣 ▾，已选中").assertIsSelected()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
