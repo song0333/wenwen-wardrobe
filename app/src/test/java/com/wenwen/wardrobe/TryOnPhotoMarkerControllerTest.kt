@@ -30,7 +30,7 @@ import org.junit.rules.TemporaryFolder
  * 第二次只发清单、换图删图撤销、失败退手动、轮询退避。
  */
 // 纯 JVM 用例：控制器与标记存储不依赖 Android 运行时，离线可跑。
-class TryOnPhotoMarkerTest {
+class TryOnPhotoMarkerControllerTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -54,6 +54,7 @@ class TryOnPhotoMarkerTest {
         var cacheUploadStatus = 200
         var revokeStatus = 200
         var grantStatus = 200
+        var revokeDeletionPending = false
         var statusResponse = TryOnHttpResponse(200, """{"status":"queued"}""")
         val checkJsons = mutableListOf<String>()
         val revokeUrls = mutableListOf<String>()
@@ -140,11 +141,11 @@ class TryOnPhotoMarkerTest {
                         TryOnHttpResponse(revokeStatus, "{}")
                     } else {
                         val marker = markersIn(url).single()
-                        stored -= marker
+                        if (!revokeDeletionPending) stored -= marker
                         TryOnHttpResponse(
                             200,
                             """{"markerId":"$marker","revoked":true,""" +
-                                """"deletionPending":false}""",
+                                """"deletionPending":$revokeDeletionPending}""",
                         )
                     }
                 }
@@ -559,5 +560,85 @@ class TryOnPhotoMarkerTest {
         assertTrue(transport.createMetas.single().contains("\"field\":\"photo0\""))
         assertFalse(transport.createMetas.single().contains("markerId"))
         assertTrue(controller.photoMarkers().isEmpty())
+    }
+
+    @Test fun grantFailureBlocksCacheUploadNoSilentInline() {
+        val transport = FakeCacheTransport().apply { grantStatus = 503 }
+        val (controller, queueStore) = fixture(transport)
+        consentedWithCache(controller)
+        queueStore.upsert(request("tryon-aaaa0001"))
+        val outcome = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(
+            (outcome as TryOnSemiAutoController.Outcome.Failed)
+                .message.contains("手动转发"),
+        )
+        assertTrue(transport.createMetas.isEmpty())
+        assertTrue(transport.cacheUploadPhotoCounts.isEmpty())
+    }
+
+    @Test fun deletionPendingKeepsPendingDeleteUntilConfirmed() {
+        val transport = FakeCacheTransport()
+        val (controller, queueStore) = fixture(transport)
+        consentedWithCache(controller)
+        queueStore.upsert(request("tryon-aaaa0001"))
+        controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        val itemMarker = controller.photoMarkers()
+            .first { it.scope == TryOnCacheScope.ITEM }
+        transport.revokeDeletionPending = true
+        controller.onItemPhotosRemoved("item-1", now + 1)
+        controller.refreshAll(now + 2)
+        // 在途引用未清：待删保留，不假装已删
+        assertTrue(
+            controller.photoMarkers()
+                .first { it.marker == itemMarker.marker }.deletePending,
+        )
+        transport.revokeDeletionPending = false
+        controller.refreshAll(now + 3)
+        assertFalse(
+            controller.photoMarkers()
+                .first { it.marker == itemMarker.marker }.deletePending,
+        )
+        assertFalse(itemMarker.marker in transport.stored)
+    }
+
+    @Test fun deviceIdStableAndContractJsonShapes() {
+        val filesDir = tempFolder.newFolder()
+        val store = TryOnSemiAutoStore(filesDir, FakeCipher())
+        val first = store.deviceId()
+        assertTrue(first.matches(Regex("dev_[0-9a-f]{32}")))
+        assertEquals(first, store.deviceId())
+        assertEquals(first, TryOnSemiAutoStore(filesDir, FakeCipher()).deviceId())
+        val grant = TryOnSemiAuto.consentGrantJson(
+            first, listOf("marker_person", "marker_item"), 2,
+        )
+        assertTrue(grant.contains("\"deviceId\":\"$first\""))
+        assertTrue(grant.contains("\"scopes\":[\"marker_person\",\"marker_item\"]"))
+        assertTrue(grant.contains("\"version\":2"))
+        assertTrue(
+            TryOnSemiAuto.consentRevokeJson(first, null)
+                .contains("\"deviceId\":\"$first\""),
+        )
+        assertTrue(
+            TryOnSemiAuto.consentRevokeJson(first, "marker_item")
+                .contains("\"scope\":\"marker_item\""),
+        )
+        assertEquals(
+            1_893_456_000_000L,
+            TryOnSemiAuto.parseIsoMillis(
+                """{"expiresAt":"2030-01-01T00:00:00Z"}""", "expiresAt",
+            ),
+        )
+        assertEquals(
+            null,
+            TryOnSemiAuto.parseIsoMillis("""{"expiresAt":"nope"}""", "expiresAt"),
+        )
+        assertEquals(null, TryOnSemiAuto.parseIsoMillis("{}", "expiresAt"))
     }
 }
