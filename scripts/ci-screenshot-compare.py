@@ -8,6 +8,12 @@ after-light.png / after-dark.png（1264x2800，361x800dp 口径）。
 基准取 PR 基点版本；PR 同时改基准时改与 PR 内基准比并打印警告，
 基准更新须人工评审确认，不自动放行视觉变化。
 非 UI 变更只校验基准尺寸并自比一遍证明对比管线可用。
+长按预览基准（app/src/test/screenshots/wardrobe-longpress-preview-*.png）
+与全仓 ScreenshotTest 基准同一口径：CI 不渲染 Roborazzi（对比-only，
+见 ci.yml），基准由本地/tona recordRoborazzi 录制入仓，CI 校验
+361x800 尺寸（check-screenshot-size.py）并在本脚本核对存在与尺寸；
+基准相对 PR 基点变化时打印警告，须人工评审改前改后对比，不自动放行。
+今日页整屏图是唯一逐像素对比对象（local-screenshots 候选对基准）。
 信任边界：manifest 防误提交过期图，不证明截图真来自对应代码。
 """
 import argparse
@@ -90,6 +96,21 @@ def main():
         p = BASELINE_DIR / f"today-{mode}-full.png"
         if not p.exists() or png_size(p) != SIZE:
             errors.append(f"{mode}: 基准缺失或尺寸不是 {SIZE}：{p}")
+        # 长按预览基准与全仓 ScreenshotTest 基准同一口径（见文件头）：
+        # 存在加 361x800 尺寸校验，相对基点变化只警告不自动放行。
+        preview = ROOT / "app/src/test/screenshots" / \
+            f"wardrobe-longpress-preview-{mode}.png"
+        if not preview.exists() or png_size(preview) != (361, 800):
+            errors.append(f"{mode}: 长按预览基准缺失或尺寸不是 (361, 800)：{preview}")
+    if args.base_sha:
+        r = subprocess.run(
+            ["git", "diff", "--name-only", f"{args.base_sha}...HEAD", "--",
+             "app/src/test/screenshots/wardrobe-longpress-preview-light.png",
+             "app/src/test/screenshots/wardrobe-longpress-preview-dark.png"],
+            cwd=ROOT, capture_output=True, text=True)
+        if r.stdout.strip():
+            print("警告：本 PR 修改长按预览基准图，基准更新须人工评审确认"
+                  "改前改后对比与真实 Dialog 亮暗证据")
 
     if args.ui_changed != "true":
         # 非 UI 变更：基准自比，证明对比管线可用，不要求本地截图
