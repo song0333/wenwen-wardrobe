@@ -7,9 +7,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
@@ -181,11 +178,10 @@ class MatchHostScreenTest {
     fun hostSavePersistsFavoriteOutfit() {
         val outfits = setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.size == 1
         }
@@ -203,11 +199,10 @@ class MatchHostScreenTest {
         val outfits = FakeOutfitRepository().apply { failNextUpsert = true }
         setHost(FakeItemRepository(realItems()), outfits)
         waitForText("我的针织衫")
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
+            .assertIsDisplayed()
+            .performClick()
         waitForText("保存失败，当前选择还在，可以再试一次。")
         composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
         assertTrue(outfits.outfits.value.isEmpty())
@@ -215,11 +210,10 @@ class MatchHostScreenTest {
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithText("我的直筒裤").assertExists()
 
-        // 底栏悬浮遮挡底部入口中心点，宿主接线用语义点击；
-        // 可达性由 MatchScreenTest 底部入口用例覆盖。
+        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
         composeRule.onNodeWithContentDescription("保存这套搭配")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.size == 1
         }

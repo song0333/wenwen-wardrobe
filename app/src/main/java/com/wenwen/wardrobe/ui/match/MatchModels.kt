@@ -15,6 +15,8 @@ import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.WearSignal
+import com.wenwen.wardrobe.domain.rules.wearSignalComparator
+import kotlin.random.Random
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
@@ -216,15 +218,22 @@ sealed interface MatchSaveState {
     data class Failed(val message: String) : MatchSaveState
 }
 
+/** AI 补全结果：是否填进了新单品，以及仍空着且补不上的部位。 */
+data class MatchCompleteOutcome(
+    val changed: Boolean,
+    val missingSlots: List<MatchSlot>,
+)
+
 /** 搭配页保存的默认名称。保存即收藏，名称后续在收藏页可辨认即可。 */
 const val MATCH_OUTFIT_NAME = "我的搭配"
 
 /**
  * 搭配页交互状态。纯逻辑不依赖界面，方便单元测试。
- * 规则：锁定的单品在 AI 补全和随机替换时不动，未锁定的才换；
- * 部位选择列出候选单品；完成度随已选部位同步；
- * 补全失败不改任何已选；保存要求五个部位都选齐，
- * 只有宿主落库成功回执才进已保存，失败保留选择可重试。
+ * 规则：AI 补全只填空位，已选单品不论锁定与否都不换（Issue #235）；
+ * 随机换一件只换未锁定的已选部位，真随机选部位和单品；
+ * 部位选择列出候选单品；保存允许不满五件，至少选一件，
+ * 配饰等部位可留空；只有宿主落库成功回执才进已保存，
+ * 失败保留选择可重试。
  * 真实候选池由宿主随 Room 发射 reconcilePool 同步，
  * 已删单品的已选部位清空解锁，其余已选和锁定保留。
  */
@@ -341,10 +350,12 @@ class MatchController(
 
     val lockedCount: Int get() = locked.size
 
-    /** 搭配完成度百分比，已选部位除以五个部位。 */
-    val completionPercent: Int get() = selectedCount * 100 / MatchSlot.entries.size
+    /** 还空着的部位，按部位顺序。补全只填这些，保存不要求填满。 */
+    val emptySlots: List<MatchSlot>
+        get() = MatchSlot.entries.filter { selections[it] == null }
 
-    val isComplete: Boolean get() = selectedCount == MatchSlot.entries.size
+    /** 至少选一件就能保存（Issue #235），不满五件、配饰留空都可。 */
+    val canSave: Boolean get() = selectedCount > 0
 
     /** 当前已选单品，按部位顺序。 */
     /**
@@ -422,7 +433,7 @@ class MatchController(
             if (!userTouched && selectedCount == 0 &&
                 poolItems.isNotEmpty() && !isSaving
             ) {
-                aiCompleteInternal(fail = false)
+                aiCompleteInternal(fail = false, fillFallback = false)
             }
             revision++
             return
@@ -444,7 +455,7 @@ class MatchController(
         poolItems = newPool.toList()
         if (selectionCleared) resetSaveAfterMutation()
         if (!userTouched && selectedCount == 0 && poolItems.isNotEmpty() && !isSaving) {
-            aiCompleteInternal(fail = false)
+            aiCompleteInternal(fail = false, fillFallback = false)
         }
         if (poolChanged || selectionCleared) revision++
     }
@@ -492,75 +503,133 @@ class MatchController(
     }
 
     /**
-     * AI 补全走推荐请求管线（Issue #132）：候选池转单品、锁定件进
-     * lockedItemIds、穿着后台信号进 wearSignals、当前已选集合进
-     * excludedOutfitKeys，本地规则产出一套后映射回五部位。
-     * 排除当前套保证已选最优时也轮换到下一套，不原地不动；
-     * 空部位由推荐套补齐。锁定的原位不动。fail 为真模拟补全失败，
-     * 已选全部保留，返回 false；全锁定、保存中、候选凑不齐一套或
-     * 推荐套与已选相同也返回 false，不清除已保存状态。
+     * AI 补全只填空位（Issue #235）：已选单品不论锁定与否原位不动，
+     * 空部位先走推荐请求管线（全部已选件进 lockedItemIds，穿着后台
+     * 信号进 wearSignals）。亲手点补全时推荐套补不上的空位再从候选池
+     * 按穿着信号挑一件补上，池里也没有的部位留空并在结果里报缺口，
+     * 不整次回滚、不拿别的部位冒充。没有空位返回 changed=false 且
+     * missingSlots 为空，界面提示已选齐、想换用随机换一件。
+     * fail 为真模拟补全失败，已选全部保留。保存中不补全。
      */
-    fun aiComplete(fail: Boolean = false): Boolean {
-        if (isSaving) return false
+    fun aiComplete(fail: Boolean = false): MatchCompleteOutcome {
+        if (isSaving) {
+            return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
+        }
         userTouched = true
-        return aiCompleteInternal(fail)
+        return aiCompleteInternal(fail, fillFallback = true)
     }
 
-    private fun aiCompleteInternal(fail: Boolean): Boolean {
-        if (fail) return false
-        if (MatchSlot.entries.all { it in locked }) return false
+    /**
+     * 补不上也不该报缺口的空位：下装已选连衣裙时上衣本就该空着，
+     * 不算缺口、不往裙子上再套一件上衣。
+     */
+    private fun missingSlots(): List<MatchSlot> {
+        val dressSelected = selections[MatchSlot.BOTTOM]?.category == Category.DRESS
+        return emptySlots.filterNot { it == MatchSlot.TOP && dressSelected }
+    }
+
+    private fun aiCompleteInternal(
+        fail: Boolean,
+        fillFallback: Boolean,
+    ): MatchCompleteOutcome {
+        if (fail || emptySlots.isEmpty()) {
+            return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
+        }
         val before = selections.toMap()
-        val saveStateBefore = saveState
-        val currentIds = selections.values.filterNotNull().map { it.id }
         val request = RecommendationRequest(
             candidateItems = poolItems.map { it.toCandidateItem() },
-            lockedItemIds = locked.mapNotNull { selections[it]?.id },
-            excludedOutfitKeys = if (currentIds.isEmpty()) {
-                emptySet()
-            } else {
-                setOf(currentIds.sorted().joinToString(","))
-            },
+            lockedItemIds = selectedItemIds(),
             count = 1,
             wearSignals = wearSignals,
         )
-        val outfit = LocalRuleRecommender.recommend(request).firstOrNull()
-            ?: return false
         val poolById = poolItems.associateBy { it.id }
-        val recommendedBySlot = outfit.itemIds
-            .mapNotNull { poolById[it] }
-            .associateBy { it.slot }
-        MatchSlot.entries.forEach { slot ->
-            if (slot in locked) return@forEach
-            recommendedBySlot[slot]?.let { selections[slot] = it }
+        val recommendedBySlot = LocalRuleRecommender.recommend(request)
+            .firstOrNull()?.itemIds
+            ?.mapNotNull { poolById[it] }
+            ?.associateBy { it.slot }
+            .orEmpty()
+        emptySlots.forEach { slot ->
+            // 推荐填入与兜底填入共同守连衣裙互斥（终审 P2）：推荐套
+            // 下装是连衣裙时上衣不兜底填入，上衣已填时下装不写连衣裙，
+            // 不按遍历顺序拼出上衣加连衣裙。
+            val recommended = recommendedBySlot[slot]
+            val pick = when {
+                slot == MatchSlot.TOP &&
+                    (selections[MatchSlot.BOTTOM]?.category == Category.DRESS ||
+                        recommendedBySlot[MatchSlot.BOTTOM]?.category ==
+                        Category.DRESS) -> null
+                slot == MatchSlot.BOTTOM &&
+                    recommended?.category == Category.DRESS &&
+                    selections[MatchSlot.TOP] != null ->
+                    if (fillFallback) fallbackPick(slot) else null
+                else -> recommended ?: if (fillFallback) {
+                    fallbackPick(slot)
+                } else {
+                    null
+                }
+            }
+            if (pick != null) selections[slot] = pick
         }
-        // 推荐套与已选相同（无可换选项）时搭配没变：
-        // 不清除已保存，返回 false 让界面如实提示
         val changed = selections != before
         if (changed) {
             revision++
             resetSaveAfterMutation()
-        } else {
-            saveState = saveStateBefore
         }
-        return changed
-    }
-
-    /** 随机换一件：换第一个未锁定的已选部位，全部锁定或全空时返回 false。 */
-    fun randomReplaceOne(): Boolean {
-        val slot = MatchSlot.entries.firstOrNull {
-            it !in locked && selections[it] != null && optionsOf(it).size >= 2
-        } ?: return false
-        return rotate(slot)
+        return MatchCompleteOutcome(changed = changed, missingSlots = missingSlots())
     }
 
     /**
-     * 开始保存（Issue #165）：五个部位选齐、没在保存中、当前选择还没
-     * 保存过才返回请求并进保存中，否则返回 null，界面按状态提示原因。
+     * 推荐套凑不齐整套时的逐部位兜底（亲手补全专用）：按穿着信号
+     * 穿得少、久未穿优先，再按候选池顺序挑。起始自动补全不走兜底，
+     * 凑不齐一套就留空，不拿池里第一件冒充推荐（Issue #165）。
+     * 已选上衣时下装不填连衣裙，已选连衣裙时不填上衣。
+     */
+    private fun fallbackPick(slot: MatchSlot): MatchItem? {
+        if (slot == MatchSlot.TOP &&
+            selections[MatchSlot.BOTTOM]?.category == Category.DRESS
+        ) {
+            return null
+        }
+        return optionsOf(slot)
+            .filterNot {
+                slot == MatchSlot.BOTTOM &&
+                    selections[MatchSlot.TOP] != null &&
+                    it.category == Category.DRESS
+            }
+            .sortedWith(
+                wearSignalComparator<MatchItem>(wearSignals) { it.id }
+                    .thenBy { poolItems.indexOf(it) },
+            )
+            .firstOrNull()
+    }
+
+    /**
+     * 随机换一件（Issue #235）：真随机选一个未锁定、已选且有备选的
+     * 部位，再随机换成该部位的另一件；锁定的部位永不参与。
+     * 全部锁定、全空、无备选或保存中时返回 false。
+     * random 可注入种子供测试确定性复现。
+     */
+    fun randomReplaceOne(random: Random = Random.Default): Boolean {
+        if (isSaving) return false
+        val candidates = MatchSlot.entries.filter {
+            it !in locked && selections[it] != null && optionsOf(it).size >= 2
+        }
+        if (candidates.isEmpty()) return false
+        val slot = candidates.random(random)
+        val alternatives = optionsOf(slot).filter { it.id != selections[slot]?.id }
+        if (alternatives.isEmpty()) return false
+        return replace(slot, alternatives.random(random))
+    }
+
+    /**
+     * 开始保存（Issue #165、#235）：至少选一件（不满五件、配饰留空
+     * 都可保存）、没在保存中、当前选择还没保存过才返回请求并进
+     * 保存中，否则返回 null，界面按状态提示原因。
      * 每次成功保存都是一套新收藏；失败重试复用同一次尝试的 id，
      * 不因重试重复建收藏。落库由宿主执行，成功回执才算已保存。
      */
     fun beginSave(): SaveOutfitRequest? {
-        if (!isComplete) return null
+        if (!canSave) return null
         if (saveState is MatchSaveState.Saving) return null
         if (saveState is MatchSaveState.Saved) return null
         val outfitId = pendingAttemptId ?: IdGenerator.newId().also {
