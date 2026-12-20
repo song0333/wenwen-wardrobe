@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.domain.repository
 
 import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -85,4 +86,12 @@ interface ItemPhotoRepository {
     suspend fun reorderPhotos(itemId: String, orderedIds: List<String>): List<ItemPhoto>
     /** 兼容现编辑换照片：封面行换新哈希并同步缓存；新哈希已是角度图则改设它为封面。 */
     suspend fun replaceCoverPhoto(itemId: String, hash: String): List<ItemPhoto>
+    /** 全部单品未删除照片张数（Issue #270 衣橱角标），无照片行不出现。 */
+    fun observePhotoCounts(): Flow<Map<String, Int>>
+    /** 改角度说明与种类（Issue #270）；caption 去空白后为空存 null，最长 30 字。 */
+    suspend fun updateCaption(
+        photoId: String,
+        caption: String?,
+        kind: PhotoKind,
+    ): List<ItemPhoto>
 }

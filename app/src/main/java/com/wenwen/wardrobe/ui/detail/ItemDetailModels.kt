@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.detail
 
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 
 /**
  * 08 单品详情状态与纯逻辑。只留照片、品类颜色等基本标签和编辑入口；
@@ -42,6 +43,11 @@ data class ItemDetailData(
     @DrawableRes val imageRes: Int? = R.drawable.demo_item_coat,
     /** 真实照片哈希（Issue #239）：大图按哈希解码真照片，缺图诚实占位。 */
     val photoHash: String? = null,
+    /**
+     * 全部角度图按 sortOrder 排序（Issue #270）。为空或一张时详情走
+     * 单图版式不显轮播控件；多图才显轮播、页码与缩略图条。
+     */
+    val photos: List<ItemPhoto> = emptyList(),
     val liked: Boolean = false,
     val combos: List<ComboSuggestion> = listOf(
         ComboSuggestion("配直筒西裤", R.drawable.demo_item_coat, R.drawable.demo_item_trousers),

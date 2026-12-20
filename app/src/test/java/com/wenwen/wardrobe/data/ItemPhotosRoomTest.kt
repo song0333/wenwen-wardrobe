@@ -12,6 +12,7 @@ import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -327,5 +328,29 @@ class ItemPhotosRoomTest {
             migrated.close()
             file.delete()
         }
+    }
+    @Test fun photoCountsAndUpdateCaption(): Unit = runBlocking {
+        val item = items.upsertItem(sampleItem())
+        photos.addPhotos(
+            item.id,
+            listOf(
+                ItemPhoto(itemId = item.id, photoHash = "side.webp"),
+                ItemPhoto(itemId = item.id, photoHash = "detail.webp"),
+            ),
+        )
+        val counts = photos.observePhotoCounts().first()
+        assertEquals(3, counts[item.id])
+        val side = photos.getPhotos(item.id).first { it.photoHash == "side.webp" }
+        val updated = photos.updateCaption(side.id, "  侧面  ", PhotoKind.FLAT)
+        val row = updated.first { it.id == side.id }
+        assertEquals("侧面", row.caption)
+        assertEquals(PhotoKind.FLAT, row.kind)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                photos.updateCaption(side.id, "字".repeat(31), PhotoKind.FLAT)
+            }
+        }
+        val cleared = photos.updateCaption(side.id, " ", PhotoKind.UNKNOWN)
+        assertEquals(null, cleared.first { it.id == side.id }.caption)
     }
 }

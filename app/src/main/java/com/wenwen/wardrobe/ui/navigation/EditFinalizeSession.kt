@@ -325,6 +325,9 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     // 真实照片哈希带进编辑页显真图、换图可撤销（Issue #239）。
     photoHash = photoHash.takeIf { it.isNotBlank() },
     hasPhoto = true,
+    // 照片组由宿主观察照片流注入（Issue #270）；单品模型自带时直接带入。
+    photos = photos,
+    hasPhotos = photos.isNotEmpty(),
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(
@@ -433,6 +436,7 @@ fun WardrobeItem.toDetailData(): ItemDetailData {
         // 真实单品不带演示图，大图按真实照片哈希显示（Issue #239）。
         imageRes = null,
         photoHash = photoHash.takeIf { it.isNotBlank() },
+        photos = photos,
         combos = emptyList(),
     )
 }

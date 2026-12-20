@@ -147,6 +147,13 @@ interface ItemPhotoDao {
     )
     suspend fun getForItem(itemId: String): List<ItemPhotoEntity>
 
+    /** 衣橱角标张数（Issue #270）：只数未删除行。 */
+    @Query(
+        "SELECT item_id AS itemId, COUNT(*) AS photoCount FROM item_photos " +
+            "WHERE deleted_at IS NULL GROUP BY item_id",
+    )
+    fun observeCounts(): Flow<List<ItemPhotoCountRow>>
+
     @Query("SELECT * FROM item_photos WHERE id = :id AND deleted_at IS NULL")
     suspend fun getById(id: String): ItemPhotoEntity?
 
@@ -186,3 +193,6 @@ interface ItemPhotoDao {
     @Query("DELETE FROM item_photos")
     suspend fun deleteAll()
 }
+
+/** [ItemPhotoDao.observeCounts] 的投影行。 */
+data class ItemPhotoCountRow(val itemId: String, val photoCount: Int)

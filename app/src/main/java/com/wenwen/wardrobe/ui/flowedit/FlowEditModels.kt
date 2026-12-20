@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe.ui.flowedit
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.IdGenerator
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.Subcategory
@@ -46,6 +49,15 @@ data class EditableItem(
      * 原本没照片或撤销回没照片，回写必须写空；为假保留库里原值。
      */
     val hasPhoto: Boolean = false,
+    /** 全部角度图按顺序（Issue #270）；宿主观察照片流注入，演示为空。 */
+    val photos: List<ItemPhoto> = emptyList(),
+    /** 照片组是否由真实单品带入；为假时回写不携带照片组，保留库里原组。 */
+    val hasPhotos: Boolean = false,
+    /**
+     * 本会话是否改过照片组。只有改过才整组回写，未改照片的改名等
+     * 不携带旧照片快照，避免覆盖别处刚完成的照片操作（Issue #270）。
+     */
+    val photosDirty: Boolean = false,
 )
 
 sealed interface EditUiState {
@@ -165,17 +177,198 @@ class EditItemController(
     /**
      * 换照片选完并落盘后调用（Issue #239）：新照片哈希即时生效可撤销，
      * 撤销快照带旧哈希，回写把旧哈希写回库；旧照片文件不删，
-     * 撤销和其它单品共享同一哈希时都还能用。
+     * 撤销和其它单品共享同一哈希时都还能用。多图时只换封面行哈希，
+     * 角度图保留；新哈希已是角度图则改设它为封面（Issue #270）。
      */
     fun replacePhoto(photoHash: String) {
         if (deleted) return
-        snapshot("换照片")
-        item = item.copy(
-            photoLabel = "已录入照片",
-            photoHash = photoHash,
-            hasPhoto = true,
+        val photos = currentPhotos()
+        if (photos.isEmpty()) {
+            snapshot("换照片")
+            item = item.copy(
+                photoLabel = "已录入照片",
+                photoHash = photoHash,
+                hasPhoto = true,
+            )
+            message = "照片已更换，可撤销"
+            return
+        }
+        val dup = photos.firstOrNull { it.photoHash == photoHash }
+        val next = if (dup != null) {
+            photos.map { it.copy(isCover = it.id == dup.id) }
+        } else {
+            photos.map {
+                if (it.isCover) {
+                    // 换了照片内容，旧角度说明不再可信，一并清掉不冒充。
+                    it.copy(photoHash = photoHash, caption = null, kind = PhotoKind.UNKNOWN)
+                } else {
+                    it
+                }
+            }
+        }
+        applyPhotos(next, "换照片", "封面照片已更换，角度图保留，可撤销")
+    }
+
+    /** 每件最多照片张数，与导入 v2 口径一致（Issue #268）。 */
+    val maxPhotos: Int get() = MAX_PHOTOS
+
+    /** 当前照片组；组为空但有封面哈希时合成一行封面，整组回写不丢封面。 */
+    private fun currentPhotos(): List<ItemPhoto> {
+        if (item.photos.isNotEmpty()) return item.photos
+        val hash = item.photoHash?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return listOf(
+            ItemPhoto(
+                id = IdGenerator.newId(), itemId = item.id, photoHash = hash,
+                sortOrder = 1000, isCover = true,
+            ),
         )
-        message = "照片已更换，可撤销"
+    }
+
+    /** 照片组改动统一落点：重排 sortOrder、同步封面哈希、记撤销快照。 */
+    private fun applyPhotos(next: List<ItemPhoto>, label: String, doneMessage: String) {
+        snapshot(label)
+        val normalized = next.mapIndexed { index, photo ->
+            photo.copy(sortOrder = (index + 1) * 1000)
+        }
+        val cover = normalized.firstOrNull { it.isCover } ?: normalized.first()
+        item = item.copy(
+            photos = normalized,
+            hasPhotos = true,
+            photosDirty = true,
+            photoHash = cover.photoHash,
+            hasPhoto = true,
+            photoLabel = "已录入照片",
+        )
+        message = doneMessage
+    }
+
+    /**
+     * 加角度图（Issue #270）：新图排在末尾不抢封面；同件重复哈希跳过
+     * 并明示；补到 [MAX_PHOTOS] 张为止，超出的不加并明示。返回实际加入张数。
+     */
+    fun addPhotos(hashes: List<String>): Int {
+        if (deleted) return 0
+        val photos = currentPhotos()
+        val existing = photos.map { it.photoHash }.toSet()
+        val fresh = hashes.filter { it.isNotBlank() && it !in existing }.distinct()
+        val room = (MAX_PHOTOS - photos.size).coerceAtLeast(0)
+        val accepted = fresh.take(room)
+        if (accepted.isEmpty()) {
+            message = when {
+                photos.size >= MAX_PHOTOS ->
+                    "最多 $MAX_PHOTOS 张照片，先删一张再加"
+                fresh.isEmpty() && hashes.isNotEmpty() ->
+                    "选的照片已经在这件里了，没有重复添加"
+                else -> "还没选新照片，原照片保留"
+            }
+            return 0
+        }
+        val added = accepted.mapIndexed { index, hash ->
+            ItemPhoto(
+                id = IdGenerator.newId(), itemId = item.id, photoHash = hash,
+                sortOrder = (photos.size + index + 1) * 1000,
+                isCover = photos.isEmpty() && index == 0,
+            )
+        }
+        val skippedDup = hashes.size - fresh.size
+        val skippedOver = fresh.size - accepted.size
+        val notes = buildList {
+            if (skippedDup > 0) add("$skippedDup 张已在这件里跳过")
+            if (skippedOver > 0) add("超出 $MAX_PHOTOS 张的 $skippedOver 张没加")
+        }
+        applyPhotos(
+            photos + added, "加照片",
+            "已加 ${accepted.size} 张照片" +
+                (if (notes.isEmpty()) "" else "，" + notes.joinToString("，")) +
+                "，可撤销",
+        )
+        return accepted.size
+    }
+
+    /** 删一张角度图；最后一张被拦，删封面按顺序递补并提示新封面。 */
+    fun removePhoto(photoId: String): Boolean {
+        if (deleted) return false
+        val photos = currentPhotos()
+        val target = photos.firstOrNull { it.id == photoId } ?: return false
+        if (photos.size <= 1) {
+            message = "最后一张照片不能删，先加一张再删"
+            return false
+        }
+        val remaining = photos.filter { it.id != photoId }
+        val next = if (target.isCover) {
+            remaining.mapIndexed { index, photo ->
+                photo.copy(isCover = index == 0)
+            }
+        } else {
+            remaining
+        }
+        val newCover = next.first { it.isCover }
+        applyPhotos(
+            next, "删照片",
+            if (target.isCover) {
+                "封面已删，新封面是${photoDisplayName(newCover, next)}，可撤销"
+            } else {
+                "已删一张照片，可撤销"
+            },
+        )
+        return true
+    }
+
+    /** 设封面；已是封面不重复记撤销。 */
+    fun setCover(photoId: String): Boolean {
+        if (deleted) return false
+        val photos = currentPhotos()
+        val target = photos.firstOrNull { it.id == photoId } ?: return false
+        if (target.isCover) {
+            message = "这张已经是封面了"
+            return false
+        }
+        applyPhotos(
+            photos.map { it.copy(isCover = it.id == photoId) },
+            "设封面", "已设为封面，衣橱和搭配里都显示这张，可撤销",
+        )
+        return true
+    }
+
+    /** 左右移一位排序，无障碍兜底拖动；到边不动并明示。 */
+    fun movePhoto(photoId: String, delta: Int): Boolean {
+        if (deleted) return false
+        val photos = currentPhotos().toMutableList()
+        val index = photos.indexOfFirst { it.id == photoId }
+        if (index < 0) return false
+        val target = index + delta
+        if (target !in photos.indices) {
+            message = if (delta < 0) "已经是第一张了" else "已经是最后一张了"
+            return false
+        }
+        val moved = photos.removeAt(index)
+        photos.add(target, moved)
+        applyPhotos(photos, "排序", "照片顺序已更新，可撤销")
+        return true
+    }
+
+    /** 改角度说明与种类；说明去空白、超 30 字被拦不落库。 */
+    fun updateCaption(photoId: String, caption: String?, kind: PhotoKind): Boolean {
+        if (deleted) return false
+        val trimmed = caption?.trim()?.takeIf { it.isNotEmpty() }
+        if ((trimmed?.length ?: 0) > MAX_CAPTION_LENGTH) {
+            message = "角度说明最长 $MAX_CAPTION_LENGTH 字，已保留原说明"
+            return false
+        }
+        val photos = currentPhotos()
+        if (photos.none { it.id == photoId }) return false
+        applyPhotos(
+            photos.map {
+                if (it.id == photoId) it.copy(caption = trimmed, kind = kind) else it
+            },
+            "改角度", "角度说明已更新，可撤销",
+        )
+        return true
+    }
+
+    companion object {
+        const val MAX_PHOTOS = 9
+        const val MAX_CAPTION_LENGTH = 30
     }
 
     /** 删除先确认。确认后标记已删除，已保存的搭配不删，收藏里会提示移除。 */
@@ -199,7 +392,15 @@ class EditItemController(
     /** 撤销上一步改动（含删除）。 */
     fun undo(): Boolean {
         val snapshot = undoSnapshot ?: return false
-        item = snapshot.item
+        val photosChanged = snapshot.item.photos != item.photos ||
+            snapshot.item.photoHash != item.photoHash
+        item = if (photosChanged && snapshot.item.photos.isNotEmpty()) {
+            // 撤销照片改动必须整组回写恢复，不能因快照里 dirty 为假
+            // 只改界面不改库（Issue #270）。
+            snapshot.item.copy(hasPhotos = true, photosDirty = true)
+        } else {
+            snapshot.item
+        }
         deleted = snapshot.deleted
         undoSnapshot = null
         message = "已撤销${snapshot.label}"
@@ -358,4 +559,20 @@ class FinalizeController(
         message = "已纠正，本次记录已撤销"
         return true
     }
+}
+
+/** 照片在提示文案里的叫法：有角度说明用说明，没有用第几张。 */
+fun photoDisplayName(photo: ItemPhoto, photos: List<ItemPhoto>): String {
+    val caption = photo.caption?.takeIf { it.isNotBlank() }
+    if (caption != null) return "「$caption」"
+    val index = photos.indexOfFirst { it.id == photo.id }
+    return if (index >= 0) "第 ${index + 1} 张" else "这张"
+}
+
+/** 照片种类日常话标签，详情/编辑共用。 */
+fun PhotoKind.label(): String = when (this) {
+    PhotoKind.FLAT -> "平面图"
+    PhotoKind.WORN -> "上身图"
+    PhotoKind.DETAIL -> "细节图"
+    PhotoKind.UNKNOWN -> "未标注"
 }

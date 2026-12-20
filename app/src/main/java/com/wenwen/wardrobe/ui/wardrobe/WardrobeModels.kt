@@ -73,6 +73,8 @@ data class WardrobeEntry(
     val seasons: Set<Season> = emptySet(),
     /** 结构化参数（Issue #144），筛选按参数匹配；旧单品为空。 */
     val tagParams: ItemTagParams? = null,
+    /** 照片张数（Issue #270）：大于 1 时卡片右下显张数角标，单图不显。 */
+    val photoCount: Int = 1,
 ) {
     /**
      * 图下第二行：品类·季节·颜色（Issue #236 网格信息补全）。
@@ -118,7 +120,7 @@ fun Category.toGarmentKind(): GarmentKind = when (this) {
 }
 
 /** Room 单品到衣橱页条目的唯一映射（Issue #164）。不补演示图，照片只带哈希。 */
-fun WardrobeItem.toWardrobeEntry(): WardrobeEntry = WardrobeEntry(
+fun WardrobeItem.toWardrobeEntry(photoCount: Int = 1): WardrobeEntry = WardrobeEntry(
     id = id,
     name = name,
     colorName = colorName.orEmpty(),
@@ -128,6 +130,7 @@ fun WardrobeItem.toWardrobeEntry(): WardrobeEntry = WardrobeEntry(
     photoHash = photoHash.takeIf { it.isNotBlank() },
     seasons = seasons.toSet(),
     tagParams = tagParams,
+    photoCount = photoCount.coerceAtLeast(1),
 )
 
 /**
@@ -138,6 +141,8 @@ fun wardrobeUiState(
     items: List<WardrobeItem>?,
     loadFailed: Boolean,
     refreshing: Boolean = false,
+    /** 每件照片张数（Issue #270 角标）；缺失按单图不显角标。 */
+    photoCounts: Map<String, Int> = emptyMap(),
 ): WardrobeUiState = when {
     items == null && loadFailed ->
         WardrobeUiState.Error("衣橱没读出来，请再试一次")
@@ -147,15 +152,17 @@ fun wardrobeUiState(
     items.isEmpty() && refreshing -> WardrobeUiState.Loading
     items.isEmpty() -> WardrobeUiState.Empty
     loadFailed -> WardrobeUiState.Content(
-        entries = items.map(WardrobeItem::toWardrobeEntry),
+        entries = items.map { it.toWardrobeEntry(photoCounts[it.id] ?: 1) },
         warning = "衣橱没能更新，显示的是上次读到的",
         canRetryWarning = true,
     )
     refreshing -> WardrobeUiState.Content(
-        entries = items.map(WardrobeItem::toWardrobeEntry),
+        entries = items.map { it.toWardrobeEntry(photoCounts[it.id] ?: 1) },
         warning = "正在重新读取衣橱…",
     )
-    else -> WardrobeUiState.Content(items.map(WardrobeItem::toWardrobeEntry))
+    else -> WardrobeUiState.Content(
+        items.map { it.toWardrobeEntry(photoCounts[it.id] ?: 1) },
+    )
 }
 
 enum class WardrobeDeleteOperation { DELETE, UNDO }

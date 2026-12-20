@@ -111,6 +111,7 @@ import com.wenwen.wardrobe.data.backup.BackupException
 import com.wenwen.wardrobe.data.backup.BackupService
 import com.wenwen.wardrobe.data.backup.BackupSettings
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.repository.RoomItemPhotoRepository
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.settings.ReminderScheduler
 import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
@@ -455,8 +456,27 @@ fun WenwenApp(
             wardrobeDeleteController.expireUndo()
         }
     }
-    val wardrobeState = remember(roomItems, wardrobeLoadFailed, wardrobeRefreshing) {
-        wardrobeUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing)
+    // 一件多图（Issue #270）：照片仓储与单品共用同一数据库实例；
+    // 张数流喂衣橱角标，详情/编辑按单品观察照片组。database 为空
+    // （预览/演示）时不接线，页面走单图版式不冒充多图。
+    val itemPhotoRepository = remember(database) {
+        database?.let { RoomItemPhotoRepository(it) }
+    }
+    var photoCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    LaunchedEffect(itemPhotoRepository) {
+        try {
+            itemPhotoRepository?.observePhotoCounts()?.collect { photoCounts = it }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 张数读失败只丢角标，衣橱本体照常显示，不带崩宿主。
+            photoCounts = emptyMap()
+        }
+    }
+    val wardrobeState = remember(
+        roomItems, wardrobeLoadFailed, wardrobeRefreshing, photoCounts,
+    ) {
+        wardrobeUiState(roomItems, wardrobeLoadFailed, wardrobeRefreshing, photoCounts)
     }
     // 搭配候选池随 Room 发射同步（Issue #165）：只含未删除单品，
     // 已删已选清空解锁，其余已选和锁定保留；演示会话不碰真实池。
@@ -2964,6 +2984,18 @@ fun WenwenApp(
                                             } else {
                                                 restored.tagParams
                                             },
+                                            // 照片组改过才整组回写（Issue #270）；
+                                            // 未改不携带旧快照，封面行由
+                                            // photoHash 同步路径维护。
+                                            photos = if (
+                                                editable.hasPhotos &&
+                                                editable.photosDirty &&
+                                                editable.photos.isNotEmpty()
+                                            ) {
+                                                editable.photos
+                                            } else {
+                                                emptyList()
+                                            },
                                         ),
                                     )
                                 }
@@ -2989,6 +3021,15 @@ fun WenwenApp(
                                                 editable.tagParams
                                             } else {
                                                 current.tagParams
+                                            },
+                                            photos = if (
+                                                editable.hasPhotos &&
+                                                editable.photosDirty &&
+                                                editable.photos.isNotEmpty()
+                                            ) {
+                                                editable.photos
+                                            } else {
+                                                emptyList()
                                             },
                                         ),
                                     )
@@ -3600,13 +3641,40 @@ fun WenwenApp(
             } else if (route == WenwenRoute.ItemDetail) {
                 val itemId = frame.entry.itemId
                 val resolution = resolveItem(itemId, roomItems, demoStore)
+                // 多图照片组（Issue #270）：真实单品观察照片流，首帧
+                // 到达前先加载，不先闪单图版式再跳多图；演示单图。
+                var detailPhotos by remember(itemId) {
+                    mutableStateOf<List<com.wenwen.wardrobe.domain.model.ItemPhoto>?>(null)
+                }
+                LaunchedEffect(itemId, itemPhotoRepository, resolution) {
+                    if (resolution is ItemResolution.Persisted &&
+                        itemPhotoRepository != null && itemId != null
+                    ) {
+                        try {
+                            itemPhotoRepository.observePhotos(itemId).collect {
+                                detailPhotos = it
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            detailPhotos = emptyList()
+                            detailExternalMessage = "角度图没读出来，先显示封面"
+                        }
+                    }
+                }
                 val detailState = when (resolution) {
                     ItemResolution.Loading -> ItemDetailUiState.Loading
                     ItemResolution.Missing -> ItemDetailUiState.Error(
                         "这件单品已经不在衣橱里了，返回上一页看看。",
                     )
-                    is ItemResolution.Persisted -> ItemDetailUiState.Content(
+                    is ItemResolution.Persisted -> if (
+                        itemPhotoRepository != null && detailPhotos == null
+                    ) {
+                        ItemDetailUiState.Loading
+                    } else {
+                        ItemDetailUiState.Content(
                         resolution.item.toDetailData().copy(
+                            photos = detailPhotos.orEmpty(),
                             liked = resolution.item.id in likedIds,
                             // 常搭真数据（Issue #239）：已保存搭配含本件才显。
                             combos = detailCombosFor(
@@ -3615,7 +3683,8 @@ fun WenwenApp(
                                 roomItems.orEmpty(),
                             ),
                         ),
-                    )
+                        )
+                    }
                     is ItemResolution.Demo -> ItemDetailUiState.Content(
                         resolution.item.toDetailData(),
                     )
@@ -3639,6 +3708,69 @@ fun WenwenApp(
                     isDemo = resolution is ItemResolution.Demo,
                     externalMessage = detailExternalMessage,
                     photoFileFor = photoFileFor,
+                    reduceMotion = reduceMotion,
+                    onSetCoverPhoto = if (
+                        resolution is ItemResolution.Persisted &&
+                        itemPhotoRepository != null
+                    ) {
+                        { photo ->
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        itemPhotoRepository.setCover(photo.id)
+                                    }
+                                }
+                                val message = result.exceptionOrNull()?.let {
+                                    it.message ?: "封面没设上，原封面保留，可以再试一次"
+                                } ?: "已设为封面，衣橱和搭配里都显示这张"
+                                detailExternalMessage = message
+                                delay(2500)
+                                if (detailExternalMessage == message) {
+                                    detailExternalMessage = null
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onRemovePhoto = if (
+                        resolution is ItemResolution.Persisted &&
+                        itemPhotoRepository != null
+                    ) {
+                        { photo ->
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        itemPhotoRepository.removePhoto(photo.id)
+                                    }
+                                }
+                                val message = result.fold(
+                                    onSuccess = { remaining ->
+                                        if (photo.isCover) {
+                                            val cover = remaining
+                                                .firstOrNull { it.isCover }
+                                            val name = cover?.caption
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { "「$it」" } ?: "下一张"
+                                            "封面已删，新封面是$name"
+                                        } else {
+                                            "已删一张照片"
+                                        }
+                                    },
+                                    onFailure = {
+                                        it.message ?: "这张没删掉，可以再试一次"
+                                    },
+                                )
+                                detailExternalMessage = message
+                                delay(2500)
+                                if (detailExternalMessage == message) {
+                                    detailExternalMessage = null
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     onOpenCombo = { combo ->
                         // 常搭卡按标记进收藏/喜欢列表（Issue #239），
                         // 两样都不是的已保存搭配回搭配页，不编造去向。
@@ -4363,12 +4495,43 @@ fun WenwenApp(
                 } else {
                     rawResolution
                 }
+                // 多图照片组（Issue #270）：真实单品首帧到达前先加载，
+                // 不拿空照片组进编辑页误判单图；快照保留撤销入口。
+                var editPhotos by remember(itemId) {
+                    mutableStateOf<List<com.wenwen.wardrobe.domain.model.ItemPhoto>?>(null)
+                }
+                LaunchedEffect(itemId, itemPhotoRepository, resolution) {
+                    if (resolution is ItemResolution.Persisted &&
+                        itemPhotoRepository != null && itemId != null
+                    ) {
+                        try {
+                            itemPhotoRepository.observePhotos(itemId).collect {
+                                editPhotos = it
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            editPhotos = emptyList()
+                            editExternalMessage = "角度图没读出来，先按封面编辑"
+                        }
+                    }
+                }
                 val resolvedState = when (resolution) {
                     ItemResolution.Loading -> EditUiState.Loading
                     ItemResolution.Missing -> null
-                    is ItemResolution.Persisted -> EditUiState.Content(
-                        resolution.item.toEditableItem(),
-                    )
+                    is ItemResolution.Persisted -> if (
+                        itemPhotoRepository != null && editPhotos == null &&
+                        itemId?.let { editSnapshotById[it] } == null
+                    ) {
+                        EditUiState.Loading
+                    } else {
+                        EditUiState.Content(
+                            resolution.item.toEditableItem().copy(
+                                photos = editPhotos.orEmpty(),
+                                hasPhotos = itemPhotoRepository != null,
+                            ),
+                        )
+                    }
                     is ItemResolution.Demo -> EditUiState.Content(
                         resolution.item.toEditableItem(),
                     )
