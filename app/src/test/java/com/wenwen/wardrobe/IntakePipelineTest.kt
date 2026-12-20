@@ -321,13 +321,20 @@ class IntakePipelineTest {
         repo.nowMillis = 2_000L
         service.confirmPending(store.loadPending().single())
 
+        // 起始时间与原行 createdAt 相等也不误删：快照带 itemId
+        // 即纠正件，原行保留不靠时间戳猜归属（codex 终审 P2）。
         val undo = service.undoConfirmBatch(
             listOf(item.copy(name = "改名开衫")),
-            confirmedSinceMillis = 1_500L,
+            confirmedSinceMillis = 100L,
         )
         assertEquals(listOf(item.id), undo.restoredIds)
         assertEquals(1, store.loadPending().size)
         assertNotNull(repo.getItem("item-9"))
+        // 原行随后被删，队列纠正件明示带目标 id，重新确认可收敛。
+        repo.deleteItem("item-9")
+        service.confirmPending(store.loadPending().single())
+        assertNotNull(repo.getItem("item-9"))
+        assertEquals(0, store.loadPending().size)
     }
 
     /** Issue #239：删 Room 失败诚实报 failed，队列已恢复可原样重试。 */

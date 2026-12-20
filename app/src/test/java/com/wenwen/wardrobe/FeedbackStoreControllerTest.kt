@@ -32,4 +32,12 @@ class FeedbackStoreControllerTest {
         }
         assertTrue(!File(dir, FeedbackStore.FILE_NAME).exists())
     }
+
+    /** Issue #239：写失败真抛错，宿主据此明示可重试，不假装记录成功。 */
+    @Test fun writeFailureThrows() {
+        val notDir = temp.newFile("feedback-not-dir")
+        assertThrows(Exception::class.java) {
+            FeedbackStore(notDir).record("写不进去", "0.1.0", 0L)
+        }
+    }
 }

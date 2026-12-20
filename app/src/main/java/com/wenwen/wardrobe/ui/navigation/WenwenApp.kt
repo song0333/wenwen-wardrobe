@@ -2033,7 +2033,7 @@ fun WenwenApp(
             ),
         )
     }
-    // 从系统设置改完通知权限回来，ON_RESUME 刷新权限态，不显示旧值。
+    // 从系统设置改完通知权限或动画缩放回来，ON_RESUME 刷新，不显示旧值。
     val lifecycleOwner = context as? androidx.activity.ComponentActivity
     DisposableEffect(lifecycleOwner) {
         if (lifecycleOwner == null) return@DisposableEffect onDispose {}
@@ -2041,6 +2041,11 @@ fun WenwenApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 settingsDetailState = settingsDetailState.copy(
                     notificationPermission = notificationPermission(),
+                    reduceMotionSystem = Settings.Global.getFloat(
+                        context.contentResolver,
+                        Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) == 0f,
                 )
             }
         }

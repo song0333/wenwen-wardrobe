@@ -1439,9 +1439,10 @@ class IntakeService(
             queueStore.savePending(queue)
         }
         // 整批撤销确认是软删 Room 行（Issue #239）：重新确认时只清
-        // 本件确定性 id 那行的删除标记，不复活别的已删单品；
-        // 纠正件行已被朋友删掉时确认如实失败，不擅自复活。
-        if (withId.id == "item-${item.id}") {
+        // 本件确定性 id、或队列件明示携带的纠正目标 id 那行的删除
+        // 标记；不带目标 id 的件不复活别的已删单品。朋友确认纠正
+        // 件即明示要留这件，撤销后原行已被删也能重新确认收敛。
+        if (withId.id == "item-${item.id}" || withId.id == item.itemId) {
             itemRepository.restoreItem(withId.id)
         }
         val saved = itemRepository.upsertItem(withId)
@@ -1476,10 +1477,13 @@ class IntakeService(
                         queueStore.savePending(queue + item.copy(itemId = wardrobeId))
                     }
                     val existing = itemRepository.getItem(wardrobeId)
-                    // 只删本批新建的行：确认前就存在的纠正件原行保留，
-                    // 只把件放回待确认重新核对，不误删真实衣橱数据。
+                    // 只删本批新建的行：快照带 itemId 的是纠正件，
+                    // 原行一律保留，只把件放回待确认重新核对，不靠
+                    // 时间戳猜归属误删真实衣橱数据。快照无 itemId
+                    // 的新件再用本批起始时间兜底：同 id 旧行不删；
                     // 没给本批起始时间时保守不删行。
                     val createdInBatch = existing != null &&
+                        item.itemId.isNullOrBlank() &&
                         confirmedSinceMillis != null &&
                         existing.createdAt >= confirmedSinceMillis
                     if (createdInBatch) {
