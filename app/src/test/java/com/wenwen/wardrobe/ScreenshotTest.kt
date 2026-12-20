@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.foundation.background
@@ -43,11 +44,20 @@ import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.toDetailData
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Waistline
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.ColorFamily
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
@@ -160,6 +170,21 @@ class ScreenshotTest {
         capture("src/test/screenshots/item-detail-real-dark.png")
     }
 
+    // 方案 A 展开态：滚动到更多参数并展开，361x800 亮暗证据。
+    @Test fun itemDetailRealExpandedLight() {
+        setItemDetailReal(darkTheme = false)
+        composeRule.onNodeWithContentDescription("展开更多参数")
+            .performScrollTo().performClick()
+        capture("src/test/screenshots/item-detail-real-expanded-light.png")
+    }
+
+    @Test fun itemDetailRealExpandedDark() {
+        setItemDetailReal(darkTheme = true)
+        composeRule.onNodeWithContentDescription("展开更多参数")
+            .performScrollTo().performClick()
+        capture("src/test/screenshots/item-detail-real-expanded-dark.png")
+    }
+
     private fun setItemDetailReal(darkTheme: Boolean) {
         val photoFile = java.io.File.createTempFile("detail-real-shot", ".png")
         val bitmap = android.graphics.Bitmap.createBitmap(
@@ -174,9 +199,23 @@ class ScreenshotTest {
                 ItemDetailScreen(
                     onBack = {}, onNavigate = {},
                     initialState = ItemDetailUiState.Content(
-                        ItemDetailData(
-                            id = "real-coat", name = "我的大衣", meta = "驼色 · 外套",
-                            imageRes = null, photoHash = "hash-coat",
+                        // 方案 A：真实单品映射出核心表格与更多参数。
+                        WardrobeItem(
+                            id = "real-pants", name = "黑色直筒裤",
+                            category = Category.BOTTOM, colorName = "黑色",
+                            seasons = listOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-coat",
+                            tagParams = ItemTagParams(
+                                subcategory = Subcategory.TROUSERS,
+                                silhouette = Silhouette.STRAIGHT,
+                                pattern = Pattern.SOLID,
+                                waistline = Waistline.HIGH_WAIST,
+                                materialLook = MaterialLook.COTTON,
+                                warmth = 2,
+                                styleTags = listOf(StyleTag.COMMUTE),
+                                occasions = listOf(Occasion.WORK, Occasion.DAILY),
+                            ),
+                        ).toDetailData().copy(
                             combos = listOf(
                                 ComboSuggestion(
                                     label = "周末搭配", outfitId = "o1",
@@ -193,7 +232,7 @@ class ScreenshotTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("我的大衣")
+            composeRule.onAllNodesWithContentDescription("黑色直筒裤")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

@@ -5,6 +5,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.Waistline
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.detail.ComboSuggestion
@@ -105,9 +115,11 @@ class FavoritesDetailPhoto239ScreenTest {
             }
         }
         composeRule.onNodeWithText("还没有照片，去编辑里换一张").assertExists()
+        // 方案 A：常搭为空整段不占位，不显标题也不显空文案。
+        composeRule.onNodeWithText("常搭组合").assertDoesNotExist()
         composeRule.onNodeWithText(
             "还没有保存过含这件的搭配，去搭配页保存一套后会出现在这里。",
-        ).assertExists()
+        ).assertDoesNotExist()
     }
 
     @Test fun detailComboClickOpensCombo() {
@@ -133,5 +145,68 @@ class FavoritesDetailPhoto239ScreenTest {
         }
         composeRule.onNodeWithContentDescription("周末搭配").performClick()
         assertEquals("o1", opened?.outfitId)
+    }
+
+    @Test fun detailFieldsUseSavedValuesOnly() {
+        val real = WardrobeItem(
+            id = "pants", name = "黑色直筒裤", category = Category.BOTTOM,
+            colorName = "黑色", seasons = listOf(Season.SPRING, Season.AUTUMN),
+            photoHash = "h-pants",
+            tagParams = ItemTagParams(
+                subcategory = Subcategory.TROUSERS,
+                silhouette = Silhouette.STRAIGHT,
+                pattern = Pattern.SOLID,
+                waistline = Waistline.HIGH_WAIST,
+                materialLook = MaterialLook.COTTON,
+                warmth = 2,
+                styleTags = listOf(StyleTag.COMMUTE),
+                occasions = listOf(Occasion.WORK, Occasion.DAILY),
+                confidence = mapOf("pattern" to 0.91),
+                source = mapOf("pattern" to ParamSource.MODEL),
+            ),
+        ).toDetailData()
+        assertEquals(
+            listOf(
+                "品类" to "下装", "子品类" to "长裤", "颜色" to "黑色",
+                "季节" to "春季、秋季", "版型" to "直筒", "图案" to "纯色",
+            ),
+            real.coreFields.map { it.label to it.value },
+        )
+        assertEquals(
+            listOf(
+                "腰线" to "高腰", "材质外观" to "棉感", "保暖度" to "2/5",
+                "风格" to "通勤", "场合" to "上班、日常",
+            ),
+            real.moreFields.map { it.label to it.value },
+        )
+        val labels = (real.coreFields + real.moreFields).map { it.label }
+        listOf("置信度", "来源", "尺码", "身高", "体重", "存放位置", "状态", "上次穿", "利用率")
+            .forEach { assertTrue(it !in labels) }
+
+        // 没填不占行：只有品类一行，更多参数为空。
+        val bare = item("bare", "h-bare").toDetailData()
+        assertEquals(listOf("品类" to "上衣"), bare.coreFields.map { it.label to it.value })
+        assertTrue(bare.moreFields.isEmpty())
+    }
+
+    @Test fun detailMoreParamsExpandOnTap() {
+        val data = WardrobeItem(
+            id = "pants", name = "黑色直筒裤", category = Category.BOTTOM,
+            colorName = "黑色", photoHash = "h-pants",
+            tagParams = ItemTagParams(waistline = Waistline.HIGH_WAIST),
+        ).toDetailData()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ItemDetailScreen(initialState = ItemDetailUiState.Content(data))
+            }
+        }
+        composeRule.onNodeWithText("品类").assertExists()
+        composeRule.onNodeWithText("下装").assertExists()
+        composeRule.onNodeWithText("高腰").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("展开更多参数").performClick()
+        composeRule.onNodeWithText("腰线").assertExists()
+        composeRule.onNodeWithText("高腰").assertExists()
+        composeRule.onNodeWithContentDescription("收起更多参数").performClick()
+        composeRule.onNodeWithText("高腰").assertDoesNotExist()
     }
 }

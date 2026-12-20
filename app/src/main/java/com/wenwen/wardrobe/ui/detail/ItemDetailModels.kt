@@ -24,10 +24,20 @@ data class ComboSuggestion(
     val isLiked: Boolean = false,
 )
 
+/** 详情表格一行：只放已保存字段，没填的不生成行（方案 A，Issue #239）。 */
+data class DetailField(val label: String, val value: String)
+
 data class ItemDetailData(
     val id: String = "coat",
     val name: String = "羊绒大衣",
     val meta: String = "驼色 · 外套",
+    /** 核心表格：品类/子品类/颜色/季节/版型/图案，已保存才有行。 */
+    val coreFields: List<DetailField> = listOf(
+        DetailField("品类", "外套"),
+        DetailField("颜色", "驼色"),
+    ),
+    /** 更多参数（折叠）：长度/腰线/材质外观/保暖/风格/场合等已保存字段。 */
+    val moreFields: List<DetailField> = emptyList(),
     /** 演示图资源。真实单品为 null，不拿演示图冒充。 */
     @DrawableRes val imageRes: Int? = R.drawable.demo_item_coat,
     /** 真实照片哈希（Issue #239）：大图按哈希解码真照片，缺图诚实占位。 */

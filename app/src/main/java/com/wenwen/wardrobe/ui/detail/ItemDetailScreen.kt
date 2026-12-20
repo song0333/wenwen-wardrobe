@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -243,67 +244,110 @@ fun ItemDetailScreen(
                             style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
                             color = colors.textSecondary,
                         )
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "常搭组合",
-                            style = WenwenTokens.Typography.titleSmall.copy(
-                                fontSize = 17.sp, lineHeight = 23.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        if (data.combos.isEmpty()) {
+                        // 方案 A 核心表格：只显已保存字段，没填不占行。
+                        if (data.coreFields.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            DetailFieldTable(data.coreFields)
+                        }
+                        if (data.moreFields.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            var moreExpanded by remember(data.id) {
+                                mutableStateOf(false)
+                            }
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .height(WenwenTokens.Spacing.minTouchTarget)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surface)
+                                    .clickable(role = Role.Button) {
+                                        moreExpanded = !moreExpanded
+                                    }
+                                    .padding(horizontal = 12.dp)
+                                    .semantics {
+                                        contentDescription =
+                                            if (moreExpanded) "收起更多参数" else "展开更多参数"
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "更多参数",
+                                    style = WenwenTokens.Typography.body.copy(
+                                        lineHeight = 20.sp,
+                                    ),
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chevron_right),
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                        .rotate(if (moreExpanded) 270f else 90f),
+                                )
+                            }
+                            if (moreExpanded) {
+                                Spacer(Modifier.height(8.dp))
+                                DetailFieldTable(data.moreFields)
+                            }
+                        }
+                        // 常搭为空整段不占位（方案 A），有已保存搭配才显。
+                        if (data.combos.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
                             Text(
-                                "还没有保存过含这件的搭配，去搭配页保存一套后会出现在这里。",
-                                style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
-                                color = colors.textSecondary,
+                                "常搭组合",
+                                style = WenwenTokens.Typography.titleSmall.copy(
+                                    fontSize = 17.sp, lineHeight = 23.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.textPrimary,
                             )
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                data.combos.forEach { combo ->
-                                    Column(
-                                        Modifier.weight(1f)
-                                            .clickable(role = Role.Button) {
-                                                onOpenCombo(combo)
-                                            }
-                                            .semantics { contentDescription = combo.label },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Row(
-                                            Modifier.fillMaxWidth().height(110.dp)
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .background(colors.productCardBackground),
+                            Spacer(Modifier.height(4.dp))
+                            run {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    data.combos.forEach { combo ->
+                                        Column(
+                                            Modifier.weight(1f)
+                                                .clickable(role = Role.Button) {
+                                                    onOpenCombo(combo)
+                                                }
+                                                .semantics { contentDescription = combo.label },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
-                                            ComboPhoto(
-                                                photoHash = combo.photoHashA,
-                                                imageRes = combo.imageResA,
-                                                photoFileFor = photoFileFor,
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            )
-                                            ComboPhoto(
-                                                photoHash = combo.photoHashB,
-                                                imageRes = combo.imageResB,
-                                                photoFileFor = photoFileFor,
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            Row(
+                                                Modifier.fillMaxWidth().height(110.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(colors.productCardBackground),
+                                            ) {
+                                                ComboPhoto(
+                                                    photoHash = combo.photoHashA,
+                                                    imageRes = combo.imageResA,
+                                                    photoFileFor = photoFileFor,
+                                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                )
+                                                ComboPhoto(
+                                                    photoHash = combo.photoHashB,
+                                                    imageRes = combo.imageResB,
+                                                    photoFileFor = photoFileFor,
+                                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                )
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                combo.label,
+                                                style = WenwenTokens.Typography.caption.copy(
+                                                    lineHeight = 17.sp,
+                                                ),
+                                                color = colors.textPrimary,
                                             )
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            combo.label,
-                                            style = WenwenTokens.Typography.caption.copy(
-                                                lineHeight = 17.sp,
-                                            ),
-                                            color = colors.textPrimary,
-                                        )
                                     }
-                                }
-                                if (data.combos.size == 1) {
-                                    Spacer(Modifier.weight(1f))
+                                    if (data.combos.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(14.dp))
                         PrimaryButton("用它搭一套") {
                             onNavigate(WenwenRoute.Match)
                         }
@@ -357,6 +401,46 @@ fun ItemDetailScreen(
                         onDeleted()
                     }.padding(horizontal = 20.dp, vertical = 12.dp)
                         .semantics { contentDescription = "删除单品" },
+                )
+            }
+        }
+    }
+}
+
+
+/** 方案 A 字段表格：左列字段名、右列已保存值，行间细线，圆角裁切。 */
+@Composable
+private fun DetailFieldTable(fields: List<DetailField>) {
+    val colors = LocalWenwenColors.current
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(18.dp)),
+    ) {
+        fields.forEachIndexed { index, field ->
+            if (index > 0) {
+                Box(
+                    Modifier.fillMaxWidth().height(1.dp)
+                        .background(colors.bottomBarBorder),
+                )
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Text(
+                    field.label,
+                    style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                    color = colors.textSecondary,
+                    modifier = Modifier.width(82.dp)
+                        .background(colors.surface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                Text(
+                    field.value,
+                    style = WenwenTokens.Typography.body.copy(
+                        lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                 )
             }
         }
