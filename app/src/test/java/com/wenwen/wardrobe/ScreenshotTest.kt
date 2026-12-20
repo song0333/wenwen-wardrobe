@@ -898,12 +898,14 @@ MyOutfitsShot(
 
     @Test fun defaultDropdownMenuLight() {
         setDefaultDropdownMenu(darkTheme = false)
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
         captureDialog("../docs/pr-evidence/default-dropdown-menu-light.png")
     }
 
     @Test fun defaultDropdownMenuDark() {
         setDefaultDropdownMenu(darkTheme = true)
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
         captureDialog("../docs/pr-evidence/default-dropdown-menu-dark.png")
     }
