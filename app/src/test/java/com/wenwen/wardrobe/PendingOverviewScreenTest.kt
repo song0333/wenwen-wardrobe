@@ -100,4 +100,19 @@ class PendingOverviewScreenTest {
         assertTrue(wentIntake)
         composeRule.onNodeWithContentDescription("回今日").assertIsDisplayed()
     }
+
+    @Test fun batchSelectAllDeleteAndUndo() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithText("已选 3 件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("批量删除").performClick()
+        composeRule.onNodeWithText("已批量删除 3 件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("撤销批量删除").performClick()
+        composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
+    }
 }

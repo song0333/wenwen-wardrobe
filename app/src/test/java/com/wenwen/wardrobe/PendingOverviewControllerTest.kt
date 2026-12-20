@@ -129,4 +129,28 @@ class PendingOverviewControllerTest {
         assertEquals(50, visible.size)
         assertTrue(visible.take(10).all { it.missingFields.isNotEmpty() })
     }
+
+    @Test fun batchDeleteUndoRestoresOrderAndCounts() {
+        val c = PendingConfirmController(listOf(pending("a"), pending("b"), pending("c"), pending("d")))
+        val deleted = c.batchDelete(setOf("b", "d", "missing-id"))
+        assertEquals(listOf("b", "d"), deleted.map { it.item.id })
+        assertEquals(listOf("a", "c"), c.queue.map { it.id })
+        assertEquals(2, c.sessionDeletedCount)
+        assertEquals(2, c.undoBatchDelete(deleted))
+        assertEquals(listOf("a", "b", "c", "d"), c.queue.map { it.id })
+        assertEquals(0, c.sessionDeletedCount)
+        // 重复撤销不重复插入
+        assertEquals(0, c.undoBatchDelete(deleted))
+        assertEquals(4, c.queue.size)
+    }
+
+    @Test fun batchConfirmableSkipsMissingRequired() {
+        val c = PendingConfirmController(
+            listOf(pending("ok"), pending("nocat", category = null), pending("noseason", seasons = emptySet())),
+        )
+        assertEquals(
+            listOf("ok"),
+            c.batchConfirmable(setOf("ok", "nocat", "noseason")).map { it.id },
+        )
+    }
 }
