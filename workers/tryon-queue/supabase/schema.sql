@@ -443,6 +443,10 @@ declare
   v_created boolean := false;
   v_conflict boolean := false;
 begin
+  -- Same marker id + same device/role/hash re-upload reactivates an
+  -- expired/revoked marker and refreshes TTL (the App re-sends
+  -- missing photos under the same marker id). A different device,
+  -- role or hash under the same id is a conflict and changes nothing.
   insert into public.photo_markers (
     marker_id, device_id_hash, role, sha256, size_bytes, content_type,
     object_path, status, consent_version, created_at_ms, expires_at_ms)
@@ -452,18 +456,26 @@ begin
     p_marker->>'content_type', p_marker->>'object_path', 'active',
     (p_marker->>'consent_version')::int,
     (p_marker->>'created_at_ms')::bigint, (p_marker->>'expires_at_ms')::bigint)
-  on conflict (marker_id) do nothing
-  returning * into v_marker;
+  on conflict (marker_id) do update set
+    status = 'active',
+    size_bytes = excluded.size_bytes,
+    content_type = excluded.content_type,
+    object_path = excluded.object_path,
+    consent_version = excluded.consent_version,
+    created_at_ms = excluded.created_at_ms,
+    expires_at_ms = excluded.expires_at_ms,
+    revoked_at_ms = null
+  where public.photo_markers.device_id_hash = excluded.device_id_hash
+    and public.photo_markers.sha256 = excluded.sha256
+    and public.photo_markers.role = excluded.role
+  returning (xmax = 0) into v_created;
   if found then
-    v_created := true;
+    select * into v_marker from public.photo_markers
+     where marker_id = p_marker->>'marker_id';
   else
     select * into v_marker from public.photo_markers
      where marker_id = p_marker->>'marker_id';
-    v_conflict := not (
-      v_marker.device_id_hash = p_marker->>'device_id_hash' and
-      v_marker.sha256 = p_marker->>'sha256' and
-      v_marker.role = p_marker->>'role' and
-      v_marker.status = 'active');
+    v_conflict := true;
   end if;
   return jsonb_build_object(
     'created', v_created, 'conflict', v_conflict, 'marker', to_jsonb(v_marker));

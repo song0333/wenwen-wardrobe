@@ -217,7 +217,20 @@ export class MemoryStore {
     if (existing) {
       const same = existing.deviceIdHash === marker.deviceIdHash &&
         existing.sha256 === marker.sha256 && existing.role === marker.role;
-      return { created: false, conflict: !same, marker: clone(existing) };
+      if (!same) return { created: false, conflict: true, marker: clone(existing) };
+      // Re-uploading the same photo bytes under the same marker
+      // reactivates an expired/revoked marker and refreshes its TTL:
+      // the App re-sends missing photos under the same marker id, and
+      // returning the stale expiry would make every later job 422.
+      // Mere reference/check never extends TTL; only re-upload does.
+      existing.status = "active";
+      existing.expiresAt = marker.expiresAt;
+      existing.key = marker.key;
+      existing.size = marker.size;
+      existing.contentType = marker.contentType;
+      existing.consentVersion = marker.consentVersion;
+      delete existing.revokedAt;
+      return { created: false, conflict: false, marker: clone(existing) };
     }
     const stored = { ...clone(marker), status: "active" };
     this.markers.set(marker.markerId, stored);

@@ -331,3 +331,41 @@ test("marker upload with stale consentVersion rejected 422, unknown revoke 404",
     `/v1/markers/${MARKER_PERSON}/revoke`, { deviceId: DEVICE }));
   assert.equal(revoke.status, 404);
 });
+
+test("expired marker re-upload reactivates with fresh expiry", async () => {
+  const { handler, advance } = setup({
+    markerCacheEnabled: true, requireServerConsent: true, markerTtlMs: 1000,
+  });
+  await grantAll(handler);
+  assert.equal((await uploadMarker(handler, MARKER_PERSON, "person", png())).status, 201);
+  advance(1001);
+  const check1 = await handler(jsonReq("/v1/markers/check",
+    { deviceId: DEVICE, markers: [{ markerId: MARKER_PERSON, role: "person" }] }));
+  assert.deepEqual((await check1.json()).missing, [MARKER_PERSON]);
+  // App re-sends the same photo under the same marker id.
+  const re = await uploadMarker(handler, MARKER_PERSON, "person", png());
+  assert.equal(re.status, 200);
+  const { expiresAt } = await re.json();
+  assert.ok(Date.parse(expiresAt) > 1_700_000_000_000 + 1001,
+    "expiry refreshed, not the stale one");
+  const check2 = await handler(jsonReq("/v1/markers/check",
+    { deviceId: DEVICE, markers: [{ markerId: MARKER_PERSON, role: "person" }] }));
+  assert.deepEqual((await check2.json()).hits, [MARKER_PERSON]);
+});
+
+test("production handler caches rate-limit state across fetches", async () => {
+  const worker = (await import("../src/index.js")).default;
+  const env = {
+    APP_TOKEN: APP, OPERATOR_TOKEN: OPERATOR, RATE_LIMIT_PER_MINUTE: "1",
+    SUPABASE_URL: "https://supabase.invalid",
+    SUPABASE_SERVICE_ROLE_KEY: "fake-test-key",
+  };
+  const statuses = [];
+  for (let i = 0; i < 3; i++) {
+    const res = await worker.fetch(new Request(`${BASE}/v1/unknown`, {
+      headers: { authorization: `Bearer ${APP}` },
+    }), env);
+    statuses.push(res.status);
+  }
+  assert.deepEqual(statuses, [404, 429, 429]);
+});

@@ -671,6 +671,22 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!ok) throw err.consentRequired();
   }
 
+  /** Consent re-check after a write lands: a revocation that raced
+   * the upload must not leave a live job or marker behind. Returns
+   * false only on a definite consent_required; other failures keep
+   * the already-stored record (revoke sweep will still clean it). */
+  async function consentStillValid(deviceIdHash, checks) {
+    for (const [scope, version] of checks) {
+      try {
+        await requireConsent(deviceIdHash, scope, version);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "consent_required")
+          return false;
+      }
+    }
+    return true;
+  }
+
   const usageFallback = new Map();
   async function reserveUsage(nowMs, jobs, bytes) {
     const day = new Date(nowMs).toISOString().slice(0, 10);
@@ -855,6 +871,24 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       if (stored.contentHash !== contentHash) throw err.idConflict();
       const fresh = await applyTimeRules(store, stored, nowMs, cfg, log);
       return jsonResponse(200, publicView(fresh));
+    }
+    // Consent revocation racing this create: if consent is gone now,
+    // cancel the just-created job and delete its own photos instead
+    // of leaving a live request the revocation already swept past.
+    const consentChecks = [];
+    if (cfg.requireServerConsent)
+      consentChecks.push(["queue", cfg.consentVersion]);
+    for (const role of new Set(inputs.filter((i) => i.markerId).map((i) => i.role)))
+      consentChecks.push([`marker_${role}`, cfg.markerConsentVersion]);
+    if (consentChecks.length &&
+        !(await consentStillValid(deviceIdHash, consentChecks))) {
+      const keys = allKeys(stored);
+      await store.transition(stored.id, ["queued"], {
+        status: "cancelled", inputs: [], leaseExpiresAt: null,
+        claimId: null, updatedAt: nowMs,
+      }).catch(() => null);
+      await deleteKeys(store, keys, null, nowMs).catch(() => {});
+      throw err.consentRequired();
     }
     log("queued", stored, nowMs);
     await audit("queued", stored.id, "app", nowMs);
@@ -1337,6 +1371,15 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       if (out.marker?.key !== key) await deleteKeys(store, [key], null, nowMs);
       throw err.idConflict();
     }
+    if (!(await consentStillValid(
+      deviceIdHash, [[`marker_${meta.role}`, cfg.markerConsentVersion]]))) {
+      const revoked = await store.revokeMarker(
+        meta.markerId, deviceIdHash, nowMs).catch(() => null);
+      if (revoked?.deletablePath)
+        await deleteKeys(store, [revoked.deletablePath], null, nowMs)
+          .catch(() => {});
+      throw err.consentRequired();
+    }
     await audit("marker_created", null, "app", nowMs);
     return jsonResponse(out.created ? 201 : 200, {
       markerId: meta.markerId, role: meta.role, sha256: image.sha256,
@@ -1491,7 +1534,16 @@ export function storeFromEnv(env) {
   return null;
 }
 
+// Cache the handler per env object: rate-limit buckets and the
+// fallback usage counter live in the handler closure, so rebuilding
+// it on every fetch would reset them per request and the limits
+// would never trip. Cloudflare passes the same env object for the
+// life of an isolate; a different env (tests, redeploy) rebuilds.
+const productionHandlers = new WeakMap();
+
 function productionHandler(env) {
+  if (env && typeof env === "object" && productionHandlers.has(env))
+    return productionHandlers.get(env);
   const store = storeFromEnv(env);
   if (!store) return null;
   // Supabase path is new (no legacy clients): server-checkable
@@ -1501,7 +1553,9 @@ function productionHandler(env) {
       env.REQUIRE_SERVER_CONSENT === undefined
     ? { requireServerConsent: true }
     : {};
-  return createHandler({ store, env, config });
+  const handler = createHandler({ store, env, config });
+  if (env && typeof env === "object") productionHandlers.set(env, handler);
+  return handler;
 }
 
 function sweepConfigFromEnv(env) {
