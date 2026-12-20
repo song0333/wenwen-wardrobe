@@ -12,7 +12,7 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 enum class ImportEntry(val title: String, val line1: String, val line2: String) {
     BURST("连拍", "连续拍摄多件衣服", "快速批量录入"),
     ALBUM("相册批量", "从相册选择多张图片", "一次导入多件"),
-    OUTFIT_PHOTO("拍今日穿搭", "拍下上身效果", "拍完逐件核对"),
+    WORN_SINGLE("拍上身照片", "记录衣服穿着效果", "每张只核对一件"),
     PENDING("待确认", "标签待核对", "确认后加入衣橱"),
 }
 

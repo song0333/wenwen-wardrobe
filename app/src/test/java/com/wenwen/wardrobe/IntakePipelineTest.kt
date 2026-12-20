@@ -180,10 +180,10 @@ class IntakePipelineTest {
         assertTrue(confidences.any { it < 0.90f })
     }
 
-    @Test fun outfitSplitMockDoesNotClaimRealSplit() = runBlocking {
+    @Test fun wornSingleMockPromisesOnePendingItem() = runBlocking {
         val outcome = MockClothingRecognizer()
-            .recognize(photo("b".repeat(64)), CaptureSource.OUTFIT_SPLIT)
-        assertTrue(outcome.pending.aiLine.contains("穿搭拆分未接真 AI"))
+            .recognize(photo("b".repeat(64)), CaptureSource.WORN_SINGLE)
+        org.junit.Assert.assertEquals("演示识别：上身照生成一件待确认", outcome.pending.aiLine)
     }
 
     @Test fun queueAndDraftSurviveReloadAndCorruptFileThrows() {
