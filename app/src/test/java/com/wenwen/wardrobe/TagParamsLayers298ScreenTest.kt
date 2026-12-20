@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -166,6 +167,45 @@ class TagParamsLayers298ScreenTest {
         composeRule.onNodeWithText("拿不准才要确认 · 还剩 2 件").assertIsDisplayed()
     }
 
+    @Test fun lowConfidenceSuggestionTapPickFillsAndClearsCheck() {
+        var queue: List<PendingItem> = emptyList()
+        val item = PendingItem(
+            id = "low", name = "粉色针织衫", aiLine = "粉色针织衫",
+            confidencePercent = 62, categoryLabel = "上衣",
+            category = Category.TOP,
+            seasons = setOf(Season.SPRING),
+            tagParams = ItemTagParams(
+                confidence = mapOf(TagParamField.COLOR_FAMILY to 0.62),
+                uncertainFields = setOf(TagParamField.COLOR_FAMILY),
+                source = mapOf(TagParamField.COLOR_FAMILY to ParamSource.MODEL),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(listOf(item)),
+                    onQueueChange = { queue = it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("粉色针织衫，上衣，春，点开核对")
+            .performClick()
+        // 低置信不预填：只露建议胶囊带请核对，点开拉框由朋友选。
+        composeRule.onNodeWithText("色系 · 建议填入 · 请核对")
+            .performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("粉").performClick()
+        // 选值回填后胶囊只露值，建议与请核对标记清除。
+        composeRule.onNodeWithText("色系 · 建议填入 · 请核对").assertDoesNotExist()
+        composeRule.onNodeWithText("粉").assertIsDisplayed()
+        val params = queue.single().tagParams!!
+        assertEquals(ColorFamily.PINK, params.colorFamily)
+        assertEquals(ParamSource.USER, params.source[TagParamField.COLOR_FAMILY])
+        assertTrue(TagParamField.COLOR_FAMILY !in params.uncertainFields)
+        assertTrue(TagParamField.COLOR_FAMILY !in params.confidence)
+        assertFalse(paramSpec(TagParamField.COLOR_FAMILY).needsCheck(params))
+    }
+
     @Test fun moreParamsExpandShowsFilledRowsAndShowAll() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -178,5 +218,40 @@ class TagParamsLayers298ScreenTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("显示全部参数")
             .performScrollTo().assertExists()
+    }
+}
+
+/**
+ * Issue #298 361x800 固定视口证据口径：与 681 折叠断言分开，
+ * 不滚动时确认、更多参数行、跳过入口的 bounds 必须整行落在
+ * 800 高视口内，681 的可达断言不替代 800 一屏证据。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class TagParamsLayers298At800ScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test fun detailAt800KeepsConfirmMoreAndSkipOnOneScreen() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
+            .performClick()
+        // 不 performScrollTo：三处 bounds 整行在 361x800 内才算一屏。
+        val confirm = composeRule.onNodeWithText("确认入库，下一件")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val more = composeRule.onNodeWithContentDescription("展开更多参数")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val skip = composeRule.onNodeWithText("跳过这件")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        listOf(confirm, more, skip).forEach { bounds ->
+            assertTrue("top=${bounds.top}", bounds.top >= 0f)
+            assertTrue("bottom=${bounds.bottom}", bounds.bottom <= 800f)
+            assertTrue("left=${bounds.left}", bounds.left >= 0f)
+            assertTrue("right=${bounds.right}", bounds.right <= 361f)
+        }
     }
 }
