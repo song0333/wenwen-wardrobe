@@ -267,7 +267,7 @@ class MuseImportV2DataTest {
         assertTrue(store.loadMuseImports().isEmpty())
     }
 
-    /** Issue #271 终审：两份 USER 封面快照，确认时取较新的落盘选择。 */
+    /** Issue #271 终审：两份 USER 封面快照同毫秒，确认时以落盘队列为准。 */
     @Test fun confirmPrefersNewerUserCoverOverStaleSnapshot() = runBlocking {
         val repo = FakeItemRepository()
         val (service, store) = service(repo = repo)
@@ -277,7 +277,7 @@ class MuseImportV2DataTest {
         assertTrue(staleController.setCoverPhoto(sha256(jpeg(2)), editedAt = 2000))
         val stale = staleController.queue.single()
         val newerController = PendingConfirmController(listOf(queued))
-        assertTrue(newerController.setCoverPhoto(sha256(jpeg(3)), editedAt = 3000))
+        assertTrue(newerController.setCoverPhoto(sha256(jpeg(3)), editedAt = 2000))
         store.savePending(listOf(newerController.queue.single()))
         val saved = service.confirmPending(stale)
         assertEquals(sha256(jpeg(3)), saved.photoHash)

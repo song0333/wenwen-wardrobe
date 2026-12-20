@@ -1087,11 +1087,13 @@ fun mergePendingQueue(
             // 编辑件不在最新队列且未确认：可能是纠正新入队，保留；
             // 在最新队列的用编辑版（用户选择优先）。例外：落盘件封面是
             // 朋友改的（USER）而编辑快照不是时，旧快照不许把封面改回去
-            // （Issue #271 封面保护），其余字段仍用编辑版。
+            // （Issue #271 封面保护），其余字段仍用编辑版。时间相等时
+            // 以落盘队列为准，规则确定不靠运气。
             val latestItem = latestById[item.id]
             if (latestItem != null && latestItem.coverSource == ParamSource.USER &&
                 (item.coverSource != ParamSource.USER ||
-                    latestItem.coverEditedAt > item.coverEditedAt)
+                    latestItem.coverEditedAt >= item.coverEditedAt &&
+                        latestItem.photoHash != item.photoHash)
             ) {
                 item.copy(
                     photos = latestItem.photos,
@@ -1522,7 +1524,8 @@ class IntakeService(
         val queued = queueStore.loadPending().firstOrNull { it.id == rawItem.id }
         val item = if (queued != null && queued.coverSource == ParamSource.USER &&
             (rawItem.coverSource != ParamSource.USER ||
-                queued.coverEditedAt > rawItem.coverEditedAt)
+                queued.coverEditedAt >= rawItem.coverEditedAt &&
+                    queued.photoHash != rawItem.photoHash)
         ) {
             rawItem.copy(
                 photos = queued.photos,
