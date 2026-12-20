@@ -569,11 +569,13 @@ fun TagParamsSection(
                     val uncertain = spec.needsCheck(current)
                     val shortTitle = spec.title.substringBefore("（")
                     FlowChip(
-                        label = if (suggestion) {
-                            "$shortTitle · 建议填入 · 请核对"
-                        } else {
-                            "$shortTitle · ${spec.displayValue(current)}" +
-                                if (uncertain) " · 请核对" else ""
+                        // 高置信只露值省一屏高度，请核对与建议保留字段名定位；
+                        // 字段名在更多参数行与拉框标题里都有。
+                        label = when {
+                            suggestion -> "$shortTitle · 建议填入 · 请核对"
+                            uncertain ->
+                                "$shortTitle · ${spec.displayValue(current)} · 请核对"
+                            else -> spec.displayValue(current)
                         },
                         selected = uncertain,
                         onClick = { editingSpec = spec },
