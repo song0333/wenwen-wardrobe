@@ -253,6 +253,21 @@ async function main() {
     assert.equal(store.objects.size, 0);
     pass("负例：已领取状态下下载到仓库目录仍被拒，演示请求已清理");
 
+    const stateInRepo = join(HERE, "state-should-not-exist");
+    const guardId = "tryon-0000e2e5";
+    await createRequest(guardId, "person-e", "item-e");
+    const guarded = await cli(["claim", guardId], { TRYON_OPERATOR_STATE_DIR: stateInRepo });
+    const leaked = existsSync(stateInRepo);
+    if (leaked) rmSync(stateInRepo, { recursive: true, force: true });
+    assert.equal(guarded.status, 1);
+    assert.ok(guarded.stderr.includes("git 仓库"));
+    assert.equal(leaked, false, "no state written inside repo");
+    assert.equal(await appStatus(guardId), "queued", "claim refused before server call");
+    await cliOk(["claim", guardId]);
+    await cliOk(["fail", guardId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.equal(store.objects.size, 0);
+    pass("负例：状态目录在仓库内时 claim 在调用服务端前被拒，claimId 不落仓库");
+
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");
     assert.ok(!allOutput.includes(operatorToken), "operator token leaked to CLI output");

@@ -151,7 +151,19 @@ function requestDir(dir, id) {
   return join(dir, id);
 }
 
+function assertStateDirSafe(dir) {
+  // The state file holds claimId. If the state dir were inside a git
+  // worktree, claimId could be committed to the public repo by accident,
+  // so refuse before any server call (claiming first and failing to save
+  // would lose the claimId). cleanup is exempt: deleting must always work.
+  if (isInsideGitWorktree(dir))
+    throw new CliError(
+      "状态目录在 git 仓库内，拒绝写入含 claimId 的状态文件。" +
+      "去掉 TRYON_OPERATOR_STATE_DIR 用默认临时目录，或指向仓库外的临时目录。");
+}
+
 function saveState(dir, state) {
+  assertStateDirSafe(dir);
   ensurePrivateDir(dir);
   const file = stateFile(dir, state.id);
   const tmp = `${file}.tmp-${process.pid}`;
@@ -324,6 +336,7 @@ async function cmdList(client, flags) {
 
 async function cmdClaim(client, dir, id, flags) {
   requireId(id);
+  assertStateDirSafe(dir);
   const existing = loadState(dir, id);
   if (existing && existing.leaseExpiresAt &&
       Date.parse(existing.leaseExpiresAt) > Date.now()) {
