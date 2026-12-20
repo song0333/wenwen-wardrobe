@@ -116,7 +116,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
- * 标题和件数、右上角录入和设置、搜索框、固定筛选行（品类与排序
+ * 标题和件数、搜索框、固定筛选行（品类与排序
+ * 录入走底栏中间加号、设置走底栏设置 Tab，右上无重复圆钮（Issue #291）。
  * 下拉，不横滚，Issue #236）、三列单品网格。我的风格已移设置页，
  * 网格不再插口行。标题、搜索、筛选常驻网格外（Issue #255）：
  * 下滑搜索胶囊收成标题行放大镜圆钮，点圆钮原地展开聚焦，
@@ -417,8 +418,6 @@ fun WardrobeScreen(
                             }
                     },
                     isDemo = isDemo,
-                    onImportClick = { onNavigate(WenwenRoute.Import) },
-                    onSettingsClick = { onNavigate(WenwenRoute.Settings) },
                     searchCollapseProgress = collapseProgress,
                     onSearchClick = {
                         if (uiState !is WardrobeUiState.Content) {
@@ -730,8 +729,6 @@ fun WardrobeScreen(
 private fun WardrobeHeader(
     subtitle: String,
     isDemo: Boolean,
-    onImportClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     /** 搜索胶囊收起进度：0 展开不占位，1 收成放大镜圆钮（Issue #255）。 */
     searchCollapseProgress: Float = 0f,
     onSearchClick: () -> Unit = {},
@@ -764,28 +761,22 @@ private fun WardrobeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderCircleButtons(
-            onImportClick, onSettingsClick, searchCollapseProgress, onSearchClick,
-        )
+        HeaderSearchButton(searchCollapseProgress, onSearchClick)
     }
 }
 
 /**
- * 顶栏圆钮组：视觉圆钮 27dp、间距 10dp，右边缘对齐页边距，顶边缘对齐标题行。
- * 触摸盒仍为 44x48dp 并向内重叠，视觉位置不再被触摸盒推离右上角。
+ * 顶栏搜索收起圆钮（Issue #255）：展开态不占位，收起时扩到 37dp
+ * 放 27dp 放大镜圆钮。录入与设置已去重到底栏（Issue #291）。
  */
 @Composable
-private fun HeaderCircleButtons(
-    onImportClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+private fun HeaderSearchButton(
     searchCollapseProgress: Float = 0f,
     onSearchClick: () -> Unit = {},
 ) {
-    // 展开态宽 80 与原基准一致不预留搜索位；收起时扩到 117，
-    // 放大镜、录入、设置三个 27dp 圆钮间距各 10dp。
     Box(
         modifier = Modifier.size(
-            width = (80f + 37f * searchCollapseProgress).dp,
+            width = (37f * searchCollapseProgress).dp,
             height = 48.dp,
         ),
     ) {
@@ -794,31 +785,12 @@ private fun HeaderCircleButtons(
                 iconRes = R.drawable.ic_search,
                 description = "展开搜索",
                 onClick = onSearchClick,
-                modifier = Modifier.align(Alignment.TopStart)
+                modifier = Modifier.align(Alignment.TopEnd)
                     .graphicsLayer { alpha = searchCollapseProgress },
-                visualAlignment = Alignment.TopStart,
-                visualOffsetX = 16.dp,
+                visualAlignment = Alignment.TopEnd,
                 iconSize = 17.dp,
             )
         }
-        CircleIconButton(
-            iconRes = R.drawable.ic_plus,
-            description = "录入衣服",
-            onClick = onImportClick,
-            modifier = Modifier.align(Alignment.TopStart)
-                .offset(x = (4f + 33f * searchCollapseProgress).dp),
-            visualAlignment = Alignment.TopStart,
-            visualOffsetX = 12.dp,
-            iconSize = 17.dp,
-        )
-        CircleIconButton(
-            iconRes = R.drawable.ic_settings,
-            description = "打开设置",
-            onClick = onSettingsClick,
-            modifier = Modifier.align(Alignment.TopEnd),
-            visualAlignment = Alignment.TopEnd,
-            iconSize = 18.dp,
-        )
     }
 }
 

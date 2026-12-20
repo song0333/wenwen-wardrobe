@@ -25,6 +25,10 @@
 | bottomBarUnselected | 底栏未选中 | #6E6E6E | #D3C2AC | 未选中图标文字，暗色浅驼不虚 |
 | bottomBarPill | 底栏药丸 | #B98A5E 12% | #F2A7B8 20% | 滑动药丸托底，亮驼棕暗蜜桃 |
 | bottomBarPillPressed | 底栏药丸按下 | #B98A5E 18% | #F2A7B8 26% | 按下态透明度加深一档 |
+| bottomBarAdd | 底栏加号圆钮 | #B98A5E | #B98A5E | 中间凸起加号驼棕底（Issue #291） |
+| onBottomBarAdd | 加号本体 | #FFFFFF | #F3EDE4 | 亮白暗奶油 |
+| bottomBarAddBorder | 加号描边 | #FFFFFF | #F3EDE4 | 隔开毛玻璃，暗色奶油环 |
+| drawerScrim | 抽屉遮罩 | #000000 32% | #000000 32% | 加号抽屉模态遮罩（Issue #291） |
 | chipSelected / onChipSelected | 分类胶囊选中底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 分类和状态选中 |
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
@@ -58,7 +62,7 @@
 
 primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconStrokeWidth 1.8 圆头，单位 dp。searchFieldHeight/searchField 33/12，设计图实测，PR #18 已改齐。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。
 
-底栏 D2 定版：栏高 64、底距 12、总占用 76 不压缩，左右内缩 16，圆角 28，底栏图标本体 22，内容底部留白 92，单位 dp。选中态滑动药丸 76x52、圆角 26、滑动 160ms、按下缩放 0.95、选中放大 1.04、无 ripple、切换轻震动；只留药丸，蜜桃粉短线已移除（D5）。阴影用手工均匀阴影层，不用 Modifier.shadow（阴影透过半透明玻璃会留亮白横带，test.12 实测）；下移 3、模糊 6，亮色黑 8%、暗色黑 6%（Issue #145 真机反馈灰影过重，原下移 6、模糊 10、黑 16%）。只有 01 今日、02 衣橱、03 搭配带底栏。
+底栏 D2 加方案 A 定版（Issue #291）：栏高 64、底距 12、栏体总占用 76 不压缩，左右内缩 16，圆角 28，底栏图标本体 22，内容底部留白 92，单位 dp。四 Tab 五槽位均分栏宽，中间加号圆钮 56、凸起 8、加号本体 24、待确认粉点 10。选中态滑动药丸 56x52、圆角 26、滑动 160ms 跨加号淡出、按下缩放 0.95、选中放大 1.04、无 ripple、切换轻震动；只留药丸，蜜桃粉短线已移除（D5）。阴影用手工均匀阴影层，不用 Modifier.shadow（阴影透过半透明玻璃会留亮白横带，test.12 实测）；下移 3、模糊 6，亮色黑 8%、暗色黑 6%（Issue #145 真机反馈灰影过重，原下移 6、模糊 10、黑 16%）。只有 01 今日、02 衣橱、03 搭配、09 设置四个根页带底栏，二级页无底栏。
 
 图标：共享集三十八个 SVG（#49 定版，assets/icons/README.md 为清单），绘制网格 24，线宽 1.8，圆角线端。chevron-left、实心爱心、lock-open 缺失待补（D3），不许近似顶替。功能图标显示尺寸按契约逐项登记，可点区域不小于 44。缺图标先反馈缺失清单生成，不许随便找图标、文字符号、系统图标顶替。图标形状与设计图不一致判不通过，筛选图标以 assets/icons/filter.svg 两条滑杆为准。
 

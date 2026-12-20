@@ -299,10 +299,11 @@ class WardrobeSavedStateTest {
                             onNavigate = { showWardrobe = false },
                             state = WardrobeUiState.Content(demoWardrobeEntries),
                             isDemo = true,
+                            pendingCount = 1,
                         )
                     }
                 } else {
-                    // 借设置入口切走后，用同一回调切回，模拟 Tab 往返。
+                    // 借待确认横幅切走后，用空态录入入口切回，模拟 Tab 往返。
                     WardrobeScreen(
                         onNavigate = { showWardrobe = true },
                         state = WardrobeUiState.Empty,
@@ -313,12 +314,13 @@ class WardrobeSavedStateTest {
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .performTextInput("大衣")
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
-        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        composeRule.onNodeWithContentDescription("有 1 件待确认，点按去核对")
+            .performClick()
         // 先断言确实离页，防切页变量没记住时假绿。
         composeRule.onNodeWithText("还没有衣服，先录常穿的").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        composeRule.onNodeWithText("开始录入").performClick()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertExists()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()

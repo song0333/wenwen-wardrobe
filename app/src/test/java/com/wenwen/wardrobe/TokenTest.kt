@@ -6,11 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TokenTest {
-    @Test fun tabCountIsThree() {
-        // 三 Tab 封顶由界面结构保证，这里锁定令牌尺寸口径
+    @Test fun bottomBarTokensSchemeA() {
+        // Issue #291 方案 A：四 Tab 五槽位，药丸 56x52，
+        // 加号 56 凸起 8，栏高底距与内容留白不变
         assertEquals(24f, WenwenTokens.Size.tabIconSize.value)
         assertEquals(22f, WenwenTokens.BottomBar.iconSize.value)
         assertTrue(WenwenTokens.Spacing.minTouchTarget.value >= 44f)
+        assertEquals(56f, WenwenTokens.BottomBar.pillWidth.value)
+        assertEquals(52f, WenwenTokens.BottomBar.pillHeight.value)
+        assertEquals(56f, WenwenTokens.BottomBar.addButtonSize.value)
+        assertEquals(8f, WenwenTokens.BottomBar.addButtonProtrusion.value)
+        assertEquals(10f, WenwenTokens.BottomBar.addDotSize.value)
+        assertEquals(5, WenwenTokens.BottomBar.slotCount)
+        assertEquals(92f, WenwenTokens.BottomBar.contentBottomPadding.value)
     }
     @Test fun bottomBarShadowStaysLight() {
         // Issue #145：胶囊下方灰影过重，下移 3dp、模糊 6dp、

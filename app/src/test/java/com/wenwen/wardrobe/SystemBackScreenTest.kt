@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.repository.ItemRepository
@@ -128,17 +129,16 @@ class SystemBackScreenTest {
 
     @Test fun settingsSecondarySystemBackStepByStep() {
         composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
-        composeRule.onNodeWithContentDescription("衣橱").performClick()
-        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        // 设置是底栏第 4 个 Tab（Issue #291）：二级页返回设置根页，
+        // 设置根页系统返回回今日，不再回衣橱
+        composeRule.onNodeWithContentDescription("设置").performClick()
         composeRule.onNodeWithText("主题外观").assertIsDisplayed()
-        composeRule.onNodeWithText("通知").performScrollTo().performClick()
+        composeRule.onNodeWithText("通知").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         systemBack()
         assertFalse(activity.isFinishing)
         // 设置列表保留滚动位置，主题外观可能在首屏上方，只断言存在
         composeRule.onNodeWithText("主题外观").assertExists()
-        systemBack()
-        assertFalse(activity.isFinishing)
-        composeRule.onNodeWithText("我的衣橱").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
