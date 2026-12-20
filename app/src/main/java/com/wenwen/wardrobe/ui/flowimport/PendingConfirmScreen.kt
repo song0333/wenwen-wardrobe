@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -770,25 +771,28 @@ fun PendingConfirmScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PendingNavText("上一件", enabled = !confirming && position > 0) {
+                PendingNavText("上一件", enabled = !confirming && position > 0, horizontalPadding = 6.dp) {
                     if (controller.moveIn(orderIds, -1)) refresh(null)
                 }
                 Text(
                     if (position >= 0) "第 ${position + 1} / ${orderIds.size} 件" else "还剩 $remaining 件",
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 PendingNavText(
                     "下一件",
                     enabled = !confirming && position >= 0 && position < orderIds.lastIndex,
+                    horizontalPadding = 6.dp,
                 ) {
                     if (controller.moveIn(orderIds, 1)) refresh(null)
                 }
-                PendingNavText("回总览", enabled = !confirming) {
+                PendingNavText("回总览", enabled = !confirming, horizontalPadding = 6.dp) {
                     inDetail = false
                     refresh(null)
                 }
-                PendingNavText("删除这件", enabled = !confirming) {
+                PendingNavText("删除这件", enabled = !confirming, horizontalPadding = 6.dp) {
                     val deleted = controller.deleteById(item.id, orderIds)
                     if (deleted != null) {
                         lastDeleted = deleted
@@ -1054,19 +1058,26 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
 }
 
 @Composable
-private fun PendingNavText(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun PendingNavText(
+    label: String,
+    enabled: Boolean,
+    horizontalPadding: Dp = 12.dp,
+    onClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
             .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .semantics { contentDescription = label }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = WenwenTokens.Typography.caption,
             color = if (enabled) colors.accentCamel else colors.textSecondary,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -1529,12 +1540,13 @@ private fun PendingForm(
     }
     Spacer(Modifier.height(4.dp))
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RequiredLabel(
             "季节（必填）",
             uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
+            stacked = PendingField.SEASON in item.unverifiedRequiredFields,
         )
         listOf(
             Season.SPRING to "春",
@@ -1578,10 +1590,40 @@ private fun PendingForm(
     }
 }
 
-/** 必填行内标签（Issue #298 一屏）：请核对就近标在行内，不另占一行。 */
+/**
+ * 必填行内标签（Issue #298 一屏）：请核对就近标在行内，不另占一行。
+ * 季节行还要放四季胶囊与核对无误按钮，361dp 内单行标签会把按钮
+ * 挤出右缘；不确定时标签改两行叠排（行高仍由 44dp 胶囊决定，
+ * 不增高），按钮完整显示、触摸目标不缩。
+ */
 @Composable
-private fun RequiredLabel(text: String, uncertain: Boolean) {
+private fun RequiredLabel(text: String, uncertain: Boolean, stacked: Boolean = false) {
     val colors = LocalWenwenColors.current
+    if (stacked) {
+        Column(
+            modifier = Modifier.semantics {
+                contentDescription = "$text，不确定，请核对"
+            },
+        ) {
+            Text(
+                text.substringBefore("（"),
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                "请核对",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        return
+    }
     Text(
         text.substringBefore("（") + if (uncertain) " · 请核对" else " · 必填",
         style = WenwenTokens.Typography.caption.copy(
@@ -1618,6 +1660,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
                 .copy(fontWeight = FontWeight.SemiBold),
             color = colors.accentCamel,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }

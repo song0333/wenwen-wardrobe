@@ -128,9 +128,31 @@ class TagParamsLayers298ScreenTest {
         // 确认吸底：361x681 不滚动也能点确认；更多参数行在折叠区，
         // 零滚动整表可见尚未达成（见 PR 未验证），这里只断言可达。
         composeRule.onNodeWithText("确认入库，下一件").assertIsDisplayed()
+        // 先断言未滚动时季节按钮与删除单行，再滚动验更多参数可达。
+        assertSeasonAcceptAndDeleteFit()
         composeRule.onNodeWithContentDescription("展开更多参数")
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("跳过这件").assertIsDisplayed()
+    }
+
+    /**
+     * 截图可见缺陷回归（361 宽）：季节行核对无误按钮不得被右缘截断，
+     * 底部删除这件不得折成两行；681 与 800 两视口共用同一断言。
+     */
+    private fun assertSeasonAcceptAndDeleteFit() {
+        val accept = composeRule
+            .onNodeWithContentDescription("季节（必填） 核对无误，接受原值")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("accept left=${accept.left}", accept.left >= 0f)
+        assertTrue("accept right=${accept.right}", accept.right <= 341f)
+        assertTrue("accept width=${accept.width}", accept.width >= 64f)
+        assertTrue("accept height=${accept.height}", accept.height >= 44f)
+        val delete = composeRule.onNodeWithText("删除这件")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("delete left=${delete.left}", delete.left >= 0f)
+        assertTrue("delete right=${delete.right}", delete.right <= 341f)
+        // 单行 caption 高约 18dp，折两行约 36dp，取 24dp 为界。
+        assertTrue("delete height=${delete.height}", delete.height <= 24f)
     }
 
     @Test fun missingSeasonHintAndSkipKeepsQueue() {
@@ -246,6 +268,15 @@ class TagParamsLayers298At800ScreenTest {
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val skip = composeRule.onNodeWithText("跳过这件")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val accept = composeRule
+            .onNodeWithContentDescription("季节（必填） 核对无误，接受原值")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("accept right=${accept.right}", accept.right <= 341f)
+        assertTrue("accept width=${accept.width}", accept.width >= 64f)
+        val delete = composeRule.onNodeWithText("删除这件")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("delete right=${delete.right}", delete.right <= 341f)
+        assertTrue("delete height=${delete.height}", delete.height <= 24f)
         listOf(confirm, more, skip).forEach { bounds ->
             assertTrue("top=${bounds.top}", bounds.top >= 0f)
             assertTrue("bottom=${bounds.bottom}", bounds.bottom <= 800f)
