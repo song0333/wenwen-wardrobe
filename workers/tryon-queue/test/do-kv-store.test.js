@@ -29,10 +29,10 @@ class FakeDoStorage {
     this.db = new DatabaseSync(":memory:");
     this.sql = {
       exec: (query, ...bindings) => {
-        if (bindings.length === 0 && query.includes(";")) {
-          this.db.exec(query);
-          return { toArray: () => [], rowsRead: 0, rowsWritten: 0 };
-        }
+        // Pin single-statement exec: the DO constructor must not rely
+        // on multi-statement scripts (codex review of PR #276, P1).
+        if (query.trim().replace(/;$/, "").includes(";"))
+          throw new Error("multi-statement exec not allowed in fake DO");
         const stmt = this.db.prepare(query);
         if (/^\s*(SELECT|INSERT|UPDATE|DELETE)[\s\S]*\bRETURNING\b/i.test(query) ||
             /^\s*SELECT/i.test(query)) {

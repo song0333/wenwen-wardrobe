@@ -636,6 +636,14 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       throw err.stateConflict("结果尚未就绪或已不可下载");
     const obj = await store.getObject(record.result.key);
     if (!obj) throw err.stateConflict("结果对象已删除");
+    // Re-check after the object read (same pattern as downloadInput):
+    // a cancel/ack that landed while KV was being read - including
+    // the window where a KV delete is still propagating and the
+    // bytes above are stale - must not receive the result.
+    const fresh = await store.get(id);
+    if (!fresh || fresh.status !== "result_ready" ||
+        fresh.result?.key !== record.result.key)
+      throw err.stateConflict("结果已不可下载");
     return new Response(obj.bytes, {
       status: 200,
       headers: {

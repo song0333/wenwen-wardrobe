@@ -851,3 +851,24 @@ test("P2 readBodyBounded reassembles many chunks, exact cap ok, over cap 413 and
   );
   assert.equal(cancelled, true, "over-cap stream is cancelled, not drained");
 });
+
+test("result download racing cancel: re-check after object read rejects stale bytes", async () => {
+  const { store, handler } = setup();
+  await createOk(handler);
+  const claimed = await claimOk(handler);
+  await uploadResultOk(handler, claimed.claimId);
+  // Simulate KV delete propagation: the object read returns bytes even
+  // though a cancel lands (and deletes) during the read.
+  const realGetObject = store.getObject.bind(store);
+  store.getObject = async (key) => {
+    const obj = await realGetObject(key);
+    const cancel = await handler(req("/v1/requests/tryon-00000001/cancel", {
+      method: "POST", token: APP,
+    }));
+    assert.equal(cancel.status, 200);
+    return obj;
+  };
+  const res = await handler(req("/v1/requests/tryon-00000001/result", { token: APP }));
+  assert.equal(res.status, 409);
+  assert.equal(await statusOf(handler), "cancelled");
+});

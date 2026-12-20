@@ -191,7 +191,8 @@ export class MemoryStore {
 // user's explicit approval before anything is created or billed.
 // ---------------------------------------------------------------------------
 
-export const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS tryon_requests (
+export const CREATE_TABLE_STATEMENTS = [
+`CREATE TABLE IF NOT EXISTS tryon_requests (
   id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -206,19 +207,23 @@ export const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS tryon_requests (
   fail_reason TEXT,
   content_hash TEXT NOT NULL,
   pending_delete_keys_json TEXT NOT NULL DEFAULT '[]'
-);
-CREATE INDEX IF NOT EXISTS idx_tryon_status_created
-  ON tryon_requests (status, created_at);
-CREATE INDEX IF NOT EXISTS idx_tryon_updated_at
-  ON tryon_requests (updated_at);
-CREATE TABLE IF NOT EXISTS pending_deletes (
+)`,
+`CREATE INDEX IF NOT EXISTS idx_tryon_status_created
+  ON tryon_requests (status, created_at)`,
+`CREATE INDEX IF NOT EXISTS idx_tryon_updated_at
+  ON tryon_requests (updated_at)`,
+`CREATE TABLE IF NOT EXISTS pending_deletes (
   key TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
   last_attempt_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
-  ON pending_deletes (last_attempt_at, created_at);`;
+)`,
+`CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
+  ON pending_deletes (last_attempt_at, created_at)`,
+];
+// Joined form kept for schema-parity checks; the DO executes the
+// statements one by one (see TryonQueueDO constructor).
+export const CREATE_TABLE_SQL = CREATE_TABLE_STATEMENTS.join(";\n") + ";";
 
 const COLUMNS = {
   status: "status",
@@ -528,8 +533,12 @@ export class TryonQueueDO {
     this.ctx = ctx;
     this.sql = ctx.storage.sql;
     // Same tables as D1 (schema.sql); the DO creates them itself, so
-    // there is no separate schema step at deployment time.
-    this.sql.exec(CREATE_TABLE_SQL);
+    // there is no separate schema step at deployment time. One
+    // statement per exec: Cloudflare documents multi-statement exec
+    // as supported, but single statements remove any doubt about
+    // bindings/cursor semantics and let the fake in tests pin it.
+    for (const statement of CREATE_TABLE_STATEMENTS)
+      this.sql.exec(statement);
   }
 
   async fetch(request) {
