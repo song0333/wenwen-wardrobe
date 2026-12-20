@@ -84,11 +84,13 @@ class TryOnResultWriteback(
                 // 锁内现读数据库判重：同 id 优先，同单品集合已保存过
                 // 就挂那一行，不重复建搭配（与收藏回写同口径）。
                 val outfits = repository.observeOutfits().first()
+                // 先按 id 找，找不到再按单品集合找：两类候选同时
+                // 存在时不能让排在前面的同集合行抢走请求 id 那行。
                 val existing = outfits.firstOrNull {
-                    it.deletedAt == null &&
-                        (it.id == outfitId ||
-                            (itemIds.isNotEmpty() &&
-                                it.itemIds.toSet() == itemIds.toSet()))
+                    it.deletedAt == null && it.id == outfitId
+                } ?: outfits.firstOrNull {
+                    it.deletedAt == null && itemIds.isNotEmpty() &&
+                        it.itemIds.toSet() == itemIds.toSet()
                 }
                 if (existing != null) {
                     val updated = repository.updateTryOnPhotoHash(existing.id, hash)

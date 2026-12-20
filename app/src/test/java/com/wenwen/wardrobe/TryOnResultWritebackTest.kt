@@ -152,6 +152,24 @@ class TryOnResultWritebackTest {
         assertTrue(repository.rows["saved-1"]!!.tryOnPhotoHash != null)
     }
 
+    @Test fun idMatchWinsOverEarlierSameItemSetRow() = runBlocking {
+        val dir = tempFolder.newFolder()
+        // 同单品集合行排在前面、请求 id 行排在后面：必须挂 id 行，
+        // 不能被先命中的同集合行抢走（终审 P1 回归）。
+        val repository = FakeOutfitRepository(
+            listOf(
+                Outfit(id = "saved-other", name = "同集合", itemIds = listOf("item-2", "item-1")),
+                Outfit(id = "outfit-1", name = "请求套", itemIds = listOf("item-1", "item-2")),
+            ),
+        )
+        val result = writeback(repository, photoStore(dir))
+            .writeback("outfit-1", listOf("item-1", "item-2"), bytes)
+        assertTrue(result is TryOnWritebackResult.Linked)
+        val hash = (result as TryOnWritebackResult.Linked).photoHash
+        assertEquals(hash, repository.rows["outfit-1"]!!.tryOnPhotoHash)
+        assertEquals(null, repository.rows["saved-other"]!!.tryOnPhotoHash)
+    }
+
     @Test fun legacyRequestWithoutSnapshotSavedNotLinked() = runBlocking {
         val dir = tempFolder.newFolder()
         val repository = FakeOutfitRepository()
