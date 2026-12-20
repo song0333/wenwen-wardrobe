@@ -231,8 +231,8 @@ class TodayScreenTest {
             .onNodeWithContentDescription("查看天气，打开本地天气应用")
             .getBoundsInRoot()
         assertTrue(
-            "天气热区高 ${weatherBounds.height} 应不小于 44dp",
-            weatherBounds.height >= 44.dp,
+            "天气热区高 ${weatherBounds.bottom - weatherBounds.top} 应不小于 44dp",
+            weatherBounds.bottom - weatherBounds.top >= 44.dp,
         )
         composeRule.onNodeWithContentDescription("查看天气，打开本地天气应用")
             .performClick()
