@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
@@ -139,7 +140,9 @@ class FlowEditScreenTest {
         composeRule.onNodeWithText("就穿这套").performClick()
         assertTrue(confirmed)
         composeRule.onNodeWithText("已记入记录").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
+            .performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         assertTrue(corrected)
         composeRule.onNodeWithText("就穿这套").assertIsDisplayed()
     }

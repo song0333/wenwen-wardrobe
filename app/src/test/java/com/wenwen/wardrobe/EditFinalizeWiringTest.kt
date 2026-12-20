@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -282,7 +283,8 @@ class EditFinalizeWiringTest {
         composeRule.onNodeWithText("已记入记录").assertExists()
         // 误确认纠正真实撤销，回到可确认状态。
         composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
-            .performScrollTo().performClick()
+            .performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("就穿这套").assertExists()
     }
@@ -433,7 +435,8 @@ class EditFinalizeWiringTest {
                 assertEquals(1, wears.observeWearRecords("real-top").first().size)
             }
             composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
-                .performScrollTo().performClick()
+                .performScrollTo()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("就穿这套").fetchSemanticsNodes().isNotEmpty()
             }
