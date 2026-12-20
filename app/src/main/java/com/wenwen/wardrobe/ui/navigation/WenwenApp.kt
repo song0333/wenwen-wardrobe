@@ -81,6 +81,7 @@ import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
 import com.wenwen.wardrobe.ui.flowselector.selectorUiState
 import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchItem
 import com.wenwen.wardrobe.ui.match.MatchSavedState
 import com.wenwen.wardrobe.ui.match.MatchSavedStateSaver
 import com.wenwen.wardrobe.ui.match.MatchScreen
@@ -4277,6 +4278,57 @@ fun WenwenApp(
                         }
                     },
                     isDemo = resolution is ItemResolution.Demo,
+                    onUseInOutfit = { id ->
+                        // 用它搭一套默认锁定本件（信任批 P0-3）：
+                        // 候选池优先、Room 最新数据回退，与衣橱
+                        // 「用它搭」同一口径（Issue #236），再多
+                        // 锁定一步。演示会话的演示件不在演示池时
+                        // 按演示数据构造，只在演示会话内用，
+                        // 不把演示 id 注入生产搭配。换件加锁定
+                        // 全成才切搭配页；失败留在详情明说，
+                        // 原选择与原锁定不被破坏。
+                        val item = matchController.poolItems
+                            .firstOrNull { it.id == id }
+                            ?: roomItems?.firstOrNull { it.id == id }
+                                ?.toMatchItem()
+                            ?: (resolution as? ItemResolution.Demo)
+                                ?.takeIf { demoSession }
+                                ?.item
+                                ?.takeIf { it.id == id }
+                                ?.let { demo ->
+                                    MatchItem(
+                                        id = demo.id,
+                                        slot = matchSlotFor(demo.category),
+                                        name = demo.name,
+                                        detail = demo.meta,
+                                        kind = when (
+                                            matchSlotFor(demo.category)
+                                        ) {
+                                            MatchSlot.TOP -> GarmentKind.TOP
+                                            MatchSlot.BOTTOM ->
+                                                GarmentKind.BOTTOM
+                                            MatchSlot.OUTERWEAR ->
+                                                GarmentKind.COAT
+                                            MatchSlot.SHOES ->
+                                                GarmentKind.SHOES
+                                            MatchSlot.ACCESSORY ->
+                                                GarmentKind.BAG
+                                        },
+                                        imageRes = demo.imageRes,
+                                        category = demo.category,
+                                    )
+                                }
+                        when {
+                            item == null -> detailExternalMessage =
+                                "这件衣服还没同步好，稍后再试。"
+                            matchController.selectAndLock(item) -> {
+                                detailExternalMessage = null
+                                navigator.navigate(WenwenRoute.Match)
+                            }
+                            else -> detailExternalMessage =
+                                "搭配正在保存，这件没能换上，稍后再试。"
+                        }
+                    },
                     externalMessage = detailExternalMessage,
                     photoFileFor = photoFileFor,
                     reduceMotion = reduceMotion,

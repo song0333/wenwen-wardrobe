@@ -175,6 +175,54 @@ class MatchControllerTest {
         assertTrue(controller.replace(MatchSlot.TOP, whiteShirt))
     }
 
+    /** 信任批 P0-3：详情用它搭一套换进本件并锁定，锁着另一件也换。 */
+    @Test
+    fun selectAndLockReplacesLockedOtherAndLocks() {
+        val controller = demoMatchController()
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        val stripe = demoMatchPool.first { it.id == "top-stripe" }
+        assertTrue(controller.selectAndLock(stripe))
+        assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertEquals(listOf("top-stripe"), controller.lockedItemIds())
+        // 锁定后随机换一件与补全都不动本件
+        controller.randomReplaceOne()
+        assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
+    }
+
+    /** 信任批 P0-3：本件已选且已锁定时重复点保持锁定，不解锁。 */
+    @Test
+    fun selectAndLockSameLockedItemKeepsLock() {
+        val controller = demoMatchController()
+        val knit = demoMatchPool.first { it.id == "top-knit" }
+        assertTrue(controller.selectAndLock(knit))
+        assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertEquals(1, controller.lockedCount)
+    }
+
+    /** 信任批 P0-3：空部位也能换进本件并锁定。 */
+    @Test
+    fun selectAndLockFillsEmptySlotAndLocks() {
+        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val canvas = demoMatchPool.first { it.id == "bag-canvas" }
+        assertTrue(controller.selectAndLock(canvas))
+        assertEquals("bag-canvas", controller.itemOf(MatchSlot.ACCESSORY)?.id)
+        assertTrue(controller.isLocked(MatchSlot.ACCESSORY))
+    }
+
+    /** 信任批 P0-3：保存中拒绝换件锁定，原选择与原锁定原样不动。 */
+    @Test
+    fun selectAndLockWhileSavingLeavesSelectionAndLockUntouched() {
+        val controller = demoMatchController()
+        assertTrue(controller.beginSave() != null)
+        val stripe = demoMatchPool.first { it.id == "top-stripe" }
+        assertFalse(controller.selectAndLock(stripe))
+        assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertEquals(MatchSaveState.Saving, controller.saveState)
+    }
+
     /** Issue #235：真随机只换一件未锁定部位，锁定件永不动，种子可复现。 */
     @Test
     fun randomReplaceOneIsRandomAndKeepsLocked() {
