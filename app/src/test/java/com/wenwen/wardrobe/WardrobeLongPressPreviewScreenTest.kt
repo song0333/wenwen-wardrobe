@@ -79,6 +79,60 @@ class WardrobeLongPressPreviewScreenTest {
         assertEquals("a", opened)
     }
 
+    @Test fun nonFirstCoverLandsOnCoverPage() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(listOf(entry())),
+                    itemPhotosFor = {
+                        listOf(
+                            ItemPhoto(
+                                id = "p1", itemId = "a", photoHash = "hash-a",
+                                sortOrder = 0, caption = "侧面",
+                            ),
+                            ItemPhoto(
+                                id = "p2", itemId = "a", photoHash = "hash-b",
+                                sortOrder = 1, isCover = true, caption = "正面",
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            "浅蓝长款连帽羽绒服，浅蓝，共 2 张照片",
+        ).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 / 2").assertIsDisplayed()
+        composeRule.onNodeWithText("正面").assertIsDisplayed()
+    }
+
+    @Test fun photoLoadFailureShowsRetryAndRecovers() {
+        var attempts = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(listOf(entry())),
+                    itemPhotosFor = {
+                        attempts++
+                        if (attempts == 1) error("boom")
+                        photos()
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            "浅蓝长款连帽羽绒服，浅蓝，共 2 张照片",
+        ).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("多图没读出来，先看封面").assertIsDisplayed()
+        composeRule.onNodeWithText("重新读取").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 / 2").assertIsDisplayed()
+    }
+
     @Test fun moreMenuDeleteRequiresConfirmation() {
         var deleted: String? = null
         composeRule.setContent {

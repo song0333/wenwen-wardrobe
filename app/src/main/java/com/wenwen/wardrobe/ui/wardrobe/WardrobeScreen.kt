@@ -631,22 +631,30 @@ fun WardrobeScreen(
                 },
                 onOpenDetail = {
                     previewEntry = null
+                    previewPhotoState = null
+                    previewPhotoFailed = false
                     onOpenItem(entry.id)
                 },
                 onEdit = onEditItem?.let { edit ->
                     {
                         previewEntry = null
+                        previewPhotoState = null
+                        previewPhotoFailed = false
                         edit(entry.id)
                     }
                 },
                 onUseInOutfit = onUseInOutfit?.let { use ->
                     {
                         previewEntry = null
+                        previewPhotoState = null
+                        previewPhotoFailed = false
                         use(entry.id)
                     }
                 },
                 onDelete = {
                     previewEntry = null
+                    previewPhotoState = null
+                    previewPhotoFailed = false
                     onDeleteRequested(entry.id)
                 },
             )
