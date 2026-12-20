@@ -20,6 +20,9 @@ import androidx.core.view.WindowCompat
 
 val LocalWenwenColors = staticCompositionLocalOf { WenwenTokens.lightColors }
 
+/** 当前是否暗色（跟随应用内手动亮暗，不只系统），亮暗双版图标资产据此选图。 */
+val LocalWenwenDarkTheme = staticCompositionLocalOf { false }
+
 /** 当前内容字体缩放倍率，内容文字据此 scaledContent，界面小字不读它。 */
 val LocalContentFontScale = staticCompositionLocalOf { 1f }
 
@@ -103,6 +106,7 @@ fun WenwenWardrobeTheme(
     // fontScale 不动（fluxdo 口径，不改 LocalDensity 以免误伤按钮/角标/底栏）。
     CompositionLocalProvider(
         LocalWenwenColors provides tokens,
+        LocalWenwenDarkTheme provides darkTheme,
         LocalContentFontScale provides contentFontScale,
     ) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)

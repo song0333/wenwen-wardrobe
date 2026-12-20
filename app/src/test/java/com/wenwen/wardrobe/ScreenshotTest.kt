@@ -77,7 +77,11 @@ import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDrawerContent
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
@@ -683,8 +687,8 @@ MyOutfitsShot(
         capture("src/test/screenshots/wardrobe-content-dark.png")
     }
 
-    // 搜索胶囊收起态（Issue #255）：标题行放大镜圆钮加常驻筛选行，
-    // 361x800 亮暗基准；展开态沿用 wardrobe-content 基准。
+    // 双图标收起态（Issue #361）：标题行搜索加筛选并排，筛选带已应用
+    // 角标 2（季节加色系），已选胶囊随网格滚；展开态沿用 wardrobe-content。
     @Test fun wardrobeContentCollapsedLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -692,6 +696,10 @@ MyOutfitsShot(
                     WardrobeUiState.Content(demoWardrobeEntries),
                     isDemo = true,
                     initialSearchCollapsed = true,
+                    initialParamFilter = WardrobeParamFilter(
+                        seasons = setOf(Season.SPRING),
+                        colorFamily = ColorFamily.BEIGE_BROWN,
+                    ),
                 )
             }
         }
@@ -705,6 +713,10 @@ MyOutfitsShot(
                     WardrobeUiState.Content(demoWardrobeEntries),
                     isDemo = true,
                     initialSearchCollapsed = true,
+                    initialParamFilter = WardrobeParamFilter(
+                        seasons = setOf(Season.SPRING),
+                        colorFamily = ColorFamily.BEIGE_BROWN,
+                    ),
                 )
             }
         }
@@ -831,6 +843,7 @@ MyOutfitsShot(
         isDemo: Boolean = false,
         photoFileFor: (String) -> java.io.File? = { null },
         initialSearchCollapsed: Boolean = false,
+        initialParamFilter: WardrobeParamFilter = WardrobeParamFilter(),
     ) {
         // 与生产宿主同一脚手架：底栏悬浮叠加，内容铺满整屏（Issue #164）。
         WenwenShell(
@@ -842,6 +855,7 @@ MyOutfitsShot(
                 onNavigate = {},
                 state = state,
                 initialQuery = initialQuery,
+                initialParamFilter = initialParamFilter,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
                 // 收起态基准直接落终态，不依赖动画时序。
@@ -2077,6 +2091,49 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) { WardrobeFilterScreenshotContent() }
         }
         capture("src/test/screenshots/wardrobe-filter-dark.png")
+    }
+
+    // 筛选抽屉展开态（Issue #361）：草稿含品类、季节、色系与非默认排序，
+    // 361x800 亮暗基准，截抽屉内容贴底，与展开、收起三态成组。
+    @Test fun wardrobeFilterDrawerLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeFilterDrawerScreenshotContent()
+            }
+        }
+        capture("src/test/screenshots/wardrobe-filter-drawer-light.png")
+    }
+
+    @Test fun wardrobeFilterDrawerDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeFilterDrawerScreenshotContent()
+            }
+        }
+        capture("src/test/screenshots/wardrobe-filter-drawer-dark.png")
+    }
+
+    @Composable
+    private fun WardrobeFilterDrawerScreenshotContent() {
+        Box(
+            Modifier.fillMaxSize()
+                .background(LocalWenwenColors.current.pageBackground),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            WardrobeFilterDrawerContent(
+                draft = WardrobeFilterDraft(
+                    category = WardrobeFilter.TOP,
+                    paramFilter = WardrobeParamFilter(
+                        seasons = setOf(Season.SPRING),
+                        colorFamily = ColorFamily.BEIGE_BROWN,
+                    ),
+                    sort = WardrobeSort.NAME,
+                ),
+                onDraftChange = {},
+                onApply = {},
+                onDismiss = {},
+            )
+        }
     }
 
     // 升级弹窗（Issue #157）：标题版本号，正文升级详情，361x800 亮暗。

@@ -1,0 +1,52 @@
+name: Record 361 screenshots (temporary)
+on:
+  push:
+    branches: [feat/361-wardrobe-filter-one-row]
+    paths: [.github/workflows/record-361.yml]
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6-record361
+          restore-keys: robolectric-android-all-14-robolectric-10818077-i6-
+      - name: Record wardrobe filter one row baselines
+        run: >
+          ./gradlew :app:recordRoborazziDebug --no-daemon
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeBadgeLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeBadgeDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeContentLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeContentDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeContentCollapsedLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeContentCollapsedDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeRealLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeRealDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLoadingLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLoadingDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeNoResultLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeNoResultDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeFilterLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeFilterDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeFilterDrawerLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeFilterDrawerDark"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.addDrawerLight"
+          --tests "com.wenwen.wardrobe.ScreenshotTest.addDrawerDark"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wardrobe-filter-361
+          path: app/src/test/screenshots/*.png

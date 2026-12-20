@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 搜索胶囊（Issue #255）：下滑收图标、点图标展开、有词不收、筛选常驻。 */
+/** 搜索与筛选收起（Issue #255/#361）：下滑双图标收标题行、点放大镜展开、有词可收。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -31,27 +31,13 @@ class WardrobeSearchCapsuleScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun collapseDecisionNeedsThresholdEmptyQueryAndNoFocus() {
-        val threshold = 72f
-        assertFalse(
-            wardrobeSearchShouldCollapse(71f, threshold, "", false, true),
-        )
-        assertTrue(
-            wardrobeSearchShouldCollapse(72f, threshold, "", false, true),
-        )
-        // 有词不收，空格也算词；聚焦输入不收；非内容态不收。
-        assertFalse(
-            wardrobeSearchShouldCollapse(200f, threshold, "针织", false, true),
-        )
-        assertFalse(
-            wardrobeSearchShouldCollapse(200f, threshold, " ", false, true),
-        )
-        assertFalse(
-            wardrobeSearchShouldCollapse(200f, threshold, "", true, true),
-        )
-        assertFalse(
-            wardrobeSearchShouldCollapse(200f, threshold, "", false, false),
-        )
+    fun collapseDecisionNeedsThresholdAndNoFocus() {
+        val threshold = 144f
+        assertFalse(wardrobeSearchShouldCollapse(143f, threshold, false, true))
+        assertTrue(wardrobeSearchShouldCollapse(144f, threshold, false, true))
+        // 有搜索词也可收起（判定不看词）；聚焦输入不收；非内容态不收。
+        assertFalse(wardrobeSearchShouldCollapse(400f, threshold, true, true))
+        assertFalse(wardrobeSearchShouldCollapse(400f, threshold, false, false))
     }
 
     @Test
@@ -98,7 +84,7 @@ class WardrobeSearchCapsuleScreenTest {
     }
 
     @Test
-    fun collapsedShowsSearchButtonAndResidentFiltersThenExpandsOnClick() {
+    fun collapsedShowsDualIconsThenExpandsOnSearchClick() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 WardrobeScreen(
@@ -110,21 +96,21 @@ class WardrobeSearchCapsuleScreenTest {
                 )
             }
         }
-        // 收起态：标题行放大镜圆钮在，筛选行常驻，搜索框不在。
-        composeRule.onNodeWithContentDescription("展开搜索").assertIsDisplayed()
-        composeRule.onNodeWithText("季节").assertIsDisplayed()
+        // 收起态：标题行搜索与筛选双图标并排，搜索框不在，旧筛选行不平铺。
+        composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
+        composeRule.onNodeWithText("季节").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
-        // 点圆钮原地展开回完整搜索框。
-        composeRule.onNodeWithContentDescription("展开搜索").performClick()
+        // 点放大镜原地展开回搜索加筛选一行。
+        composeRule.onNodeWithContentDescription("搜索").performClick()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("展开搜索")
-            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
     }
 
     @Test
-    fun queryKeepsSearchExpanded() {
+    fun queryCanCollapseAndExpandKeepsQuery() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 WardrobeScreen(
@@ -137,10 +123,13 @@ class WardrobeSearchCapsuleScreenTest {
                 )
             }
         }
-        // 有搜索词强制展开，词留着显示，不收成图标。
+        // 有搜索词也可收起（Issue #361），词继续生效；点放大镜展开原词保留。
+        composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("搜索").performClick()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("展开搜索")
-            .assertDoesNotExist()
+        composeRule.onNodeWithText("针织").assertIsDisplayed()
     }
 }
