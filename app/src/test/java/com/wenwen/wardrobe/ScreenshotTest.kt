@@ -1277,7 +1277,7 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("全选").performClick()
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
-        composeRule.onNodeWithContentDescription("批量改季节弹窗").captureRoboImage(filePath = "src/test/screenshots/flow-import-pending-batch-season-light.png", roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f)))
+        captureDialog("src/test/screenshots/flow-import-pending-batch-season-light.png")
     }
 
     @Test fun flowImportPendingBatchSeasonDark() {
@@ -1288,7 +1288,7 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("全选").performClick()
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
-        composeRule.onNodeWithContentDescription("批量改季节弹窗").captureRoboImage(filePath = "src/test/screenshots/flow-import-pending-batch-season-dark.png", roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f)))
+        captureDialog("src/test/screenshots/flow-import-pending-batch-season-dark.png")
     }
 
     @Test fun importMuseSummaryLight() {
@@ -1318,13 +1318,7 @@ class ScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("标签包导入摘要弹窗")
-            .captureRoboImage(
-                filePath = "src/test/screenshots/import-muse-summary-light.png",
-                roborazziOptions = RoborazziOptions(
-                    compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
-                ),
-            )
+        captureDialog("src/test/screenshots/import-muse-summary-light.png")
     }
 
     @Test fun importMuseSummaryDark() {
@@ -1354,13 +1348,7 @@ class ScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("标签包导入摘要弹窗")
-            .captureRoboImage(
-                filePath = "src/test/screenshots/import-muse-summary-dark.png",
-                roborazziOptions = RoborazziOptions(
-                    compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
-                ),
-            )
+        captureDialog("src/test/screenshots/import-muse-summary-dark.png")
     }
 
     @Test fun importContentLight() {
