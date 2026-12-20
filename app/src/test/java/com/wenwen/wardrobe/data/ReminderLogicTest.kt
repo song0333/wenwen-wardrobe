@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.data
 
+import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.settings.ReminderContent
 import com.wenwen.wardrobe.data.settings.ReminderLogic
 import java.time.LocalDate
@@ -87,5 +88,14 @@ class ReminderLogicTest {
         assertTrue(
             ReminderLogic.backupOverdueForPush(now - 31L * 24 * 60 * 60 * 1000, now),
         )
+    }
+
+    @Test
+    fun updateNotificationRouteParsesOnlyKnownRoute() {
+        // Issue #238：更新通知直达更新页；日报/备份无路由、未知值不跳转。
+        assertEquals("update", NotificationOpenRoute.parse(NotificationOpenRoute.UPDATE))
+        assertEquals(null, NotificationOpenRoute.parse(null))
+        assertEquals(null, NotificationOpenRoute.parse(""))
+        assertEquals(null, NotificationOpenRoute.parse("today"))
     }
 }

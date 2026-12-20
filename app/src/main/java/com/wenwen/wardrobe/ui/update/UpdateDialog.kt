@@ -121,16 +121,27 @@ fun UpdateDialogCard(
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-            Text(
-                releaseNotes.trim().ifBlank {
-                    "这次更新没有附说明，更新后可以在设置页查看。"
-                },
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 20.sp),
-                color = colors.textPrimary,
-                modifier = Modifier
+            // Issue #230：正文独立滚动容器，限高 320dp 内可滑到底看全文，
+            // 容器带语义说明可滚动；短日志不撑高。
+            Column(
+                Modifier
                     .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-            )
+                    .verticalScroll(rememberScrollState())
+                    .semantics { contentDescription = "升级详情，可上下滑动看全文" },
+            ) {
+                // 逐行渲染：长日志每行独立节点，滚动到底末行可达可读。
+                releaseNotes.trim()
+                    .ifBlank { "这次更新没有附说明，更新后可以在设置页查看。" }
+                    .lines()
+                    .forEach { line ->
+                        Text(
+                            line,
+                            style = WenwenTokens.Typography.caption
+                                .copy(lineHeight = 20.sp),
+                            color = colors.textPrimary,
+                        )
+                    }
+            }
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
                 "点稍后，这个版本不再自动弹出，可在设置里更新。",

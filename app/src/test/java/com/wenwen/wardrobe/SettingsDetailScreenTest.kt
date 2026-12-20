@@ -111,14 +111,19 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("应用更新").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("当前版本，test.14 · 已是最新")
+        composeRule.onNodeWithContentDescription("当前版本，test.14 · 已是最新 · 上次检查 今天 06:40")
             .assertIsDisplayed()
+        // Issue #230：上面检查更新行已移除，只保留底部按钮
         composeRule.onNodeWithContentDescription("检查更新，上次检查 今天 06:40")
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("更新日志，查看本版变化 · 缓存于 今天 06:40")
             .performClick()
-        composeRule.onNodeWithText("本版变化摘要").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("检查更新").performClick()
+        // Issue #230：展开显示所属版本全文末尾，不只 72 字摘要
+        composeRule.onNodeWithText("vtest.14 更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "多了什么：\n- 本版变化摘要。\n\n改好了什么：\n- 更新日志可以看全文了。",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("检查更新").performClick()
         assertEquals(1, checks)
         composeRule.onNodeWithText("检查中…").assertIsDisplayed()
     }

@@ -268,8 +268,8 @@ fun UpdateSettingsScreen(
         SettingsCardRow(
             title = "当前版本",
             description = when (phase) {
-                is UpdatePhase.UpToDate -> "$versionText · 已是最新"
-                is UpdatePhase.Available -> "$versionText · 有新版 ${phase.newVersion}"
+                is UpdatePhase.UpToDate -> "$versionText · 已是最新 · 上次检查 ${phase.lastCheckedLabel}"
+                is UpdatePhase.Available -> "$versionText · 有新版 ${phase.newVersion} · 上次检查 ${phase.lastCheckedLabel}"
                 is UpdatePhase.NotChecked -> "$versionText · 尚未检查"
                 else -> versionText
             },
@@ -292,27 +292,7 @@ fun UpdateSettingsScreen(
         )
         state.updateSourceNotice?.let { SettingsStatusText(it) }
         SettingsRowGap()
-        SettingsCardRow(
-            title = "检查更新",
-            description = when (phase) {
-                is UpdatePhase.NotChecked ->
-                    phase.lastCheckedLabel?.let { "上次检查 $it" } ?: "还没有检查过"
-                is UpdatePhase.Checking -> "正在检查…"
-                is UpdatePhase.UpToDate -> "上次检查 ${phase.lastCheckedLabel}"
-                is UpdatePhase.Available -> "上次检查 ${phase.lastCheckedLabel}"
-                is UpdatePhase.Downloading ->
-                    "正在下载 ${phase.newVersion}，${(phase.progress * 100).toInt()}%"
-                is UpdatePhase.Verifying -> "正在校验 ${phase.newVersion}…"
-                is UpdatePhase.VerifyFailed -> "校验失败，旧版保留，可重试"
-                is UpdatePhase.InstallPendingAuth -> "下载校验通过，等待安装授权"
-                is UpdatePhase.InstallSystemConfirm -> "请在系统弹窗里确认安装"
-                is UpdatePhase.InstallCancelled -> "已取消安装，旧版不受影响"
-                is UpdatePhase.Failed -> "检查失败，可重试"
-            },
-            showChevron = true,
-            onClick = { startCheck() },
-        )
-        SettingsRowGap()
+        // Issue #230 用户真机反馈：检查更新只保留底部主按钮，不再重复选项行。
         SettingsCardRow(
             title = "更新日志",
             description = state.changelogCachedLabel?.let { "查看本版变化 · 缓存于 $it" }
@@ -321,10 +301,18 @@ fun UpdateSettingsScreen(
             onClick = { changelogExpanded = !changelogExpanded },
         )
         if (changelogExpanded) {
-            SettingsStatusText(
-                state.changelogSummary
-                    ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
-            )
+            // Issue #230：展开显示所属版本全文，页面本身可滚动到末尾，
+            // 不再只给 72 字摘要；无全文时回退摘要/空占位，不造假。
+            val full = state.changelogFull?.trim()?.ifBlank { null }
+            if (full != null) {
+                state.changelogVersion?.let { SettingsStatusText("v$it 更新日志") }
+                SettingsStatusText(full)
+            } else {
+                SettingsStatusText(
+                    state.changelogSummary
+                        ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
+                )
+            }
         }
         if (phase is UpdatePhase.Downloading) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))

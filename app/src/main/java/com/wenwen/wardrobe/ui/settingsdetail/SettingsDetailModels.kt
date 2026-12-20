@@ -117,6 +117,9 @@ data class SettingsDetailState(
     val updatePhase: UpdatePhase = UpdatePhase.NotChecked(),
     /** 更新日志缓存摘要与时间；为空显示空占位，不造假。 */
     val changelogSummary: String? = null,
+    /** 更新日志全文与所属版本（Issue #230）：展开显示全文，不只摘要。 */
+    val changelogFull: String? = null,
+    val changelogVersion: String? = null,
     val changelogCachedLabel: String? = null,
     // 26 备份与存储
     val lastBackupLabel: String? = null,
@@ -179,6 +182,8 @@ val demoSettingsDetailState = SettingsDetailState(
     channelLabel = "test 测试渠道",
     updatePhase = UpdatePhase.UpToDate(lastCheckedLabel = "今天 06:40"),
     changelogSummary = "本版变化摘要",
+    changelogFull = "多了什么：\n- 本版变化摘要。\n\n改好了什么：\n- 更新日志可以看全文了。",
+    changelogVersion = "test.14",
     changelogCachedLabel = "今天 06:40",
     lastBackupLabel = "昨天 21:03",
     restoreConflicts = listOf(
