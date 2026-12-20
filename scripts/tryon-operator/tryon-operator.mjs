@@ -381,20 +381,20 @@ async function cmdClaim(client, dir, id, flags) {
       });
     return;
   }
-  if (existing) {
-    // Expired previous claim of the same id: delete its local photos
-    // (including custom --dir files only reachable through the old
-    // state) before overwriting state, or they would be orphaned with
-    // no record left for cleanup to find. The old claimId is dead
-    // either way, so this runs before the server call.
-    cleanupLocal(dir, id);
-  }
   // No retry: if the claim response is lost, the claimId is unrecoverable
   // and a retry only earns a 409. The lease expires in 2h and the request
   // re-queues; the runbook writes this down as the fixed procedure.
   const data = await client.callJson(`/v1/operator/requests/${id}/claim`, { method: "POST" });
   if (!data.claimId)
     throw new CliError("领取响应缺少 claimId，停领并记录，不要继续下载。", 2);
+  if (existing) {
+    // Re-claim confirmed: delete the previous round's local photos
+    // (including custom --dir files only reachable through the old
+    // state) before overwriting state, or they would be orphaned with
+    // no record left for cleanup to find. If the claim above failed,
+    // old state and photos stay registered and cleanup can find them.
+    cleanupLocal(dir, id);
+  }
   const state = {
     id,
     claimId: data.claimId,

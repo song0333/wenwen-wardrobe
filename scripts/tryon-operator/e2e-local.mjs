@@ -341,7 +341,29 @@ async function main() {
     assert.equal(await appStatus(reclaimId), "claimed");
     await cliOk(["fail", reclaimId, "--reason", "本地验证结束，清理演示请求"]);
     assert.equal(store.objects.size, 0);
-    pass("负例：租约到期重领前删除旧一轮自定义目录照片，不留孤儿");
+    pass("负例：租约到期重领成功后删除旧一轮自定义目录照片，不留孤儿");
+
+    // Re-claim refused (local lease looks expired, server lease still
+    // valid): old photos and state must stay registered for cleanup.
+    const refusedId = "tryon-0000e2ea";
+    await createRequest(refusedId, "person-j", "item-j");
+    await cliOk(["claim", refusedId]);
+    const refusedDir = join(work, "refused-download");
+    mkdirSync(refusedDir);
+    await cliOk(["download", refusedId, "--dir", refusedDir]);
+    const refusedStateFile = join(stateDir, `${refusedId}.json`);
+    const refusedState = JSON.parse(readFileSync(refusedStateFile, "utf8"));
+    refusedState.leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+    writeFileSync(refusedStateFile, JSON.stringify(refusedState));
+    const refused = await cli(["claim", refusedId]);
+    assert.equal(refused.status, 3);
+    assert.equal(readdirSync(refusedDir).length, 2, "old photos kept when re-claim refused");
+    await cliOk(["cleanup", refusedId]);
+    assert.deepEqual(readdirSync(refusedDir), [], "cleanup still finds registered photos");
+    const refusedCancel = await app(`/v1/requests/${refusedId}/cancel`, { method: "POST" });
+    assert.equal(refusedCancel.status, 200);
+    assert.equal(store.objects.size, 0);
+    pass("负例：重领被拒时旧照片与状态保留登记，cleanup 仍可清理");
 
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");
