@@ -8,7 +8,6 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
-import com.wenwen.wardrobe.ui.flowimport.IntakeCodec
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmController
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingFilter
@@ -51,7 +50,8 @@ class PendingOverviewControllerTest {
         )
         val counts = pendingCounts(items)
         assertEquals(5, counts.all)
-        assertEquals(2, counts.lowConfidence)
+        // 缺必填单列不进低把握：徽标只计必填未核对与预填层（Issue #297）。
+        assertEquals(1, counts.lowConfidence)
         assertEquals(1, counts.missingRequired)
         assertEquals(2, counts.conflict)
         // 缺必填置顶，其次低把握，其余保持队列顺序
@@ -60,7 +60,7 @@ class PendingOverviewControllerTest {
             filterPendingItems(items, PendingFilter.ALL).map { it.id },
         )
         assertEquals(
-            listOf("missing", "low"),
+            listOf("low"),
             filterPendingItems(items, PendingFilter.LOW_CONFIDENCE).map { it.id },
         )
         assertEquals(
@@ -202,10 +202,7 @@ class PendingOverviewControllerTest {
         assertTrue(accepted.isReadyForBatch)
         // 已核对再接受返回 false，不重复记。
         assertFalse(c.acceptRequiredField(PendingField.SEASON, editedAt = 124L))
-        // 接受原值落盘往返不回退（复用队列格式，无新字段）。
-        val decoded = IntakeCodec.decodePending(IntakeCodec.encodePending(accepted))
-        assertEquals(accepted, decoded)
-        assertTrue(decoded.isReadyForBatch)
+        // 落盘往返见 PendingOverviewScreenTest（需 Robolectric 的 org.json）。
     }
 
     /** 季节缺失暂不确定留队列：算缺必填不算未核对，接受原值不放行。 */

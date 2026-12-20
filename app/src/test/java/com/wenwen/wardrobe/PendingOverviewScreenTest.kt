@@ -231,6 +231,26 @@ class PendingOverviewScreenTest {
         composeRule.onNodeWithText("已把 3 件改成冬").assertIsDisplayed()
     }
 
+    /** Issue #296：接受原值落盘往返不回退，复用队列格式无新字段。 */
+    @Test fun acceptedRequiredFieldSurvivesCodecRoundTrip() {
+        val controller = com.wenwen.wardrobe.ui.flowimport.PendingConfirmController(
+            demoPendingState.items,
+        )
+        assertTrue(controller.select("pending-1"))
+        assertTrue(
+            controller.acceptRequiredField(
+                com.wenwen.wardrobe.ui.flowimport.PendingField.SEASON,
+                editedAt = 456L,
+            ),
+        )
+        val accepted = controller.current!!
+        val decoded = com.wenwen.wardrobe.ui.flowimport.IntakeCodec.decodePending(
+            com.wenwen.wardrobe.ui.flowimport.IntakeCodec.encodePending(accepted),
+        )
+        assertEquals(accepted, decoded)
+        assertTrue(decoded.isReadyForBatch)
+    }
+
     /** Issue #271：多图件总览角标、逐件角度图条、点选设封面记 USER。 */
     @Test fun multiPhotoStripSetsCoverAsUser() {
         var queue: List<PendingItem> = emptyList()
