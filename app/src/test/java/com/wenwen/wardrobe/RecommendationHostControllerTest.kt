@@ -17,6 +17,8 @@ import com.wenwen.wardrobe.ui.navigation.recommendedOutfitId
 import com.wenwen.wardrobe.ui.navigation.shuffleDeckOf
 import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
 import com.wenwen.wardrobe.ui.today.GarmentKind
+import com.wenwen.wardrobe.ui.today.TodayItem
+import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import kotlinx.coroutines.delay
@@ -356,9 +358,9 @@ class RecommendationHostControllerTest {
         Unit
     }
 
-    @Test fun shuffleDeckKeepsOnlyFiveItemOutfits() {
-        // Issue #232 回归：今日放宽后删鞋产出四件套，喂给固定五槽位
-        // 的洗牌会崩；牌组只收五件套，少件套只进今日页。
+    @Test fun shuffleDeckAcceptsFewerThanFiveItemOutfits() {
+        // Issue #307（信任批 P0-1）：洗牌复用今日成套门槛，
+        // 删鞋产出的四件套照常进洗牌牌组，不再要求五部位齐全。
         fun real(id: String, category: Category) = WardrobeItem(
             id = id, name = "真实$id", category = category,
             colorName = "米白", photoHash = "$id-hash",
@@ -375,7 +377,7 @@ class RecommendationHostControllerTest {
         )
         assertTrue(host.todayOutfits.isNotEmpty())
         assertTrue(host.todayOutfits.all { it.items.size == 4 })
-        assertTrue(shuffleDeckOf(host.todayOutfits).isEmpty())
+        assertEquals(host.todayOutfits, shuffleDeckOf(host.todayOutfits))
         val full = withoutShoes + real("r-shoes", Category.SHOES)
         val fullHost = buildHostRecommendation(
             candidateItems = full,
@@ -392,5 +394,25 @@ class RecommendationHostControllerTest {
         assertEquals(Season.AUTUMN, seasonOfMonth(10))
         assertEquals(Season.WINTER, seasonOfMonth(12))
         assertEquals(Season.WINTER, seasonOfMonth(1))
+    }
+
+    @Test fun shuffleDeckGateMatchesTodayThreshold() {
+        // Issue #307：上装加下装两件、连衣裙单件进牌组；
+        // 缺必需部位、部位重复、连衣裙混上下装不进。
+        fun item(id: String, kind: GarmentKind) =
+            TodayItem("单品$id", "米白", kind, id = id)
+        fun outfit(id: String, vararg items: TodayItem) =
+            TodayOutfit(
+                id = id, weatherLine = "", reason = "真实搭配。", items = items.toList(),
+            )
+        val two = outfit("two", item("t", GarmentKind.TOP), item("b", GarmentKind.BOTTOM))
+        val dress = outfit("dress", item("d", GarmentKind.DRESS))
+        val topOnly = outfit("top", item("t2", GarmentKind.TOP))
+        val dup = outfit("dup", item("t3", GarmentKind.TOP), item("t4", GarmentKind.TOP), item("b2", GarmentKind.BOTTOM))
+        val mixed = outfit("mixed", item("d2", GarmentKind.DRESS), item("t5", GarmentKind.TOP))
+        assertEquals(
+            listOf("two", "dress"),
+            shuffleDeckOf(listOf(two, dress, topOnly, dup, mixed)).map { it.id },
+        )
     }
 }
