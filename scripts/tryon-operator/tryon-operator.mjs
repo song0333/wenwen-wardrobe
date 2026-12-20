@@ -381,6 +381,14 @@ async function cmdClaim(client, dir, id, flags) {
       });
     return;
   }
+  if (existing) {
+    // Expired previous claim of the same id: delete its local photos
+    // (including custom --dir files only reachable through the old
+    // state) before overwriting state, or they would be orphaned with
+    // no record left for cleanup to find. The old claimId is dead
+    // either way, so this runs before the server call.
+    cleanupLocal(dir, id);
+  }
   // No retry: if the claim response is lost, the claimId is unrecoverable
   // and a retry only earns a 409. The lease expires in 2h and the request
   // re-queues; the runbook writes this down as the fixed procedure.

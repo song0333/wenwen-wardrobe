@@ -320,6 +320,29 @@ async function main() {
     assert.equal(store.objects.size, 0);
     pass("负例：自定义目录下载中途失败时已落地照片回滚删除，不留残留");
 
+    // Lease expiry + re-claim: previous round downloaded to a custom
+    // dir. Re-claiming must delete those old photos before overwriting
+    // state, or their paths are lost and cleanup can never find them.
+    const reclaimId = "tryon-0000e2e9";
+    await createRequest(reclaimId, "person-i", "item-i");
+    await cliOk(["claim", reclaimId]);
+    const reclaimDir = join(work, "reclaim-download");
+    mkdirSync(reclaimDir);
+    await cliOk(["download", reclaimId, "--dir", reclaimDir]);
+    assert.equal(readdirSync(reclaimDir).length, 2);
+    // Expire the lease on both sides (server record + local state).
+    store.records.get(reclaimId).leaseExpiresAt = Date.now() - 1000;
+    const reclaimStateFile = join(stateDir, `${reclaimId}.json`);
+    const reclaimState = JSON.parse(readFileSync(reclaimStateFile, "utf8"));
+    reclaimState.leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+    writeFileSync(reclaimStateFile, JSON.stringify(reclaimState));
+    await cliOk(["claim", reclaimId]);
+    assert.deepEqual(readdirSync(reclaimDir), [], "old custom-dir photos deleted on re-claim");
+    assert.equal(await appStatus(reclaimId), "claimed");
+    await cliOk(["fail", reclaimId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.equal(store.objects.size, 0);
+    pass("负例：租约到期重领前删除旧一轮自定义目录照片，不留孤儿");
+
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");
     assert.ok(!allOutput.includes(operatorToken), "operator token leaked to CLI output");
