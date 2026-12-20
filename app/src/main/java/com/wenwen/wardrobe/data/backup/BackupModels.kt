@@ -104,7 +104,9 @@ object BackupMerge {
                 if (backupFormatVersion < 2) {
                     a.copy(photos = emptyList()) == b.copy(photos = emptyList())
                 } else {
-                    a == b
+                    // 本机偶有无照片行的旧单品，备份写包补了封面行，
+                    // 归一后比较不误报冲突（Issue #272）。
+                    normalized(a) == normalized(b)
                 }
             },
         )
@@ -145,6 +147,23 @@ object BackupMerge {
      * 自然保留本机照片组。合并后封面对齐胜出记录的 photoHash，
      * 同件活哈希重复只留一张。覆盖恢复不走这里，整包替换。
      */
+    private fun normalized(item: WardrobeItem): WardrobeItem =
+        if (item.photos.isNotEmpty()) {
+            item
+        } else {
+            item.copy(
+                photos = listOf(
+                    ItemPhoto(
+                        id = "photo-" + item.id, itemId = item.id,
+                        photoHash = item.photoHash, sortOrder = 1000,
+                        isCover = true, createdAt = item.createdAt,
+                        updatedAt = item.updatedAt, deletedAt = item.deletedAt,
+                        syncState = item.syncState,
+                    ),
+                ),
+            )
+        }
+
     private fun mergeItems(
         local: List<WardrobeItem>,
         backup: List<WardrobeItem>,
