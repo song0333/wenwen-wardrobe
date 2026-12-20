@@ -48,24 +48,11 @@ data class ItemEntity(
 
 /**
  * 一件多角度多图（Issue #269）。恰好一张未删除封面、同件未删哈希不重复，
- * 由实体声明的部分唯一索引保证，迁移 SQL 同名同条件。
+ * 由部分唯一索引保证（Room 2.6.1 @Index 无 where 参数，索引在迁移与建库回调里建）。
  */
 @Entity(
     tableName = "item_photos",
-    indices = [
-        Index("item_id"),
-        Index("deleted_at"),
-        Index(
-            value = ["item_id"], unique = true,
-            where = "is_cover = 1 AND deleted_at IS NULL",
-            name = "index_item_photos_one_cover",
-        ),
-        Index(
-            value = ["item_id", "photo_hash"], unique = true,
-            where = "deleted_at IS NULL",
-            name = "index_item_photos_item_hash",
-        ),
-    ],
+    indices = [Index("item_id"), Index("deleted_at")],
 )
 data class ItemPhotoEntity(
     @PrimaryKey val id: String,
