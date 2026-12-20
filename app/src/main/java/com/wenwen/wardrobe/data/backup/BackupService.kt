@@ -6,6 +6,7 @@ import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.local.toDomain
 import com.wenwen.wardrobe.data.local.toEntity
 import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.ui.theme.ContentFontScale
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -115,7 +116,9 @@ class BackupService(
         notifyUpdateAvailable = settingsPrefs.getBoolean(KEY_NOTIFY_UPDATE, true),
         notifyBackup = settingsPrefs.getBoolean(KEY_NOTIFY_BACKUP, false),
         reduceMotionManual = settingsPrefs.getBoolean(KEY_REDUCE_MOTION, false),
-        contentFontScalePercent = settingsPrefs.getInt(KEY_CONTENT_FONT_SCALE, 100),
+        contentFontScalePercent = ContentFontScale.normalizePercent(
+            settingsPrefs.getInt(KEY_CONTENT_FONT_SCALE, ContentFontScale.DEFAULT_PERCENT),
+        ),
         likedItemIds = likedPrefs.getStringSet(KEY_LIKED_IDS, emptySet())?.toSet()
             ?: emptySet(),
     )
@@ -483,7 +486,7 @@ class BackupService(
             .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotionManual)
             .apply {
                 settings.contentFontScalePercent?.let {
-                    putInt(KEY_CONTENT_FONT_SCALE, it)
+                    putInt(KEY_CONTENT_FONT_SCALE, ContentFontScale.normalizePercent(it))
                 }
             }
             .commit()

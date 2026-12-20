@@ -62,7 +62,9 @@ import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.drawGarment
@@ -986,14 +988,14 @@ private fun SlotRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 item?.name ?: "未选择",
-                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                style = WenwenTokens.Typography.titleSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
                 color = if (item == null) colors.textSecondary else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 item?.detail ?: "去挑选，或用 AI 补全",
-                style = WenwenTokens.Typography.micro.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                style = WenwenTokens.Typography.micro.copy(fontSize = 9.5.sp, lineHeight = 13.sp).scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1164,7 +1166,7 @@ private fun SlotPicker(
                     }
                     Text(
                         option.name,
-                        style = WenwenTokens.Typography.caption,
+                        style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

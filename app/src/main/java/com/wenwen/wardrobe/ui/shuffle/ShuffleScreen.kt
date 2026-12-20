@@ -80,7 +80,9 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.GarmentKind
@@ -1103,7 +1105,7 @@ private fun ShuffleItemStrip(
                         } else {
                             FontWeight.Normal
                         },
-                    ),
+                    ).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1111,7 +1113,7 @@ private fun ShuffleItemStrip(
                 )
                 Text(
                     if (locked) "已锁定" else item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp).scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

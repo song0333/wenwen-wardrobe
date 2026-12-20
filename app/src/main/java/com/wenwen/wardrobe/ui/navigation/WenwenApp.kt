@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
@@ -2938,9 +2939,17 @@ fun WenwenApp(
             message
         }
         if (recoveryMessage != null) {
+            // 启动恢复中断的备份已把设置写入偏好（终审 P1）：内容字体倍率
+            // 必须重读偏好同步到主题与设置页，旧备份缺字段时偏好未改、
+            // 重读即本机原值，不覆盖。普通恢复/撤销走 syncAppliedSettings。
+            val recoveredPercent = ContentFontScalePrefs.load(context)
             settingsDetailState = settingsDetailState.copy(
                 restoreMessage = recoveryMessage,
+                contentFontScalePercent = recoveredPercent,
             )
+            if (recoveredPercent != contentFontScalePercent) {
+                onContentFontScaleChange(recoveredPercent)
+            }
         }
         refreshSettingsData()
     }

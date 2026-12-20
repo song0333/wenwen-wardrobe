@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,7 +91,9 @@ import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayItem
@@ -1530,7 +1533,7 @@ private fun ExplodedCell(
         }
         Text(
             item.name,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
             color = WenwenTokens.lightColors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1649,14 +1652,14 @@ private fun LayerRow(
             Column {
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold).scaledContent(LocalContentFontScale.current),
                     color = WenwenTokens.lightColors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
                     color = WenwenTokens.lightColors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1859,21 +1862,21 @@ private fun TryOnItemStrip(
                 }
                 Text(
                     item.name,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().height(16.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 16.dp),
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().height(14.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 14.dp),
                 )
             }
         }
