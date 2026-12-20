@@ -6,15 +6,15 @@
     2800
   ],
   "density_dpi": 560,
-  "captured_at": "2026-12-20T00:23:06.763148+00:00",
+  "captured_at": "2026-12-20T00:25:02.014312+00:00",
   "images": {
     "light": {
       "file": "after-light.png",
-      "sha256": "c13ae276f825e4a3f6afb8d57fd9b37efb82032cce0aa99f330df65c78b898ff"
+      "sha256": "1488585fa911a4cba20280668a1189444e8ea22315e8f64ed81bd9dfe876001a"
     },
     "dark": {
       "file": "after-dark.png",
-      "sha256": "b05981da7584b4bdf0766e2631012f2965f2f3b69b40683e0dd555a1aea1f61c"
+      "sha256": "4c49d64737957954d5b5572aa25ecf9bfc2d857e84952b8052cd94b4979798ca"
     }
   }
 }
