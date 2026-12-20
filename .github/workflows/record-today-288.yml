@@ -1,3 +1,4 @@
+# rerun after rebase onto 5c7805ca (#289 merged)
 name: Record today 288 screenshots (temporary)
 on:
   push:
