@@ -274,4 +274,57 @@ class ItemPhotosRoomTest {
             }
         }
     }
+
+    @Test fun roomOpensAfterMigration4To5WithPartialIndices() {
+        // 真 v4 文件库经 Room 迁移开库，验证额外部分索引不被 Room 拒绝。
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = java.io.File(context.cacheDir, "mig45-${System.nanoTime()}.db")
+        val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
+        // v4 三表最小结构（列与 schema 4.json 一致）加一行单品。
+        sqlite.execSQL(
+            "CREATE TABLE `items` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                "`color_name` TEXT, `color_hex` TEXT, `seasons` TEXT NOT NULL, `photo_hash` TEXT NOT NULL, " +
+                "`cutout_hash` TEXT, `tags` TEXT NOT NULL, `note` TEXT, `tag_params` TEXT, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, " +
+                "`sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL("CREATE INDEX `index_items_category` ON `items` (`category`)")
+        sqlite.execSQL("CREATE INDEX `index_items_deleted_at` ON `items` (`deleted_at`)")
+        sqlite.execSQL(
+            "CREATE TABLE `outfits` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `item_ids` TEXT NOT NULL, " +
+                "`locked_item_ids` TEXT NOT NULL, `ai_reason` TEXT, `try_on_photo_hash` TEXT, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, " +
+                "`sync_state` TEXT NOT NULL, `is_favorite` INTEGER NOT NULL DEFAULT 0, " +
+                "`is_liked` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL("CREATE INDEX `index_outfits_deleted_at` ON `outfits` (`deleted_at`)")
+        sqlite.execSQL(
+            "CREATE TABLE `wear_records` (`id` TEXT NOT NULL, `item_id` TEXT NOT NULL, `outfit_id` TEXT, " +
+                "`worn_date` INTEGER NOT NULL, `source` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                "`updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, `sync_state` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
+        listOf("item_id", "outfit_id", "worn_date", "deleted_at").forEach { col ->
+            sqlite.execSQL("CREATE INDEX `index_wear_records_$col` ON `wear_records` (`$col`)")
+        }
+        sqlite.execSQL(
+            "INSERT INTO `items` VALUES ('i1','裤','BOTTOM',NULL,NULL,'AUTUMN','a.webp',NULL,'',NULL,NULL,100,200,NULL,'SYNCED')",
+        )
+        sqlite.version = 4
+        sqlite.close()
+
+        val migrated = Room.databaseBuilder(context, WardrobeDatabase::class.java, file.absolutePath)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val rows = runBlocking { migrated.itemPhotoDao().getForItem("i1") }
+            assertEquals(1, rows.size)
+            assertTrue(rows.single().isCover)
+            assertEquals("a.webp", rows.single().photoHash)
+        } finally {
+            migrated.close()
+            file.delete()
+        }
+    }
 }
