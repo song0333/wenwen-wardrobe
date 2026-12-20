@@ -1384,7 +1384,7 @@ private fun PendingForm(
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.width(92.dp).height(108.dp)
+            Modifier.width(84.dp).height(100.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(WenwenTokens.darkColors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
@@ -1423,19 +1423,13 @@ private fun PendingForm(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "AI 识别",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accentCamel,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
                 item.aiLine,
                 style = WenwenTokens.Typography.body
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
+                maxLines = 2,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
                 (if (item.isLowConfidence) "有拿不准的地方，已标请核对" else "识别结果请核对") +
