@@ -25,6 +25,12 @@
   做渠道补同步检查：同步脚本以克隆到的更新仓为准，已同步则无操作。
   不因一次渠道读失败漏掉完整 Release 的渠道同步，也不把全部
   历史完整版本都纳入重跑。
+- 渠道清单批次核对：同版换批（源码重打、更新仓资产已 clobber
+  成新批次）后渠道清单提交失败时，源码与更新仓同为新批次、
+  渠道 versionCode 也等于本版，只看 versionCode 会退出补齐集，
+  渠道旧清单永远指向已被覆盖掉的旧 APK。所以渠道清单原文
+  哈希（channel_manifest_digest）与源码批次失配、且渠道
+  versionCode 正是本版时，重新纳入补同步把渠道清单换新批。
 - 每个待发 tag 绑定它自己的提交：已有 tag 用 tag 指向的提交，
   新 tag 用该版本标题首次进入 CHANGELOG 的提交。补发旧版不会
   把旧版本号打到当前提交上，代码与更新日志不失配。找不到引入
@@ -34,12 +40,15 @@
   detect-release-version.py [--changelog CHANGELOG.md]
       [--tags-file tags.txt] [--releases-file complete-releases.txt]
       [--updates-releases-file updates-complete-releases.txt]
-      [--channel-code 100310] [--resolve-commits]
+      [--channel-code 100310]
+      [--channel-manifest-digest sha256:<hex>] [--resolve-commits]
   releases-file 一行一个「Release 资产齐全」的 tag，可带清单原文
   哈希「tag sha256:<hex>」供源码/更新仓批次比对；不给则按旧口径
   只看 tag。updates-releases-file 同格式，是更新仓的完整列表。
   channel-code 是 test 渠道当前 versionCode，读不到时
-  不给（未知），绝不传 0 冒充渠道为空。
+  不给（未知），绝不传 0 冒充渠道为空。channel-manifest-digest
+  是渠道清单文件原文哈希，与 channel-code 同读同传，读不到
+  渠道时两个都不给。
 输出 key=value 行，供 GitHub Actions 写入 GITHUB_OUTPUT：
   should_release=true|false
   version / tag：待发列表第一个（升序），无待发时为空
@@ -132,7 +141,8 @@ def _normalize_complete(complete) -> dict[str, str | None] | None:
 def decide_all(changelog: str, existing_tags: set[str],
                complete_releases=None,
                channel_code: int | None = None,
-               updates_complete_releases=None) -> dict:
+               updates_complete_releases=None,
+               channel_manifest_digest: str | None = None) -> dict:
     """返回所有待自动发版/补齐的测试版 tag（versionCode 升序）。
 
     纳入条件（满足其一）：
@@ -147,7 +157,10 @@ def decide_all(changelog: str, existing_tags: set[str],
       不一致，不论渠道是否已越过都补齐。低版同步失败、高版先把
       渠道推进时，低版靠这条留在补齐集里，不永久缺版；
     - 渠道补同步：Release 已完整，但渠道 versionCode 小于本版；
-      渠道未知时只纳入最新完整版本做补同步检查。
+      渠道未知时只纳入最新完整版本做补同步检查；
+    - 渠道批次补同步：渠道 versionCode 等于本版，但渠道清单
+      原文哈希与源码批次失配（同版换批后渠道清单提交失败），
+      重新纳入把渠道清单换到新批次，不退出补齐集。
     并发组丢弃排队运行、构建中途失败、渠道同步失败，都会在
     下一次运行被这里重新纳入，不依赖每次合入都得到一次运行。
     """
@@ -179,6 +192,17 @@ def decide_all(changelog: str, existing_tags: set[str],
             # 源码完整但更新仓缺版/不完整/旧批次：同步没完成。
             # 渠道已被高版推进也不能退出补齐集，否则更新仓
             # 永远缺这一版（终审 P1）。
+            pending.append((code, tag))
+        elif (complete_releases is not None and channel_code is not None
+              and code == channel_code and channel_manifest_digest
+              and complete_releases.get(tag) != channel_manifest_digest):
+            # 同版换批渠道清单提交失败（Wangmin P1）：源码与
+            # 更新仓已同为新批次、渠道 versionCode 也等于本版，
+            # 但渠道清单还是旧批次，指向已被 clobber 掉的旧
+            # APK。只看 versionCode 会退出补齐集永久失配；
+            # 渠道批次与源码失配（或源码批次未知无法核对）时
+            # 重新纳入补同步。渠道已被更高版本推进时 code 小于
+            # channel_code 不走这里，低版不被拉回。
             pending.append((code, tag))
         elif (complete_releases is not None and channel_code is not None
               and code > channel_code):
@@ -257,6 +281,9 @@ def main() -> int:
                              "同 releases-file 格式")
     parser.add_argument("--channel-code", type=int,
                         help="test 渠道当前 versionCode；读不到时不要传")
+    parser.add_argument("--channel-manifest-digest",
+                        help="test 渠道清单原文 sha256（可带 sha256: 前缀）；"
+                             "与 --channel-code 同读同传，读不到渠道时不要传")
     parser.add_argument("--resolve-commits", action="store_true",
                         help="为每个待发 tag 解析绑定提交，输出 matrix_json")
     args = parser.parse_args()
@@ -275,10 +302,13 @@ def main() -> int:
                 complete[parts[0]] = digest
         return complete
 
-    result = decide_all(changelog, tags, read_complete(args.releases_file),
-                        args.channel_code,
-                        updates_complete_releases=read_complete(
-                            args.updates_releases_file))
+    result = decide_all(
+        changelog, tags, read_complete(args.releases_file),
+        args.channel_code,
+        updates_complete_releases=read_complete(args.updates_releases_file),
+        channel_manifest_digest=(
+            args.channel_manifest_digest.removeprefix("sha256:")
+            if args.channel_manifest_digest else None))
     matrix = []
     for tag in json.loads(result["tags_json"]):
         sha = (resolve_tag_commit(tag, tags, args.changelog)

@@ -69,5 +69,17 @@ check("publish 不同批 clobber 换新", "不同批" in publish)
 # P1 源码草稿不进公开渠道：同步前查 isDraft 拒绝。
 check("publish 校验源码非草稿", "isDraft" in publish
       and "拒绝进公开渠道" in publish)
+# Wangmin P1 同版换批渠道清单提交失败退出补齐：detect 必须拿到
+# 渠道清单原文哈希与源码批次核对，只传 versionCode 不够。
+check("detect 传渠道清单批次哈希",
+      "--channel-manifest-digest" in auto)
+check("detect 算渠道清单原文哈希", "sha256sum /tmp/channel-manifest.json" in auto)
+# Wangmin P1 更新仓同 tag 资产修改无互斥：自动 publish-channel
+# 与手动 tag 发版同一并发组，publish 脚本（自动与手动共用）再用
+# 更新仓锁 ref 互斥同 tag 资产修改，草稿切换不被另一路公开半成品。
+check("publish-channel 与手动发版同一并发组",
+      "group: release-${{ matrix.tag }}" in auto)
+check("publish 脚本同 tag 锁 ref", "refs/locks/publish-" in publish)
+check("publish 锁释放带 lease 核对", "--force-with-lease" in publish)
 
 raise SystemExit(1 if failed else 0)

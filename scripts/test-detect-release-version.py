@@ -188,6 +188,52 @@ result = detect.decide_all(
                                "v0.1.0-test.32": "b" * 64})
 check("源码更新仓同批且渠道同步跳过",
       result["should_release"] == "false", result)
+# Wangmin P1：同版换批后渠道清单提交失败，源码与更新仓都已是
+# 新批次、渠道 versionCode 也等于本版，只看 versionCode 会退出
+# 补齐集，渠道旧清单永远指向已被 clobber 掉的旧 APK。detect
+# 必须核对渠道清单批次哈希，失配重新纳入补同步。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31": "a" * 64,
+                       "v0.1.0-test.32": "b" * 64},
+    channel_code=100320,
+    updates_complete_releases={"v0.1.0-test.31": "a" * 64,
+                               "v0.1.0-test.32": "b" * 64},
+    channel_manifest_digest="c" * 64)
+check("同版换批渠道清单旧批次不退出补齐",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
+# 渠道清单与源码同批：安静跳过，不重复同步。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31": "a" * 64,
+                       "v0.1.0-test.32": "b" * 64},
+    channel_code=100320,
+    updates_complete_releases={"v0.1.0-test.31": "a" * 64,
+                               "v0.1.0-test.32": "b" * 64},
+    channel_manifest_digest="b" * 64)
+check("渠道清单同批跳过", result["should_release"] == "false", result)
+# 渠道已被更高版本推进时，渠道清单不是本版的，批次不同不把
+# 低版拉回补齐集（低版资产同批已由更新仓批次核对覆盖）。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31": "a" * 64,
+                       "v0.1.0-test.32": "b" * 64},
+    channel_code=100330,
+    updates_complete_releases={"v0.1.0-test.31": "a" * 64,
+                               "v0.1.0-test.32": "b" * 64},
+    channel_manifest_digest="d" * 64)
+check("渠道已越过时批次差异不拉回低版",
+      result["should_release"] == "false", result)
+# 渠道批次已知但源码批次未知：无法核对同批，纳入补同步核对，
+# 不猜已同步。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=100320,
+    updates_complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_manifest_digest="b" * 64)
+check("源码批次未知纳入渠道批次核对",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
 # 最新版同步更新仓失败、渠道还没推进：纳入补同步。
 result = detect.decide_all(
     CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
@@ -309,6 +355,22 @@ with tempfile.TemporaryDirectory() as tmp:
         cwd=tmp, check=True, capture_output=True, text=True).stdout
     fields = dict(line.split("=", 1) for line in out.splitlines())
     check("CLI 更新仓缺版纳入补齐",
+          fields["tags_json"] == '["v0.1.0-test.32"]', fields)
+    # CLI 生产路径：同版换批渠道清单提交失败，源码与更新仓同为
+    # 新批次、渠道 versionCode 等于本版但渠道清单还是旧批次，
+    # --channel-manifest-digest 失配必须重新纳入。
+    (Path(tmp) / "updates.txt").write_text(
+        f"v0.1.0-test.31 sha256:{'a' * 64}\n"
+        f"v0.1.0-test.32 sha256:{'b' * 64}\n")
+    out = subprocess.run(
+        ["python3", str(Path(__file__).with_name("detect-release-version.py")),
+         "--tags-file", "tags.txt", "--releases-file", "releases.txt",
+         "--updates-releases-file", "updates.txt",
+         "--channel-code", "100320",
+         "--channel-manifest-digest", f"sha256:{'c' * 64}"],
+        cwd=tmp, check=True, capture_output=True, text=True).stdout
+    fields = dict(line.split("=", 1) for line in out.splitlines())
+    check("CLI 渠道清单旧批次纳入补齐",
           fields["tags_json"] == '["v0.1.0-test.32"]', fields)
 
 raise SystemExit(1 if failed else 0)

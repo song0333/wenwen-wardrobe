@@ -15,6 +15,12 @@ name: Auto release
 # 高版先把渠道推进时，低版不退出补齐集，更新仓不永久缺版；
 # 更新仓旧资产自洽但与源码新批次失配同样重新纳入补同步。
 # 渠道清单读不到时最新完整版纳入补同步检查，不漏同步。
+# 同版换批后渠道清单提交失败时，渠道 versionCode 等于本版但
+# 清单还是旧批次，detect 核对渠道清单原文哈希与源码批次，
+# 失配重新纳入补同步，不退出补齐集。
+# 更新仓同 tag 资产修改互斥：publish-channel 与手动 tag 发版
+# 同一并发组 release-<tag> 串行；publish 脚本（自动与手动共用）
+# 再用更新仓锁 ref 互斥同 tag，草稿切换不被另一路公开半成品。
 # 自动链路强制 test 渠道（expected_channel/EXPECTED_CHANNEL），
 # 清单写 stable 一律拒绝，永远写不了朋友机 stable 渠道。
 # 补发 tag 绑定版本标题去草稿后首次进入 CHANGELOG 的提交。
@@ -73,16 +79,23 @@ jobs:
             --token-env UPDATES_REPO_TOKEN \
             --with-manifest-digest \
             > /tmp/updates-complete-releases.txt
-          # test 渠道当前 versionCode。读不到时不传该参数（未知），
-          # 绝不回退 0 冒充渠道为空；渠道防倒退在同步脚本里以
-          # 克隆到的更新仓清单为准、失败即报错。
+          # test 渠道当前 versionCode 与清单原文哈希。读不到时
+          # 两个都不传（未知），绝不回退 0 冒充渠道为空；渠道
+          # 防倒退在同步脚本里以克隆到的更新仓清单为准、失败
+          # 即报错。清单哈希供同版换批核对：渠道清单提交失败时
+          # versionCode 等于本版但清单还是旧批次，只看
+          # versionCode 会退出补齐集。raw CDN 可能短暂滞后，
+          # 滞后只会多纳入一次补同步核对（同步脚本克隆核对、
+          # 已同批无操作），不会误判已同步漏掉旧批次。
           CHANNEL_ARGS=()
           if curl -fsSL --max-time 15 \
               "https://raw.githubusercontent.com/song0333/wenwen-wardrobe-updates/main/channels/test/manifest.json" \
               -o /tmp/channel-manifest.json 2>/dev/null \
-              && CHANNEL_CODE="$(python3 -c 'import json; code=json.load(open("/tmp/channel-manifest.json"))["versionCode"]; assert isinstance(code, int); print(code)' 2>/dev/null)"; then
-            CHANNEL_ARGS=(--channel-code "$CHANNEL_CODE")
-            echo "test 渠道当前 versionCode: $CHANNEL_CODE"
+              && CHANNEL_CODE="$(python3 -c 'import json; code=json.load(open("/tmp/channel-manifest.json"))["versionCode"]; assert isinstance(code, int) and not isinstance(code, bool); print(code)' 2>/dev/null)"; then
+            CHANNEL_DIGEST="$(sha256sum /tmp/channel-manifest.json | awk '{print $1}')"
+            CHANNEL_ARGS=(--channel-code "$CHANNEL_CODE"
+              --channel-manifest-digest "sha256:$CHANNEL_DIGEST")
+            echo "test 渠道当前 versionCode: $CHANNEL_CODE，清单 sha256: $CHANNEL_DIGEST"
           else
             echo "::warning::读不到 test 渠道清单，本次按未知处理：最新完整版纳入补同步检查，不回退 0"
           fi
@@ -127,6 +140,12 @@ jobs:
     if: ${{ !cancelled() && needs.detect.outputs.should_release == 'true' && needs.release.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # 与手动打 tag 的 release.yml 同一并发组：同 tag 源码资产
+    # 修改与渠道同步串行，不并发竞争。手动跑 publish 脚本不走
+    # 工作流，靠脚本内的更新仓锁 ref 与自动链路互斥。
+    concurrency:
+      group: release-${{ matrix.tag }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

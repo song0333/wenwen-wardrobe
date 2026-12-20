@@ -61,6 +61,7 @@ PYEOF
     ;;
   "release create"|"release upload")
     echo "$@" >> "$FAKE_GH_LOG"
+    [ -n "${FAKE_UPLOAD_DELAY:-}" ] && sleep "$FAKE_UPLOAD_DELAY"
     mkdir -p "$FAKE_UPDATE_DIR/assets"
     touch "$FAKE_UPDATE_DIR/exists"
     for a in "$@"; do
@@ -141,7 +142,9 @@ make_updates_repo() { # existing-manifest-content-or-empty
   git -C "$TMP/seed" push -q origin HEAD:main
   export UPDATES_REPO_CLONE_URL="$TMP/updates.git"
   : > "$FAKE_GH_LOG"; rm -f "$FAKE_GH_LOG.concurrent-done"
-  unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL FAKE_SOURCE_DRAFT || true
+  unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL FAKE_SOURCE_DRAFT \
+    FAKE_UPLOAD_DELAY PUBLISH_LOCK_TIMEOUT_SECONDS \
+    PUBLISH_LOCK_POLL_SECONDS PUBLISH_LOCK_STALE_SECONDS || true
 }
 
 channel_version() {
@@ -283,6 +286,86 @@ FAKE_SOURCE_DRAFT=1 \
 grep -q "草稿" "$TMP/out13"; check "源码草稿报错说明" "$?"
 [ "$(channel_version)" = "0.1.0-test.31" ]; check "源码草稿渠道不变" "$?"
 [ ! -s "$FAKE_GH_LOG" ]; check "源码草稿未上传更新仓" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "源码草稿拒绝后锁已释放" "$?"
+
+# 14 Wangmin P1：并发已发布同版旧批次时不能当已同步退出。
+# 本路已把更新仓资产 clobber 成新批次，渠道清单若停在旧批次
+# 就指向不存在的 APK；重试重判必须核对清单批次，不同批继续
+# 提交本路新批次清单。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+printf '{"channel":"test","versionName":"0.1.0-test.32","versionCode":100320,"sha256":"%s"}\n' \
+  "$(printf '0%.0s' $(seq 64))" > "$TMP/concurrent.json"
+FAKE_CONCURRENT_MANIFEST="$TMP/concurrent.json" \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out14" 2>&1
+check "并发同版旧批次退出0" "$?"
+CHANNEL_SHA="$(git --git-dir="$TMP/updates.git" show main:channels/test/manifest.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')"
+SOURCE_SHA="$(python3 -c 'import json; print(json.load(open("'"$TMP"'/assets/manifest.json"))["sha256"])')"
+[ "$CHANNEL_SHA" = "$SOURCE_SHA" ]
+check "并发同版旧批次渠道换新批次" "$?"
+
+# 15 Wangmin P1：更新仓同 tag 资产修改互斥。另一路（自动或
+# 手动）持锁时本路等待超时报错，绝不无锁改资产/切草稿，
+# 也不能删掉别人的锁。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+LOCK_SHA="$(echo "publish lock v0.1.0-test.32" | git -C "$TMP/seed" \
+  commit-tree 'HEAD^{tree}' -p HEAD)"
+git -C "$TMP/seed" push -q origin "$LOCK_SHA:refs/locks/publish-v0.1.0-test.32"
+PUBLISH_LOCK_TIMEOUT_SECONDS=2 PUBLISH_LOCK_POLL_SECONDS=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out15" 2>&1
+[ "$?" -ne 0 ]; check "同tag锁被占报错不无锁发布" "$?"
+grep -q "锁" "$TMP/out15"; check "锁被占报错说明" "$?"
+[ "$(channel_version)" = "0.1.0-test.31" ]; check "锁被占渠道不变" "$?"
+[ ! -s "$FAKE_GH_LOG" ]; check "锁被占未改更新仓资产" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+check "别人的锁未被删除" "$?"
+
+# 16 持锁进程被杀留下的过期锁可打破接管，发布后锁清理干净。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+LOCK_SHA="$(echo "publish lock v0.1.0-test.32 stale" | \
+  GIT_AUTHOR_DATE='2020-01-01T00:00:00Z' \
+  GIT_COMMITTER_DATE='2020-01-01T00:00:00Z' \
+  git -C "$TMP/seed" commit-tree 'HEAD^{tree}' -p HEAD)"
+git -C "$TMP/seed" push -q origin "$LOCK_SHA:refs/locks/publish-v0.1.0-test.32"
+PUBLISH_LOCK_TIMEOUT_SECONDS=5 PUBLISH_LOCK_POLL_SECONDS=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out16" 2>&1
+check "过期锁打破接管发布" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "过期锁接管渠道推进" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "发布后锁已清理" "$?"
+
+# 17 两路同 tag 并发发布（自动与手动同走本脚本）：第二路必须
+# 等第一路草稿暂存上传完成才进临界区，不重复 clobber、
+# 不把半成品转公开；最终非草稿、渠道同批、无残留锁。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+FAKE_UPLOAD_DELAY=3 scripts/publish-update-channel.sh v0.1.0-test.32 \
+  >"$TMP/out17a" 2>&1 &
+FIRST_PID=$!
+for _ in $(seq 50); do
+  grep -q "release create" "$FAKE_GH_LOG" 2>/dev/null && break
+  sleep 0.2
+done
+PUBLISH_LOCK_TIMEOUT_SECONDS=30 PUBLISH_LOCK_POLL_SECONDS=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out17b" 2>&1
+SECOND_RC=$?
+wait "$FIRST_PID"; FIRST_RC=$?
+check "并发同tag第一路退出0" "$FIRST_RC"
+check "并发同tag第二路等待后退出0" "$SECOND_RC"
+[ "$(grep -cE 'release (create|upload)' "$FAKE_GH_LOG")" = "1" ]
+check "并发同tag只上传一次不互踩草稿" "$?"
+[ ! -f "$FAKE_UPDATE_DIR/draft" ]; check "并发同tag最终非草稿" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "并发同tag渠道推进" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "并发同tag无残留锁" "$?"
 
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done

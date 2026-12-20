@@ -27,14 +27,41 @@ set -euo pipefail
 #   更新仓资产始终同批。
 # - 源码 Release 必须是正式版：草稿暂存中途失败留下的草稿
 #   资产再自洽也不许进公开渠道，同步前先查 isDraft 拒绝。
+# - 更新仓同 tag 资产修改互斥（Wangmin P1）：自动链路与手动
+#   运行共用本脚本，先在更新仓抢锁 ref
+#   refs/locks/publish-<tag>（空 lease 原子创建，只在锁不存在
+#   时成功），持锁期间才下载源码资产（等锁期间源码换批不拿
+#   旧快照回滚渠道）、草稿暂存/clobber/转正式/提交渠道
+#   清单，退出时带 lease 核对删锁。另一路持锁时等待，超时
+#   报错绝不无锁发布——两路交错切草稿会把对方传一半的混批
+#   资产转成公开正式版。持锁进程被杀留下的锁超过
+#   PUBLISH_LOCK_STALE_SECONDS（默认 1800）按过期打破接管，
+#   打破同样带 lease 核对，不抢活锁。
+# - 并发重试重判核对批次：并发已发布同版但清单是旧批次时
+#   不能当已同步退出（本路已把更新仓资产换新批，渠道旧清单
+#   会指向不存在的 APK），清单与签名逐字节同批才算已同步，
+#   不同批继续提交本路新批次清单。
 TAG="${1:?用法: scripts/publish-update-channel.sh <tag>}"
 VERSION="${TAG#v}"
 APK="wenwen-wardrobe-v${VERSION}.apk"
 SOURCE_REPO="${SOURCE_REPO:-song0333/wenwen-wardrobe}"
 UPDATE_REPO="${UPDATE_REPO:-song0333/wenwen-wardrobe-updates}"
 WORK_DIR="$(mktemp -d)"
-trap 'rm -rf "$WORK_DIR"' EXIT
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# 同 tag 互斥锁（见文件头）：LOCK_HELD_SHA 非空表示本进程持锁，
+# 退出时只删自己那把锁（lease 核对），不删别人的。
+LOCK_REF="refs/locks/publish-$TAG"
+LOCK_HELD_SHA=""
+cleanup() {
+  if [ -n "$LOCK_HELD_SHA" ] && [ -d "$WORK_DIR/channel/.git" ]; then
+    git -C "$WORK_DIR/channel" push -q \
+      --force-with-lease="$LOCK_REF:$LOCK_HELD_SHA" \
+      origin ":$LOCK_REF" 2>/dev/null \
+      || echo "警告：释放 $TAG 发布锁失败，锁将按过期规则被下轮接管" >&2
+  fi
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
 
 # 校验三件资产同一批。VERIFY_PUBLIC_KEY_SPKI_BASE64 只供自测
 # 注入测试公钥，生产不设置、用脚本内置的 App 同一把公钥。
@@ -49,6 +76,108 @@ verify_assets() { # dir
   python3 "$SCRIPT_DIR/verify-release-assets.py" "${args[@]}"
 }
 
+# 自动发版（Issue #285）：更新仓写操作用 UPDATES_REPO_TOKEN（细粒度 PAT，
+# 只给 wenwen-wardrobe-updates contents 写权限）；本地手动运行不设此变量，
+# 沿用本机 gh 登录。令牌只进环境变量，不打印、不入仓。
+# UPDATES_REPO_CLONE_URL 只供自测指向本地裸仓，生产不设置。
+if [ -n "${UPDATES_REPO_CLONE_URL:-}" ]; then
+  CHANNEL_CLONE_URL="$UPDATES_REPO_CLONE_URL"
+elif [ -n "${UPDATES_REPO_TOKEN:-}" ]; then
+  # GH_TOKEN 先不切换：源码 Release 读取要用原令牌（自动链路
+  # 的 github.token 或本机登录），更新仓令牌只给更新仓。克隆
+  # 与锁推送走下面带令牌的 URL，源码下载完再切 GH_TOKEN。
+  CHANNEL_CLONE_URL="https://x-access-token:${UPDATES_REPO_TOKEN}@github.com/${UPDATE_REPO}.git"
+else
+  CHANNEL_CLONE_URL="https://github.com/${UPDATE_REPO}.git"
+fi
+
+git clone --depth 1 "$CHANNEL_CLONE_URL" "$WORK_DIR/channel"
+cd "$WORK_DIR/channel"
+git config user.name song0333
+git config user.email 241665633+song0333@users.noreply.github.com
+
+# 抢同 tag 发布锁（Wangmin P1）：锁是更新仓 refs/locks/ 下的
+# ref，指向一个只含锁信息的提交。空 lease 推送只在锁 ref
+# 不存在时成功，原子互斥自动与手动两路；锁被占就等待轮询，
+# 过期锁（持锁进程被杀）带 lease 核对打破接管；超时或锁
+# 推送因权限/网络失败且无锁存在时报错退出，绝不无锁改资产。
+acquire_publish_lock() {
+  local timeout="${PUBLISH_LOCK_TIMEOUT_SECONDS:-300}"
+  local poll="${PUBLISH_LOCK_POLL_SECONDS:-5}"
+  local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
+  local deadline=$(( $(date +%s) + timeout ))
+  local owner="${GITHUB_RUN_ID:-manual}-$$-$RANDOM"
+  local tree parent_args lock_sha remote_sha remote_epoch now
+  while :; do
+    # 每轮重建锁提交：提交时间即抢锁时间，过期判断以它为准，
+    # 等待期间不把自己的锁龄算老。
+    if git rev-parse -q --verify HEAD >/dev/null; then
+      tree="$(git rev-parse 'HEAD^{tree}')"
+      parent_args=(-p HEAD)
+    else
+      tree="$(git mktree </dev/null)"
+      parent_args=()
+    fi
+    lock_sha="$(printf 'publish lock %s owner %s\n' "$TAG" "$owner" \
+      | git commit-tree "$tree" "${parent_args[@]}")"
+    if git push -q --force-with-lease="$LOCK_REF:" origin \
+        "$lock_sha:$LOCK_REF" 2>"$WORK_DIR/lock-push.err"; then
+      LOCK_HELD_SHA="$lock_sha"
+      echo "已取得 $TAG 发布锁（$LOCK_REF）"
+      return
+    fi
+    remote_sha="$(git ls-remote origin "$LOCK_REF" 2>/dev/null \
+      | awk '{print $1}')"
+    if [ -z "$remote_sha" ]; then
+      cat "$WORK_DIR/lock-push.err" >&2
+      echo "取得 $TAG 发布锁失败且更新仓无锁存在（权限或网络问题），拒绝无锁发布" >&2
+      exit 1
+    fi
+    # 锁被占：读锁提交时间判过期。读不到就当活锁等待，
+    # 不猜过期去抢。
+    remote_epoch=""
+    if git fetch -q --depth 1 origin "$LOCK_REF" 2>/dev/null; then
+      remote_epoch="$(git show -s --format=%ct FETCH_HEAD 2>/dev/null || true)"
+    fi
+    now="$(date +%s)"
+    if [ -n "$remote_epoch" ] && [ $((now - remote_epoch)) -gt "$stale" ]; then
+      echo "$TAG 发布锁已过期（$((now - remote_epoch)) 秒，持锁进程可能被杀），打破接管"
+      if git push -q --force-with-lease="$LOCK_REF:$remote_sha" origin \
+          "$lock_sha:$LOCK_REF" 2>"$WORK_DIR/lock-push.err"; then
+        LOCK_HELD_SHA="$lock_sha"
+        echo "已接管 $TAG 发布锁（$LOCK_REF）"
+        return
+      fi
+      echo "过期锁已被另一路接管，继续等待"
+    fi
+    if [ "$now" -ge "$deadline" ]; then
+      echo "$TAG 发布锁被另一路同步占用，等待 ${timeout} 秒超时，拒绝无锁发布；等对方完成或锁过期后重跑" >&2
+      exit 1
+    fi
+    echo "$TAG 发布锁被占用，等待对方同步完成后重试"
+    sleep "$poll"
+  done
+}
+
+acquire_publish_lock
+# 等锁期间渠道可能已被对方推进，克隆已过期：刷新到最新 main
+# 再判断倒退，不拿旧克隆覆盖对方刚发布的清单。更新仓尚无
+# main（首次发布）时跳过刷新，推送时新建。
+set +e
+git ls-remote --exit-code origin refs/heads/main >/dev/null 2>&1
+LS_REMOTE_RC=$?
+set -e
+if [ "$LS_REMOTE_RC" -eq 0 ]; then
+  git fetch -q --depth 1 origin main
+  git reset --hard -q FETCH_HEAD
+elif [ "$LS_REMOTE_RC" -ne 2 ]; then
+  echo "读更新仓 main 失败，拒绝在未知渠道状态下发布" >&2
+  exit 1
+fi
+
+# 源码资产在锁内下载（Wangmin P1 互斥范围）：等锁期间源码可能
+# 已换批，锁外先下载的旧快照会在对方发布新批后把渠道回滚到
+# 旧批。持锁后再查草稿、下载、校验，拿到的就是当前批次。
 # 源码草稿不进公开渠道（终审 P1）：release 草稿暂存中途失败时
 # 草稿里可能已有自洽三件，gh release download 照样能下。先查
 # isDraft，非正式版或读不到一律拒绝同步，不猜。
@@ -69,17 +198,9 @@ PYEOF
 gh release download "$TAG" --repo "$SOURCE_REPO" --dir "$WORK_DIR" \
   --pattern "$APK" --pattern manifest.json --pattern manifest.json.sig
 
-# 自动发版（Issue #285）：更新仓写操作用 UPDATES_REPO_TOKEN（细粒度 PAT，
-# 只给 wenwen-wardrobe-updates contents 写权限）；本地手动运行不设此变量，
-# 沿用本机 gh 登录。令牌只进环境变量，不打印、不入仓。
-# UPDATES_REPO_CLONE_URL 只供自测指向本地裸仓，生产不设置。
-if [ -n "${UPDATES_REPO_CLONE_URL:-}" ]; then
-  CHANNEL_CLONE_URL="$UPDATES_REPO_CLONE_URL"
-elif [ -n "${UPDATES_REPO_TOKEN:-}" ]; then
+# 源码读完，切到更新仓令牌做更新仓 Release 写操作。
+if [ -n "${UPDATES_REPO_TOKEN:-}" ]; then
   export GH_TOKEN="$UPDATES_REPO_TOKEN"
-  CHANNEL_CLONE_URL="https://x-access-token:${UPDATES_REPO_TOKEN}@github.com/${UPDATE_REPO}.git"
-else
-  CHANNEL_CLONE_URL="https://github.com/${UPDATE_REPO}.git"
 fi
 
 # 校验待发三件资产同一批（渠道、版本、versionCode 推导、APK
@@ -93,10 +214,6 @@ PYEOF
 )"
 read -r CHANNEL NEW_CODE <<<"$MANIFEST_STATE"
 
-git clone --depth 1 "$CHANNEL_CLONE_URL" "$WORK_DIR/channel"
-cd "$WORK_DIR/channel"
-git config user.name song0333
-git config user.email 241665633+song0333@users.noreply.github.com
 CHANNEL_MANIFEST="channels/$CHANNEL/manifest.json"
 
 # 读克隆到的渠道现状：文件不存在=首次发布（0）；存在但坏了=报错，
@@ -212,8 +329,18 @@ while :; do
     exit 0
   fi
   if [ "$EXISTING_CODE" -eq "$NEW_CODE" ] && [ "$EXISTING_NAME" = "$VERSION" ]; then
-    echo "并发同步已发布 $TAG，无需重复提交"
-    exit 0
+    # 同版还要核对批次（Wangmin P1）：并发清单是旧批次时不能
+    # 当已同步退出，本路已把更新仓资产换成新批次，渠道旧
+    # 清单会指向不存在的 APK。清单与签名逐字节同批才算同步
+    # 完成，不同批落到下一轮循环提交本路新批次清单。
+    if cmp -s "$CHANNEL_MANIFEST" "$WORK_DIR/manifest.json" \
+        && cmp -s "channels/$CHANNEL/manifest.json.sig" \
+           "$WORK_DIR/manifest.json.sig"; then
+      echo "并发同步已发布 $TAG 且同批，无需重复提交"
+      exit 0
+    fi
+    echo "并发同步已发布 $TAG 但渠道清单是旧批次，继续提交新批次清单"
+    continue
   fi
   if [ "$EXISTING_CODE" -eq "$NEW_CODE" ]; then
     echo "并发同步已发布同 versionCode 不同版本 $EXISTING_NAME，拒绝覆盖 $TAG" >&2
