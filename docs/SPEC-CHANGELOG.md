@@ -54,9 +54,9 @@
 - 关联 PR：本 PR（Refs #285，真实发版验证后关闭）。
 ## 2026-12-20 Material 3 组件逐步替换第一批：令牌映射与主次按钮收敛（Issue #124）
 
-- 改了什么：Theme 色彩角色映射补 surfaceContainerLow、surfaceContainer、surfaceContainerHigh、surfaceTint，全部走现有 surface 令牌，不改任何令牌数值；AlertDialog、DropdownMenu、ModalBottomSheet 弹层底色不再漏 Material 3 默认紫灰。error、outline、primaryContainer 等角色暂缓映射：令牌没有错误色语义，outline 改浅色会明显改变描边边界，随各自消费者迁移时再映射并登记。共享主按钮内部换 Material 3 Button、次按钮换 OutlinedButton，几何与语义保持原契约（主 56dp、次 48dp、禁用背景透明度 0.4 文字原色、loading 禁重复点击）；Flow 与 Selector 两套重复主次按钮改委托共享件，只保留 52/48dp 高与左右 20dp 文字内边距差异。Chip、Card、标题栏、BasicTextField、自绘 Switch、底栏本批不动：胶囊三套实现还有对齐、描边、未选中文字色差异，FilterChip 内边距与触摸区需单独量测；Card 内容重叠契约与嵌套点击需单独处理。
+- 改了什么：Theme 色彩角色映射补 surfaceContainerLow、surfaceContainer、surfaceContainerHigh、surfaceTint，全部走现有 surface 令牌，不改任何令牌数值；AlertDialog、DropdownMenu 等走默认容器角色的弹层底色不再漏 Material 3 默认紫灰；现有两个 ModalBottomSheet 显式传 containerColor = pageBackground，不受本次默认角色映射影响。error、outline、primaryContainer 等角色暂缓映射：令牌没有错误色语义，outline 改浅色会明显改变描边边界，随各自消费者迁移时再映射并登记。共享主按钮内部换 Material 3 Button、次按钮换 OutlinedButton，几何与语义保持原契约（主 56dp、次 48dp、禁用背景透明度 0.4 文字原色、loading 禁重复点击）；Flow 与 Selector 两套重复主次按钮改委托共享件，只保留 52/48dp 高与左右 20dp 文字内边距差异。Chip、Card、标题栏、BasicTextField、自绘 Switch、底栏本批不动：胶囊三套实现还有对齐、描边、未选中文字色差异，FilterChip 内边距与触摸区需单独量测；Card 内容重叠契约与嵌套点击需单独处理。
 - 为什么改：用户 2026-12-20 认可 Material 3 官方组件逐步替换方向（Issue #124 评论定版顺序：先合并重复 primitive 保留参数差异，再标题栏与图标按钮、Dialog 专用按钮、输入框包装；不换整库、不全量重写），本次派工做最小安全一批。codex 方案评审（Wangmin gpt-6.2-sol high）建议首批收敛到主题映射与主次按钮、Chip 与 Card 后续批次，本 PR 按此落码。
-- 影响页面：全部使用共享、Flow、Selector 主次按钮的页面（今日、衣橱、搭配、收藏、喜欢、录入、待确认、选择器、锁定抽屉、编辑、定版、设置等）按钮内部实现变化，版式契约不变；全部 AlertDialog、DropdownMenu、ModalBottomSheet 弹层底色由默认紫灰改为 surface 令牌，属预期颜色修复。361x800 亮暗截图证据随 PR，真机 TalkBack 与按下态未验，荣耀先验不推一加不升 stable。
+- 影响页面：全部使用共享、Flow、Selector 主次按钮的页面（今日、衣橱、搭配、收藏、喜欢、录入、待确认、选择器、锁定抽屉、编辑、定版、设置等）按钮内部实现变化，版式契约不变；走默认容器角色的 AlertDialog、DropdownMenu 弹层底色由默认紫灰改为 surface 令牌，属预期颜色修复；显式覆盖 containerColor 的 ModalBottomSheet 不变。361x800 亮暗截图证据随 PR，真机 TalkBack 与按下态未验，荣耀先验不推一加不升 stable。
 - 谁确认：用户 2026-12-20 认可方向并派工本线；codex 方案评审结论与终审绑定 PR head 记录在 PR。
 - 关联 PR：本 PR（Refs #124）。
 
