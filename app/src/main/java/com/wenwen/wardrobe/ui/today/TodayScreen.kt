@@ -284,10 +284,10 @@ private fun TodayHeader(
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            // 行高固定 20：查看天气可点区高 44 但不撑高标题行，
-            // 否则整页下推约 30dp，收藏入口被底栏遮挡（终审 P2）。
+            // 日期与天气同行高 44（Issue #257）：天气热区真 44
+            // 独立占位，不再上移压标题；大卡收高补偿，收藏不被底栏遮。
             Row(
-                modifier = Modifier.height(20.dp),
+                modifier = Modifier.height(WenwenTokens.Spacing.minTouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -304,24 +304,18 @@ private fun TodayHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // 热区真 44 高（增量终审 P2）：父行固定 20 会把
-                // height(44) 压回 20。requiredHeight 不受父约束，
-                // 整体上移 22 让热区底边停在大卡上方不被大卡抢触摸，
-                // 文字贴底留 5，视觉位置与日期行对齐不变。
                 Box(
                     modifier = Modifier
-                        .offset(y = (-22).dp)
-                        .requiredHeight(WenwenTokens.Spacing.minTouchTarget)
+                        .height(WenwenTokens.Spacing.minTouchTarget)
                         .clickable { onWeatherClick() }
                         .semantics {
                             role = Role.Button
                             contentDescription = "查看天气，打开本地天气应用"
                         }
                         .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.BottomCenter,
+                    contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        modifier = Modifier.padding(bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1002,7 +996,7 @@ private fun TryOnHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(356.dp),
+            .height(316.dp),
     ) {
         // 叠卡背层：两层露边，颜色只用现有令牌，不加新点缀色。
         Box(
@@ -1025,7 +1019,7 @@ private fun TryOnHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(344.dp)
+                .height(304.dp)
                 .graphicsLayer {
                     translationX = dragOffsetPx
                     rotationZ = (progress * 5f).coerceIn(-8f, 8f)
