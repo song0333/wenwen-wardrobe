@@ -118,7 +118,9 @@ class WardrobeHostScreenTest {
 
         composeRule.onNodeWithContentDescription("我的大衣，驼色")
             .performTouchInput { longClick() }
-        composeRule.onNodeWithText("删除这件").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("删除这件？").assertExists()
+        composeRule.onNodeWithContentDescription("确认删除").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             repository.deletedIds == listOf("real-coat")
         }
@@ -227,7 +229,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
 
@@ -241,7 +243,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 保存实例状态恢复：模拟进程被杀后重建，状态仍在。
@@ -250,7 +252,7 @@ class WardrobeHostScreenTest {
             composeRule.onAllNodesWithContentDescription("我的大衣，驼色")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("外套，已选中").assertExists()
+        composeRule.onNodeWithContentDescription("外套 ▾，已选中").assertExists()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
         // 搜索值本身恢复为原词，不只看清空按钮存在。
