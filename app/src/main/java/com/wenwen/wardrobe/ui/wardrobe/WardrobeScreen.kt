@@ -539,7 +539,7 @@ fun WardrobeScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         WardrobeGuideCard(
                             title = "衣橱还是空的",
-                            message = "先录常穿的衣服，录满三十件就能开始出搭配，不用一次录完。",
+                            message = "先录常穿的衣服，有上装和下装，或一件连衣裙，就能开始出搭配，不用一次录完。",
                             actionLabel = "开始录入",
                             onAction = { onNavigate(WenwenRoute.Import) },
                         )
