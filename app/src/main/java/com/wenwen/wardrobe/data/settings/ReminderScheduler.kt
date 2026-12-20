@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import com.wenwen.wardrobe.MainActivity
 import com.wenwen.wardrobe.R
@@ -31,6 +32,17 @@ import java.time.format.DateTimeFormatter
  */
 
 enum class ReminderContent { DAILY_OUTFIT, BACKUP_OVERDUE, NONE }
+
+/**
+ * 通知点击直达（Issue #238）：只有更新通知带路由，点开直达应用更新页；
+ * 日报与备份通知不带路由，仍只打开 App。未知值一律不跳转，不造假落点。
+ */
+object NotificationOpenRoute {
+    const val EXTRA_OPEN_ROUTE = "open-route"
+    const val UPDATE = "update"
+
+    fun parse(value: String?): String? = value?.takeIf { it == UPDATE }
+}
 
 object ReminderLogic {
     /** 下一次触发时刻：今天的时间还没到就今天，过了就明天。 */
@@ -81,6 +93,9 @@ object ReminderLogic {
 object ReminderScheduler {
     private const val CHANNEL_ID = "wenwen-reminders"
     private const val REQUEST_CODE = 2301
+    // 更新通知独立 requestCode 与 data：PendingIntent 身份不含 extras，
+    // 只靠 extra 区分会被日报/备份通知覆盖点击意图（Issue #238）。
+    private const val UPDATE_REQUEST_CODE = 2302
     private const val NOTIFICATION_ID = 2301
     const val ACTION_REMINDER = "com.wenwen.wardrobe.action.DAILY_REMINDER"
 
@@ -128,7 +143,8 @@ object ReminderScheduler {
         return postIfGateOpen(
             context,
             title = "文文衣橱有新版",
-            text = "$versionName 可以更新了，去设置里看看。",
+            text = "$versionName 可以更新了，点开去更新。",
+            openRoute = NotificationOpenRoute.UPDATE,
         )
     }
 
@@ -180,10 +196,20 @@ object ReminderScheduler {
     private val gateLock = Any()
 
     /** 闸门内发送并记账；无权限或当天已发返回 false 不记账。锁内读-判-写防并发双发。 */
-    internal fun postIfGateOpen(context: Context, title: String, text: String): Boolean =
-        synchronized(gateLock) { postIfGateOpenLocked(context, title, text) }
+    internal fun postIfGateOpen(
+        context: Context,
+        title: String,
+        text: String,
+        openRoute: String? = null,
+    ): Boolean =
+        synchronized(gateLock) { postIfGateOpenLocked(context, title, text, openRoute) }
 
-    private fun postIfGateOpenLocked(context: Context, title: String, text: String): Boolean {
+    private fun postIfGateOpenLocked(
+        context: Context,
+        title: String,
+        text: String,
+        openRoute: String?,
+    ): Boolean {
         if (!hasPermission(context)) return false
         val gate = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
         val today = LocalDate.now()
@@ -197,11 +223,18 @@ object ReminderScheduler {
                 CHANNEL_ID, "搭配与备份提醒", NotificationManager.IMPORTANCE_DEFAULT,
             ).apply { description = "每天最多一条" },
         )
+        val route = NotificationOpenRoute.parse(openRoute)
         val openApp = PendingIntent.getActivity(
             context,
-            REQUEST_CODE,
+            if (route != null) UPDATE_REQUEST_CODE else REQUEST_CODE,
             Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .apply {
+                    if (route != null) {
+                        data = Uri.parse("wenwen://open/$route")
+                        putExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE, route)
+                    }
+                },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

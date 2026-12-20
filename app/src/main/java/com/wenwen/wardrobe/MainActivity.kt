@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.photo.PhotoStores
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.data.repository.RoomOutfitRepository
@@ -29,7 +31,27 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_AUTO_CHECK_UPDATE = "auto-check-update"
     }
 
+    // 通知直达请求（Issue #238）：序号加路由，冷启读启动 Intent，
+    // 热启 onNewIntent 递增序号；宿主消费后不重放。
+    private var openRouteRequest by mutableStateOf<Pair<Int, String>?>(null)
+    private var openRouteSeq = 0
+
+    private fun captureOpenRoute(intent: Intent?) {
+        val route = NotificationOpenRoute.parse(
+            intent?.getStringExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE),
+        ) ?: return
+        openRouteSeq++
+        openRouteRequest = openRouteSeq to route
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureOpenRoute(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        captureOpenRoute(intent)
         super.onCreate(savedInstanceState)
         // 沉浸铺满：页面底色延伸到系统栏后面。
         // 不开的话系统栏用主题默认底色，顶部是灰条、底栏下方是白色轨道条（test.4 真机反馈）。
@@ -68,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     photoStore = photoStore,
                     // 启动自动检查升级，有新版弹窗（Issue #157）；
                     // 测试入口传 false 关闭，单元测试不访问网络。
+                    externalOpenRouteRequest = openRouteRequest,
                     autoCheckUpdate = intent?.getBooleanExtra(
                         EXTRA_AUTO_CHECK_UPDATE,
                         true,

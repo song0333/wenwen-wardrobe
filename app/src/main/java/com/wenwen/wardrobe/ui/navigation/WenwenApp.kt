@@ -108,6 +108,7 @@ import com.wenwen.wardrobe.data.backup.BackupException
 import com.wenwen.wardrobe.data.backup.BackupService
 import com.wenwen.wardrobe.data.backup.BackupSettings
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.settings.ReminderScheduler
 import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.BackupPhase
@@ -245,6 +246,12 @@ fun WenwenApp(
      * 进错误态明示，不拿演示数据冒充真实衣橱。
      */
     demoSession: Boolean = false,
+    /**
+     * 通知直达请求（Issue #238）：序号加路由名，更新通知点开直达
+     * 应用更新页。序号消费后记入可保存状态，旋转或恢复不重放；
+     * 普通启动为空，不重置当前页面。
+     */
+    externalOpenRouteRequest: Pair<Int, String>? = null,
 ) {
     val context = LocalContext.current
     // 导航状态可保存（Issue #183）：三 Tab 独立栈，进程被杀恢复上次
@@ -258,6 +265,7 @@ fun WenwenApp(
     // 再 removeState。组合完成前旧 provider 还在，直接删会被它
     // 离开组合时重新保存回来，旧滚动就复活了。
     var pendingHolderRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var consumedOpenRouteSeq by rememberSaveable { mutableStateOf(0) }
     val navigator = remember {
         WenwenNavigator(navState) { next ->
             // 栈里明确移除的页面清掉 holder 状态，再进同页不复活旧滚动；
@@ -270,6 +278,14 @@ fun WenwenApp(
             }.toSet()
             pendingHolderRemoval = pendingHolderRemoval + (oldKeys - newKeys)
             navState = next
+        }
+    }
+    LaunchedEffect(externalOpenRouteRequest) {
+        val request = externalOpenRouteRequest ?: return@LaunchedEffect
+        if (request.first <= consumedOpenRouteSeq) return@LaunchedEffect
+        consumedOpenRouteSeq = request.first
+        if (request.second == NotificationOpenRoute.UPDATE) {
+            navigator.navigate(WenwenRoute.UpdateSettings)
         }
     }
     SideEffect {
