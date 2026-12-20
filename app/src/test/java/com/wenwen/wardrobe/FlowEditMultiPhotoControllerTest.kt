@@ -4,6 +4,8 @@ import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.ui.flowedit.EditItemController
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
+import com.wenwen.wardrobe.ui.flowedit.label
+import photoDisplayName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -155,17 +157,17 @@ class FlowEditMultiPhotoControllerTest {
 
     @Test fun helpersCoverLabelsAndNames() {
         val photos = threePhotos()
-        assertEquals("第 2 张", com.wenwen.wardrobe.ui.flowedit.photoDisplayName(photos[1], photos))
+        assertEquals("第 2 张", photoDisplayName(photos[1], photos))
         assertEquals(
             "「侧面」",
-            com.wenwen.wardrobe.ui.flowedit.photoDisplayName(
+            photoDisplayName(
                 photos[1].copy(caption = "侧面"), photos,
             ),
         )
-        assertEquals("平面图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.FLAT.label() })
-        assertEquals("上身图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.WORN.label() })
-        assertEquals("细节图", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.DETAIL.label() })
-        assertEquals("未标注", with(com.wenwen.wardrobe.ui.flowedit) { PhotoKind.UNKNOWN.label() })
+        assertEquals("平面图", PhotoKind.FLAT.label())
+        assertEquals("上身图", PhotoKind.WORN.label())
+        assertEquals("细节图", PhotoKind.DETAIL.label())
+        assertEquals("未标注", PhotoKind.UNKNOWN.label())
     }
 
     @Test fun renameDoesNotMarkPhotosDirty() {
