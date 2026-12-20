@@ -340,9 +340,6 @@ fun WenwenBottomBar(
                         Modifier
                     },
                 )
-                .clip(CircleShape)
-                .background(colors.bottomBarAdd)
-                .border(2.dp, colors.bottomBarAddBorder, CircleShape)
                 .clickable(
                     interactionSource = addInteraction,
                     indication = null,
@@ -357,6 +354,14 @@ fun WenwenBottomBar(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            // 圆钮本体单独裁剪，粉点画在裁剪外才不被圆边吃掉
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(colors.bottomBarAdd)
+                    .border(2.dp, colors.bottomBarAddBorder, CircleShape),
+            )
             Icon(
                 painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
                 contentDescription = null,
