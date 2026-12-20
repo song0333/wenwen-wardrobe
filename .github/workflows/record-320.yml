@@ -1,0 +1,48 @@
+name: Record 320 screenshots
+on:
+  push:
+    branches: [fix/315-privacy-body-info-copy]
+    paths:
+      - '.github/workflows/record-320.yml'
+permissions:
+  contents: read
+jobs:
+  record:
+    name: Record privacy screenshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-
+      - name: Restore Robolectric android-all cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            robolectric-android-all-14-robolectric-10818077-i6-
+            robolectric-android-all-14-robolectric-10818077-i6
+      - name: Record privacy screenshots
+        run: ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.privacyExportDialogLight" --tests "com.wenwen.wardrobe.ScreenshotTest.privacyExportDialogDark" --tests "com.wenwen.wardrobe.ScreenshotTest.privacySemiAutoLight" --tests "com.wenwen.wardrobe.ScreenshotTest.privacySemiAutoDark" --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: privacy-320-screenshots
+          path: |
+            docs/pr-evidence/privacy-export-dialog-light.png
+            docs/pr-evidence/privacy-export-dialog-dark.png
+            app/src/test/screenshots/privacy-semi-auto-light.png
+            app/src/test/screenshots/privacy-semi-auto-dark.png
+          retention-days: 14
+          if-no-files-found: error
