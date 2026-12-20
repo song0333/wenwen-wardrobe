@@ -781,6 +781,7 @@ private fun BatchSeasonDialog(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(colors.pageBackground)
+                .semantics { contentDescription = "批量改季节弹窗" }
                 .padding(20.dp),
         ) {
             Text(

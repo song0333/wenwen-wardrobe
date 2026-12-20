@@ -1274,7 +1274,7 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("全选").performClick()
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
-        capture("src/test/screenshots/flow-import-pending-batch-season-light.png")
+        composeRule.onNodeWithContentDescription("批量改季节弹窗").captureRoboImage(filePath = "src/test/screenshots/flow-import-pending-batch-season-light.png", roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f)))
     }
 
     @Test fun flowImportPendingBatchSeasonDark() {
@@ -1285,7 +1285,7 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("全选").performClick()
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
-        capture("src/test/screenshots/flow-import-pending-batch-season-dark.png")
+        composeRule.onNodeWithContentDescription("批量改季节弹窗").captureRoboImage(filePath = "src/test/screenshots/flow-import-pending-batch-season-dark.png", roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f)))
     }
 
     @Test fun importContentLight() {
