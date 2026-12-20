@@ -175,4 +175,38 @@ class FlowEditMultiPhotoControllerTest {
         assertTrue(controller.rename("黑色裤子"))
         assertFalse(controller.item.photosDirty)
     }
+
+    @Test fun unknownPhotoOperationsAreHonestNoOps() {
+        val photos = threePhotos().map {
+            if (it.id == "p2") it.copy(caption = "侧面") else it
+        }
+        val controller = EditItemController(item(photos))
+        assertEquals(0, controller.addPhotos(emptyList()))
+        assertFalse(controller.removePhoto("missing"))
+        assertEquals(3, controller.item.photos.size)
+        assertFalse(controller.setCover("missing"))
+        assertEquals("hash-front", controller.item.photoHash)
+        assertFalse(controller.movePhoto("missing", 1))
+        assertEquals(
+            listOf("p1", "p2", "p3"),
+            controller.item.photos.map { it.id },
+        )
+        assertFalse(
+            controller.updateCaption("missing", "新说明", PhotoKind.DETAIL),
+        )
+        assertEquals("侧面", controller.item.photos[1].caption)
+        assertFalse(controller.item.photosDirty)
+    }
+
+    @Test fun displayNameFallsBackToKindThenIndex() {
+        val group = threePhotos().map {
+            if (it.id == "p2") it.copy(caption = "侧面") else it
+        }
+        assertEquals("「侧面」", photoDisplayName(group[1], group))
+        assertEquals("第 3 张", photoDisplayName(group[2], group))
+        val outsider = photo("pz", "hash-z").copy(caption = "  ")
+        assertEquals("这张", photoDisplayName(outsider, group))
+        assertEquals("平面图", PhotoKind.FLAT.label())
+        assertEquals("未标注", PhotoKind.UNKNOWN.label())
+    }
 }
