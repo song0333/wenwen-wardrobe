@@ -690,7 +690,7 @@ class TryOnPhotoMarkerControllerTest {
         assertTrue(transport.createMetas.isEmpty())
         assertTrue(transport.cacheUploadMetas.isEmpty())
         assertTrue(
-            controller.markers().none { it.state == TryOnMarkerState.CACHED },
+            controller.photoMarkers().none { it.state == TryOnMarkerState.CACHED },
         )
     }
 
