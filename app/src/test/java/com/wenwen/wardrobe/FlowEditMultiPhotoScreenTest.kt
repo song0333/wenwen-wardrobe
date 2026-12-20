@@ -70,8 +70,9 @@ class FlowEditMultiPhotoScreenTest {
     }
 
     private fun longPressSecond() {
+        // 设封面后读屏文案多「封面」一段，用子串匹配同一张。
         composeRule.onNodeWithContentDescription(
-            "第 2 张照片，侧面，点开看大图，长按设封面、改角度、排序或删除",
+            "第 2 张照片，侧面", substring = true,
         ).performTouchInput { longClick() }
     }
 
@@ -95,6 +96,7 @@ class FlowEditMultiPhotoScreenTest {
         setContent { latest = it }
         longPressSecond()
         composeRule.onNodeWithText("改角度说明").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("角度说明")
             .performTextReplacement("侧面合上")
         composeRule.onNodeWithText("细节图").performClick()
