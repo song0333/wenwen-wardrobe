@@ -56,7 +56,9 @@ fun applyTodayPreference(
 /**
  * 一次滑动喜好记录的可撤销凭据（Issue #232）：只反转这次操作
  * 实际造成的变化，不恢复整表快照覆盖期间的其他写入。
- * delta 是这次给每件单品加的分（同向重复滑为 0，反向覆盖为 ±2），
+ * delta 是名义增量（同向重复滑为 0，反向覆盖为 ±2），
+ * itemDeltas 是每件单品钳制后的实际增量：分数已到 ±5 上限时
+ * 实际增量小于名义值，撤销只减实际增量，不把饱和分改错。
  * wasLiked/wasSkipped 是滑动前这套的记录方向。
  */
 data class TodayPreferenceUndo(
@@ -64,6 +66,7 @@ data class TodayPreferenceUndo(
     val itemIds: List<String>,
     val liked: Boolean,
     val delta: Int,
+    val itemDeltas: Map<String, Int> = emptyMap(),
     val wasLiked: Boolean,
     val wasSkipped: Boolean,
 )
@@ -85,19 +88,25 @@ fun captureTodayPreferenceUndo(
         liked -> 1
         else -> -1
     }
+    val itemDeltas = outfit.items.map { it.id }.filter { it.isNotBlank() }
+        .distinct().associateWith { id ->
+            val beforeScore = state.itemScores[id] ?: 0
+            (beforeScore + delta).coerceIn(-5, 5) - beforeScore
+        }
     return TodayPreferenceUndo(
         outfitKey = key,
         itemIds = outfit.items.map { it.id }.filter { it.isNotBlank() },
         liked = liked,
         delta = delta,
+        itemDeltas = itemDeltas,
         wasLiked = wasLiked,
         wasSkipped = wasSkipped,
     )
 }
 
 /**
- * 反转一次滑动喜好记录：套级方向恢复滑动前，单品分减回这次的
- * delta 并钳制。期间其他套的写入原样保留。
+ * 反转一次滑动喜好记录：套级方向恢复滑动前，单品分只减回
+ * 钳制后的实际增量。期间其他套的写入原样保留。
  */
 fun undoTodayPreference(
     state: TodayPreferenceState,
@@ -105,8 +114,9 @@ fun undoTodayPreference(
 ): TodayPreferenceState {
     if (undo.delta == 0) return state
     val scores = state.itemScores.toMutableMap()
-    undo.itemIds.forEach { id ->
-        scores[id] = ((scores[id] ?: 0) - undo.delta).coerceIn(-5, 5)
+    undo.itemIds.distinct().forEach { id ->
+        val actual = undo.itemDeltas[id] ?: undo.delta
+        scores[id] = ((scores[id] ?: 0) - actual).coerceIn(-5, 5)
     }
     return state.copy(
         likedOutfitKeys = if (undo.wasLiked) {

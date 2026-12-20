@@ -235,5 +235,21 @@ class TodayControllerTest {
         val repeatUndo = captureTodayPreferenceUndo(after, outfit, liked = false)
         assertEquals(0, repeatUndo.delta)
         assertEquals(after, undoTodayPreference(after, repeatUndo))
+
+        // 分数饱和时撤销只减实际增量（终审 P2）：5 分右滑仍 5，
+        // 撤销不能变成 4；-5 分左滑同理，撤销不能变成 -4。
+        val saturated = TodayPreferenceState(
+            itemScores = outfit.items.associate { it.id to 5 },
+        )
+        val satUndo = captureTodayPreferenceUndo(saturated, outfit, liked = true)
+        val satAfter = applyTodayPreference(saturated, outfit, liked = true)
+        assertEquals(saturated.itemScores, satAfter.itemScores)
+        assertEquals(saturated, undoTodayPreference(satAfter, satUndo))
+        val floor = TodayPreferenceState(
+            itemScores = outfit.items.associate { it.id to -5 },
+        )
+        val floorUndo = captureTodayPreferenceUndo(floor, outfit, liked = false)
+        val floorAfter = applyTodayPreference(floor, outfit, liked = false)
+        assertEquals(floor, undoTodayPreference(floorAfter, floorUndo))
     }
 }

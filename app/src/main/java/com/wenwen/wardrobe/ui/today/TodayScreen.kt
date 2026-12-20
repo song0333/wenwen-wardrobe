@@ -274,7 +274,10 @@ private fun TodayHeader(
                 color = colors.textPrimary,
                 maxLines = 1,
             )
+            // 行高固定 20：查看天气可点区高 44 但不撑高标题行，
+            // 否则整页下推约 30dp，收藏入口被底栏遮挡（终审 P2）。
             Row(
+                modifier = Modifier.height(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -438,7 +441,9 @@ private fun TodayOutfitSection(
     @Suppress("UNUSED_EXPRESSION")
     version
     val outfit = controller.current
-    val swapEnabled = controller.canSwap && !swapping
+    // 收藏/喜欢/撤销落库期间锁住滑动与换套（终审 P2）：
+    // 撤销等待取消喜欢时继续滑会替换撤销记录，回调后撤销错套。
+    val swapEnabled = controller.canSwap && !swapping && !toggleBusy
     // 左右滑收集喜好（Issue #137）：记录成功才回调宿主持久化，
     // 已确认或刷完不重复记录。滑动前捕获撤销凭据（Issue #232）。
     val recordSwipe: (Boolean) -> Unit = { liked ->
@@ -497,7 +502,7 @@ private fun TodayOutfitSection(
                 }
                 if (error != null) {
                     toggleError = error
-                } else if (controller.undoSwipe() != null) {
+                } else if (pendingUndo == pending && controller.undoSwipe() != null) {
                     pending.preferenceUndo?.let {
                         TodayPreferenceStore.undo(context, it)
                     }
@@ -638,7 +643,7 @@ private fun TodayOutfitSection(
                         alpha = if (!controller.confirmed && !swapping) 1f else 0.45f,
                     ),
                 )
-                .clickable(enabled = !controller.confirmed && !swapping) {
+                .clickable(enabled = !controller.confirmed && !swapping && !toggleBusy) {
                     controller.confirm()
                     pendingUndo = null
                     swapNotice = null
