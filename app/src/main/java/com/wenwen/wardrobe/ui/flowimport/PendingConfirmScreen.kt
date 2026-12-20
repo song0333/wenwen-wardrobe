@@ -565,6 +565,14 @@ fun PendingConfirmScreen(
                                 refresh("${field.label}已核对，就按现在的来")
                             }
                         },
+                        onSkip = {
+                            // 暂不确定先跳过（Issue #298 裁决）：移到队尾留队列，
+                            // 不入库、不丢失，季节等必填缺失也走这条。
+                            if (!confirming && controller.skipCurrent()) {
+                                queueChanged()
+                                refresh("已跳过这件，留在待确认，稍后再核对")
+                            }
+                        },
                     )
                 }
             }
@@ -1366,12 +1374,13 @@ private fun PendingForm(
     onSeason: (Season) -> Unit,
     onSetCover: (String) -> Unit = {},
     onAcceptField: (PendingField) -> Unit = {},
+    onSkip: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.width(130.dp).height(170.dp)
+            Modifier.width(112.dp).height(140.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(WenwenTokens.darkColors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
@@ -1398,7 +1407,7 @@ private fun PendingForm(
                         tint = colors.accentCamel,
                         modifier = Modifier.size(56.dp),
                     )
-                    Spacer(Modifier.height(36.dp))
+                    Spacer(Modifier.height(20.dp))
                     Text(
                         item.name,
                         style = WenwenTokens.Typography.micro,
@@ -1422,7 +1431,7 @@ private fun PendingForm(
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(8.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
                 (if (item.isLowConfidence) "有拿不准的地方，已标请核对" else "识别结果请核对") +
@@ -1439,14 +1448,15 @@ private fun PendingForm(
                 )
             }
             // 裁剪旋转是空入口（宿主未接真实现），移除不假装可用（Issue #234）。
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
-                FlowChip(label = "放大照片", selected = false, onClick = onPhotoZoom)
+                FlowChip(label = "放大", selected = false, onClick = onPhotoZoom)
+                FlowChip(label = "跳过这件", selected = false, onClick = onSkip)
             }
         }
     }
     if (item.photos.size > 1) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
     Spacer(Modifier.height(20.dp))
@@ -1456,7 +1466,7 @@ private fun PendingForm(
         onAccept = { onAcceptField(PendingField.CATEGORY) },
     )
     Row(
-        Modifier.fillMaxWidth().height(52.dp)
+        Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
@@ -1479,6 +1489,14 @@ private fun PendingForm(
             modifier = Modifier.size(18.dp),
         )
     }
+    if (item.category == null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "品类还没选，选完就能入库；暂不确定可以先跳过这件",
+            style = WenwenTokens.Typography.caption,
+            color = colors.accentCamel,
+        )
+    }
     Spacer(Modifier.height(12.dp))
     FieldLabel(
         "名称（必填）",
@@ -1487,7 +1505,7 @@ private fun PendingForm(
     )
     Spacer(Modifier.height(6.dp))
     Box(
-        Modifier.fillMaxWidth().height(52.dp)
+        Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
@@ -1517,7 +1535,7 @@ private fun PendingForm(
     if (item.name.isBlank()) {
         Spacer(Modifier.height(6.dp))
         Text(
-            "名称还没填，填完就能入库",
+            "名称还没填，填完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
             color = colors.accentCamel,
         )
@@ -1542,15 +1560,21 @@ private fun PendingForm(
             )
         }
     }
-    Spacer(Modifier.height(16.dp))
+    if (item.seasons.isEmpty()) {
+        Text(
+            "季节还没选，选完就能入库；暂不确定可以先跳过这件，留在待确认",
+            style = WenwenTokens.Typography.caption,
+            color = colors.accentCamel,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
     TagParamsSection(
         params = item.tagParams,
         category = item.category,
         onChange = onTagParamsChange,
     )
-    Spacer(Modifier.height(6.dp))
     Text(
-        "标签参数可跳过，不必填",
+        "预填和更多参数可跳过，不必填；中置信必填请核对，不确定先跳过这件",
         style = WenwenTokens.Typography.caption,
         color = colors.textSecondary,
     )

@@ -1,0 +1,180 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.ParamSource
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingItem
+import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.demoPendingState
+import com.wenwen.wardrobe.ui.tagparams.isSuggestion
+import com.wenwen.wardrobe.ui.tagparams.moreParamCounts
+import com.wenwen.wardrobe.ui.tagparams.moreParamSpecs
+import com.wenwen.wardrobe.ui.tagparams.needsCheck
+import com.wenwen.wardrobe.ui.tagparams.paramFieldSpecs
+import com.wenwen.wardrobe.ui.tagparams.paramSpec
+import com.wenwen.wardrobe.ui.tagparams.prefillCapsuleSpecs
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Issue #298 一屏确认三层参数：预填胶囊最多 6 个且请核对排前，
+ * 更多参数只露已填与请核对行，低置信只作建议点按填入。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h681dp")
+class TagParamsLayers298ScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private fun fullTopParams() = ItemTagParams(
+        colorFamily = ColorFamily.BEIGE_BROWN,
+        pattern = Pattern.SOLID,
+        silhouette = Silhouette.FITTED,
+        length = GarmentLength.REGULAR,
+        sleeveLength = SleeveLength.LONG_SLEEVE,
+        styleTags = listOf(StyleTag.GENTLE),
+        warmth = 2,
+        occasions = listOf(Occasion.DAILY),
+        confidence = mapOf(
+            TagParamField.WARMTH to 0.8,
+            TagParamField.PATTERN to 0.95,
+        ),
+        uncertainFields = setOf(TagParamField.WARMTH),
+        source = mapOf(TagParamField.WARMTH to ParamSource.MODEL),
+    )
+
+    @Test fun capsulesCappedAtSixWithCheckFirst() {
+        val capsules = prefillCapsuleSpecs(Category.TOP, fullTopParams())
+        assertEquals(6, capsules.size)
+        // 请核对的保暖度排第一定位，不埋在折叠里。
+        assertEquals(TagParamField.WARMTH, capsules.first().field)
+        // 下装版型、鞋跟、包型不适用于上衣，不占胶囊位。
+        assertTrue(capsules.none { it.field == TagParamField.BOTTOM_SHAPE })
+        assertTrue(capsules.none { it.field == TagParamField.SHOE_SHAPE })
+        assertTrue(capsules.none { it.field == TagParamField.BAG_SHAPE })
+    }
+
+    @Test fun lowConfidenceIsSuggestionNotPrefilled() {
+        val params = ItemTagParams(
+            confidence = mapOf(TagParamField.COLOR_FAMILY to 0.62),
+            uncertainFields = setOf(TagParamField.COLOR_FAMILY),
+            source = mapOf(TagParamField.COLOR_FAMILY to ParamSource.MODEL),
+        )
+        val spec = paramSpec(TagParamField.COLOR_FAMILY)
+        assertTrue(spec.isSuggestion(params))
+        assertTrue(spec.needsCheck(params))
+        assertTrue(
+            prefillCapsuleSpecs(Category.TOP, params)
+                .any { it.field == TagParamField.COLOR_FAMILY },
+        )
+        // 朋友改过（含主动清空）后不再作建议、不再标请核对。
+        val edited = params.withUserEdit(TagParamField.COLOR_FAMILY, 1L) { it }
+        assertFalse(spec.isSuggestion(edited))
+        assertFalse(spec.needsCheck(edited))
+    }
+
+    @Test fun moreLayerShowsFilledAndCheckOnlyUntilShowAll() {
+        val params = fullTopParams().copy(
+            materialLook = com.wenwen.wardrobe.domain.model.MaterialLook.KNIT,
+        )
+        val capsuleFields = prefillCapsuleSpecs(Category.TOP, params)
+            .map { it.field }.toSet()
+        val folded = moreParamSpecs(Category.TOP, params, capsuleFields, showAll = false)
+        assertTrue(folded.all {
+            it.readKeys(params).isNotEmpty() || it.needsCheck(params)
+        })
+        assertTrue(folded.any { it.field == TagParamField.MATERIAL_LOOK })
+        val all = moreParamSpecs(Category.TOP, params, capsuleFields, showAll = true)
+        assertTrue(all.size > folded.size)
+        assertEquals(paramFieldSpecs.count { it.appliesTo(Category.TOP) } - 6, all.size)
+        val (filled, check) = moreParamCounts(Category.TOP, params, capsuleFields)
+        assertEquals(folded.count { it.readKeys(params).isNotEmpty() }, filled)
+        assertEquals(0, check)
+    }
+
+    @Test fun detailAt681KeepsConfirmAndCapsulesVisible() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
+        // 确认吸底：361x681 折叠态不滚动也能点确认。
+        composeRule.onNodeWithText("确认入库，下一件").assertIsDisplayed()
+        composeRule.onNodeWithText("自动预填 · 点开可改").assertIsDisplayed()
+        composeRule.onNodeWithText("更多参数").assertIsDisplayed()
+        composeRule.onNodeWithText("跳过这件").assertIsDisplayed()
+    }
+
+    @Test fun missingSeasonHintAndSkipKeepsQueue() {
+        val items = listOf(
+            PendingItem(
+                id = "a", name = "米白针织开衫", aiLine = "米白针织开衫",
+                confidencePercent = 82, categoryLabel = "上衣",
+                category = Category.TOP, seasons = emptySet(),
+            ),
+            PendingItem(
+                id = "b", name = "黑色直筒裤", aiLine = "黑色直筒裤",
+                confidencePercent = 78, categoryLabel = "下装",
+                category = Category.BOTTOM,
+                seasons = setOf(Season.SPRING),
+            ),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(items),
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣，点开核对")
+            .performClick()
+        composeRule.onNodeWithText(
+            "季节还没选，选完就能入库；暂不确定可以先跳过这件，留在待确认",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("跳过这件").performClick()
+        // 跳过后下一件顶上，跳过的件留在队列（还剩 2 件）。
+        composeRule.onNodeWithText("黑色直筒裤").assertIsDisplayed()
+        composeRule.onNodeWithText("拿不准才要确认 · 还剩 2 件").assertIsDisplayed()
+    }
+
+    @Test fun moreParamsExpandShowsFilledRowsAndShowAll() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
+            }
+        }
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+            .performClick()
+        composeRule.onNodeWithContentDescription("展开更多参数")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("显示全部参数")
+            .performScrollTo().assertIsDisplayed()
+    }
+}
