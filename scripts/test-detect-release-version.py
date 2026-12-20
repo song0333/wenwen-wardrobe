@@ -99,19 +99,21 @@ result = detect.decide_all(
     channel_code=100310)
 check("tag 在但 Release 不齐补齐",
       result["tags_json"] == '["v0.1.0-test.32", "v0.1.0-test.33"]', result)
-# 渠道已越过的历史半成品不再翻出来补（已被新版取代）。
+# 终审 P1：低版构建失败、高版先把渠道推过它，低版半成品仍要
+# 重新纳入补齐 Release，不能因渠道已越过永久漏发。渠道清单由
+# 同步脚本防倒退，不会被补齐的旧版覆盖回去。
 result = detect.decide_all(
     multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
     complete_releases={"v0.1.0-test.31", "v0.1.0-test.33"},
     channel_code=100330)
-check("渠道已越过的旧半成品不补",
-      result["should_release"] == "false", result)
+check("失败低版被高版渠道越过仍补齐",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
 # 标题标草稿的历史版本永不自动发（真实 CHANGELOG 的 test.3 草稿）。
 draft = CHANGELOG + "\n## v0.1.0-test.3（草稿，未发布）\n\n草稿。\n"
 result = detect.decide_all(
     draft, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.3"},
     complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
-    channel_code=None)
+    channel_code=100320)
 check("草稿标题不自动发", result["should_release"] == "false", result)
 # Release 齐但渠道没跟上，重新纳入补同步；渠道已跟上则跳过。
 result = detect.decide_all(
@@ -126,13 +128,22 @@ result = detect.decide_all(
     channel_code=100320)
 check("Release 齐且渠道已同步跳过",
       result["should_release"] == "false", result)
-# 渠道读不到（None）不冒充为空：已齐版本不因未知被重复纳入。
+# 终审 P2：渠道读不到（None）不冒充已同步，最新完整版本纳入
+# 补同步检查（同步脚本克隆核对、已同步无操作），不漏同步。
 result = detect.decide_all(
     CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
     complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
     channel_code=None)
-check("渠道未知不重复纳入已齐版本",
-      result["should_release"] == "false", result)
+check("渠道读失败最新完整版纳入补同步",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
+# 渠道未知只纳入最新完整版，不把全部历史完整版本重跑。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32",
+                       "v0.1.0-test.33"},
+    channel_code=None)
+check("渠道未知只纳入最新完整版",
+      result["tags_json"] == '["v0.1.0-test.33"]', result)
 # 新 tag 倒退仍拒绝：无 tag 且低于已有最高 tag 不纳入。
 result = detect.decide_all(
     CHANGELOG, {"v0.1.0-test.33"},
@@ -193,6 +204,28 @@ with tempfile.TemporaryDirectory() as tmp:
         check("CLI matrix_json 绑定提交",
               matrix == [{"tag": "v0.1.0-test.32", "sha": sha32},
                          {"tag": "v0.1.0-test.33", "sha": sha33}], matrix)
+        # 终审 P2：草稿标题不绑提交。版本先以草稿标题进入、后来
+        # 去掉草稿标记正式发布，tag 绑去掉标记的提交。
+        (repo / "CHANGELOG.md").write_text(
+            "# 记录\n\n## 未发布\n\n## v0.1.0-test.34（草稿，未发布）\n\n丙。\n\n"
+            "## v0.1.0-test.33（2026-12-22）\n\n乙。\n",
+            encoding="utf-8")
+        (repo / "code.txt").write_text("v34-draft\n")
+        git("add", ".")
+        git("commit", "-qm", "test.34 draft")
+        sha_draft = git("rev-parse", "HEAD")
+        (repo / "CHANGELOG.md").write_text(
+            "# 记录\n\n## 未发布\n\n## v0.1.0-test.34（2026-12-23）\n\n丙。\n\n"
+            "## v0.1.0-test.33（2026-12-22）\n\n乙。\n",
+            encoding="utf-8")
+        (repo / "code.txt").write_text("v34\n")
+        git("add", ".")
+        git("commit", "-qm", "test.34")
+        sha34 = git("rev-parse", "HEAD")
+        got34 = detect.resolve_tag_commit("v0.1.0-test.34", set())
+        check("草稿标题不绑提交绑去草稿提交",
+              got34 == sha34 and got34 != sha_draft,
+              f"got={got34[:7]} 期望{sha34[:7]} 草稿{sha_draft[:7]}")
     finally:
         os.chdir(cwd)
 

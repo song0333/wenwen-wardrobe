@@ -15,10 +15,17 @@ on:
         required: false
         type: string
         default: ''
+      expected_channel:
+        description: 期望渠道；自动发版传 test 强制防写 stable，手动留空按版本推导
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: release-${{ inputs.tag || github.ref }}
+  # 手动打 tag（github.ref_name=vX）与自动调用（inputs.tag=vX）
+  # 必须落进同一并发组串行，同一 tag 不并发竞争建 tag/传资产。
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
   release:
@@ -32,16 +39,33 @@ jobs:
         with:
           ref: ${{ inputs.sha || inputs.tag || github.ref }}
           fetch-depth: 0
-      # 自动发版逐版本建 tag（Issue #285 终审修复）：不再预打全部
-      # tag。已有 tag 绝不移位，按 tag 指向的提交构建；tag 不存在
-      # 时打在 detect 解析出的版本引入提交上，不绑当前提交。
+      # 资产一致性校验脚本取 main 最新版：补发旧版本时检出的是旧
+      # 提交，那里还没有这个脚本，不能用旧提交的工具判断完整性。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .release-tools
+          sparse-checkout: scripts/verify-release-assets.py
+          sparse-checkout-cone-mode: false
+      # 自动发版 tag 已由 detect 预打齐（Issue #285 终审修复）。
+      # 已有 tag 绝不移位，按 tag 指向的提交构建；tag 不存在时
+      # （手动调用补发）打在传入的版本引入提交上，不绑当前提交。
       - name: Resolve or create tag
         if: inputs.tag != ''
         env:
           TAG: ${{ inputs.tag }}
           SHA: ${{ inputs.sha }}
+          EXPECTED_CHANNEL: ${{ inputs.expected_channel }}
         run: |
           set -euo pipefail
+          if [ "$EXPECTED_CHANNEL" = "test" ] && [[ "$TAG" != *-test.* ]]; then
+            echo "自动发版只发 test 渠道，拒绝发布 $TAG" >&2
+            exit 1
+          fi
+          if [ "$EXPECTED_CHANNEL" = "stable" ] && [[ "$TAG" == *-test.* ]]; then
+            echo "期望 stable 渠道但 $TAG 是测试版，拒绝发布" >&2
+            exit 1
+          fi
           git fetch --tags origin
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             TAG_SHA="$(git rev-list -n 1 "$TAG")"
@@ -70,22 +94,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          EXPECTED_CHANNEL: ${{ inputs.expected_channel }}
         run: |
           set -euo pipefail
           COMPLETE=false
-          if gh release view "$TAG" --json assets > /tmp/release-assets.json 2>/dev/null; then
-            COMPLETE="$(python3 - "$TAG" <<'PYEOF'
+          if gh release view "$TAG" --json isDraft,assets \
+              > /tmp/release.json 2>/tmp/release-view.err; then
+            # 名字齐不算完整：非草稿、精确 APK 名，且清单字段/渠道/
+            # versionCode/APK 哈希大小/签名全对（与 detect、渠道
+            # 同步同一口径），才跳过构建。clobber 混批资产判不完整
+            # 重打补齐。下载失败让本步失败下轮重试，不误判覆盖。
+            if python3 - /tmp/release.json "$TAG" <<'PYEOF'
           import json, sys
-          names = {a["name"] for a in json.load(open("/tmp/release-assets.json"))["assets"]}
-          need = {f"wenwen-wardrobe-{sys.argv[1]}.apk", "manifest.json", "manifest.json.sig"}
-          print("true" if need <= names else "false")
+          release = json.load(open(sys.argv[1], encoding="utf-8"))
+          names = {a["name"] for a in release["assets"]}
+          need = {f"wenwen-wardrobe-{sys.argv[2]}.apk",
+                  "manifest.json", "manifest.json.sig"}
+          raise SystemExit(0 if not release["isDraft"] and need <= names else 1)
           PYEOF
-          )"
-            echo "已有 Release $TAG，资产齐全: $COMPLETE"
+            then
+              mkdir -p /tmp/existing-assets
+              gh release download "$TAG" --dir /tmp/existing-assets \
+                --pattern "wenwen-wardrobe-${TAG}.apk" \
+                --pattern manifest.json --pattern manifest.json.sig
+              VERIFY_ARGS=(--tag "$TAG" --dir /tmp/existing-assets)
+              if [ -n "$EXPECTED_CHANNEL" ]; then
+                VERIFY_ARGS+=(--expected-channel "$EXPECTED_CHANNEL")
+              fi
+              if python3 .release-tools/scripts/verify-release-assets.py \
+                  "${VERIFY_ARGS[@]}"; then
+                COMPLETE=true
+              else
+                echo "::warning::$TAG 已有资产不一致（clobber 半成品），重打补齐"
+              fi
+            else
+              echo "已有 Release $TAG 为草稿或资产不齐，构建补齐"
+            fi
+          elif grep -qi "not found" /tmp/release-view.err; then
+            echo "尚无 Release $TAG，构建发布"
+          else
+            cat /tmp/release-view.err >&2
+            echo "读取 Release $TAG 失败，不猜测完整性，本轮失败下轮重试" >&2
+            exit 1
           fi
           echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
           if [ "$COMPLETE" = "true" ]; then
-            echo "✅ $TAG 源码 Release 已完整，跳过构建" >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ $TAG 源码 Release 已完整且资产一致，跳过构建" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.existing.outputs.complete != 'true'
@@ -140,9 +194,12 @@ jobs:
         if: steps.existing.outputs.complete != 'true'
         env:
           UPDATE_MANIFEST_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
+          EXPECTED_CHANNEL: ${{ inputs.expected_channel }}
         run: |
           APK="wenwen-wardrobe-v${VERSION_NAME}.apk"
-          if [[ "$VERSION_NAME" == *-test.* ]]; then CHANNEL=test; else CHANNEL=stable; fi
+          if [ -n "$EXPECTED_CHANNEL" ]; then
+            CHANNEL="$EXPECTED_CHANNEL"
+          elif [[ "$VERSION_NAME" == *-test.* ]]; then CHANNEL=test; else CHANNEL=stable; fi
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           SIZE="$(stat -c%s "$APK")"
           PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -179,16 +236,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          EXPECTED_CHANNEL: ${{ inputs.expected_channel }}
         run: |
+          set -euo pipefail
+          # 上传前先验本地三件同一批，验不过不往 Release 写。
+          VERIFY_ARGS=(--tag "$TAG" --dir .)
+          if [ -n "$EXPECTED_CHANNEL" ]; then
+            VERIFY_ARGS+=(--expected-channel "$EXPECTED_CHANNEL")
+          fi
+          python3 .release-tools/scripts/verify-release-assets.py "${VERIFY_ARGS[@]}"
+          # 草稿暂存：先转草稿再 clobber/新建，传完转回正式。
+          # 中途失败留草稿，detect 判不完整下轮补齐，不留名字齐
+          # 但新旧混批的正式资产被当完整。
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # 半成品补齐：Release 已存在但资产不齐，补传本次构建的
-            # 一致资产组（APK 与清单同批生成，哈希对应）。
+            gh release edit "$TAG" --draft=true >/dev/null
             gh release upload "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig --clobber
+            gh release edit "$TAG" --draft=false >/dev/null
           else
             gh release create "$TAG" "wenwen-wardrobe-v${VERSION_NAME}.apk" manifest.json manifest.json.sig \
+              --draft \
               --title "$TAG" \
               --notes-file <(python3 scripts/release-notes.py "$VERSION_NAME") \
               --verify-tag
+            gh release edit "$TAG" --draft=false >/dev/null
           fi
       - name: Clean up keystore
         if: always()

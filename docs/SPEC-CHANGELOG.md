@@ -9,7 +9,7 @@
 - 关联 PR：Refs #261 #264 #265 #267，本 PR 链接见 PR 描述。
 ## 2026-12-20 发版自动化：版本号与更新日志合入 main 自动触发 CI 发版（Issue #285）
 
-- 改了什么：新增 `.github/workflows/auto-release.yml` 与 `scripts/detect-release-version.py`（带自测）：CHANGELOG 合入 main 后自动检测新测试版，逐版本在自己的矩阵腿里建 tag、同工作流调用可复用的 `release.yml` 构建签名发布，再同步 test 更新渠道。终审修复后口径：detect 只检测不预打全部 tag，矩阵 fail-fast 关闭且渠道同步不被单个版本失败阻断，中途失败的半成品（tag 已打但 Release 不齐、或渠道没跟上）下一次运行自动补齐，Release 已完整则跳过构建；补发 tag 绑版本标题引入提交不绑当前提交；首候选稳定版一律不发且其下旧测试版截断，草稿标题永不自动发，渠道已越过的旧版不补。`release.yml` 增加 workflow_call 入口（tag 加绑定提交），原 tag 推送触发保留给稳定版与手动补发。`scripts/publish-update-channel.sh` 支持 `UPDATES_REPO_TOKEN` 环境变量做跨仓同步，渠道防倒退改以克隆到的更新仓清单为准、损坏报错不覆盖、并发推送顶掉后重判，本地手动运行不变。
+- 改了什么：新增 `.github/workflows/auto-release.yml` 与 `scripts/detect-release-version.py`（带自测）：CHANGELOG 合入 main 后自动检测新测试版，detect 把全部待发 tag 按升序一次打齐（绑版本标题去草稿后的引入提交、已有 tag 不移位、失败立即停高版不越过低版），逐版本矩阵腿同工作流调用可复用的 `release.yml` 构建签名发布，再同步 test 更新渠道。终审修复口径：矩阵 fail-fast 关闭，低版失败被高版渠道越过仍按半成品补齐不永久漏发；完整 Release 三处同一资产一致性口径（`scripts/verify-release-assets.py` 与 `scripts/list-complete-releases.py`：非草稿、精确 APK 名、清单字段/渠道/versionCode 推导/APK 哈希大小/签名全对），clobber 混批资产判不完整，源码与更新仓 Release 都草稿暂存传完转正式；自动链路强制 test 渠道，清单写 stable 拒绝；手动 tag 与自动调用同一并发组；渠道读不到时最新完整版纳入补同步；并发重试同 versionCode 异名拒绝；草稿标题不绑提交。首候选稳定版一律不发且其下旧测试版截断，草稿标题永不自动发。`release.yml` 增加 workflow_call 入口（tag、绑定提交、期望渠道），原 tag 推送触发保留给稳定版与手动补发。`scripts/publish-update-channel.sh` 支持 `UPDATES_REPO_TOKEN` 与 `EXPECTED_CHANNEL`，渠道防倒退以克隆到的更新仓清单为准、损坏报错不覆盖、并发顶掉后重判。发版脚本自测挂进 CI Screenshot tests job 自动回归。
 - 为什么改：用户 2026-12-20 提出版本号跟更新日志合入后自动触发工作流发版，省掉手动打 tag 与手动同步渠道两步。
 - 影响页面：不涉及界面；影响发版流程。跨仓令牌未配置前渠道同步仍需手动一步，工作流会明示警告不假装已同步；稳定版不自动发，朋友机渠道防误发。真机验收口径不变。
 - 谁确认：用户 2026-12-20 19:36 提出并要求建 Issue 跟踪实现；codex 终审绑定 PR head 记录在 PR。

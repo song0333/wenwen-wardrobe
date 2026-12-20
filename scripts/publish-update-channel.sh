@@ -11,7 +11,16 @@ set -euo pipefail
 #   判断倒退；清单文件存在但解析失败/字段不合法一律报错退出，
 #   不覆盖。清单文件不存在才是渠道首次发布。
 # - 推送被并发提交顶掉（non-fast-forward）时重新拉取、重新判断
-#   倒退后再决定补推还是跳过，不拿旧克隆硬覆盖并发的新清单。
+#   倒退后再决定补推还是跳过，不拿旧克隆硬覆盖并发的新清单；
+#   并发版本同 versionCode 不同版本名同样拒绝覆盖。
+# - 同步前用 verify-release-assets.py 校验源码三件资产同一批
+#   （清单字段、渠道、versionCode 推导、APK 哈希/大小、签名），
+#   clobber 半成品混批资产绝不进渠道。EXPECTED_CHANNEL 环境变量
+#   强制期望渠道：自动发版链路传 test，清单写 stable 直接拒绝，
+#   自动链路永远写不了朋友机 stable 渠道。本地手动不设则按
+#   清单渠道走（仍校验渠道与版本类型一致）。
+# - 更新仓 Release 先转草稿再 clobber、传完转回正式；中途失败
+#   留草稿不留混批正式资产。已有资产校验一致则跳过上传不覆盖。
 TAG="${1:?用法: scripts/publish-update-channel.sh <tag>}"
 VERSION="${TAG#v}"
 APK="wenwen-wardrobe-v${VERSION}.apk"
@@ -19,6 +28,20 @@ SOURCE_REPO="${SOURCE_REPO:-song0333/wenwen-wardrobe}"
 UPDATE_REPO="${UPDATE_REPO:-song0333/wenwen-wardrobe-updates}"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# 校验三件资产同一批。VERIFY_PUBLIC_KEY_SPKI_BASE64 只供自测
+# 注入测试公钥，生产不设置、用脚本内置的 App 同一把公钥。
+verify_assets() { # dir
+  local args=(--tag "$TAG" --dir "$1")
+  if [ -n "${EXPECTED_CHANNEL:-}" ]; then
+    args+=(--expected-channel "$EXPECTED_CHANNEL")
+  fi
+  if [ -n "${VERIFY_PUBLIC_KEY_SPKI_BASE64:-}" ]; then
+    args+=(--public-key-spki-base64 "$VERIFY_PUBLIC_KEY_SPKI_BASE64")
+  fi
+  python3 "$SCRIPT_DIR/verify-release-assets.py" "${args[@]}"
+}
 
 gh release download "$TAG" --repo "$SOURCE_REPO" --dir "$WORK_DIR" \
   --pattern "$APK" --pattern manifest.json --pattern manifest.json.sig
@@ -36,20 +59,13 @@ else
   CHANNEL_CLONE_URL="https://github.com/${UPDATE_REPO}.git"
 fi
 
-# 校验待发清单本身：渠道合法、版本与 tag 一致、versionCode 是整数。
-# 校验不过直接失败，不往渠道写任何东西。
-MANIFEST_STATE="$(python3 - "$WORK_DIR/manifest.json" "$VERSION" <<'PYEOF'
+# 校验待发三件资产同一批（渠道、版本、versionCode 推导、APK
+# 哈希/大小、签名全对）。校验不过直接失败，不往渠道写任何东西。
+verify_assets "$WORK_DIR"
+MANIFEST_STATE="$(python3 - "$WORK_DIR/manifest.json" <<'PYEOF'
 import json, sys
 manifest = json.load(open(sys.argv[1], encoding="utf-8"))
-channel = manifest.get("channel")
-if channel not in ("stable", "test"):
-    sys.exit(f"未知更新渠道: {channel!r}")
-if manifest.get("versionName") != sys.argv[2]:
-    sys.exit(f"清单 versionName {manifest.get('versionName')!r} 与 tag 版本 {sys.argv[2]!r} 不一致")
-code = manifest.get("versionCode")
-if not isinstance(code, int) or isinstance(code, bool):
-    sys.exit(f"清单 versionCode 不是整数: {code!r}")
-print(channel, code)
+print(manifest["channel"], manifest["versionCode"])
 PYEOF
 )"
 read -r CHANNEL NEW_CODE <<<"$MANIFEST_STATE"
@@ -82,14 +98,39 @@ PYEOF
 }
 
 upload_update_release() {
-  if gh release view "$TAG" --repo "$UPDATE_REPO" >/dev/null 2>&1; then
+  if gh release view "$TAG" --repo "$UPDATE_REPO" --json isDraft,assets \
+      > "$WORK_DIR/update-release.json" 2>/dev/null; then
+    # 已有正式资产且校验一致：跳过上传，绝不 clobber 覆盖好资产。
+    if python3 - "$WORK_DIR/update-release.json" "$APK" <<'PYEOF'
+import json, sys
+release = json.load(open(sys.argv[1], encoding="utf-8"))
+names = {a["name"] for a in release["assets"]}
+need = {sys.argv[2], "manifest.json", "manifest.json.sig"}
+raise SystemExit(0 if not release["isDraft"] and need <= names else 1)
+PYEOF
+    then
+      mkdir -p "$WORK_DIR/update-check"
+      if gh release download "$TAG" --repo "$UPDATE_REPO" \
+          --dir "$WORK_DIR/update-check" \
+          --pattern "$APK" --pattern manifest.json \
+          --pattern manifest.json.sig >/dev/null 2>&1 \
+          && verify_assets "$WORK_DIR/update-check" >/dev/null 2>&1; then
+        echo "更新仓 $TAG 资产已一致，跳过上传"
+        return
+      fi
+    fi
+    # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
+    # 草稿，下次运行重新补齐，不留新旧混批的正式资产。
+    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=true >/dev/null
     gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
       "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
   else
-    gh release create "$TAG" --repo "$UPDATE_REPO" \
+    gh release create "$TAG" --repo "$UPDATE_REPO" --draft \
       --title "$TAG" \
       --notes "文文衣橱 $VERSION。安装包和更新清单已签名校验。" \
       "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
   fi
 }
 
@@ -142,6 +183,10 @@ while :; do
   if [ "$EXISTING_CODE" -eq "$NEW_CODE" ] && [ "$EXISTING_NAME" = "$VERSION" ]; then
     echo "并发同步已发布 $TAG，无需重复提交"
     exit 0
+  fi
+  if [ "$EXISTING_CODE" -eq "$NEW_CODE" ]; then
+    echo "并发同步已发布同 versionCode 不同版本 $EXISTING_NAME，拒绝覆盖 $TAG" >&2
+    exit 1
   fi
 done
 

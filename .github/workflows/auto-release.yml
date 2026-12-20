@@ -3,12 +3,18 @@ name: Auto release
 # 只自动发测试版（-test.N）到 test 渠道；稳定版保留手动打 tag，
 # 防止更新日志合入误发朋友机 stable 渠道。
 #
-# 断点补齐（终审修复）：detect 只检测、不预打全部 tag。每个待发
-# 版本在自己的矩阵腿里建 tag、构建、发布、同步渠道，腿与腿互不
-# 取消（fail-fast: false）。任一腿中途失败，下一次运行 detect 会
-# 按「tag 在但 Release 不齐 / Release 齐但渠道没跟上」重新纳入
-# 该版本补齐，不会留下打了 tag 却永远跳过的半成品。补发 tag
-# 绑定该版本标题首次进入 CHANGELOG 的提交，不绑当前提交。
+# 断点补齐（终审修复）：detect 判定待发后先把全部待发 tag 按
+# 升序一次打齐（create-pending-tags.sh，失败立即停、高版不越过
+# 低版），再逐版本在自己的矩阵腿里构建、发布、同步渠道，腿与腿
+# 互不取消（fail-fast: false）。低版构建失败、高版先同步渠道把
+# 渠道推过它时，低版 tag 已在，下一次运行 detect 按「tag 在但
+# Release 不完整」重新纳入补齐，不永久漏发；渠道清单防倒退。
+# 完整 Release 口径与构建跳过、渠道同步共用资产一致性校验
+# （list-complete-releases.py），clobber 混批资产不算完整。
+# 渠道清单读不到时最新完整版纳入补同步检查，不漏同步。
+# 自动链路强制 test 渠道（expected_channel/EXPECTED_CHANNEL），
+# 清单写 stable 一律拒绝，永远写不了朋友机 stable 渠道。
+# 补发 tag 绑定版本标题去草稿后首次进入 CHANGELOG 的提交。
 on:
   push:
     branches: [main]
@@ -23,9 +29,10 @@ jobs:
   detect:
     name: Detect release version
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      contents: read
+      # 预打全部待发 tag 需要写权限；只写 tag，不写代码。
+      contents: write
     outputs:
       should_release: ${{ steps.detect.outputs.should_release }}
       tag: ${{ steps.detect.outputs.tag }}
@@ -42,12 +49,13 @@ jobs:
         run: |
           set -euo pipefail
           git tag --list 'v*' > /tmp/existing-tags.txt
-          # Release 资产齐全（APK + 清单 + 签名）的 tag 列表。
-          # 读不到就让本步失败，不猜测哪些版本已发完。
+          # Release 完整且资产一致的 tag 列表：非草稿、精确 APK 名、
+          # 清单字段/渠道/versionCode/APK 哈希大小/签名全对，与
+          # release.yml 跳过构建、渠道同步同一口径。读不到或清单
+          # 下载失败就让本步失败下轮重试，不误判不完整去覆盖重打。
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
-            --jq '.[] | select(([.assets[].name] | any(endswith(".apk")))
-              and ([.assets[].name] | index("manifest.json"))
-              and ([.assets[].name] | index("manifest.json.sig"))) | .tag_name' \
+            --jq '.[]' \
+            | python3 scripts/list-complete-releases.py \
             > /tmp/complete-releases.txt
           # test 渠道当前 versionCode。读不到时不传该参数（未知），
           # 绝不回退 0 冒充渠道为空；渠道防倒退在同步脚本里以
@@ -60,7 +68,7 @@ jobs:
             CHANNEL_ARGS=(--channel-code "$CHANNEL_CODE")
             echo "test 渠道当前 versionCode: $CHANNEL_CODE"
           else
-            echo "::warning::读不到 test 渠道清单，本次按未知处理，不回退 0"
+            echo "::warning::读不到 test 渠道清单，本次按未知处理：最新完整版纳入补同步检查，不回退 0"
           fi
           python3 scripts/detect-release-version.py \
             --tags-file /tmp/existing-tags.txt \
@@ -68,6 +76,13 @@ jobs:
             "${CHANNEL_ARGS[@]}" --resolve-commits \
             | tee /tmp/detect.txt >> "$GITHUB_OUTPUT"
           cat /tmp/detect.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Create pending tags
+        if: steps.detect.outputs.should_release == 'true'
+        env:
+          MATRIX_JSON: ${{ steps.detect.outputs.matrix_json }}
+        run: |
+          set -euo pipefail
+          scripts/create-pending-tags.sh "$MATRIX_JSON" | tee -a "$GITHUB_STEP_SUMMARY"
   release:
     name: Build and publish release
     needs: detect
@@ -84,6 +99,7 @@ jobs:
     with:
       tag: ${{ matrix.tag }}
       sha: ${{ matrix.sha }}
+      expected_channel: test
     secrets: inherit
   publish-channel:
     name: Publish test channel
@@ -108,6 +124,7 @@ jobs:
           TAG: ${{ matrix.tag }}
           GH_TOKEN: ${{ github.token }}
           UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
+          EXPECTED_CHANNEL: test
         run: |
           if [ -z "$UPDATES_REPO_TOKEN" ]; then
             echo "::warning::未配置 UPDATES_REPO_TOKEN，源码 Release 已发布，更新渠道尚未同步。配置细粒度 PAT（只给 wenwen-wardrobe-updates contents 写权限）存入仓库 Secrets 后全自动；本次请手动运行 scripts/publish-update-channel.sh $TAG"

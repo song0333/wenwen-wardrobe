@@ -9,12 +9,16 @@
   共用这道门禁。
 - 只有测试版（-test.N 或 -test.N.M）允许自动发版。
 - 新 tag 只打大于所有已有测试 tag 的版本，versionCode 只增不减。
-- 断点补齐：tag 已存在但源码 Release 不完整（缺 APK/清单/签名），
+- 断点补齐：tag 已存在但源码 Release 不完整（缺件或资产不一致），
   或 Release 完整但 test 渠道 versionCode 还没跟上，都重新纳入
-  本次待发列表。先打全部 tag 再构建时中途失败留下的半成品，
-  靠这条在下一次运行补齐，不会因为 tag 已存在被永久跳过。
-  渠道已越过的旧版本不再补（已被新版取代，补了也进不了渠道），
-  标题标草稿/未发布的版本永不自动发，避免把历史草稿翻出来。
+  本次待发列表。低版本构建失败、高版本先同步渠道把渠道推过它时，
+  低版本仍重新纳入补齐源码与更新仓 Release（渠道清单防倒退不动），
+  不会因为渠道已越过被永久漏发。标题标草稿/未发布的版本永不
+  自动发，避免把历史草稿翻出来。
+- 渠道清单读不到（channel_code 未知）时，最新一个完整版本也纳入
+  做渠道补同步检查：同步脚本以克隆到的更新仓为准，已同步则无操作。
+  不因一次渠道读失败漏掉完整 Release 的渠道同步，也不把全部
+  历史完整版本都纳入重跑。
 - 每个待发 tag 绑定它自己的提交：已有 tag 用 tag 指向的提交，
   新 tag 用该版本标题首次进入 CHANGELOG 的提交。补发旧版不会
   把旧版本号打到当前提交上，代码与更新日志不失配。找不到引入
@@ -113,12 +117,14 @@ def decide_all(changelog: str, existing_tags: set[str],
     """返回所有待自动发版/补齐的测试版 tag（versionCode 升序）。
 
     纳入条件（满足其一）：
-    - 新版本：无 tag，且大于已有最高测试 tag（防倒退）；
-    - 半成品补齐：有 tag 但 Release 资产不齐（complete_releases
-      给定时判断），且渠道还没越过它（channel_code 已知时
-      code 必须大于渠道；渠道未知时不设此限）；
-    - 渠道补同步：Release 已齐，但渠道 versionCode 小于本版
-      （channel_code 给定时判断）。
+    - 新版本：无 tag，且大于已有最高测试 tag（防倒退）。detect
+      随后把全部待发 tag 一次打齐（见 create-pending-tags.sh），
+      某版构建失败时 tag 已在，下轮按半成品补齐，不会被高版
+      渠道越过后因无 tag 被防倒退规则永久挡住；
+    - 半成品补齐：有 tag 但 Release 不完整（complete_releases
+      给定时判断），不论渠道是否已越过它都补齐；
+    - 渠道补同步：Release 已完整，但渠道 versionCode 小于本版；
+      渠道未知时只纳入最新完整版本做补同步检查。
     并发组丢弃排队运行、构建中途失败、渠道同步失败，都会在
     下一次运行被这里重新纳入，不依赖每次合入都得到一次运行。
     """
@@ -132,12 +138,24 @@ def decide_all(changelog: str, existing_tags: set[str],
         if tag not in existing_tags:
             if code > floor:
                 pending.append((code, tag))
-        elif (complete_releases is not None and tag not in complete_releases
-              and (channel_code is None or code > channel_code)):
+        elif complete_releases is not None and tag not in complete_releases:
+            # 半成品不论渠道是否已越过都补齐：低版失败、高版先把
+            # 渠道推过去时，低版靠这条补齐 Release，不永久漏发。
+            # 渠道清单由同步脚本防倒退，不会被旧版覆盖回去。
             pending.append((code, tag))
         elif (complete_releases is not None and channel_code is not None
               and code > channel_code):
             pending.append((code, tag))
+    if channel_code is None and complete_releases is not None:
+        # 渠道读不到不等于已同步：最新完整版本纳入补同步检查，
+        # 同步脚本克隆更新仓核对，已同步无操作。只纳入最新一个，
+        # 不把全部历史完整版本重跑一遍。
+        eligible = [(version_code(v), f"v{v}")
+                    for v in eligible_test_versions(changelog)]
+        if eligible:
+            code, tag = max(eligible)
+            if tag in existing_tags and tag in complete_releases:
+                pending.append((code, tag))
     tags = [tag for _, tag in sorted(set(pending))]
     if tags:
         reason = f"待自动发版或补齐 {', '.join(tags)}"
@@ -172,14 +190,18 @@ def resolve_tag_commit(tag: str, existing_tags: set[str],
     pattern = rf"^## v{re.escape(version)}([（ ]|$)"
     commits = _git("log", "--reverse", "--format=%H", "-G", pattern,
                    "--", changelog_path).split()
-    heading = re.compile(rf"^## v{re.escape(version)}(?:（[^）]*）)?\s*$",
+    heading = re.compile(rf"^## v{re.escape(version)}(?:（([^）]*)）)?\s*$",
                          re.MULTILINE)
     for sha in commits:
         try:
             text = _git("show", f"{sha}:{changelog_path}")
         except subprocess.CalledProcessError:
             continue
-        if heading.search(text):
+        # 草稿标题不算引入：版本先以草稿标题进入、后来去掉草稿标记
+        # 才正式发布，tag 必须绑去掉草稿标记的提交，不绑草稿期提交。
+        match = heading.search(text)
+        if match and "草稿" not in (match.group(1) or "") \
+                and "未发布" not in (match.group(1) or ""):
             return sha
     raise SystemExit(
         f"找不到 {tag} 版本标题进入 {changelog_path} 的提交，"
