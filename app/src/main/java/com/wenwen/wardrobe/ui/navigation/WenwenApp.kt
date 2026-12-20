@@ -166,11 +166,13 @@ import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.data.photo.importFromUri
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
+import com.wenwen.wardrobe.ui.flowimport.CameraAccess
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.ClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.classifyCameraAccess
 import com.wenwen.wardrobe.ui.flowimport.FileIntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeDraftPersister
 import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
@@ -1022,6 +1024,13 @@ fun WenwenApp(
     var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
     var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
     var intakeCameraDenied by remember { mutableStateOf(false) }
+    // 永久拒绝与相机不可用分开（Issue #312）：前者去设置开启，
+    // 后者是无相机应用等启动失败，不冒充权限问题。
+    var intakeCameraPermanentlyDenied by remember { mutableStateOf(false) }
+    var intakeCameraUnavailable by remember { mutableStateOf(false) }
+    val cameraPrefs = remember {
+        context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+    }
     var intakeDraftRestored by remember { mutableStateOf(false) }
     var pendingSessionSeq by remember { mutableIntStateOf(0) }
     val intakeMutex = remember { Mutex() }
@@ -1444,8 +1453,8 @@ fun WenwenApp(
         uris.forEach { enqueueIntakeUri(it, CaptureSource.ALBUM) }
     }
     fun launchAlbum() {
-        // 切到相册替代路径后退出权限拒绝态，选图回来能继续汇总。
-        intakeCameraDenied = false
+        // 相册只是替代路径，不等于相机权限已恢复（Issue #312）：
+        // 取消选图后被拒横幅保留，已拍照常可确认，不清拒绝态。
         try {
             albumLauncher.launch(
                 PickVisualMediaRequest(
@@ -1937,6 +1946,9 @@ fun WenwenApp(
             )
             pendingCameraUri = uri.toString()
             pendingRetakeItemId = retakeItemId
+            intakeCameraDenied = false
+            intakeCameraPermanentlyDenied = false
+            intakeCameraUnavailable = false
             cameraLauncher.launch(uri)
         } catch (e: Exception) {
             // 无相机应用或启动失败：16 页走相册导入替代路径；
@@ -1951,40 +1963,100 @@ fun WenwenApp(
                     "相机打不开，重拍没成功。原来的照片和选择保留，" +
                     "可以从相册选一张替换，或重新申请相机权限。"
             } else {
-                intakeCameraDenied = true
+                intakeCameraUnavailable = true
+                intakeCameraDenied = false
+                intakeCameraPermanentlyDenied = false
             }
         }
     }
+    fun openCameraSettings() {
+        try {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + context.packageName),
+                ),
+            )
+        } catch (e: Exception) {
+            importNotice = "设置页打不开，已拍的保留，可以从相册导入"
+        }
+    }
+    fun cameraAccessNow(): CameraAccess = classifyCameraAccess(
+        granted = context.checkSelfPermission(Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED,
+        askedBefore = cameraPrefs.getBoolean("camera-permission-asked", false),
+        shouldShowRationale = (context as? Activity)
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+            ?: false,
+    )
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             intakeCameraDenied = false
+            intakeCameraPermanentlyDenied = false
+            intakeCameraUnavailable = false
             launchCamera(pendingRetakeItemId)
-        } else if (pendingManualCamera) {
-            pendingManualCamera = false
-            importNotice = "相机权限没开，手动添加没开始。可以从相册选一张手动填。"
-        } else if (pendingRetakeItemId != null) {
-            // 17 页重拍权限被拒：在 17 页明示，不只改 16 页拒绝状态。
-            pendingRetakeItemId = null
-            intakeRetakeNotice =
-                "相机权限没开，重拍没成功。原来的照片和选择保留，" +
-                "可以从相册选一张替换，或重新申请相机权限。"
         } else {
-            intakeCameraDenied = true
+            val permanent =
+                cameraAccessNow() == CameraAccess.DENIED_PERMANENT
+            if (pendingManualCamera) {
+                pendingManualCamera = false
+                importNotice = "相机权限没开，手动添加没开始。可以从相册选一张手动填。"
+            } else if (pendingRetakeItemId != null) {
+                // 17 页重拍权限被拒：在 17 页明示，不只改 16 页拒绝状态。
+                pendingRetakeItemId = null
+                intakeRetakeNotice = if (permanent) {
+                    "相机权限已关闭，重拍没成功。原来的照片和选择保留，" +
+                        "可以从相册选一张替换，或去设置里开启相机。"
+                } else {
+                    "相机权限没开，重拍没成功。原来的照片和选择保留，" +
+                        "可以从相册选一张替换，或重新申请相机权限。"
+                }
+            } else {
+                intakeCameraDenied = true
+                intakeCameraPermanentlyDenied = permanent
+                intakeCameraUnavailable = false
+            }
         }
     }
     fun requestCamera(retakeItemId: String? = null, manual: Boolean = false) {
         pendingRetakeItemId = retakeItemId
         pendingManualCamera = manual
         if (retakeItemId != null) intakeRetakeNotice = null
-        if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            intakeCameraDenied = false
-            launchCamera(retakeItemId)
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        when (cameraAccessNow()) {
+            CameraAccess.GRANTED -> {
+                intakeCameraDenied = false
+                intakeCameraPermanentlyDenied = false
+                launchCamera(retakeItemId)
+            }
+            CameraAccess.DENIED_PERMANENT -> {
+                // 系统不会再弹窗，不盲目申请；横幅给去设置出口。
+                if (manual) {
+                    pendingManualCamera = false
+                    importNotice =
+                        "相机权限已关闭，手动添加没开始。可以从相册选一张手动填，" +
+                        "或去设置里开启相机。"
+                    intakeCameraDenied = true
+                    intakeCameraPermanentlyDenied = true
+                    intakeCameraUnavailable = false
+                } else if (retakeItemId != null) {
+                    pendingRetakeItemId = null
+                    intakeRetakeNotice =
+                        "相机权限已关闭，重拍没成功。原来的照片和选择保留，" +
+                        "可以从相册选一张替换，或去设置里开启相机。"
+                } else {
+                    intakeCameraDenied = true
+                    intakeCameraPermanentlyDenied = true
+                    intakeCameraUnavailable = false
+                }
+            }
+            CameraAccess.DENIED_RETRYABLE -> {
+                cameraPrefs.edit()
+                    .putBoolean("camera-permission-asked", true)
+                    .apply()
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
         }
     }
 
@@ -2338,6 +2410,14 @@ fun WenwenApp(
         if (lifecycleOwner == null) return@DisposableEffect onDispose {}
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                // 从设置开启相机回来自动清除被拒态（Issue #312）；
+                // 未授予保持横幅，不自动拉起相机。
+                if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    intakeCameraDenied = false
+                    intakeCameraPermanentlyDenied = false
+                }
                 settingsDetailState = settingsDetailState.copy(
                     notificationPermission = notificationPermission(),
                     reduceMotionSystem = Settings.Global.getFloat(
@@ -3847,9 +3927,8 @@ fun WenwenApp(
                     initialState = if (intakeReal) {
                         if (roomItems == null) {
                             ImportUiState.Loading
-                        } else if (intakeCameraDenied) {
-                            ImportUiState.CameraDenied
                         } else {
+                            // 被拒不丢真实计数（Issue #312），横幅单独传。
                             ImportUiState.Content(
                                 importedCount = roomItems?.size ?: 0,
                                 pendingCount = intakeQueue.size,
@@ -3928,6 +4007,24 @@ fun WenwenApp(
                     },
                     onManualAlbum = if (intakeReal) {
                         { launchManualAlbum() }
+                    } else {
+                        null
+                    },
+                    cameraDenied = intakeReal && intakeCameraDenied,
+                    cameraPermanentlyDenied =
+                        intakeReal && intakeCameraPermanentlyDenied,
+                    cameraUnavailable = intakeReal && intakeCameraUnavailable,
+                    onRetryOpenCamera = if (intakeReal) {
+                        {
+                            intakeSource = CaptureSource.BURST
+                            navigator.navigate(WenwenRoute.CaptureFlow)
+                            requestCamera()
+                        }
+                    } else {
+                        null
+                    },
+                    onOpenCameraSettings = if (intakeReal) {
+                        { openCameraSettings() }
                     } else {
                         null
                     },
@@ -4439,6 +4536,12 @@ fun WenwenApp(
                         { shot -> manualFromFailedShot(shot) }
                     } else {
                         null
+                    },
+                    cameraPermanentlyDenied =
+                        intakeReal && intakeCameraPermanentlyDenied,
+                    cameraUnavailable = intakeReal && intakeCameraUnavailable,
+                    onOpenCameraSettings = {
+                        if (intakeReal) openCameraSettings()
                     },
                 )
             } else if (route == WenwenRoute.PendingConfirm) {

@@ -97,6 +97,11 @@ fun CaptureFlowScreen(
      * 用这张照片进一屏空表单自己填。为空不显示，不假装可填。
      */
     onManualFillFailed: ((CapturedShot) -> Unit)? = null,
+    /** 永久拒绝（Issue #312）：不再弹权限框，横幅给去设置开启出口。 */
+    cameraPermanentlyDenied: Boolean = false,
+    /** 相机打不开（无相机应用等），与权限被拒分开提示，不冒充权限问题。 */
+    cameraUnavailable: Boolean = false,
+    onOpenCameraSettings: () -> Unit = {},
     /** 宿主导入汇总（压缩包导入），跳页后仍可见。 */
     notice: String? = null,
 ) {
@@ -180,24 +185,6 @@ fun CaptureFlowScreen(
                     statusText = "正在重新打开相机，已拍的保留"
                 }
             }
-            permissionDenied -> {
-                Column(Modifier.fillMaxWidth()) {
-                    FlowMessageCard(
-                        "相机用来拍衣服录入。不开相机也能从相册批量导入，已拍的不会丢。",
-                        "从相册批量导入",
-                    ) {
-                        onAlbumImport()
-                        statusText = "已切换到相册批量导入"
-                    }
-                    if (showRetryCamera) {
-                        Spacer(Modifier.height(10.dp))
-                        FlowSecondaryButton("重新申请相机权限", onClick = {
-                            onRetryOpenCamera()
-                            statusText = "正在申请相机权限，已拍的保留"
-                        })
-                    }
-                }
-            }
             summary != null -> {
                 CaptureSummary(
                     summary = summary!!,
@@ -225,6 +212,48 @@ fun CaptureFlowScreen(
             else -> {
                 // version 参与读取，控制器变化后重组。
                 val shots = if (version >= 0) controller.shots else emptyList()
+                // 相机被拒只降级快门（Issue #312）：横幅非阻断，
+                // 已拍预览、移除、失败重试和确认按钮照常可用。
+                if (permissionDenied || cameraUnavailable) {
+                    FlowMessageCard(
+                        when {
+                            cameraUnavailable ->
+                                "相机打不开，已拍的 ${shots.size} 件保留。" +
+                                    "可以从相册批量导入，或先确认已拍的。"
+                            cameraPermanentlyDenied ->
+                                "相机权限已关闭，已拍的 ${shots.size} 件保留。" +
+                                    "可以从相册批量导入，或先确认已拍的；" +
+                                    "想继续拍，去设置里开启相机。"
+                            else ->
+                                "相机用来拍衣服录入，已拍的 ${shots.size} 件保留。" +
+                                    "不开相机也能从相册批量导入，或先确认已拍的。"
+                        },
+                        "从相册批量导入",
+                    ) {
+                        if (committing) {
+                            statusText = "正在入库，等这一批处理完再选照片"
+                        } else {
+                            retakeTargetId = null
+                            onAlbumImport()
+                            statusText = "已切换到相册批量导入，已拍的保留"
+                        }
+                    }
+                    if (!committing && permissionDenied && !cameraUnavailable) {
+                        Spacer(Modifier.height(10.dp))
+                        if (cameraPermanentlyDenied) {
+                            FlowSecondaryButton("去设置开启相机", onClick = {
+                                onOpenCameraSettings()
+                                statusText = "在设置里开启相机后回来，已拍的保留"
+                            })
+                        } else if (showRetryCamera) {
+                            FlowSecondaryButton("重新申请相机权限", onClick = {
+                                onRetryOpenCamera()
+                                statusText = "正在申请相机权限，已拍的保留"
+                            })
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
                 if ((initialState as? CaptureUiState.Content)?.draftRestored == true) {
                     FlowStatusText("草稿已恢复，接着上次的拍")
                 }
@@ -311,7 +340,12 @@ fun CaptureFlowScreen(
                     ShutterButton(enabled = !committing) {
                         // 普通拍摄先清重拍目标：重拍取消后残留目标会误删原图。
                         retakeTargetId = null
-                        if (onShutterRequest != null) {
+                        if (cameraUnavailable) {
+                            statusText = "相机打不开，从相册批量导入，或先确认已拍的"
+                        } else if (permissionDenied && cameraPermanentlyDenied) {
+                            // 永久拒绝点快门不再盲目申请，系统不会弹窗。
+                            statusText = "相机权限已关闭，点上面去设置开启，或从相册导入"
+                        } else if (onShutterRequest != null) {
                             onShutterRequest()
                             statusText = "正在打开相机，拍完自动接着录"
                         } else {
@@ -334,6 +368,10 @@ fun CaptureFlowScreen(
                             // 入库中不重拍。
                         } else if (latest == null) {
                             statusText = "还没拍，先点快门拍一件"
+                        } else if (cameraUnavailable) {
+                            statusText = "相机打不开，原图保留，可以从相册添加后再移除这张"
+                        } else if (permissionDenied && cameraPermanentlyDenied) {
+                            statusText = "相机权限已关闭，原图保留，去设置开启后再重拍"
                         } else if (onShutterRequest != null) {
                             retakeTargetId = latest.id
                             retakeKnownIds = controller.shots.map { it.id }.toSet()

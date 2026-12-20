@@ -86,8 +86,39 @@ class ImportScreenTest {
             }
         }
         composeRule.onNodeWithText("从相册批量导入").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("相机用来拍衣服录入，不开相机也能从相册批量导入。")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "相机用来拍衣服录入，不开相机也能从相册批量导入，待确认照常核对。",
+        ).assertIsDisplayed()
+        // 被拒不整屏替换（Issue #312）：正常录入内容仍在。
+        composeRule.onNodeWithText("开始连拍").assertExists()
+    }
+
+    @Test fun cameraDeniedKeepsPendingAndCountsReachable() {
+        var navigated: com.wenwen.wardrobe.ui.navigation.WenwenRoute? = null
+        var settings = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    onNavigate = { navigated = it },
+                    initialState = ImportUiState.Content(
+                        importedCount = 7,
+                        pendingCount = 3,
+                    ),
+                    cameraDenied = true,
+                    cameraPermanentlyDenied = true,
+                    onOpenCameraSettings = { settings++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("去设置开启相机").assertIsDisplayed().performClick()
+        org.junit.Assert.assertEquals(1, settings)
+        composeRule.onNodeWithText("衣橱共7件").assertExists()
+        composeRule.onNodeWithText("先核对待确认 3 件").assertExists().performClick()
+        org.junit.Assert.assertEquals(
+            com.wenwen.wardrobe.ui.navigation.WenwenRoute.PendingConfirm,
+            navigated,
+        )
     }
 
     @Test fun emptyStateStartsAtZero() {
