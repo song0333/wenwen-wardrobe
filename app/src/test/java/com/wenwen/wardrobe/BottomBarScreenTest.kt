@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertStateDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -198,9 +197,16 @@ class BottomBarScreenTest {
         composeRule.waitForIdle()
         // Robolectric 不落真实焦点，焦点回加号靠实现延迟请求加真机读屏验；
         // 这里断言抽屉已关、加号报已收起且仍在语义树。
-        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
+        val addNode = composeRule
+            .onNodeWithContentDescription("添加，按钮，打开录入菜单")
             .assertIsDisplayed()
-            .assertStateDescriptionEquals("已收起")
+            .fetchSemanticsNode()
+        assertEquals(
+            "已收起",
+            addNode.config[
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription
+            ],
+        )
     }
 
     @Test fun hostDrawerEntryReturnsToOriginRoot() {
