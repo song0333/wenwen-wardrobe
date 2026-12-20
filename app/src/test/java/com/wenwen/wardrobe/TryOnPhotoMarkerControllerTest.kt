@@ -123,11 +123,17 @@ class TryOnPhotoMarkerControllerTest {
                     TryOnHttpResponse(200, "{\"enrolled\":true}")
                 url.endsWith("/v1/consent") -> {
                     grantJsons += json
-                    TryOnHttpResponse(grantStatus, """{"granted":[]}""")
+                    val failed = grantFailScopes.any { json.contains(it) }
+                    TryOnHttpResponse(
+                        if (failed) 403 else grantStatus,
+                        """{"granted":[]}""",
+                    )
                 }
                 url.endsWith("/v1/consent/revoke") -> {
                     consentRevokeJsons += json
-                    TryOnHttpResponse(200, """{"revoked":true}""")
+                    TryOnHttpResponse(
+                        consentRevokeStatus, """{"revoked":true}""",
+                    )
                 }
                 url.endsWith("/v1/markers/check") -> {
                     checkJsons += json
