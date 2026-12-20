@@ -193,6 +193,7 @@ import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.imports.categoryCountsOf
 import com.wenwen.wardrobe.ui.imports.demoImportState
+import com.wenwen.wardrobe.ui.flowedit.isPhotoGroupConflict
 import com.wenwen.wardrobe.ui.flowedit.photoGroupSignature
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
@@ -2970,18 +2971,20 @@ fun WenwenApp(
                             ) {
                                 val currentGroup = itemPhotoRepository
                                     ?.getPhotos(editable.id).orEmpty()
-                                val base = editable.photosBaseSignature
-                                val currentSignature =
-                                    photoGroupSignature(currentGroup)
                                 // 本会话连续改组时库里是上一笔自己写的组，
-                                // 不算冲突；与基线和上一笔都不同才是别处改的。
+                                // 不算冲突；与基线和上一笔都不同才是别处改的，
+                                // 别处删空整组同样算冲突（Issue #270）。
                                 if (
-                                    base != null && currentGroup.isNotEmpty() &&
-                                    currentSignature != base &&
-                                    currentSignature !=
-                                    photoGroupSignature(editable.photos) &&
-                                    currentSignature !=
-                                    lastWrittenPhotoSignatureById[editable.id]
+                                    isPhotoGroupConflict(
+                                        baseSignature =
+                                        editable.photosBaseSignature,
+                                        currentGroup = currentGroup,
+                                        photosToWrite = editable.photos,
+                                        lastWrittenSignature =
+                                        lastWrittenPhotoSignatureById[
+                                            editable.id,
+                                        ],
+                                    )
                                 ) {
                                     photoGroupConflict = true
                                     emptyList()

@@ -5,7 +5,9 @@ import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.ui.flowedit.EditItemController
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.label
+import com.wenwen.wardrobe.ui.flowedit.isPhotoGroupConflict
 import com.wenwen.wardrobe.ui.flowedit.photoDisplayName
+import com.wenwen.wardrobe.ui.flowedit.photoGroupSignature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -208,5 +210,70 @@ class FlowEditMultiPhotoControllerTest {
         assertEquals("这张", photoDisplayName(outsider, group))
         assertEquals("平面图", PhotoKind.FLAT.label())
         assertEquals("未标注", PhotoKind.UNKNOWN.label())
+    }
+
+    @Test fun photoGroupConflictWhenExternalChangeEmptiesGroup() {
+        // 别处删空整组：基线非空、当前为空，旧快照不许写复活。
+        val base = threePhotos()
+        assertTrue(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(base),
+                currentGroup = emptyList(),
+                photosToWrite = base,
+                lastWrittenSignature = null,
+            ),
+        )
+        // 别处改组（换封面）同样冲突。
+        val external = base.map { it.copy(isCover = it.id == "p2") }
+        assertTrue(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(base),
+                currentGroup = external,
+                photosToWrite = base,
+                lastWrittenSignature = null,
+            ),
+        )
+    }
+
+    @Test fun photoGroupNoConflictForFirstGroupAndOwnWrites() {
+        val group = threePhotos()
+        // 老单品基线与当前都为空，首次建组照常回写。
+        assertFalse(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(emptyList()),
+                currentGroup = emptyList(),
+                photosToWrite = group,
+                lastWrittenSignature = null,
+            ),
+        )
+        // 当前组就是本次要写的组，或本会话上一笔自己写的组，不冲突。
+        assertFalse(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(group.drop(1)),
+                currentGroup = group,
+                photosToWrite = group,
+                lastWrittenSignature = null,
+            ),
+        )
+        assertFalse(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(group.drop(1)),
+                currentGroup = group,
+                photosToWrite = group.dropLast(1),
+                lastWrittenSignature = photoGroupSignature(group),
+            ),
+        )
+        // 无基线不判定；当前组与基线一致不冲突。
+        assertFalse(
+            isPhotoGroupConflict(null, emptyList(), group, null),
+        )
+        assertFalse(
+            isPhotoGroupConflict(
+                baseSignature = photoGroupSignature(group),
+                currentGroup = group,
+                photosToWrite = group.dropLast(1),
+                lastWrittenSignature = null,
+            ),
+        )
     }
 }

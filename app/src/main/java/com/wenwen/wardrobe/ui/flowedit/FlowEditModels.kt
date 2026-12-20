@@ -71,6 +71,26 @@ fun photoGroupSignature(photos: List<ItemPhoto>): String =
         "${it.id}:${it.photoHash}:${it.isCover}:${it.caption}:${it.kind}"
     }
 
+/**
+ * 整组回写冲突判定（Issue #270）：库里当前组与进入编辑时的基线不同，
+ * 且既不是本次要写的组、也不是本会话上一笔自己写的组，才是别处改的。
+ * 基线非空而当前组被别处删空同样是冲突，不许旧快照把照片写复活；
+ * 基线与当前都为空（老单品尚无照片行）不算冲突，首次建组照常回写。
+ * 无基线（演示或旧入口）不判定冲突。
+ */
+fun isPhotoGroupConflict(
+    baseSignature: String?,
+    currentGroup: List<ItemPhoto>,
+    photosToWrite: List<ItemPhoto>,
+    lastWrittenSignature: String?,
+): Boolean {
+    if (baseSignature == null) return false
+    val currentSignature = photoGroupSignature(currentGroup)
+    return currentSignature != baseSignature &&
+        currentSignature != photoGroupSignature(photosToWrite) &&
+        currentSignature != lastWrittenSignature
+}
+
 sealed interface EditUiState {
     data object Loading : EditUiState
 
