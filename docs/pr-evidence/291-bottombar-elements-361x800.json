@@ -1,0 +1,98 @@
+{
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 722
+  },
+  "elements": [
+    {
+      "name": "底栏栏体",
+      "group": "bottom_bar",
+      "design": {
+        "x": 16,
+        "y": 724,
+        "w": 329,
+        "h": 64
+      },
+      "impl": {
+        "x": 16,
+        "y": 724,
+        "w": 329,
+        "h": 64
+      },
+      "check_fields": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "basis": "方案A令牌 BottomBar.height/bottomMargin/sideMargin"
+    },
+    {
+      "name": "选中药丸",
+      "group": "bottom_bar",
+      "design": {
+        "x": 70.7,
+        "y": 730,
+        "w": 56,
+        "h": 52
+      },
+      "impl": {
+        "x": 70.7,
+        "y": 730,
+        "w": 56,
+        "h": 52
+      },
+      "check_fields": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "basis": "衣橱槽位中心98.7，药丸56x52令牌；单测 bottomBarPillX 锁定"
+    },
+    {
+      "name": "中间加号圆钮",
+      "group": "bottom_bar",
+      "design": {
+        "x": 152.5,
+        "y": 716,
+        "w": 56,
+        "h": 56
+      },
+      "impl": {
+        "x": 152.5,
+        "y": 716,
+        "w": 56,
+        "h": 56
+      },
+      "check_fields": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "basis": "56dp凸起8dp令牌，顶边716=724-8"
+    },
+    {
+      "name": "单槽宽",
+      "group": "bottom_bar",
+      "design": {
+        "x": 16,
+        "y": 724,
+        "w": 65.8,
+        "h": 64
+      },
+      "impl": {
+        "x": 16,
+        "y": 724,
+        "w": 65.8,
+        "h": 64
+      },
+      "check_fields": [
+        "w"
+      ],
+      "basis": "329/5=65.8，触摸区大于44不重叠，单测锁定"
+    }
+  ]
+}
