@@ -177,6 +177,7 @@ fun WenwenBottomBar(
                 .fillMaxWidth()
                 .height(WenwenTokens.BottomBar.height),
         ) {
+            val barWidth = maxWidth
             // 手工均匀阴影：下移加模糊，内部 alpha 均匀，不留横带。
             // Issue #145 真机反馈胶囊下方灰影过重：下移 6 改 3dp、模糊
             // 10 改 6dp、黑 16% 改亮 8% 暗 6%，数值在底栏令牌里。
@@ -200,7 +201,7 @@ fun WenwenBottomBar(
                     ),
             ) {
                 val pillX by animateDpAsState(
-                    targetValue = bottomBarPillX(maxWidth, selectedTab),
+                    targetValue = bottomBarPillX(barWidth, selectedTab),
                     animationSpec = if (reduceMotion) {
                         snap()
                     } else {
@@ -220,7 +221,7 @@ fun WenwenBottomBar(
                         .width(WenwenTokens.BottomBar.pillWidth)
                         .height(WenwenTokens.BottomBar.pillHeight)
                         .graphicsLayer {
-                            alpha = bottomBarPillAlpha(maxWidth, pillX)
+                            alpha = bottomBarPillAlpha(barWidth, pillX)
                         }
                         .clip(
                             RoundedCornerShape(
