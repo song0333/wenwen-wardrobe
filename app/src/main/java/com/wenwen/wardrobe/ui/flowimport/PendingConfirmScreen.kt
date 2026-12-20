@@ -1440,7 +1440,11 @@ private fun PendingForm(
             Spacer(Modifier.height(4.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
-                (if (item.isLowConfidence) "有拿不准的地方，已标请核对" else "识别结果请核对") +
+                (when {
+                        item.aiLine.startsWith("手动添加") -> "没走识别，填完三项就能入库"
+                        item.isLowConfidence -> "有拿不准的地方，已标请核对"
+                        else -> "识别结果请核对"
+                    }) +
                     if (item.isDemoRecognition) " · 演示识别" else "",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,

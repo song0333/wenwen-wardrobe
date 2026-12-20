@@ -34,7 +34,7 @@ fun manualPendingItem(
     return PendingItem(
         id = id,
         name = "",
-        aiLine = "手动添加，自己填品类、名称、季节三项",
+        aiLine = "手动添加，自己填三项",
         confidencePercent = 0,
         categoryLabel = "请选择品类",
         category = null,

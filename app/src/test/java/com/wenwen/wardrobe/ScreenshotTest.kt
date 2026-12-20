@@ -1915,6 +1915,22 @@ MyOutfitsShot(
         capture("src/test/screenshots/import-content-dark.png")
     }
 
+    @Test fun importManualEntryLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { ImportScreen(onBack = {}, initialState = demoImportState) }
+        }
+        composeRule.onNodeWithContentDescription("手动添加 · 拍一张").performScrollTo()
+        capture("src/test/screenshots/import-manual-entry-light.png")
+    }
+
+    @Test fun importManualEntryDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
+        }
+        composeRule.onNodeWithContentDescription("手动添加 · 拍一张").performScrollTo()
+        capture("src/test/screenshots/import-manual-entry-dark.png")
+    }
+
     @Test fun importEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
