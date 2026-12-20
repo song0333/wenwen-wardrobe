@@ -207,10 +207,20 @@ jobs:
         run: |
           cp app/src/test/screenshots/wardrobe-longpress-preview-light.png /tmp/preview-light-baseline.png
           cp app/src/test/screenshots/wardrobe-longpress-preview-dark.png /tmp/preview-dark-baseline.png
+          # 先删原路径基准：渲染没写出候选图时 cmp 直接失败，
+          # 证明候选图确由本步生成，不是拿原基准自比。
+          rm app/src/test/screenshots/wardrobe-longpress-preview-light.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
           ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight" --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark" --no-daemon
           cmp /tmp/preview-light-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-light.png
           cmp /tmp/preview-dark-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
           echo "长按预览亮暗候选图与提交基准逐字节一致"
+          # 负例自证：改一字节的副本必须被 cmp 拦截，否则对比链无效。
+          cp /tmp/preview-light-baseline.png /tmp/preview-mutated.png
+          printf '\x00' | dd of=/tmp/preview-mutated.png bs=1 seek=100 conv=notrunc status=none
+          if cmp -s /tmp/preview-light-baseline.png /tmp/preview-mutated.png; then
+            echo "负例失败：像素变更未被 cmp 拦截" >&2; exit 1
+          fi
+          echo "负例通过：改一字节副本被 cmp 拦截"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
