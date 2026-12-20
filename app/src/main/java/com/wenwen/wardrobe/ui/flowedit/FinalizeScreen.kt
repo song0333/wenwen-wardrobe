@@ -314,9 +314,11 @@ private fun FinalizeContent(
                             style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.semantics {
-                                liveRegion = LiveRegionMode.Polite
-                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                },
                         )
                         if (slots.any { it.photoHash.isNullOrBlank() } &&
                             onMissingPhoto != null
