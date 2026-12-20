@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -75,6 +83,10 @@ fun FinalizeScreen(
     modifier: Modifier = Modifier,
     /** 演示会话搭配带演示徽标，真实搭配不带。 */
     isDemo: Boolean = false,
+    /** 真实照片解析（Issue #233），定版预览拼本套真照片。 */
+    photoFileFor: (String) -> File? = { null },
+    /** 有单品缺照片时的补照片入口（Issue #233），不堵定版确认。 */
+    onMissingPhoto: (() -> Unit)? = null,
 ) {
     Box(modifier) {
         when (val state = initialState) {
@@ -104,6 +116,8 @@ fun FinalizeScreen(
                 onConfirmed = onConfirmed,
                 onConfirmationCorrected = onConfirmationCorrected,
                 tryOnGenerator = tryOnGenerator,
+                photoFileFor = photoFileFor,
+                onMissingPhoto = onMissingPhoto,
             )
         }
         if (isDemo) {
@@ -122,6 +136,8 @@ private fun FinalizeContent(
     onConfirmed: suspend () -> Boolean,
     onConfirmationCorrected: suspend () -> Boolean,
     tryOnGenerator: (suspend () -> Boolean)?,
+    photoFileFor: (String) -> File? = { null },
+    onMissingPhoto: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val controller = remember(state.slots, state.aiReason) {
@@ -227,23 +243,98 @@ private fun FinalizeContent(
             Spacer(Modifier.height(26.dp))
         },
     ) {
-        // 预览 x55 w251 h408 居中。生成失败/超时保留平铺，预览区内重试。
+        // 预览 x55 w251 h408 居中（Issue #233）：拼本套真实单品照片，
+        // 缺图占位并给补照片入口；自动生成未接通不给注定 60 秒超时的
+        // 假生成按钮，定版确认与收藏都不被生成故障堵住。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                FlowPhotoPlaceholder(
-                    label = when (val tryOn = controller.tryOn) {
-                        TryOnState.FlatLay -> "平铺预览"
-                        is TryOnState.Generating ->
-                            if (tryOn.showSlowHint) "生成有点慢，再等一会儿" else "上身预览生成中"
-                        TryOnState.Ready -> "上身预览"
-                        is TryOnState.Failed -> "预览没生成出来，先看平铺"
-                        TryOnState.Timeout -> "生成超时，先看平铺"
-                    },
-                    modifier = Modifier.width(251.dp).height(408.dp),
-                    iconSize = 72,
-                )
-                when (controller.tryOn) {
-                    is TryOnState.Failed, TryOnState.Timeout -> {
+                val slots = controller.slots
+                val hasAnyPhoto = slots.any { !it.photoHash.isNullOrBlank() }
+                if (hasAnyPhoto) {
+                    Column(
+                        modifier = Modifier.width(251.dp).height(408.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .semantics {
+                                contentDescription = "本套单品照片，共 ${slots.size} 件"
+                            },
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                    ) {
+                        slots.chunked(2).forEach { rowSlots ->
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                            ) {
+                                rowSlots.forEach { slot ->
+                                    val bitmap = rememberItemPhoto(slot.photoHash, photoFileFor)
+                                    Box(
+                                        modifier = Modifier.weight(1f).fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (bitmap != null) {
+                                            Image(
+                                                bitmap = bitmap,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            FlowPhotoPlaceholder(
+                                                label = "${slot.itemName} 还没照片",
+                                                modifier = Modifier.fillMaxSize(),
+                                                iconSize = 40,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (rowSlots.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    FlowPhotoPlaceholder(
+                        label = when (val tryOn = controller.tryOn) {
+                            TryOnState.FlatLay -> "平铺预览"
+                            is TryOnState.Generating ->
+                                if (tryOn.showSlowHint) "生成有点慢，再等一会儿" else "上身预览生成中"
+                            TryOnState.Ready -> "上身预览"
+                            is TryOnState.Failed -> "预览没生成出来，先看平铺"
+                            TryOnState.Timeout -> "生成超时，先看平铺"
+                        },
+                        modifier = Modifier.width(251.dp).height(408.dp),
+                        iconSize = 72,
+                    )
+                }
+                when {
+                    tryOnGenerator == null &&
+                        controller.tryOn !is TryOnState.Ready &&
+                        controller.tryOn !is TryOnState.Generating -> {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "自动上身预览还没接好，先看本套单品。",
+                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                },
+                        )
+                        if (slots.any { it.photoHash.isNullOrBlank() } &&
+                            onMissingPhoto != null
+                        ) {
+                            Spacer(Modifier.height(4.dp))
+                            FlowChip(
+                                label = "去补照片",
+                                selected = false,
+                                onClick = onMissingPhoto,
+                            )
+                        }
+                    }
+                    controller.tryOn is TryOnState.Failed ||
+                        controller.tryOn == TryOnState.Timeout -> {
                         Spacer(Modifier.height(8.dp))
                         FlowChip(
                             label = "重试生成",
@@ -254,7 +345,7 @@ private fun FinalizeContent(
                             },
                         )
                     }
-                    TryOnState.FlatLay -> {
+                    controller.tryOn == TryOnState.FlatLay -> {
                         Spacer(Modifier.height(8.dp))
                         FlowChip(
                             label = "生成上身预览",
@@ -271,9 +362,9 @@ private fun FinalizeContent(
         }
 
         Spacer(Modifier.height(16.dp))
-        // AI 理由只给一句话。
+        // AI 理由只给一句话；没有理由不造假，写核对提示（Issue #233）。
         Text(
-            controller.aiReason,
+            controller.aiReason.ifBlank { "就是这一套，逐件核对一下" },
             style = WenwenTokens.Typography.body.copy(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,

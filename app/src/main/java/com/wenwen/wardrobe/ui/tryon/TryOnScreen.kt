@@ -82,6 +82,7 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -90,7 +91,6 @@ import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.today.drawGarment
-import com.wenwen.wardrobe.ui.today.drawTryOnFigure
 import com.wenwen.wardrobe.ui.today.garmentColor
 import androidx.core.content.FileProvider
 import java.io.File
@@ -134,6 +134,19 @@ fun TryOnScreen(
      * 不注入，菜单不显示队列两项，页面几何和基准图不变。
      */
     manualQueue: TryOnManualQueueController? = null,
+    /** 真实单品照片解析（Issue #233），宿主按 LIST 档给。 */
+    photoFileFor: (String) -> File? = { null },
+    /** 已保存试穿照片解析，宿主按 MAIN 档给。 */
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    /** 收藏/喜欢落库（Issue #233）：成功返回 null，失败返回提示且不翻状态。 */
+    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ ->
+        "本地库还没接好，这套还没存上，可以再试一次。"
+    },
+    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ ->
+        "本地库还没接好，这套还没存上，可以再试一次。"
+    },
+    /** 自动生成真接通才给重试（Issue #233）；未接通只给发给 Marley 主入口。 */
+    generationAvailable: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -199,13 +212,15 @@ fun TryOnScreen(
                 )
                 created to queue.frequency(System.currentTimeMillis())
             }
-            // 当前搭配没有真实照片文件，只分享指令文本，文本里明示演示数据
-            // 并请附人物照和衣服照。有真实照片文件时把路径传进来带图分享，
-            // 传之前先在 res/xml/file_paths.xml 登记照片所在目录。
+            // 分享带本套真实单品照片（Issue #233），照片目录已登记
+            // res/xml/file_paths.xml；缺图单品不带，文本里仍请附人物照。
             val payload = TryOnManualQueue.sharePayload(
                 request = request,
                 isDemo = isDemo,
-                photoPaths = emptyList(),
+                photoPaths = outfit.items.mapNotNull { item ->
+                    item.photoHash?.let { photoFileFor(it) }
+                        ?.takeIf { it.isFile }?.absolutePath
+                },
             )
             val send = if (payload.hasPhotos) {
                 val uris = payload.photoPaths.map { path ->
@@ -286,6 +301,16 @@ fun TryOnScreen(
                 onOpenItem = onOpenItem,
                 onOutfitChanged = { currentOutfit = it },
                 queueNotice = queueNotice,
+                photoFileFor = photoFileFor,
+                tryOnPhotoFileFor = tryOnPhotoFileFor,
+                onToggleFavorite = onToggleFavorite,
+                onToggleLike = onToggleLike,
+                generationAvailable = generationAvailable,
+                onShareManualQueue = if (manualQueue != null) {
+                    { shareManualQueueRequest() }
+                } else {
+                    null
+                },
                 importedResult = manualQueue?.let { queue ->
                     queueRequests
                         .filter {
@@ -435,6 +460,12 @@ private fun TryOnContent(
     onOutfitChanged: (TodayOutfit) -> Unit = {},
     queueNotice: String? = null,
     importedResult: Pair<TryOnRequest, File>? = null,
+    photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
+    generationAvailable: Boolean = false,
+    onShareManualQueue: (() -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     // Issue #188：分段恢复，生成中杀进程回来落可重试失败不永久转圈。
@@ -450,6 +481,8 @@ private fun TryOnContent(
     var swapping by remember(state) { mutableStateOf(false) }
     var immersive by remember(state) { mutableStateOf(false) }
     var generationJob by remember(state) { mutableStateOf<Job?>(null) }
+    var toggleBusy by remember(state) { mutableStateOf(false) }
+    var toggleError by remember(state) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -481,10 +514,36 @@ private fun TryOnContent(
             isDemo = isDemo,
             hasPersonalPhoto = state.hasPersonalPhoto,
             useDemoPhoto = isDemo && outfit.id == "demo-1",
+            photoFileFor = photoFileFor,
+            tryOnPhotoFileFor = tryOnPhotoFileFor,
+            importedResultFile = importedResult?.second,
             onFullscreenClick = { immersive = !immersive },
             onLikeClick = {
-                controller.toggleLike()
-                version++
+                // 喜欢落库成功才翻状态（Issue #233），失败明示可重试。
+                if (!toggleBusy) {
+                    toggleBusy = true
+                    val target = !controller.liked
+                    val current = controller.current
+                    scope.launch {
+                        val error = try {
+                            onToggleLike(current, target)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "没存上，当前这套还在，可以再试一次。"
+                        }
+                        if (error == null) {
+                            if (controller.current.id == current.id) {
+                                controller.setLiked(target)
+                            }
+                            toggleError = null
+                        } else {
+                            toggleError = error
+                        }
+                        toggleBusy = false
+                        version++
+                    }
+                }
             },
             onCancelGeneration = {
                 generationJob?.cancel()
@@ -496,7 +555,17 @@ private fun TryOnContent(
         if (generation is TryOnGenerationState.Failed && !immersive) {
             GenerationFailedBanner(
                 message = generation.message,
-                onRetry = {
+                // 自动生成未接通时重试注定失败（Issue #233）：主入口改
+                // 发给 Marley 生成；真接通后才显示重试。
+                actionLabel = when {
+                    generationAvailable -> "重试"
+                    onShareManualQueue != null -> "发给 Marley 生成"
+                    else -> null
+                },
+                onAction = {
+                    if (!generationAvailable) {
+                        onShareManualQueue?.invoke()
+                    } else {
                     // 重试重新调用生成接口（Issue #170）：接口失败就保持
                     // 失败和分解视图，不延迟后假成功；取消后旧结果丢弃。
                     controller.retryGeneration()
@@ -545,6 +614,7 @@ private fun TryOnContent(
                             }
                             version++
                         }
+                    }
                     }
                 },
             )
@@ -595,6 +665,7 @@ private fun TryOnContent(
             TryOnItemStrip(
                 items = outfit.items,
                 useDemoPhoto = isDemo && outfit.id == "demo-1",
+                photoFileFor = photoFileFor,
                 onItemClick = { item -> onOpenItem(item.id) },
             )
             Row(
@@ -644,10 +715,42 @@ private fun TryOnContent(
             SecondaryEntries(
                 favorited = controller.favorited,
                 onFavoriteClick = {
-                    controller.toggleFavorite()
-                    version++
+                    // 收藏落库成功才翻状态（Issue #233），重启保留。
+                    if (!toggleBusy) {
+                        toggleBusy = true
+                        val target = !controller.favorited
+                        val current = controller.current
+                        scope.launch {
+                            val error = try {
+                                onToggleFavorite(current, target)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                "没存上，当前这套还在，可以再试一次。"
+                            }
+                            if (error == null) {
+                                if (controller.current.id == current.id) {
+                                    controller.setFavorited(target)
+                                }
+                                toggleError = null
+                            } else {
+                                toggleError = error
+                            }
+                            toggleBusy = false
+                            version++
+                        }
+                    }
                 },
             )
+            if (toggleError != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    toggleError.orEmpty(),
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = colors.textSecondary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             // 提示文案排在次级入口之后，不把入口顶出首屏
             if (notice != null) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -770,13 +873,27 @@ private fun TryOnHero(
     isDemo: Boolean,
     hasPersonalPhoto: Boolean,
     useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
+    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    importedResultFile: File? = null,
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
     onCancelGeneration: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
+    // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充。
+    val importedBitmap = importedResultFile?.let { file ->
+        rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.Main1600)
+    }
+    val tryOnBitmap = if (useDemoPhoto) {
+        null
+    } else {
+        rememberItemPhoto(outfit.tryOnPhotoHash, tryOnPhotoFileFor)
+    }
+    val hasTryOnImage = useDemoPhoto || importedBitmap != null || tryOnBitmap != null
     val modeDescription = when (mode) {
-        TryOnViewMode.ON_BODY -> "AI 生成试穿效果"
+        TryOnViewMode.ON_BODY ->
+            if (hasTryOnImage) "试穿效果" else "本套单品，还没有上身图"
         TryOnViewMode.EXPLODED -> "单品分解平铺"
         TryOnViewMode.LAYERS -> "穿搭图层"
     }
@@ -837,39 +954,46 @@ private fun TryOnHero(
                 ),
         )
         when (mode) {
-            TryOnViewMode.ON_BODY -> if (useDemoPhoto) {
-                // 演示真人试穿图，AI 生成，只对应 demo-1 这一套，带演示标签
-                Image(
-                    painter = painterResource(R.drawable.demo_tryon_hero),
+            TryOnViewMode.ON_BODY -> when {
+                useDemoPhoto -> {
+                    // 演示真人试穿图，只对应 demo-1 这一套，带演示标签
+                    Image(
+                        painter = painterResource(R.drawable.demo_tryon_hero),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                importedBitmap != null -> Image(
+                    // 导入的生成结果上大图（Issue #233），不只挂一行缩略图。
+                    bitmap = importedBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else if (outfit.items.size >= 5) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawTryOnFigure(outfit)
-                }
-            } else {
-                // 收藏套少于五件：图示按五部位绘制不能硬凑，
-                // 明示单品不齐，先看分解。
-                Box(
+                tryOnBitmap != null -> Image(
+                    bitmap = tryOnBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "这套单品不齐，先看分解",
-                        style = WenwenTokens.Typography.body,
-                        color = colors.textSecondary,
-                    )
-                }
+                )
+                else -> ExplodedView(
+                    // 没有上身图就拼本套真实单品照片，缺图占位，
+                    // 不画驼色图示冒充 AI 真实上身（Issue #233）。
+                    items = outfit.items,
+                    useDemoPhoto = false,
+                    photoFileFor = photoFileFor,
+                )
             }
             TryOnViewMode.EXPLODED -> ExplodedView(
                 items = outfit.items,
                 useDemoPhoto = useDemoPhoto,
+                photoFileFor = photoFileFor,
             )
             TryOnViewMode.LAYERS -> LayersView(
                 items = outfit.items,
                 useDemoPhoto = useDemoPhoto,
+                photoFileFor = photoFileFor,
             )
         }
         Column(
@@ -896,7 +1020,8 @@ private fun TryOnHero(
                 )
                 Text(
                     when (mode) {
-                        TryOnViewMode.ON_BODY -> "AI 生成试穿效果"
+                        TryOnViewMode.ON_BODY ->
+                            if (hasTryOnImage) "试穿效果" else "本套单品"
                         TryOnViewMode.EXPLODED -> "单品分解"
                         TryOnViewMode.LAYERS -> "穿搭图层"
                     },
@@ -983,7 +1108,11 @@ private fun TryOnHero(
 
 /** 分解视图：单品平铺，大衣占左大格，其余分格，带单品名。少于 5 件留空位不崩。 */
 @Composable
-private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
+private fun ExplodedView(
+    items: List<TodayItem>,
+    useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -996,7 +1125,7 @@ private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
         ) {
             val first = items.getOrNull(0)
             if (first != null) {
-                ExplodedCell(item = first, index = 0, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1.1f).fillMaxHeight())
+                ExplodedCell(item = first, index = 0, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1.1f).fillMaxHeight())
             } else {
                 Spacer(Modifier.weight(1.1f).fillMaxHeight())
             }
@@ -1007,7 +1136,7 @@ private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
                 listOf(1, 2).forEach { index ->
                     val item = items.getOrNull(index)
                     if (item != null) {
-                        ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
+                        ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1f).fillMaxWidth())
                     } else {
                         Spacer(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -1021,7 +1150,7 @@ private fun ExplodedView(items: List<TodayItem>, useDemoPhoto: Boolean) {
             listOf(3, 4).forEach { index ->
                 val item = items.getOrNull(index)
                 if (item != null) {
-                    ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, modifier = Modifier.weight(1f).fillMaxHeight())
+                    ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1f).fillMaxHeight())
                 } else {
                     Spacer(Modifier.weight(1f).fillMaxHeight())
                 }
@@ -1035,6 +1164,7 @@ private fun ExplodedCell(
     item: TodayItem,
     index: Int,
     useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -1052,11 +1182,23 @@ private fun ExplodedCell(
             )
             .semantics { contentDescription = "${item.name}，${item.detail}" },
     ) {
+        val photoBitmap = if (useDemoPhoto) {
+            null
+        } else {
+            rememberItemPhoto(item.photoHash, photoFileFor)
+        }
         if (useDemoPhoto) {
             Image(
                 painter = painterResource(demoItemRes(index)),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(bottom = 22.dp),
+            )
+        } else if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().padding(bottom = 22.dp),
             )
         } else {
@@ -1081,7 +1223,11 @@ private fun ExplodedCell(
 
 /** 图层视图：从外到内逐层排开，层名加单品名，看清穿搭层次。 */
 @Composable
-private fun LayersView(items: List<TodayItem>, useDemoPhoto: Boolean) {
+private fun LayersView(
+    items: List<TodayItem>,
+    useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
+) {
     val layerNames = listOf("外层", "内搭", "下装", "鞋履", "配饰")
     Column(
         modifier = Modifier
@@ -1095,6 +1241,7 @@ private fun LayersView(items: List<TodayItem>, useDemoPhoto: Boolean) {
                 item = item,
                 index = index,
                 useDemoPhoto = useDemoPhoto,
+                photoFileFor = photoFileFor,
                 offsetDp = if (index % 2 == 0) 0 else 18,
                 modifier = Modifier.weight(1f),
             )
@@ -1108,6 +1255,7 @@ private fun LayerRow(
     item: TodayItem,
     index: Int,
     useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
     offsetDp: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -1152,9 +1300,21 @@ private fun LayerRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val photoBitmap = if (useDemoPhoto) {
+                null
+            } else {
+                rememberItemPhoto(item.photoHash, photoFileFor, PhotoVariant.Thumbnail200)
+            }
             if (useDemoPhoto) {
                 Image(
                     painter = painterResource(demoItemRes(index)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(WenwenTokens.Radius.cardSmall),
+                )
+            } else if (photoBitmap != null) {
+                Image(
+                    bitmap = photoBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(44.dp).clip(WenwenTokens.Radius.cardSmall),
@@ -1186,7 +1346,11 @@ private fun LayerRow(
 
 /** 生成失败提示条。保留分解视图，点重试重新生成。 */
 @Composable
-private fun GenerationFailedBanner(message: String, onRetry: () -> Unit) {
+private fun GenerationFailedBanner(
+    message: String,
+    actionLabel: String? = "重试",
+    onAction: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier
@@ -1205,7 +1369,7 @@ private fun GenerationFailedBanner(message: String, onRetry: () -> Unit) {
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "试穿图没生成成功",
+                "还没有上身图",
                 style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -1219,7 +1383,9 @@ private fun GenerationFailedBanner(message: String, onRetry: () -> Unit) {
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        WenwenChip(label = "重试", selected = false, onClick = onRetry)
+        if (actionLabel != null) {
+            WenwenChip(label = actionLabel, selected = false, onClick = onAction)
+        }
     }
 }
 
@@ -1286,6 +1452,7 @@ private fun HeroPill(text: String, modifier: Modifier = Modifier) {
 private fun TryOnItemStrip(
     items: List<TodayItem>,
     useDemoPhoto: Boolean,
+    photoFileFor: (String) -> File? = { null },
     onItemClick: (TodayItem) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -1323,12 +1490,26 @@ private fun TryOnItemStrip(
                             RoundedCornerShape(12.dp),
                         ),
                 ) {
+                    val photoBitmap = if (useDemoPhoto) {
+                        null
+                    } else {
+                        rememberItemPhoto(
+                            item.photoHash, photoFileFor, PhotoVariant.Thumbnail200,
+                        )
+                    }
                     if (useDemoPhoto) {
                         Image(
                             painter = painterResource(demoItemRes(index)),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().padding(4.dp),
+                        )
+                    } else if (photoBitmap != null) {
+                        Image(
+                            bitmap = photoBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {

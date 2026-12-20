@@ -113,6 +113,10 @@ fun MatchScreen(
     /** 更多菜单展开态：宿主提供时进搭配保存态，缺省本页可保存持有。 */
     menuExpanded: Boolean? = null,
     onMenuExpandedChange: (Boolean) -> Unit = {},
+    /** 预览进试穿带当前套（Issue #233），宿主存所选套再导航。 */
+    onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit = {
+        onNavigate(WenwenRoute.TryOn)
+    },
 ) {
     // 无宿主状态时（Preview/独立测试）的本地菜单态，不进保存态，生产单一来源在宿主
     var localMenuExpanded by remember { mutableStateOf(false) }
@@ -173,6 +177,7 @@ fun MatchScreen(
                         onSaveOutfit = onSaveOutfit,
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
+                        onOpenTryOn = onOpenTryOn,
                     )
                 }
             }
@@ -192,6 +197,7 @@ fun MatchScreen(
                     onSaveOutfit = onSaveOutfit,
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
+                    onOpenTryOn = onOpenTryOn,
                 )
             }
         }
@@ -295,6 +301,9 @@ private fun MatchBuilderSection(
     onSaveOutfit: suspend (SaveOutfitRequest) -> SaveOutfitResult,
     photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
+    onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit = {
+        onNavigate(WenwenRoute.TryOn)
+    },
 ) {
     val colors = LocalWenwenColors.current
     var version by remember { mutableIntStateOf(0) }
@@ -315,7 +324,16 @@ private fun MatchBuilderSection(
             controller = controller,
             isDemo = isDemo,
             photoFileFor = photoFileFor,
-            onPreviewClick = { onNavigate(WenwenRoute.TryOn) },
+            onPreviewClick = {
+                // 带当前套进试穿（Issue #233）；一件没选明示，不进错套。
+                val outfit = controller.currentTryOnOutfit()
+                if (outfit == null) {
+                    notice = "先选至少一件，再看试穿。"
+                    version++
+                } else {
+                    onOpenTryOn(outfit)
+                }
+            },
         )
         Spacer(Modifier.height(10.dp))
         Row(
@@ -509,7 +527,15 @@ private fun MatchBuilderSection(
                 iconRes = R.drawable.ic_layers,
                 label = "查看预览",
                 description = "查看试穿预览",
-                onClick = { onNavigate(WenwenRoute.TryOn) },
+                onClick = {
+                    val outfit = controller.currentTryOnOutfit()
+                    if (outfit == null) {
+                        notice = "先选至少一件，再看试穿。"
+                        version++
+                    } else {
+                        onOpenTryOn(outfit)
+                    }
+                },
                 modifier = Modifier.weight(1f),
             )
         }

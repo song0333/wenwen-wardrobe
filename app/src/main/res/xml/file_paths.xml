@@ -7,4 +7,8 @@
     <cache-path
         name="camera"
         path="camera/" />
+    <!-- 试穿手动队列分享带本套真实单品照片（Issue #233）。 -->
+    <files-path
+        name="photos"
+        path="photos/" />
 </paths>

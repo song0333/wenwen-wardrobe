@@ -135,11 +135,12 @@ class TryOnHonestFailureTest {
 
     @Test fun retryDoesNotDelayIntoFakeSuccess() {
         val screen = File(sourceRoot(), "ui/tryon/TryOnScreen.kt").readText()
-        val retryStart = screen.indexOf("onRetry = {")
-        assertTrue("应有失败重试入口", retryStart >= 0)
+        val retryStart = screen.indexOf("GenerationFailedBanner(")
+        assertTrue("应有失败动作入口", retryStart >= 0)
+        assertTrue("未接通时主入口发给 Marley", "发给 Marley 生成" in screen)
         val retrySegment = screen.substring(
             retryStart,
-            minOf(screen.length, retryStart + 4000),
+            minOf(screen.length, retryStart + 7000),
         )
         assertTrue(
             "重试必须重新调用生成接口",
@@ -162,7 +163,7 @@ class TryOnHonestFailureTest {
         assertTrue("宿主应有试穿路由", routeStart >= 0)
         val segment = app.substring(
             routeStart,
-            minOf(app.length, routeStart + 3000),
+            minOf(app.length, routeStart + 9000),
         )
         assertTrue("宿主必须显式传 initialState", "initialState =" in segment)
         assertTrue("宿主必须显式传 isDemo", "isDemo = tryOnIsDemo" in segment)

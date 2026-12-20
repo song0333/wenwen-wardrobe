@@ -392,6 +392,7 @@ fun WenwenApp(
     // 点收藏/喜欢卡进试穿时所选的那一套（Issue #167/#168）：试穿页
     // 展示所选搭配，不拿今日搭配顶替；离开收藏/喜欢/试穿流程后清掉。
     var tryOnSelectedOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
+    var tryOnFinalizeError by remember { mutableStateOf<String?>(null) }
     // 喜欢页真数据（Issue #168）：单独观察喜欢流只认 isLiked，与收藏
     // 双列表不合并；失败单独记保留上一份，重新读取真重订喜欢流与单品流。
     var likedOutfits by remember {
@@ -477,7 +478,17 @@ fun WenwenApp(
         favorite: Boolean? = null,
         liked: Boolean? = null,
     ): String? {
-        if (todayIsDemo) return "演示搭配不能收藏，录入真实衣服后就能收藏。"
+        // 按单品是否真实判定（Issue #233）：今日回退演示时从收藏进的
+        // 真实套照样能落库，演示套单品不在真实衣橱才拒绝。
+        val realItemIds = roomItems?.map { it.id }?.toSet()
+        if (realItemIds == null) {
+            return "本地搭配还没读完，这套还没存上，可以再试一次。"
+        }
+        if (outfit.items.isEmpty() ||
+            outfit.items.any { it.id.isBlank() || it.id !in realItemIds }
+        ) {
+            return "演示搭配不能收藏，录入真实衣服后就能收藏。"
+        }
         val repository = outfitRepository
             ?: return "本地库还没接好，这套还没存上，可以再试一次。"
         return likeMutex.withLock {
@@ -804,8 +815,12 @@ fun WenwenApp(
                         MatchSlot.ACCESSORY -> GarmentKind.BAG
                     },
                     id = item.id,
+                    photoHash = item.photoHash.takeIf { it.isNotBlank() },
                 )
             },
+            tryOnPhotoHash = outfit.tryOnPhotoHash?.takeIf { it.isNotBlank() },
+            isFavorite = outfit.isFavorite,
+            isLiked = outfit.isLiked,
         )
     }
     LaunchedEffect(outfitRepository, favoritesReloadKey) {
@@ -3058,10 +3073,33 @@ fun WenwenApp(
             demoVersion++
         }
     }
+    // 进试穿统一带当前套（Issue #233）：今日滑到的套、搭配当前套、
+    // 收藏/喜欢所选套都走这里，已保存同套的收藏/喜欢/试穿图标记补齐。
+    fun openTryOn(outfit: TodayOutfit) {
+        val itemIds = outfit.items.map { it.id }
+        val saved = roomOutfits?.firstOrNull {
+            it.deletedAt == null &&
+                (it.id == outfit.id || it.itemIds.toSet() == itemIds.toSet())
+        }
+        tryOnSelectedOutfit = if (saved == null) {
+            outfit
+        } else {
+            outfit.copy(
+                tryOnPhotoHash = outfit.tryOnPhotoHash
+                    ?: saved.tryOnPhotoHash?.takeIf { it.isNotBlank() },
+                isFavorite = saved.isFavorite,
+                isLiked = saved.isLiked,
+            )
+        }
+        tryOnFinalizeError = null
+        navigator.navigate(WenwenRoute.TryOn)
+    }
     val route = navState.currentEntry.route
     LaunchedEffect(route) {
+        // 定版/单品详情是试穿的下级页，回来仍是同一套（Issue #233）。
         if (route != WenwenRoute.TryOn && route != WenwenRoute.Favorites &&
-            route != WenwenRoute.Likes
+            route != WenwenRoute.Likes && route != WenwenRoute.Finalize &&
+            route != WenwenRoute.ItemDetail
         ) {
             tryOnSelectedOutfit = null
         }
@@ -3168,6 +3206,7 @@ fun WenwenApp(
             onToggleLike = { outfit, target ->
                 writeTodayOutfitFlag(outfit, liked = target)
             },
+            onOpenTryOn = { outfit -> openTryOn(outfit) },
         )
         // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
         // 不能只把失败提示留在喜欢页冒充已记下喜欢。
@@ -3227,14 +3266,17 @@ fun WenwenApp(
                         ?.totalLabel?.takeIf { it.isNotEmpty() },
                 )
             } else if (route == WenwenRoute.TryOn) {
-                // 试穿生产接线（Issue #170）：显式传今日管线搭配和演示
-                // 标记，真实套还没生成图时先看分解并诚实提示未接通，
-                // 不靠页面默认演示套冒充真实。演示回退套带演示标记。
+                // 试穿生产接线（Issue #170/#233）：只展示带进来的当前套，
+                // 没有所选套才回退今日牌组；有试穿照片才上身就绪，
+                // 没有就分解拼真照片并诚实提示发给 Marley 生成。
                 val selectedOutfit = tryOnSelectedOutfit
                 val tryOnIsDemo = demoSession ||
                     (selectedOutfit == null && todayIsDemo)
                 val tryOnOutfits = selectedOutfit?.let { listOf(it) }
                     ?: (todayState as? TodayUiState.Content)?.outfits.orEmpty()
+                val firstTryOnOutfit = tryOnOutfits.firstOrNull()
+                val hasTryOnPhoto = tryOnIsDemo ||
+                    !firstTryOnOutfit?.tryOnPhotoHash.isNullOrBlank()
                 TryOnScreen(
                     onBack = {
                         requestSystemBack()
@@ -3243,9 +3285,72 @@ fun WenwenApp(
                         navigator.navigate(it)
                     },
                     onFinalize = { outfit ->
-                        demoStore.rememberOutfit(outfit)
-                        finalizeSessionSeq++
-                        navigator.navigate(WenwenRoute.Finalize, outfitId = outfit.id)
+                        if (tryOnIsDemo) {
+                            demoStore.rememberOutfit(outfit)
+                            finalizeSessionSeq++
+                            navigator.navigate(
+                                WenwenRoute.Finalize, outfitId = outfit.id,
+                            )
+                        } else {
+                            // 穿了真记（Issue #233）：定版前先把当前套落库，
+                            // 定版解析到真实搭配、穿着记录写真实仓储；
+                            // 不再落演示会话冒充已记录。失败留在试穿明示。
+                            val repository = outfitRepository
+                            if (repository == null) {
+                                tryOnFinalizeError =
+                                    "本地库还没接好，这套还没定版，可以再试一次。"
+                            } else {
+                                scope.launch {
+                                    try {
+                                        val itemIds = outfit.items.map { it.id }
+                                        val persistedId = likeMutex.withLock {
+                                            val existing = repository
+                                                .observeOutfits().first()
+                                                .firstOrNull {
+                                                    it.deletedAt == null &&
+                                                        (it.id == outfit.id ||
+                                                            it.itemIds.toSet() ==
+                                                            itemIds.toSet())
+                                                }
+                                            if (existing != null) {
+                                                existing.id
+                                            } else {
+                                                repository.upsertOutfit(
+                                                    Outfit(
+                                                        id = outfit.id,
+                                                        name = if (
+                                                            outfit.id.startsWith("match-")
+                                                        ) {
+                                                            "我的搭配"
+                                                        } else {
+                                                            "今日搭配"
+                                                        },
+                                                        itemIds = itemIds,
+                                                        aiReason = outfit.reason
+                                                            .takeIf { it.isNotBlank() },
+                                                        tryOnPhotoHash =
+                                                            outfit.tryOnPhotoHash,
+                                                        isFavorite = outfit.isFavorite,
+                                                        isLiked = outfit.isLiked,
+                                                    ),
+                                                ).id
+                                            }
+                                        }
+                                        tryOnFinalizeError = null
+                                        finalizeSessionSeq++
+                                        navigator.navigate(
+                                            WenwenRoute.Finalize,
+                                            outfitId = persistedId,
+                                        )
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        tryOnFinalizeError =
+                                            "这套还没存好，没法定版，可以再试一次。"
+                                    }
+                                }
+                            }
+                        }
                     },
                     onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
@@ -3254,24 +3359,55 @@ fun WenwenApp(
                     } else {
                         TryOnUiState.Content(
                             outfits = tryOnOutfits,
-                            initialMode = if (tryOnIsDemo) {
+                            initialMode = if (hasTryOnPhoto) {
                                 TryOnViewMode.ON_BODY
                             } else {
                                 TryOnViewMode.EXPLODED
                             },
-                            initialGeneration = if (tryOnIsDemo) {
+                            initialGeneration = if (hasTryOnPhoto) {
                                 TryOnGenerationState.Ready
                             } else {
                                 TryOnGenerationState.Failed(
-                                    "自动试穿还没接好，先看分解图。" +
-                                        "可以用更多菜单发给 Marley 生成。",
+                                    "自动试穿还没接好，先看本套单品。" +
+                                        "点发给 Marley 生成，生成后导入就能上大图。",
                                 )
                             },
                         )
                     },
                     isDemo = tryOnIsDemo,
                     manualQueue = tryOnManualQueue,
+                    photoFileFor = photoFileFor,
+                    tryOnPhotoFileFor = tryOnPhotoFileFor,
+                    onToggleFavorite = { outfit, target ->
+                        writeTodayOutfitFlag(outfit, favorite = target)
+                    },
+                    onToggleLike = { outfit, target ->
+                        writeTodayOutfitFlag(outfit, liked = target)
+                    },
                 )
+                tryOnFinalizeError?.let { message ->
+                    val colors = LocalWenwenColors.current
+                    Box(
+                        Modifier.align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = WenwenTokens.Spacing.pageMargin,
+                                vertical = 12.dp,
+                            )
+                            .clip(WenwenTokens.Radius.cardSmall)
+                            .background(colors.iconBackground)
+                            .padding(
+                                horizontal = WenwenTokens.Spacing.cardGap,
+                                vertical = 8.dp,
+                            ),
+                    ) {
+                        Text(
+                            message,
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
             } else if (route == WenwenRoute.Wardrobe) {
                 WardrobeScreen(
                     onNavigate = {
@@ -3473,6 +3609,7 @@ fun WenwenApp(
                         selectorSlotName = slot.name
                         navigator.navigate(WenwenRoute.ItemSelector)
                     },
+                    onOpenTryOn = { outfit -> openTryOn(outfit) },
                     onBack = {
                         // 搭配根页 goBack 回今日，与系统手势同一口径（Issue #145）
                         requestSystemBack()
@@ -3566,8 +3703,7 @@ fun WenwenApp(
                                 "这套单品都已删除，没法试穿，可以移除喜欢"
                         } else {
                             likesMessage = null
-                            tryOnSelectedOutfit = selected
-                            navigator.navigate(WenwenRoute.TryOn)
+                            openTryOn(selected)
                         }
                     },
                     removingIds = removingLikeIds,
@@ -3687,7 +3823,7 @@ fun WenwenApp(
                         }
                     },
                     onOpenFavorite = { outfitId ->
-                        tryOnSelectedOutfit = if (demoSession) {
+                        val selected = if (demoSession) {
                             demoFavoriteEntries.firstOrNull { it.id == outfitId }
                                 ?.let { entry ->
                                     TodayOutfit(
@@ -3709,7 +3845,14 @@ fun WenwenApp(
                                 ?.firstOrNull { it.id == outfitId }
                                 ?.let { selectedTodayOutfit(it) }
                         }
-                        navigator.navigate(WenwenRoute.TryOn)
+                        if (selected == null) {
+                            // 所选套解析不到不拿今日套顶替（Issue #233）。
+                            favoriteRemoveNotice =
+                                "这套单品都已删除，没法试穿，可以移除收藏"
+                        } else {
+                            favoriteRemoveNotice = null
+                            openTryOn(selected)
+                        }
                     },
                     photoFileFor = photoFileFor,
                     removingIds = removingFavoriteIds,
@@ -4241,7 +4384,7 @@ fun WenwenApp(
                     is OutfitResolution.Incomplete -> FinalizeUiState.Error(resolution.message)
                     is OutfitResolution.Persisted -> FinalizeUiState.Content(
                         slots = persistedFinalizeSlots(resolution.items),
-                        aiReason = (resolution.outfit.aiReason ?: "就穿这一套").take(30),
+                        aiReason = resolution.outfit.aiReason.orEmpty().take(30),
                     )
                     is OutfitResolution.Demo -> FinalizeUiState.Content(
                         slots = demoFinalizeSlots(resolution.outfit),
@@ -4284,6 +4427,10 @@ fun WenwenApp(
                     },
                     modifier = Modifier.fillMaxSize(),
                     isDemo = isDemoFinalize,
+                    photoFileFor = photoFileFor,
+                    onMissingPhoto = {
+                        navigator.navigate(WenwenRoute.Wardrobe)
+                    },
                 )
                 }
             } else if (route == WenwenRoute.ReminderSettings) {
