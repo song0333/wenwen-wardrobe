@@ -52,6 +52,27 @@ class MatchScreenTest {
         assertEquals(WenwenRoute.Shuffle, navigated)
     }
 
+    /** Issue #239：收藏/喜欢入口常驻搭配页页头下，不加 Tab 也走得到。 */
+    @Test fun favoritesAndLikesEntriesNavigate() {
+        var navigated: WenwenRoute? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchScreen(
+                    onNavigate = { navigated = it },
+                    state = MatchUiState.Content(),
+                    controller = demoMatchController(),
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("打开收藏")
+            .assertIsDisplayed().performClick()
+        assertEquals(WenwenRoute.Favorites, navigated)
+        composeRule.onNodeWithContentDescription("打开喜欢")
+            .assertIsDisplayed().performClick()
+        assertEquals(WenwenRoute.Likes, navigated)
+    }
+
     /**
      * Issue #235：AI 补全与保存常驻底栏上方，首屏不滚动就可见可点；
      * 随机换一件、查看预览在滚动区，滚到底完整可达不被底栏吞掉。

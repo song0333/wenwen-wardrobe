@@ -54,13 +54,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.PhotoVariant
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import java.io.File
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 08 单品详情页。无底栏。顶栏、大图卡、常搭组合、
+ * 08 单品详情页。无底栏。顶栏、大图卡（真实照片按哈希显示，Issue #239）、
+ * 常搭组合（已保存搭配真数据）、
  * 用它搭一套（默认锁定本件）、编辑信息/记录穿着。
  * 四格数据与状态胶囊已随减法删除（Issue #132），空缺由常搭组合上移收拢。
  * 几何按设计包 v20261217 08 图实测（361x800），颜色只引用令牌。
@@ -84,6 +88,10 @@ fun ItemDetailScreen(
     isDemo: Boolean = false,
     /** 宿主回写失败提示，覆盖页面状态文案，不假报已保存。 */
     externalMessage: String? = null,
+    /** 真实照片文件解析，宿主按 LIST 档给、详情采样 MAIN 档（Issue #239）。 */
+    photoFileFor: (String) -> File? = { null },
+    /** 点常搭卡：宿主按收藏/喜欢标记进对应列表；演示卡回搭配页。 */
+    onOpenCombo: (ComboSuggestion) -> Unit = { onNavigate(WenwenRoute.Match) },
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -141,22 +149,47 @@ fun ItemDetailScreen(
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(colors.productCardBackground),
                         ) {
-                            if (data.imageRes != null) {
-                                Image(
-                                    painter = painterResource(data.imageRes),
+                            // 大图真显示（Issue #239）：真实单品按哈希解码
+                            // 本机照片（MAIN 档采样），演示单品显演示图；
+                            // 没照片或文件暂不可用诚实占位，不拿演示图顶替。
+                            val photoBitmap = rememberItemPhoto(
+                                data.photoHash, photoFileFor, PhotoVariant.Main1600,
+                            )
+                            when {
+                                photoBitmap != null -> Image(
+                                    bitmap = photoBitmap,
                                     contentDescription = data.name,
                                     // 用户裁决 2026-12-18：大图完整显示，不裁下摆
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize(),
                                 )
-                            } else {
-                                // 真实单品照片文件渲染未接线：明示占位，不显示演示图。
-                                Text(
-                                    "照片已录入本机",
-                                    style = WenwenTokens.Typography.caption,
-                                    color = colors.textSecondary,
-                                    modifier = Modifier.align(Alignment.Center),
+                                data.imageRes != null -> Image(
+                                    painter = painterResource(data.imageRes),
+                                    contentDescription = data.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
+                                else -> Column(
+                                    Modifier.align(Alignment.Center),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_dress),
+                                        contentDescription = "${data.name}照片暂不可用",
+                                        tint = colors.accentCamel,
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        if (data.photoHash == null) {
+                                            "还没有照片，去编辑里换一张"
+                                        } else {
+                                            "照片暂不可用"
+                                        },
+                                        style = WenwenTokens.Typography.caption,
+                                        color = colors.textSecondary,
+                                    )
+                                }
                             }
                             if (isDemo) {
                                 DemoBadge(
@@ -222,7 +255,7 @@ fun ItemDetailScreen(
                         Spacer(Modifier.height(4.dp))
                         if (data.combos.isEmpty()) {
                             Text(
-                                "还没有常搭组合，搭一套后会出现在这里。",
+                                "还没有保存过含这件的搭配，去搭配页保存一套后会出现在这里。",
                                 style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
                                 color = colors.textSecondary,
                             )
@@ -232,7 +265,7 @@ fun ItemDetailScreen(
                                     Column(
                                         Modifier.weight(1f)
                                             .clickable(role = Role.Button) {
-                                                onNavigate(WenwenRoute.Match)
+                                                onOpenCombo(combo)
                                             }
                                             .semantics { contentDescription = combo.label },
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -242,16 +275,16 @@ fun ItemDetailScreen(
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .background(colors.productCardBackground),
                                         ) {
-                                            Image(
-                                                painter = painterResource(combo.imageResA),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
+                                            ComboPhoto(
+                                                photoHash = combo.photoHashA,
+                                                imageRes = combo.imageResA,
+                                                photoFileFor = photoFileFor,
                                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                             )
-                                            Image(
-                                                painter = painterResource(combo.imageResB),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
+                                            ComboPhoto(
+                                                photoHash = combo.photoHashB,
+                                                imageRes = combo.imageResB,
+                                                photoFileFor = photoFileFor,
                                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                             )
                                         }
@@ -264,6 +297,9 @@ fun ItemDetailScreen(
                                             color = colors.textPrimary,
                                         )
                                     }
+                                }
+                                if (data.combos.size == 1) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -323,6 +359,40 @@ fun ItemDetailScreen(
                         .semantics { contentDescription = "删除单品" },
                 )
             }
+        }
+    }
+}
+
+/** 常搭卡半幅图：真实照片按哈希解码，演示图只在演示卡用，缺图占位图标。 */
+@Composable
+private fun ComboPhoto(
+    photoHash: String?,
+    imageRes: Int?,
+    photoFileFor: (String) -> File?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    val photoBitmap = rememberItemPhoto(photoHash, photoFileFor)
+    Box(modifier.background(colors.productCardBackground), contentAlignment = Alignment.Center) {
+        when {
+            photoBitmap != null -> Image(
+                bitmap = photoBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            imageRes != null -> Image(
+                painter = painterResource(imageRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> Icon(
+                painter = painterResource(R.drawable.ic_dress),
+                contentDescription = null,
+                tint = colors.accentCamel,
+                modifier = Modifier.size(28.dp),
+            )
         }
     }
 }

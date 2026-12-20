@@ -206,11 +206,27 @@ class FlowEditControllerTest {
     }
 
     @Test fun replacePhotoUndoRestoresOldPhoto() {
-        val controller = EditItemController(item().copy(photoLabel = "旧照片"))
-        controller.replacePhoto("新照片")
-        assertEquals("新照片", controller.item.photoLabel)
+        // Issue #239：换照片换的是真实照片哈希，撤销恢复旧哈希，
+        // 回写标记为真，宿主把旧哈希写回库。
+        val controller = EditItemController(
+            item().copy(photoLabel = "已录入照片", photoHash = "old-hash", hasPhoto = true),
+        )
+        controller.replacePhoto("new-hash")
+        assertEquals("new-hash", controller.item.photoHash)
+        assertEquals("已录入照片", controller.item.photoLabel)
+        assertTrue(controller.item.hasPhoto)
         controller.undo()
-        assertEquals("旧照片", controller.item.photoLabel)
+        assertEquals("old-hash", controller.item.photoHash)
+    }
+
+    @Test fun replacePhotoFromNoPhotoUndoRestoresEmpty() {
+        // 原本没照片：换后撤销回没照片，hasPhoto 为真保证回写写空。
+        val controller = EditItemController(item().copy(hasPhoto = true))
+        controller.replacePhoto("new-hash")
+        assertEquals("new-hash", controller.item.photoHash)
+        controller.undo()
+        assertEquals(null, controller.item.photoHash)
+        assertTrue(controller.item.hasPhoto)
     }
 
     @Test fun tryOnReadyAfterGenerating() {

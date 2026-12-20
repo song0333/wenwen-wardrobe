@@ -10,6 +10,7 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
@@ -320,6 +321,9 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     // 真实单品参数与季节为空也是真状态，撤销回空必须写空。
     hasTagParams = true,
     hasSeasons = true,
+    // 真实照片哈希带进编辑页显真图、换图可撤销（Issue #239）。
+    photoHash = photoHash.takeIf { it.isNotBlank() },
+    hasPhoto = true,
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(
@@ -341,10 +345,41 @@ fun WardrobeItem.toDetailData(): ItemDetailData =
         id = id,
         name = name,
         meta = listOfNotNull(colorName, category.flowLabel()).joinToString(" · "),
-        // 真实单品不带演示图：照片文件渲染未接线前详情显示占位文案。
+        // 真实单品不带演示图，大图按真实照片哈希显示（Issue #239）。
         imageRes = null,
+        photoHash = photoHash.takeIf { it.isNotBlank() },
         combos = emptyList(),
     )
+
+/**
+ * 详情常搭组合真数据（Issue #239）：已保存搭配里含本件、未删除的，
+ * 按最近更新取两套；卡面显搭配名和同套其他单品的真实照片，
+ * 其他单品已删或没照片时该半幅诚实占位，不编造组合。
+ * 没有这样的搭配返回空，页面明示还没有保存过。
+ */
+fun detailCombosFor(
+    itemId: String,
+    outfits: List<Outfit>,
+    items: List<WardrobeItem>,
+): List<ComboSuggestion> {
+    val itemById = items.filter { it.deletedAt == null }.associateBy { it.id }
+    return outfits
+        .filter { it.deletedAt == null && itemId in it.itemIds }
+        .sortedByDescending { it.updatedAt }
+        .take(2)
+        .map { outfit ->
+            val others = outfit.itemIds.filter { it != itemId }
+                .mapNotNull { itemById[it] }
+            ComboSuggestion(
+                label = outfit.name,
+                outfitId = outfit.id,
+                photoHashA = others.getOrNull(0)?.photoHash?.takeIf { it.isNotBlank() },
+                photoHashB = others.getOrNull(1)?.photoHash?.takeIf { it.isNotBlank() },
+                isFavorite = outfit.isFavorite,
+                isLiked = outfit.isLiked,
+            )
+        }
+}
 
 fun SessionItem.toDetailData(): ItemDetailData = ItemDetailData(
     id = id,

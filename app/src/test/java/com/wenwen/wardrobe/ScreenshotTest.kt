@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -146,6 +147,55 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true) }
         }
         capture("src/test/screenshots/item-detail-dark.png")
+    }
+
+    // Issue #239：详情真实态大图真照片、常搭已保存搭配真数据，无演示徽标。
+    @Test fun itemDetailRealLight() {
+        setItemDetailReal(darkTheme = false)
+        capture("src/test/screenshots/item-detail-real-light.png")
+    }
+
+    @Test fun itemDetailRealDark() {
+        setItemDetailReal(darkTheme = true)
+        capture("src/test/screenshots/item-detail-real-dark.png")
+    }
+
+    private fun setItemDetailReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("detail-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(
+                        ItemDetailData(
+                            id = "real-coat", name = "我的大衣", meta = "驼色 · 外套",
+                            imageRes = null, photoHash = "hash-coat",
+                            combos = listOf(
+                                ComboSuggestion(
+                                    label = "周末搭配", outfitId = "o1",
+                                    photoHashA = "hash-coat", isFavorite = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-coat") photoFile else null
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("我的大衣")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun likesLight() {
@@ -1428,6 +1478,55 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { EditItemScreenshotContent() }
         }
         capture("src/test/screenshots/edit-item-dark.png")
+    }
+
+    // Issue #239：编辑真实态显真照片，换照片入口在照片旁。
+    @Test fun editItemRealLight() {
+        setEditItemReal(darkTheme = false)
+        capture("src/test/screenshots/edit-item-real-light.png")
+    }
+
+    @Test fun editItemRealDark() {
+        setEditItemReal(darkTheme = true)
+        capture("src/test/screenshots/edit-item-real-dark.png")
+    }
+
+    private fun setEditItemReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("edit-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                EditItemScreen(
+                    onBack = {},
+                    initialState = EditUiState.Content(
+                        EditableItem(
+                            id = "real-cardigan",
+                            name = "米白针织开衫",
+                            categoryLabel = "上衣 · 针织开衫",
+                            seasonLabel = "春季、秋季",
+                            photoLabel = "已录入照片",
+                            category = Category.TOP,
+                            seasons = setOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-cardigan",
+                            hasPhoto = true,
+                        ),
+                    ),
+                    photoFileFor = { hash ->
+                        if (hash == "hash-cardigan") photoFile else null
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已录入照片")
+                .fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Composable

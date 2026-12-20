@@ -39,6 +39,13 @@ data class EditableItem(
     val hasTagParams: Boolean = false,
     /** 季节是否由真实单品带入或朋友改过；为真时空集合表示撤销回空，回写写空。 */
     val hasSeasons: Boolean = false,
+    /** 真实照片哈希（Issue #239）：编辑页显真照片、换图回写落库。 */
+    val photoHash: String? = null,
+    /**
+     * 照片是否由真实单品带入或朋友换过。为真时 photoHash 为空表示
+     * 原本没照片或撤销回没照片，回写必须写空；为假保留库里原值。
+     */
+    val hasPhoto: Boolean = false,
 )
 
 sealed interface EditUiState {
@@ -155,11 +162,19 @@ class EditItemController(
         message = "标签已更新，可撤销"
     }
 
-    /** 换图入口选完新图后调用，即时生效可撤销。 */
-    fun replacePhoto(photoLabel: String) {
+    /**
+     * 换照片选完并落盘后调用（Issue #239）：新照片哈希即时生效可撤销，
+     * 撤销快照带旧哈希，回写把旧哈希写回库；旧照片文件不删，
+     * 撤销和其它单品共享同一哈希时都还能用。
+     */
+    fun replacePhoto(photoHash: String) {
         if (deleted) return
         snapshot("换照片")
-        item = item.copy(photoLabel = photoLabel)
+        item = item.copy(
+            photoLabel = "已录入照片",
+            photoHash = photoHash,
+            hasPhoto = true,
+        )
         message = "照片已更换，可撤销"
     }
 

@@ -150,7 +150,28 @@ fun MatchScreen(
                 onMenuExpandedChange(expanded)
             },
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
+        // 收藏/喜欢入口显形（Issue #239）：两页此前只有彼此互跳、
+        // 用户路径不可达。入口常驻搭配页页头下（保存即收藏就在本页），
+        // 不加第四个 Tab，双列表不合并，各进各的真数据页。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SavedOutfitEntry(
+                iconRes = R.drawable.ic_bookmark,
+                label = "收藏",
+                description = "打开收藏",
+                modifier = Modifier.weight(1f),
+            ) { onNavigate(WenwenRoute.Favorites) }
+            SavedOutfitEntry(
+                iconRes = R.drawable.ic_like,
+                label = "喜欢",
+                description = "打开喜欢",
+                modifier = Modifier.weight(1f),
+            ) { onNavigate(WenwenRoute.Likes) }
+        }
+        Spacer(Modifier.height(12.dp))
         when (state) {
             MatchUiState.Loading -> Column(
                 modifier = Modifier
@@ -221,6 +242,42 @@ fun MatchScreen(
                 )
             }
         }
+    }
+}
+
+/** 收藏/喜欢入口卡：44dp 触摸高，图标加文字一眼可达（Issue #239）。 */
+@Composable
+private fun SavedOutfitEntry(
+    iconRes: Int,
+    label: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = modifier
+            .height(WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp)
+            .semantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            tint = colors.accentPink,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textPrimary,
+        )
     }
 }
 
