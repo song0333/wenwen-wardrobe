@@ -96,10 +96,18 @@ check("publish 丢锁后禁止任何写含回滚",
       and "回滚更新仓" not in publish)
 check("publish 下载失败不误判不同批",
       "拒绝误判不同批覆盖" in publish)
-# Wangmin P2 过期锁无续租隔离：持锁后台续租，写前隔离校验。
+# Wangmin P2 锁续租隔离：持锁后台续租，写前隔离校验。
 check("publish 锁续租与隔离校验",
       "start_lock_heartbeat" in publish
       and "assert_publish_lock_held" in publish
       and "PUBLISH_LOCK_RENEW_SECONDS" in publish)
+# Wangmin P1 锁接管在途写入：永不自动打破过期锁，锁龄超阈值
+# fail-closed 等人工清理，脚本无打破接管路径。
+check("publish 永不自动打破过期锁人工清理",
+      "永不自动打破过期锁" in publish
+      and "print_manual_lock_cleanup" in publish
+      and "git/refs/locks/publish-" in publish
+      and "打破接管" not in publish
+      and "已接管" not in publish)
 
 raise SystemExit(1 if failed else 0)

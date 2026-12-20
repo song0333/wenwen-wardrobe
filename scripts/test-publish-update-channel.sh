@@ -340,7 +340,11 @@ git --git-dir="$TMP/updates.git" show-ref --verify -q \
   refs/locks/publish-v0.1.0-test.32
 check "别人的锁未被删除" "$?"
 
-# 16 持锁进程被杀留下的过期锁可打破接管，发布后锁清理干净。
+# 16 Wangmin P1 锁接管在途写入：过期锁永不自动打破。持锁
+# 进程可能只是暂停（心跳同停），在途写入无法靠写前隔离校验
+# 拦住，接管后原持锁者恢复会与接管者交错写。锁龄超阈值
+# fail-closed 报错、给出人工清理办法，渠道与资产不动、锁
+# 原样保留；人工确认无发布在跑并删锁后重跑才发布。
 make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
 make_assets 0.1.0-test.32 100320
 LOCK_SHA="$(echo "publish lock v0.1.0-test.32 stale" | \
@@ -350,11 +354,22 @@ LOCK_SHA="$(echo "publish lock v0.1.0-test.32 stale" | \
 git -C "$TMP/seed" push -q origin "$LOCK_SHA:refs/locks/publish-v0.1.0-test.32"
 PUBLISH_LOCK_TIMEOUT_SECONDS=5 PUBLISH_LOCK_POLL_SECONDS=1 \
   scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out16" 2>&1
-check "过期锁打破接管发布" "$?"
-[ "$(channel_version)" = "0.1.0-test.32" ]; check "过期锁接管渠道推进" "$?"
+[ "$?" -ne 0 ]; check "过期锁永不自动打破拒绝发布" "$?"
+grep -q "永不自动打破" "$TMP/out16" && grep -q "人工清理" "$TMP/out16" \
+  && grep -q "git/refs/locks/publish-v0.1.0-test.32" "$TMP/out16"
+check "过期锁报错给出人工清理办法" "$?"
+[ "$(channel_version)" = "0.1.0-test.31" ]; check "过期锁拒绝渠道不变" "$?"
+[ ! -s "$FAKE_GH_LOG" ]; check "过期锁拒绝未改更新仓资产" "$?"
+[ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$LOCK_SHA" ]
+check "过期锁原样保留未被接管" "$?"
+# 人工清理：确认无发布在跑后删锁 ref，重跑发布成功且无残留锁。
+git -C "$TMP/seed" push -q origin ":refs/locks/publish-v0.1.0-test.32"
+scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out16b" 2>&1
+check "人工删锁后重跑发布" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "人工删锁后渠道推进" "$?"
 git --git-dir="$TMP/updates.git" show-ref --verify -q \
   refs/locks/publish-v0.1.0-test.32
-[ "$?" -ne 0 ]; check "发布后锁已清理" "$?"
+[ "$?" -ne 0 ]; check "人工删锁发布后锁已清理" "$?"
 
 # 17 两路同 tag 并发发布（自动与手动同走本脚本）：第二路必须
 # 等第一路草稿暂存上传完成才进临界区，不重复 clobber、
@@ -472,8 +487,9 @@ git --git-dir="$TMP/updates.git" show-ref --verify -q \
   refs/locks/publish-v0.1.0-test.32
 [ "$?" -ne 0 ]; check "下载失败锁已释放" "$?"
 
-# 21 Wangmin P2：持锁慢上传超过过期时间时后台续租，活锁不被
-# 等锁方误判过期打破；第二路等第一路完成才进，只上传一次。
+# 21 Wangmin P2 续租保留：持锁慢上传超过疑似死锁阈值时后台
+# 续租保持锁龄新鲜，活锁不被等锁方误判疑似死锁 fail-closed；
+# 第二路等第一路完成才进，只上传一次。
 make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
 make_assets 0.1.0-test.32 100320
 FAKE_UPLOAD_DELAY=7 PUBLISH_LOCK_STALE_SECONDS=4 \
@@ -497,15 +513,15 @@ wait "$FIRST_PID"; FIRST_RC=$?
 check "续租第一路退出0" "$FIRST_RC"
 check "续租第二路等待后退出0" "$SECOND_RC"
 [ "$(grep -cE 'release (create|upload)' "$FAKE_GH_LOG")" = "1" ]
-check "活锁续租不被打破只上传一次" "$?"
+check "活锁续租不误判疑似死锁只上传一次" "$?"
 [ "$(channel_version)" = "0.1.0-test.32" ]; check "续租渠道推进" "$?"
 git --git-dir="$TMP/updates.git" show-ref --verify -q \
   refs/locks/publish-v0.1.0-test.32
 [ "$?" -ne 0 ]; check "续租发布后无残留锁" "$?"
 
-# 22 Wangmin P2 隔离校验：持锁期间锁被接管（模拟过期接管后
-# 原持锁者恢复），推渠道清单前核对锁已丢失就停写，渠道不
-# 被原持锁者推进，也不删接管者的锁。
+# 22 Wangmin P2 隔离校验（纵深防御）：持锁期间锁被人工误删
+# 或改动（模拟人工清理误操作后另一路抢锁），推渠道清单前
+# 核对锁已丢失就停写，渠道不被原持锁者推进，也不删对方锁。
 make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
 make_assets 0.1.0-test.32 100320
 FAKE_UPLOAD_DELAY=3 PUBLISH_LOCK_RENEW_SECONDS=60 \
@@ -523,12 +539,12 @@ wait "$FIRST_PID"; FIRST_RC=$?
 grep -q "锁已丢失" "$TMP/out22"; check "锁丢失报错说明" "$?"
 [ "$(channel_version)" = "0.1.0-test.31" ]; check "锁丢失渠道未被推进" "$?"
 [ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$THIEF_SHA" ]
-check "接管者的锁未被删除" "$?"
+check "对方的锁未被删除" "$?"
 
 
-# 23 Wangmin P1 丢锁停写：新建草稿上传期间锁被接管，上传
-# 返回后转正式前的隔离校验必须停写——不转正式、不推渠道、
-# 不删接管者的锁，草稿留给持锁下轮补齐。
+# 23 Wangmin P1 丢锁停写：新建草稿上传期间锁被人工误改，
+# 上传返回后转正式前的隔离校验必须停写——不转正式、不推
+# 渠道、不删对方的锁，草稿留给持锁下轮补齐。
 make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
 make_assets 0.1.0-test.32 100320
 FAKE_UPLOAD_DELAY=3 PUBLISH_LOCK_RENEW_SECONDS=60 \
@@ -549,12 +565,12 @@ grep -q -- "--draft=false" "$FAKE_GH_LOG"
 [ -f "$FAKE_UPDATE_DIR/draft" ]; check "丢锁后留草稿待下轮补齐" "$?"
 [ "$(channel_version)" = "0.1.0-test.31" ]; check "丢锁后渠道未被推进" "$?"
 [ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$THIEF_SHA" ]
-check "丢锁后接管者的锁未被删除" "$?"
+check "丢锁后对方的锁未被删除" "$?"
 
 # 24 Wangmin P1 丢锁禁止回滚写：已有 Release 草稿暂存 clobber
-# 上传期间锁被接管，上传返回后隔离校验停写，且绝不回滚
-# 旧批次与接管者交错——更新仓停在已上传的新批次草稿，
-# 不转正式、不推渠道、不删接管者的锁。
+# 上传期间锁被人工误改，上传返回后隔离校验停写，且绝不回滚
+# 旧批次与另一路交错——更新仓停在已上传的新批次草稿，
+# 不转正式、不推渠道、不删对方的锁。
 make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
 make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-old-batch
 mkdir -p "$FAKE_UPDATE_DIR/assets"
@@ -584,7 +600,7 @@ check "丢锁后不回滚旧批次" "$?"
 [ -f "$FAKE_UPDATE_DIR/draft" ]; check "丢锁后混批风险留草稿" "$?"
 [ "$(channel_version)" = "0.1.0-test.31" ]; check "丢锁回滚渠道未被推进" "$?"
 [ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$THIEF_SHA" ]
-check "丢锁回滚接管者的锁未被删除" "$?"
+check "丢锁回滚对方的锁未被删除" "$?"
 
 
 if [ "$FAILED" -ne 0 ]; then

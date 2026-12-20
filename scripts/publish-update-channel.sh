@@ -49,19 +49,26 @@ set -euo pipefail
 #   旧快照回滚渠道）、草稿暂存/clobber/转正式/提交渠道
 #   清单，退出时带 lease 核对删锁。另一路持锁时等待，超时
 #   报错绝不无锁发布——两路交错切草稿会把对方传一半的混批
-#   资产转成公开正式版。持锁进程被杀留下的锁超过
-#   PUBLISH_LOCK_STALE_SECONDS（默认 1800）按过期打破接管，
-#   打破同样带 lease 核对，不抢活锁。
-# - 过期锁续租与隔离（Wangmin P2）：只靠过期打破会把慢但活着
-#   的持锁者误判过期、与接管者交错写。持锁期间后台心跳按
-#   PUBLISH_LOCK_RENEW_SECONDS（默认过期时间的三分之一、上限
-#   300 秒）带 lease 核对续租锁提交时间，活锁永远不过期；
-#   每一步远端写之前（转草稿、上传、新建、转正式、推渠道
-#   清单）再核对锁 ref 仍是自己持有的那把（隔离校验），锁
-#   已丢失或读不到就报错停写，丢锁后禁止任何写、含回滚写：
-#   本脚本不做失败回滚，失败留草稿或原状由持锁的下轮运行
-#   补齐，绝不无锁回滚与接管者交错（Wangmin P1）。退出先
-#   停心跳再带 lease 删锁，只删自己那把。
+#   资产转成公开正式版。
+# - 永不自动打破过期锁（Wangmin P1 锁接管在途写入）：锁龄
+#   超过 PUBLISH_LOCK_STALE_SECONDS（默认 1800）未续租也
+#   绝不接管。持锁进程可能只是被暂停（runner 冻结、
+#   网络分区，心跳同停），已经发出的在途写入（上传、推渠道
+#   清单）无法靠写前隔离校验拦住；接管后原持锁者恢复，
+#   在途写入会与接管者交错。锁龄超阈值 fail-closed 立即
+#   报错并给出人工清理办法：人先确认自动与手动发布都不在
+#   跑，再删锁 ref 后重跑。宁可停发等人工，不冒交错写风险。
+# - 锁续租与隔离（Wangmin P2，续租保留）：持锁期间后台心跳
+#   按 PUBLISH_LOCK_RENEW_SECONDS（默认疑似死锁阈值的三分
+#   之一、上限 300 秒）带 lease 核对续租锁提交时间，锁龄
+#   始终新鲜，等锁方能分清活锁与疑似死锁、慢上传不被误判
+#   疑似死锁 fail-closed。每一步远端写之前（转草稿、上传、
+#   新建、转正式、推渠道清单）再核对锁 ref 仍是自己持有的
+#   那把（隔离校验），锁已被人工删除或读不到就报错停写，
+#   丢锁后禁止任何写、含回滚写：本脚本不做失败回滚，失败
+#   留草稿或原状由持锁的下轮运行补齐，绝不无锁回滚与另一
+#   路交错（Wangmin P1）。退出先停心跳再带 lease 删锁，只
+#   删自己那把；删锁失败留下的锁同样等人工清理，不自动打破。
 # - 并发重试重判核对批次：并发已发布同版但清单是旧批次时
 #   不能当已同步退出（本路已把更新仓资产换新批，渠道旧清单
 #   会指向不存在的 APK），清单与签名逐字节同批才算已同步，
@@ -109,7 +116,7 @@ cleanup() {
         --force-with-lease="$LOCK_REF:$held_sha" \
         origin ":$LOCK_REF" 2>/dev/null
     ) 9>"$WORK_DIR/lock-flock" \
-      || echo "警告：释放 $TAG 发布锁失败，锁将按过期规则被下轮接管" >&2
+      || echo "警告：释放 $TAG 发布锁失败，锁将保留在更新仓；确认无发布在跑后按人工清理办法删锁 ref 再重跑" >&2
   fi
   if [ -n "$LOCK_HEARTBEAT_PID" ]; then
     kill "$LOCK_HEARTBEAT_PID" 2>/dev/null || true
@@ -122,7 +129,7 @@ cleanup() {
 }
 trap cleanup EXIT
 # flock 只在 Linux 有（CI 与本机）；手动在 macOS 跑时退化为
-# 无本地串行，续租/删锁仍带 lease 核对，残留锁按过期接管。
+# 无本地串行，续租/删锁仍带 lease 核对，残留锁等人工清理。
 if ! command -v flock >/dev/null 2>&1; then
   flock() { return 0; }
 fi
@@ -160,22 +167,33 @@ cd "$WORK_DIR/channel"
 git config user.name song0333
 git config user.email 241665633+song0333@users.noreply.github.com
 
+# 人工清理办法（永不自动打破过期锁的出口）：人确认自动与
+# 手动发布都不在跑之后，删锁 ref 再重跑。脚本自己绝不删
+# 别人的锁。
+print_manual_lock_cleanup() {
+  echo "人工清理：先确认 $TAG 的自动发版工作流与手动 publish 都不在运行，再删锁后重跑：" >&2
+  echo "  gh api -X DELETE repos/${UPDATE_REPO}/git/refs/locks/publish-${TAG}" >&2
+}
+
 # 抢同 tag 发布锁（Wangmin P1）：锁是更新仓 refs/locks/ 下的
 # ref，指向一个只含锁信息的提交。空 lease 推送只在锁 ref
-# 不存在时成功，原子互斥自动与手动两路；锁被占就等待轮询，
-# 过期锁（持锁进程被杀）带 lease 核对打破接管；超时或锁
-# 推送因权限/网络失败且无锁存在时报错退出，绝不无锁改资产。
+# 不存在时成功，原子互斥自动与手动两路；锁被占就等待轮询；
+# 锁龄超疑似死锁阈值永不自动打破，fail-closed 报错等人工
+# 清理（持锁进程可能只是暂停，在途写入无法隔离）；等待
+# 超时或锁推送因权限/网络失败且无锁存在时同样报错退出，
+# 绝不无锁改资产。
 acquire_publish_lock() {
   local timeout="${PUBLISH_LOCK_TIMEOUT_SECONDS:-300}"
   local poll="${PUBLISH_LOCK_POLL_SECONDS:-5}"
   local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
+  case "$stale" in ''|*[!0-9]*) stale=1800 ;; esac
   local deadline=$(( $(date +%s) + timeout ))
   LOCK_OWNER="${GITHUB_RUN_ID:-manual}-$$-$RANDOM"
   local owner="$LOCK_OWNER"
   local tree parent_args lock_sha remote_sha remote_epoch now
   local empty_retries=0
   while :; do
-    # 每轮重建锁提交：提交时间即抢锁时间，过期判断以它为准，
+    # 每轮重建锁提交：提交时间即抢锁时间，锁龄判断以它为准，
     # 等待期间不把自己的锁龄算老。
     if git rev-parse -q --verify HEAD >/dev/null; then
       tree="$(git rev-parse 'HEAD^{tree}')"
@@ -207,25 +225,24 @@ acquire_publish_lock() {
       exit 1
     fi
     empty_retries=0
-    # 锁被占：读锁提交时间判过期。读不到就当活锁等待，
-    # 不猜过期去抢。
+    # 锁被占：读锁提交时间算锁龄（续租会推进提交时间，活锁
+    # 锁龄始终新鲜）。读不到就当活锁等待，不猜死锁。
     remote_epoch=""
     if git fetch -q --depth 1 origin "$LOCK_REF" 2>/dev/null; then
       remote_epoch="$(git show -s --format=%ct FETCH_HEAD 2>/dev/null || true)"
     fi
     now="$(date +%s)"
     if [ -n "$remote_epoch" ] && [ $((now - remote_epoch)) -gt "$stale" ]; then
-      echo "$TAG 发布锁已过期（$((now - remote_epoch)) 秒，持锁进程可能被杀），打破接管"
-      if git push -q --force-with-lease="$LOCK_REF:$remote_sha" origin \
-          "$lock_sha:$LOCK_REF" 2>"$WORK_DIR/lock-push.err"; then
-        record_lock_sha "$lock_sha"
-        echo "已接管 $TAG 发布锁（$LOCK_REF）"
-        return
-      fi
-      echo "过期锁已被另一路接管，继续等待"
+      # 永不自动打破（Wangmin P1 在途写入）：锁龄超阈值只说明
+      # 心跳停了，持锁进程可能只是暂停、稍后恢复，在途写入
+      # 无法隔离。fail-closed 停发，人工确认后删锁。
+      echo "$TAG 发布锁已 $((now - remote_epoch)) 秒未续租（疑似死锁阈值 ${stale} 秒），永不自动打破过期锁：持锁进程可能只是暂停，在途写入无法隔离，接管会交错写。拒绝无锁发布，渠道与资产不动" >&2
+      print_manual_lock_cleanup
+      exit 1
     fi
     if [ "$now" -ge "$deadline" ]; then
-      echo "$TAG 发布锁被另一路同步占用，等待 ${timeout} 秒超时，拒绝无锁发布；等对方完成或锁过期后重跑" >&2
+      echo "$TAG 发布锁被另一路同步占用，等待 ${timeout} 秒超时，拒绝无锁发布；等对方完成后再重跑" >&2
+      print_manual_lock_cleanup
       exit 1
     fi
     echo "$TAG 发布锁被占用，等待对方同步完成后重试"
@@ -233,10 +250,11 @@ acquire_publish_lock() {
   done
 }
 
-# 持锁续租（Wangmin P2）：后台心跳带 lease 核对把锁 ref 推进
-# 到新提交（提交时间即锁龄），慢上传超过过期时间也不会被等
-# 锁方误判过期打破。lease 对不上说明锁已丢失，心跳停下，主
-# 进程下一次隔离校验会报错停写。续租只做 commit-tree 加
+# 持锁续租（Wangmin P2，保留）：后台心跳带 lease 核对把锁
+# ref 推进到新提交（提交时间即锁龄），锁龄始终新鲜，慢上传
+# 不被等锁方误判疑似死锁 fail-closed。lease 对不上说明锁
+# 已丢失（被人工删除或改动），心跳停下，主进程下一次隔离
+# 校验会报错停写。续租只做 commit-tree 加
 # push，不碰工作区与 index，与主进程的渠道提交不冲突。
 start_lock_heartbeat() {
   local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
@@ -275,7 +293,7 @@ start_lock_heartbeat() {
           remote_sha="$(git ls-remote origin "$LOCK_REF" 2>/dev/null \
             | awk '{print $1}')"
           if [ -n "$remote_sha" ] && [ "$remote_sha" != "$held" ]; then
-            echo "警告：$TAG 发布锁已丢失（被接管或删除），停止续租"
+            echo "警告：$TAG 发布锁已丢失（被人工删除或改动），停止续租"
             touch "$WORK_DIR/lock-stop"
           else
             echo "警告：$TAG 发布锁续租失败，下个周期重试"
@@ -291,7 +309,7 @@ start_lock_heartbeat() {
 # 隔离校验（Wangmin P2）：写操作前核对锁 ref 仍指向自己持有
 # 的 sha。续租可能恰在校验中间推进锁 sha，读到变化就重读
 # 再判，不误报丢失；确认不是自己的锁或读不到锁状态就报错
-# 停写，绝不与接管者交错改资产/推渠道。
+# 停写，绝不与另一路交错改资产/推渠道。
 assert_publish_lock_held() { # context
   local context="$1" held remote_sha attempt
   for attempt in 1 2 3; do
@@ -307,7 +325,7 @@ assert_publish_lock_held() { # context
     fi
     [ "$remote_sha" = "$held" ] && return
     [ "$(current_lock_sha)" != "$held" ] && continue
-    echo "$TAG 发布锁已丢失（锁 ref 已被接管或删除），拒绝$context，避免与另一路交错写" >&2
+    echo "$TAG 发布锁已丢失（锁 ref 已被人工删除或改动），拒绝$context，避免与另一路交错写" >&2
     exit 1
   done
   echo "$TAG 发布锁状态持续变化，无法确认隔离，拒绝$context" >&2
