@@ -59,6 +59,12 @@ def validate(record, expect_items=20):
         badge = item.get("badge")
         if not isinstance(badge, int) or isinstance(badge, bool) or badge < 0:
             raise InvalidInput(f"{item_id} 的 badge 必须是非负整数")
+        # 徽标至少含待核对必填逐项（子品类与预填层只会再加），
+        # 小于待核对数说明抄录漏数，不静默通过。
+        if badge < len(item["unverified"]):
+            raise InvalidInput(
+                f"{item_id} 的 badge 小于待核对必填数，抄录漏数"
+            )
         if not isinstance(item.get("highConfidence"), bool):
             raise InvalidInput(f"{item_id} 的 highConfidence 必须是布尔")
         # ready 与代码 ready gate 同口径：必填齐且待核对必填为空。
@@ -68,14 +74,18 @@ def validate(record, expect_items=20):
                 f"{item_id} 的 ready 与缺必填/待核对不一致，"
                 f"应为 {expected_ready}"
             )
-    for key in ("confirmElapsedSeconds", "observedClicks"):
-        value = record.get(key)
-        if value is not None and (
-            not isinstance(value, (int, float))
-            or isinstance(value, bool)
-            or value < 0
-        ):
-            raise InvalidInput(f"{key} 必须是非负数或省略（未测）")
+    elapsed = record.get("confirmElapsedSeconds")
+    if elapsed is not None and (
+        not isinstance(elapsed, (int, float))
+        or isinstance(elapsed, bool)
+        or elapsed < 0
+    ):
+        raise InvalidInput("confirmElapsedSeconds 必须是非负数或省略（未测）")
+    clicks = record.get("observedClicks")
+    if clicks is not None and (
+        not isinstance(clicks, int) or isinstance(clicks, bool) or clicks < 0
+    ):
+        raise InvalidInput("observedClicks 必须是整数或省略（未测）")
     return items
 
 
@@ -223,9 +233,15 @@ def self_test():
     assert failed["allMeasuredPass"] is False, failed
     assert failed["targets"]["badgeMax"]["overLimitIds"] == ["high-01"]
 
+    badge_short = fixture_record()
+    badge_short["items"][15]["badge"] = 0
+    fractional = fixture_record()
+    fractional["observedClicks"] = 0.5
     for bad in (
         {"items": fixture_record()["items"][:19]},
         {"items": [dict(i, ready=True) for i in fixture_record()["items"]]},
+        badge_short,
+        fractional,
     ):
         try:
             measure(bad)
@@ -233,6 +249,21 @@ def self_test():
             pass
         else:
             raise AssertionError("非法输入未被拒绝")
+    boundary = fixture_record()
+    boundary["confirmElapsedSeconds"] = 120
+    boundary["observedClicks"] = 25
+    at_target = measure(boundary)
+    assert at_target["allMeasuredPass"] is True, at_target
+    assert at_target["unmeasured"] == [], at_target
+
+    no_high = fixture_record()
+    for item in no_high["items"]:
+        item["highConfidence"] = False
+    no_high_result = measure(no_high)
+    assert (
+        no_high_result["targets"]["highConfidenceBatchRate"]["verdict"]
+        == "未测"
+    ), no_high_result
     print("entry-measure-300 self-test ok")
 
 

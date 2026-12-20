@@ -1194,7 +1194,11 @@ class IntakeService(
                         // COMMITTED 的旧草稿不补入队，已确认出队的件不复活。
                         queue += pendingItem
                     }
-                    pending += shot.copy(recognition = pendingItem)
+                    // 回执只报真在队列里的件：已分流且已确认出队的
+                    // 旧草稿重提交不再报待确认，汇总件数与队列一致。
+                    if (pendingItem.id in queuedIds) {
+                        pending += shot.copy(recognition = pendingItem)
+                    }
                     divertedIds += shot.id
                 }
             }
