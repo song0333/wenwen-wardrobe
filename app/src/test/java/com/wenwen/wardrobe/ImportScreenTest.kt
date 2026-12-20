@@ -5,6 +5,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
+import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
+import com.wenwen.wardrobe.ui.flowimport.MuseImportStage
+import com.wenwen.wardrobe.ui.flowimport.MuseImportState
+import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.imports.demoImportState
@@ -88,5 +93,104 @@ class ImportScreenTest {
             com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter.OUTERWEAR,
             selected,
         )
+    }
+
+    /** Issue #239：导入中报阶段件数，点取消先确认，确认才中断。 */
+    @Test fun museImportingShowsProgressAndInterruptConfirm() {
+        var cancelled = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museImporting = true,
+                    onCancelMuseImport = { cancelled = true },
+                    museProgress = MuseImportProgress(
+                        stage = MuseImportStage.IMPORTING,
+                        processed = 3,
+                        total = 10,
+                        queued = 3,
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("正在导入，已处理 3 / 共 10 件，点按取消")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Muse 标签包导入").performClick()
+        composeRule.onNodeWithText("中断这次导入？").assertIsDisplayed()
+        org.junit.Assert.assertFalse(cancelled)
+        composeRule.onNodeWithContentDescription("继续导入").performClick()
+        org.junit.Assert.assertFalse(cancelled)
+        composeRule.onNodeWithText("Muse 标签包导入").performClick()
+        composeRule.onNodeWithContentDescription("中断导入").performClick()
+        org.junit.Assert.assertTrue(cancelled)
+    }
+
+    /** Issue #239：摘要弹窗报包详情件数与失败详情，给重新选择和去待确认。 */
+    @Test fun museSummaryShowsPackageDetailFailuresAndActions() {
+        var wentPending = false
+        var reselected = false
+        var dismissed = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = { reselected = true },
+                    museSummary = MuseImportSummary(
+                        packageId = "pkg-1",
+                        state = MuseImportState.PARTIAL,
+                        queued = 8,
+                        skippedDuplicates = 1,
+                        failed = 1,
+                        totalItems = 10,
+                        failures = listOf(
+                            MuseImportFailure(
+                                itemId = "item-002",
+                                itemName = "黑色长裤",
+                                reason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                            ),
+                        ),
+                    ),
+                    onDismissMuseSummary = { dismissed = true },
+                    onMuseSummaryGoPending = { wentPending = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("部分导入成功").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "这个包共 10 件：进待确认 8 件，重复跳过 1 件，没存上 1 件。",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "黑色长裤：这一件没存上，清出空间后重新导入这个包就能续上",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("重新选择标签包").performClick()
+        org.junit.Assert.assertTrue(reselected)
+        org.junit.Assert.assertTrue(dismissed)
+        org.junit.Assert.assertFalse(wentPending)
+    }
+
+    /** 终审 P2：中断确认打开时导入自行完成，下一轮不误弹旧确认框。 */
+    @Test fun interruptConfirmDoesNotLeakIntoNextImport() {
+        val importing = androidx.compose.runtime.mutableStateOf(true)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museImporting = importing.value,
+                    onCancelMuseImport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Muse 标签包导入").performClick()
+        composeRule.onNodeWithText("中断这次导入？").assertIsDisplayed()
+        // 导入自行完成，确认框消失；下一轮导入开始不误弹。
+        importing.value = false
+        composeRule.onNodeWithText("中断这次导入？").assertDoesNotExist()
+        importing.value = true
+        composeRule.onNodeWithText("中断这次导入？").assertDoesNotExist()
     }
 }

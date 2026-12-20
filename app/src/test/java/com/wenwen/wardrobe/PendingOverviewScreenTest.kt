@@ -6,7 +6,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -114,5 +116,30 @@ class PendingOverviewScreenTest {
         composeRule.onNodeWithText("已批量删除 3 件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("撤销批量删除").performClick()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
+    }
+
+    /** Issue #239：批量改季节先预览再应用，整队通知宿主落盘。 */
+    @Test fun batchSeasonPreviewThenApply() {
+        var savedQueue: List<PendingItem> = emptyList()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    onQueueChange = { savedQueue = it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量改季节").performClick()
+        composeRule.onNodeWithText("先选目标季节，再看每件怎么改。").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("目标季节冬").performClick()
+        composeRule.onNodeWithText("可改 3 件，跳过 0 件").assertIsDisplayed()
+        composeRule.onNodeWithText("米白针织开衫：春秋 改成 冬").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("改 3 件").performClick()
+        assertEquals(3, savedQueue.size)
+        assertTrue(savedQueue.all { it.seasons == setOf(Season.WINTER) })
+        composeRule.onNodeWithText("已把 3 件改成冬").assertIsDisplayed()
     }
 }

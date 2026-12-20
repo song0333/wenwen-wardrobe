@@ -82,6 +82,9 @@ import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
+import com.wenwen.wardrobe.ui.flowimport.MuseImportState
+import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.imports.demoImportState
@@ -1264,6 +1267,88 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-detail-dark.png")
+    }
+
+    @Test fun flowImportPendingBatchSeasonLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量改季节").performClick()
+        composeRule.onNodeWithContentDescription("目标季节冬").performClick()
+        captureDialog("src/test/screenshots/flow-import-pending-batch-season-light.png")
+    }
+
+    @Test fun flowImportPendingBatchSeasonDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量改季节").performClick()
+        composeRule.onNodeWithContentDescription("目标季节冬").performClick()
+        captureDialog("src/test/screenshots/flow-import-pending-batch-season-dark.png")
+    }
+
+    @Test fun importMuseSummaryLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museSummary = MuseImportSummary(
+                        packageId = "pkg-1",
+                        state = MuseImportState.PARTIAL,
+                        queued = 8,
+                        skippedDuplicates = 1,
+                        failed = 1,
+                        totalItems = 10,
+                        failures = listOf(
+                            MuseImportFailure(
+                                itemId = "item-002",
+                                itemName = "黑色长裤",
+                                reason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                            ),
+                        ),
+                    ),
+                    onDismissMuseSummary = {},
+                    onMuseSummaryGoPending = {},
+                )
+            }
+        }
+        captureDialog("src/test/screenshots/import-muse-summary-light.png")
+    }
+
+    @Test fun importMuseSummaryDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museSummary = MuseImportSummary(
+                        packageId = "pkg-1",
+                        state = MuseImportState.PARTIAL,
+                        queued = 8,
+                        skippedDuplicates = 1,
+                        failed = 1,
+                        totalItems = 10,
+                        failures = listOf(
+                            MuseImportFailure(
+                                itemId = "item-002",
+                                itemName = "黑色长裤",
+                                reason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                            ),
+                        ),
+                    ),
+                    onDismissMuseSummary = {},
+                    onMuseSummaryGoPending = {},
+                )
+            }
+        }
+        captureDialog("src/test/screenshots/import-muse-summary-dark.png")
     }
 
     @Test fun importContentLight() {

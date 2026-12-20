@@ -351,7 +351,41 @@ data class MuseImportRecord(
     val updatedAt: Long = 0,
 )
 
-/** 一次导入的汇总，界面照此明示。rejected 时 message 是整包拒绝原因。 */
+/**
+ * 标签包导入过程三阶段（Issue #239）：先整包校验，再逐件导入，
+ * 最后落盘收尾。界面只报阶段和件数，不报百分比。
+ */
+enum class MuseImportStage { VALIDATING, IMPORTING, FINISHING }
+
+/**
+ * 导入进度回调值。total 是包内总件数，校验阶段还不知道总件数记 0，
+ * 界面此时只显示正在校验，不显示 0 件。processed 是本轮已定结果的件数，
+ * 续导跳过的已处理件、重复件、失败件都算已定结果；queued、
+ * skippedDuplicates、failed 是本轮新增口径，与汇总的包累计口径分开。
+ * 恒等式：processed = 本轮排队 + 本轮重复 + 本轮失败 + 续导跳过。
+ */
+data class MuseImportProgress(
+    val stage: MuseImportStage,
+    val processed: Int = 0,
+    val total: Int = 0,
+    val queued: Int = 0,
+    val skippedDuplicates: Int = 0,
+    val failed: Int = 0,
+)
+
+/** 失败详情一件：包内 id、衣服名、给朋友看的原因，界面照此列出并给重新选择入口。 */
+data class MuseImportFailure(
+    val itemId: String,
+    val itemName: String,
+    val reason: String,
+)
+
+/**
+ * 一次导入的汇总，界面照此明示。rejected 时 message 是整包拒绝原因。
+ * totalItems 与 queued、skippedDuplicates、failed 一起就是包详情，
+ * 只报件数不报百分比；failures 是包内当前全部失败件的详情，
+ * failedItemIds 保留旧口径，只含本轮新失败的件。
+ */
 data class MuseImportSummary(
     val packageId: String?,
     val state: MuseImportState,
@@ -361,6 +395,8 @@ data class MuseImportSummary(
     val alreadyImported: Boolean = false,
     val message: String? = null,
     val failedItemIds: List<String> = emptyList(),
+    val totalItems: Int = 0,
+    val failures: List<MuseImportFailure> = emptyList(),
 )
 
 /**
@@ -1164,15 +1200,19 @@ class IntakeService(
         bytes: ByteArray,
         importPhoto: (ByteArray) -> ImportedPhoto,
         now: Long = System.currentTimeMillis(),
+        onProgress: (MuseImportProgress) -> Unit = {},
     ): MuseImportSummary = serviceMutex.withLock {
-        importMusePackageLocked(bytes, importPhoto, now)
+        importMusePackageLocked(bytes, importPhoto, now, onProgress)
     }
 
     private suspend fun importMusePackageLocked(
         bytes: ByteArray,
         importPhoto: (ByteArray) -> ImportedPhoto,
         now: Long,
+        onProgress: (MuseImportProgress) -> Unit,
     ): MuseImportSummary {
+        // 阶段一整包校验：总件数还不知道，只报阶段不报件数。
+        onProgress(MuseImportProgress(stage = MuseImportStage.VALIDATING))
         val pkg = when (val result = parseMusePackage(bytes)) {
             is MusePackageResult.Failure -> return MuseImportSummary(
                 packageId = null,
@@ -1181,6 +1221,7 @@ class IntakeService(
             )
             is MusePackageResult.Success -> result.pkg
         }
+        val total = pkg.items.size
         val records = queueStore.loadMuseImports().toMutableList()
         val existing = records.firstOrNull { it.packageId == pkg.packageId }
         if (existing != null && existing.state != MuseImportState.REJECTED &&
@@ -1190,6 +1231,7 @@ class IntakeService(
                 packageId = pkg.packageId,
                 state = MuseImportState.REJECTED,
                 message = "这个包编号已经导入过别的内容，请重新出包再导入",
+                totalItems = total,
             )
         }
         if (existing?.state == MuseImportState.COMPLETED) {
@@ -1201,6 +1243,7 @@ class IntakeService(
                 failed = existing.failedCount,
                 alreadyImported = true,
                 message = "这个标签包已经导入过了",
+                totalItems = total,
             )
         }
         // 先记 started 再逐件处理，中途被杀靠记录续上。
@@ -1228,12 +1271,31 @@ class IntakeService(
         val outcomes = baseRecord.items.associateBy { it.itemId }.toMutableMap()
         val newPending = mutableListOf<PendingItem>()
         val failedIds = mutableListOf<String>()
+        // 阶段二逐件导入：本轮计数与汇总的包累计口径分开报。
+        var processed = 0
+        var runQueued = 0
+        var runSkipped = 0
+        var runFailed = 0
+        fun reportImporting() = onProgress(
+            MuseImportProgress(
+                stage = MuseImportStage.IMPORTING,
+                processed = processed,
+                total = total,
+                queued = runQueued,
+                skippedDuplicates = runSkipped,
+                failed = runFailed,
+            ),
+        )
+        reportImporting()
 
         for (item in pkg.items) {
             val previous = outcomes[item.id]
             if (previous?.outcome == MuseItemOutcome.QUEUED ||
                 previous?.outcome == MuseItemOutcome.SKIPPED_DUPLICATE
             ) {
+                // 续导跳过已处理件也算本轮已定结果，件数才对得上总件数。
+                processed++
+                reportImporting()
                 continue
             }
             val pendingId = musePendingId(pkg, item)
@@ -1265,8 +1327,27 @@ class IntakeService(
                     failedIds += item.id
                 }
             }
+            processed++
+            when (outcomes[item.id]?.outcome) {
+                MuseItemOutcome.QUEUED -> runQueued++
+                MuseItemOutcome.SKIPPED_DUPLICATE -> runSkipped++
+                MuseItemOutcome.FAILED -> runFailed++
+                null -> Unit
+            }
+            reportImporting()
         }
 
+        // 阶段三落盘收尾：队列和导入记录都写完才返回汇总，不提前宣称成功。
+        onProgress(
+            MuseImportProgress(
+                stage = MuseImportStage.FINISHING,
+                processed = processed,
+                total = total,
+                queued = runQueued,
+                skippedDuplicates = runSkipped,
+                failed = runFailed,
+            ),
+        )
         if (newPending.isNotEmpty()) {
             // 拿不准的件置顶，其余保持包内顺序；已有队列顺序不动。
             val sorted = newPending.sortedBy { it.confidencePercent }
@@ -1305,6 +1386,20 @@ class IntakeService(
                 null
             },
             failedItemIds = failedIds,
+            totalItems = total,
+            failures = pkg.items.mapNotNull { item ->
+                val outcome = outcomes[item.id]
+                if (outcome?.outcome == MuseItemOutcome.FAILED) {
+                    MuseImportFailure(
+                        itemId = item.id,
+                        itemName = item.name,
+                        reason = outcome.failureReason
+                            ?: "这一件没存上，清出空间后重新导入这个包就能续上",
+                    )
+                } else {
+                    null
+                }
+            },
         )
     }
 

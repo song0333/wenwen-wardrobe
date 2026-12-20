@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -46,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -136,6 +141,9 @@ fun PendingConfirmScreen(
     var batchMode by remember { mutableStateOf(false) }
     var batchSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var lastBatchDeleted by remember { mutableStateOf<List<DeletedPending>>(emptyList()) }
+    // 批量改季节（Issue #239）：先选目标季节看预览，朋友改过的件跳过。
+    var showBatchSeason by remember { mutableStateOf(false) }
+    var batchSeasonTarget by remember { mutableStateOf<Set<Season>>(emptySet()) }
     fun refresh(message: String? = null) {
         version++
         if (message != null) statusText = message
@@ -379,6 +387,14 @@ fun PendingConfirmScreen(
                                 }
                                 next(0)
                             }
+                        }
+                        PendingNavText(
+                            "批量改季节",
+                            enabled = !confirming && batchSelected.isNotEmpty(),
+                        ) {
+                            batchSeasonTarget = emptySet()
+                            showBatchSeason = true
+                            refresh(null)
                         }
                         PendingNavText(
                             "批量删除",
@@ -686,6 +702,219 @@ fun PendingConfirmScreen(
     }
     zoomItem?.let { item ->
         PendingPhotoZoom(item = item, onDismiss = { zoomItem = null })
+    }
+    if (showBatchSeason) {
+        val preview = if (batchSeasonTarget.isEmpty()) {
+            null
+        } else {
+            buildBatchSeasonPreview(controller.queue, batchSelected, batchSeasonTarget)
+        }
+        BatchSeasonDialog(
+            selectedCount = batchSelected.size,
+            target = batchSeasonTarget,
+            preview = preview,
+            onToggleSeason = { season ->
+                batchSeasonTarget = if (season in batchSeasonTarget) {
+                    batchSeasonTarget - season
+                } else {
+                    batchSeasonTarget + season
+                }
+                refresh(null)
+            },
+            onDismiss = {
+                showBatchSeason = false
+                refresh(null)
+            },
+            onApply = {
+                val current = preview
+                if (current != null && current.changes.isNotEmpty() && !confirming) {
+                    // 应用时按最新队列复核：预览后被改过或已出队的件跳过，
+                    // 不拿旧预览覆盖朋友刚改的季节。
+                    val rechecked = buildBatchSeasonPreview(
+                        controller.queue, batchSelected, current.target,
+                    )
+                    var applied = 0
+                    for (change in rechecked.changes) {
+                        if (!controller.select(change.item.id)) continue
+                        val now = controller.current ?: continue
+                        if (now.id != change.item.id || now.seasonUserEdited()) continue
+                        (now.seasons symmetricDifference current.target)
+                            .forEach { controller.toggleSeason(it) }
+                        applied++
+                    }
+                    showBatchSeason = false
+                    if (applied > 0) {
+                        queueChanged()
+                        refresh(
+                            "已把 $applied 件改成${seasonSetLabel(current.target)}" +
+                                (if (rechecked.userEditedSkipCount > 0) {
+                                    "，${rechecked.userEditedSkipCount} 件你改过季节已跳过"
+                                } else {
+                                    ""
+                                }),
+                        )
+                    } else {
+                        refresh("没有可改的件，你改过季节的件不会被覆盖")
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 两个季节集的对称差：批量应用逐个切换到目标集。 */
+private infix fun Set<Season>.symmetricDifference(other: Set<Season>): Set<Season> =
+    (this - other) + (other - this)
+
+/**
+ * 批量改季节预览弹窗（Issue #239）：先选目标季节，再看逐件预览，
+ * 朋友改过季节的件明示跳过，确认才应用，取消不改任何件。
+ */
+@Composable
+private fun BatchSeasonDialog(
+    selectedCount: Int,
+    target: Set<Season>,
+    preview: BatchSeasonPreview?,
+    onToggleSeason: (Season) -> Unit,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(colors.imageBadgeBackground)
+                .clickable(
+                    interactionSource = androidx.compose.runtime.remember {
+                        MutableInteractionSource()
+                    },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onDismiss,
+                )
+                .semantics { contentDescription = "关闭批量改季节弹窗" },
+            contentAlignment = Alignment.Center,
+        ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.pageBackground)
+                .semantics { contentDescription = "批量改季节弹窗" }
+                .padding(20.dp),
+        ) {
+            Text(
+                "批量改季节",
+                style = WenwenTokens.Typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "已选 $selectedCount 件，统一改成下面选的季节。你自己改过季节的件会跳过，不覆盖。",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Season.SPRING to "春",
+                    Season.SUMMER to "夏",
+                    Season.AUTUMN to "秋",
+                    Season.WINTER to "冬",
+                ).forEach { (season, label) ->
+                    val picked = season in target
+                    Box(
+                        Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(if (picked) colors.chipSelected else colors.surface)
+                            .clickable(role = Role.Button) { onToggleSeason(season) }
+                            .semantics {
+                                contentDescription = "目标季节$label" +
+                                    if (picked) "，已选" else ""
+                            }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = WenwenTokens.Typography.body,
+                            color = if (picked) {
+                                colors.onChipSelected
+                            } else {
+                                colors.textPrimary
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            if (preview == null) {
+                Text(
+                    "先选目标季节，再看每件怎么改。",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            } else {
+                Text(
+                    "可改 ${preview.changes.size} 件，跳过 ${preview.skips.size} 件" +
+                        (if (preview.userEditedSkipCount > 0) {
+                            "（你改过季节 ${preview.userEditedSkipCount} 件）"
+                        } else {
+                            ""
+                        }) +
+                        (if (preview.alreadyTargetCount > 0) {
+                            "（已是${seasonSetLabel(preview.target)} ${preview.alreadyTargetCount} 件）"
+                        } else {
+                            ""
+                        }),
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier.heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    preview.changes.forEach { change ->
+                        Text(
+                            "${change.item.name}：${seasonSetLabel(change.from)} 改成 " +
+                                seasonSetLabel(change.to),
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    preview.skips.forEach { skip ->
+                        Text(
+                            "${skip.item.name}：跳过，" + when (skip.reason) {
+                                BatchSeasonSkipReason.USER_EDITED -> "你改过季节"
+                                BatchSeasonSkipReason.ALREADY_TARGET ->
+                                    "已是${seasonSetLabel(preview.target)}"
+                            },
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            FlowPrimaryButton(
+                text = if (preview != null && preview.changes.isNotEmpty()) {
+                    "改 ${preview.changes.size} 件"
+                } else {
+                    "没有可改的件"
+                },
+                enabled = preview != null && preview.changes.isNotEmpty(),
+                onClick = onApply,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowSecondaryButton(text = "取消", onClick = onDismiss)
+        }
+        }
     }
 }
 
