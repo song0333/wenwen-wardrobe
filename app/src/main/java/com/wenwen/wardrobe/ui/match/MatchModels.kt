@@ -549,10 +549,24 @@ class MatchController(
             ?.associateBy { it.slot }
             .orEmpty()
         emptySlots.forEach { slot ->
-            val pick = recommendedBySlot[slot] ?: if (fillFallback) {
-                fallbackPick(slot)
-            } else {
-                null
+            // 推荐填入与兜底填入共同守连衣裙互斥（终审 P2）：推荐套
+            // 下装是连衣裙时上衣不兜底填入，上衣已填时下装不写连衣裙，
+            // 不按遍历顺序拼出上衣加连衣裙。
+            val recommended = recommendedBySlot[slot]
+            val pick = when {
+                slot == MatchSlot.TOP &&
+                    (selections[MatchSlot.BOTTOM]?.category == Category.DRESS ||
+                        recommendedBySlot[MatchSlot.BOTTOM]?.category ==
+                        Category.DRESS) -> null
+                slot == MatchSlot.BOTTOM &&
+                    recommended?.category == Category.DRESS &&
+                    selections[MatchSlot.TOP] != null ->
+                    if (fillFallback) fallbackPick(slot) else null
+                else -> recommended ?: if (fillFallback) {
+                    fallbackPick(slot)
+                } else {
+                    null
+                }
             }
             if (pick != null) selections[slot] = pick
         }

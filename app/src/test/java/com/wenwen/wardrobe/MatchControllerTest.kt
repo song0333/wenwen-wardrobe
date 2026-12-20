@@ -126,6 +126,18 @@ class MatchControllerTest {
         val dressOutcome = withDress.aiComplete()
         assertNull(withDress.itemOf(MatchSlot.TOP))
         assertFalse(MatchSlot.TOP in dressOutcome.missingSlots)
+
+        // 终审 P2：上衣下装都空、推荐套选连衣裙时，上衣不兜底填入，
+        // 不按遍历顺序拼出上衣加连衣裙。
+        val bag = realItem("r-bag", Category.BAG, "我的包").toMatchItem()
+        val emptyTopBottom = MatchController(
+            pool = listOf(top, dress, bag),
+            initialSelections = mapOf(MatchSlot.ACCESSORY to bag),
+        )
+        val mixedOutcome = emptyTopBottom.aiComplete()
+        assertEquals("r-dress", emptyTopBottom.itemOf(MatchSlot.BOTTOM)?.id)
+        assertNull(emptyTopBottom.itemOf(MatchSlot.TOP))
+        assertFalse(MatchSlot.TOP in mixedOutcome.missingSlots)
     }
 
     @Test
