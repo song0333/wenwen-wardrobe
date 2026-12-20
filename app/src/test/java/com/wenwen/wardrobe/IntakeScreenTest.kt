@@ -108,7 +108,7 @@ class IntakeScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，点开核对")
+        composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春，点开核对")
             .performClick()
         composeRule.onNodeWithText("演示识别：季节拿不准，请核对")
             .assertIsDisplayed()

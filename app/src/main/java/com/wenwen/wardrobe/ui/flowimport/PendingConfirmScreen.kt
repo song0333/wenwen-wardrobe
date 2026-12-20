@@ -165,11 +165,77 @@ fun PendingConfirmScreen(
     fun queueChanged() {
         onQueueChange?.invoke(controller.queue)
     }
+    // 批量确认（Issue #297 C 总览第一行动）：只确认 ready 件，
+    // 缺必填与中置信必填未核对的跳过留队列，预告与结果同口径。
+    fun runBatchConfirm(ids: Set<String>) {
+        val preview = controller.batchPreview(ids)
+        val snapshots = controller.batchConfirmSnapshots(ids)
+        val targets = snapshots.map { it.item }
+        if (targets.isEmpty()) {
+            refresh("没有可直接确认的件，缺必填先补齐，待核对的逐件核对")
+            return
+        }
+        confirming = true
+        val batchStartedAt = System.currentTimeMillis()
+        var done = 0
+        var failed = 0
+        val succeeded = mutableListOf<ConfirmedPending>()
+        fun next(index: Int) {
+            if (index >= targets.size) {
+                confirming = false
+                if (succeeded.isNotEmpty()) {
+                    lastBatchConfirmed = succeeded.toList()
+                    lastBatchConfirmedAt = batchStartedAt
+                }
+                batchSelected = batchSelected -
+                    controller.confirmed.map { it.id }.toSet()
+                if (controller.current == null) batchMode = false
+                queueChanged()
+                refresh(
+                    "已入库 $done 件" +
+                        (if (preview.skipCount > 0) {
+                            "，跳过 ${preview.skipCount} 件" +
+                                "（缺必填 ${preview.missingCount} 件、" +
+                                "待核对 ${preview.unverifiedCount} 件）"
+                        } else {
+                            ""
+                        }) +
+                        (if (failed > 0) "，$failed 件没成功保留待确认" else "") +
+                        (if (done > 0) "，可以整批撤销" else ""),
+                )
+                return
+            }
+            val target = targets[index]
+            fun after(ok: Boolean) {
+                if (ok && controller.confirmById(target.id)) {
+                    onConfirmed(target)
+                    succeeded += snapshots[index]
+                    done++
+                } else {
+                    failed++
+                }
+                next(index + 1)
+            }
+            if (onConfirmRequest != null) {
+                onConfirmRequest(target) { ok -> after(ok) }
+            } else {
+                after(true)
+            }
+        }
+        next(0)
+    }
 
     val remaining = if (version >= 0) controller.remaining else 0
     val counts = pendingCounts(controller.queue)
     val visibleItems = filterPendingItems(controller.queue, filter)
     val conflictIds = pendingConflictIds(controller.queue)
+    // 总览批量确认预告：非批量模式看全队列，批量模式看已选件。
+    val batchPreview = controller.batchPreview(
+        if (batchMode) batchSelected else null,
+    )
+    val showBatchAction = !inDetail && !finished &&
+        initialState is PendingUiState.Content && controller.current != null &&
+        !(showSummary && initialState is PendingUiState.Summary)
     val finished = initialState is PendingUiState.Content && controller.current == null &&
         (controller.confirmed.isNotEmpty() || controller.sessionDeletedCount > 0)
     // 主按钮与逐件导航固定在底部：参数区再长也不把它们推出首屏。
@@ -330,7 +396,8 @@ fun PendingConfirmScreen(
                             refresh(null)
                         }
                         Text(
-                            "点一件开始核对",
+                            "可直接确认 ${batchPreview.readyCount} 件 · " +
+                                "跳过 ${batchPreview.skipCount} 件",
                             style = WenwenTokens.Typography.caption,
                             color = colors.textSecondary,
                         )
@@ -357,60 +424,6 @@ fun PendingConfirmScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PendingNavText(
-                            "批量确认入库",
-                            enabled = !confirming && batchSelected.isNotEmpty(),
-                        ) {
-                            val snapshots = controller.batchConfirmSnapshots(batchSelected)
-                            val targets = snapshots.map { it.item }
-                            val skipped = batchSelected.size - targets.size
-                            if (targets.isEmpty()) {
-                                refresh("选中的件都还差必填，先逐件补齐再入库")
-                            } else {
-                                confirming = true
-                                val batchStartedAt = System.currentTimeMillis()
-                                var done = 0
-                                var failed = 0
-                                val succeeded = mutableListOf<ConfirmedPending>()
-                                fun next(index: Int) {
-                                    if (index >= targets.size) {
-                                        confirming = false
-                                        if (succeeded.isNotEmpty()) {
-                                            lastBatchConfirmed = succeeded.toList()
-                                            lastBatchConfirmedAt = batchStartedAt
-                                        }
-                                        batchSelected = batchSelected -
-                                            controller.confirmed.map { it.id }.toSet()
-                                        if (controller.current == null) batchMode = false
-                                        queueChanged()
-                                        refresh(
-                                            "已入库 $done 件" +
-                                                (if (skipped > 0) "，$skipped 件缺必填已跳过" else "") +
-                                                (if (failed > 0) "，$failed 件没成功保留待确认" else "") +
-                                                (if (done > 0) "，可以整批撤销" else ""),
-                                        )
-                                        return
-                                    }
-                                    val target = targets[index]
-                                    fun after(ok: Boolean) {
-                                        if (ok && controller.confirmById(target.id)) {
-                                            onConfirmed(target)
-                                            succeeded += snapshots[index]
-                                            done++
-                                        } else {
-                                            failed++
-                                        }
-                                        next(index + 1)
-                                    }
-                                    if (onConfirmRequest != null) {
-                                        onConfirmRequest(target) { ok -> after(ok) }
-                                    } else {
-                                        after(true)
-                                    }
-                                }
-                                next(0)
-                            }
-                        }
                         PendingNavText(
                             "批量改季节",
                             enabled = !confirming && batchSelected.isNotEmpty(),
@@ -546,6 +559,12 @@ fun PendingConfirmScreen(
                                 refresh("封面已换，衣橱里就显示这张")
                             }
                         },
+                        onAcceptField = { field ->
+                            if (!confirming && controller.acceptRequiredField(field)) {
+                                queueChanged()
+                                refresh("${field.label}已核对，就按现在的来")
+                            }
+                        },
                     )
                 }
             }
@@ -641,6 +660,43 @@ fun PendingConfirmScreen(
         }
         Spacer(Modifier.height(8.dp))
         FlowStatusText(statusText)
+        if (showBatchAction) {
+            Spacer(Modifier.height(8.dp))
+            FlowPrimaryButton(
+                text = when {
+                    confirming -> "正在入库…"
+                    batchMode && batchSelected.isEmpty() -> "先选要确认的件"
+                    batchPreview.readyCount == 0 ->
+                        "暂无可直接确认的件，跳过 ${batchPreview.skipCount} 件"
+                    batchPreview.skipCount > 0 ->
+                        "批量确认 ${batchPreview.readyCount} 件，" +
+                            "跳过 ${batchPreview.skipCount} 件"
+                    else -> "批量确认 ${batchPreview.readyCount} 件"
+                },
+                enabled = !confirming && batchPreview.readyCount > 0,
+                onClick = {
+                    runBatchConfirm(
+                        if (batchMode) {
+                            batchSelected
+                        } else {
+                            controller.queue.map { it.id }.toSet()
+                        },
+                    )
+                },
+            )
+            if (batchPreview.skipCount > 0 && batchPreview.readyCount > 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "跳过的 ${batchPreview.skipCount} 件留待确认：" +
+                        "缺必填 ${batchPreview.missingCount} 件、" +
+                        "待核对 ${batchPreview.unverifiedCount} 件",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         if (showActions) {
             val item = controller.current!!
             val orderIds = visibleItems.map { it.id }
@@ -685,6 +741,18 @@ fun PendingConfirmScreen(
                     }
                 },
             )
+            if (item.canConfirm && item.unverifiedRequiredFields.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "必填还有${item.unverifiedRequiredFields.joinToString("、") { it.label }}" +
+                        "请核对：核对无误点「核对无误」，改完也算核对；" +
+                        "没核对的件批量确认会跳过",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.accentCamel,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (!item.canConfirm) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -1025,7 +1093,8 @@ private fun PendingOverviewRow(
             .clickable(role = Role.Button) { onClick() }
             .semantics {
                 contentDescription = when (batchSelected) {
-                    null -> "${item.name.ifBlank { "未命名" }}，${item.categoryLabel}，点开核对"
+                    null -> "${item.name.ifBlank { "未命名" }}，${item.categoryLabel}，" +
+                        "${item.overviewGlance}，点开核对"
                     true -> "${item.name.ifBlank { "未命名" }}，已选中"
                     false -> "${item.name.ifBlank { "未命名" }}，未选中，点按选中"
                 }
@@ -1084,6 +1153,15 @@ private fun PendingOverviewRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 item.categoryLabel,
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            // 速览行（Issue #297）：季节、色系、风格，不用点开逐件看。
+            Text(
+                item.overviewGlance,
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -1285,6 +1363,7 @@ private fun PendingForm(
     onTagParamsChange: (com.wenwen.wardrobe.domain.model.ItemTagParams) -> Unit,
     onSeason: (Season) -> Unit,
     onSetCover: (String) -> Unit = {},
+    onAcceptField: (PendingField) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
@@ -1369,7 +1448,11 @@ private fun PendingForm(
         PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
     Spacer(Modifier.height(20.dp))
-    FieldLabel("品类（必填）", uncertain = PendingField.CATEGORY in item.uncertainFields)
+    FieldLabel(
+        "品类（必填）",
+        uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
+        onAccept = { onAcceptField(PendingField.CATEGORY) },
+    )
     Row(
         Modifier.fillMaxWidth().height(52.dp)
             .clip(RoundedCornerShape(14.dp))
@@ -1395,7 +1478,11 @@ private fun PendingForm(
         )
     }
     Spacer(Modifier.height(12.dp))
-    FieldLabel("名称（必填）", uncertain = PendingField.NAME in item.uncertainFields)
+    FieldLabel(
+        "名称（必填）",
+        uncertain = PendingField.NAME in item.unverifiedRequiredFields,
+        onAccept = { onAcceptField(PendingField.NAME) },
+    )
     Spacer(Modifier.height(6.dp))
     Box(
         Modifier.fillMaxWidth().height(52.dp)
@@ -1434,7 +1521,11 @@ private fun PendingForm(
         )
     }
     Spacer(Modifier.height(12.dp))
-    FieldLabel("季节（必填）", uncertain = PendingField.SEASON in item.uncertainFields)
+    FieldLabel(
+        "季节（必填）",
+        uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
+        onAccept = { onAcceptField(PendingField.SEASON) },
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             Season.SPRING to "春",
@@ -1475,9 +1566,16 @@ private fun PendingForm(
 }
 
 @Composable
-private fun FieldLabel(text: String, uncertain: Boolean) {
+private fun FieldLabel(
+    text: String,
+    uncertain: Boolean,
+    onAccept: (() -> Unit)? = null,
+) {
     val colors = LocalWenwenColors.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text,
             style = WenwenTokens.Typography.caption,
@@ -1494,6 +1592,30 @@ private fun FieldLabel(text: String, uncertain: Boolean) {
                     contentDescription = "$text，不确定，请核对"
                 },
             )
+            Spacer(Modifier.weight(1f))
+            // 接受原值（Issue #296）：核对无误不改值，点按记已核对，
+            // 这件才进批量确认 ready；也可以直接改值或跳过这件。
+            if (onAccept != null) {
+                Box(
+                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.surface)
+                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                        .clickable(role = Role.Button) { onAccept() }
+                        .semantics {
+                            contentDescription = "$text 核对无误，接受原值"
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "核对无误",
+                        style = WenwenTokens.Typography.caption
+                            .copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentCamel,
+                    )
+                }
+            }
         }
     }
 }

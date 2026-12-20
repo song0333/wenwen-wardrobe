@@ -1,7 +1,14 @@
 package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.ItemTagParams
+import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.ui.flowimport.IntakeCodec
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmController
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingFilter
@@ -167,6 +174,124 @@ class PendingOverviewControllerTest {
         assertEquals(
             listOf("ok"),
             c.batchConfirmable(setOf("ok", "nocat", "noseason")).map { it.id },
+        )
+    }
+
+    /** Issue #296 ready gate：中置信必填未核对不进批量，接受原值后才 ready。 */
+    @Test fun batchGateSkipsUnverifiedRequiredUntilAccepted() {
+        val mid = pending("mid", uncertain = setOf(PendingField.SEASON))
+        val c = PendingConfirmController(listOf(pending("ok"), mid))
+        assertFalse(mid.isReadyForBatch)
+        assertEquals(listOf(PendingField.SEASON), mid.unverifiedRequiredFields)
+        assertEquals(listOf("ok"), c.batchConfirmable(setOf("ok", "mid")).map { it.id })
+        val preview = c.batchPreview()
+        assertEquals(1, preview.readyCount)
+        assertEquals(1, preview.skipCount)
+        assertEquals(0, preview.missingCount)
+        assertEquals(1, preview.unverifiedCount)
+        // 接受原值：值不变，标记清除、来源记朋友修改，变 ready。
+        assertTrue(c.select("mid"))
+        assertTrue(c.acceptRequiredField(PendingField.SEASON, editedAt = 123L))
+        val accepted = c.current!!
+        assertEquals(setOf(Season.SPRING), accepted.seasons)
+        assertTrue(accepted.uncertainFields.isEmpty())
+        assertEquals(
+            ParamSource.USER,
+            accepted.tagParams!!.source[TagParamField.SEASONS],
+        )
+        assertTrue(accepted.isReadyForBatch)
+        // 已核对再接受返回 false，不重复记。
+        assertFalse(c.acceptRequiredField(PendingField.SEASON, editedAt = 124L))
+        // 接受原值落盘往返不回退（复用队列格式，无新字段）。
+        val decoded = IntakeCodec.decodePending(IntakeCodec.encodePending(accepted))
+        assertEquals(accepted, decoded)
+        assertTrue(decoded.isReadyForBatch)
+    }
+
+    /** 季节缺失暂不确定留队列：算缺必填不算未核对，接受原值不放行。 */
+    @Test fun missingSeasonIsNotAcceptable() {
+        val item = pending(
+            "noseason",
+            seasons = emptySet(),
+            uncertain = setOf(PendingField.SEASON),
+        )
+        val c = PendingConfirmController(listOf(item))
+        assertEquals(listOf(PendingField.SEASON), item.missingFields)
+        assertTrue(item.unverifiedRequiredFields.isEmpty())
+        assertFalse(c.acceptRequiredField(PendingField.SEASON))
+        assertFalse(item.isReadyForBatch)
+        val preview = c.batchPreview()
+        assertEquals(1, preview.missingCount)
+        assertEquals(0, preview.unverifiedCount)
+    }
+
+    /** 品类行含子品类：只有子品类中置信也拦批量，接受品类一并核对。 */
+    @Test fun subcategoryUnverifiedBlocksBatchUntilCategoryAccepted() {
+        val item = pending("sub").copy(
+            tagParams = ItemTagParams(
+                subcategory = Subcategory.KNIT_TOP,
+                confidence = mapOf(TagParamField.SUBCATEGORY to 0.8),
+                uncertainFields = setOf(TagParamField.SUBCATEGORY),
+                source = mapOf(TagParamField.SUBCATEGORY to ParamSource.MODEL),
+            ),
+        )
+        assertEquals(listOf(PendingField.CATEGORY), item.unverifiedRequiredFields)
+        assertFalse(item.isReadyForBatch)
+        val c = PendingConfirmController(listOf(item))
+        assertTrue(c.acceptRequiredField(PendingField.CATEGORY, editedAt = 9L))
+        val accepted = c.current!!
+        assertEquals(Subcategory.KNIT_TOP, accepted.tagParams!!.subcategory)
+        assertTrue(accepted.tagParams.uncertainFields.isEmpty())
+        assertEquals(
+            ParamSource.USER,
+            accepted.tagParams.source[TagParamField.SUBCATEGORY],
+        )
+        assertTrue(accepted.isReadyForBatch)
+    }
+
+    /** 徽标只计必填加预填层：高级层不计，身份层重复标记不双计。 */
+    @Test fun reviewBadgeCountsRequiredAndPrefillOnly() {
+        val item = pending("badge", uncertain = setOf(PendingField.SEASON)).copy(
+            tagParams = ItemTagParams(
+                colorFamily = ColorFamily.PINK,
+                warmth = 3,
+                styleTags = listOf(StyleTag.GENTLE),
+                uncertainFields = setOf(
+                    TagParamField.SEASONS,
+                    TagParamField.COLOR_FAMILY,
+                    TagParamField.WARMTH,
+                    // 高级层与未预填字段不进徽标。
+                    TagParamField.MATERIAL_LOOK,
+                    TagParamField.PATTERN,
+                ),
+            ),
+        )
+        // 季节 1 + 色系 1 + 保暖度 1 = 3。
+        assertEquals(3, item.reviewBadgeCount)
+        assertEquals(3, item.lowConfidenceCount)
+        // 预填层拿不准可跳过，不拦批量；必填季节未核对才拦。
+        assertFalse(item.isReadyForBatch)
+        val c = PendingConfirmController(listOf(item))
+        assertTrue(c.acceptRequiredField(PendingField.SEASON, editedAt = 1L))
+        assertTrue(c.current!!.isReadyForBatch)
+        assertEquals(2, c.current!!.reviewBadgeCount)
+    }
+
+    /** 总览速览：季节、色系、风格；没填的不编，季节缺失明示待定。 */
+    @Test fun overviewGlanceShowsSeasonColorStyle() {
+        val item = pending(
+            "glance",
+            seasons = setOf(Season.SPRING, Season.AUTUMN),
+        ).copy(
+            tagParams = ItemTagParams(
+                colorFamily = ColorFamily.BEIGE_BROWN,
+                styleTags = listOf(StyleTag.GENTLE, StyleTag.CASUAL, StyleTag.RETRO),
+            ),
+        )
+        assertEquals("春秋 · 米棕 · 温柔/休闲", item.overviewGlance)
+        assertEquals(
+            "季节待定",
+            pending("bare", seasons = emptySet()).overviewGlance,
         )
     }
 }

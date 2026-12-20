@@ -199,8 +199,42 @@ data class PendingPhoto(
     val kind: PhotoKind = PhotoKind.UNKNOWN,
 )
 
-/** 待确认必填字段，固定三项封顶（Issue #144），不许再加必填。 */
+/** 待确认必填字段，固定三项封顶（Issue #144），不许再加必填。品类行含子品类。 */
 enum class PendingField { CATEGORY, NAME, SEASON }
+
+/**
+ * 自动预填层字段（Issue #296 三层参数）：请核对徽标只计必填层加
+ * 这一层，折叠高级层拿不准不进徽标、不拦批量确认。
+ */
+val PREFILL_REVIEW_FIELDS: Set<String> = setOf(
+    TagParamField.COLOR_FAMILY,
+    TagParamField.PATTERN,
+    TagParamField.SILHOUETTE,
+    TagParamField.LENGTH,
+    TagParamField.SLEEVE_LENGTH,
+    TagParamField.BOTTOM_SHAPE,
+    TagParamField.SHOE_SHAPE,
+    TagParamField.BAG_SHAPE,
+    TagParamField.STYLE_TAGS,
+    TagParamField.WARMTH,
+    TagParamField.OCCASIONS,
+)
+
+/** 预填层字段当前有没有预填值；低置信清掉的值不进徽标。 */
+fun ItemTagParams.hasPrefilledValue(field: String): Boolean = when (field) {
+    TagParamField.COLOR_FAMILY -> colorFamily != null
+    TagParamField.PATTERN -> pattern != null
+    TagParamField.SILHOUETTE -> silhouette != null
+    TagParamField.LENGTH -> length != null
+    TagParamField.SLEEVE_LENGTH -> sleeveLength != null
+    TagParamField.BOTTOM_SHAPE -> bottomShape != null
+    TagParamField.SHOE_SHAPE -> shoeShape != null
+    TagParamField.BAG_SHAPE -> bagShape != null
+    TagParamField.STYLE_TAGS -> styleTags.isNotEmpty()
+    TagParamField.WARMTH -> warmth != null
+    TagParamField.OCCASIONS -> occasions.isNotEmpty()
+    else -> false
+}
 
 /**
  * 待确认一件。category/seasons 是当前表单选择，
@@ -246,13 +280,105 @@ data class PendingItem(
     val photoCount: Int get() = maxOf(photos.size, if (photoHash != null) 1 else 0)
 
     /**
-     * 低把握：还有拿不准的字段没核对。朋友改过后不确定标记清除，
-     * 这件就退出低把握筛选，不看置信百分比（Issue #234 去百分比）。
+     * 中置信必填还没明确核对的字段（Issue #296 裁决）：必填三项
+     * 品类（含子品类）/名称/季节预填了但标着请核对、朋友还没改过
+     * 也没点接受原值。值缺失的算缺必填，不算未核对，季节缺失
+     * 暂不确定就留队列逐件补。来源已记 USER 的视为已核对，
+     * 旧记录标记没清干净也不误拦。
      */
-    val lowConfidenceCount: Int
-        get() = uncertainFields.size + (tagParams?.uncertainFields?.size ?: 0)
+    val unverifiedRequiredFields: List<PendingField>
+        get() {
+            val params = tagParams
+            fun userEdited(key: String) = params?.isUserEdited(key) == true
+            fun flagged(field: PendingField, key: String) =
+                field in uncertainFields || key in (params?.uncertainFields ?: emptySet())
+            return buildList {
+                val subcategoryUnverified = params?.subcategory != null &&
+                    TagParamField.SUBCATEGORY in (params.uncertainFields) &&
+                    !userEdited(TagParamField.SUBCATEGORY)
+                if (category != null &&
+                    ((flagged(PendingField.CATEGORY, TagParamField.CATEGORY) &&
+                        !userEdited(TagParamField.CATEGORY)) ||
+                        subcategoryUnverified)
+                ) {
+                    add(PendingField.CATEGORY)
+                }
+                if (name.isNotBlank() && !userEdited(TagParamField.NAME) &&
+                    flagged(PendingField.NAME, TagParamField.NAME)
+                ) {
+                    add(PendingField.NAME)
+                }
+                if (seasons.isNotEmpty() && !userEdited(TagParamField.SEASONS) &&
+                    flagged(PendingField.SEASON, TagParamField.SEASONS)
+                ) {
+                    add(PendingField.SEASON)
+                }
+            }
+        }
+
+    /**
+     * 请核对徽标计数（Issue #297）：只计必填层与自动预填层里
+     * 已预填、还没核对的字段，折叠高级层拿不准不进徽标，
+     * 缺必填由缺必填徽标单报不重复计。子品类与品类分开计，
+     * 身份层在参数里的重复标记不双计。
+     */
+    val reviewBadgeCount: Int
+        get() {
+            val params = tagParams ?: return unverifiedRequiredFields.size
+            var count = unverifiedRequiredFields.size
+            if (params.subcategory != null &&
+                TagParamField.SUBCATEGORY in params.uncertainFields &&
+                !params.isUserEdited(TagParamField.SUBCATEGORY) &&
+                PendingField.CATEGORY in unverifiedRequiredFields
+            ) {
+                // 品类行含子品类：大品类与子品类都拿不准时是两项，
+                // 只有子品类拿不准时 unverified 已计品类行一项，不双计。
+                val categoryFlagged = (PendingField.CATEGORY in uncertainFields ||
+                    TagParamField.CATEGORY in params.uncertainFields) &&
+                    !params.isUserEdited(TagParamField.CATEGORY)
+                if (categoryFlagged) count++
+            }
+            count += PREFILL_REVIEW_FIELDS.count { field ->
+                field in params.uncertainFields &&
+                    !params.isUserEdited(field) &&
+                    params.hasPrefilledValue(field)
+            }
+            return count
+        }
+
+    /**
+     * 低把握：必填或预填层还有拿不准的没核对。朋友改过或接受
+     * 原值后标记清除，这件就退出低把握筛选，不看置信百分比
+     * （Issue #234 去百分比，#297 徽标口径）。
+     */
+    val lowConfidenceCount: Int get() = reviewBadgeCount
 
     val isLowConfidence: Boolean get() = lowConfidenceCount > 0
+
+    /**
+     * 批量确认 ready gate（Issue #296）：必填三项齐，且中置信
+     * 必填都已明确核对（改过或接受原值）。预填层与高级层
+     * 拿不准可跳过，不拦批量；缺必填与未核对必填跳过留队列。
+     */
+    val isReadyForBatch: Boolean
+        get() = canConfirm && unverifiedRequiredFields.isEmpty()
+
+    /** 总览行速览（Issue #297）：季节、色系、风格一眼看清，没填的不编。 */
+    val overviewGlance: String
+        get() {
+            val seasonLabel = listOf(
+                Season.SPRING to "春", Season.SUMMER to "夏",
+                Season.AUTUMN to "秋", Season.WINTER to "冬",
+            ).filter { it.first in seasons }.joinToString("") { it.second }
+            val parts = buildList {
+                add(if (seasonLabel.isEmpty()) "季节待定" else seasonLabel)
+                tagParams?.colorFamily?.label?.let { add(it) }
+                val styles = tagParams?.styleTags.orEmpty().take(2)
+                    .joinToString("/") { it.label }
+                if (styles.isNotEmpty()) add(styles)
+            }
+            return parts.joinToString(" · ")
+        }
 
     /** 必填三项齐了才许确认入库：品类、名称、季节。参数可跳过，不进校验。 */
     val canConfirm: Boolean
@@ -346,6 +472,16 @@ data class DeletedPending(
     val previousId: String?,
     val nextId: String?,
 )
+
+/** 批量确认预告（Issue #297）：底部主按钮明示确认 N 件、跳过 M 件。 */
+data class BatchConfirmPreview(
+    val readyCount: Int,
+    val skipCount: Int,
+    val missingCount: Int,
+    val unverifiedCount: Int,
+) {
+    val totalCount: Int get() = readyCount + skipCount
+}
 
 /** 批量确认撤销快照（Issue #239）：确认前的位置，整批撤销时插回原处。 */
 data class ConfirmedPending(
@@ -451,8 +587,44 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         it.copy(
             category = category,
             categoryLabel = label,
+            tagParams = it.tagParams.markIdentityEdited(
+                TagParamField.CATEGORY, System.currentTimeMillis(),
+            ),
             uncertainFields = it.uncertainFields - PendingField.CATEGORY,
         )
+    }
+
+    /**
+     * 接受原值（Issue #296）：中置信必填核对无误、不改值，明确
+     * 记已核对。复用现有存储不加字段：清不确定标记、来源记
+     * USER，队列落盘与参数 JSON 本来就存这两处，重启与重导
+     * 都不回退，不需要 Room 迁移。品类行含子品类，一并核对。
+     * 字段不在未核对名单（已核对、缺值、高置信）返回 false。
+     */
+    fun acceptRequiredField(
+        field: PendingField,
+        editedAt: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val item = current ?: return false
+        if (field !in item.unverifiedRequiredFields) return false
+        val key = when (field) {
+            PendingField.CATEGORY -> TagParamField.CATEGORY
+            PendingField.NAME -> TagParamField.NAME
+            PendingField.SEASON -> TagParamField.SEASONS
+        }
+        updateCurrent {
+            var params = it.tagParams.markIdentityEdited(key, editedAt)
+            if (field == PendingField.CATEGORY &&
+                TagParamField.SUBCATEGORY in params.uncertainFields
+            ) {
+                params = params.withUserEdit(TagParamField.SUBCATEGORY, editedAt) { p -> p }
+            }
+            it.copy(
+                tagParams = params,
+                uncertainFields = it.uncertainFields - field,
+            )
+        }
+        return true
     }
 
     /** 品类拉框选定：大品类加可选子品类，子品类来源记朋友修改。 */
@@ -538,9 +710,25 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         return true
     }
 
-    /** 批量确认只收必填齐的件，缺必填跳过留在队列逐件补（Issue #239）。 */
+    /**
+     * 批量确认只收 ready 件（Issue #296 ready gate）：必填齐且
+     * 中置信必填已明确核对。缺必填、未核对必填跳过留在队列。
+     */
     fun batchConfirmable(ids: Set<String>): List<PendingItem> =
-        _queue.filter { it.id in ids && it.canConfirm }
+        _queue.filter { it.id in ids && it.isReadyForBatch }
+
+    /** 批量确认预告：确认 N 件、跳过 M 件，跳过分缺必填与待核对。 */
+    fun batchPreview(ids: Set<String>? = null): BatchConfirmPreview {
+        val scope = if (ids == null) _queue else _queue.filter { it.id in ids }
+        val ready = scope.count { it.isReadyForBatch }
+        val missing = scope.count { it.missingFields.isNotEmpty() }
+        return BatchConfirmPreview(
+            readyCount = ready,
+            skipCount = scope.size - ready,
+            missingCount = missing,
+            unverifiedCount = scope.size - ready - missing,
+        )
+    }
 
     /** 批量删除：按队列顺序逐件删，返回撤销快照组；不存在的 id 忽略。 */
     fun batchDelete(ids: Set<String>): List<DeletedPending> {
@@ -552,10 +740,10 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     fun undoBatchDelete(deleted: List<DeletedPending>): Int =
         deleted.asReversed().count { undoDelete(it) }
 
-    /** 批量确认前拍位置快照，只收必填齐的件（Issue #239 整批撤销）。 */
+    /** 批量确认前拍位置快照，只收 ready 件（#239 整批撤销，#296 gate）。 */
     fun batchConfirmSnapshots(ids: Set<String>): List<ConfirmedPending> =
         _queue.withIndex()
-            .filter { (_, item) -> item.id in ids && item.canConfirm }
+            .filter { (_, item) -> item.id in ids && item.isReadyForBatch }
             .map { (index, item) ->
                 ConfirmedPending(
                     item = item,
