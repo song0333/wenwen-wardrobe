@@ -3865,13 +3865,17 @@ fun WenwenApp(
                     onOpenCombo = { combo ->
                         // 常搭卡按标记进收藏/喜欢列表（Issue #239），
                         // 两样都不是的已保存搭配回搭配页，不编造去向。
-                        navigator.navigate(
-                            when {
-                                combo.isFavorite -> WenwenRoute.Favorites
-                                combo.isLiked -> WenwenRoute.Likes
-                                else -> WenwenRoute.Match
-                            },
-                        )
+                        when {
+                            combo.isFavorite -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Favorites,
+                            )
+                            combo.isLiked -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Likes,
+                            )
+                            else -> navigator.navigate(WenwenRoute.Match)
+                        }
                     },
                 )
             } else if (route == WenwenRoute.MyOutfits) {

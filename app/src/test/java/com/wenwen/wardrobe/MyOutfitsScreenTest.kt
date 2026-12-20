@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -105,7 +106,7 @@ class MyOutfitsScreenTest {
         // 场景假筛选已删除
         composeRule.onNodeWithText("全部").assertDoesNotExist()
         composeRule.onNodeWithText("约会").assertDoesNotExist()
-        composeRule.onNodeWithText("已收藏").assertExists()
+        assertEquals(true, composeRule.onAllNodesWithText("已收藏").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun segmentSwitchStaysOnSamePage() {
@@ -135,7 +136,7 @@ class MyOutfitsScreenTest {
         composeRule.onNodeWithText("我的搭配").assertExists()
         composeRule.onNodeWithText("收藏 3 套 · 喜欢 2 套").assertExists()
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
-        composeRule.onNodeWithText("已喜欢").assertExists()
+        assertEquals(true, composeRule.onAllNodesWithText("已喜欢").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithContentDescription("收藏搭配，共 3 套").performClick()
         composeRule.onNodeWithText("驼色大衣通勤").assertExists()
     }

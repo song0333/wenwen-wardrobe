@@ -140,7 +140,7 @@ class LikesHostScreenTest {
         // 移除只清喜欢，收藏标记独立保留，搭配本身不删。
         assertTrue(outfits.outfits.value.single().isFavorite)
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("还没有喜欢的搭配")
+            composeRule.onAllNodesWithText("还没有喜欢的搭配。在今日或洗牌里右滑喜欢一套，这里就会留下来。")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

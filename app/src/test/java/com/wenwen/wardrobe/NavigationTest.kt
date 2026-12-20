@@ -532,9 +532,13 @@ class NavigationTest {
         val host = mainSources().first { it.first.endsWith("navigation/WenwenApp.kt") }.second
         val dispatched = Regex("""route == WenwenRoute\.(\w+)""")
             .findAll(host).map { WenwenRoute.valueOf(it.groupValues[1]) }.toSet()
+        // 收藏/喜欢是旧入口兼容别名，navigate 时映射到 MyOutfits，
+        // 宿主不单独分发（Issue #294）。
+        val aliases = setOf(WenwenRoute.Favorites, WenwenRoute.Likes)
         assertEquals(
-            "宿主分发未覆盖全部路由，缺失：${WenwenRoute.entries.toSet() - dispatched}",
-            WenwenRoute.entries.toSet(),
+            "宿主分发未覆盖全部页面路由，缺失：" +
+                "${WenwenRoute.entries.toSet() - aliases - dispatched}",
+            WenwenRoute.entries.toSet() - aliases,
             dispatched,
         )
     }

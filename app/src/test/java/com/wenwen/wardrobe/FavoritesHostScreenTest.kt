@@ -220,7 +220,7 @@ class FavoritesHostScreenTest {
         setHost(items, outfits)
         waitForText("我的搭配")
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
-        waitForNoText("我的搭配")
+        waitForText("收藏 0 套 · 喜欢 1 套")
         val stored = outfits.outfits.value.single()
         assertFalse(stored.isFavorite)
         // 移除收藏不动喜欢，双列表独立。
