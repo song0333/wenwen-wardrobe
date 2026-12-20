@@ -797,10 +797,11 @@ private fun PendingOverviewRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (batchSelected) {
-                    Text(
-                        "✓",
-                        style = WenwenTokens.Typography.caption,
-                        color = colors.onChipSelected,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = colors.onChipSelected,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
