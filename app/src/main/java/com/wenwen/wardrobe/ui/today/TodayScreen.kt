@@ -534,9 +534,16 @@ private fun TodayOutfitSection(
         }
     }
 
-    LaunchedEffect(pendingUndo, undoFocused) {
-        if (pendingUndo != null && !undoFocused) {
-            delay(5_000)
+    // 撤回倒计时按剩余时间走（终审 P1）：焦点在撤回上或撤回
+    // 落库中暂停，离开焦点不重新给满 5 秒；到期竞态不抢清凭据。
+    LaunchedEffect(pendingUndo) {
+        val pending = pendingUndo ?: return@LaunchedEffect
+        var remainingMs = 5_000L
+        while (remainingMs > 0) {
+            delay(100)
+            if (!undoFocused && !toggleBusy) remainingMs -= 100
+        }
+        if (pendingUndo == pending && !toggleBusy) {
             // 到期只清撤回入口，不回滚已提交的喜欢/不喜欢信号。
             pendingUndo = null
             version++
@@ -792,9 +799,18 @@ private fun TodayOutfitSection(
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer { alpha = hintAlpha }
-                        .semantics {
-                            contentDescription = "左滑不喜欢，右滑喜欢，每天推荐十套"
-                        },
+                        .then(
+                            // 提示淡出后不留在读屏语义里（终审 P2），
+                            // 套数按实际牌组说，不固定写十套。
+                            if (showSwipeHint) {
+                                Modifier.semantics {
+                                    contentDescription =
+                                        "左滑不喜欢，右滑喜欢，共 ${controller.outfitCount} 套"
+                                }
+                            } else {
+                                Modifier.semantics { contentDescription = "" }
+                            },
+                        ),
                 )
             }
             if (pendingUndo != null && controller.canUndoSwipe) {
@@ -1031,15 +1047,25 @@ private fun TryOnHero(
                 // 跟手水平拖拽，竖滑仍归页面滚动；判定纯逻辑在
                 // todaySwipeDecision，单测覆盖。松手回弹或飞出。
                 .pointerInput(swipeThresholdPx, outfit.id, reduceMotion) {
-                    if (!reduceMotion) detectHorizontalDragGestures(
+                    // 减少动效不位移不飞出，但左右滑入口保留（终审
+                    // P1：可见喜欢按钮已删，关动效未开 TalkBack 的
+                    // 用户仍能滑记喜好）；位移只累计判定不画出来。
+                    var reduceDragPx = 0f
+                    detectHorizontalDragGestures(
                         onDragStart = {
                                 if (!flying) {
                                     offsetJob?.cancel()
                                     dragOffsetPx = 0f
+                                    reduceDragPx = 0f
                                 }
                             },
                         onDragEnd = {
-                            if (!flying) {
+                            if (reduceMotion) {
+                                val decision =
+                                    todaySwipeDecision(reduceDragPx, swipeThresholdPx)
+                                if (decision != TodaySwipe.NONE) onSwipe(decision)
+                                reduceDragPx = 0f
+                            } else if (!flying) {
                                 val decision =
                                     todaySwipeDecision(dragOffsetPx, swipeThresholdPx)
                                 val from = dragOffsetPx
@@ -1063,7 +1089,8 @@ private fun TryOnHero(
                             }
                         },
                         onDragCancel = {
-                            if (!flying) {
+                            reduceDragPx = 0f
+                            if (!reduceMotion && !flying) {
                                 val from = dragOffsetPx
                                 offsetJob = scope.launch {
                                     animate(from, 0f, animationSpec = tween(180)) { v, _ ->
@@ -1073,7 +1100,11 @@ private fun TryOnHero(
                             }
                         },
                     ) { change, dragAmount ->
-                        if (!flying) dragOffsetPx += dragAmount
+                        if (reduceMotion) {
+                            reduceDragPx += dragAmount
+                        } else if (!flying) {
+                            dragOffsetPx += dragAmount
+                        }
                         change.consume()
                     }
                 }
