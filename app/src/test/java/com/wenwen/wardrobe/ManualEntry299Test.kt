@@ -264,6 +264,7 @@ class ManualEntry299Test {
             .assertIsDisplayed()
         composeRule.onNodeWithText("没走识别，填完三项就能入库", useUnmergedTree = true).assertExists()
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("确认入库").assertIsDisplayed()
+        val confirmBounds = composeRule.onNodeWithContentDescription("确认入库").fetchSemanticsNode().boundsInRoot
+        assertTrue("confirm bounds=$confirmBounds", confirmBounds.top >= 0f && confirmBounds.bottom <= 800f)
     }
 }
