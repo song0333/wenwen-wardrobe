@@ -123,11 +123,12 @@ check("publish 非法STALE阈值fail-closed",
       < publish.index("git clone"))
 
 # 锁龄边界：恰等于阈值（只判大于）、未来时间戳、解析失败
-# （空/非数字先清成读不到）都按活锁等待，不误判疑似死锁，
-# 非数字不进算术打崩脚本。行为由 publish 自测第 26 节实测，
-# 这里只钉接线口径防回退。
-check("publish 锁龄边界等于阈值未来解析失败按活锁等待",
-      "case \"$remote_epoch\" in ''|*[!0-9]*) remote_epoch=\"\" ;; esac"
+# （空/非数字/前导零 08/0008/010 先清成读不到）都按活锁
+# 等待，不误判疑似死锁，坏值不进算术：bash 前导零按八进制
+# 解析，08 报错打崩、010 误算成 8。行为由 publish 自测第
+# 26 节实测，这里只钉接线口径防回退。
+check("publish 锁龄边界等于阈值未来解析失败含前导零按活锁等待",
+      "case \"$remote_epoch\" in ''|*[!0-9]*|0?*) remote_epoch=\"\" ;; esac"
       in publish
       and "-gt \"$stale\"" in publish
       and "-ge \"$stale\"" not in publish)

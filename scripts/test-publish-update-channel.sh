@@ -678,13 +678,13 @@ check "合法STALE上限渠道推进" "$?"
 
 
 
-# 26 锁龄边界三例（终审补测）：恰等于阈值、锁时间戳在未来、
-# 时间戳解析失败，都不许误判疑似死锁 fail-closed，只能按
+# 26 锁龄边界（终审补测）：恰等于阈值、锁时间戳在未来、
+# 时间戳解析失败（含前导零），都不许误判疑似死锁 fail-closed，只能按
 # 活锁等待、等待超时报错；渠道与资产不动、别人的锁保留。
 # 假 date 从 FAKE_NOW_EPOCH 起每次调用递增 1 秒：脚本先取
 # 一次算等待截止、再取一次算锁龄，所以首轮锁龄判断的
 # now = FAKE_NOW_EPOCH + 1。等待超时设 1 秒，首轮判断完
-# 即超时退出，三例都确定性落在超时分支而非疑似死锁分支。
+# 即超时退出，各例都确定性落在超时分支而非疑似死锁分支。
 lock_boundary_case() { # name lock-epoch stale [fake-epoch-output...]
   local name="$1" lock_epoch="$2" stale="$3"
   make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
@@ -731,6 +731,13 @@ lock_boundary_case "锁时间戳在未来" 1800003600 1800
 # 当锁龄 0 时代，立刻就会误判疑似死锁。
 lock_boundary_case "锁时间戳非数字" 1799998201 1 not-a-number
 lock_boundary_case "锁时间戳空输出" 1799998201 1 ""
+# 前导零非规范十进制同属解析失败：bash 算术按八进制解析，
+# 08/0008 会报错打崩脚本、010 会误算成 8（锁龄差 2 秒）。
+# git %ct 只产规范十进制，前导零必是坏数据，当读不到按活锁
+# 等待；阈值设 1，若误当 1970 年代锁龄立刻误判疑似死锁。
+lock_boundary_case "锁时间戳前导零08" 1799998201 1 08
+lock_boundary_case "锁时间戳前导零0008" 1799998201 1 0008
+lock_boundary_case "锁时间戳前导零010" 1799998201 1 010
 
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done
