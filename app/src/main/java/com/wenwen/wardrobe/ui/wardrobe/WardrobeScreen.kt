@@ -131,6 +131,9 @@ fun WardrobeScreen(
     onEditItem: ((String) -> Unit)? = null,
     /** 长按用它搭入口，宿主把单品带进搭配页；未接线时菜单不显该项。 */
     onUseInOutfit: ((String) -> Unit)? = null,
+    /** 宿主动作失败提示（如用它搭未生效），页面只显示，不静默失败。 */
+    actionMessage: String? = null,
+    onDismissActionMessage: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -407,6 +410,45 @@ fun WardrobeScreen(
                         }
                     }
                 }
+            }
+        }
+        if (actionMessage != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        start = WenwenTokens.Spacing.pageMargin,
+                        end = WenwenTokens.Spacing.pageMargin,
+                        bottom = wenwenBottomContentPadding(
+                            bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
+                            imeBottomSpacing = 16.dp,
+                        ),
+                    )
+                    .fillMaxWidth()
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryButton)
+                    .padding(
+                        horizontal = WenwenTokens.Spacing.pageMargin,
+                        vertical = 8.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(
+                    WenwenTokens.Spacing.cardGap,
+                ),
+            ) {
+                Text(
+                    actionMessage,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.onPrimaryButton,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                DeleteBarAction(
+                    label = "知道了",
+                    description = "关闭提示",
+                    onClick = onDismissActionMessage,
+                )
             }
         }
         if (deleteState !is WardrobeDeleteState.Idle) {

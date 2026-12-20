@@ -124,6 +124,27 @@ class WardrobeScreenTest {
     }
 
     @Test
+    fun actionMessageShowsAndDismisses() {
+        // 用它搭失败提示不静默（Issue #236 codex 终审 P2）。
+        var dismissed = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    actionMessage = "搭配正在保存，这件没能换上，稍后再试。",
+                    onDismissActionMessage = { dismissed = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("搭配正在保存，这件没能换上，稍后再试。")
+            .assertExists()
+        composeRule.onNodeWithContentDescription("关闭提示").performClick()
+        assertEquals(true, dismissed)
+    }
+
+    @Test
     fun longPressDeleteCanUndo() {
         setWardrobe()
         composeRule.onNodeWithContentDescription("衬衫，白色")

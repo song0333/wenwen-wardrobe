@@ -893,6 +893,7 @@ fun WenwenApp(
         retryRoomItems()
     }
     var editExternalMessage by remember { mutableStateOf<String?>(null) }
+    var wardrobeActionMessage by remember { mutableStateOf<String?>(null) }
     var detailExternalMessage by remember { mutableStateOf<String?>(null) }
     var finalizeSessionSeq by remember { mutableIntStateOf(0) }
     var likedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -3472,6 +3473,8 @@ fun WenwenApp(
                     // 用它搭把单品带进搭配页对应部位（锁定部位先解锁再换，
                     // 这是用户亲手选的件），再切搭配 Tab。
                     pendingCount = intakeQueue.size,
+                    actionMessage = wardrobeActionMessage,
+                    onDismissActionMessage = { wardrobeActionMessage = null },
                     onEditItem = { id ->
                         editExternalMessage = null
                         navigator.navigate(WenwenRoute.EditItem, itemId = id)
@@ -3483,16 +3486,24 @@ fun WenwenApp(
                             .firstOrNull { it.id == id }
                             ?: roomItems?.firstOrNull { it.id == id }
                                 ?.toMatchItem()
-                        if (item != null) {
+                        if (item == null) {
+                            wardrobeActionMessage =
+                                "这件衣服还没同步好，稍后再试。"
+                        } else {
                             val wasLocked = matchController.isLocked(item.slot)
                             val unlocked = !wasLocked ||
                                 matchController.toggleLock(item.slot)
                             if (unlocked &&
                                 matchController.replace(item.slot, item)
                             ) {
+                                wardrobeActionMessage = null
                                 navigator.navigate(WenwenRoute.Match)
-                            } else if (wasLocked && unlocked) {
-                                matchController.toggleLock(item.slot)
+                            } else {
+                                if (wasLocked && unlocked) {
+                                    matchController.toggleLock(item.slot)
+                                }
+                                wardrobeActionMessage =
+                                    "搭配正在保存，这件没能换上，稍后再试。"
                             }
                         }
                     },
