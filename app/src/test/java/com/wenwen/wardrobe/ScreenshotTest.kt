@@ -82,6 +82,9 @@ import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
+import com.wenwen.wardrobe.ui.flowimport.MuseImportState
+import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.imports.demoImportState
@@ -1286,6 +1289,78 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
         composeRule.onNodeWithContentDescription("批量改季节弹窗").captureRoboImage(filePath = "src/test/screenshots/flow-import-pending-batch-season-dark.png", roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f)))
+    }
+
+    @Test fun importMuseSummaryLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museSummary = MuseImportSummary(
+                        packageId = "pkg-1",
+                        state = MuseImportState.PARTIAL,
+                        queued = 8,
+                        skippedDuplicates = 1,
+                        failed = 1,
+                        totalItems = 10,
+                        failures = listOf(
+                            MuseImportFailure(
+                                itemId = "item-002",
+                                itemName = "黑色长裤",
+                                reason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                            ),
+                        ),
+                    ),
+                    onDismissMuseSummary = {},
+                    onMuseSummaryGoPending = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("标签包导入摘要弹窗")
+            .captureRoboImage(
+                filePath = "src/test/screenshots/import-muse-summary-light.png",
+                roborazziOptions = RoborazziOptions(
+                    compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+                ),
+            )
+    }
+
+    @Test fun importMuseSummaryDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museSummary = MuseImportSummary(
+                        packageId = "pkg-1",
+                        state = MuseImportState.PARTIAL,
+                        queued = 8,
+                        skippedDuplicates = 1,
+                        failed = 1,
+                        totalItems = 10,
+                        failures = listOf(
+                            MuseImportFailure(
+                                itemId = "item-002",
+                                itemName = "黑色长裤",
+                                reason = "这一件没存上，清出空间后重新导入这个包就能续上",
+                            ),
+                        ),
+                    ),
+                    onDismissMuseSummary = {},
+                    onMuseSummaryGoPending = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("标签包导入摘要弹窗")
+            .captureRoboImage(
+                filePath = "src/test/screenshots/import-muse-summary-dark.png",
+                roborazziOptions = RoborazziOptions(
+                    compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+                ),
+            )
     }
 
     @Test fun importContentLight() {

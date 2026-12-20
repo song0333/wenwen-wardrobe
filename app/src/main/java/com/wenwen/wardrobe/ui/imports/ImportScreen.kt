@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -47,7 +48,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
+import com.wenwen.wardrobe.ui.flowimport.FlowSecondaryButton
+import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
+import com.wenwen.wardrobe.ui.flowimport.MuseImportStage
+import com.wenwen.wardrobe.ui.flowimport.MuseImportState
+import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -81,6 +89,13 @@ fun ImportScreen(
     /** Muse 包导入进行中：行内显示进度与取消。 */
     museImporting: Boolean = false,
     onCancelMuseImport: (() -> Unit)? = null,
+    /** 标签包导入进度三阶段件数（Issue #239），为空时行内只报正在导入。 */
+    museProgress: MuseImportProgress? = null,
+    /** 标签包导入摘要：包详情与失败详情弹窗，宿主持有，关闭走回调。 */
+    museSummary: MuseImportSummary? = null,
+    onDismissMuseSummary: (() -> Unit)? = null,
+    /** 摘要弹窗去待确认：宿主已刷新队列，这里只通知跳转。 */
+    onMuseSummaryGoPending: (() -> Unit)? = null,
     /** 宿主导入汇总或失败提示，显示在底部状态行。 */
     notice: String? = null,
 ) {
@@ -88,6 +103,8 @@ fun ImportScreen(
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var statusText by remember { mutableStateOf<String?>(null) }
+    // 中断确认（Issue #239）：导入中点取消先确认，不直接中断。
+    var showMuseInterruptConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -200,9 +217,10 @@ fun ImportScreen(
                 Spacer(Modifier.height(12.dp))
                 MuseImportRow(
                     importing = museImporting,
+                    progress = museProgress,
                     onClick = {
                         if (museImporting) {
-                            onCancelMuseImport?.invoke()
+                            showMuseInterruptConfirm = true
                         } else if (onMuseImport != null) {
                             onMuseImport()
                         } else {
@@ -536,7 +554,45 @@ private fun MessageCard(message: String, action: String?, onAction: () -> Unit) 
             PrimaryAction(action, onAction)
         }
     }
+    if (showMuseInterruptConfirm && museImporting) {
+        MuseInterruptConfirmDialog(
+            progress = museProgress,
+            onContinue = { showMuseInterruptConfirm = false },
+            onInterrupt = {
+                showMuseInterruptConfirm = false
+                onCancelMuseImport?.invoke()
+            },
+        )
+    }
+    museSummary?.let { summary ->
+        MuseSummaryDialog(
+            summary = summary,
+            onDismiss = { onDismissMuseSummary?.invoke() },
+            onGoPending = if (onMuseSummaryGoPending != null &&
+                (summary.queued > 0 || summary.alreadyImported)
+            ) {
+                {
+                    onDismissMuseSummary?.invoke()
+                    onMuseSummaryGoPending.invoke()
+                }
+            } else {
+                null
+            },
+            onReselect = if (onMuseImport != null &&
+                (summary.failures.isNotEmpty() ||
+                    summary.state == MuseImportState.REJECTED)
+            ) {
+                {
+                    onDismissMuseSummary?.invoke()
+                    onMuseImport.invoke()
+                }
+            } else {
+                null
+            },
+        )
+    }
 }
+
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
@@ -552,7 +608,11 @@ private fun ImportDarkPreview() {
 
 /** Muse 标签包导入行（Issue #237 上移高亮）：蜜桃粉描边加推荐徽标，整包校验进待确认。 */
 @Composable
-private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
+private fun MuseImportRow(
+    importing: Boolean,
+    progress: MuseImportProgress?,
+    onClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -567,7 +627,7 @@ private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 16.dp)
             .semantics {
                 contentDescription = if (importing) {
-                    "正在导入 Muse 标签包，点按取消，已导入的留在待确认"
+                    museProgressLabel(progress) + "，点按取消，已导入的留在待确认"
                 } else {
                     "Muse 标签包导入，整包校验后进待确认，低置信逐件核对"
                 }
@@ -613,7 +673,11 @@ private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
                 }
             }
             Text(
-                if (importing) "正在校验导入…点按取消" else "打好标签的包，导入后逐件核对",
+                if (importing) {
+                    museProgressLabel(progress)
+                } else {
+                    "打好标签的包，导入后逐件核对"
+                },
                 style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -632,6 +696,146 @@ private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
                 tint = colors.textSecondary,
                 modifier = Modifier.size(20.dp),
             )
+        }
+    }
+}
+
+/** 进度文案：只报阶段和件数，不报百分比（Issue #239）。 */
+internal fun museProgressLabel(progress: MuseImportProgress?): String = when {
+    progress == null -> "正在导入标签包…点按取消"
+    progress.stage == MuseImportStage.VALIDATING -> "正在校验标签包，整包通过才导入…"
+    progress.stage == MuseImportStage.FINISHING ->
+        "正在保存导入结果，已处理 ${progress.processed} 件…"
+    progress.total > 0 ->
+        "正在导入，已处理 ${progress.processed} / 共 ${progress.total} 件，点按取消"
+    else -> "正在导入标签包…点按取消"
+}
+
+/** 中断确认（Issue #239）：说明已导入保留、重选同包可续上，再让朋友决定。 */
+@Composable
+private fun MuseInterruptConfirmDialog(
+    progress: MuseImportProgress?,
+    onContinue: () -> Unit,
+    onInterrupt: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Dialog(onDismissRequest = onContinue) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.pageBackground)
+                .semantics { contentDescription = "中断导入确认弹窗" }
+                .padding(20.dp),
+        ) {
+            Text(
+                "中断这次导入？",
+                style = WenwenTokens.Typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                museProgressLabel(progress) +
+                    "。已导入的衣服会留在待确认，下次重新选择同一个标签包可以接着导入，不会重复。",
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(18.dp))
+            FlowPrimaryButton(text = "继续导入", onClick = onContinue)
+            Spacer(Modifier.height(8.dp))
+            FlowSecondaryButton(text = "中断导入", onClick = onInterrupt)
+        }
+    }
+}
+
+/**
+ * 导入摘要弹窗（Issue #239）：包详情只报件数不报百分比，失败逐件列名和
+ * 原因并给重新选择入口，成功给去待确认入口，不自动跳转打断朋友。
+ */
+@Composable
+private fun MuseSummaryDialog(
+    summary: MuseImportSummary,
+    onDismiss: () -> Unit,
+    onGoPending: (() -> Unit)?,
+    onReselect: (() -> Unit)?,
+) {
+    val colors = LocalWenwenColors.current
+    val title = when {
+        summary.state == MuseImportState.REJECTED -> "这个标签包没有导入"
+        summary.alreadyImported -> "这个标签包已经导入过了"
+        summary.failed > 0 && summary.queued > 0 -> "部分导入成功"
+        summary.failed > 0 -> "这次没有导入成功"
+        summary.queued > 0 -> "导入完成"
+        summary.skippedDuplicates > 0 -> "这些衣服已经有了"
+        else -> "标签包里没有可导入的衣服"
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.pageBackground)
+                .semantics { contentDescription = "标签包导入摘要弹窗" }
+                .padding(20.dp),
+        ) {
+            Text(
+                title,
+                style = WenwenTokens.Typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(6.dp))
+            if (summary.totalItems > 0) {
+                Text(
+                    "这个包共 ${summary.totalItems} 件：进待确认 ${summary.queued} 件，" +
+                        "重复跳过 ${summary.skippedDuplicates} 件，没存上 ${summary.failed} 件。",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            summary.message?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    message,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            if (summary.failures.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "没存上的衣服",
+                    style = WenwenTokens.Typography.body.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    Modifier.heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    summary.failures.forEach { failure ->
+                        Text(
+                            "${failure.itemName}：${failure.reason}",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            if (onGoPending != null) {
+                FlowPrimaryButton(text = "去待确认核对", onClick = onGoPending)
+                Spacer(Modifier.height(8.dp))
+            }
+            if (onReselect != null) {
+                if (onGoPending == null) {
+                    FlowPrimaryButton(text = "重新选择标签包", onClick = onReselect)
+                } else {
+                    FlowSecondaryButton(text = "重新选择标签包", onClick = onReselect)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            FlowSecondaryButton(text = "知道了", onClick = onDismiss)
         }
     }
 }

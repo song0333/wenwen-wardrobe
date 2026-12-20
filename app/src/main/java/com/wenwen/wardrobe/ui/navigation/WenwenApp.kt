@@ -170,6 +170,8 @@ import com.wenwen.wardrobe.ui.flowimport.IntakeQueueStore
 import com.wenwen.wardrobe.ui.flowimport.IntakeRestoreBuffer
 import com.wenwen.wardrobe.ui.flowimport.IntakeService
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
+import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
 import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
 import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
@@ -979,6 +981,9 @@ fun WenwenApp(
     }
     var museImporting by remember { mutableStateOf(false) }
     var museImportJob by remember { mutableStateOf<Job?>(null) }
+    // 标签包过程（Issue #239）：进度三阶段件数与完成摘要弹窗，宿主持有。
+    var museProgress by remember { mutableStateOf<MuseImportProgress?>(null) }
+    var museSummary by remember { mutableStateOf<MuseImportSummary?>(null) }
     var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
     var intakeSource by remember { mutableStateOf(CaptureSource.BURST) }
     var intakeCameraDenied by remember { mutableStateOf(false) }
@@ -1434,6 +1439,8 @@ fun WenwenApp(
             return
         }
         museImporting = true
+        museProgress = null
+        museSummary = null
         importNotice = "正在校验标签包，整包通过才导入…"
         museImportJob = scope.launch {
             try {
@@ -1464,12 +1471,16 @@ fun WenwenApp(
                         }
                     }
                     withContext(Dispatchers.IO) {
-                        service.importMusePackage(bytes, importPhoto = {
-                            if (museImportJob?.isCancelled == true) {
-                                throw CancellationException("用户取消导入")
-                            }
-                            store.importPhoto(it)
-                        })
+                        service.importMusePackage(
+                            bytes,
+                            importPhoto = {
+                                if (museImportJob?.isCancelled == true) {
+                                    throw CancellationException("用户取消导入")
+                                }
+                                store.importPhoto(it)
+                            },
+                            onProgress = { museProgress = it },
+                        )
                     }
                 }
                 if (summary == null) {
@@ -1507,11 +1518,13 @@ fun WenwenApp(
                         "这些衣服已经有了，跳过重复 ${summary.skippedDuplicates} 件"
                     else -> summary.message ?: "标签包里没有可导入的衣服"
                 }
+                // 摘要弹窗先给朋友看包详情与失败详情，去待确认由她点，
+                // 不再导入完直接跳转打断（Issue #239）。
                 if (summary.queued > 0 || summary.alreadyImported) {
                     pendingState = PendingUiState.Content(queue)
                     pendingSessionSeq++
-                    navigator.navigate(WenwenRoute.PendingConfirm)
                 }
+                museSummary = summary
             } catch (e: CancellationException) {
                 val queue = withContext(
                     kotlinx.coroutines.NonCancellable + intakePersistDispatcher,
@@ -1527,6 +1540,7 @@ fun WenwenApp(
             } finally {
                 museImporting = false
                 museImportJob = null
+                museProgress = null
             }
         }
     }
@@ -3471,6 +3485,12 @@ fun WenwenApp(
                     },
                     museImporting = museImporting,
                     onCancelMuseImport = { museImportJob?.cancel() },
+                    museProgress = museProgress,
+                    museSummary = museSummary,
+                    onDismissMuseSummary = { museSummary = null },
+                    onMuseSummaryGoPending = {
+                        navigator.navigate(WenwenRoute.PendingConfirm)
+                    },
                     notice = importNotice,
                 )
             } else if (route == WenwenRoute.Match) {
