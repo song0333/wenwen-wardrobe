@@ -283,6 +283,43 @@ fun ImportScreen(
             }
         }
     }
+    if (showMuseInterruptConfirm && museImporting) {
+        MuseInterruptConfirmDialog(
+            progress = museProgress,
+            onContinue = { showMuseInterruptConfirm = false },
+            onInterrupt = {
+                showMuseInterruptConfirm = false
+                onCancelMuseImport?.invoke()
+            },
+        )
+    }
+    museSummary?.let { summary ->
+        MuseSummaryDialog(
+            summary = summary,
+            onDismiss = { onDismissMuseSummary?.invoke() },
+            onGoPending = if (onMuseSummaryGoPending != null &&
+                (summary.queued > 0 || summary.alreadyImported)
+            ) {
+                {
+                    onDismissMuseSummary?.invoke()
+                    onMuseSummaryGoPending.invoke()
+                }
+            } else {
+                null
+            },
+            onReselect = if (onMuseImport != null &&
+                (summary.failures.isNotEmpty() ||
+                    summary.state == MuseImportState.REJECTED)
+            ) {
+                {
+                    onDismissMuseSummary?.invoke()
+                    onMuseImport.invoke()
+                }
+            } else {
+                null
+            },
+        )
+    }
 }
 
 @Composable
@@ -554,44 +591,7 @@ private fun MessageCard(message: String, action: String?, onAction: () -> Unit) 
             PrimaryAction(action, onAction)
         }
     }
-    if (showMuseInterruptConfirm && museImporting) {
-        MuseInterruptConfirmDialog(
-            progress = museProgress,
-            onContinue = { showMuseInterruptConfirm = false },
-            onInterrupt = {
-                showMuseInterruptConfirm = false
-                onCancelMuseImport?.invoke()
-            },
-        )
-    }
-    museSummary?.let { summary ->
-        MuseSummaryDialog(
-            summary = summary,
-            onDismiss = { onDismissMuseSummary?.invoke() },
-            onGoPending = if (onMuseSummaryGoPending != null &&
-                (summary.queued > 0 || summary.alreadyImported)
-            ) {
-                {
-                    onDismissMuseSummary?.invoke()
-                    onMuseSummaryGoPending.invoke()
-                }
-            } else {
-                null
-            },
-            onReselect = if (onMuseImport != null &&
-                (summary.failures.isNotEmpty() ||
-                    summary.state == MuseImportState.REJECTED)
-            ) {
-                {
-                    onDismissMuseSummary?.invoke()
-                    onMuseImport.invoke()
-                }
-            } else {
-                null
-            },
-        )
-    }
-}
+
 
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
