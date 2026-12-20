@@ -222,7 +222,7 @@ class ItemPhotosRoomTest {
         assertEquals("swapped.webp", photos.getPhotos(saved.id).first { it.isCover }.photoHash)
     }
 
-    @Test fun moreInvariantBranches() = runBlocking {
+    @Test fun moreInvariantBranches(): Unit = runBlocking {
         val saved = items.upsertItem(sampleItem())
         // upsert 带 photos 且封面哈希与 photoHash 不一致：缓存同步封面。
         items.upsertItem(
