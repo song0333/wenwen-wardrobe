@@ -627,10 +627,7 @@ MyOutfitsShot(
                     }
                     Box(
                         Modifier.fillMaxSize()
-                            .background(
-                                androidx.compose.ui.graphics.Color.Black
-                                    .copy(alpha = 0.32f),
-                            ),
+                            .background(LocalWenwenColors.current.drawerScrim),
                     )
                     AddEntryDrawerContent(
                         pendingCount = 3,

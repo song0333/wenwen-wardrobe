@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import com.wenwen.wardrobe.ui.components.bottomBarPillAlpha
 import com.wenwen.wardrobe.ui.components.bottomBarPillX
 import com.wenwen.wardrobe.ui.components.bottomBarSlotWidth
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -168,5 +170,48 @@ class BottomBarScreenTest {
         composeRule.waitForIdle()
         assertEquals(null, picked)
         composeRule.onNodeWithContentDescription("搭配，已选中").assertIsDisplayed()
+    }
+
+    @Test fun drawerCloseReturnsFocusToAddButton() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Wardrobe,
+                    onSelectTab = {},
+                    pendingCount = 0,
+                    onAddEntry = {},
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("关闭添加菜单").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
+            .assertIsFocused()
+    }
+
+    @Test fun hostDrawerEntryReturnsToOriginRoot() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { WenwenApp() }
+        }
+        composeRule.onNodeWithContentDescription("衣橱").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(
+            "添加，按钮，打开录入菜单",
+            substring = true,
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("录入衣服，拍照或相册选图")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("我的衣橱").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("衣橱，已选中").assertIsDisplayed()
     }
 }

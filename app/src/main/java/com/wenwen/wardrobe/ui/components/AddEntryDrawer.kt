@@ -104,6 +104,7 @@ fun AddEntryDrawer(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.pageBackground,
+        scrimColor = colors.drawerScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         AddEntryDrawerContent(pendingCount, onEntrySelected, onDismiss)
