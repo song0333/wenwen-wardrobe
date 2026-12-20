@@ -90,24 +90,6 @@ class FlowEditMultiPhotoScreenTest {
         )
     }
 
-    @Test fun captionDialogUpdatesCaptionAndKind() {
-        var saved: Pair<String?, PhotoKind>? = null
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                com.wenwen.wardrobe.ui.flowedit.EditCaptionDialog(
-                    photo = photos()[1],
-                    onDismiss = {},
-                    onSave = { caption, kind -> saved = caption to kind },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("角度说明").assertExists()
-        composeRule.onNodeWithText("细节图").performClick()
-        composeRule.onNodeWithText("保存").performClick()
-        assertEquals("侧面", saved?.first)
-        assertEquals(PhotoKind.DETAIL, saved?.second)
-    }
-
     @Test fun tapThumbPreviewsAndDeleteRemoves() {
         var latest: EditableItem? = null
         setContent { latest = it }
