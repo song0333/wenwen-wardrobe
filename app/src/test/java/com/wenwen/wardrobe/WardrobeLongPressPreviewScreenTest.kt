@@ -133,6 +133,33 @@ class WardrobeLongPressPreviewScreenTest {
         composeRule.onNodeWithText("1 / 2").assertIsDisplayed()
     }
 
+    @Test fun reopenSameItemReloadsPhotos() {
+        var loads = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    state = WardrobeUiState.Content(listOf(entry())),
+                    itemPhotosFor = { loads++; photos() },
+                    onOpenItem = {},
+                    onEditItem = {},
+                    onUseInOutfit = {},
+                )
+            }
+        }
+        val card = composeRule.onNodeWithContentDescription(
+            "浅蓝长款连帽羽绒服，浅蓝，共 2 张照片",
+        )
+        card.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("查看详情").performClick()
+        composeRule.waitForIdle()
+        card.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 / 2").assertIsDisplayed()
+        org.junit.Assert.assertEquals(2, loads)
+    }
+
     @Test fun moreMenuDeleteRequiresConfirmation() {
         var deleted: String? = null
         composeRule.setContent {
