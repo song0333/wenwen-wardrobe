@@ -210,7 +210,7 @@ jobs:
           # 先删原路径基准：渲染没写出候选图时 cmp 直接失败，
           # 证明候选图确由本步生成，不是拿原基准自比。
           rm app/src/test/screenshots/wardrobe-longpress-preview-light.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
-          ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight" --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark" --no-daemon
+          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight" --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark" --no-daemon
           cmp /tmp/preview-light-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-light.png
           cmp /tmp/preview-dark-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
           echo "长按预览亮暗候选图与提交基准逐字节一致"
