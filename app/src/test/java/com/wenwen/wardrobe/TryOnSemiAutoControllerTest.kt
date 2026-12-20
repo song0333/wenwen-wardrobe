@@ -686,4 +686,62 @@ class TryOnSemiAutoControllerTest {
         assertEquals(TryOnRemoteState.RESULT_READY, controller.recordFor("tryon-0123abcd")?.state)
         assertFalse(transport.calls.any { it.endsWith("/ack") })
     }
+
+    @Test fun dataLayerMoreBranches() {
+        val filesDir = tempFolder.newFolder()
+        val store = TryOnSemiAutoStore(filesDir, FakeCipher())
+        // 损坏配置与同意文件
+        val dir = File(filesDir, "tryon-semi-auto").apply { mkdirs() }
+        File(dir, "config.properties").writeText("badline\nbaseUrl=https://queue.example.com\ntokenEnc=broken\n")
+        assertEquals("", store.loadConfig().token)
+        File(dir, "consent.properties").writeText("version=abc\n")
+        assertFalse(store.loadConsent().isConsented)
+        // 远程记录坏状态行跳过、字段往返
+        File(dir, "remote-records.jsonl").writeText(
+            "{\"id\":\"tryon-0123abcd\",\"state\":\"nope\"}\n" +
+                "{\"state\":\"queued\"}\n",
+        )
+        assertTrue(store.loadRecords().isEmpty())
+        store.upsertRecord(
+            TryOnRemoteRecord(
+                "tryon-0123abcd", TryOnRemoteState.RESULT_READY,
+                contentHash = "hash-1", updatedAtMillis = now,
+            ),
+        )
+        assertEquals("hash-1", store.recordFor("tryon-0123abcd")?.contentHash)
+        // 上传内容指纹稳定且区分顺序
+        val a = TryOnSemiAuto.UploadPhoto("person", jpeg)
+        val b = TryOnSemiAuto.UploadPhoto("item", jpeg)
+        assertEquals(
+            TryOnSemiAuto.uploadContentHash(listOf(a, b)),
+            TryOnSemiAuto.uploadContentHash(listOf(a, b)),
+        )
+        assertFalse(
+            TryOnSemiAuto.uploadContentHash(listOf(a, b)) ==
+                TryOnSemiAuto.uploadContentHash(listOf(b, a)),
+        )
+        assertEquals(a, TryOnSemiAuto.UploadPhoto("person", jpeg))
+        assertEquals(a.hashCode(), TryOnSemiAuto.UploadPhoto("person", jpeg).hashCode())
+        // meta 正常 outfitId 与转义
+        val meta = TryOnSemiAuto.metaJson(
+            "tryon-0123abcd", "outfit-1", listOf("大衣\"x", "打底"), listOf(a, b),
+        )
+        assertTrue(meta.contains("\"outfitId\":\"outfit-1\""))
+        assertTrue(TryOnSemiAuto.jsonQuote("a\nb\tc\\d").contains("\\n"))
+        assertEquals(
+            "a\"b",
+            TryOnSemiAuto.jsonStringField("{\"k\":\"a\\\"b\"}", "k"),
+        )
+        // 配置判定分支
+        assertFalse(TryOnSemiAuto.Config("https://queue.example.com", "").isConfigured)
+        assertFalse(TryOnSemiAuto.Config("", "token").isConfigured)
+        assertTrue(TryOnSemiAuto.Config("https://queue.example.com", "token").isConfigured)
+        // 状态分类
+        assertTrue(TryOnRemoteState.QUEUED.isActive)
+        assertTrue(TryOnRemoteState.EXPIRED.isTerminal)
+        assertEquals(
+            TryOnRemoteState.QUEUED,
+            TryOnSemiAuto.converge(TryOnRemoteState.LOCAL_PENDING, TryOnRemoteState.QUEUED),
+        )
+    }
 }

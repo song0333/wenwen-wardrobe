@@ -105,9 +105,6 @@ kover {
                     "com.wenwen.wardrobe.MainActivity*",
                     "com.wenwen.wardrobe.update.UpdateClient*",
                     "com.wenwen.wardrobe.update.UpdateInstaller*",
-                    // 队列生产传输层与更新传输层同口径：真网络不进单测覆盖
-                    "com.wenwen.wardrobe.data.tryon.HttpTryOnTransport*",
-                    "com.wenwen.wardrobe.data.tryon.AndroidKeyStoreCipher*",
                     "*ComposableSingletons*",
                 )
             }
