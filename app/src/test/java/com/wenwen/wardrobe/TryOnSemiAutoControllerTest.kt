@@ -570,4 +570,18 @@ class TryOnSemiAutoControllerTest {
         assertTrue(message.contains("还没确认"))
         assertFalse(message.contains("还没发出去"))
     }
+
+    @Test fun refreshNotFoundWording() {
+        val transport = FakeTransport().apply {
+            statusResponse = TryOnHttpResponse(404, "{}")
+        }
+        val (controller, store, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.LOCAL_PENDING))
+        val outcome = controller.refresh("tryon-0123abcd", now)
+        val message = (outcome as TryOnSemiAutoController.Outcome.Failed).message
+        assertTrue(message.contains("找不到"))
+        assertFalse(message.contains("还在队列"))
+    }
 }
