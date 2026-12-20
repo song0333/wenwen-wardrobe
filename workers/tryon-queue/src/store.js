@@ -72,6 +72,18 @@ export class MemoryStore {
     this.records = new Map();
     this.objects = new Map(); // key -> { bytes, contentType }
     this.pendingDeletes = new Map(); // key -> { key, createdAt, lastAttemptAt, attempts }
+    // Extended surface (consent / markers / usage / audit), mirroring
+    // the Supabase adapter so handler behaviour is testable locally.
+    // DO+KV and D1+R2 adapters do not implement these yet; the handler
+    // fails closed (503) for marker/consent features on those stores.
+    this.consents = new Map(); // `${deviceIdHash}:${scope}` -> row
+    this.markers = new Map(); // markerId -> marker
+    this.usage = new Map(); // day -> { jobs, bytes }
+    this.audit = [];
+    this.supportsConsent = true;
+    this.supportsMarkers = true;
+    this.supportsUsage = true;
+    this.supportsAudit = true;
   }
 
   async get(id) {
@@ -158,6 +170,116 @@ export class MemoryStore {
 
   async removePendingDeletes(keys) {
     for (const key of keys) this.pendingDeletes.delete(key);
+  }
+
+  // ------------------------------------------------ extended surface
+  async listJobsByDevice(deviceIdHash) {
+    return [...this.records.values()]
+      .filter((r) => r.deviceIdHash === deviceIdHash &&
+        ["queued", "claimed", "result_ready"].includes(r.status))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map(clone);
+  }
+
+  async grantConsent({ deviceIdHash, scope, version, nowMs }) {
+    this.consents.set(`${deviceIdHash}:${scope}`, {
+      deviceIdHash, scope, version, grantedAt: nowMs, revokedAt: null,
+    });
+    return true;
+  }
+
+  async revokeConsent({ deviceIdHash, scope = null, nowMs }) {
+    let n = 0;
+    for (const row of this.consents.values()) {
+      if (row.deviceIdHash !== deviceIdHash) continue;
+      if (scope && row.scope !== scope) continue;
+      if (!row.revokedAt) { row.revokedAt = nowMs; n++; }
+    }
+    return n;
+  }
+
+  async checkConsent({ deviceIdHash, scope, version }) {
+    const row = this.consents.get(`${deviceIdHash}:${scope}`);
+    return !!row && !row.revokedAt && row.version === version;
+  }
+
+  // Synchronous check-and-add: concurrent reservations cannot both
+  // pass the cap (same critical-section reasoning as create()).
+  async reserveUsage({ day, jobs, bytes, maxJobs, maxBytes }) {
+    const cur = this.usage.get(day) ?? { jobs: 0, bytes: 0 };
+    if (cur.jobs + jobs > maxJobs || cur.bytes + bytes > maxBytes) return false;
+    this.usage.set(day, { jobs: cur.jobs + jobs, bytes: cur.bytes + bytes });
+    return true;
+  }
+
+  async createMarker(marker) {
+    const existing = this.markers.get(marker.markerId);
+    if (existing) {
+      const same = existing.deviceIdHash === marker.deviceIdHash &&
+        existing.sha256 === marker.sha256 && existing.role === marker.role;
+      return { created: false, conflict: !same, marker: clone(existing) };
+    }
+    const stored = { ...clone(marker), status: "active" };
+    this.markers.set(marker.markerId, stored);
+    return { created: true, conflict: false, marker: clone(stored) };
+  }
+
+  async getMarker(markerId) {
+    return clone(this.markers.get(markerId) ?? null);
+  }
+
+  async listMarkersByDevice(deviceIdHash) {
+    return [...this.markers.values()]
+      .filter((m) => m.deviceIdHash === deviceIdHash && m.status === "active")
+      .map(clone);
+  }
+
+  async listExpiredMarkers(nowMs, limit = 200) {
+    return [...this.markers.values()]
+      .filter((m) => m.status === "revoked" ||
+        (m.status === "active" && m.expiresAt <= nowMs))
+      .sort((a, b) => a.expiresAt - b.expiresAt)
+      .slice(0, limit)
+      .map(clone);
+  }
+
+  markerReferencedByLiveJob(markerId) {
+    return [...this.records.values()].some((r) =>
+      ["queued", "claimed", "result_ready"].includes(r.status) &&
+      (r.markerRefs ?? []).includes(markerId));
+  }
+
+  async revokeMarker(markerId, deviceIdHash, nowMs) {
+    const marker = this.markers.get(markerId);
+    if (!marker) return null;
+    if (deviceIdHash && marker.deviceIdHash !== deviceIdHash) return null;
+    marker.status = "revoked";
+    marker.revokedAt = nowMs;
+    const deletablePath = this.markerReferencedByLiveJob(markerId) ? null : marker.key;
+    return { marker: clone(marker), deletablePath };
+  }
+
+  async expireMarker(markerId, nowMs) {
+    const marker = this.markers.get(markerId);
+    if (!marker) return null;
+    if (marker.status === "active") marker.status = "expired";
+    const deletablePath = this.markerReferencedByLiveJob(markerId) ? null : marker.key;
+    if (deletablePath) this.markers.delete(markerId);
+    return { marker: clone(marker), deletablePath };
+  }
+
+  async removeMarkerRecord(markerId) {
+    this.markers.delete(markerId);
+  }
+
+  async addAudit(entry) {
+    this.audit.push(clone(entry));
+  }
+
+  async purgeAudit(beforeMs) {
+    const before = this.audit.length;
+    this.audit = this.audit.filter((a) => a.nowMs >= beforeMs);
+    return before - this.audit.length;
   }
 
   async putObject(key, bytes, contentType) {

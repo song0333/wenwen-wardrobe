@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-20 试穿队列 Supabase 存储、照片标记缓存与 App 对齐
+
+- 改了什么：workers/tryon-queue 新增 Supabase 存储适配（PostgREST 加 Storage REST，service_role 只走 Worker 密钥，表与 RPC 与私有桶定义在 supabase/schema.sql，RLS 全锁无策略，RPC 原子领取与状态转移表、删除 outbox、服务端同意、每日用量硬停），DO 加 KV 与 D1 加 R2 备选保留不删；照片标记缓存可选默认关，App 与 Worker 按 Worker 接口统一契约（标记 mk_ 随机串、设备标识 dev_ 本机生成不进备份、同意分次登记 queue v1 与 marker_person/marker_item v2、清单核对 hits/missing、缺失逐张补传、逐个撤销带 deletionPending 与 404 已删确认、建请求 meta 带 deviceId/consentVersion/schemaVersion 2 与 markerId）。App 隐私页加人物照与单品照缓存双开关（默认关、文案 v2 分开同意），换图删图删单品清空数据撤销标记，轮询退避 20 秒翻倍封顶 5 分钟。七条 P0 落点为限流熔断开关、显式路由与字段白名单、原子 claim、状态表、outbox 删除、服务端同意、超额硬停。新增 docs/TRYON-SUPABASE-MARKER.md 并在 docs/TRYON-SEMI-AUTO-QUEUE.md 补第 13 节。Worker node --test 72 个全过；App 标记单测随 PR CI 验证。
+- 为什么改：用户 2026-12-20 选半自动加 Supabase 试一下，并提出本地标记引用云端缓存减少重复传照片；codex 讨论结论为标记做队列可选缓存、不做跨设备同步与结果复用，七条 P0 为落码必改项。两线接口形状不一致（App 批量 photo-cache 与 Worker 标记接口），集成时以带设备绑定与服务端同意的 Worker 接口为准统一。
+- 影响页面：隐私与数据页新增两个缓存开关行与同意弹窗，试穿页轮询间隔变化；不改设计令牌。私有桶 tryon-private 已建并确认非公开；未部署 Worker、未执行建表 RPC、未绑卡，标记缓存默认关，朋友知情同意未确认不启用上传，Supabase 额度与 RLS 实测、电信直连、真机整圈未验。
+- 谁确认：用户 2026-12-20 派工实现与集成收口；同意文案版本 2 与标记缓存启用待朋友确认后冻结。
+- 关联 PR：Refs #261 #264 #265 #267，本 PR 链接见 PR 描述。
+
 ## 2026-12-20 一件多图封面段4备份恢复、文件清理与试穿用图（Issue #272，父 #268）
 
 - 改了什么：备份格式升 v2，单品带 photos 照片组全行与全部角度图文件，旧 v1 备份恢复回填封面行、合并胜出保留本机角度图只对齐封面，v2 包在旧应用按太新拒绝；恢复校验封面恰一、封面哈希一致、同件活哈希不重复、照片 id 唯一、角度说明与种类合规，坏包整包拒绝。删图墓碑保留三十天，启动维护超期删行，文件按引用计数清理并保护待确认队列与草稿哈希，未知孤儿不自动批量删。试穿选图封面必带、每件至多补一张细节图或上身图，半自动与手动分享单品图至多 5 张封面优先，截断明示，手动指令标注每张角度；不改 workers 契约，与 PR #276 的 DO+KV 存储串行不重叠。

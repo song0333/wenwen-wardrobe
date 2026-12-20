@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.data.tryon
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.security.SecureRandom
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -91,12 +92,13 @@ data class TryOnConsentRecord(
  * 不写死生产地址和令牌，未配置时功能关闭，手动队列不受影响。
  */
 class TryOnSemiAutoStore(
-    private val filesDir: File,
+    val filesDir: File,
     private val cipher: SecretCipher = AndroidKeyStoreCipher(),
 ) {
     private val dir: File get() = File(filesDir, DIR)
     private val configFile: File get() = File(dir, "config.properties")
     private val consentFile: File get() = File(dir, "consent.properties")
+    private val deviceIdFile: File get() = File(dir, "device-id.properties")
     private val recordsFile: File get() = File(dir, "remote-records.jsonl")
     val personPhotoFile: File get() = File(dir, "person-photo.jpg")
 
@@ -160,6 +162,25 @@ class TryOnSemiAutoStore(
             "version=${record.version}\nconsentedAt=${record.consentedAtMillis}\n" +
                 "revokedAt=${record.revokedAtMillis}\n",
         )
+    }
+
+    /**
+     * 本机随机队列设备标识：首次用到时生成并存私有目录，不进备份包，
+     * 换机恢复不继承（服务端标记与同意按旧设备哈希登记，新设备首次
+     * 试穿按缺失补传）。它只是归属定位，服务端只存哈希，不是令牌，
+     * 拿到它也取不了照片。清空数据不轮换它，否则待删标记会失去
+     * 归属没法确认删除；卸载 App 即随私有目录消失。
+     */
+    @Synchronized
+    fun deviceId(): String {
+        val existing = readProps(deviceIdFile)["deviceId"].orEmpty()
+        if (existing.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return existing
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val generated = "dev_" + bytes.joinToString("") { "%02x".format(it) }
+        dir.mkdirs()
+        writeAtomic(deviceIdFile, "deviceId=$generated\n")
+        return generated
     }
 
     fun hasPersonPhoto(): Boolean = personPhotoFile.isFile && personPhotoFile.length() > 0L

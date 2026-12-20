@@ -76,6 +76,11 @@ class TryOnSemiAutoControllerTest {
             calls += "post:$url"
             return if (url.endsWith("/ack")) ackResponse else cancelResponse
         }
+
+        override fun postJson(url: String, token: String, json: String): TryOnHttpResponse {
+            calls += "json:$url"
+            return TryOnHttpResponse(200, "{}")
+        }
     }
 
     private fun fixture(transport: FakeTransport = FakeTransport()): Triple<
@@ -86,7 +91,10 @@ class TryOnSemiAutoControllerTest {
         val controller = TryOnSemiAutoController(
             store = store,
             queueStore = queueStore,
-            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = transport),
+            client = TryOnSemiAutoClient(
+                config = { store.loadConfig() }, transport = transport,
+                deviceId = { store.deviceId() },
+            ),
             imageValidator = { true },
         )
         return Triple(controller, store, queueStore)
@@ -160,7 +168,9 @@ class TryOnSemiAutoControllerTest {
         assertTrue(meta.contains("\"field\":\"photo0\""))
         assertTrue(meta.contains("\"role\":\"person\""))
         assertTrue(meta.contains("\"role\":\"item\""))
-        assertFalse(meta.contains("consent"))
+        assertTrue(meta.contains("\"deviceId\":\"dev_"))
+        assertTrue(meta.contains("\"consentVersion\":1"))
+        assertFalse(meta.contains("markerId"))
         assertEquals("secret-token", transport.lastToken)
         // 重复上传不重复建单
         val again = controller.upload(request(), jpeg, listOf(jpeg), now)
@@ -319,7 +329,11 @@ class TryOnSemiAutoControllerTest {
         assertFalse(controller.hasPersonPhoto())
         controller.savePersonPhoto(jpeg)
         assertTrue(controller.hasPersonPhoto())
-        assertTrue(controller.deletePersonPhoto())
+        assertTrue(
+            controller.deletePersonPhoto(now) is
+                TryOnSemiAutoController.Outcome.Ok,
+        )
+        assertFalse(controller.hasPersonPhoto())
         assertFalse(controller.hasPersonPhoto())
     }
 
@@ -638,6 +652,8 @@ class TryOnSemiAutoControllerTest {
             override fun get(url: String, token: String, acceptBytes: Boolean):
                 TryOnHttpResponse = throw java.io.IOException("down")
             override fun postEmpty(url: String, token: String):
+                TryOnHttpResponse = throw java.io.IOException("down")
+            override fun postJson(url: String, token: String, json: String):
                 TryOnHttpResponse = throw java.io.IOException("down")
         }
         val (controller, store, queueStore) = fixture()

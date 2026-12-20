@@ -37,6 +37,43 @@ object TryOnSemiAuto {
     /** 前台轮询间隔，契约下限 20 秒。 */
     const val POLL_INTERVAL_MILLIS: Long = 20_000L
 
+    /** 轮询退避上限：状态没变化或查失败时逐步拉长，最多 5 分钟查一次。 */
+    const val POLL_MAX_INTERVAL_MILLIS: Long = 300_000L
+
+    /**
+     * 轮询退避：连续 [unchangedOrFailed] 次没变化/失败后，下一次等待
+     * 20 秒起翻倍封顶 5 分钟。状态一变或手动刷新就清零回 20 秒，
+     * 不在后台常驻，回前台由页面重新触发。
+     */
+    fun pollDelayMillis(unchangedOrFailed: Int): Long {
+        var delay = POLL_INTERVAL_MILLIS
+        repeat(unchangedOrFailed.coerceIn(0, 10)) {
+            delay = (delay * 2).coerceAtMost(POLL_MAX_INTERVAL_MILLIS)
+        }
+        return delay
+    }
+
+    /** 照片标记缓存同意文案版本 2（服务端 marker_person/marker_item 作用域），与上传同意 v1 分开登记，默认关。 */
+    const val CACHE_CONSENT_VERSION: Int = 2
+
+    /** 缓存保留上限 7 天，与排队过期窗口一致，到期按缺失补传不自动续。 */
+    const val CACHE_TTL_MILLIS: Long = 7L * 24 * 60 * 60 * 1000
+
+    const val CACHE_CONSENT_TEXT_PERSON: String =
+        "人物照缓存是单独开关，默认关闭。打开后，你第一次试穿时选的人物照会" +
+            "留在排队服务里最多 7 天，下次试穿只发一个随机标记，不用重复上传" +
+            "这张照片。标记本身不能用来下载照片，取图仍要过队列的令牌和同意检查。" +
+            "换人物照、删除人物照或关掉这个开关时，旧标记立即失效，队列里的" +
+            "缓存会删掉；删除没确认时会如实提示并自动重试。生成时 Marley 仍要在" +
+            "聊天里打开照片，聊天记录里的那份不随缓存删除，这一点和上传同意里说的一样。"
+
+    const val CACHE_CONSENT_TEXT_ITEM: String =
+        "单品照缓存是单独开关，默认关闭。打开后，你试穿时实际选中的单品照片会" +
+            "留在排队服务里最多 7 天，下次同一件衣服再试穿只发随机标记，不用重复" +
+            "上传。没选中的衣服照片不会提前上传，整个衣橱不会发出去。换照片、" +
+            "删单品或关掉这个开关时，旧标记立即失效，队列里的缓存会删掉；" +
+            "删除没确认时会如实提示并自动重试。标记本身不能用来下载照片。"
+
     const val MAX_PHOTOS: Int = 6
     const val MAX_PHOTO_BYTES: Long = 5L * 1024 * 1024
     const val MAX_TOTAL_BYTES: Long = 15L * 1024 * 1024
@@ -109,8 +146,17 @@ object TryOnSemiAuto {
     /**
      * Workers meta JSON。只含允许字段；note 带单品清单供旁聊对照，截断到 200 字。
      * outfitId 不合 Workers 字符集时省略，不让整单被拒。
+     * deviceId 是本机随机队列标识（服务端只存哈希），consentVersion 是
+     * 上传同意文案版本；服务端同意门槛靠这两项核对（契约
+     * docs/TRYON-SUPABASE-MARKER.md，Worker 接口为准）。
      */
-    fun metaJson(requestId: String, outfitId: String, itemNames: List<String>, photos: List<UploadPhoto>): String {
+    fun metaJson(
+        requestId: String,
+        outfitId: String,
+        itemNames: List<String>,
+        photos: List<UploadPhoto>,
+        deviceId: String = "",
+    ): String {
         val note = ("单品：" + itemNames.joinToString("、")).take(200)
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
@@ -118,6 +164,7 @@ object TryOnSemiAuto {
                 append(",\"outfitId\":").append(jsonQuote(outfitId))
             }
             append(",\"note\":").append(jsonQuote(note))
+            appendDeviceAndConsent(deviceId)
             append(",\"photos\":[")
             photos.forEachIndexed { index, photo ->
                 if (index > 0) append(',')
@@ -128,6 +175,183 @@ object TryOnSemiAuto {
             append("]}")
         }
     }
+
+    private fun StringBuilder.appendDeviceAndConsent(deviceId: String) {
+        if (deviceId.isNotBlank()) {
+            append(",\"deviceId\":").append(jsonQuote(deviceId))
+            append(",\"consentVersion\":").append(CONSENT_VERSION)
+        }
+    }
+
+    /**
+     * 建请求清单里的一张照片，与 Worker meta 同形：
+     * 内联照片带 field（multipart 里有对应 photoN 文件），
+     * 缓存照片带 markerId（不带文件，服务端按标记取已缓存照片）。
+     * 两者都带 role 与 sha256，服务端校验归属设备、角色与内容一致才受理。
+     */
+    sealed interface PhotoEntry {
+        val role: String
+        val sha256: String
+
+        data class Inline(
+            val field: String,
+            override val role: String,
+            override val sha256: String,
+        ) : PhotoEntry
+
+        data class Cached(
+            val marker: String,
+            override val role: String,
+            override val sha256: String,
+        ) : PhotoEntry
+    }
+
+    /**
+     * 带标记清单的 meta JSON。全部命中缓存时 multipart 只剩这一份 meta，
+     * 一张照片字节都不发；混合时只发内联那几张的文件。
+     * schemaVersion 2 标明标记扩展形状，旧 Worker 不认 markerId 字段会
+     * 明确拒绝，App 据此退手动，不静默改回整包上传。
+     */
+    fun metaJsonWithEntries(
+        requestId: String,
+        outfitId: String,
+        itemNames: List<String>,
+        entries: List<PhotoEntry>,
+        deviceId: String = "",
+    ): String {
+        val note = ("单品：" + itemNames.joinToString("、")).take(200)
+        return buildString {
+            append("{\"id\":").append(jsonQuote(requestId))
+            if (outfitId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
+                append(",\"outfitId\":").append(jsonQuote(outfitId))
+            }
+            append(",\"note\":").append(jsonQuote(note))
+            append(",\"schemaVersion\":2")
+            appendDeviceAndConsent(deviceId)
+            append(",\"photos\":[")
+            entries.forEachIndexed { index, entry ->
+                if (index > 0) append(',')
+                append('{')
+                when (entry) {
+                    is PhotoEntry.Inline ->
+                        append("\"field\":").append(jsonQuote(entry.field))
+                    is PhotoEntry.Cached ->
+                        append("\"markerId\":").append(jsonQuote(entry.marker))
+                }
+                append(",\"role\":").append(jsonQuote(entry.role))
+                append(",\"sha256\":").append(jsonQuote(entry.sha256))
+                append('}')
+            }
+            append("]}")
+        }
+    }
+
+    /** 清单校验：张数、恰好一张人物照、至少一张单品、标记格式与角色命名空间。 */
+    fun validateEntries(entries: List<PhotoEntry>): String? {
+        if (entries.size > MAX_PHOTOS) return "照片太多，最多发 $MAX_PHOTOS 张"
+        if (entries.count { it.role == "person" } != 1) return "需要恰好一张人物照"
+        if (entries.none { it.role == "item" }) {
+            return "这套搭配还没有真实单品照片，没法上传，可以改走手动转发"
+        }
+        if (entries.any { it.role !in setOf("person", "item") }) return "照片角色不对"
+        if (entries.any { !it.sha256.matches(Regex("[0-9a-f]{64}")) }) {
+            return "有一张照片校验信息不对，没法上传，可以改走手动转发"
+        }
+        val markers = entries.filterIsInstance<PhotoEntry.Cached>().map { it.marker }
+        if (markers.any { !TryOnPhotoMarkers.isValidMarker(it) }) {
+            return "照片标记不对，没法上传，可以改走手动转发"
+        }
+        if (markers.size != markers.toSet().size) return "照片标记重复，没法上传"
+        return null
+    }
+
+    /**
+     * 服务端同意登记请求（POST /v1/consent）：只发设备标识、作用域与
+     * 文案版本，不发照片。上传同意 queue 是 v1，标记缓存
+     * marker_person/marker_item 是 v2，版本不同必须分次登记。
+     */
+    fun consentGrantJson(deviceId: String, scopes: List<String>, version: Int): String =
+        buildString {
+            append("{\"deviceId\":").append(jsonQuote(deviceId))
+            append(",\"scopes\":[")
+            scopes.forEachIndexed { index, scope ->
+                if (index > 0) append(',')
+                append(jsonQuote(scope))
+            }
+            append("],\"version\":").append(version).append('}')
+        }
+
+    /** 服务端同意撤回请求（POST /v1/consent/revoke），scope 为空表示全部。 */
+    fun consentRevokeJson(deviceId: String, scope: String?): String = buildString {
+        append("{\"deviceId\":").append(jsonQuote(deviceId))
+        if (scope != null) append(",\"scope\":").append(jsonQuote(scope))
+        append('}')
+    }
+
+    /**
+     * 增量清单核对请求（POST /v1/markers/check）：只发标记、角色、哈希，
+     * 不发照片字节、不发本地来源。服务端回 hits/missing 标记数组
+     * （含过期与他人标记同形），App 只补传缺失那几张。
+     */
+    fun cacheCheckJson(deviceId: String, markers: List<TryOnPhotoMarker>): String =
+        buildString {
+            append("{\"deviceId\":").append(jsonQuote(deviceId))
+            append(",\"markers\":[")
+            markers.forEachIndexed { index, marker ->
+                if (index > 0) append(',')
+                append("{\"markerId\":").append(jsonQuote(marker.marker))
+                append(",\"role\":").append(jsonQuote(marker.scope.wireName))
+                append(",\"sha256\":").append(jsonQuote(marker.sha256))
+                append('}')
+            }
+            append("]}")
+        }
+
+    /**
+     * 单张标记补传 meta（POST /v1/markers，文件字段名 photo）：
+     * 一次一张，服务端确认后回 markerId 与 expiresAt（ISO 时间）。
+     */
+    fun markerUploadMetaJson(
+        deviceId: String,
+        marker: TryOnPhotoMarker,
+        photo: UploadPhoto,
+    ): String = buildString {
+        append("{\"markerId\":").append(jsonQuote(marker.marker))
+        append(",\"deviceId\":").append(jsonQuote(deviceId))
+        append(",\"role\":").append(jsonQuote(marker.scope.wireName))
+        append(",\"sha256\":").append(jsonQuote(photo.sha256))
+        append(",\"consentVersion\":").append(CACHE_CONSENT_VERSION)
+        append('}')
+    }
+
+    /** 单个标记撤销请求（POST /v1/markers/:markerId/revoke）。 */
+    fun markerRevokeJson(deviceId: String): String =
+        "{\"deviceId\":" + jsonQuote(deviceId) + "}"
+
+    /** 解析服务端 ISO 到期时间（expiresAt），取不到或格式不对返回 null。 */
+    fun parseIsoMillis(json: String, field: String): Long? {
+        val raw = jsonStringField(json, field) ?: return null
+        return try {
+            java.time.Instant.parse(raw).toEpochMilli()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** 从响应 JSON 里取字符串数组字段（hits/missing 等），取不到返回空。 */
+    fun jsonStringArrayField(json: String, field: String): List<String> {
+        val arrayPattern = Regex(
+            "\"" + Regex.escape(field) + "\"\\s*:\\s*\\[([^\\]]*)\\]",
+        )
+        val body = arrayPattern.find(json)?.groupValues?.get(1) ?: return emptyList()
+        return Regex("\"((?:\\\\.|[^\"\\\\])*)\"").findAll(body)
+            .map { it.groupValues[1] }.toList()
+    }
+
+    /** 从响应 JSON 里取整数字段（expiresAtMillis 等），取不到返回 null。 */
+    fun jsonLongField(json: String, field: String): Long? =
+        Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*(-?\\d+)")
+            .find(json)?.groupValues?.get(1)?.toLongOrNull()
 
     /** 上传内容指纹：角色与照片哈希序列的哈希，重试同 id 必须一致。 */
     fun uploadContentHash(photos: List<UploadPhoto>): String =

@@ -23,6 +23,18 @@ compatibility_date = "2025-01-01"
 [vars]
 # Soft per-token rate limit (per isolate, per minute). See README limits.
 RATE_LIMIT_PER_MINUTE = "120"
+# Photo marker cache: optional, OFF unless explicitly enabled.
+# MARKER_CACHE_ENABLED = "1"
+# MARKER_TTL_DAYS = "7"            # hard-capped at 7, can only shrink
+# Daily hard-stop caps, set below the actual platform quota after
+# re-checking it at deployment time. Over the cap: 503, manual queue.
+# MAX_JOBS_PER_DAY = "20"
+# MAX_BYTES_PER_DAY = "209715200"
+# One-key kill switch: blocks create/claim/result, keeps cancel/ack.
+# QUEUE_KILL_SWITCH = "1"
+# Server-checkable consent: required by default on the Supabase
+# path; "0" is a demo-photo-trial opt-out only.
+# REQUIRE_SERVER_CONSENT = "1"
 
 # --- Durable Object: request records + pending_deletes (SQLite) ---
 [[durable_objects.bindings]]

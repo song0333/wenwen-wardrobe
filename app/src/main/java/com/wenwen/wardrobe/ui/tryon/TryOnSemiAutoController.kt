@@ -1,6 +1,12 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import com.wenwen.wardrobe.data.tryon.TryOnCacheConsentRecord
+import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnConsentRecord
+import com.wenwen.wardrobe.data.tryon.TryOnMarkerState
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarker
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkerStore
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
@@ -18,7 +24,11 @@ import java.io.File
 class TryOnSemiAutoController(
     private val store: TryOnSemiAutoStore,
     private val queueStore: TryOnQueueStore,
-    private val client: TryOnSemiAutoClient = TryOnSemiAutoClient(config = { store.loadConfig() }),
+    /** 照片标记映射与缓存同意，与队列同私有目录，不进备份。 */
+    private val markerStore: TryOnPhotoMarkerStore = TryOnPhotoMarkerStore(store.filesDir),
+    private val client: TryOnSemiAutoClient = TryOnSemiAutoClient(
+        config = { store.loadConfig() }, deviceId = { store.deviceId() },
+    ),
     /** 结果图真解码校验，宿主注入；默认只查文件头。 */
     private val imageValidator: (File) -> Boolean = {
         TryOnManualQueueController.isSupportedImageFile(it)
@@ -27,14 +37,248 @@ class TryOnSemiAutoController(
     /** 上传、刷新、取消、撤回串行，避免网络返回覆盖取消终态。 */
     private val lock = Any()
 
+    /** 轮询退避计数：状态没变化或查失败累加，状态变化/手动刷新清零。 */
+    private var pollStreak: Int = 0
+    private var pollFloorMillis: Long = 0L
+
+    /** 下一次自动轮询等待时长（退避后），页面定时器按这个等。 */
+    fun nextPollDelayMillis(): Long = synchronized(lock) {
+        maxOf(TryOnSemiAuto.pollDelayMillis(pollStreak), pollFloorMillis)
+    }
+
     fun config(): TryOnSemiAuto.Config = store.loadConfig()
     fun saveConfig(config: TryOnSemiAuto.Config) = store.saveConfig(config)
     fun consent(): TryOnConsentRecord = store.loadConsent()
     fun recordConsent(nowMillis: Long): TryOnConsentRecord = store.recordConsent(nowMillis)
     fun hasPersonPhoto(): Boolean = store.hasPersonPhoto()
     fun personPhotoFile(): File = store.personPhotoFile
-    fun savePersonPhoto(jpegBytes: ByteArray) = store.savePersonPhoto(jpegBytes)
-    fun deletePersonPhoto(): Boolean = store.deletePersonPhoto()
+
+    fun cacheConsent(): TryOnCacheConsentRecord = markerStore.loadCacheConsent()
+
+    /** 本地标记映射（只读查看/测试），标记不进日志与界面文案。 */
+    fun photoMarkers(): List<TryOnPhotoMarker> = markerStore.loadMarkers()
+
+    /**
+     * 保存/更换人物照。内容变了就是新版本：旧人物照标记立即本地撤销，
+     * 服务端缓存删除确认不了的留待删队列，如实写进结果，不假装已删。
+     * 同内容重复保存不撤销已有标记。
+     */
+    fun savePersonPhoto(
+        jpegBytes: ByteArray,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Outcome = synchronized(lock) {
+        val newHash = TryOnSemiAuto.sha256Hex(jpegBytes)
+        val changed = markerStore.activeMarkerFor(
+            TryOnCacheScope.PERSON, TryOnPhotoMarkers.PERSON_SOURCE_KEY,
+        )?.let { it.sha256 != newHash } ?: false
+        store.savePersonPhoto(jpegBytes)
+        if (!changed) {
+            Outcome.Ok("人物照已存到本机。")
+        } else {
+            revokeMarkersLocked(nowMillis) { it.scope == TryOnCacheScope.PERSON }
+            val confirmed = flushPendingDeletesLocked(nowMillis)
+            Outcome.Ok(
+                if (confirmed) {
+                    "人物照已更换，旧人物照的缓存标记已撤销，队列里的旧缓存已删除。"
+                } else {
+                    "人物照已更换，旧人物照的缓存标记已撤销；" +
+                        "队列里的旧缓存删除还没确认，下次刷新试穿队列会自动重试删除。"
+                },
+            )
+        }
+    }
+
+    /** 删除人物照：先撤销人物照标记，再删本机文件，服务端删除未确认如实说。 */
+    fun deletePersonPhoto(
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Outcome = synchronized(lock) {
+        revokeMarkersLocked(nowMillis) { it.scope == TryOnCacheScope.PERSON }
+        val deleted = store.deletePersonPhoto()
+        val confirmed = flushPendingDeletesLocked(nowMillis)
+        when {
+            !deleted -> Outcome.Failed("人物照没删掉，再试一次。缓存标记已撤销，不会再用。")
+            confirmed -> Outcome.Ok("人物照已从本机删除，缓存标记已撤销，队列里的缓存已删除。")
+            else -> Outcome.Ok(
+                "人物照已从本机删除，缓存标记已撤销；队列里的缓存删除还没确认，" +
+                    "下次刷新试穿队列会自动重试删除。",
+            )
+        }
+    }
+
+    /**
+     * 开关照片缓存同意（人物照/单品分开，默认关）。
+     * 打开只记同意，不预上传任何照片，首次试穿时才按需上传选中的那几张；
+     * 关掉立即撤销该类全部标记并尝试删服务端缓存，未确认如实计数。
+     */
+    fun setCacheConsent(
+        scope: TryOnCacheScope,
+        enabled: Boolean,
+        nowMillis: Long,
+    ): Outcome = synchronized(lock) {
+        val current = markerStore.loadCacheConsent()
+        if (enabled) {
+            if (!consent().isConsented) {
+                return@synchronized Outcome.Failed(
+                    "先同意上传照片，再打开${scope.label}缓存。没同意之前照片不会上传，" +
+                        "也可以继续手动转发。",
+                )
+            }
+            val base = if (current.version == TryOnSemiAuto.CACHE_CONSENT_VERSION) {
+                current
+            } else {
+                // 文案升版后旧同意不自动延续到新版，另一类也要重新同意。
+                TryOnCacheConsentRecord(version = TryOnSemiAuto.CACHE_CONSENT_VERSION)
+            }
+            val next = when (scope) {
+                TryOnCacheScope.PERSON ->
+                    base.copy(personConsentedAtMillis = nowMillis)
+                TryOnCacheScope.ITEM ->
+                    base.copy(itemConsentedAtMillis = nowMillis)
+            }
+            markerStore.saveCacheConsent(next)
+            Outcome.Ok(
+                "${scope.label}缓存已打开。不会现在上传，第一次试穿时只上传选中的" +
+                    "${scope.label}，之后只发标记。随时可以关掉。",
+            )
+        } else {
+            val next = when (scope) {
+                TryOnCacheScope.PERSON ->
+                    current.copy(personRevokedAtMillis = nowMillis)
+                TryOnCacheScope.ITEM ->
+                    current.copy(itemRevokedAtMillis = nowMillis)
+            }
+            markerStore.saveCacheConsent(next)
+            revokeMarkersLocked(nowMillis) { it.scope == scope }
+            // 服务端同意一并撤回（尽力而为）：成功则服务端直接删该类
+            // 缓存，失败靠下面的逐标记撤销删对象，本地开关已关不会再用。
+            revokeServerConsentLocked("marker_${scope.wireName}")
+            val confirmed = flushPendingDeletesLocked(nowMillis)
+            Outcome.Ok(
+                if (confirmed) {
+                    "${scope.label}缓存已关掉，标记已撤销，队列里的缓存已删除。" +
+                        "之后试穿恢复每次上传照片，或改走手动转发。"
+                } else {
+                    "${scope.label}缓存已关掉，标记已撤销；队列里的缓存删除还没确认，" +
+                        "下次刷新试穿队列会自动重试删除。"
+                },
+            )
+        }
+    }
+
+    /**
+     * 单品照片被换掉/删掉时撤销该单品全部标记（封面与角度图）。
+     * 只做本地撤销不发网络，不拖慢删单品操作；服务端删除进待删队列，
+     * 下次上传/刷新队列时重试。撤销后恢复单品也不复活旧标记，
+     * 下次试穿重新上传建新标记。
+     */
+    fun onItemPhotosChanged(itemId: String, nowMillis: Long): Int =
+        synchronized(lock) { revokeItemMarkersLocked(itemId, nowMillis) }
+
+    fun onItemPhotosRemoved(itemId: String, nowMillis: Long): Int =
+        synchronized(lock) { revokeItemMarkersLocked(itemId, nowMillis) }
+
+    private fun revokeItemMarkersLocked(itemId: String, nowMillis: Long): Int =
+        revokeMarkersLocked(nowMillis) {
+            it.scope == TryOnCacheScope.ITEM &&
+                it.sourceKey.startsWith("$itemId#")
+        }
+
+    /** 清空全部数据时一并撤回缓存同意与全部标记，不让缓存活过清空。 */
+    fun onClearAllData(nowMillis: Long): Outcome = synchronized(lock) {
+        val current = markerStore.loadCacheConsent()
+        markerStore.saveCacheConsent(
+            current.copy(
+                personRevokedAtMillis = nowMillis,
+                itemRevokedAtMillis = nowMillis,
+            ),
+        )
+        revokeMarkersLocked(nowMillis) { true }
+        val confirmed = flushPendingDeletesLocked(nowMillis)
+        Outcome.Ok(
+            if (confirmed) {
+                "试穿照片缓存已撤销并删除。"
+            } else {
+                "试穿照片缓存标记已撤销；队列里的缓存删除还没确认，" +
+                    "下次刷新试穿队列会自动重试删除。"
+            },
+        )
+    }
+
+    /** 撤销符合条件的活标记，返回新撤销条数。已撤销的不重复处理。 */
+    private fun revokeMarkersLocked(
+        nowMillis: Long,
+        predicate: (TryOnPhotoMarker) -> Boolean,
+    ): Int {
+        val markers = markerStore.loadMarkers()
+        var count = 0
+        val next = markers.map { marker ->
+            if (marker.state != TryOnMarkerState.REVOKED && predicate(marker)) {
+                count++
+                marker.copy(
+                    state = TryOnMarkerState.REVOKED,
+                    deletePending = true,
+                    updatedAtMillis = nowMillis,
+                )
+            } else {
+                marker
+            }
+        }
+        if (count > 0) markerStore.saveMarkers(next)
+        return count
+    }
+
+    /** 尽力撤回服务端同意；未配置或失败不抛，本地撤回已生效。 */
+    private fun revokeServerConsentLocked(scope: String?) {
+        if (!config().isConfigured) return
+        try {
+            client.revokeConsent(scope)
+        } catch (e: Exception) {
+            // 服务端记录可能残留，但本地同意已撤、标记已撤销，
+            // 逐标记删除与待删重试仍会清掉缓存对象。
+        }
+    }
+
+    /**
+     * 重试待删标记的服务端删除，逐个撤销（Worker 接口
+     * POST /v1/markers/:markerId/revoke）。未配置或没待删时不发请求；
+     * 全部确认返回 true，还有没确认的返回 false 并保留待删记录。
+     * 404 表示服务端已无此标记，按已删除确认；deletionPending 表示
+     * 还有在途请求引用，保留待删下次再试，不假装已删。
+     */
+    private fun flushPendingDeletesLocked(nowMillis: Long): Boolean {
+        val pending = markerStore.pendingDeletes()
+        if (pending.isEmpty()) return true
+        if (!config().isConfigured) return false
+        val confirmedIds = mutableSetOf<String>()
+        for (marker in pending) {
+            val response = try {
+                client.revokeMarker(marker.marker)
+            } catch (e: Exception) {
+                continue
+            }
+            val deletionPending = response.body.contains(
+                Regex("\"deletionPending\"\\s*:\\s*true"),
+            )
+            if (response.status == 404 ||
+                (response.isSuccess && !deletionPending)
+            ) {
+                confirmedIds += marker.marker
+            }
+        }
+        if (confirmedIds.isNotEmpty()) {
+            markerStore.saveMarkers(
+                markerStore.loadMarkers().map { marker ->
+                    if (marker.marker in confirmedIds) {
+                        marker.copy(deletePending = false, updatedAtMillis = nowMillis)
+                    } else {
+                        marker
+                    }
+                },
+            )
+        }
+        return confirmedIds.size == pending.size
+    }
+
     fun records(): List<TryOnRemoteRecord> = store.loadRecords()
     fun recordFor(id: String): TryOnRemoteRecord? = store.recordFor(id)
     fun activeRecords(): List<TryOnRemoteRecord> =
@@ -49,18 +293,27 @@ class TryOnSemiAutoController(
      * 上传一条已本地落盘的请求。调用前须已同意且已配置；
      * 未同意、未配置、无真实单品照都在这里诚实拦下，不发网络请求。
      */
+    /**
+     * [itemSourceKeys] 与 [itemJpegs] 一一对应的本地来源槽位
+     * （itemId#cover / itemId#detail），只存本地映射不上网；
+     * 不传时按内容哈希作槽位，换图撤销靠显式钩子与人物照路径。
+     */
     fun upload(
         request: TryOnRequest,
         personJpeg: ByteArray?,
         itemJpegs: List<ByteArray>,
         nowMillis: Long,
-    ): Outcome = synchronized(lock) { uploadLocked(request, personJpeg, itemJpegs, nowMillis) }
+        itemSourceKeys: List<String> = emptyList(),
+    ): Outcome = synchronized(lock) {
+        uploadLocked(request, personJpeg, itemJpegs, nowMillis, itemSourceKeys)
+    }
 
     private fun uploadLocked(
         request: TryOnRequest,
         personJpeg: ByteArray?,
         itemJpegs: List<ByteArray>,
         nowMillis: Long,
+        itemSourceKeys: List<String>,
     ): Outcome {
         if (!consent().isConsented) {
             return Outcome.Failed("还没同意上传照片，照片没有发出去。可以改走手动转发")
@@ -100,8 +353,40 @@ class TryOnSemiAutoController(
             contentHash = contentHash,
         )
         store.upsertRecord(local)
+        // 待删的旧缓存先重试删除；删不掉不挡新请求，待删记录保留下次再试。
+        flushPendingDeletesLocked(nowMillis)
+        // 服务端同意登记（queue v1，只发设备标识不发照片）：本地已同意
+        // 才走到这里。登记失败不单独挡单，建请求时服务端门槛会如实
+        // 拒绝（不支持服务端同意的旧存储则照常受理）。
+        try {
+            client.grantConsent(listOf("queue"), TryOnSemiAuto.CONSENT_VERSION)
+        } catch (e: Exception) {
+            // 网络不通时建请求也会失败并如实提示，不在这里提前下结论。
+        }
+        val cacheConsent = markerStore.loadCacheConsent()
+        val useCache = cacheConsent.anyConsented
+        val resolved = if (useCache) {
+            when (val result = resolveCacheEntriesLocked(
+                photos = photos,
+                itemSourceKeys = itemSourceKeys,
+                cacheConsent = cacheConsent,
+                nowMillis = nowMillis,
+            )) {
+                is CacheResolution.Failed -> return Outcome.Failed(result.message, local)
+                is CacheResolution.Ok -> result
+            }
+        } else {
+            null
+        }
         val response = try {
-            client.createRequest(request.id, request.outfitId, request.itemNames, photos)
+            if (resolved != null) {
+                client.createRequestWithEntries(
+                    request.id, request.outfitId, request.itemNames,
+                    resolved.entries, resolved.inlinePhotos,
+                )
+            } else {
+                client.createRequest(request.id, request.outfitId, request.itemNames, photos)
+            }
         } catch (e: Exception) {
             // 响应丢失时服务端可能已接收，不说成确定没发出去。
             return Outcome.Failed(
@@ -135,15 +420,259 @@ class TryOnSemiAutoController(
             updatedAtMillis = nowMillis,
         )
         store.upsertRecord(next)
-        return Outcome.Ok("已发到试穿队列，请求 ${request.id}：${next.state.label}。", next)
+        val cacheNote = when {
+            resolved == null -> ""
+            resolved.inlinePhotos.isEmpty() -> "这次照片都命中缓存，只发了标记清单，没有重复上传照片。"
+            resolved.entries.any { it is TryOnSemiAuto.PhotoEntry.Cached } ->
+                "命中的照片只发了标记，没命中的已补传进缓存。"
+            else -> ""
+        }
+        return Outcome.Ok(
+            "已发到试穿队列，请求 ${request.id}：${next.state.label}。$cacheNote",
+            next,
+        )
+    }
+
+    private sealed interface CacheResolution {
+        data class Ok(
+            val entries: List<TryOnSemiAuto.PhotoEntry>,
+            val inlinePhotos: List<TryOnSemiAuto.UploadPhoto>,
+        ) : CacheResolution
+
+        data class Failed(val message: String) : CacheResolution
+    }
+
+    /**
+     * 标记缓存增量协议：同意了缓存的那类照片先发标记清单核对，
+     * 服务端回缺失（含过期）才补传那几张，命中就只发标记建请求。
+     * 没同意缓存的那类仍内联上传。核对或补传失败不静默改回整包上传，
+     * 如实失败并退手动/关缓存重试，避免保留口径被悄悄改变。
+     */
+    /** 补传确认的标记落本地：状态已缓存，到期以服务端 expiresAt 为准封顶 7 天。 */
+    private fun saveStoredMarkersLocked(expiryByMarker: Map<String, Long>, nowMillis: Long) {
+        markerStore.saveMarkers(
+            markerStore.loadMarkers().map { marker ->
+                val expiry = expiryByMarker[marker.marker]
+                if (expiry != null && marker.state != TryOnMarkerState.REVOKED) {
+                    marker.copy(
+                        state = TryOnMarkerState.CACHED,
+                        expiresAtMillis = expiry,
+                        updatedAtMillis = nowMillis,
+                    )
+                } else {
+                    marker
+                }
+            },
+        )
+    }
+
+    private fun resolveCacheEntriesLocked(
+        photos: List<TryOnSemiAuto.UploadPhoto>,
+        itemSourceKeys: List<String>,
+        cacheConsent: TryOnCacheConsentRecord,
+        nowMillis: Long,
+    ): CacheResolution {
+        val scopes = photos.map {
+            if (it.role == "person") TryOnCacheScope.PERSON else TryOnCacheScope.ITEM
+        }
+        val sourceKeys = photos.mapIndexed { index, photo ->
+            when {
+                photo.role == "person" -> TryOnPhotoMarkers.PERSON_SOURCE_KEY
+                else -> itemSourceKeys.getOrNull(index - 1)
+                    ?: "item-content#${photo.sha256}"
+            }
+        }
+        // 同槽位内容变了就是新版本：旧标记撤销，新标记随机生成。
+        var markers = markerStore.loadMarkers()
+        val chosen = arrayOfNulls<TryOnPhotoMarker>(photos.size)
+        photos.forEachIndexed { index, photo ->
+            if (!cacheConsent.isConsented(scopes[index])) return@forEachIndexed
+            val existing = markers.firstOrNull {
+                it.scope == scopes[index] && it.sourceKey == sourceKeys[index] &&
+                    it.state != TryOnMarkerState.REVOKED
+            }
+            chosen[index] = when {
+                existing != null && existing.sha256 == photo.sha256 -> existing
+                else -> {
+                    if (existing != null) {
+                        markers = markers.map {
+                            if (it.marker == existing.marker) {
+                                it.copy(
+                                    state = TryOnMarkerState.REVOKED,
+                                    deletePending = true,
+                                    updatedAtMillis = nowMillis,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    TryOnPhotoMarker(
+                        marker = TryOnPhotoMarkers.newMarker(),
+                        scope = scopes[index],
+                        sourceKey = sourceKeys[index],
+                        sha256 = photo.sha256,
+                        createdAtMillis = nowMillis,
+                        updatedAtMillis = nowMillis,
+                    ).also { markers = markers + it }
+                }
+            }
+        }
+        markerStore.saveMarkers(markers)
+        val cachedMarkers = chosen.filterNotNull()
+        if (cachedMarkers.isEmpty()) {
+            return CacheResolution.Ok(
+                entries = photos.mapIndexed { index, photo ->
+                    TryOnSemiAuto.PhotoEntry.Inline("photo$index", photo.role, photo.sha256)
+                },
+                inlinePhotos = photos,
+            )
+        }
+        // 服务端标记同意登记（marker_person/marker_item v2，与 queue
+        // v1 分次）：本地已同意的那类才登记，登记不上不发照片、
+        // 不静默改回整包上传。
+        val grantScopes = cachedMarkers.map { "marker_${it.scope.wireName}" }
+            .distinct()
+        val granted = try {
+            client.grantConsent(grantScopes, TryOnSemiAuto.CACHE_CONSENT_VERSION)
+        } catch (e: Exception) {
+            return CacheResolution.Failed(
+                "没连上队列服务登记照片缓存同意，照片还没发出去。可以联网后重试，" +
+                    "也可以改走手动转发",
+            )
+        }
+        if (!granted.isSuccess) {
+            return CacheResolution.Failed(
+                "队列服务没收下照片缓存同意（${granted.status}），照片还没发出去。" +
+                    "可以稍后重试，到隐私与数据里关掉照片缓存后每次上传，" +
+                    "也可以改走手动转发",
+            )
+        }
+        // 增量清单：只发标记核对，服务端回 hits/missing（含过期）。
+        val check = try {
+            client.checkMarkers(cachedMarkers)
+        } catch (e: Exception) {
+            return CacheResolution.Failed(
+                "没连上队列服务核对照片缓存，照片还没发出去。可以联网后重试，" +
+                    "也可以改走手动转发",
+            )
+        }
+        if (!check.isSuccess) {
+            return CacheResolution.Failed(
+                "队列服务没收下照片缓存清单（${check.status}），照片还没发出去。" +
+                    "可以稍后重试，到隐私与数据里关掉照片缓存后每次上传，" +
+                    "也可以改走手动转发",
+            )
+        }
+        val sentIds = cachedMarkers.map { it.marker }.toSet()
+        val missing = TryOnSemiAuto.jsonStringArrayField(check.body, "missing")
+            .filter { it in sentIds }.toSet()
+        val photoByMarker = cachedMarkers.associateWith { marker ->
+            photos[chosen.indexOf(marker)]
+        }
+        val toUpload = cachedMarkers.filter { marker ->
+            marker.marker in missing ||
+                (marker.state == TryOnMarkerState.CACHED &&
+                    marker.expiresAtMillis <= nowMillis)
+        }
+        // 缺失的逐张补传建标记（Worker 一次一张），服务端回 expiresAt。
+        // 已存好的先落本地，中途失败下次核对命中不重复传。
+        val storedExpiry = mutableMapOf<String, Long>()
+        for (marker in toUpload) {
+            val uploaded = try {
+                client.uploadMarker(marker, photoByMarker.getValue(marker))
+            } catch (e: Exception) {
+                return CacheResolution.Failed(
+                    "照片缓存补传没连上队列服务，这次请求还没发出去。" +
+                        "可以联网后重试，也可以改走手动转发",
+                )
+            }
+            if (!uploaded.isSuccess ||
+                TryOnSemiAuto.jsonStringField(uploaded.body, "markerId") != marker.marker
+            ) {
+                if (storedExpiry.isNotEmpty()) {
+                    saveStoredMarkersLocked(storedExpiry, nowMillis)
+                }
+                return CacheResolution.Failed(
+                    "照片缓存还没存好，这次请求还没发出去。可以稍后重试，" +
+                        "到隐私与数据里关掉照片缓存后每次上传，也可以改走手动转发",
+                )
+            }
+            val serverExpiry = TryOnSemiAuto.parseIsoMillis(uploaded.body, "expiresAt")
+            storedExpiry[marker.marker] = minOf(
+                nowMillis + TryOnSemiAuto.CACHE_TTL_MILLIS,
+                serverExpiry?.takeIf { it > nowMillis }
+                    ?: (nowMillis + TryOnSemiAuto.CACHE_TTL_MILLIS),
+            )
+        }
+        if (storedExpiry.isNotEmpty()) {
+            saveStoredMarkersLocked(storedExpiry, nowMillis)
+        }
+        // 命中的（含上次补传成功但响应丢失、这次核对命中的）记为已缓存。
+        val hitIds = sentIds - missing - storedExpiry.keys
+        if (hitIds.isNotEmpty()) {
+            markers = markerStore.loadMarkers().map { marker ->
+                if (marker.marker in hitIds &&
+                    marker.state != TryOnMarkerState.REVOKED
+                ) {
+                    marker.copy(
+                        state = TryOnMarkerState.CACHED,
+                        expiresAtMillis = if (marker.expiresAtMillis > nowMillis) {
+                            marker.expiresAtMillis
+                        } else {
+                            nowMillis + TryOnSemiAuto.CACHE_TTL_MILLIS
+                        },
+                        updatedAtMillis = nowMillis,
+                    )
+                } else {
+                    marker
+                }
+            }
+            markerStore.saveMarkers(markers)
+        }
+        val inlinePhotos = mutableListOf<TryOnSemiAuto.UploadPhoto>()
+        val entries = photos.mapIndexed { index, photo ->
+            val marker = chosen[index]
+            if (marker != null) {
+                TryOnSemiAuto.PhotoEntry.Cached(marker.marker, photo.role, photo.sha256)
+            } else {
+                val field = "photo${inlinePhotos.size}"
+                inlinePhotos += photo
+                TryOnSemiAuto.PhotoEntry.Inline(field, photo.role, photo.sha256)
+            }
+        }
+        TryOnSemiAuto.validateEntries(entries)?.let {
+            return CacheResolution.Failed(it)
+        }
+        return CacheResolution.Ok(entries, inlinePhotos)
     }
 
     /**
      * 轮询一条请求：查状态、收敛、result_ready 时下载校验导入并 ack，
      * ackPending 时补发 ack。无待处理时调用方不调本方法，零请求。
      */
-    fun refresh(requestId: String, nowMillis: Long): Outcome =
-        synchronized(lock) { refreshLocked(requestId, nowMillis) }
+    fun refresh(
+        requestId: String,
+        nowMillis: Long,
+        manual: Boolean = false,
+    ): Outcome = synchronized(lock) {
+        if (manual) {
+            pollStreak = 0
+            pollFloorMillis = 0L
+        }
+        val before = store.recordFor(requestId)?.state
+        val outcome = refreshLocked(requestId, nowMillis)
+        val after = store.recordFor(requestId)?.state
+        when {
+            outcome is Outcome.Failed -> pollStreak++
+            after != before -> {
+                pollStreak = 0
+                pollFloorMillis = 0L
+            }
+            else -> pollStreak++
+        }
+        outcome
+    }
 
     private fun refreshLocked(requestId: String, nowMillis: Long): Outcome {
         val local = store.recordFor(requestId)
@@ -188,6 +717,16 @@ class TryOnSemiAutoController(
                 markManualFailed(requestId, "等太久已过期")
                 return Outcome.Ok("请求 $requestId：${next.state.label}。", next)
             }
+            if (response.status == 429) {
+                response.retryAfterSeconds?.let { seconds ->
+                    pollFloorMillis = maxOf(
+                        pollFloorMillis,
+                        (seconds * 1000L).coerceAtMost(
+                            TryOnSemiAuto.POLL_MAX_INTERVAL_MILLIS,
+                        ),
+                    )
+                }
+            }
             return Outcome.Failed(
                 when (response.status) {
                     401, 403 -> "队列令牌不对或已失效，状态还没刷新成功。" +
@@ -220,9 +759,20 @@ class TryOnSemiAutoController(
         return Outcome.Ok("请求 $requestId：${next.state.label}。", next)
     }
 
-    /** 刷新全部待处理请求，合并轮询，一条一条查但共用一个定时器。 */
-    fun refreshAll(nowMillis: Long): List<Outcome> =
-        activeRecords().map { refresh(it.id, nowMillis) }
+    /**
+     * 刷新全部待处理请求，合并轮询，一条一条查但共用一个定时器。
+     * 顺带重试待删缓存标记；手动刷新清退避，自动轮询按退避计数拉长间隔。
+     */
+    fun refreshAll(nowMillis: Long, manual: Boolean = false): List<Outcome> {
+        synchronized(lock) {
+            if (manual) {
+                pollStreak = 0
+                pollFloorMillis = 0L
+            }
+            flushPendingDeletesLocked(nowMillis)
+        }
+        return activeRecords().map { refresh(it.id, nowMillis) }
+    }
 
     private fun downloadAndImport(record: TryOnRemoteRecord, nowMillis: Long): Outcome {
         val response = try {
@@ -372,6 +922,19 @@ class TryOnSemiAutoController(
 
     private fun revokeConsentLocked(nowMillis: Long): Outcome {
         store.recordRevoke(nowMillis)
+        // 缓存同意一并撤回：标记立即失效，服务端缓存删除未确认如实计数。
+        val cache = markerStore.loadCacheConsent()
+        markerStore.saveCacheConsent(
+            cache.copy(
+                personRevokedAtMillis = nowMillis,
+                itemRevokedAtMillis = nowMillis,
+            ),
+        )
+        revokeMarkersLocked(nowMillis) { true }
+        // 服务端同意全部撤回（尽力而为）：成功则服务端取消在途请求
+        // 并删标记缓存；失败靠下面的逐单取消与逐标记撤销兜底。
+        revokeServerConsentLocked(null)
+        val cacheDeleteConfirmed = flushPendingDeletesLocked(nowMillis)
         val active = store.loadRecords().filter {
             it.state.isActive || it.cancelUnconfirmed || it.ackPending
         }
@@ -382,11 +945,16 @@ class TryOnSemiAutoController(
             if (after?.cancelUnconfirmed == true || after?.ackPending == true) unconfirmed++
             if (outcome is Outcome.Failed) unconfirmed++
         }
+        if (!cacheDeleteConfirmed) unconfirmed++
         return if (unconfirmed == 0) {
-            Outcome.Ok("已撤回同意，不再自动上传。排队中的请求已取消，队列里的照片已删除。")
+            Outcome.Ok(
+                "已撤回同意，不再自动上传，照片缓存也已关掉。" +
+                    "排队中的请求已取消，队列里的照片和缓存已删除。",
+            )
         } else {
             Outcome.Ok(
-                "已撤回同意，不再自动上传。有 $unconfirmed 条请求队列那边删除还没确认，" +
+                "已撤回同意，不再自动上传，照片缓存标记已撤销。" +
+                    "有 $unconfirmed 项队列那边删除还没确认，" +
                     "联网后到试穿页刷新会再通知队列删除。",
             )
         }

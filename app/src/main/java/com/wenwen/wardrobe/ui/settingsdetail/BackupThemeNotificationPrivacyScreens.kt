@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
@@ -553,38 +554,47 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     var hasPerson by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var baseUrl by remember(semiAuto, refreshKey) { mutableStateOf("") }
     var hasToken by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var personCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var itemCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var cacheConsentScope by remember(semiAuto) {
+        mutableStateOf<TryOnCacheScope?>(null)
+    }
     LaunchedEffect(semiAuto, refreshKey) {
         val snapshot = withContext(Dispatchers.IO) {
             val config = semiAuto.config()
-            Triple(config, semiAuto.consent().isConsented, semiAuto.hasPersonPhoto())
+            val cache = semiAuto.cacheConsent()
+            Triple(config, semiAuto.consent().isConsented, semiAuto.hasPersonPhoto()) to
+                (cache.isConsented(TryOnCacheScope.PERSON) to
+                    cache.isConsented(TryOnCacheScope.ITEM))
         }
-        configured = snapshot.first.isConfigured
-        baseUrl = snapshot.first.baseUrl
-        hasToken = snapshot.first.token.isNotBlank()
-        consented = snapshot.second
-        hasPerson = snapshot.third
+        configured = snapshot.first.first.isConfigured
+        baseUrl = snapshot.first.first.baseUrl
+        hasToken = snapshot.first.first.token.isNotBlank()
+        consented = snapshot.first.second
+        hasPerson = snapshot.first.third
+        personCache = snapshot.second.first
+        itemCache = snapshot.second.second
     }
     val personLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val saved = withContext(Dispatchers.IO) {
+            val savedMessage = withContext(Dispatchers.IO) {
                 val bytes = context.contentResolver.openInputStream(uri)?.use {
                     TryOnPhotoPreparer.prepareStream(it)
                 }
                 if (bytes != null) {
-                    semiAuto.savePersonPhoto(bytes)
-                    true
+                    when (val outcome = semiAuto.savePersonPhoto(bytes)) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
                 } else {
-                    false
+                    null
                 }
             }
-            notice = if (saved) {
-                "人物照已存到本机，上传前会再压缩并去掉位置信息。"
-            } else {
-                "这张人物照读不出来，换一张再试。"
-            }
+            notice = savedMessage?.plus("上传前会再压缩并去掉位置信息。")
+                ?: "这张人物照读不出来，换一张再试。"
             refreshKey++
         }
     }
@@ -619,6 +629,64 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     )
     SettingsRowGap()
     SettingsCardRow(
+        title = "人物照缓存",
+        description = if (personCache) {
+            "已打开，试穿只发标记，关掉即撤销并删除缓存"
+        } else {
+            "默认关闭，打开后下次试穿不用重复上传人物照"
+        },
+        switchChecked = personCache,
+        onSwitchChange = { enabled ->
+            if (enabled) {
+                cacheConsentScope = TryOnCacheScope.PERSON
+            } else {
+                scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        semiAuto.setCacheConsent(
+                            TryOnCacheScope.PERSON, false,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                    notice = when (outcome) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
+                    refreshKey++
+                }
+            }
+        },
+    )
+    SettingsRowGap()
+    SettingsCardRow(
+        title = "单品照缓存",
+        description = if (itemCache) {
+            "已打开，同一件再试穿只发标记，关掉即撤销并删除缓存"
+        } else {
+            "默认关闭，打开后只缓存试穿选中的单品照"
+        },
+        switchChecked = itemCache,
+        onSwitchChange = { enabled ->
+            if (enabled) {
+                cacheConsentScope = TryOnCacheScope.ITEM
+            } else {
+                scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        semiAuto.setCacheConsent(
+                            TryOnCacheScope.ITEM, false,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                    notice = when (outcome) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
+                    refreshKey++
+                }
+            }
+        },
+    )
+    SettingsRowGap()
+    SettingsCardRow(
         title = "人物照",
         description = if (hasPerson) "已存本机，点按更换" else "还没选，点按选择",
         showChevron = true,
@@ -632,8 +700,13 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             showChevron = true,
             onClick = {
                 scope.launch {
-                    val deleted = withContext(Dispatchers.IO) { semiAuto.deletePersonPhoto() }
-                    notice = if (deleted) "人物照已从本机删除。" else "人物照没删掉，再试一次。"
+                    val outcome = withContext(Dispatchers.IO) {
+                        semiAuto.deletePersonPhoto()
+                    }
+                    notice = when (outcome) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
                     refreshKey++
                 }
             },
@@ -643,9 +716,47 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         SettingsStatusText(notice!!)
     }
     SettingsFootnote(
-        "试穿队列默认关闭。同意文案版本 ${TryOnSemiAuto.CONSENT_VERSION}；" +
-            "撤回后不再自动上传，排队请求会取消。手动转发一直可用。",
+        "试穿队列与照片缓存都默认关闭。上传同意版本 ${TryOnSemiAuto.CONSENT_VERSION}，" +
+            "缓存同意版本 ${TryOnSemiAuto.CACHE_CONSENT_VERSION}，人物照与单品照分开开关；" +
+            "撤回上传同意会一并关掉缓存并撤销标记。手动转发一直可用。",
     )
+    cacheConsentScope?.let { cacheScope ->
+        AlertDialog(
+            onDismissRequest = { cacheConsentScope = null },
+            title = { Text("打开${cacheScope.label}缓存？") },
+            text = {
+                Text(
+                    if (cacheScope == TryOnCacheScope.PERSON) {
+                        TryOnSemiAuto.CACHE_CONSENT_TEXT_PERSON
+                    } else {
+                        TryOnSemiAuto.CACHE_CONSENT_TEXT_ITEM
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    cacheConsentScope = null
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            semiAuto.setCacheConsent(
+                                cacheScope, true, System.currentTimeMillis(),
+                            )
+                        }
+                        notice = when (outcome) {
+                            is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                            is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                        }
+                        refreshKey++
+                    }
+                }) { Text("同意并打开") }
+            },
+            dismissButton = {
+                TextButton(onClick = { cacheConsentScope = null }) {
+                    Text("先不打开")
+                }
+            },
+        )
+    }
     if (showConfig) {
         TryOnQueueConfigDialog(
             initialBaseUrl = baseUrl,

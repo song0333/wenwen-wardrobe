@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
@@ -201,7 +202,7 @@ fun TryOnScreen(
         val semi = semiAuto ?: return
         queueScope.launch {
             val outcomes = withContext(Dispatchers.IO) {
-                semi.refreshAll(System.currentTimeMillis())
+                semi.refreshAll(System.currentTimeMillis(), manual = manual)
             }
             if (manual) {
                 queueNotice = outcomes.lastOrNull()?.let {
@@ -217,15 +218,16 @@ fun TryOnScreen(
             reloadSemi()
         }
     }
-    // 前台轮询（Issue #265）：本页可见且有待处理请求时每 20 秒查一次，
-    // 离开页面组合取消即停；无待处理零请求。手动刷新不受间隔限制。
+    // 前台轮询（Issue #265）：本页可见且有待处理请求时查状态，20 秒起
+    // 退避（没变化/失败逐步拉长到 5 分钟，状态变化清零），离开页面
+    // 组合取消即停；无待处理零请求。手动刷新不受间隔限制并清退避。
     val hasActiveSemi = semiRecords.any {
         it.state.isActive || it.ackPending || it.cancelUnconfirmed
     }
     LaunchedEffect(semiAuto, hasActiveSemi) {
         if (semiAuto == null || !hasActiveSemi) return@LaunchedEffect
         while (true) {
-            delay(TryOnSemiAuto.POLL_INTERVAL_MILLIS)
+            delay(semiAuto.nextPollDelayMillis())
             refreshSemi(manual = false)
         }
     }
@@ -254,10 +256,11 @@ fun TryOnScreen(
                     maxItemPhotos = TryOnSemiAuto.MAX_PHOTOS - 1,
                 )
             }
-            val itemFiles = selection.picks.mapNotNull { pick ->
-                photoFileFor(pick.photoHash)?.takeIf { it.isFile }
+            // 选图与文件成对保留，标记槽位（单品+封面/角度）与照片一一对应。
+            val itemPairs = selection.picks.mapNotNull { pick ->
+                photoFileFor(pick.photoHash)?.takeIf { it.isFile }?.let { pick to it }
             }
-            if (itemFiles.isEmpty()) {
+            if (itemPairs.isEmpty()) {
                 queueNotice = "这套搭配还没有真实单品照片，没法上传排队。" +
                     "先录入真实照片，或改走手动转发。"
                 return@launch
@@ -273,12 +276,22 @@ fun TryOnScreen(
                 } else {
                     null
                 }
-                val items = itemFiles.mapNotNull { TryOnPhotoPreparer.prepareFile(it) }
-                semi.upload(request, person, items, System.currentTimeMillis())
+                val prepared = itemPairs.mapNotNull { (pick, file) ->
+                    TryOnPhotoPreparer.prepareFile(file)?.let { bytes ->
+                        bytes to TryOnPhotoMarkers.itemSourceKey(pick.itemId, pick.isCover)
+                    }
+                }
+                semi.upload(
+                    request = request,
+                    personJpeg = person,
+                    itemJpegs = prepared.map { it.first },
+                    nowMillis = System.currentTimeMillis(),
+                    itemSourceKeys = prepared.map { it.second },
+                )
             }
             val dropped = selection.droppedDetailCount + selection.droppedCoverCount
             val dropNote = if (dropped > 0) {
-                "这次带了 ${itemFiles.size} 张单品图（封面优先），" +
+                "这次带了 ${itemPairs.size} 张单品图（封面优先），" +
                     "有 $dropped 张角度图因张数上限没带上。"
             } else {
                 ""
@@ -301,23 +314,25 @@ fun TryOnScreen(
             return@rememberLauncherForActivityResult
         }
         queueScope.launch {
-            val saved = withContext(Dispatchers.IO) {
+            val savedMessage = withContext(Dispatchers.IO) {
                 val bytes = context.contentResolver.openInputStream(uri)?.use {
                     TryOnPhotoPreparer.prepareStream(it)
                 }
                 if (bytes != null) {
-                    semi.savePersonPhoto(bytes)
-                    true
+                    when (val outcome = semi.savePersonPhoto(bytes)) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
                 } else {
-                    false
+                    null
                 }
             }
-            if (!saved) {
+            if (savedMessage == null) {
                 queueNotice = "这张人物照读不出来，换一张再试。"
                 pendingSemiUpload = false
                 return@launch
             }
-            queueNotice = "人物照已存到本机，可以在隐私与数据里更换或删除。"
+            queueNotice = savedMessage + "可以在隐私与数据里更换或删除。"
             if (pendingSemiUpload) {
                 pendingSemiUpload = false
                 startSemiUpload()
