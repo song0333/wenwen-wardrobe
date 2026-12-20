@@ -56,7 +56,7 @@ fun TryOnConsentContent(modifier: Modifier = Modifier) {
 
 /** 同意弹窗整屏证据形态（361x800 截图用）：标题、全文、双按钮。 */
 @Composable
-fun TryOnConsentScreenshotContent() {
+fun TryOnConsentScreenshotContent(onAgree: () -> Unit = {}, onDismiss: () -> Unit = {}) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -67,8 +67,8 @@ fun TryOnConsentScreenshotContent() {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            TextButton(onClick = {}) { Text("先不发") }
-            TextButton(onClick = {}) { Text("同意并发送") }
+            TextButton(onClick = onDismiss) { Text("先不发") }
+            TextButton(onClick = onAgree) { Text("同意并发送") }
         }
     }
 }
