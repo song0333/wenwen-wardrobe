@@ -86,10 +86,9 @@ class PhotoMigrationAuditTest {
         val expectations = mapOf(
             "flowselector/ItemSelectorScreen.kt" to listOf("PhotoVariant.List600", "key = { it.id }"),
             "flowselector/LockDrawerScreen.kt" to listOf("PhotoVariant.Thumbnail200", "key = { it.id }"),
-            "favorites/FavoritesScreen.kt" to listOf(
-                "PhotoVariant.List600", "PhotoVariant.Thumbnail200", "key(entry.id)", "key(item.id)",
+            "myoutfits/MyOutfitsScreen.kt" to listOf(
+                "PhotoVariant.List600", "PhotoVariant.Thumbnail200", "key(item.id)",
             ),
-            "likes/LikesScreen.kt" to listOf("PhotoVariant.List600", "key(entry.outfitId)"),
         )
         for ((rel, needles) in expectations) {
             val source = File(root, rel).readText()

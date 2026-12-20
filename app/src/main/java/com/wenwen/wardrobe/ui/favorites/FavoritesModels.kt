@@ -29,8 +29,6 @@ data class FavoriteOutfitEntry(
     val dateLabel: String? = null,
     /** 一句 AI 理由，或存在单品名连接；都没有时为空，不编造。 */
     val detailLine: String? = null,
-    /** 场景筛选值。真实搭配无场景字段，确定性命中才有，判不出只在全部出现。 */
-    val scene: String? = null,
     val coverPhotoHash: String? = null,
     @DrawableRes val coverImageRes: Int? = null,
     val items: List<FavoriteItemThumb> = emptyList(),
@@ -60,22 +58,6 @@ sealed interface FavoritesUiState {
         /** warning 是否给「重新读取」入口，正在重读时不给，避免重复点。 */
         val canRetryWarning: Boolean = false,
     ) : FavoritesUiState
-}
-
-private val FAVORITE_SCENES = listOf("日常", "通勤", "约会")
-
-/**
- * 场景确定性判定：搭配名或任一存在单品的标签精确命中场景词才算，
- * 多个命中按日常、通勤、约会顺序取第一个；判不出返回空，只在全部出现，
- * 不拿推断冒充真实场景。
- */
-fun favoriteSceneOf(outfit: Outfit, items: List<WardrobeItem>): String? {
-    val hits = FAVORITE_SCENES.filter { scene ->
-        outfit.name.contains(scene) ||
-            items.any { item -> item.tags.any { tag -> tag.trim() == scene } }
-    }
-    // 命中多个场景判不出归属，返回空只在全部出现，不任意选一个冒充事实。
-    return hits.singleOrNull()
 }
 
 private val favoriteDateFormatter: DateTimeFormatter =
@@ -112,7 +94,6 @@ fun Outfit.toFavoriteEntry(
         name = name,
         dateLabel = favoriteDateLabel(this, zoneId),
         detailLine = detail,
-        scene = favoriteSceneOf(this, present),
         coverPhotoHash = tryOnPhotoHash?.takeIf { it.isNotBlank() }
             ?: present.firstNotNullOfOrNull { it.photoHash.takeIf { hash -> hash.isNotBlank() } },
         items = thumbs,
@@ -174,7 +155,6 @@ val demoFavoriteEntries: List<FavoriteOutfitEntry> = listOf(
         name = "驼色大衣通勤",
         dateLabel = "12月15日收藏",
         detailLine = "AI：驼色配浅灰，干练显气色",
-        scene = "通勤",
         coverImageRes = R.drawable.demo_item_coat,
         items = demoFavoriteThumbs(),
         missingItemCount = 1,
@@ -184,7 +164,6 @@ val demoFavoriteEntries: List<FavoriteOutfitEntry> = listOf(
         name = "奶白针织日常",
         dateLabel = "12月12日收藏",
         detailLine = "AI：奶白配牛仔蓝，清爽柔软",
-        scene = "日常",
         coverImageRes = R.drawable.demo_item_top,
         items = demoFavoriteThumbs(),
     ),
@@ -193,7 +172,6 @@ val demoFavoriteEntries: List<FavoriteOutfitEntry> = listOf(
         name = "藏青西装通勤",
         dateLabel = "12月8日收藏",
         detailLine = "AI：藏青配黑裤，利落显精神",
-        scene = "通勤",
         coverImageRes = R.drawable.demo_item_blazer,
         items = demoFavoriteThumbs(),
     ),

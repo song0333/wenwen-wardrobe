@@ -21,6 +21,9 @@ enum class WenwenRoute(
     Import("录入衣服", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
     Settings("设置", isTab = false, showsBottomBar = false),
+    MyOutfits("我的搭配", isTab = false, showsBottomBar = false),
+    // 旧双路由只作入口兼容别名（Issue #294）：navigate 时映射到
+    // MyOutfits 对应分段，栈里不出现这两个路由，旧保存态解码同样映射。
     Favorites("收藏", isTab = false, showsBottomBar = false),
     Style("我的风格", isTab = false, showsBottomBar = false),
     Likes("喜欢", isTab = false, showsBottomBar = false),
@@ -50,10 +53,15 @@ enum class WenwenRoute(
  * 定版页带 outfitId，其余页面不带参数。参数种类对不上直接拒绝构造，
  * 不产生不可解析的页面；参数缺失时宿主显示缺失或空状态，不造演示数据冒充。
  */
+/** 我的搭配页双分段（Issue #294）：顺序固定收藏在前、喜欢在后。 */
+enum class SavedOutfitSegment { Favorites, Likes }
+
 data class WenwenNavEntry(
     val route: WenwenRoute,
     val itemId: String? = null,
     val outfitId: String? = null,
+    /** 只对 MyOutfits 有意义：进入时落在哪个分段。 */
+    val segment: SavedOutfitSegment = SavedOutfitSegment.Favorites,
 ) {
     init {
         require(itemId == null || route == WenwenRoute.ItemDetail || route == WenwenRoute.EditItem) {
@@ -64,6 +72,9 @@ data class WenwenNavEntry(
         }
         require(itemId == null || itemId.isNotBlank()) { "itemId 不能为空" }
         require(outfitId == null || outfitId.isNotBlank()) { "outfitId 不能为空" }
+        require(segment == SavedOutfitSegment.Favorites || route == WenwenRoute.MyOutfits) {
+            "只有我的搭配带分段参数"
+        }
     }
 }
 
@@ -114,22 +125,58 @@ class WenwenNavigator(
         onChanged(next)
     }
 
-    fun navigate(route: WenwenRoute, itemId: String? = null, outfitId: String? = null) {
-        if (route.isTab) {
+    fun navigate(
+        route: WenwenRoute,
+        itemId: String? = null,
+        outfitId: String? = null,
+        segment: SavedOutfitSegment = SavedOutfitSegment.Favorites,
+    ) {
+        // 旧收藏/喜欢入口映射到合并页对应分段（Issue #294）。
+        val targetRoute: WenwenRoute
+        val targetSegment: SavedOutfitSegment
+        when (route) {
+            WenwenRoute.Favorites -> {
+                targetRoute = WenwenRoute.MyOutfits
+                targetSegment = SavedOutfitSegment.Favorites
+            }
+            WenwenRoute.Likes -> {
+                targetRoute = WenwenRoute.MyOutfits
+                targetSegment = SavedOutfitSegment.Likes
+            }
+            else -> {
+                targetRoute = route
+                targetSegment = segment
+            }
+        }
+        if (targetRoute.isTab) {
             // 程序化跳 Tab（去衣橱、重新搭配）落该 Tab 根页，
             // 与旧口径一致；底栏点 Tab 走 selectTab 保留各栈。
             val stacks = state.tabStacks.toMutableMap()
-            stacks[route] = listOf(WenwenNavEntry(route))
-            update(state.copy(activeTab = route, tabStacks = stacks))
+            stacks[targetRoute] = listOf(WenwenNavEntry(targetRoute))
+            update(state.copy(activeTab = targetRoute, tabStacks = stacks))
             return
         }
-        val entry = WenwenNavEntry(route, itemId, outfitId)
+        val entry = WenwenNavEntry(targetRoute, itemId, outfitId, targetSegment)
         if (entry == currentEntry) return
         val stacks = state.tabStacks.toMutableMap()
-        // 同栈已存在相同页面时退回该层，不重复压栈：页面实例唯一，holder key 不串用
-        val existing = entries.indexOf(entry)
+        // 同栈已存在相同页面时退回该层，不重复压栈：页面实例唯一，holder key 不串用。
+        // 我的搭配同页不同分段视为同一页：退回该层并换分段，不在双分段间压栈。
+        val existing = if (targetRoute == WenwenRoute.MyOutfits) {
+            entries.indexOfFirst { it.route == WenwenRoute.MyOutfits }
+        } else {
+            entries.indexOf(entry)
+        }
         stacks[state.activeTab] =
-            if (existing >= 0) entries.take(existing + 1) else entries + entry
+            if (existing >= 0) entries.take(existing) + entry else entries + entry
+        update(state.copy(tabStacks = stacks))
+    }
+
+    /** 页内切分段只换当前条目分段，不压栈，返回仍回来源页（Issue #294）。 */
+    fun setSavedOutfitSegment(segment: SavedOutfitSegment) {
+        if (currentEntry.route != WenwenRoute.MyOutfits) return
+        if (currentEntry.segment == segment) return
+        val stacks = state.tabStacks.toMutableMap()
+        stacks[state.activeTab] = entries.dropLast(1) + currentEntry.copy(segment = segment)
         update(state.copy(tabStacks = stacks))
     }
 

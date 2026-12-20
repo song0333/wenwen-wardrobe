@@ -6,6 +6,7 @@ import com.wenwen.wardrobe.ui.navigation.WenwenNavigator
 import com.wenwen.wardrobe.ui.navigation.BackGestureGuard
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
 import com.wenwen.wardrobe.ui.navigation.wenwenSaveableStateKey
+import com.wenwen.wardrobe.ui.navigation.SavedOutfitSegment
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.shouldRefreshPendingQueue
 import java.io.File
@@ -16,8 +17,9 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentyFourRoutesAndThreeTabs() {
-        assertEquals(24, WenwenRoute.entries.size)
+    @Test fun twentyFourPagesAndThreeTabs() {
+        // 24 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294）
+        assertEquals(25, WenwenRoute.entries.size)
         assertEquals(
             listOf(WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match),
             WenwenRoute.tabs,
@@ -32,7 +34,7 @@ class NavigationTest {
         listOf(
             WenwenRoute.Import,
             WenwenRoute.ItemDetail, WenwenRoute.Settings, WenwenRoute.TryOn, WenwenRoute.Shuffle,
-            WenwenRoute.Favorites,
+            WenwenRoute.MyOutfits, WenwenRoute.Favorites,
             WenwenRoute.Style, WenwenRoute.Likes,
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
             WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
@@ -48,7 +50,8 @@ class NavigationTest {
         val navigator = WenwenNavigator()
         assertEquals(WenwenRoute.Today, navigator.current)
         navigator.navigate(WenwenRoute.Favorites)
-        assertEquals(WenwenRoute.Favorites, navigator.current)
+        assertEquals(WenwenRoute.MyOutfits, navigator.current)
+        assertEquals(SavedOutfitSegment.Favorites, navigator.currentEntry.segment)
         assertEquals(WenwenRoute.Today, navigator.currentTab)
         assertTrue(navigator.canGoBack)
         assertTrue(navigator.goBack())
@@ -102,7 +105,7 @@ class NavigationTest {
         navigator.selectTab(WenwenRoute.Wardrobe)
         assertTrue(navigator.goBack())
         assertEquals(WenwenRoute.Today, navigator.currentTab)
-        assertEquals(WenwenRoute.Favorites, navigator.current)
+        assertEquals(WenwenRoute.MyOutfits, navigator.current)
         assertTrue(navigator.goBack())
         assertEquals(WenwenRoute.Today, navigator.current)
         assertFalse(navigator.goBack())
@@ -134,7 +137,7 @@ class NavigationTest {
         // schema 改成未知版本
         assertEquals(
             WenwenNavState.default(),
-            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:1", "1:9")),
+            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:2", "1:9")),
         )
     }
 
@@ -153,7 +156,7 @@ class NavigationTest {
             restored.tabStacks.getValue(WenwenRoute.Wardrobe),
         )
         assertEquals(
-            WenwenRoute.Favorites,
+            WenwenRoute.MyOutfits,
             restored.tabStacks.getValue(WenwenRoute.Today).last().route,
         )
     }
@@ -202,11 +205,11 @@ class NavigationTest {
             fields += rest.substring(colon + 1, colon + 1 + len)
             rest = rest.substring(colon + 1 + len)
         }
-        // 字段: 1, Wardrobe, Today栈大小2, Today,.., Favorites,.., Wardrobe栈大小2, ...
-        val wardrobeSizeIndex = 2 + 1 + 2 * 3
+        // 字段: 2, Wardrobe, Today栈大小2, Today,.., MyOutfits,.., Wardrobe栈大小2, ...
+        val wardrobeSizeIndex = 2 + 1 + 2 * 4
         assertEquals("2", fields[wardrobeSizeIndex])
         fields[wardrobeSizeIndex] = "0"
-        repeat(2 * 3) { fields.removeAt(wardrobeSizeIndex + 1) }
+        repeat(2 * 4) { fields.removeAt(wardrobeSizeIndex + 1) }
         val restored = WenwenNavState.decodeOrDefault(
             fields.joinToString("") { "${it.length}:$it" },
         )
@@ -216,7 +219,7 @@ class NavigationTest {
             restored.tabStacks.getValue(WenwenRoute.Wardrobe),
         )
         assertEquals(
-            WenwenRoute.Favorites,
+            WenwenRoute.MyOutfits,
             restored.tabStacks.getValue(WenwenRoute.Today).last().route,
         )
     }
@@ -649,5 +652,53 @@ class NavigationTest {
         assertTrue("navigateRoute(it)" in source)
         assertTrue("navigateRoute(WenwenRoute.PendingConfirm)" in source)
         assertTrue("openPendingQueue()" in source)
+    }
+
+    @Test fun savedOutfitSegmentSwitchDoesNotPushStack() {
+        // Issue #294：旧双入口落同一页对应分段，页内切分段不压栈，
+        // 返回直接回来源根页，不在双分段间来回跳。
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Match)
+        navigator.navigate(WenwenRoute.Favorites)
+        assertEquals(WenwenRoute.MyOutfits, navigator.current)
+        assertEquals(SavedOutfitSegment.Favorites, navigator.currentEntry.segment)
+        navigator.setSavedOutfitSegment(SavedOutfitSegment.Likes)
+        assertEquals(SavedOutfitSegment.Likes, navigator.currentEntry.segment)
+        assertEquals(2, navigator.entries.size)
+        // 旧喜欢入口再进同一页只换分段不压栈
+        navigator.navigate(WenwenRoute.Favorites)
+        assertEquals(SavedOutfitSegment.Favorites, navigator.currentEntry.segment)
+        assertEquals(2, navigator.entries.size)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Match, navigator.current)
+    }
+
+    @Test fun legacyV1SavedStateMapsFavoritesAndLikesToMergedPage() {
+        // Issue #294：v1 保存态里收藏、喜欢同栈，恢复成一页，
+        // 分段以靠上的喜欢页为准。
+        val fields = listOf(
+            "1", "Today",
+            "3", "Today", "", "",
+            "Favorites", "", "",
+            "Likes", "", "",
+            "1", "Wardrobe", "", "",
+            "1", "Match", "", "",
+        )
+        val restored = WenwenNavState.decodeOrDefault(
+            fields.joinToString("") { "${it.length}:$it" },
+        )
+        assertEquals(
+            listOf(
+                WenwenNavEntry(WenwenRoute.Today),
+                WenwenNavEntry(
+                    WenwenRoute.MyOutfits,
+                    segment = SavedOutfitSegment.Likes,
+                ),
+            ),
+            restored.tabStacks.getValue(WenwenRoute.Today),
+        )
+        // v2 编解码保留分段
+        val roundTrip = WenwenNavState.decodeOrDefault(restored.encode())
+        assertEquals(restored, roundTrip)
     }
 }

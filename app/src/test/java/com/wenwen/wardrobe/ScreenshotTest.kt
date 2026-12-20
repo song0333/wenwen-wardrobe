@@ -28,12 +28,12 @@ import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
-import com.wenwen.wardrobe.ui.likes.LikesScreen
+import com.wenwen.wardrobe.ui.myoutfits.MyOutfitsScreen
+import com.wenwen.wardrobe.ui.navigation.SavedOutfitSegment
 import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
 import com.wenwen.wardrobe.ui.favorites.FavoriteOutfitEntry
 import com.wenwen.wardrobe.ui.likes.LikesUiState
 import com.wenwen.wardrobe.ui.likes.demoLikeEntries
-import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
 import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
@@ -398,16 +398,47 @@ class ScreenshotTest {
         capture("src/test/screenshots/wardrobe-badge-dark.png")
     }
 
+
+    /** 我的搭配合并页截图入口（Issue #294）：双分段同一页面。 */
+    @Composable
+    private fun MyOutfitsShot(
+        segment: SavedOutfitSegment,
+        favoritesState: FavoritesUiState =
+            FavoritesUiState.Content(demoFavoriteEntries),
+        likesState: LikesUiState = LikesUiState.Content(demoLikeEntries),
+        isDemo: Boolean = true,
+        photoFileFor: (String) -> java.io.File? = { null },
+    ) {
+        MyOutfitsScreen(
+            segment = segment,
+            onSegmentChange = {},
+            onBack = {},
+            onNavigate = {},
+            favoritesState = favoritesState,
+            likesState = likesState,
+            onRemoveFavorite = {},
+            onRemoveLike = {},
+            onOpenFavorite = {},
+            onOpenLike = {},
+            onRetryFavorites = {},
+            onRetryLikes = {},
+            onUndoRemoveFavorite = {},
+            onUndoRemoveLike = {},
+            isDemo = isDemo,
+            photoFileFor = photoFileFor,
+        )
+    }
+
     @Test fun likesLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, onOpenLike = {}, onUndoRemoveLike = {}, isDemo = true) }
+            WenwenWardrobeTheme(darkTheme = false) { MyOutfitsShot(SavedOutfitSegment.Likes) }
         }
         capture("src/test/screenshots/likes-light.png")
     }
 
     @Test fun likesDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { LikesScreen(onBack = {}, onNavigate = {}, state = LikesUiState.Content(demoLikeEntries), onRemoveLike = {}, onRetry = {}, onOpenLike = {}, onUndoRemoveLike = {}, isDemo = true) }
+            WenwenWardrobeTheme(darkTheme = true) { MyOutfitsShot(SavedOutfitSegment.Likes) }
         }
         capture("src/test/screenshots/likes-dark.png")
     }
@@ -418,11 +449,7 @@ class ScreenshotTest {
     @Test fun favoritesLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FavoritesScreen(
-                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
-                    state = FavoritesUiState.Content(demoFavoriteEntries),
-                    isDemo = true,
-                )
+MyOutfitsShot(SavedOutfitSegment.Favorites)
             }
         }
         capture("src/test/screenshots/favorites-light.png")
@@ -431,11 +458,7 @@ class ScreenshotTest {
     @Test fun favoritesDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                FavoritesScreen(
-                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
-                    state = FavoritesUiState.Content(demoFavoriteEntries),
-                    isDemo = true,
-                )
+MyOutfitsShot(SavedOutfitSegment.Favorites)
             }
         }
         capture("src/test/screenshots/favorites-dark.png")
@@ -480,9 +503,10 @@ class ScreenshotTest {
         )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
-                FavoritesScreen(
-                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
-                    state = FavoritesUiState.Content(entries),
+MyOutfitsShot(
+                    segment = SavedOutfitSegment.Favorites,
+                    favoritesState = FavoritesUiState.Content(entries),
+                    likesState = LikesUiState.Empty,
                     isDemo = false,
                     photoFileFor = { hash ->
                         if (hash == "hash-missing-photo") null else photoFile
@@ -505,9 +529,11 @@ class ScreenshotTest {
     @Test fun favoritesEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                FavoritesScreen(
-                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
-                    state = FavoritesUiState.Empty,
+MyOutfitsShot(
+                    segment = SavedOutfitSegment.Favorites,
+                    favoritesState = FavoritesUiState.Empty,
+                    likesState = LikesUiState.Empty,
+                    isDemo = false,
                 )
             }
         }
@@ -517,9 +543,11 @@ class ScreenshotTest {
     @Test fun favoritesEmptyDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                FavoritesScreen(
-                    onBack = {}, onNavigate = {}, onRemoveFavorite = {},
-                    state = FavoritesUiState.Empty,
+MyOutfitsShot(
+                    segment = SavedOutfitSegment.Favorites,
+                    favoritesState = FavoritesUiState.Empty,
+                    likesState = LikesUiState.Empty,
+                    isDemo = false,
                 )
             }
         }
