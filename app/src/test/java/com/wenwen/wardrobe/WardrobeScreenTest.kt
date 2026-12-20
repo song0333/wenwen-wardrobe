@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -95,7 +96,9 @@ class WardrobeScreenTest {
     @Test
     fun categoryChipFiltersGrid() {
         setWardrobe()
-        composeRule.onNodeWithContentDescription("上衣").performClick()
+        // 品类走下拉（Issue #236）：先点品类胶囊，再选上衣。
+        composeRule.onNodeWithContentDescription("品类 ▾").performClick()
+        composeRule.onNodeWithText("上衣").performClick()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
@@ -104,18 +107,17 @@ class WardrobeScreenTest {
     }
 
     @Test
-    fun headerAndEntryCardsNavigate() {
+    fun headerNavigatesAndStyleEntryMovedOut() {
         val visited = mutableListOf<WenwenRoute>()
         setWardrobe { visited.add(it) }
         composeRule.onNodeWithContentDescription("打开设置").performClick()
         composeRule.onNodeWithContentDescription("录入衣服").performClick()
-        // 361x800 首屏六件两行后风格入口可见，不滚动直接点
-        composeRule.onNodeWithContentDescription("我的风格").performClick()
+        // 我的风格已移设置页（Issue #236），衣橱网格不再有风格入口。
+        composeRule.onNodeWithContentDescription("我的风格").assertDoesNotExist()
         assertEquals(
             listOf(
                 WenwenRoute.Settings,
                 WenwenRoute.Import,
-                WenwenRoute.Style,
             ),
             visited,
         )
@@ -126,7 +128,10 @@ class WardrobeScreenTest {
         setWardrobe()
         composeRule.onNodeWithContentDescription("衬衫，白色")
             .performTouchInput { longClick() }
-        composeRule.onNodeWithText("删除这件").performClick()
+        // 长按操作单选删除，再在确认弹窗点删除（Issue #236）。
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("删除这件？").assertExists()
+        composeRule.onNodeWithContentDescription("确认删除").performClick()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("撤销删除").performClick()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()
@@ -148,9 +153,8 @@ class WardrobeScreenTest {
         assertTrue("加号触摸盒 y=${plus.top}", plus.top in 2f..10f)
 
         composeRule.onNodeWithText("共 24 件").assertExists()
-        val style = bounds("我的风格")
-        assertTrue("入口行 y=${style.top}", style.top in 544f..562f)
-        assertTrue("我的风格底=${style.bottom}", style.bottom <= 692f)
+        // 风格入口已移设置页，网格连续排单品（Issue #236）。
+        composeRule.onNodeWithContentDescription("我的风格").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("穿着统计").assertDoesNotExist()
     }
 
