@@ -553,12 +553,6 @@ fun TagParamsSection(
     val (filledMore, checkMore) = moreParamCounts(category, current, capsuleFields)
 
     Column(modifier.fillMaxWidth()) {
-        Text(
-            "自动预填 · 点开可改",
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-        )
-        Spacer(Modifier.height(2.dp))
         if (capsules.isEmpty()) {
             Text(
                 "还没有自动预填，展开更多参数可以补",
@@ -573,11 +567,12 @@ fun TagParamsSection(
                 capsules.forEach { spec ->
                     val suggestion = spec.isSuggestion(current)
                     val uncertain = spec.needsCheck(current)
+                    val shortTitle = spec.title.substringBefore("（")
                     FlowChip(
                         label = if (suggestion) {
-                            "${spec.title} · 建议填入 · 请核对"
+                            "$shortTitle · 建议填入 · 请核对"
                         } else {
-                            "${spec.title} · ${spec.displayValue(current)}" +
+                            "$shortTitle · ${spec.displayValue(current)}" +
                                 if (uncertain) " · 请核对" else ""
                         },
                         selected = uncertain,

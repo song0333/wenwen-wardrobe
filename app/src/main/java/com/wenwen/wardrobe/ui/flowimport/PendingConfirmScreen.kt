@@ -1384,7 +1384,7 @@ private fun PendingForm(
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.width(112.dp).height(140.dp)
+            Modifier.width(92.dp).height(108.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(WenwenTokens.darkColors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
@@ -1576,11 +1576,6 @@ private fun PendingForm(
         params = item.tagParams,
         category = item.category,
         onChange = onTagParamsChange,
-    )
-    Text(
-        "预填和更多参数可跳过，不必填；中置信必填请核对，不确定先跳过这件",
-        style = WenwenTokens.Typography.caption,
-        color = colors.textSecondary,
     )
     if (showCategorySheet) {
         CategorySubcategorySheet(

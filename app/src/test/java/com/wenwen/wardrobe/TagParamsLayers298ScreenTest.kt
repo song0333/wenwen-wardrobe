@@ -126,7 +126,6 @@ class TagParamsLayers298ScreenTest {
             .performClick()
         // 确认吸底：361x681 折叠态不滚动也能点确认。
         composeRule.onNodeWithText("确认入库，下一件").assertIsDisplayed()
-        composeRule.onNodeWithText("自动预填 · 点开可改").assertIsDisplayed()
         composeRule.onNodeWithText("更多参数").assertIsDisplayed()
         composeRule.onNodeWithText("跳过这件").assertIsDisplayed()
     }
