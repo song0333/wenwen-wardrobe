@@ -11,6 +11,9 @@ name: Auto release
 # Release 不完整」重新纳入补齐，不永久漏发；渠道清单防倒退。
 # 完整 Release 口径与构建跳过、渠道同步共用资产一致性校验
 # （list-complete-releases.py），clobber 混批资产不算完整。
+# detect 同时查更新仓逐版完整性与清单批次：低版同步更新仓失败、
+# 高版先把渠道推进时，低版不退出补齐集，更新仓不永久缺版；
+# 更新仓旧资产自洽但与源码新批次失配同样重新纳入补同步。
 # 渠道清单读不到时最新完整版纳入补同步检查，不漏同步。
 # 自动链路强制 test 渠道（expected_channel/EXPECTED_CHANNEL），
 # 清单写 stable 一律拒绝，永远写不了朋友机 stable 渠道。
@@ -46,6 +49,7 @@ jobs:
         id: detect
         env:
           GH_TOKEN: ${{ github.token }}
+          UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
         run: |
           set -euo pipefail
           git tag --list 'v*' > /tmp/existing-tags.txt
@@ -53,10 +57,22 @@ jobs:
           # 清单字段/渠道/versionCode/APK 哈希大小/签名全对，与
           # release.yml 跳过构建、渠道同步同一口径。读不到或清单
           # 下载失败就让本步失败下轮重试，不误判不完整去覆盖重打。
+          # 带清单原文哈希，供源码/更新仓批次比对。
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
             --jq '.[]' \
             | python3 scripts/list-complete-releases.py \
+                --with-manifest-digest \
             > /tmp/complete-releases.txt
+          # 更新仓逐版完整性（终审 P1）：只看源码完整与渠道
+          # versionCode，低版同步失败被高版渠道越过后会退出
+          # 补齐集、更新仓永久缺版。更新仓是公开仓，有令牌带
+          # 令牌读、没令牌匿名读；读失败本步失败下轮重试，
+          # 不把读不到误判成缺版去重复同步。
+          python3 scripts/list-complete-releases.py \
+            --repo song0333/wenwen-wardrobe-updates \
+            --token-env UPDATES_REPO_TOKEN \
+            --with-manifest-digest \
+            > /tmp/updates-complete-releases.txt
           # test 渠道当前 versionCode。读不到时不传该参数（未知），
           # 绝不回退 0 冒充渠道为空；渠道防倒退在同步脚本里以
           # 克隆到的更新仓清单为准、失败即报错。
@@ -73,6 +89,7 @@ jobs:
           python3 scripts/detect-release-version.py \
             --tags-file /tmp/existing-tags.txt \
             --releases-file /tmp/complete-releases.txt \
+            --updates-releases-file /tmp/updates-complete-releases.txt \
             "${CHANNEL_ARGS[@]}" --resolve-commits \
             | tee /tmp/detect.txt >> "$GITHUB_OUTPUT"
           cat /tmp/detect.txt >> "$GITHUB_STEP_SUMMARY"

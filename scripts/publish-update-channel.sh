@@ -20,7 +20,13 @@ set -euo pipefail
 #   自动链路永远写不了朋友机 stable 渠道。本地手动不设则按
 #   清单渠道走（仍校验渠道与版本类型一致）。
 # - 更新仓 Release 先转草稿再 clobber、传完转回正式；中途失败
-#   留草稿不留混批正式资产。已有资产校验一致则跳过上传不覆盖。
+#   留草稿不留混批正式资产。已有资产只有与源码三件逐字节同批
+#   才跳过上传：旧资产自洽但与源码新批次失配时必须 clobber
+#   换新，否则渠道清单（源码新批次）会指向更新仓里不存在的
+#   那批 APK。渠道清单在上传完成后才提交，顺序保证清单与
+#   更新仓资产始终同批。
+# - 源码 Release 必须是正式版：草稿暂存中途失败留下的草稿
+#   资产再自洽也不许进公开渠道，同步前先查 isDraft 拒绝。
 TAG="${1:?用法: scripts/publish-update-channel.sh <tag>}"
 VERSION="${TAG#v}"
 APK="wenwen-wardrobe-v${VERSION}.apk"
@@ -42,6 +48,23 @@ verify_assets() { # dir
   fi
   python3 "$SCRIPT_DIR/verify-release-assets.py" "${args[@]}"
 }
+
+# 源码草稿不进公开渠道（终审 P1）：release 草稿暂存中途失败时
+# 草稿里可能已有自洽三件，gh release download 照样能下。先查
+# isDraft，非正式版或读不到一律拒绝同步，不猜。
+if ! gh release view "$TAG" --repo "$SOURCE_REPO" --json isDraft \
+    > "$WORK_DIR/source-release.json" 2>"$WORK_DIR/source-view.err"; then
+  cat "$WORK_DIR/source-view.err" >&2
+  echo "读不到源码 Release $TAG，拒绝同步到公开渠道" >&2
+  exit 1
+fi
+python3 - "$WORK_DIR/source-release.json" "$TAG" <<'PYEOF'
+import json, sys
+release = json.load(open(sys.argv[1], encoding="utf-8"))
+if release.get("isDraft"):
+    sys.exit(f"源码 Release {sys.argv[2]} 还是草稿，拒绝进公开渠道；"
+             "等它转正式后下轮补同步")
+PYEOF
 
 gh release download "$TAG" --repo "$SOURCE_REPO" --dir "$WORK_DIR" \
   --pattern "$APK" --pattern manifest.json --pattern manifest.json.sig
@@ -100,7 +123,10 @@ PYEOF
 upload_update_release() {
   if gh release view "$TAG" --repo "$UPDATE_REPO" --json isDraft,assets \
       > "$WORK_DIR/update-release.json" 2>/dev/null; then
-    # 已有正式资产且校验一致：跳过上传，绝不 clobber 覆盖好资产。
+    # 已有正式资产且与源码三件逐字节同批：跳过上传不覆盖。
+    # 只验自洽不够（终审 P1）：更新仓旧批次自洽、源码已重打
+    # 新批次时跳过上传，渠道清单随后会写成源码新批次，指向
+    # 更新仓里不存在的那批 APK。不同批就往下草稿暂存 clobber。
     if python3 - "$WORK_DIR/update-release.json" "$APK" <<'PYEOF'
 import json, sys
 release = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -114,10 +140,15 @@ PYEOF
           --dir "$WORK_DIR/update-check" \
           --pattern "$APK" --pattern manifest.json \
           --pattern manifest.json.sig >/dev/null 2>&1 \
-          && verify_assets "$WORK_DIR/update-check" >/dev/null 2>&1; then
-        echo "更新仓 $TAG 资产已一致，跳过上传"
+          && cmp -s "$WORK_DIR/$APK" "$WORK_DIR/update-check/$APK" \
+          && cmp -s "$WORK_DIR/manifest.json" \
+             "$WORK_DIR/update-check/manifest.json" \
+          && cmp -s "$WORK_DIR/manifest.json.sig" \
+             "$WORK_DIR/update-check/manifest.json.sig"; then
+        echo "更新仓 $TAG 资产与源码同批，跳过上传"
         return
       fi
+      echo "更新仓 $TAG 已有资产与源码不同批，草稿暂存后 clobber 换新"
     fi
     # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
     # 草稿，下次运行重新补齐，不留新旧混批的正式资产。

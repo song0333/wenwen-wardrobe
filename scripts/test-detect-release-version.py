@@ -144,6 +144,58 @@ result = detect.decide_all(
     channel_code=None)
 check("渠道未知只纳入最新完整版",
       result["tags_json"] == '["v0.1.0-test.33"]', result)
+# 终审 P1：低版源码完整但同步更新仓失败、高版先把渠道推进，
+# 低版不能退出补齐集。只看渠道 versionCode 时 test.32 会被
+# 判已同步永久缺版；查更新仓逐版完整性后重新纳入补同步。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32",
+                       "v0.1.0-test.33"},
+    channel_code=100330,
+    updates_complete_releases={"v0.1.0-test.31", "v0.1.0-test.33"})
+check("低版同步失败被高版渠道越过仍补齐更新仓",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
+# 更新仓逐版都完整时不重复纳入，渠道已越过低版也安静跳过。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32",
+                       "v0.1.0-test.33"},
+    channel_code=100330,
+    updates_complete_releases={"v0.1.0-test.31", "v0.1.0-test.32",
+                               "v0.1.0-test.33"})
+check("更新仓逐版完整不重复补齐",
+      result["should_release"] == "false", result)
+# 更新仓旧资产自洽但清单批次与源码失配：重新纳入补同步，
+# 渠道清单不能指向更新仓不存在的那批 APK。
+result = detect.decide_all(
+    multi, {"v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.33"},
+    complete_releases={"v0.1.0-test.31": "a" * 64,
+                       "v0.1.0-test.32": "b" * 64,
+                       "v0.1.0-test.33": "c" * 64},
+    channel_code=100330,
+    updates_complete_releases={"v0.1.0-test.31": "a" * 64,
+                               "v0.1.0-test.32": "d" * 64,
+                               "v0.1.0-test.33": "c" * 64})
+check("更新仓旧批次与源码失配补同步",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
+# 同批清单哈希一致且渠道已同步：跳过。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31": "a" * 64,
+                       "v0.1.0-test.32": "b" * 64},
+    channel_code=100320,
+    updates_complete_releases={"v0.1.0-test.31": "a" * 64,
+                               "v0.1.0-test.32": "b" * 64})
+check("源码更新仓同批且渠道同步跳过",
+      result["should_release"] == "false", result)
+# 最新版同步更新仓失败、渠道还没推进：纳入补同步。
+result = detect.decide_all(
+    CHANGELOG, {"v0.1.0-test.31", "v0.1.0-test.32"},
+    complete_releases={"v0.1.0-test.31", "v0.1.0-test.32"},
+    channel_code=100320,
+    updates_complete_releases={"v0.1.0-test.31"})
+check("最新版更新仓缺版补同步",
+      result["tags_json"] == '["v0.1.0-test.32"]', result)
 # 新 tag 倒退仍拒绝：无 tag 且低于已有最高 tag 不纳入。
 result = detect.decide_all(
     CHANGELOG, {"v0.1.0-test.33"},
@@ -243,5 +295,20 @@ with tempfile.TemporaryDirectory() as tmp:
           fields["should_release"] == "false"
           and json.loads(fields["matrix_json"]) == [{"tag": "none", "sha": ""}],
           fields)
+    # CLI 生产路径：更新仓完整文件带清单哈希，低版缺版被纳入。
+    (Path(tmp) / "releases.txt").write_text(
+        f"v0.1.0-test.31 sha256:{'a' * 64}\n"
+        f"v0.1.0-test.32 sha256:{'b' * 64}\n")
+    (Path(tmp) / "updates.txt").write_text(
+        f"v0.1.0-test.31 sha256:{'a' * 64}\n")
+    out = subprocess.run(
+        ["python3", str(Path(__file__).with_name("detect-release-version.py")),
+         "--tags-file", "tags.txt", "--releases-file", "releases.txt",
+         "--updates-releases-file", "updates.txt",
+         "--channel-code", "100320"],
+        cwd=tmp, check=True, capture_output=True, text=True).stdout
+    fields = dict(line.split("=", 1) for line in out.splitlines())
+    check("CLI 更新仓缺版纳入补齐",
+          fields["tags_json"] == '["v0.1.0-test.32"]', fields)
 
 raise SystemExit(1 if failed else 0)

@@ -15,6 +15,12 @@
   低版本仍重新纳入补齐源码与更新仓 Release（渠道清单防倒退不动），
   不会因为渠道已越过被永久漏发。标题标草稿/未发布的版本永不
   自动发，避免把历史草稿翻出来。
+- 更新仓逐版完整性：源码 Release 完整不等于同步完成。低版同步
+  更新仓失败、高版先把渠道推进后，只看渠道 versionCode 会让
+  低版退出补齐集、更新仓永远缺这一版。所以 detect 同时查更新仓
+  逐版完整列表：更新仓缺版/不完整，或更新仓清单批次与源码仓
+  不一致（旧资产自洽但与源码新批次失配），不论渠道是否已越过
+  都重新纳入补同步。
 - 渠道清单读不到（channel_code 未知）时，最新一个完整版本也纳入
   做渠道补同步检查：同步脚本以克隆到的更新仓为准，已同步则无操作。
   不因一次渠道读失败漏掉完整 Release 的渠道同步，也不把全部
@@ -27,9 +33,12 @@
 用法：
   detect-release-version.py [--changelog CHANGELOG.md]
       [--tags-file tags.txt] [--releases-file complete-releases.txt]
+      [--updates-releases-file updates-complete-releases.txt]
       [--channel-code 100310] [--resolve-commits]
-  releases-file 一行一个「Release 资产齐全」的 tag；不给则按旧口径
-  只看 tag。channel-code 是 test 渠道当前 versionCode，读不到时
+  releases-file 一行一个「Release 资产齐全」的 tag，可带清单原文
+  哈希「tag sha256:<hex>」供源码/更新仓批次比对；不给则按旧口径
+  只看 tag。updates-releases-file 同格式，是更新仓的完整列表。
+  channel-code 是 test 渠道当前 versionCode，读不到时
   不给（未知），绝不传 0 冒充渠道为空。
 输出 key=value 行，供 GitHub Actions 写入 GITHUB_OUTPUT：
   should_release=true|false
@@ -111,9 +120,19 @@ def decide(changelog: str, existing_tags: set[str]) -> dict:
             "reason": f"{tag} 是未发布的新测试版，自动发版"}
 
 
+def _normalize_complete(complete) -> dict[str, str | None] | None:
+    """完整列表统一成 tag 到清单哈希（未知为 None）的 dict。"""
+    if complete is None:
+        return None
+    if isinstance(complete, dict):
+        return complete
+    return {tag: None for tag in complete}
+
+
 def decide_all(changelog: str, existing_tags: set[str],
-               complete_releases: set[str] | None = None,
-               channel_code: int | None = None) -> dict:
+               complete_releases=None,
+               channel_code: int | None = None,
+               updates_complete_releases=None) -> dict:
     """返回所有待自动发版/补齐的测试版 tag（versionCode 升序）。
 
     纳入条件（满足其一）：
@@ -121,13 +140,20 @@ def decide_all(changelog: str, existing_tags: set[str],
       随后把全部待发 tag 一次打齐（见 create-pending-tags.sh），
       某版构建失败时 tag 已在，下轮按半成品补齐，不会被高版
       渠道越过后因无 tag 被防倒退规则永久挡住；
-    - 半成品补齐：有 tag 但 Release 不完整（complete_releases
+    - 半成品补齐：有 tag 但源码 Release 不完整（complete_releases
       给定时判断），不论渠道是否已越过它都补齐；
+    - 更新仓补同步：更新仓逐版完整列表（updates_complete_releases
+      给定时判断）里缺这一版/不完整，或更新仓清单批次与源码仓
+      不一致，不论渠道是否已越过都补齐。低版同步失败、高版先把
+      渠道推进时，低版靠这条留在补齐集里，不永久缺版；
     - 渠道补同步：Release 已完整，但渠道 versionCode 小于本版；
       渠道未知时只纳入最新完整版本做补同步检查。
     并发组丢弃排队运行、构建中途失败、渠道同步失败，都会在
     下一次运行被这里重新纳入，不依赖每次合入都得到一次运行。
     """
+    complete_releases = _normalize_complete(complete_releases)
+    updates_complete_releases = _normalize_complete(
+        updates_complete_releases)
     codes = [c for t in existing_tags
              if (c := version_code(t.removeprefix("v"))) is not None]
     floor = max(codes, default=-1)
@@ -142,6 +168,17 @@ def decide_all(changelog: str, existing_tags: set[str],
             # 半成品不论渠道是否已越过都补齐：低版失败、高版先把
             # 渠道推过去时，低版靠这条补齐 Release，不永久漏发。
             # 渠道清单由同步脚本防倒退，不会被旧版覆盖回去。
+            pending.append((code, tag))
+        elif (updates_complete_releases is not None
+              and (tag not in updates_complete_releases
+                   or (complete_releases is not None
+                       and complete_releases.get(tag)
+                       and updates_complete_releases.get(tag)
+                       and complete_releases[tag]
+                       != updates_complete_releases[tag]))):
+            # 源码完整但更新仓缺版/不完整/旧批次：同步没完成。
+            # 渠道已被高版推进也不能退出补齐集，否则更新仓
+            # 永远缺这一版（终审 P1）。
             pending.append((code, tag))
         elif (complete_releases is not None and channel_code is not None
               and code > channel_code):
@@ -213,7 +250,11 @@ def main() -> int:
     parser.add_argument("--changelog", default="CHANGELOG.md")
     parser.add_argument("--tags-file", help="已有 tag 列表文件，一行一个；缺省读 stdin")
     parser.add_argument("--releases-file",
-                        help="Release 资产齐全的 tag 列表文件，一行一个")
+                        help="源码仓 Release 资产齐全的 tag 列表文件，"
+                             "一行一个，可带 sha256:<清单哈希>")
+    parser.add_argument("--updates-releases-file",
+                        help="更新仓 Release 资产齐全的 tag 列表文件，"
+                             "同 releases-file 格式")
     parser.add_argument("--channel-code", type=int,
                         help="test 渠道当前 versionCode；读不到时不要传")
     parser.add_argument("--resolve-commits", action="store_true",
@@ -222,12 +263,22 @@ def main() -> int:
     changelog = Path(args.changelog).read_text(encoding="utf-8")
     raw = Path(args.tags_file).read_text(encoding="utf-8") if args.tags_file else sys.stdin.read()
     tags = {line.strip() for line in raw.splitlines() if line.strip()}
-    complete = None
-    if args.releases_file:
-        complete = {line.strip() for line in
-                    Path(args.releases_file).read_text(encoding="utf-8").splitlines()
-                    if line.strip()}
-    result = decide_all(changelog, tags, complete, args.channel_code)
+    def read_complete(path):
+        if not path:
+            return None
+        complete = {}
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if parts:
+                digest = (parts[1].removeprefix("sha256:")
+                          if len(parts) > 1 else None)
+                complete[parts[0]] = digest
+        return complete
+
+    result = decide_all(changelog, tags, read_complete(args.releases_file),
+                        args.channel_code,
+                        updates_complete_releases=read_complete(
+                            args.updates_releases_file))
     matrix = []
     for tag in json.loads(result["tags_json"]):
         sha = (resolve_tag_commit(tag, tags, args.changelog)

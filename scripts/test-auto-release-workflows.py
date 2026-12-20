@@ -54,4 +54,20 @@ check("release clobber 前转草稿", "--draft=true" in release)
 check("release 传完转正式", "--draft=false" in release)
 check("publish 更新仓草稿暂存", "--draft=true" in publish)
 
+# P1 低版同步失败被高版渠道越过不退出补齐集：detect 查更新仓
+# 逐版完整性与清单批次，不只看源码完整与渠道 versionCode。
+check("detect 查更新仓逐版完整性",
+      "--repo song0333/wenwen-wardrobe-updates" in auto)
+check("detect 传更新仓完整列表",
+      "--updates-releases-file /tmp/updates-complete-releases.txt" in auto)
+check("detect 带清单批次哈希比对",
+      auto.count("--with-manifest-digest") >= 2)
+# P1 更新仓旧资产自洽复用但渠道清单新批次失配：复用只认与
+# 源码逐字节同批，不同批 clobber 换新后才提交渠道清单。
+check("publish 复用逐字节同批", "cmp -s" in publish)
+check("publish 不同批 clobber 换新", "不同批" in publish)
+# P1 源码草稿不进公开渠道：同步前查 isDraft 拒绝。
+check("publish 校验源码非草稿", "isDraft" in publish
+      and "拒绝进公开渠道" in publish)
+
 raise SystemExit(1 if failed else 0)

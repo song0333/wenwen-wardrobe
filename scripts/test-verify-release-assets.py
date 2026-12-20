@@ -174,5 +174,37 @@ with tempfile.TemporaryDirectory() as tmp:
     stable_manifest = release("v0.1.0-test.32", apk_s, manifest_s, sig_s)
     check("test tag 配 stable 清单不入选",
           complete.complete_tag(stable_manifest, fetch, pub_b64) is None)
+    # 批次标识：complete_release 带清单原文哈希，detect 比对
+    # 源码/更新仓同版本是否同批；旧批次清单哈希不同可识别。
+    # 同 tag 的假资产 URL 被上面几个用例覆盖过，重新登记一份。
+    good = release("v0.1.0-test.32", apk, manifest, sig)
+    result = complete.complete_release(good, fetch, pub_b64)
+    check("完整 Release 带清单批次哈希",
+          result == ("v0.1.0-test.32",
+                     hashlib.sha256(manifest).hexdigest()), result)
+    apk2, manifest2, sig2 = make_assets(apk=b"rebuilt-apk-bytes")
+    rebuilt = release("v0.1.0-test.32", apk2, manifest2, sig2)
+    result2 = complete.complete_release(rebuilt, fetch, pub_b64)
+    check("重打新批次清单哈希不同",
+          result2 is not None and result2[1] != result[1], result2)
+    # --repo 分页读 Release 列表：满页继续翻、短页停。
+    pages = {1: [{"tag_name": f"v{i}"} for i in range(100)],
+             2: [{"tag_name": "v-last"}]}
+    got = complete.fetch_releases(
+        "song0333/wenwen-wardrobe-updates",
+        fetch_json=lambda url, bearer: pages[int(url.rsplit("page=", 1)[1])])
+    check("更新仓 Release 分页读全",
+          len(got) == 101 and got[-1]["tag_name"] == "v-last", len(got))
+
+    def bad_token(url, bearer):
+        if bearer:
+            raise OSError("403 令牌权限不对")
+        return [{"tag_name": "v0.1.0-test.31"}]
+
+    got = complete.fetch_releases(
+        "song0333/wenwen-wardrobe-updates", token="bad-token",
+        fetch_json=bad_token)
+    check("令牌读失败退回匿名读公开仓",
+          got == [{"tag_name": "v0.1.0-test.31"}], got)
 
 raise SystemExit(1 if failed else 0)

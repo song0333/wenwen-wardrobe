@@ -24,8 +24,9 @@ export FAKE_KEY="$TMP/key.pem"
 
 cat > "$TMP/bin/gh" <<'GHEOF'
 #!/usr/bin/env bash
-# 假 gh：源码 download 拷 FAKE_ASSETS；更新仓 view/download/create/
-# upload/edit 维护 FAKE_UPDATE_DIR 状态；create/upload 可注入并发提交
+# 假 gh：源码 view 按 FAKE_SOURCE_DRAFT 报草稿、download 拷
+# FAKE_ASSETS；更新仓 view/download/create/upload/edit 维护
+# FAKE_UPDATE_DIR 状态；create/upload 可注入并发提交
 set -euo pipefail
 repo=""; dir=""; prev=""
 for a in "$@"; do
@@ -41,6 +42,14 @@ case "$1 $2" in
       cp "$FAKE_ASSETS"/* "$dir"/
     fi ;;
   "release view")
+    if [ "$repo" != "song0333/wenwen-wardrobe-updates" ]; then
+      if [ -n "${FAKE_SOURCE_DRAFT:-}" ]; then
+        echo '{"isDraft": true}'
+      else
+        echo '{"isDraft": false}'
+      fi
+      exit 0
+    fi
     [ -f "$FAKE_UPDATE_DIR/exists" ] || exit 1
     python3 - "$FAKE_UPDATE_DIR" <<'PYEOF'
 import json, os, sys
@@ -73,8 +82,8 @@ PYEOF
   "release edit")
     echo "$@" >> "$FAKE_GH_LOG"
     for a in "$@"; do
-      [ "$a" = "--draft=true" ] && touch "$FAKE_UPDATE_DIR/draft"
-      [ "$a" = "--draft=false" ] && rm -f "$FAKE_UPDATE_DIR/draft"
+      if [ "$a" = "--draft=true" ]; then touch "$FAKE_UPDATE_DIR/draft"; fi
+      if [ "$a" = "--draft=false" ]; then rm -f "$FAKE_UPDATE_DIR/draft"; fi
     done ;;
   *) echo "假 gh 未实现: $*" >&2; exit 1 ;;
 esac
@@ -85,10 +94,10 @@ export FAKE_ASSETS="$TMP/assets"
 export FAKE_GH_LOG="$TMP/gh.log"
 export FAKE_UPDATE_DIR="$TMP/update-state"
 
-make_assets() { # version code [channel] [manifest-version]
+make_assets() { # version code [channel] [manifest-version] [apk-content]
   local version="$1" code="$2" channel="${3:-test}" manifest_version="${4:-$1}"
   rm -f "$TMP/assets"/*
-  echo "apk-$version" > "$TMP/assets/wenwen-wardrobe-v$version.apk"
+  echo "${5:-apk-$version}" > "$TMP/assets/wenwen-wardrobe-v$version.apk"
   python3 - "$TMP/assets" "$version" "$code" "$channel" "$manifest_version" <<'PYEOF'
 import hashlib, json, sys
 from pathlib import Path
@@ -132,7 +141,7 @@ make_updates_repo() { # existing-manifest-content-or-empty
   git -C "$TMP/seed" push -q origin HEAD:main
   export UPDATES_REPO_CLONE_URL="$TMP/updates.git"
   : > "$FAKE_GH_LOG"; rm -f "$FAKE_GH_LOG.concurrent-done"
-  unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL || true
+  unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL FAKE_SOURCE_DRAFT || true
 }
 
 channel_version() {
@@ -238,6 +247,42 @@ check "已有资产一致退出0" "$?"
 [ "$(channel_version)" = "0.1.0-test.32" ]; check "已有资产一致渠道推进" "$?"
 grep -qE "release (create|upload)" "$FAKE_GH_LOG"
 [ "$?" -ne 0 ]; check "已有资产一致不重复上传" "$?"
+
+# 12 终审 P1：更新仓旧资产自洽但与源码新批次失配，必须
+# clobber 换新，渠道清单与更新仓 APK 同批。渠道已是本版旧
+# 清单时也不能因同版跳过，清单要跟上新批次。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-old-batch
+mkdir -p "$FAKE_UPDATE_DIR/assets"
+cp "$TMP/assets"/* "$FAKE_UPDATE_DIR/assets/"
+touch "$FAKE_UPDATE_DIR/exists"
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-new-batch-rebuilt
+scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out12" 2>&1
+check "旧批次自洽仍换新退出0" "$?"
+grep -q "release upload .*--clobber" "$FAKE_GH_LOG"
+check "旧批次失配触发 clobber 上传" "$?"
+cmp -s "$TMP/assets/wenwen-wardrobe-v0.1.0-test.32.apk" \
+  "$FAKE_UPDATE_DIR/assets/wenwen-wardrobe-v0.1.0-test.32.apk"
+check "更新仓 APK 已换源码新批次" "$?"
+cmp -s "$TMP/assets/manifest.json" "$FAKE_UPDATE_DIR/assets/manifest.json"
+check "更新仓清单已换源码新批次" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "旧批次换新渠道推进" "$?"
+CHANNEL_SHA="$(git --git-dir="$TMP/updates.git" show main:channels/test/manifest.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')"
+UPDATE_SHA="$(sha256sum "$FAKE_UPDATE_DIR/assets/wenwen-wardrobe-v0.1.0-test.32.apk" | awk '{print $1}')"
+[ "$CHANNEL_SHA" = "$UPDATE_SHA" ]; check "渠道清单与更新仓 APK 同批" "$?"
+[ ! -f "$FAKE_UPDATE_DIR/draft" ]; check "换新后更新仓非草稿" "$?"
+
+# 13 终审 P1：源码 Release 是草稿（草稿暂存中途失败）时拒绝
+# 进公开渠道，渠道与更新仓都不动。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+FAKE_SOURCE_DRAFT=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out13" 2>&1
+[ "$?" -ne 0 ]; check "源码草稿拒绝同步" "$?"
+grep -q "草稿" "$TMP/out13"; check "源码草稿报错说明" "$?"
+[ "$(channel_version)" = "0.1.0-test.31" ]; check "源码草稿渠道不变" "$?"
+[ ! -s "$FAKE_GH_LOG" ]; check "源码草稿未上传更新仓" "$?"
 
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done
