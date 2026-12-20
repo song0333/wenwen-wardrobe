@@ -455,5 +455,4 @@ class MuseImportDataTest {
         assertEquals(1, progress.last().queued)
         assertEquals(0, summary.failures.size)
     }
-
 }
