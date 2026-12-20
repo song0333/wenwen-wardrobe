@@ -26,10 +26,10 @@
 import { createHash } from "node:crypto";
 import {
   chmodSync, existsSync, mkdirSync, readFileSync, readdirSync,
-  renameSync, rmSync, writeFileSync,
+  realpathSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ID_PATTERN = /^tryon-[0-9a-f]{8}$/;
@@ -101,14 +101,37 @@ export function sha256Hex(bytes) {
 /** True when `dir` is inside a git worktree (a `.git` entry at or above
  *  it). Downloaded photos are refused there so they cannot be committed
  *  to the public repo by accident. */
-export function isInsideGitWorktree(dir) {
-  let current = resolve(dir);
+function hasGitAncestor(start) {
+  let current = start;
   for (;;) {
     if (existsSync(join(current, ".git"))) return true;
     const parent = dirname(current);
     if (parent === current) return false;
     current = parent;
   }
+}
+
+/** Resolve symlinks for the deepest existing ancestor, then re-append
+ *  the not-yet-existing tail. A state/download dir that is a symlink
+ *  into a repo must be judged by where bytes actually land. */
+function resolveReal(dir) {
+  let current = resolve(dir);
+  const tail = [];
+  while (!existsSync(current)) {
+    tail.unshift(basename(current));
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  let real = current;
+  try { real = realpathSync(current); } catch { /* keep literal */ }
+  return tail.length ? join(real, ...tail) : real;
+}
+
+export function isInsideGitWorktree(dir) {
+  // Refuse if either the literal path or the symlink-resolved path is
+  // inside a worktree: both are ways claimId/photos could reach the repo.
+  return hasGitAncestor(resolve(dir)) || hasGitAncestor(resolveReal(dir));
 }
 
 export function parseArgs(argv) {

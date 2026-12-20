@@ -18,7 +18,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync, mkdtempSync, readFileSync, readdirSync, rmSync,
-  statSync, writeFileSync,
+  statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -267,6 +267,19 @@ async function main() {
     await cliOk(["fail", guardId, "--reason", "本地验证结束，清理演示请求"]);
     assert.equal(store.objects.size, 0);
     pass("负例：状态目录在仓库内时 claim 在调用服务端前被拒，claimId 不落仓库");
+
+    const linkState = join(work, "link-to-repo-state");
+    symlinkSync(HERE, linkState);
+    const linkId = "tryon-0000e2e6";
+    await createRequest(linkId, "person-f", "item-f");
+    const linkGuarded = await cli(["claim", linkId], { TRYON_OPERATOR_STATE_DIR: linkState });
+    assert.equal(linkGuarded.status, 1);
+    assert.ok(linkGuarded.stderr.includes("git 仓库"));
+    assert.equal(await appStatus(linkId), "queued", "symlink claim refused before server call");
+    await cliOk(["claim", linkId]);
+    await cliOk(["fail", linkId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.equal(store.objects.size, 0);
+    pass("负例：状态目录是仓库外符号链接指向仓库内时同样被拒");
 
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");

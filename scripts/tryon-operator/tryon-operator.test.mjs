@@ -2,7 +2,7 @@
 // Run: node --test scripts/tryon-operator/tryon-operator.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -74,6 +74,18 @@ test("git worktree detection", () => {
     mkdirSync(join(root, ".git"));
     mkdirSync(join(root, "sub"));
     assert.equal(isInsideGitWorktree(join(root, "sub")), true);
+    // Symlink outside the repo pointing in must also be refused, and a
+    // not-yet-existing child of that symlink judged by its real target.
+    const outside = mkdtempSync(join(tmpdir(), "tryon-operator-link-"));
+    try {
+      const link = join(outside, "link-to-repo");
+      symlinkSync(join(root, "sub"), link);
+      assert.equal(isInsideGitWorktree(link), true);
+      assert.equal(isInsideGitWorktree(join(link, "state")), true);
+      assert.equal(isInsideGitWorktree(outside), false);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
