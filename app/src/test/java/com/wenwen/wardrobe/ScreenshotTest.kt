@@ -1652,7 +1652,7 @@ class ScreenshotTest {
                 TryOnConsentDialog(onAgree = {}, onDismiss = {})
             }
         }
-        captureDialog("src/test/screenshots/tryon-consent-light.png")
+        capture("src/test/screenshots/tryon-consent-light.png")
     }
 
     @Test fun tryOnConsentDialogDark() {
@@ -1665,7 +1665,7 @@ class ScreenshotTest {
                 TryOnConsentDialog(onAgree = {}, onDismiss = {})
             }
         }
-        captureDialog("src/test/screenshots/tryon-consent-dark.png")
+        capture("src/test/screenshots/tryon-consent-dark.png")
     }
 
     // 隐私页半自动区（Issue #264）：未配置默认关闭，361x800 亮暗。
