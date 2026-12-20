@@ -265,8 +265,10 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
         composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        // 筛选行常驻网格外（Issue #255），不再需要滚动到它。
+        // 品类在筛选抽屉里（Issue #361）：开抽屉选全部，应用提交。
+        composeRule.onNodeWithContentDescription("筛选，已应用 1 项").performClick()
         composeRule.onNodeWithContentDescription("全部").performClick()
+        composeRule.onNodeWithText("应用").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
                 .fetchSemanticsNodes().isNotEmpty()
