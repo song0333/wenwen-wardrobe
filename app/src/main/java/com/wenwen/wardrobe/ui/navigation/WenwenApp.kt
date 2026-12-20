@@ -180,6 +180,7 @@ import com.wenwen.wardrobe.ui.flowimport.ManualEnqueueResult
 import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
 import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
+import com.wenwen.wardrobe.ui.flowimport.shouldDeleteManualSourceOnFailure
 import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
 import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
 import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
@@ -1778,10 +1779,19 @@ fun WenwenApp(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    deleteCameraCache(uri)
+                    // 识别失败件的来源是草稿唯一恢复源，再导入
+                    // 失败也保留，清出空间后还能重试；成功入队
+                    // 后 enqueueManualItem 才清理来源。
+                    if (shouldDeleteManualSourceOnFailure(failedShot)) {
+                        deleteCameraCache(uri)
+                    }
                     importNotice =
                         (e as? PhotoImportException)?.message
-                            ?: "这张照片没存上，手动添加没开始，换一张再试"
+                            ?: if (failedShot != null) {
+                                "这张照片没存上，原图和草稿都保留，清出空间后再试"
+                            } else {
+                                "这张照片没存上，手动添加没开始，换一张再试"
+                            }
                 }
             }
         }

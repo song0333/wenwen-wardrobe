@@ -79,3 +79,11 @@ fun pendingItemWithPhoto(
 ): PendingItem? = queue.firstOrNull { item ->
     item.photoHash == photoHash || item.photos.any { it.hash == photoHash }
 }
+
+/**
+ * 手动导入失败时能不能删相机缓存原图：新拍手动件失败删缓存
+ * 换一张再试；识别失败件的来源是草稿唯一恢复源，导入再
+ * 失败也必须保留，清出空间后还能重试，成功入队后才清理。
+ */
+fun shouldDeleteManualSourceOnFailure(failedShot: CapturedShot?): Boolean =
+    failedShot == null

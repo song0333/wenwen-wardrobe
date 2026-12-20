@@ -23,6 +23,7 @@ import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.ShotStatus
 import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
+import com.wenwen.wardrobe.ui.flowimport.shouldDeleteManualSourceOnFailure
 import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -236,6 +237,19 @@ class ManualEntry299Test {
         composeRule.onNodeWithContentDescription("第1件识别失败，手动填这一件")
             .performScrollTo().assertIsDisplayed().performClick()
         assertEquals("shot-failed", manualShot?.id)
+    }
+
+    @Test fun failedShotSourceKeptWhenManualImportFailsAgain() {
+        // 识别失败件无哈希、靠 sourceUri 恢复：转手填再导入
+        // 失败不能删唯一原图；新拍手动件失败才删缓存换一张。
+        val failed = CapturedShot(
+            id = "shot-failed-source",
+            label = "第1件",
+            status = ShotStatus.FAILED,
+            sourceUri = "content://com.wenwen.wardrobe.fileprovider/cache/shot.jpg",
+        )
+        assertFalse(shouldDeleteManualSourceOnFailure(failed))
+        assertTrue(shouldDeleteManualSourceOnFailure(null))
     }
 
     @Test fun manualItemOpensDirectlyInOneScreenForm() {
