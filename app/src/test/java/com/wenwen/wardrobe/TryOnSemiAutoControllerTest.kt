@@ -342,4 +342,157 @@ class TryOnSemiAutoControllerTest {
         assertEquals(TryOnRemoteState.CLAIMED, reopened.recordFor("tryon-0123abcd")?.state)
         assertTrue(TryOnManualQueue.isValidRequestId("tryon-0123abcd"))
     }
+
+    @Test fun pureLogicBranches() {
+        // 地址校验各分支
+        assertTrue(TryOnSemiAuto.validateBaseUrl("https://") != null)
+        assertTrue(TryOnSemiAuto.validateBaseUrl("https://user:pw@queue.example.com") != null)
+        assertTrue(TryOnSemiAuto.validateBaseUrl("https://queue.example.com?a=1") != null)
+        assertTrue(TryOnSemiAuto.validateBaseUrl("not a url ::") != null)
+        assertEquals("https://queue.example.com", TryOnSemiAuto.normalizedBaseUrl(" https://queue.example.com/ "))
+        // 上传校验各分支
+        fun photo(role: String, bytes: ByteArray = jpeg) = TryOnSemiAuto.UploadPhoto(role, bytes)
+        assertTrue(TryOnSemiAuto.validateUpload(List(7) { photo("item") }) != null)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("item"))) != null)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person"), photo("person"), photo("item"))) != null)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person"), photo("other"))) != null)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person", ByteArray(0)), photo("item"))) != null)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person", byteArrayOf(1, 2, 3)), photo("item"))) != null)
+        val big = ByteArray((TryOnSemiAuto.MAX_PHOTO_BYTES + 1).toInt())
+        jpeg.copyInto(big)
+        assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person", big), photo("item"))) != null)
+        assertNull(TryOnSemiAuto.validateUpload(listOf(photo("person"), photo("item"))))
+        // meta outfitId 不合法时省略，note 截断
+        val meta = TryOnSemiAuto.metaJson("tryon-0123abcd", "bad id!", List(50) { "很长的单品名字".repeat(3) }, listOf(photo("person"), photo("item")))
+        assertFalse(meta.contains("outfitId"))
+        assertTrue(meta.length < 700)
+        // 错误文案各分支
+        for (status in listOf(null, 401, 403, 404, 409, 410, 413, 415, 429, 500, 503, 422)) {
+            assertTrue(TryOnSemiAuto.friendlyError(status, null).isNotBlank())
+        }
+        assertTrue(TryOnSemiAuto.friendlyError(422, "id_conflict").contains("已经发过"))
+        // JSON 字段与状态解析
+        assertEquals("queued", TryOnSemiAuto.jsonStringField("{\"status\":\"queued\"}", "status"))
+        assertNull(TryOnSemiAuto.jsonStringField("{}", "status"))
+        assertNull(TryOnRemoteState.fromWireName("nope"))
+        assertNull(TryOnRemoteState.fromWireName(null))
+        for (state in TryOnRemoteState.entries) {
+            assertEquals(state, TryOnRemoteState.fromWireName(state.wireName))
+            assertTrue(state.label.isNotBlank())
+        }
+        assertEquals("png", TryOnSemiAuto.extensionFor("image/png"))
+        assertEquals("jpg", TryOnSemiAuto.extensionFor("image/jpeg"))
+        assertEquals("webp", TryOnSemiAuto.extensionFor(null))
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        assertEquals("image/png", TryOnSemiAuto.detectImageType(png))
+        assertNull(TryOnSemiAuto.detectImageType(byteArrayOf(1)))
+        assertTrue(TryOnSemiAuto.validateResult(ByteArray((TryOnSemiAuto.MAX_RESULT_BYTES + 1).toInt()), null) != null)
+        assertEquals(0 to 0, TryOnPhotoPreparer.scaledSize(0, 100))
+        assertEquals(800 to 1600, TryOnPhotoPreparer.scaledSize(1600, 3200))
+    }
+
+    @Test fun storeBranches() {
+        val filesDir = tempFolder.newFolder()
+        val store = TryOnSemiAutoStore(filesDir, FakeCipher())
+        assertEquals("", store.loadConfig().baseUrl)
+        store.saveConfig(TryOnSemiAuto.Config("https://queue.example.com", ""))
+        assertFalse(store.loadConfig().isConfigured)
+        store.clearConfig()
+        assertEquals("", store.loadConfig().baseUrl)
+        assertFalse(store.deletePersonPhoto())
+        store.savePersonPhoto(jpeg)
+        store.savePersonPhoto(jpeg)
+        assertTrue(store.hasPersonPhoto())
+        // 坏行跳过
+        val recordsFile = File(filesDir, "tryon-semi-auto/remote-records.jsonl")
+        recordsFile.appendText("not json\n")
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        assertEquals(1, store.loadRecords().size)
+        store.upsertRecord(
+            TryOnRemoteRecord(
+                "tryon-0123abcd", TryOnRemoteState.FAILED,
+                failureReason = "生成失败", ackPending = true, cancelUnconfirmed = true,
+                resultSha256 = "abc", updatedAtMillis = now,
+            ),
+        )
+        val loaded = store.recordFor("tryon-0123abcd")!!
+        assertEquals("生成失败", loaded.failureReason)
+        assertTrue(loaded.ackPending)
+        assertTrue(loaded.cancelUnconfirmed)
+        assertNull(store.recordFor("tryon-89abcdef"))
+    }
+
+    @Test fun controllerRefreshBranches() {
+        val transport = FakeTransport()
+        val (controller, store, queueStore) = fixture(transport)
+        // 未配置刷新
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        assertTrue(controller.refresh("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(controller.refresh("tryon-89abcdef", now) is TryOnSemiAutoController.Outcome.Failed)
+        configured(controller)
+        queueStore.upsert(request())
+        // 终态直接返回
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.DONE))
+        assertTrue(controller.refresh("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Ok)
+        // 过期收敛
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        transport.statusResponse = TryOnHttpResponse(410, "{}")
+        controller.refresh("tryon-0123abcd", now)
+        assertEquals(TryOnRemoteState.EXPIRED, controller.recordFor("tryon-0123abcd")?.state)
+        // 失败收敛带原因
+        queueStore.upsert(request("tryon-89abcdef"))
+        store.upsertRecord(TryOnRemoteRecord("tryon-89abcdef", TryOnRemoteState.CLAIMED))
+        transport.statusResponse = TryOnHttpResponse(
+            200, "{\"status\":\"failed\",\"failReason\":\"照片看不清\"}",
+        )
+        controller.refresh("tryon-89abcdef", now)
+        assertEquals(TryOnRemoteState.FAILED, controller.recordFor("tryon-89abcdef")?.state)
+        assertEquals("照片看不清", controller.recordFor("tryon-89abcdef")?.failureReason)
+        // 服务端错误与看不懂状态
+        store.upsertRecord(TryOnRemoteRecord("tryon-89abcdef", TryOnRemoteState.QUEUED))
+        transport.statusResponse = TryOnHttpResponse(503, "{}")
+        assertTrue(controller.refresh("tryon-89abcdef", now) is TryOnSemiAutoController.Outcome.Failed)
+        transport.statusResponse = TryOnHttpResponse(200, "{}")
+        assertTrue(controller.refresh("tryon-89abcdef", now) is TryOnSemiAutoController.Outcome.Failed)
+        // refreshAll 只查待处理
+        assertTrue(controller.refreshAll(now).isNotEmpty())
+        assertTrue(controller.activeRecords().isNotEmpty())
+    }
+
+    @Test fun controllerCancelBranches() {
+        val transport = FakeTransport()
+        val (controller, store, queueStore) = fixture(transport)
+        assertTrue(controller.cancel("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Failed)
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.DONE))
+        assertTrue(controller.cancel("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Failed)
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.FAILED))
+        assertTrue(controller.cancel("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Ok)
+        // 409 带终态如实显示
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        transport.cancelResponse = TryOnHttpResponse(409, "{\"status\":\"done\"}")
+        controller.cancel("tryon-0123abcd", now)
+        assertEquals(TryOnRemoteState.DONE, controller.recordFor("tryon-0123abcd")?.state)
+        // 409 无终态提示刷新
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
+        transport.cancelResponse = TryOnHttpResponse(409, "{}")
+        assertTrue(controller.cancel("tryon-0123abcd", now) is TryOnSemiAutoController.Outcome.Failed)
+    }
+
+    @Test fun uploadTerminalResponseAndNoPerson() {
+        val transport = FakeTransport().apply {
+            createResponse = TryOnHttpResponse(409, "{\"status\":\"cancelled\"}")
+        }
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        assertTrue(
+            controller.upload(request(), null, listOf(jpeg), now)
+                is TryOnSemiAutoController.Outcome.Failed,
+        )
+        val outcome = controller.upload(request(), jpeg, listOf(jpeg), now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertEquals(TryOnRemoteState.CANCELLED, controller.recordFor("tryon-0123abcd")?.state)
+    }
 }
