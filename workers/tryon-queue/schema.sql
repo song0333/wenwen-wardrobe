@@ -18,7 +18,12 @@ CREATE TABLE IF NOT EXISTS tryon_requests (
   result_json TEXT,
   fail_reason TEXT,
   content_hash TEXT NOT NULL,
-  pending_delete_keys_json TEXT NOT NULL DEFAULT '[]'
+  pending_delete_keys_json TEXT NOT NULL DEFAULT '[]',
+  device_id_hash TEXT,
+  job_secret_hash TEXT,
+  consent_version INTEGER,
+  marker_refs_json TEXT NOT NULL DEFAULT '[]',
+  attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_tryon_status_created
   ON tryon_requests (status, created_at);
@@ -37,7 +42,25 @@ CREATE TABLE IF NOT EXISTS pending_deletes (
   key TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
   last_attempt_at INTEGER NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 1
+  attempts INTEGER NOT NULL DEFAULT 1,
+  claim_token TEXT,
+  claim_until INTEGER
+);
+
+-- Device credential binding (P0): first enrollment wins, only the
+-- credential SHA-256 is stored, bound to the deviceId hash.
+CREATE TABLE IF NOT EXISTS tryon_devices (
+  device_id_hash TEXT PRIMARY KEY,
+  credential_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- Daily hard-stop counters, reserved by conditional upsert so
+-- concurrent reservations cannot jointly exceed the caps.
+CREATE TABLE IF NOT EXISTS tryon_usage_daily (
+  day TEXT PRIMARY KEY,
+  jobs INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
   ON pending_deletes (last_attempt_at, created_at);

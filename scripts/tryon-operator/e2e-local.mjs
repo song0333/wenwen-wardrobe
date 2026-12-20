@@ -106,19 +106,33 @@ async function main() {
     assert.equal(result.status, 0, `cli ${args.join(" ")} failed: ${result.stderr}`);
     return result;
   }
+  const deviceId = "device-e2e-0123456789abcdef";
+  const deviceCredential = "device-credential-e2e-0123456789";
   async function app(path, { method = "GET", body } = {}) {
     return fetch(base + path, {
       method,
-      headers: { authorization: `Bearer ${appToken}` },
+      headers: {
+        authorization: `Bearer ${appToken}`,
+        "x-device-id": deviceId,
+        "x-device-credential": deviceCredential,
+      },
       body,
     });
   }
+  // Device credential enrollment (P0): the App side binds its own
+  // random credential to the deviceId before any consent/job call.
+  const enrolled = await app("/v1/devices/enroll", {
+    method: "POST",
+    body: JSON.stringify({ deviceId }),
+  });
+  assert.equal(enrolled.status, 200, await enrolled.clone().text());
   async function createRequest(id, personTag, itemTag) {
     const person = png(personTag);
     const item = jpeg(itemTag);
     const form = new FormData();
     form.set("meta", JSON.stringify({
-      id, outfitId: "outfit-e2e",
+      id, outfitId: "outfit-e2e", schemaVersion: 2,
+      deviceId, consentVersion: 1,
       photos: [
         { field: "photo0", role: "person", sha256: sha(person) },
         { field: "photo1", role: "item", sha256: sha(item) },

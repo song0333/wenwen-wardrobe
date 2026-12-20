@@ -60,6 +60,7 @@ class TryOnSemiAutoControllerTest {
             token: String,
             metaJson: String,
             photos: List<TryOnSemiAuto.UploadPhoto>,
+            headers: Map<String, String>,
         ): TryOnHttpResponse {
             calls += "create:$url"
             lastMeta = metaJson
@@ -67,14 +68,19 @@ class TryOnSemiAutoControllerTest {
             return createResponse
         }
 
-        override fun get(url: String, token: String, acceptBytes: Boolean): TryOnHttpResponse {
+        override fun get(url: String, token: String, acceptBytes: Boolean, headers: Map<String, String>): TryOnHttpResponse {
             calls += "get:$url"
             return if (url.endsWith("/result")) resultResponse else statusResponse
         }
 
-        override fun postEmpty(url: String, token: String): TryOnHttpResponse {
+        override fun postEmpty(url: String, token: String, headers: Map<String, String>): TryOnHttpResponse {
             calls += "post:$url"
             return if (url.endsWith("/ack")) ackResponse else cancelResponse
+        }
+
+        override fun postJson(url: String, token: String, json: String, headers: Map<String, String>): TryOnHttpResponse {
+            calls += "json:$url"
+            return TryOnHttpResponse(200, "{}")
         }
     }
 
@@ -86,7 +92,11 @@ class TryOnSemiAutoControllerTest {
         val controller = TryOnSemiAutoController(
             store = store,
             queueStore = queueStore,
-            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = transport),
+            client = TryOnSemiAutoClient(
+                config = { store.loadConfig() }, transport = transport,
+                deviceId = { store.deviceId() },
+                deviceCredential = { store.deviceCredential() },
+            ),
             imageValidator = { true },
         )
         return Triple(controller, store, queueStore)
@@ -160,7 +170,9 @@ class TryOnSemiAutoControllerTest {
         assertTrue(meta.contains("\"field\":\"photo0\""))
         assertTrue(meta.contains("\"role\":\"person\""))
         assertTrue(meta.contains("\"role\":\"item\""))
-        assertFalse(meta.contains("consent"))
+        assertTrue(meta.contains("\"deviceId\":\"dev_"))
+        assertTrue(meta.contains("\"consentVersion\":1"))
+        assertFalse(meta.contains("markerId"))
         assertEquals("secret-token", transport.lastToken)
         // 重复上传不重复建单
         val again = controller.upload(request(), jpeg, listOf(jpeg), now)
@@ -319,7 +331,11 @@ class TryOnSemiAutoControllerTest {
         assertFalse(controller.hasPersonPhoto())
         controller.savePersonPhoto(jpeg)
         assertTrue(controller.hasPersonPhoto())
-        assertTrue(controller.deletePersonPhoto())
+        assertTrue(
+            controller.deletePersonPhoto(now) is
+                TryOnSemiAutoController.Outcome.Ok,
+        )
+        assertFalse(controller.hasPersonPhoto())
         assertFalse(controller.hasPersonPhoto())
     }
 
@@ -363,7 +379,7 @@ class TryOnSemiAutoControllerTest {
         assertTrue(TryOnSemiAuto.validateUpload(listOf(photo("person", big), photo("item"))) != null)
         assertNull(TryOnSemiAuto.validateUpload(listOf(photo("person"), photo("item"))))
         // meta outfitId 不合法时省略，note 截断
-        val meta = TryOnSemiAuto.metaJson("tryon-0123abcd", "bad id!", List(50) { "很长的单品名字".repeat(3) }, listOf(photo("person"), photo("item")))
+        val meta = TryOnSemiAuto.metaJson("tryon-0123abcd", "bad id!", List(50) { "很长的单品名字".repeat(3) }, listOf(photo("person"), photo("item")), "device-0123456789abcdef")
         assertFalse(meta.contains("outfitId"))
         assertTrue(meta.length < 700)
         // 错误文案各分支
@@ -601,6 +617,8 @@ class TryOnSemiAutoControllerTest {
         configured(controller)
         val client = com.wenwen.wardrobe.data.tryon.TryOnSemiAutoClient(
             config = { store.loadConfig() }, transport = transport,
+            deviceId = { store.deviceId() },
+            deviceCredential = { store.deviceCredential() },
         )
         client.fetchStatus("tryon-0123abcd")
         client.downloadResult("tryon-0123abcd")
@@ -634,16 +652,19 @@ class TryOnSemiAutoControllerTest {
             override fun postMultipart(
                 url: String, token: String, metaJson: String,
                 photos: List<TryOnSemiAuto.UploadPhoto>,
+                headers: Map<String, String>,
             ): TryOnHttpResponse = throw java.io.IOException("down")
-            override fun get(url: String, token: String, acceptBytes: Boolean):
+            override fun get(url: String, token: String, acceptBytes: Boolean, headers: Map<String, String>):
                 TryOnHttpResponse = throw java.io.IOException("down")
-            override fun postEmpty(url: String, token: String):
+            override fun postEmpty(url: String, token: String, headers: Map<String, String>):
+                TryOnHttpResponse = throw java.io.IOException("down")
+            override fun postJson(url: String, token: String, json: String, headers: Map<String, String>):
                 TryOnHttpResponse = throw java.io.IOException("down")
         }
         val (controller, store, queueStore) = fixture()
         val throwingController = TryOnSemiAutoController(
             store = store, queueStore = queueStore,
-            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = throwing),
+            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = throwing, deviceId = { store.deviceId() }, deviceCredential = { store.deviceCredential() }),
             imageValidator = { true },
         )
         configured(throwingController)
@@ -675,7 +696,7 @@ class TryOnSemiAutoControllerTest {
         val queueStore = TryOnQueueStore(filesDir)
         val controller = TryOnSemiAutoController(
             store = store, queueStore = queueStore,
-            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = transport),
+            client = TryOnSemiAutoClient(config = { store.loadConfig() }, transport = transport, deviceId = { store.deviceId() }, deviceCredential = { store.deviceCredential() }),
             imageValidator = { false },
         )
         configured(controller)
@@ -725,6 +746,7 @@ class TryOnSemiAutoControllerTest {
         // meta 正常 outfitId 与转义
         val meta = TryOnSemiAuto.metaJson(
             "tryon-0123abcd", "outfit-1", listOf("大衣\"x", "打底"), listOf(a, b),
+            "device-0123456789abcdef",
         )
         assertTrue(meta.contains("\"outfitId\":\"outfit-1\""))
         assertTrue(TryOnSemiAuto.jsonQuote("a\nb\tc\\d").contains("\\n"))
@@ -743,5 +765,22 @@ class TryOnSemiAutoControllerTest {
             TryOnRemoteState.QUEUED,
             TryOnSemiAuto.converge(TryOnRemoteState.LOCAL_PENDING, TryOnRemoteState.QUEUED),
         )
+    }
+    @Test fun refreshAllBackoffAdvancesOncePerRound() {
+        val transport = FakeTransport().apply {
+            statusResponse = TryOnHttpResponse(200, "{\"status\":\"queued\"}")
+        }
+        val (controller, store, _) = fixture(transport)
+        configured(controller)
+        store.upsertRecord(TryOnRemoteRecord("tryon-aaaa0001", TryOnRemoteState.QUEUED))
+        store.upsertRecord(TryOnRemoteRecord("tryon-aaaa0002", TryOnRemoteState.QUEUED))
+        // 两条记录一轮无变化：退避只推进一档（20s -> 40s），不按条数累加
+        controller.refreshAll(now)
+        assertEquals(40_000L, controller.nextPollDelayMillis())
+        controller.refreshAll(now + 1)
+        assertEquals(80_000L, controller.nextPollDelayMillis())
+        // 手动刷新清退避
+        controller.refreshAll(now + 2, manual = true)
+        assertEquals(40_000L, controller.nextPollDelayMillis())
     }
 }

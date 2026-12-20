@@ -2904,6 +2904,10 @@ fun WenwenApp(
                     withContext(Dispatchers.IO) {
                         if (deleted) {
                             itemRepository.deleteItem(data.id)
+                            // 删单品即撤销其试穿缓存标记，服务端删除待下次队列交互重试。
+                            tryOnSemiAuto.onItemPhotosRemoved(
+                                data.id, System.currentTimeMillis(),
+                            )
                         } else {
                             itemRepository.upsertItem(
                                 persisted.copy(name = data.name),
@@ -3007,7 +3011,12 @@ fun WenwenApp(
                                 emptyList()
                             }
                             when {
-                                deleted -> itemRepository.deleteItem(editable.id)
+                                deleted -> {
+                                    itemRepository.deleteItem(editable.id)
+                                    tryOnSemiAuto.onItemPhotosRemoved(
+                                        editable.id, System.currentTimeMillis(),
+                                    )
+                                }
                                 wasDeleted -> {
                                     itemRepository.restoreItem(editable.id)
                                     val restored = itemRepository.getItem(editable.id)
@@ -3068,6 +3077,16 @@ fun WenwenApp(
                                     )
                                 }
                             }
+                        }
+                    }
+                    if (result.isSuccess && !deleted &&
+                        (editable.photosDirty || editable.hasPhoto)
+                    ) {
+                        // 换照片后旧版本标记失效，下次试穿重新上传建新标记。
+                        withContext(Dispatchers.IO) {
+                            tryOnSemiAuto.onItemPhotosChanged(
+                                editable.id, System.currentTimeMillis(),
+                            )
                         }
                     }
                     if (result.isSuccess) {
@@ -3447,6 +3466,9 @@ fun WenwenApp(
                                 val repository = itemRepository
                                     ?: error("本地库还没接好")
                                 repository.deleteItem(id)
+                                tryOnSemiAuto.onItemPhotosRemoved(
+                                    id, System.currentTimeMillis(),
+                                )
                             }
                         }
                     },
@@ -4860,7 +4882,12 @@ fun WenwenApp(
                             scope.launch {
                                 val result = runCatching {
                                     withContext(Dispatchers.IO) {
-                                        service.clearAllData()
+                                        val partial = service.clearAllData()
+                                        // 清空一并撤回试穿缓存同意与标记，不让缓存活过清空。
+                                        tryOnSemiAuto.onClearAllData(
+                                            System.currentTimeMillis(),
+                                        )
+                                        partial
                                     }
                                 }
                                 result.onSuccess { partialMessage ->

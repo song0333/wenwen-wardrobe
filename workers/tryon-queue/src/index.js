@@ -27,8 +27,18 @@
 // logged, and never accepted in a URL (so no public download links exist;
 // result download is token + status check, and ack deletes the object,
 // which is what makes the download effectively one-time).
+//
+// Device binding (P0): APP_TOKEN is shared, so it cannot prove which
+// device is calling. Each device generates its own random credential,
+// enrolls it once (POST /v1/devices/enroll; only its SHA-256 is stored,
+// bound to the deviceId hash, first enrollment wins), and presents it
+// as x-device-credential (+ x-device-id) on every App route. Consent
+// grant/revoke, marker check/upload/revoke, job create and job
+// status/result/ack/cancel all verify the credential against the
+// enrolled binding; knowing another device's id is not enough.
 
 import { D1R2Store, DoKvStore } from "./store.js";
+import { SupabaseStore } from "./supabase.js";
 
 // The Durable Object class must be exported from the Worker entry for
 // the QUEUE_DO binding (SQLite-backed, see wrangler.toml.example).
@@ -62,6 +72,25 @@ export const DEFAULTS = {
   queuedTtlMs: 7 * 24 * 60 * 60 * 1000, // queued 7d -> expired
   resultTtlMs: 3 * 24 * 60 * 60 * 1000, // result_ready 3d -> expired
   rateLimitPerMinute: 120,
+  // Photo marker cache: optional, OFF by default. When enabled a
+  // marker references an already-uploaded photo version so repeat
+  // try-ons upload only a manifest; TTL is hard-capped at 7 days.
+  markerCacheEnabled: false,
+  markerTtlMs: 7 * 24 * 60 * 60 * 1000,
+  // Server-checkable consent (P0). The Supabase production wiring
+  // turns it on unless explicitly disabled; DO+KV / D1+R2 have no
+  // server consent store, so requiring it there refuses writes
+  // (fail closed) instead of silently downgrading. Marker cache
+  // always requires its own separate consent scopes. Device
+  // credential binding and the daily hard stop apply on every path.
+  requireServerConsent: false,
+  consentVersion: 1,
+  markerConsentVersion: 2,
+  // Daily hard-stop caps, set below platform quotas (P0). Over the
+  // cap: 503 queue_unavailable, App falls back to manual queue.
+  maxJobsPerDay: 20,
+  maxBytesPerDay: 200 * 1024 * 1024,
+  killSwitch: false,
 };
 
 // ---------------------------------------------------------------- utilities
@@ -112,12 +141,15 @@ export function detectImageType(bytes) {
 }
 
 class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, retryAfter = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
+export const MARKER_ID_PATTERN = /^mk_[A-Za-z0-9_-]{22,64}$/;
+export const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const err = {
   unauthorized: () => new ApiError(401, "unauthorized", "令牌无效或缺失"),
   forbidden: () => new ApiError(403, "forbidden", "该令牌无权调用此接口"),
@@ -132,7 +164,19 @@ const err = {
   tooLarge: (msg) => new ApiError(413, "payload_too_large", msg),
   unsupported: () =>
     new ApiError(415, "unsupported_media_type", "只接受 webp/jpeg/png 图片"),
-  rateLimited: () => new ApiError(429, "rate_limited", "请求过于频繁"),
+  rateLimited: () => new ApiError(429, "rate_limited", "请求过于频繁", 60),
+  queueUnavailable: (msg = "队列暂不可用，请改走手动转发") =>
+    new ApiError(503, "queue_unavailable", msg),
+  consentRequired: () =>
+    new ApiError(403, "consent_required", "尚未取得服务端同意记录，不能上传"),
+  consentStale: () =>
+    new ApiError(409, "consent_stale", "同意状态已被更新的操作覆盖，请刷新后重试"),
+  deviceCredential: () =>
+    new ApiError(403, "device_credential_required",
+      "设备凭据缺失、未登记或与设备不匹配"),
+  deviceConflict: () =>
+    new ApiError(409, "device_credential_conflict",
+      "该设备标识已绑定其他设备凭据"),
 };
 
 function jsonResponse(status, body) {
@@ -142,16 +186,20 @@ function jsonResponse(status, body) {
   });
 }
 function errorResponse(e) {
-  return jsonResponse(e.status, { error: { code: e.code, message: e.message } });
+  const res = jsonResponse(e.status, { error: { code: e.code, message: e.message } });
+  if (e.retryAfter) res.headers.set("retry-after", String(e.retryAfter));
+  return res;
 }
 
 function publicView(record, { operator = false, includeClaimId = false } = {}) {
   const view = {
     id: record.id,
     status: record.status,
+    state: record.status, // contract alias (#262); status kept for App compat
+    deletionPending: (record.pendingDeleteKeys?.length ?? 0) > 0,
     createdAt: new Date(record.createdAt).toISOString(),
     updatedAt: new Date(record.updatedAt).toISOString(),
-    photoCount: record.meta?.photos?.length ?? record.inputs.length,
+    photoCount: record.meta?.photoCount ?? record.meta?.photos?.length ?? record.inputs.length,
   };
   if (record.claimedAt) view.claimedAt = new Date(record.claimedAt).toISOString();
   if (record.leaseExpiresAt && record.status === "claimed")
@@ -167,8 +215,10 @@ function publicView(record, { operator = false, includeClaimId = false } = {}) {
     if (includeClaimId) view.claimId = record.claimId ?? null;
     view.outfitId = record.meta?.outfitId ?? null;
     view.note = record.meta?.note ?? null;
-    view.inputs = record.inputs.map(({ index, role, sha256, size, contentType }) => ({
-      index, role, sha256, size, contentType,
+    // markerId is a locator, not shown to the operator; only that
+    // the input is served from the marker cache.
+    view.inputs = record.inputs.map(({ index, role, sha256, size, contentType, markerId }) => ({
+      index, role, sha256, size, contentType, cached: !!markerId,
     }));
   }
   return view;
@@ -179,8 +229,8 @@ function publicView(record, { operator = false, includeClaimId = false } = {}) {
 // rejected rather than stored: the queue must never become a place where
 // personal data accumulates.
 
-const META_KEYS = new Set(["id", "outfitId", "note", "photos"]);
-const PHOTO_KEYS = new Set(["field", "role", "sha256"]);
+const META_KEYS = new Set(["id", "outfitId", "note", "photos", "schemaVersion", "deviceId", "consentVersion", "jobSecretHash"]);
+const PHOTO_KEYS = new Set(["field", "role", "sha256", "markerId"]);
 
 function validateMeta(raw) {
   let meta;
@@ -204,6 +254,18 @@ function validateMeta(raw) {
     meta.note !== undefined &&
     (typeof meta.note !== "string" || meta.note.length > 200)
   ) throw err.invalidMeta("note 最多 200 字");
+  // Contract fields are required, never caller-optional: schema
+  // version, the device identity the credential binds to, and the
+  // consent text version the user agreed to.
+  if (meta.schemaVersion !== 2)
+    throw err.invalidMeta("schemaVersion 必须是 2");
+  if (!DEVICE_ID_PATTERN.test(meta.deviceId ?? ""))
+    throw err.invalidMeta("deviceId 必填且格式不合法");
+  if (!Number.isInteger(meta.consentVersion) || meta.consentVersion < 1)
+    throw err.invalidMeta("consentVersion 必填且不合法");
+  if (meta.jobSecretHash !== undefined &&
+      !/^[0-9a-f]{64}$/.test(meta.jobSecretHash ?? ""))
+    throw err.invalidMeta("jobSecretHash 必须是 64 位十六进制");
   if (!Array.isArray(meta.photos) || meta.photos.length === 0)
     throw err.invalidMeta("photos 不能为空");
   const fields = new Set();
@@ -215,9 +277,19 @@ function validateMeta(raw) {
     for (const key of Object.keys(photo))
       if (!PHOTO_KEYS.has(key))
         throw err.invalidMeta(`photos 含不允许的字段: ${key}`);
-    if (!/^photo[0-9]+$/.test(photo.field ?? "") || fields.has(photo.field))
-      throw err.invalidMeta("photos.field 必须是互不重复的 photoN");
-    fields.add(photo.field);
+    // Each photo is either an uploaded file (field) or a reference
+    // to a cached marker (markerId), never both, never neither.
+    const hasField = photo.field !== undefined;
+    const hasMarker = photo.markerId !== undefined;
+    if (hasField === hasMarker)
+      throw err.invalidMeta("photos 每项必须恰好带 field 或 markerId 之一");
+    if (hasField) {
+      if (!/^photo[0-9]+$/.test(photo.field ?? "") || fields.has(photo.field))
+        throw err.invalidMeta("photos.field 必须是互不重复的 photoN");
+      fields.add(photo.field);
+    } else if (!MARKER_ID_PATTERN.test(photo.markerId ?? "")) {
+      throw err.invalidMeta("photos.markerId 格式不合法");
+    }
     if (photo.role === "person") persons++;
     else if (photo.role === "item") items++;
     else throw err.invalidMeta("photos.role 只能是 person 或 item");
@@ -347,10 +419,40 @@ async function deleteKeys(store, keys, record, nowMs) {
   return remaining;
 }
 
-function allKeys(record) {
-  const keys = record.inputs.map((i) => i.key).filter(Boolean);
+function allKeys(record, { includeMarkers = false } = {}) {
+  const keys = record.inputs
+    .filter((i) => includeMarkers || !i.markerId)
+    .map((i) => i.key).filter(Boolean);
   if (record.result?.key) keys.push(record.result.key);
   return keys;
+}
+
+/** Patch for a terminal transition. Photo objects are deleted by the
+ *  caller; the metadata that described them (note, outfit id, photo
+ *  hashes/roles, marker ids, device hash, consent version) is scrubbed
+ *  in the same transition so a revoked/cancelled/finished job does not
+ *  keep personal metadata indefinitely. Only the photo count (for the
+ *  App status view), status/times, content hash (idempotency) and the
+ *  job-secret hash (status auth) survive. */
+function terminalPatch(record, status, nowMs, extra = {}) {
+  return {
+    status,
+    inputs: [],
+    result: record.result ? { ...record.result, key: null } : null,
+    meta: {
+      photoCount: record.meta?.photoCount ??
+        record.meta?.photos?.length ?? record.inputs?.length ?? 0,
+    },
+    markerRefs: [],
+    // deviceIdHash survives terminal scrub: it is the binding the
+    // device credential is checked against for status/ack/cancel,
+    // and it is a hash of a random id, not personal data.
+    consentVersion: null,
+    leaseExpiresAt: null,
+    claimId: null,
+    updatedAt: nowMs,
+    ...extra,
+  };
 }
 
 /** Apply time-based transitions to one record. Returns the fresh record. */
@@ -374,6 +476,20 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     if (updated) current = updated;
   }
 
+  // Legacy terminal records (created before metadata scrubbing) are
+  // scrubbed on first touch; pending-delete keys are preserved.
+  if (TERMINAL.has(current.status) &&
+      (current.meta?.outfitId || current.meta?.note || current.meta?.photos ||
+       (current.markerRefs?.length ?? 0) > 0)) {
+    const scrubbed = await store.transition(
+      current.id, [current.status],
+      terminalPatch(current, current.status, nowMs, {
+        claimId: current.claimId ?? null,
+        failReason: current.failReason ?? null,
+      })).catch(() => null);
+    if (scrubbed) current = scrubbed;
+  }
+
   const queuedExpired = current.createdAt + cfg.queuedTtlMs <= nowMs;
   if (
     (current.status === "queued" && queuedExpired) ||
@@ -381,11 +497,8 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
       current.leaseExpiresAt != null && current.leaseExpiresAt <= nowMs)
   ) {
     const keys = allKeys(current);
-    const updated = await store.transition(current.id, [current.status], {
-      status: "expired", inputs: [], result: current.result
-        ? { ...current.result, key: null } : null,
-      leaseExpiresAt: null, claimId: null, updatedAt: nowMs,
-    });
+    const updated = await store.transition(
+      current.id, [current.status], terminalPatch(current, "expired", nowMs));
     if (updated) {
       log("expired", updated, nowMs);
       await deleteKeys(store, keys, updated, nowMs);
@@ -416,11 +529,8 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     current.resultReadyAt + cfg.resultTtlMs <= nowMs
   ) {
     const keys = allKeys(current);
-    const updated = await store.transition(current.id, ["result_ready"], {
-      status: "expired", inputs: [],
-      result: current.result ? { ...current.result, key: null } : null,
-      claimId: null, updatedAt: nowMs,
-    });
+    const updated = await store.transition(
+      current.id, ["result_ready"], terminalPatch(current, "expired", nowMs));
     if (updated) {
       log("expired", updated, nowMs);
       await deleteKeys(store, keys, updated, nowMs);
@@ -435,12 +545,20 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
 export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
   const summary = {
     scanned: 0, expired: 0, requeued: 0, pendingDeleted: 0, pendingRemaining: 0,
+    markersExpired: 0, auditPurged: 0,
   };
   // Independent pending deletes first (orphan cleanup failures etc.).
   // Least-recently-attempted first; a key that fails again is re-added,
   // which bumps its last-attempt time and rotates it behind the rest, so
   // 200 permanently failing keys cannot starve newer ones.
-  const pending = await store.listPendingDeletes(200);
+  // Atomically claim due outbox rows under a lease token: concurrent
+  // sweeps split the work instead of double-deleting, completion is
+  // conditional on the token, and object paths are unique per upload
+  // generation so a claimed path is never a live re-upload.
+  const claimToken = crypto.randomUUID();
+  const pending = typeof store.claimPendingDeletes === "function"
+    ? await store.claimPendingDeletes(200, nowMs, claimToken)
+    : await store.listPendingDeletes(200);
   const deleted = [];
   const stillFailing = [];
   for (const entry of pending) {
@@ -451,10 +569,37 @@ export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
       stillFailing.push(entry.key);
     }
   }
-  if (deleted.length) await store.removePendingDeletes(deleted);
+  if (deleted.length) await store.removePendingDeletes(deleted, claimToken);
   if (stillFailing.length) await store.addPendingDeletes(stillFailing, nowMs);
   summary.pendingDeleted = deleted.length;
   summary.pendingRemaining = stillFailing.length;
+
+  // Expired/revoked markers: delete the cached object once no live
+  // job references it; a referenced marker stays revoked/expired
+  // (unusable for new jobs) until the referencing job ends, then a
+  // later sweep finishes the deletion. Failures go to the outbox.
+  if (store.supportsMarkers && typeof store.listExpiredMarkers === "function") {
+    const expiredMarkers = await store.listExpiredMarkers(nowMs, 200);
+    for (const marker of expiredMarkers) {
+      const out = await store.expireMarker(marker.markerId, nowMs).catch(() => null);
+      if (out?.deletablePath) {
+        summary.markersExpired++;
+        // expireMarker already wrote the pending-delete outbox row and
+        // kept the marker row. Only a confirmed object deletion may
+        // remove the row (and its metadata); a failed deletion keeps
+        // both rows so a later sweep retries instead of orphaning the
+        // object with no tracking record.
+        const remaining = await deleteKeys(
+          store, [out.deletablePath], null, nowMs).catch(() => [out.deletablePath]);
+        if (remaining.length === 0)
+          await store.removeMarkerRecord?.(marker.markerId).catch(() => {});
+      }
+    }
+  }
+  if (store.supportsAudit && typeof store.purgeAudit === "function") {
+    summary.auditPurged = await store
+      .purgeAudit(nowMs - 30 * 24 * 60 * 60 * 1000).catch(() => 0);
+  }
 
   const candidates = await store.listSweepCandidates(nowMs, cfg);
   summary.scanned = candidates.length;
@@ -482,36 +627,247 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     const parsed = Number(env.RATE_LIMIT_PER_MINUTE);
     if (Number.isFinite(parsed) && parsed > 0) cfg.rateLimitPerMinute = parsed;
   }
+  // Marker cache is opt-in per deployment and additionally needs
+  // per-device marker consent; TTL can only shrink below 7 days.
+  if (env.MARKER_CACHE_ENABLED === "1") cfg.markerCacheEnabled = true;
+  if (env.MARKER_TTL_DAYS) {
+    const days = Number(env.MARKER_TTL_DAYS);
+    if (Number.isFinite(days) && days > 0)
+      cfg.markerTtlMs = Math.min(days, 7) * 24 * 60 * 60 * 1000;
+  }
+  cfg.markerTtlMs = Math.min(cfg.markerTtlMs, 7 * 24 * 60 * 60 * 1000);
+  if (env.REQUIRE_SERVER_CONSENT === "1") cfg.requireServerConsent = true;
+  if (env.REQUIRE_SERVER_CONSENT === "0") cfg.requireServerConsent = false;
+  if (env.MAX_JOBS_PER_DAY) {
+    const v = Number(env.MAX_JOBS_PER_DAY);
+    if (Number.isFinite(v) && v > 0) cfg.maxJobsPerDay = v;
+  }
+  if (env.MAX_BYTES_PER_DAY) {
+    const v = Number(env.MAX_BYTES_PER_DAY);
+    if (Number.isFinite(v) && v > 0) cfg.maxBytesPerDay = v;
+  }
+  // One-key kill switch (P0): blocks new uploads/claims/results,
+  // still allows cancel/ack/download so photos can be withdrawn.
+  if (env.QUEUE_KILL_SWITCH === "1" || env.QUEUE_ENABLED === "0")
+    cfg.killSwitch = true;
+  const revokedDeviceHashes = new Set(
+    String(env.REVOKED_DEVICE_HASHES ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+  );
   // Simple per-token minute window. In production each Worker isolate has
   // its own counter, so this is a soft abuse brake, not a hard quota;
   // README states this limitation plainly.
   const rateBuckets = new Map();
 
-  function checkRateLimit(role, nowMs) {
+  function checkRateLimit(role, nowMs, routeClass = "general", deviceKey = "") {
     const windowStart = Math.floor(nowMs / 60000);
-    const key = `${role}:${windowStart}`;
-    const count = (rateBuckets.get(key) ?? 0) + 1;
-    rateBuckets.set(key, count);
-    if (rateBuckets.size > 1000) {
+    // Global per-role bucket plus a per-route-class/per-device
+    // bucket: either one tripping returns 429 + Retry-After.
+    const keys = [
+      `${role}:all::${windowStart}`,
+      `${role}:${routeClass}:${deviceKey}:${windowStart}`,
+    ];
+    let count = 0;
+    for (const key of keys) {
+      const next = (rateBuckets.get(key) ?? 0) + 1;
+      rateBuckets.set(key, next);
+      count = Math.max(count, next);
+    }
+    if (rateBuckets.size > 5000) {
       for (const k of rateBuckets.keys())
         if (!k.endsWith(`:${windowStart}`)) rateBuckets.delete(k);
     }
     if (count > cfg.rateLimitPerMinute) throw err.rateLimited();
   }
 
-  async function authenticate(request, requiredRole) {
+  async function authenticate(request, requiredRole, action = "general") {
     const header = request.headers.get("authorization") ?? "";
     const presented = header.startsWith("Bearer ") ? header.slice(7) : "";
     const appToken = env.APP_TOKEN;
     const operatorToken = env.OPERATOR_TOKEN;
     if (!appToken || !operatorToken || appToken === operatorToken)
       throw new ApiError(500, "internal_error", "队列未配置");
+    // Rotation window: *_NEXT tokens are accepted alongside the
+    // current ones so a holder can switch before the old token is
+    // revoked. Scoped operator tokens (read/claim/result) limit a
+    // leaked operator credential to one action class; the master
+    // OPERATOR_TOKEN still covers all operator actions.
+    const scoped = {
+      read: env.OPERATOR_READ_TOKEN,
+      claim: env.OPERATOR_CLAIM_TOKEN,
+      result: env.OPERATOR_RESULT_TOKEN,
+    };
     let role = null;
-    if (await tokenMatches(presented, appToken)) role = "app";
-    else if (await tokenMatches(presented, operatorToken)) role = "operator";
+    let scope = null;
+    if (await tokenMatches(presented, appToken) ||
+        (env.APP_TOKEN_NEXT && await tokenMatches(presented, env.APP_TOKEN_NEXT)))
+      role = "app";
+    else if (await tokenMatches(presented, operatorToken) ||
+        (env.OPERATOR_TOKEN_NEXT && await tokenMatches(presented, env.OPERATOR_TOKEN_NEXT))) {
+      role = "operator"; scope = "all";
+    } else {
+      for (const [name, token] of Object.entries(scoped)) {
+        if (token && await tokenMatches(presented, token)) {
+          role = "operator"; scope = name; break;
+        }
+      }
+    }
     if (!role) throw err.unauthorized();
     if (role !== requiredRole) throw err.forbidden();
+    if (role === "operator" && scope !== "all" && scope !== action)
+      throw err.forbidden();
     return role;
+  }
+
+  async function audit(action, jobId, actorRole, nowMs) {
+    if (!store.supportsAudit || typeof store.addAudit !== "function") return;
+    // Best-effort: audit carries action/id/time only, never paths,
+    // marker ids or tokens. A failed audit write is logged by event
+    // name only and does not resurrect deleted photos.
+    await store.addAudit({ action, jobId, actorRole, nowMs }).catch(() => {});
+  }
+
+  async function deviceHashOf(deviceId) {
+    if (!deviceId || !DEVICE_ID_PATTERN.test(deviceId)) return null;
+    const hash = await sha256Hex(encoder.encode(deviceId));
+    if (revokedDeviceHashes.has(hash)) throw err.forbidden();
+    return hash;
+  }
+
+  const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+  async function presentedCredentialHash(request) {
+    const presented = request.headers.get("x-device-credential") ?? "";
+    if (!DEVICE_CREDENTIAL_PATTERN.test(presented)) return null;
+    return sha256Hex(encoder.encode(presented));
+  }
+
+  /** Verify the presented device credential against the enrolled
+   *  binding for this deviceId. This is what makes consent/marker/job
+   *  operations attributable to the device itself rather than to any
+   *  holder of the shared APP_TOKEN who knows a deviceId. Stores
+   *  without the capability refuse the write (fail closed). */
+  async function requireDeviceCredential(request, deviceId) {
+    const deviceIdHash = await deviceHashOf(deviceId);
+    if (!deviceIdHash) throw err.deviceCredential();
+    if (!store.supportsDeviceCredential ||
+        typeof store.verifyDeviceCredential !== "function")
+      throw err.queueUnavailable("设备凭据绑定不可用，请改走手动转发");
+    const credentialHash = await presentedCredentialHash(request);
+    if (!credentialHash) throw err.deviceCredential();
+    const ok = await store.verifyDeviceCredential(
+      { deviceIdHash, credentialHash });
+    if (!ok) throw err.deviceCredential();
+    return { deviceIdHash, credentialHash };
+  }
+
+  /** Job access binding: the caller must present the credential of
+   *  the device that created the job (x-device-id + credential). */
+  async function requireDeviceForRecord(request, record) {
+    if (!record.deviceIdHash) throw err.deviceCredential();
+    const { deviceIdHash } = await requireDeviceCredential(
+      request, request.headers.get("x-device-id") ?? "");
+    if (deviceIdHash !== record.deviceIdHash) throw err.deviceCredential();
+  }
+
+  async function enrollDevice(request, nowMs) {
+    if (!store.supportsDeviceCredential ||
+        typeof store.enrollDevice !== "function")
+      throw err.queueUnavailable("设备凭据绑定不可用，请改走手动转发");
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["deviceId"]));
+    const deviceIdHash = await deviceHashOf(body.deviceId);
+    if (!deviceIdHash) throw err.invalid("deviceId 不合法");
+    const credentialHash = await presentedCredentialHash(request);
+    if (!credentialHash) throw err.deviceCredential();
+    const out = await store.enrollDevice(
+      { deviceIdHash, credentialHash, nowMs });
+    if (out?.conflict) throw err.deviceConflict();
+    if (!out?.enrolled) throw err.deviceCredential();
+    await audit("device_enrolled", null, "app", nowMs);
+    return jsonResponse(200, { enrolled: true });
+  }
+
+  async function requireConsent(deviceIdHash, scope, version, credentialHash) {
+    if (!store.supportsConsent || typeof store.checkConsent !== "function")
+      throw err.queueUnavailable("服务端同意不可用，请改走手动转发");
+    if (!deviceIdHash) throw err.consentRequired();
+    const ok = await store.checkConsent(
+      { deviceIdHash, scope, version, credentialHash });
+    if (!ok) throw err.consentRequired();
+  }
+
+  /** Consent re-check after a write lands: a revocation that raced
+   * the upload must not leave a live job or marker behind. Returns
+   * false only on a definite consent_required; other failures keep
+   * the already-stored record (revoke sweep will still clean it). */
+  async function consentStillValid(deviceIdHash, checks, credentialHash) {
+    for (const [scope, version] of checks) {
+      try {
+        await requireConsent(deviceIdHash, scope, version, credentialHash);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "consent_required")
+          return false;
+      }
+    }
+    return true;
+  }
+
+  /** Revoke one marker and delete its object; remove the marker row
+   *  (metadata) only once the object deletion is confirmed. Returns
+   *  true when nothing is left pending. */
+  async function revokeMarkerFully(markerId, deviceIdHash, nowMs) {
+    let out;
+    try {
+      out = await store.revokeMarker(markerId, deviceIdHash, nowMs);
+    } catch {
+      return false; // not tracked as done: caller reports pending
+    }
+    if (!out) return true; // already gone / not this device's marker
+    if (!out.deletablePath) return false;
+    const remaining = await deleteKeys(store, [out.deletablePath], null, nowMs)
+      .catch(() => [out.deletablePath]);
+    if (remaining.length > 0) return false;
+    await store.removeMarkerRecord?.(markerId).catch(() => {});
+    return true;
+  }
+
+  /** Daily hard stop (P0). Counting口径: a new job counts 1 job +
+   *  its inline-uploaded bytes (marker-referenced bytes were counted
+   *  at marker upload); a marker upload counts its bytes; a result
+   *  upload counts its bytes. Idempotent retries of an already-stored
+   *  job/result count nothing. Every production store reserves
+   *  atomically in shared storage (Supabase RPC row, single DO
+   *  SQLite, D1 conditional upsert); a store without that capability
+   *  refuses the write instead of degrading to a per-isolate soft
+   *  counter that cannot guarantee the cap. */
+  async function reserveUsage(nowMs, jobs, bytes) {
+    if (!store.supportsUsage || typeof store.reserveUsage !== "function")
+      throw err.queueUnavailable(
+        "每日额度硬停不可用，拒绝写入，请改走手动转发");
+    const day = new Date(nowMs).toISOString().slice(0, 10);
+    const ok = await store.reserveUsage({
+      day, jobs, bytes,
+      maxJobs: cfg.maxJobsPerDay, maxBytes: cfg.maxBytesPerDay,
+    });
+    if (!ok) throw err.queueUnavailable("今日队列额度已用完，请改走手动转发");
+  }
+
+  /** Per-upload object generation suffix: paths are never reused, so
+   *  delete-outbox rows can never point at a later live upload. */
+  function objectGeneration() {
+    return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  }
+
+  function requireQueueOpen() {
+    if (cfg.killSwitch) throw err.queueUnavailable("队列已暂停，请改走手动转发");
+  }
+
+  async function requireJobSecret(request, record) {
+    if (!record.jobSecretHash) return;
+    const presented = request.headers.get("x-job-secret") ?? "";
+    const hash = presented ? await sha256Hex(encoder.encode(presented)) : "";
+    const a = encoder.encode(hash);
+    const b = encoder.encode(record.jobSecretHash);
+    if (!presented || !constantTimeEqual(a, b)) throw err.forbidden();
   }
 
   async function getFresh(id, nowMs) {
@@ -524,6 +880,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   // ------------------------------------------------------------ App routes
 
   async function createRequest(request, nowMs) {
+    requireQueueOpen();
     // Bounded streaming read before form parsing: ~16MB cap, enforced on
     // the actual bytes, not on a (possibly absent) Content-Length.
     const form = await readFormBounded(request, cfg.maxCreateBodyBytes);
@@ -533,56 +890,101 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (meta.photos.length > cfg.maxPhotos)
       throw err.tooLarge(`最多 ${cfg.maxPhotos} 张照片`);
 
-    const declaredFields = new Set(meta.photos.map((p) => p.field));
+    const declaredFields = new Set(
+      meta.photos.map((p) => p.field).filter(Boolean));
     for (const key of form.keys()) {
       if (key !== "meta" && !declaredFields.has(key))
         throw err.invalid(`不允许的表单字段: ${key}`);
     }
 
+    // The job is bound to the enrolled device credential, not to a
+    // self-reported deviceId under the shared APP_TOKEN.
+    const { deviceIdHash, credentialHash } =
+      await requireDeviceCredential(request, meta.deviceId);
+    const usesMarkers = meta.photos.some((p) => p.markerId);
+    if (usesMarkers && !cfg.markerCacheEnabled)
+      throw err.queueUnavailable("照片标记缓存未启用，请上传照片或改走手动转发");
+    if (meta.consentVersion !== cfg.consentVersion)
+      throw err.consentRequired();
+    if (cfg.requireServerConsent)
+      await requireConsent(deviceIdHash, "queue", cfg.consentVersion, credentialHash);
+
     // Validate everything before anything is stored: a rejected upload
-    // must leave no objects behind.
+    // must leave no objects behind. Marker references resolve to the
+    // cached object only after ownership, role, hash, expiry and the
+    // separate marker consent all check out; a marker id alone is a
+    // locator, never a credential, and misses do not reveal whether
+    // another device owns that marker.
     const inputs = [];
     let total = 0;
+    let uploadedBytes = 0;
     for (let index = 0; index < meta.photos.length; index++) {
       const photo = meta.photos[index];
+      if (photo.markerId) {
+        if (!store.supportsMarkers || typeof store.getMarker !== "function")
+          throw err.queueUnavailable("照片标记缓存不可用，请上传照片或改走手动转发");
+        const marker = await store.getMarker(photo.markerId);
+        const usable = marker && marker.status === "active" &&
+          marker.expiresAt > nowMs && deviceIdHash &&
+          marker.deviceIdHash === deviceIdHash && marker.role === photo.role &&
+          (!photo.sha256 || photo.sha256 === marker.sha256);
+        if (!usable)
+          throw new ApiError(422, "marker_missing", "标记照片已过期或不可用，请重新上传");
+        await requireConsent(
+          deviceIdHash, `marker_${photo.role}`, cfg.markerConsentVersion,
+          credentialHash);
+        total += marker.size;
+        if (total > cfg.maxTotalBytes) throw err.tooLarge("上传总大小超过上限");
+        inputs.push({
+          index, role: photo.role, sha256: marker.sha256, size: marker.size,
+          contentType: marker.contentType, key: marker.key,
+          markerId: marker.markerId, bytes: null,
+        });
+        continue;
+      }
       const image = await readImage(form.get(photo.field), {
         maxBytes: cfg.maxPhotoBytes, label: photo.field,
       });
       if (photo.sha256 && photo.sha256 !== image.sha256) throw err.checksum();
       total += image.size;
+      uploadedBytes += image.size;
       if (total > cfg.maxTotalBytes) throw err.tooLarge("上传总大小超过上限");
       inputs.push({
         index, role: photo.role, sha256: image.sha256, size: image.size,
         contentType: image.contentType,
-        key: `requests/${meta.id}/inputs/${index}-${image.sha256}`,
-        bytes: image.bytes,
+        key: `requests/${meta.id}/inputs/${index}-${image.sha256}-${objectGeneration()}`,
+        markerId: null, bytes: image.bytes,
       });
     }
 
     const contentHash = await sha256Hex(encoder.encode(JSON.stringify({
       id: meta.id, outfitId: meta.outfitId ?? null, note: meta.note ?? null,
-      photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
+      photos: inputs.map(({ role, sha256, markerId }) => ({ role, sha256, markerId })),
     })));
 
-    // Write objects, tracking what landed: if a write fails halfway, the
-    // objects already written are cleaned up (and tracked in
-    // pending_deletes if that cleanup deletion also fails), never left
-    // as untracked orphans.
+    // Daily hard stop, reserved before objects land. An idempotent
+    // retry of an already-stored identical request does not consume
+    // quota again.
+    const prior = await store.get(meta.id).catch(() => null);
+    if (prior && prior.deviceIdHash !== deviceIdHash)
+      throw err.idConflict();
+    if (!prior || prior.contentHash !== contentHash)
+      await reserveUsage(nowMs, 1, uploadedBytes);
+
+    // Write uploaded objects (marker objects already exist), tracking
+    // what landed: if a write fails halfway, the objects already
+    // written are cleaned up (and tracked in pending_deletes if that
+    // cleanup deletion also fails), never left as untracked orphans.
     const writtenKeys = [];
     try {
       for (const input of inputs) {
+        if (!input.bytes) continue;
         await store.putObject(input.key, input.bytes, input.contentType);
         writtenKeys.push(input.key);
       }
     } catch (writeError) {
-      // Clean up what landed, except keys that belong to an already
-      // stored request with this id (content-addressed keys: an
-      // idempotent retry writes the same keys, and its failure must not
-      // delete the live request's photos). If cleanup deletion fails,
-      // deleteKeys tracks the keys in pending_deletes; if even tracking
-      // fails it throws, which surfaces here instead of dropping keys.
       const existing = await store.get(meta.id).catch(() => null);
-      const kept = new Set(existing ? allKeys(existing) : []);
+      const kept = new Set(existing ? allKeys(existing, { includeMarkers: true }) : []);
       await deleteKeys(
         store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
@@ -595,38 +997,112 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       claimedAt: null, leaseExpiresAt: null, claimId: null, resultReadyAt: null,
       meta: {
         outfitId: meta.outfitId ?? null, note: meta.note ?? null,
-        photos: inputs.map(({ role, sha256 }) => ({ role, sha256 })),
+        photos: inputs.map(({ role, sha256, markerId }) => ({ role, sha256, markerId })),
       },
       inputs: inputs.map(({ bytes, ...rest }) => rest),
       result: null, failReason: null, contentHash, pendingDeleteKeys: [],
+      deviceIdHash, deviceCredentialHash: credentialHash,
+      jobSecretHash: meta.jobSecretHash ?? null,
+      consentVersion: meta.consentVersion,
+      markerRefs: inputs.map((i) => i.markerId).filter(Boolean),
+      attempts: 0,
+      // Re-validated atomically by the store at insert time (Memory:
+      // same synchronous section; Supabase: consent/marker rows locked
+      // FOR SHARE inside tryon_create_job). The handler pre-checks
+      // above are only an early rejection; this is what closes the
+      // revocation race. Queue consent is required when configured,
+      // and enforced whenever a consent row exists (a revocation
+      // tombstone must block new jobs even in demo opt-out mode).
+      consentChecks: [
+        ...(store.supportsConsent ? [{
+          scope: "queue", version: cfg.consentVersion,
+          required: cfg.requireServerConsent,
+        }] : []),
+        ...[...new Set(inputs.filter((i) => i.markerId).map((i) => i.role))]
+          .map((role) => ({
+            scope: `marker_${role}`, version: cfg.markerConsentVersion,
+            required: true,
+          })),
+      ],
     };
     let created;
     let stored;
+    let consentRequired = false;
+    let markerMissing = false;
+    let deviceCredentialRequired = false;
     try {
-      ({ created, record: stored } = await store.create(record));
+      ({ created, record: stored, consentRequired, markerMissing,
+         deviceCredentialRequired } = await store.create(record));
     } catch (createError) {
-      // Objects landed but the record write failed: remove whatever is
-      // not part of a record that did get stored (tracked in
-      // pending_deletes if removal fails), then surface the failure.
       const existing = await store.get(meta.id).catch(() => null);
-      const kept = new Set(existing ? allKeys(existing) : []);
+      const kept = new Set(existing ? allKeys(existing, { includeMarkers: true }) : []);
       await deleteKeys(
         store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
       throw createError;
     }
-    if (!created) {
-      // Idempotent retry or id conflict. Either way the objects just
-      // written that are not part of the stored request are orphans.
-      const kept = new Set(allKeys(stored));
+    if (!created && deviceCredentialRequired) {
+      const kept = new Set(stored ? allKeys(stored, { includeMarkers: true }) : []);
       await deleteKeys(
-        store, inputs.map((i) => i.key).filter((k) => !kept.has(k)), null, nowMs,
+        store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
+      ).catch(() => {});
+      throw err.deviceCredential();
+    }
+    if (!created && (consentRequired || markerMissing)) {
+      // A revocation (or marker expiry/revoke) landed between the
+      // pre-checks and the atomic create. Nothing new was stored;
+      // delete the objects this request wrote, and if an earlier
+      // identical job is still live, cancel + scrub it instead of
+      // returning it as a successful idempotent retry.
+      const kept = new Set(stored && !consentRequired
+        ? allKeys(stored, { includeMarkers: true }) : []);
+      await deleteKeys(
+        store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
+      ).catch(() => {});
+      if (stored && consentRequired &&
+          ["queued", "claimed", "result_ready"].includes(stored.status)) {
+        const keys = allKeys(stored);
+        const markerRefs = stored.markerRefs ?? [];
+        await store.transition(stored.id,
+          ["queued", "claimed", "result_ready"],
+          terminalPatch(stored, "cancelled", nowMs)).catch(() => null);
+        await deleteKeys(store, keys, null, nowMs).catch(() => {});
+        for (const markerId of markerRefs)
+          await revokeMarkerFully(markerId, deviceIdHash, nowMs);
+      }
+      if (consentRequired) throw err.consentRequired();
+      throw new ApiError(422, "marker_missing", "标记照片已过期或不可用，请重新上传");
+    }
+    if (!created) {
+      const kept = new Set(allKeys(stored, { includeMarkers: true }));
+      await deleteKeys(
+        store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
       if (stored.contentHash !== contentHash) throw err.idConflict();
       const fresh = await applyTimeRules(store, stored, nowMs, cfg, log);
       return jsonResponse(200, publicView(fresh));
     }
+    // Consent revocation racing this create: if consent is gone now,
+    // cancel the just-created job and delete its own photos instead
+    // of leaving a live request the revocation already swept past.
+    const consentChecks = [];
+    if (cfg.requireServerConsent)
+      consentChecks.push(["queue", cfg.consentVersion]);
+    for (const role of new Set(inputs.filter((i) => i.markerId).map((i) => i.role)))
+      consentChecks.push([`marker_${role}`, cfg.markerConsentVersion]);
+    if (consentChecks.length &&
+        !(await consentStillValid(deviceIdHash, consentChecks, credentialHash))) {
+      const keys = allKeys(stored);
+      const markerRefs = stored.markerRefs ?? [];
+      await store.transition(stored.id, ["queued"],
+        terminalPatch(stored, "cancelled", nowMs)).catch(() => null);
+      await deleteKeys(store, keys, null, nowMs).catch(() => {});
+      for (const markerId of markerRefs)
+        await revokeMarkerFully(markerId, deviceIdHash, nowMs);
+      throw err.consentRequired();
+    }
     log("queued", stored, nowMs);
+    await audit("queued", stored.id, "app", nowMs);
     return jsonResponse(201, publicView(stored));
   }
 
@@ -654,17 +1130,32 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     });
   }
 
-  async function ack(id, nowMs) {
+  async function ack(id, request, nowMs) {
     const record = await getFresh(id, nowMs);
+    // Optional result hash: when the App sends the hash it verified
+    // after decoding, it must match before the result is deleted.
+    const bodyBytes = await readBodyBounded(request, 64 * 1024);
+    if (bodyBytes?.length) {
+      let body = null;
+      try { body = JSON.parse(new TextDecoder().decode(bodyBytes)); } catch {
+        throw err.invalid("ack 请求体必须是 JSON");
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body))
+        throw err.invalid("ack 请求体必须是 JSON 对象");
+      for (const key of Object.keys(body))
+        if (key !== "sha256") throw err.invalid(`不允许的字段: ${key}`);
+      if (body.sha256 !== undefined) {
+        if (!/^[0-9a-f]{64}$/.test(body.sha256 ?? "") ||
+            (record.result && body.sha256 !== record.result.sha256))
+          throw new ApiError(422, "validation_failed", "结果图校验和不一致");
+      }
+    }
     if (record.status === "done") return jsonResponse(200, publicView(record));
     if (record.status !== "result_ready")
       throw err.stateConflict("只有结果已回传的请求可以确认下载");
     const keys = allKeys(record);
-    const updated = await store.transition(id, ["result_ready"], {
-      status: "done", inputs: [],
-      result: record.result ? { ...record.result, key: null } : null,
-      claimId: null, updatedAt: nowMs,
-    });
+    const updated = await store.transition(
+      id, ["result_ready"], terminalPatch(record, "done", nowMs));
     if (!updated) {
       const fresh = await store.get(id);
       if (fresh?.status === "done") return jsonResponse(200, publicView(fresh));
@@ -684,11 +1175,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     const keys = allKeys(record);
     const updated = await store.transition(
       id, ["queued", "claimed", "result_ready"],
-      {
-        status: "cancelled", inputs: [],
-        result: record.result ? { ...record.result, key: null } : null,
-        leaseExpiresAt: null, claimId: null, updatedAt: nowMs,
-      },
+      terminalPatch(record, "cancelled", nowMs),
     );
     if (!updated) {
       const fresh = await store.get(id);
@@ -713,15 +1200,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   }
 
   async function claim(id, nowMs) {
+    requireQueueOpen();
     await getFresh(id, nowMs); // applies lease recovery / expiry first
     // Fresh claim generation. The previous claimer's claimId (if any)
     // stops matching from this moment, even though the operator token is
     // the same: isolation is per claim, not per token holder.
     const claimId = crypto.randomUUID();
-    const updated = await store.transition(id, ["queued"], {
-      status: "claimed", claimedAt: nowMs, claimId,
-      leaseExpiresAt: nowMs + cfg.leaseMs, updatedAt: nowMs,
-    });
+    const updated = typeof store.claim === "function"
+      ? await store.claim(id, claimId, nowMs, cfg.leaseMs)
+      : await store.transition(id, ["queued"], {
+          status: "claimed", claimedAt: nowMs, claimId,
+          leaseExpiresAt: nowMs + cfg.leaseMs, updatedAt: nowMs,
+        });
     if (!updated) throw err.stateConflict("请求不在排队状态，领取失败");
     log("claimed", updated, nowMs);
     return jsonResponse(200, publicView(updated, { operator: true, includeClaimId: true }));
@@ -774,6 +1264,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   }
 
   async function uploadResult(id, request, nowMs) {
+    requireQueueOpen();
     const record = await getFresh(id, nowMs);
     // Bounded streaming read before form parsing: ~9MB cap on actual
     // bytes, Content-Length or not. Over the cap: 413, nothing stored.
@@ -808,8 +1299,13 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     // is compared, so a re-claim during the transfer is caught too:
     // the snapshot lease is the expired one.)
     requireCurrentClaim(record, claimId, now());
+    // Result bytes count against the daily hard stop, reserved
+    // atomically before the object lands (idempotent same-result
+    // retry above counts nothing). No atomic reservation capability
+    // means no write, on every production path.
+    await reserveUsage(now(), 0, image.size);
 
-    const key = `requests/${id}/result-${image.sha256}`;
+    const key = `requests/${id}/result-${image.sha256}-${objectGeneration()}`;
     try {
       await store.putObject(key, image.bytes, image.contentType);
     } catch (writeError) {
@@ -821,7 +1317,10 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         await deleteKeys(store, [key], null, now());
       throw writeError;
     }
-    const inputKeys = record.inputs.map((i) => i.key).filter(Boolean);
+    // Marker-cached inputs are only unreferenced here; their cache
+    // objects live until marker TTL/revoke (separate consent scope).
+    const inputKeys = record.inputs
+      .filter((i) => !i.markerId).map((i) => i.key).filter(Boolean);
     // Atomic guard: status + this claimId + unexpired lease must still
     // hold at write time, judged against a clock read just before the
     // transition — not the request-start time, so an object write that
@@ -892,10 +1391,14 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     const transitionAt = now();
     requireCurrentClaim(record, claimId, transitionAt);
     const keys = allKeys(record);
-    const updated = await store.transition(id, ["claimed"], {
-      status: "failed", failReason: reason.trim(), inputs: [],
-      leaseExpiresAt: null, updatedAt: transitionAt,
-    }, { claimId, leaseValidAt: transitionAt });
+    const updated = await store.transition(id, ["claimed"],
+      terminalPatch(record, "failed", transitionAt, {
+        failReason: reason.trim(),
+        // Keep the claim generation so only this claimer can
+        // idempotently retry the fail call.
+        claimId: record.claimId,
+      }),
+      { claimId, leaseValidAt: transitionAt });
     if (!updated) {
       const fresh = await store.get(id);
       if (fresh?.status === "failed" && fresh.claimId === claimId)
@@ -907,7 +1410,417 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
   }
 
+
+  // ------------------------------------------- consent & marker routes
+  async function readJsonBody(request) {
+    const bytes = await readBodyBounded(request, 64 * 1024);
+    try {
+      const body = JSON.parse(new TextDecoder().decode(bytes));
+      if (!body || typeof body !== "object" || Array.isArray(body))
+        throw err.invalid("请求体必须是 JSON 对象");
+      return body;
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw err.invalid("请求体必须是 JSON");
+    }
+  }
+
+  function rejectUnknownKeys(body, allowed) {
+    for (const key of Object.keys(body))
+      if (!allowed.has(key)) throw err.invalid(`不允许的字段: ${key}`);
+  }
+
+  async function grantConsent(request, nowMs) {
+    if (!store.supportsConsent) throw err.queueUnavailable("服务端同意不可用");
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["deviceId", "scopes", "version"]));
+    const { deviceIdHash, credentialHash } =
+      await requireDeviceCredential(request, body.deviceId);
+    const scopes = Array.isArray(body.scopes) ? [...new Set(body.scopes)] : [];
+    if (!Array.isArray(body.scopes) || scopes.length === 0 ||
+        !scopes.every((x) => ["queue", "marker_person", "marker_item"].includes(x)))
+      throw err.invalid("scopes 不合法");
+    // Version must match the current consent text for each scope;
+    // an old-version grant never silently covers new wording.
+    // Validate every scope before applying any, so a mixed-version
+    // request cannot half-grant.
+    for (const scope of scopes) {
+      const expected = scope === "queue" ? cfg.consentVersion : cfg.markerConsentVersion;
+      if (body.version !== expected)
+        throw new ApiError(422, "validation_failed", "同意文案版本已更新，请重新确认");
+    }
+    for (const scope of scopes) {
+      const expected = scope === "queue" ? cfg.consentVersion : cfg.markerConsentVersion;
+      const applied = await store.grantConsent(
+        { deviceIdHash, scope, version: expected, nowMs, credentialHash });
+      // An in-flight grant older than a revocation must not resurrect
+      // consent; surface it instead of pretending it was recorded.
+      if (applied === false) throw err.consentStale();
+    }
+    await audit("consent_granted", null, "app", nowMs);
+    return jsonResponse(200, { granted: scopes, version: body.version });
+  }
+
+  async function revokeConsent(request, nowMs) {
+    if (!store.supportsConsent) throw err.queueUnavailable("服务端同意不可用");
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["deviceId", "scope"]));
+    const { deviceIdHash, credentialHash } =
+      await requireDeviceCredential(request, body.deviceId);
+    if (body.scope !== undefined &&
+        !["queue", "marker_person", "marker_item"].includes(body.scope))
+      throw err.invalid("scope 不合法");
+    const { revokedScopes = [], staleScopes = [],
+            deviceCredentialRequired = false } =
+      await store.revokeConsent(
+        { deviceIdHash, scope: body.scope ?? null, nowMs, credentialHash });
+    if (deviceCredentialRequired) throw err.deviceCredential();
+    // A revocation older than the current grant (already in flight
+    // when the user re-consented) revokes nothing and must not cancel
+    // jobs or delete markers created under the newer consent.
+    if (revokedScopes.length === 0 && staleScopes.length > 0)
+      throw err.consentStale();
+    const revoked = new Set(revokedScopes);
+    // Full or queue-scope revocation immediately blocks new uploads
+    // (consent check + atomic create check) and cancels live jobs +
+    // revokes markers for this device. A marker-scope-only revocation
+    // deletes just that namespace's markers and leaves live jobs
+    // alone. Marker objects referenced by a just-cancelled job become
+    // deletable. Lists are paged by the store, so loop in batches
+    // until no live job / active marker remains (bounded, with a
+    // no-progress break).
+    const fullRevoke = revoked.has("queue");
+    let cancelled = 0;
+    // Cleanup failures are tracked, never swallowed into a success:
+    // anything not confirmed cancelled/deleted makes the response a
+    // retryable 503 with cleanupPending, and the App keeps its
+    // persisted pending-revoke entry until a retry confirms.
+    let cleanupPending = false;
+    if (fullRevoke && typeof store.listJobsByDevice === "function") {
+      for (let batch = 0; batch < 40; batch++) {
+        const jobs = await store.listJobsByDevice(deviceIdHash);
+        if (jobs.length === 0) break;
+        let progressed = 0;
+        for (const job of jobs) {
+          const keys = allKeys(job);
+          const updated = await store.transition(
+            job.id, ["queued", "claimed", "result_ready"],
+            terminalPatch(job, "cancelled", nowMs)).catch(() => null);
+          if (updated) {
+            cancelled++;
+            progressed++;
+            const remaining = await deleteKeys(store, keys, updated, nowMs)
+              .catch(() => keys);
+            if (remaining.length > 0) cleanupPending = true;
+          } else {
+            cleanupPending = true;
+          }
+        }
+        if (progressed === 0) break;
+        if (batch === 39) {
+          const left = await store.listJobsByDevice(deviceIdHash)
+            .catch(() => [1]);
+          if (left.length > 0) cleanupPending = true;
+        }
+      }
+    }
+    let markersRevoked = 0;
+    if (store.supportsMarkers && typeof store.listMarkersByDevice === "function") {
+      for (let batch = 0; batch < 40; batch++) {
+        const markers = await store.listMarkersByDevice(deviceIdHash);
+        let progressed = 0;
+        for (const marker of markers) {
+          if (!fullRevoke && !revoked.has(`marker_${marker.role}`)) continue;
+          let out = null;
+          try {
+            out = await store.revokeMarker(marker.markerId, deviceIdHash, nowMs);
+          } catch {
+            cleanupPending = true;
+          }
+          if (out) {
+            markersRevoked++;
+            progressed++;
+            if (out.deletablePath) {
+              const remaining = await deleteKeys(
+                store, [out.deletablePath], null, nowMs)
+                .catch(() => [out.deletablePath]);
+              // Row (metadata) goes only after confirmed deletion;
+              // otherwise the revoked row + pending outbox remain
+              // for the sweep to finish, and the response says so.
+              if (remaining.length === 0) {
+                const removed = await store.removeMarkerRecord?.(marker.markerId)
+                  .catch(() => false);
+                if (removed === false) cleanupPending = true;
+              } else {
+                cleanupPending = true;
+              }
+            } else {
+              // Still referenced by a live job: deletion completes
+              // after that job ends; not yet confirmed.
+              cleanupPending = true;
+            }
+          }
+        }
+        if (progressed === 0) break;
+        if (batch === 39) {
+          const left = await store.listMarkersByDevice(deviceIdHash)
+            .catch(() => [1]);
+          if (left.some((m) => fullRevoke || revoked.has(`marker_${m.role}`)))
+            cleanupPending = true;
+        }
+      }
+    }
+    await audit("consent_revoked", null, "app", nowMs);
+    if (cleanupPending) {
+      // Consent itself is revoked (tombstone written); cleanup is
+      // tracked in the delete outbox / live rows and this 503 makes
+      // the App retry the revoke until everything is confirmed.
+      return jsonResponse(503, {
+        error: { code: "cleanup_pending",
+          message: "同意已撤回，照片清理还没确认，请稍后重试" },
+        revoked: true, cleanupPending: true, cancelled, markersRevoked,
+        ...(staleScopes.length ? { staleScopes } : {}),
+      });
+    }
+    return jsonResponse(200, {
+      revoked: true, cancelled, markersRevoked, cleanupPending: false,
+      ...(staleScopes.length ? { staleScopes } : {}),
+    });
+  }
+
+  function requireMarkersEnabled() {
+    if (!cfg.markerCacheEnabled || !store.supportsMarkers)
+      throw err.queueUnavailable("照片标记缓存未启用，请上传照片或改走手动转发");
+  }
+
+  async function checkMarkers(request, nowMs) {
+    requireMarkersEnabled();
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["deviceId", "markers"]));
+    const { deviceIdHash } =
+      await requireDeviceCredential(request, body.deviceId);
+    if (!Array.isArray(body.markers) || body.markers.length === 0 ||
+        body.markers.length > DEFAULTS.maxPhotos)
+      throw err.invalid("markers 必须是 1 到 6 项");
+    const hits = [];
+    const missing = [];
+    for (const item of body.markers) {
+      if (!item || typeof item !== "object") throw err.invalid("markers 每项必须是对象");
+      rejectUnknownKeys(item, new Set(["markerId", "sha256", "role"]));
+      if (!MARKER_ID_PATTERN.test(item.markerId ?? "") ||
+          !["person", "item"].includes(item.role) ||
+          (item.sha256 !== undefined && !/^[0-9a-f]{64}$/.test(item.sha256)))
+        throw err.invalid("markers 每项字段不合法");
+      const marker = await store.getMarker(item.markerId);
+      const usable = marker && marker.status === "active" &&
+        marker.expiresAt > nowMs && marker.deviceIdHash === deviceIdHash &&
+        marker.role === item.role &&
+        (!item.sha256 || item.sha256 === marker.sha256);
+      // Same shape for unknown, expired, revoked and other-device
+      // markers: existence of someone else's marker is not revealed.
+      if (usable) hits.push(item.markerId); else missing.push(item.markerId);
+    }
+    return jsonResponse(200, { hits, missing });
+  }
+
+  async function uploadMarker(request, nowMs) {
+    requireMarkersEnabled();
+    requireQueueOpen();
+    const form = await readFormBounded(request, cfg.maxPhotoBytes + 64 * 1024);
+    const metaRaw = form.get("meta");
+    if (typeof metaRaw !== "string") throw err.invalidMeta("缺少 meta 字段");
+    let meta;
+    try { meta = JSON.parse(metaRaw); } catch { throw err.invalidMeta("meta 不是合法 JSON"); }
+    if (!meta || typeof meta !== "object" || Array.isArray(meta))
+      throw err.invalidMeta("meta 必须是对象");
+    rejectUnknownKeys(meta, new Set(["markerId", "deviceId", "role", "sha256", "consentVersion"]));
+    if (!MARKER_ID_PATTERN.test(meta.markerId ?? ""))
+      throw err.invalidMeta("markerId 格式不合法");
+    if (!["person", "item"].includes(meta.role))
+      throw err.invalidMeta("role 只能是 person 或 item");
+    if (meta.consentVersion !== cfg.markerConsentVersion)
+      throw new ApiError(422, "validation_failed", "同意文案版本已更新，请重新确认");
+    for (const key of form.keys())
+      if (key !== "meta" && key !== "photo")
+        throw err.invalid(`不允许的表单字段: ${key}`);
+    const { deviceIdHash, credentialHash } =
+      await requireDeviceCredential(request, meta.deviceId);
+    // Separate consent per namespace: item consent never implies
+    // person-photo consent.
+    await requireConsent(
+      deviceIdHash, `marker_${meta.role}`, cfg.markerConsentVersion,
+      credentialHash);
+    const image = await readImage(form.get("photo"), {
+      maxBytes: cfg.maxPhotoBytes, label: "photo",
+    });
+    if (meta.sha256 !== undefined && meta.sha256 !== image.sha256)
+      throw err.checksum();
+    // Idempotent re-upload of an already-active identical marker
+    // writes no new object and counts no bytes; it only refreshes
+    // TTL through createMarker. Any other upload writes a fresh
+    // generation path and the previous path is deleted after.
+    const existingMarker = await store.getMarker(meta.markerId).catch(() => null);
+    const alreadyActive = existingMarker &&
+      existingMarker.status === "active" &&
+      existingMarker.expiresAt > nowMs &&
+      existingMarker.deviceIdHash === deviceIdHash &&
+      existingMarker.role === meta.role &&
+      existingMarker.sha256 === image.sha256;
+    const key = alreadyActive
+      ? existingMarker.key
+      : `markers/${meta.markerId}-${image.sha256}-${objectGeneration()}`;
+    if (!alreadyActive) {
+      await reserveUsage(nowMs, 0, image.size);
+      await store.putObject(key, image.bytes, image.contentType);
+    }
+    const marker = {
+      markerId: meta.markerId, deviceIdHash, role: meta.role,
+      sha256: image.sha256, size: image.size, contentType: image.contentType,
+      key, consentVersion: cfg.markerConsentVersion,
+      deviceCredentialHash: credentialHash,
+      createdAt: nowMs, expiresAt: nowMs + cfg.markerTtlMs, status: "active",
+    };
+    let out;
+    try {
+      out = await store.createMarker(marker);
+    } catch (e) {
+      const existing = await store.getMarker(meta.markerId).catch(() => null);
+      if (existing?.key !== key) await deleteKeys(store, [key], null, nowMs);
+      throw e;
+    }
+    if (out.deviceCredentialRequired) {
+      await deleteKeys(store, [key], null, nowMs).catch(() => {});
+      throw err.deviceCredential();
+    }
+    if (out.consentRequired) {
+      // Consent was revoked between the pre-check and the atomic
+      // marker create; the store stored/reactivated nothing. Remove
+      // the object just written and any pre-existing marker row.
+      if (out.marker) await revokeMarkerFully(meta.markerId, deviceIdHash, nowMs);
+      else await deleteKeys(store, [key], null, nowMs).catch(() => {});
+      throw err.consentRequired();
+    }
+    if (out.conflict) {
+      if (out.marker?.key !== key) await deleteKeys(store, [key], null, nowMs);
+      throw err.idConflict();
+    }
+    if (!(await consentStillValid(
+      deviceIdHash, [[`marker_${meta.role}`, cfg.markerConsentVersion]],
+      credentialHash))) {
+      await revokeMarkerFully(meta.markerId, deviceIdHash, nowMs);
+      throw err.consentRequired();
+    }
+    if (out.previousKey && out.previousKey !== key)
+      await deleteKeys(store, [out.previousKey], null, nowMs).catch(() => {});
+    await audit("marker_created", null, "app", nowMs);
+    return jsonResponse(out.created ? 201 : 200, {
+      markerId: meta.markerId, role: meta.role, sha256: image.sha256,
+      expiresAt: new Date(out.marker?.expiresAt ?? marker.expiresAt).toISOString(),
+    });
+  }
+
+  async function revokeMarkerRoute(markerId, request, nowMs) {
+    // Deletion is never blocked by the cache switch: turning the
+    // cache off must not strand already-cached photos.
+    if (!store.supportsMarkers)
+      throw err.queueUnavailable("照片标记缓存不可用，请改走手动转发");
+    if (!MARKER_ID_PATTERN.test(markerId)) throw err.notFound();
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["deviceId"]));
+    const { deviceIdHash } =
+      await requireDeviceCredential(request, body.deviceId);
+    const out = await store.revokeMarker(markerId, deviceIdHash, nowMs);
+    if (!out) throw err.notFound();
+    let deletionPending = false;
+    if (out.deletablePath) {
+      const remaining = await deleteKeys(store, [out.deletablePath], null, nowMs)
+        .catch(() => [out.deletablePath]);
+      deletionPending = remaining.length > 0;
+      if (!deletionPending) {
+        const removed = await store.removeMarkerRecord?.(markerId)
+          .catch(() => false);
+        if (removed === false) deletionPending = true;
+      }
+    } else {
+      deletionPending = true; // live job still references it
+    }
+    await audit("marker_revoked", null, "app", nowMs);
+    return jsonResponse(200, { markerId, revoked: true, deletionPending });
+  }
+
   // ---------------------------------------------------------------- router
+
+  // Explicit route whitelist (P0): method + path shape + role +
+  // operator action class. Anything else is the same 404 shape, so
+  // the API surface cannot grow by accident and ids are not probed.
+  const ROUTES = [
+    { method: "POST", seg: ["v1", "devices", "enroll"], role: "app", cls: "device",
+      run: (req, _p, nowMs) => enrollDevice(req, nowMs) },
+    { method: "POST", seg: ["v1", "requests"], role: "app", cls: "create",
+      run: (req, _p, nowMs) => createRequest(req, nowMs) },
+    { method: "GET", seg: ["v1", "requests", ":id"], role: "app", cls: "poll",
+      run: async (req, p, nowMs) => {
+        const record = await getFresh(p.id, nowMs);
+        await requireDeviceForRecord(req, record);
+        await requireJobSecret(req, record);
+        return jsonResponse(200, publicView(record));
+      } },
+    { method: "GET", seg: ["v1", "requests", ":id", "result"], role: "app", cls: "download",
+      run: async (req, p, nowMs) => {
+        const record = await getFresh(p.id, nowMs);
+        await requireDeviceForRecord(req, record);
+        await requireJobSecret(req, record);
+        return downloadResult(p.id, nowMs);
+      } },
+    { method: "POST", seg: ["v1", "requests", ":id", "ack"], role: "app", cls: "ack",
+      run: async (req, p, nowMs) => {
+        const record = await getFresh(p.id, nowMs);
+        await requireDeviceForRecord(req, record);
+        await requireJobSecret(req, record);
+        return ack(p.id, req, nowMs);
+      } },
+    { method: "POST", seg: ["v1", "requests", ":id", "cancel"], role: "app", cls: "cancel",
+      run: async (req, p, nowMs) => {
+        const record = await getFresh(p.id, nowMs);
+        await requireDeviceForRecord(req, record);
+        await requireJobSecret(req, record);
+        return cancel(p.id, nowMs);
+      } },
+    { method: "POST", seg: ["v1", "consent"], role: "app", cls: "consent",
+      run: (req, _p, nowMs) => grantConsent(req, nowMs) },
+    { method: "POST", seg: ["v1", "consent", "revoke"], role: "app", cls: "consent",
+      run: (req, _p, nowMs) => revokeConsent(req, nowMs) },
+    { method: "POST", seg: ["v1", "markers", "check"], role: "app", cls: "marker",
+      run: (req, _p, nowMs) => checkMarkers(req, nowMs) },
+    { method: "POST", seg: ["v1", "markers"], role: "app", cls: "marker",
+      run: (req, _p, nowMs) => uploadMarker(req, nowMs) },
+    { method: "POST", seg: ["v1", "markers", ":markerId", "revoke"], role: "app", cls: "marker",
+      run: (req, p, nowMs) => revokeMarkerRoute(p.markerId, req, nowMs) },
+    { method: "GET", seg: ["v1", "operator", "queue"], role: "operator", action: "read", cls: "operator",
+      run: (_req, _p, nowMs) => listQueue(nowMs) },
+    { method: "POST", seg: ["v1", "operator", "requests", ":id", "claim"], role: "operator", action: "claim", cls: "operator",
+      run: (_req, p, nowMs) => claim(p.id, nowMs) },
+    { method: "GET", seg: ["v1", "operator", "requests", ":id", "inputs", ":index"], role: "operator", action: "read", cls: "operator",
+      run: (req, p, nowMs) => downloadInput(p.id, p.index, req, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "requests", ":id", "result"], role: "operator", action: "result", cls: "operator",
+      run: (req, p, nowMs) => uploadResult(p.id, req, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "requests", ":id", "fail"], role: "operator", action: "result", cls: "operator",
+      run: (req, p, nowMs) => fail(p.id, req, nowMs) },
+  ];
+
+  function matchRoute(method, seg) {
+    for (const route of ROUTES) {
+      if (route.method !== method || route.seg.length !== seg.length) continue;
+      const params = {};
+      let ok = true;
+      for (let i = 0; i < seg.length; i++) {
+        if (route.seg[i].startsWith(":")) params[route.seg[i].slice(1)] = seg[i];
+        else if (route.seg[i] !== seg[i]) { ok = false; break; }
+      }
+      if (ok) return { route, params };
+    }
+    return null;
+  }
 
   return async function fetchHandler(request) {
     const nowMs = now();
@@ -916,42 +1829,17 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       const path = url.pathname.replace(/\/+$/, "") || "/";
       const method = request.method.toUpperCase();
       const seg = path.split("/").filter(Boolean);
-
-      const isOperator = seg[0] === "v1" && seg[1] === "operator";
-      const role = await authenticate(request, isOperator ? "operator" : "app");
-      checkRateLimit(role, nowMs);
-
-      if (!isOperator && seg[0] === "v1" && seg[1] === "requests") {
-        if (seg.length === 2 && method === "POST")
-          return await createRequest(request, nowMs);
-        const id = seg[2] ?? "";
-        if (seg.length === 3 && method === "GET")
-          return jsonResponse(200, publicView(await getFresh(id, nowMs)));
-        if (seg.length === 4 && seg[3] === "result" && method === "GET")
-          return await downloadResult(id, nowMs);
-        if (seg.length === 4 && seg[3] === "ack" && method === "POST")
-          return await ack(id, nowMs);
-        if (seg.length === 4 && seg[3] === "cancel" && method === "POST")
-          return await cancel(id, nowMs);
-      }
-      if (isOperator) {
-        if (seg.length === 3 && seg[2] === "queue" && method === "GET")
-          return await listQueue(nowMs);
-        if (seg[2] === "requests" && seg[3]) {
-          const id = seg[3];
-          if (seg.length === 5 && seg[4] === "claim" && method === "POST")
-            return await claim(id, nowMs);
-          if (seg.length === 6 && seg[4] === "inputs" && method === "GET")
-            return await downloadInput(id, seg[5], request, nowMs);
-          if (seg.length === 5 && seg[4] === "result" && method === "POST")
-            return await uploadResult(id, request, nowMs);
-          if (seg.length === 5 && seg[4] === "fail" && method === "POST")
-            return await fail(id, request, nowMs);
-        }
-      }
-      // Unknown route and nonexistent id share the same 404 shape, so the
-      // API does not reveal which request ids exist.
-      throw err.notFound();
+      const matched = matchRoute(method, seg);
+      // Authenticate against the matched route's role; unmatched
+      // paths still require a valid app token before the 404, so
+      // route probing without credentials reveals nothing.
+      const role = await authenticate(
+        request, matched?.route.role ?? "app", matched?.route.action ?? "general");
+      const deviceKey = request.headers.get("x-device-id") ?? "";
+      checkRateLimit(role, nowMs, matched?.route.cls ?? "unknown",
+        DEVICE_ID_PATTERN.test(deviceKey) ? deviceKey : "");
+      if (!matched) throw err.notFound();
+      return await matched.route.run(request, matched.params, nowMs);
     } catch (e) {
       if (e instanceof ApiError) return errorResponse(e);
       console.log(JSON.stringify({
@@ -963,7 +1851,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 }
 
 // ------------------------------------------------------------ Worker entry
-// Production bindings, exactly one adapter pair (see README.md):
+// Production bindings, exactly one adapter (see README.md):
+//   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (secrets) - Supabase
+//     PostgREST/Storage, preferred when both are set
 //   QUEUE_DO (Durable Object) + PHOTOS (KV)  - no-card path, preferred
 //   DB (D1) + BUCKET (R2)                    - kept alternative
 // plus secrets APP_TOKEN and OPERATOR_TOKEN. Undeployed and unverified
@@ -975,6 +1865,15 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 // would orphan their records, so only switch when the queue is empty.
 
 export function storeFromEnv(env) {
+  const hasSupabaseUrl = !!env?.SUPABASE_URL;
+  const hasSupabaseKey = !!env?.SUPABASE_SERVICE_ROLE_KEY;
+  if (hasSupabaseUrl && hasSupabaseKey)
+    return new SupabaseStore({
+      url: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    });
+  // Half-configured Supabase must fail closed, never silently fall
+  // back to another adapter and split records from photos.
+  if (hasSupabaseUrl !== hasSupabaseKey) return null;
   if (env?.QUEUE_DO && env?.PHOTOS)
     return new DoKvStore(env.QUEUE_DO, env.PHOTOS);
   if (env?.DB && env?.BUCKET)
@@ -982,10 +1881,34 @@ export function storeFromEnv(env) {
   return null;
 }
 
+// Cache the handler per env object: rate-limit buckets and the
+// fallback usage counter live in the handler closure, so rebuilding
+// it on every fetch would reset them per request and the limits
+// would never trip. Cloudflare passes the same env object for the
+// life of an isolate; a different env (tests, redeploy) rebuilds.
+const productionHandlers = new WeakMap();
+
 function productionHandler(env) {
+  if (env && typeof env === "object" && productionHandlers.has(env))
+    return productionHandlers.get(env);
   const store = storeFromEnv(env);
   if (!store) return null;
-  return createHandler({ store, env });
+  // Supabase path is new (no legacy clients): server-checkable
+  // consent is required by default there; REQUIRE_SERVER_CONSENT=0
+  // is an explicit, documented opt-out for demo-photo trials only.
+  const config = store instanceof SupabaseStore &&
+      env.REQUIRE_SERVER_CONSENT === undefined
+    ? { requireServerConsent: true }
+    : {};
+  const handler = createHandler({ store, env, config });
+  if (env && typeof env === "object") productionHandlers.set(env, handler);
+  return handler;
+}
+
+function sweepConfigFromEnv(env) {
+  const cfg = { ...DEFAULTS };
+  if (env?.MARKER_CACHE_ENABLED === "1") cfg.markerCacheEnabled = true;
+  return cfg;
 }
 
 export default {
@@ -998,6 +1921,6 @@ export default {
   async scheduled(_event, env, ctx) {
     const store = storeFromEnv(env);
     if (!store) return;
-    ctx.waitUntil(sweep(store, Date.now(), DEFAULTS, defaultLog));
+    ctx.waitUntil(sweep(store, Date.now(), sweepConfigFromEnv(env), defaultLog));
   },
 };

@@ -3,6 +3,7 @@ package com.wenwen.wardrobe.data.tryon
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.security.SecureRandom
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -91,12 +92,14 @@ data class TryOnConsentRecord(
  * 不写死生产地址和令牌，未配置时功能关闭，手动队列不受影响。
  */
 class TryOnSemiAutoStore(
-    private val filesDir: File,
+    val filesDir: File,
     private val cipher: SecretCipher = AndroidKeyStoreCipher(),
 ) {
     private val dir: File get() = File(filesDir, DIR)
     private val configFile: File get() = File(dir, "config.properties")
     private val consentFile: File get() = File(dir, "consent.properties")
+    private val deviceIdFile: File get() = File(dir, "device-id.properties")
+    private val pendingRevokeFile: File get() = File(dir, "pending-consent-revokes.properties")
     private val recordsFile: File get() = File(dir, "remote-records.jsonl")
     val personPhotoFile: File get() = File(dir, "person-photo.jpg")
 
@@ -159,6 +162,98 @@ class TryOnSemiAutoStore(
             consentFile,
             "version=${record.version}\nconsentedAt=${record.consentedAtMillis}\n" +
                 "revokedAt=${record.revokedAtMillis}\n",
+        )
+    }
+
+    /**
+     * 本机随机队列设备标识：首次用到时生成并存私有目录，不进备份包，
+     * 换机恢复不继承（服务端标记与同意按旧设备哈希登记，新设备首次
+     * 试穿按缺失补传）。它只是归属定位，服务端只存哈希，不是令牌，
+     * 拿到它也取不了照片。清空数据不轮换它，否则待删标记会失去
+     * 归属没法确认删除；卸载 App 即随私有目录消失。
+     */
+    @Synchronized
+    fun deviceId(): String {
+        val existing = readProps(deviceIdFile)["deviceId"].orEmpty()
+        if (existing.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return existing
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val generated = "dev_" + bytes.joinToString("") { "%02x".format(it) }
+        // Keep an already-generated credential when only the id was lost.
+        val credentialEnc = readProps(deviceIdFile)["credentialEnc"]
+        dir.mkdirs()
+        writeAtomic(
+            deviceIdFile,
+            "deviceId=$generated\n" +
+                (credentialEnc?.let { "credentialEnc=$it\n" } ?: ""),
+        )
+        return generated
+    }
+
+    /**
+     * 本机独立设备凭据：32 字节随机密钥，KeyStore 加密存私有目录，
+     * 首次登记时服务端只存它的哈希并绑定 deviceId。之后同意登记、
+     * 撤回、标记与任务访问都带它，共享令牌加自报 deviceId 冒充不了
+     * 本机。清空数据不轮换（待删标记与待撤回同意还要靠它确认），
+     * 卸载随私有目录消失，换机不继承。
+     */
+    @Synchronized
+    fun deviceCredential(): String {
+        val props = readProps(deviceIdFile)
+        val existing = props["credentialEnc"]?.let { cipher.decrypt(it) }
+        if (existing != null && existing.matches(Regex("[A-Za-z0-9_-]{32,128}"))) {
+            return existing
+        }
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val generated = bytes.joinToString("") { "%02x".format(it) }
+        val deviceId = props["deviceId"]?.takeIf {
+            it.matches(Regex("[A-Za-z0-9_-]{16,64}"))
+        } ?: deviceId()
+        dir.mkdirs()
+        writeAtomic(
+            deviceIdFile,
+            "deviceId=$deviceId\ncredentialEnc=${cipher.encrypt(generated)}\n",
+        )
+        return generated
+    }
+
+    /**
+     * 待确认的服务端同意撤回：scope（null 记为 all）到撤回时间。
+     * 撤回先落盘再发网络，失败/未配置都保留，下次刷新或恢复配置
+     * 后重试；服务端确认才清。本地标记删完不代替服务端撤回确认。
+     */
+    @Synchronized
+    fun pendingConsentRevokes(): Map<String?, Long> =
+        readProps(pendingRevokeFile).entries.mapNotNull { (key, value) ->
+            val at = value.toLongOrNull() ?: return@mapNotNull null
+            (if (key == "all") null else key) to at
+        }.toMap()
+
+    @Synchronized
+    fun markPendingConsentRevoke(scope: String?, nowMillis: Long) {
+        val next = pendingConsentRevokes().toMutableMap()
+        val key = scope
+        val existing = next[key]
+        if (existing == null || nowMillis > existing) next[key] = nowMillis
+        savePendingConsentRevokes(next)
+    }
+
+    /** 只清掉与本次确认同一时间戳的那条，更晚的新撤回不被旧成功清掉。 */
+    @Synchronized
+    fun clearPendingConsentRevoke(scope: String?, revokedAtMillis: Long) {
+        val current = pendingConsentRevokes()
+        if (current[scope] != revokedAtMillis) return
+        savePendingConsentRevokes(current - scope)
+    }
+
+    private fun savePendingConsentRevokes(pending: Map<String?, Long>) {
+        dir.mkdirs()
+        writeAtomic(
+            pendingRevokeFile,
+            pending.entries.joinToString("") { (scope, at) ->
+                "${scope ?: "all"}=$at\n"
+            },
         )
     }
 

@@ -165,15 +165,10 @@ test("DO create is atomic: second create returns existing unchanged", async () =
   assert.equal(await store.get("tryon-00000099"), null);
 });
 
-test("DO concurrent claims: exactly one transition wins", async () => {
+test("DO concurrent claims: exactly one claim wins", async () => {
   const { store } = setup();
   await store.create(record());
-  const claim = (claimId) => store.transition(
-    "tryon-00000001", ["queued"],
-    {
-      status: "claimed", claimId, claimedAt: 2000,
-      leaseExpiresAt: 5000, updatedAt: 2000,
-    });
+  const claim = (claimId) => store.claim("tryon-00000001", claimId, 2000, 3000);
   const [a, b] = await Promise.all([claim("claim-a"), claim("claim-b")]);
   const winners = [a, b].filter(Boolean);
   assert.equal(winners.length, 1, "single DO instance serializes claims");
@@ -184,10 +179,7 @@ test("DO concurrent claims: exactly one transition wins", async () => {
 test("DO transition guard: stale claimId or expired lease cannot advance", async () => {
   const { store } = setup();
   await store.create(record());
-  await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", claimId: "claim-new",
-    leaseExpiresAt: 5000, updatedAt: 2000,
-  });
+  await store.claim("tryon-00000001", "claim-new", 2000, 3000);
   const patch = { status: "result_ready", updatedAt: 3000 };
   assert.equal(await store.transition("tryon-00000001", ["claimed"], patch,
     { claimId: "claim-old", leaseValidAt: 3000 }), null);
@@ -210,8 +202,9 @@ test("DO listQueued oldest first; sweep candidates ordered and capped", async ()
   await store.create(record("tryon-00000002", { createdAt: 2000, updatedAt: 2000 }));
   await store.create(record("tryon-00000001", { createdAt: 1000, updatedAt: 1000 }));
   await store.create(record("tryon-00000003", {
-    status: "claimed", createdAt: 500, updatedAt: 500, leaseExpiresAt: 900,
+    createdAt: 500, updatedAt: 500,
   }));
+  await store.claim("tryon-00000003", "claim-3", 600, 300);
   assert.deepEqual((await store.listQueued(50)).map((r) => r.id),
     ["tryon-00000001", "tryon-00000002"]);
   assert.deepEqual((await store.listQueued(1)).map((r) => r.id),
@@ -221,8 +214,10 @@ test("DO listQueued oldest first; sweep candidates ordered and capped", async ()
     const id = `tryon-${(0x100 + i).toString(16).padStart(8, "0")}`;
     await store.create(record(id, {
       createdAt: 10000, updatedAt: 10000 + i,
-      pendingDeleteKeys: [`orphan-${i}`],
     }));
+    await store.transition(id, ["queued"], {
+      pendingDeleteKeys: [`orphan-${i}`], updatedAt: 10000 + i,
+    });
   }
   const candidates = await store.listSweepCandidates(
     20000, { queuedTtlMs: 100, resultTtlMs: 100 });
@@ -395,16 +390,31 @@ test("full chain on DO+KV: upload, claim, result, ack, objects deleted", async (
     ...new TextEncoder().encode("RIFF"), 0, 0, 0, 0,
     ...new TextEncoder().encode("WEBP"), 3,
   ]);
+  const DEVICE = "device-0123456789abcdef";
+  const CREDENTIAL = "device-credential-0123456789abcdef";
   const req = (path, { method = "GET", token, body, headers = {} } = {}) =>
     new Request(`https://queue.example.invalid${path}`, {
       method,
-      headers: { authorization: `Bearer ${token}`, ...headers },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(token === "app-token"
+          ? { "x-device-id": DEVICE, "x-device-credential": CREDENTIAL }
+          : {}),
+        ...headers,
+      },
       body,
     });
+  const enrolled = await handler(req("/v1/devices/enroll", {
+    method: "POST", token: "app-token",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: DEVICE }),
+  }));
+  assert.equal(enrolled.status, 200, await enrolled.clone().text());
 
   const form = new FormData();
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001", outfitId: "outfit-1",
+    id: "tryon-00000001", outfitId: "outfit-1", schemaVersion: 2,
+    deviceId: DEVICE, consentVersion: 1,
     photos: [
       { field: "photo0", role: "person", sha256: sha(png) },
       { field: "photo1", role: "item", sha256: sha(jpeg) },
