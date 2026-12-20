@@ -217,7 +217,8 @@ class WardrobeHostScreenTest {
             .performTextInput("大衣")
         // 全部筛选下衬衫已被搜索挡住，单独证明搜索作用于结果集。
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("外套").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("品类 ▾").performClick()
+        composeRule.onNodeWithText("外套").performClick()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 切今日再回衣橱：宿主 holder 按 Tab 隔离保留本页状态。
