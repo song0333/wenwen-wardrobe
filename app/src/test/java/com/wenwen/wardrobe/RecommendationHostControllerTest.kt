@@ -14,6 +14,7 @@ import com.wenwen.wardrobe.ui.navigation.demoCandidateItems
 import com.wenwen.wardrobe.ui.navigation.observeHostRecommendations
 import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
 import com.wenwen.wardrobe.ui.navigation.recommendedOutfitId
+import com.wenwen.wardrobe.ui.navigation.shuffleDeckOf
 import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayUiState
@@ -353,6 +354,36 @@ class RecommendationHostControllerTest {
         assertEquals("saved-1", updates.first().todayOutfits.first().id)
         assertTrue(updates.first().todayOutfits.first().isFavorite)
         Unit
+    }
+
+    @Test fun shuffleDeckKeepsOnlyFiveItemOutfits() {
+        // Issue #232 回归：今日放宽后删鞋产出四件套，喂给固定五槽位
+        // 的洗牌会崩；牌组只收五件套，少件套只进今日页。
+        fun real(id: String, category: Category) = WardrobeItem(
+            id = id, name = "真实$id", category = category,
+            colorName = "米白", photoHash = "$id-hash",
+        )
+        val withoutShoes = listOf(
+            real("r-top", Category.TOP), real("r-bottom", Category.BOTTOM),
+            real("r-outer", Category.OUTERWEAR), real("r-bag", Category.BAG),
+        )
+        val host = buildHostRecommendation(
+            candidateItems = withoutShoes,
+            records = emptyList(),
+            isDemo = false,
+            season = Season.WINTER,
+        )
+        assertTrue(host.todayOutfits.isNotEmpty())
+        assertTrue(host.todayOutfits.all { it.items.size == 4 })
+        assertTrue(shuffleDeckOf(host.todayOutfits).isEmpty())
+        val full = withoutShoes + real("r-shoes", Category.SHOES)
+        val fullHost = buildHostRecommendation(
+            candidateItems = full,
+            records = emptyList(),
+            isDemo = false,
+            season = Season.WINTER,
+        )
+        assertEquals(fullHost.todayOutfits, shuffleDeckOf(fullHost.todayOutfits))
     }
 
     @Test fun seasonOfMonthMapping() {

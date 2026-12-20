@@ -71,6 +71,15 @@ fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay = w
 }
 
 /**
+ * 洗牌牌组（Issue #232）：今日门槛放宽后推荐套可以只有 3 到 4 件，
+ * 但洗牌拼图固定五槽位、ShuffleController 要求每套恰好 5 件，
+ * 牌组只收五件套；凑不齐五件时牌组为空，宿主诚实空状态，
+ * 不把少件套喂给洗牌导致崩溃。今日页不受影响，照常展示少件套。
+ */
+fun shuffleDeckOf(outfits: List<TodayOutfit>): List<TodayOutfit> =
+    outfits.filter { it.items.size == 5 }
+
+/**
  * 成套必需部位缺项（Issue #232）：上装加下装或连衣裙成立，
  * 外套、鞋、包与配饰有则加，不算缺项。已有连衣裙或上下装
  * 齐全时返回空。
