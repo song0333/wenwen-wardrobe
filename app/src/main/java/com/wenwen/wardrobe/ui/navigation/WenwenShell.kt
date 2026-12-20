@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +47,17 @@ fun WenwenShell(
     val addFocusRequester = remember { FocusRequester() }
     fun closeAddDrawer() {
         addDrawerOpen = false
-        // 关闭后焦点回加号，读屏不丢位置
-        runCatching { addFocusRequester.requestFocus() }
+    }
+    // 关闭后焦点回加号，读屏不丢位置；等抽屉窗口退出组合后再请求，
+    // 在 onDismiss 里立刻请求会被模态窗口的焦点回收覆盖。
+    var addDrawerWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(addDrawerOpen) {
+        if (addDrawerOpen) {
+            addDrawerWasOpen = true
+        } else if (addDrawerWasOpen) {
+            addDrawerWasOpen = false
+            runCatching { addFocusRequester.requestFocus() }
+        }
     }
     // 不用 Scaffold 的 bottomBar 槽位，也不给内容区外层预留底部高度：
     // 预留会把滚动内容截断在胶囊上方，胶囊周围只剩页面底色，
