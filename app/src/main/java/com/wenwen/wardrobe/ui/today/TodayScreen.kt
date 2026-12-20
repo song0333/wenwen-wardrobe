@@ -76,7 +76,9 @@ import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import androidx.compose.animation.core.animate
@@ -1487,7 +1489,7 @@ private fun TodayItemStrip(
                     style = WenwenTokens.Typography.label.copy(
                         fontWeight = FontWeight.Medium,
                         lineHeight = 13.sp,
-                    ),
+                    ).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1495,7 +1497,8 @@ private fun TodayItemStrip(
                 )
                 Text(
                     item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp),
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp)
+                        .scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

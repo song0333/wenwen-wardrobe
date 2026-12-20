@@ -233,6 +233,8 @@ private sealed interface SelectorContext {
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
+    contentFontScalePercent: Int = 100,
+    onContentFontScaleChange: (Int) -> Unit = {},
     /** 23-29 备份/恢复/清空共用同一数据库实例；为空时执行入口明示未接线。 */
     database: WardrobeDatabase? = null,
     /** 20/21 本地库仓储。生产由 MainActivity 同一数据库注入；为空时只走演示会话。 */
@@ -2324,6 +2326,7 @@ fun WenwenApp(
                     1f,
                 ) == 0f,
                 appearance = appearance,
+                contentFontScalePercent = contentFontScalePercent,
                 executionWired = database != null,
             ),
         )
@@ -2430,6 +2433,9 @@ fun WenwenApp(
             .putBoolean("reduce-motion", next.reduceMotionManual)
             .apply()
         if (next.appearance != appearance) onAppearanceChange(next.appearance)
+        if (next.contentFontScalePercent != prev.contentFontScalePercent) {
+            onContentFontScaleChange(next.contentFontScalePercent)
+        }
         if (next.dailyReminder != prev.dailyReminder ||
             next.notifyBackup != prev.notifyBackup ||
             next.reminderHour != prev.reminderHour ||
@@ -2906,8 +2912,18 @@ fun WenwenApp(
             notifyBackup = applied.notifyBackup,
             reduceMotionManual = applied.reduceMotionManual,
             appearance = mode,
+            contentFontScalePercent = applied.contentFontScalePercent
+                ?.let { com.wenwen.wardrobe.ui.theme.ContentFontScale.normalizePercent(it) }
+                ?: settingsDetailState.contentFontScalePercent,
         )
         if (mode != appearance) onAppearanceChange(mode)
+        applied.contentFontScalePercent?.let { percent ->
+            val normalized =
+                com.wenwen.wardrobe.ui.theme.ContentFontScale.normalizePercent(percent)
+            if (normalized != contentFontScalePercent) {
+                onContentFontScaleChange(normalized)
+            }
+        }
         likedIds = applied.likedItemIds
         ReminderScheduler.reschedule(context)
     }

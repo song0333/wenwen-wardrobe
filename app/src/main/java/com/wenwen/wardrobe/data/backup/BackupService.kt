@@ -115,6 +115,7 @@ class BackupService(
         notifyUpdateAvailable = settingsPrefs.getBoolean(KEY_NOTIFY_UPDATE, true),
         notifyBackup = settingsPrefs.getBoolean(KEY_NOTIFY_BACKUP, false),
         reduceMotionManual = settingsPrefs.getBoolean(KEY_REDUCE_MOTION, false),
+        contentFontScalePercent = settingsPrefs.getInt(KEY_CONTENT_FONT_SCALE, 100),
         likedItemIds = likedPrefs.getStringSet(KEY_LIKED_IDS, emptySet())?.toSet()
             ?: emptySet(),
     )
@@ -480,6 +481,11 @@ class BackupService(
             .putBoolean(KEY_NOTIFY_UPDATE, settings.notifyUpdateAvailable)
             .putBoolean(KEY_NOTIFY_BACKUP, settings.notifyBackup)
             .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotionManual)
+            .apply {
+                settings.contentFontScalePercent?.let {
+                    putInt(KEY_CONTENT_FONT_SCALE, it)
+                }
+            }
             .commit()
         likedPrefs.edit().putStringSet(KEY_LIKED_IDS, settings.likedItemIds).commit()
     }
@@ -734,6 +740,7 @@ class BackupService(
         const val KEY_NOTIFY_UPDATE = "notify-update"
         const val KEY_NOTIFY_BACKUP = "notify-backup"
         const val KEY_REDUCE_MOTION = "reduce-motion"
+        const val KEY_CONTENT_FONT_SCALE = "content-font-scale-percent"
         const val KEY_LIKED_IDS = "liked-ids"
         const val KEY_LAST_BACKUP_AT = "last-backup-at"
 

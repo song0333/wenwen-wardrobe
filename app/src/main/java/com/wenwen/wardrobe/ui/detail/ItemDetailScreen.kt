@@ -73,7 +73,9 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
@@ -465,7 +467,7 @@ private fun DetailFieldTable(fields: List<DetailField>) {
                     field.value,
                     style = WenwenTokens.Typography.body.copy(
                         lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                    ),
+                    ).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -616,13 +618,14 @@ private fun DetailTitleBlock(data: ItemDetailData) {
         data.name,
         style = WenwenTokens.Typography.titleLarge.copy(
             fontSize = 26.sp, lineHeight = 32.sp,
-        ),
+        ).scaledContent(LocalContentFontScale.current),
         color = colors.textPrimary,
         modifier = Modifier.semantics { heading() },
     )
     Text(
         data.meta,
-        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp)
+            .scaledContent(LocalContentFontScale.current),
         color = colors.textSecondary,
     )
 }
