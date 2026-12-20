@@ -39,6 +39,7 @@ enum class ReminderContent { DAILY_OUTFIT, BACKUP_OVERDUE, NONE }
  */
 object NotificationOpenRoute {
     const val EXTRA_OPEN_ROUTE = "open-route"
+    const val EXTRA_REQUEST_ID = "open-route-request-id"
     const val UPDATE = "update"
 
     fun parse(value: String?): String? = value?.takeIf { it == UPDATE }
@@ -233,6 +234,12 @@ object ReminderScheduler {
                     if (route != null) {
                         data = Uri.parse("wenwen://open/$route")
                         putExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE, route)
+                        // 请求标识在发通知时定死：Activity 重建重读同一
+                        // Intent 标识不变，宿主已消费不重放。
+                        putExtra(
+                            NotificationOpenRoute.EXTRA_REQUEST_ID,
+                            System.currentTimeMillis(),
+                        )
                     }
                 },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

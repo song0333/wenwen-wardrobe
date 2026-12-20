@@ -39,8 +39,12 @@ class MainActivity : ComponentActivity() {
         val route = NotificationOpenRoute.parse(
             intent?.getStringExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE),
         ) ?: return
-        // 序号用时间戳：Activity 重建后不与宿主已消费序号撞号被丢弃。
-        openRouteRequest = System.currentTimeMillis() to route
+        // 序号取发通知时定死的请求标识：重建重读同一 Intent 不重放，
+        // 新通知标识更新不被已消费序号丢弃；缺标识回退当前时间。
+        val requestId = intent?.getLongExtra(
+            NotificationOpenRoute.EXTRA_REQUEST_ID, 0L,
+        )?.takeIf { it > 0L } ?: System.currentTimeMillis()
+        openRouteRequest = requestId to route
     }
 
     override fun onNewIntent(intent: Intent) {
