@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 /** 半自动队列（Issue #264/#265）：同意、配置、上传、轮询、下载导入、ack、取消、撤回。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class TryOnSemiAutoTest {
+class TryOnSemiAutoControllerTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
