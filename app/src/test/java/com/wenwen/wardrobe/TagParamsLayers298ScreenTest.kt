@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -158,9 +159,10 @@ class TagParamsLayers298ScreenTest {
             .performClick()
         composeRule.onNodeWithText("季节还没选", substring = true)
             .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("跳过这件").performClick()
+        composeRule.onNodeWithText("跳过这件").performScrollTo().performClick()
         // 跳过后下一件顶上，跳过的件留在队列（还剩 2 件）。
-        composeRule.onNodeWithText("黑色直筒裤").assertIsDisplayed()
+        // 名称同时出现在识别行、占位图与名称框，用多节点取首个断言可见。
+        composeRule.onAllNodesWithText("黑色直筒裤")[0].assertIsDisplayed()
         composeRule.onNodeWithText("拿不准才要确认 · 还剩 2 件").assertIsDisplayed()
     }
 
