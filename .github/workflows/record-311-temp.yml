@@ -56,3 +56,4 @@ jobs:
           name: record-311-pending-${{ matrix.side }}
           path: app/src/test/screenshots/flow-import-pending-worn-single-*.png
           retention-days: 7
+# retry after import fix

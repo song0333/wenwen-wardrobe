@@ -118,9 +118,9 @@ import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
-import com.wenwen.wardrobe.ui.flowimport.ImportedPhoto
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
 import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
-import com.wenwen.wardrobe.ui.flowimport.PhotoTier
+import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
 import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
 import com.wenwen.wardrobe.ui.flowimport.MuseImportState
