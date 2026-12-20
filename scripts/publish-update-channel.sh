@@ -25,6 +25,15 @@ set -euo pipefail
 #   换新，否则渠道清单（源码新批次）会指向更新仓里不存在的
 #   那批 APK。渠道清单在上传完成后才提交，顺序保证清单与
 #   更新仓资产始终同批。
+# - 例外（Wangmin P1）：渠道清单已引用本版、更新仓 Release 是
+#   正式版时绝不原地转草稿——渠道现行清单指向的 APK 会立刻
+#   404，中途失败留草稿等于把本来能用的渠道打坏。这种情况
+#   保持公开 clobber：先换清单与签名、APK 最后换，APK 换完
+#   前渠道旧清单仍配旧 APK 可用；任一步失败用事先下载的旧
+#   批次回滚三件，渠道清单不动。判断同批时下载更新仓资产
+#   失败（网络等）与下载成功但字节不同是两回事：下载失败
+#   无法判断批次，直接报错退出、绝不误判不同批去草稿覆盖
+#   本来同批的渠道引用 Release，下轮重试。
 # - 源码 Release 必须是正式版：草稿暂存中途失败留下的草稿
 #   资产再自洽也不许进公开渠道，同步前先查 isDraft 拒绝。
 # - 更新仓同 tag 资产修改互斥（Wangmin P1）：自动链路与手动
@@ -37,6 +46,13 @@ set -euo pipefail
 #   资产转成公开正式版。持锁进程被杀留下的锁超过
 #   PUBLISH_LOCK_STALE_SECONDS（默认 1800）按过期打破接管，
 #   打破同样带 lease 核对，不抢活锁。
+# - 过期锁续租与隔离（Wangmin P2）：只靠过期打破会把慢但活着
+#   的持锁者误判过期、与接管者交错写。持锁期间后台心跳按
+#   PUBLISH_LOCK_RENEW_SECONDS（默认过期时间的三分之一、上限
+#   300 秒）带 lease 核对续租锁提交时间，活锁永远不过期；
+#   改更新仓资产前与推渠道清单前再核对锁 ref 仍是自己持有的
+#   那把（隔离校验），锁已丢失或读不到就报错停写，不与接管
+#   者交错。退出先停心跳再带 lease 删锁。
 # - 并发重试重判核对批次：并发已发布同版但清单是旧批次时
 #   不能当已同步退出（本路已把更新仓资产换新批，渠道旧清单
 #   会指向不存在的 APK），清单与签名逐字节同批才算已同步，
@@ -52,16 +68,55 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # 退出时只删自己那把锁（lease 核对），不删别人的。
 LOCK_REF="refs/locks/publish-$TAG"
 LOCK_HELD_SHA=""
+LOCK_OWNER=""
+LOCK_HEARTBEAT_PID=""
+# 当前持有锁的 sha 落文件：后台续租进程更新它，主进程的隔离
+# 校验与退出删锁都读文件，拿到续租后的最新 sha。
+LOCK_SHA_FILE="$WORK_DIR/lock-held-sha"
+record_lock_sha() { # sha
+  LOCK_HELD_SHA="$1"
+  printf '%s\n' "$1" > "$LOCK_SHA_FILE.tmp"
+  mv "$LOCK_SHA_FILE.tmp" "$LOCK_SHA_FILE"
+}
+current_lock_sha() {
+  if [ -f "$LOCK_SHA_FILE" ]; then
+    cat "$LOCK_SHA_FILE"
+  else
+    printf '%s\n' "$LOCK_HELD_SHA"
+  fi
+}
 cleanup() {
-  if [ -n "$LOCK_HELD_SHA" ] && [ -d "$WORK_DIR/channel/.git" ]; then
-    git -C "$WORK_DIR/channel" push -q \
-      --force-with-lease="$LOCK_REF:$LOCK_HELD_SHA" \
-      origin ":$LOCK_REF" 2>/dev/null \
+  # 先立停止标记，再与续租共用 flock 串行删锁：续租推送在途
+  # 时等它推完并落文件后再读最新 sha 删除，不会被续租在删锁
+  # 后又把锁推回来留残留（Wangmin P2 隔离）。
+  touch "$WORK_DIR/lock-stop" 2>/dev/null || true
+  if [ -d "$WORK_DIR/channel/.git" ]; then
+    (
+      flock -w 60 -x 9 || exit 1
+      held_sha=""
+      [ -f "$LOCK_SHA_FILE" ] && held_sha="$(cat "$LOCK_SHA_FILE")"
+      [ -n "$held_sha" ] || exit 0
+      git -C "$WORK_DIR/channel" push -q \
+        --force-with-lease="$LOCK_REF:$held_sha" \
+        origin ":$LOCK_REF" 2>/dev/null
+    ) 9>"$WORK_DIR/lock-flock" \
       || echo "警告：释放 $TAG 发布锁失败，锁将按过期规则被下轮接管" >&2
+  fi
+  if [ -n "$LOCK_HEARTBEAT_PID" ]; then
+    kill "$LOCK_HEARTBEAT_PID" 2>/dev/null || true
+    wait "$LOCK_HEARTBEAT_PID" 2>/dev/null || true
+  fi
+  if [ -s "$WORK_DIR/heartbeat.log" ]; then
+    cat "$WORK_DIR/heartbeat.log" >&2
   fi
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
+# flock 只在 Linux 有（CI 与本机）；手动在 macOS 跑时退化为
+# 无本地串行，续租/删锁仍带 lease 核对，残留锁按过期接管。
+if ! command -v flock >/dev/null 2>&1; then
+  flock() { return 0; }
+fi
 
 # 校验三件资产同一批。VERIFY_PUBLIC_KEY_SPKI_BASE64 只供自测
 # 注入测试公钥，生产不设置、用脚本内置的 App 同一把公钥。
@@ -106,8 +161,10 @@ acquire_publish_lock() {
   local poll="${PUBLISH_LOCK_POLL_SECONDS:-5}"
   local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
   local deadline=$(( $(date +%s) + timeout ))
-  local owner="${GITHUB_RUN_ID:-manual}-$$-$RANDOM"
+  LOCK_OWNER="${GITHUB_RUN_ID:-manual}-$$-$RANDOM"
+  local owner="$LOCK_OWNER"
   local tree parent_args lock_sha remote_sha remote_epoch now
+  local empty_retries=0
   while :; do
     # 每轮重建锁提交：提交时间即抢锁时间，过期判断以它为准，
     # 等待期间不把自己的锁龄算老。
@@ -122,17 +179,25 @@ acquire_publish_lock() {
       | git commit-tree "$tree" "${parent_args[@]}")"
     if git push -q --force-with-lease="$LOCK_REF:" origin \
         "$lock_sha:$LOCK_REF" 2>"$WORK_DIR/lock-push.err"; then
-      LOCK_HELD_SHA="$lock_sha"
+      record_lock_sha "$lock_sha"
       echo "已取得 $TAG 发布锁（$LOCK_REF）"
       return
     fi
     remote_sha="$(git ls-remote origin "$LOCK_REF" 2>/dev/null \
       | awk '{print $1}')"
     if [ -z "$remote_sha" ]; then
+      # 抢锁失败后锁恰被对方释放时也会读到空：重试抢锁，
+      # 不误判权限错误。连续读空仍抢不到才是权限/网络问题。
+      empty_retries=$((empty_retries + 1))
+      if [ "$empty_retries" -le 3 ] && [ "$(date +%s)" -lt "$deadline" ]; then
+        sleep 1
+        continue
+      fi
       cat "$WORK_DIR/lock-push.err" >&2
       echo "取得 $TAG 发布锁失败且更新仓无锁存在（权限或网络问题），拒绝无锁发布" >&2
       exit 1
     fi
+    empty_retries=0
     # 锁被占：读锁提交时间判过期。读不到就当活锁等待，
     # 不猜过期去抢。
     remote_epoch=""
@@ -144,7 +209,7 @@ acquire_publish_lock() {
       echo "$TAG 发布锁已过期（$((now - remote_epoch)) 秒，持锁进程可能被杀），打破接管"
       if git push -q --force-with-lease="$LOCK_REF:$remote_sha" origin \
           "$lock_sha:$LOCK_REF" 2>"$WORK_DIR/lock-push.err"; then
-        LOCK_HELD_SHA="$lock_sha"
+        record_lock_sha "$lock_sha"
         echo "已接管 $TAG 发布锁（$LOCK_REF）"
         return
       fi
@@ -159,7 +224,89 @@ acquire_publish_lock() {
   done
 }
 
+# 持锁续租（Wangmin P2）：后台心跳带 lease 核对把锁 ref 推进
+# 到新提交（提交时间即锁龄），慢上传超过过期时间也不会被等
+# 锁方误判过期打破。lease 对不上说明锁已丢失，心跳停下，主
+# 进程下一次隔离校验会报错停写。续租只做 commit-tree 加
+# push，不碰工作区与 index，与主进程的渠道提交不冲突。
+start_lock_heartbeat() {
+  local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
+  local renew="${PUBLISH_LOCK_RENEW_SECONDS:-}"
+  case "$stale" in ''|*[!0-9]*) stale=1800 ;; esac
+  case "$renew" in *[!0-9]*) renew="" ;; esac
+  if [ -z "$renew" ] || [ "$renew" -eq 0 ]; then
+    renew=$((stale / 3))
+    [ "$renew" -gt 300 ] && renew=300
+    [ "$renew" -lt 1 ] && renew=1
+  fi
+  (
+    trap - EXIT
+    sleep_pid=""
+    trap 'kill "$sleep_pid" 2>/dev/null; exit 0' TERM
+    while :; do
+      sleep "$renew" &
+      sleep_pid=$!
+      wait "$sleep_pid" 2>/dev/null || true
+      [ -f "$WORK_DIR/lock-stop" ] && exit 0
+      # 续租临界区与退出删锁共用 flock 串行（见 cleanup）。
+      (
+        flock -x 9
+        [ -f "$WORK_DIR/lock-stop" ] && exit 0
+        held="$(cat "$LOCK_SHA_FILE" 2>/dev/null)" || exit 0
+        [ -n "$held" ] || exit 0
+        tree="$(git rev-parse "$held^{tree}" 2>/dev/null)" || exit 0
+        new_sha="$(printf 'publish lock %s owner %s renewed\n' \
+          "$TAG" "$LOCK_OWNER" | git commit-tree "$tree" -p "$held" \
+          2>/dev/null)" || exit 0
+        if git push -q --force-with-lease="$LOCK_REF:$held" origin \
+            "$new_sha:$LOCK_REF" 2>/dev/null; then
+          printf '%s\n' "$new_sha" > "$LOCK_SHA_FILE.tmp"
+          mv "$LOCK_SHA_FILE.tmp" "$LOCK_SHA_FILE"
+        else
+          remote_sha="$(git ls-remote origin "$LOCK_REF" 2>/dev/null \
+            | awk '{print $1}')"
+          if [ -n "$remote_sha" ] && [ "$remote_sha" != "$held" ]; then
+            echo "警告：$TAG 发布锁已丢失（被接管或删除），停止续租"
+            touch "$WORK_DIR/lock-stop"
+          else
+            echo "警告：$TAG 发布锁续租失败，下个周期重试"
+          fi
+        fi
+      ) 9>"$WORK_DIR/lock-flock"
+      [ -f "$WORK_DIR/lock-stop" ] && exit 0
+    done
+  ) >>"$WORK_DIR/heartbeat.log" 2>&1 &
+  LOCK_HEARTBEAT_PID=$!
+}
+
+# 隔离校验（Wangmin P2）：写操作前核对锁 ref 仍指向自己持有
+# 的 sha。续租可能恰在校验中间推进锁 sha，读到变化就重读
+# 再判，不误报丢失；确认不是自己的锁或读不到锁状态就报错
+# 停写，绝不与接管者交错改资产/推渠道。
+assert_publish_lock_held() { # context
+  local context="$1" held remote_sha attempt
+  for attempt in 1 2 3; do
+    held="$(current_lock_sha)"
+    if [ -z "$held" ]; then
+      echo "未持有 $TAG 发布锁，拒绝$context" >&2
+      exit 1
+    fi
+    if ! remote_sha="$(git ls-remote origin "$LOCK_REF" 2>/dev/null \
+        | awk '{print $1}')"; then
+      echo "读 $TAG 发布锁状态失败，无法确认隔离，拒绝$context" >&2
+      exit 1
+    fi
+    [ "$remote_sha" = "$held" ] && return
+    [ "$(current_lock_sha)" != "$held" ] && continue
+    echo "$TAG 发布锁已丢失（锁 ref 已被接管或删除），拒绝$context，避免与另一路交错写" >&2
+    exit 1
+  done
+  echo "$TAG 发布锁状态持续变化，无法确认隔离，拒绝$context" >&2
+  exit 1
+}
+
 acquire_publish_lock
+start_lock_heartbeat
 # 等锁期间渠道可能已被对方推进，克隆已过期：刷新到最新 main
 # 再判断倒退，不拿旧克隆覆盖对方刚发布的清单。更新仓尚无
 # main（首次发布）时跳过刷新，推送时新建。
@@ -237,43 +384,101 @@ print(code, name)
 PYEOF
 }
 
+# 渠道清单是否已引用本版（在读完渠道现状后赋值）：引用时
+# 更新仓 Release 是现行渠道的下载源，原地转草稿会打坏可用
+# 渠道，换批必须走保持公开加失败回滚的路径（Wangmin P1）。
+CHANNEL_REFERENCES_TAG=0
+
 upload_update_release() {
   if gh release view "$TAG" --repo "$UPDATE_REPO" --json isDraft,assets \
       > "$WORK_DIR/update-release.json" 2>/dev/null; then
-    # 已有正式资产且与源码三件逐字节同批：跳过上传不覆盖。
-    # 只验自洽不够（终审 P1）：更新仓旧批次自洽、源码已重打
-    # 新批次时跳过上传，渠道清单随后会写成源码新批次，指向
-    # 更新仓里不存在的那批 APK。不同批就往下草稿暂存 clobber。
-    if python3 - "$WORK_DIR/update-release.json" "$APK" <<'PYEOF'
+    local release_state is_draft assets_complete backup_dir=""
+    release_state="$(python3 - "$WORK_DIR/update-release.json" "$APK" <<'PYEOF2'
 import json, sys
 release = json.load(open(sys.argv[1], encoding="utf-8"))
 names = {a["name"] for a in release["assets"]}
 need = {sys.argv[2], "manifest.json", "manifest.json.sig"}
-raise SystemExit(0 if not release["isDraft"] and need <= names else 1)
-PYEOF
-    then
+print(1 if release["isDraft"] else 0,
+      1 if need <= names else 0)
+PYEOF2
+)"
+    read -r is_draft assets_complete <<<"$release_state"
+    # 已有三件资产：下载下来与源码逐字节核对。同批才跳过上传
+    # 不覆盖。只验自洽不够（终审 P1）：更新仓旧批次自洽、源码
+    # 已重打新批次时跳过上传，渠道清单随后会写成源码新批次，
+    # 指向更新仓里不存在的那批 APK。下载失败与不同批分开判
+    # （Wangmin P1）：下载失败（网络等）无法判断批次，直接
+    # 报错退出不动任何资产，绝不误判不同批去草稿覆盖本来
+    # 同批、可能正被渠道引用的 Release；下轮重试再判断。
+    if [ "$assets_complete" = "1" ]; then
       mkdir -p "$WORK_DIR/update-check"
-      if gh release download "$TAG" --repo "$UPDATE_REPO" \
+      if ! gh release download "$TAG" --repo "$UPDATE_REPO" \
           --dir "$WORK_DIR/update-check" \
           --pattern "$APK" --pattern manifest.json \
-          --pattern manifest.json.sig >/dev/null 2>&1 \
-          && cmp -s "$WORK_DIR/$APK" "$WORK_DIR/update-check/$APK" \
+          --pattern manifest.json.sig \
+          >"$WORK_DIR/update-download.log" 2>&1; then
+        cat "$WORK_DIR/update-download.log" >&2
+        echo "下载更新仓 $TAG 现有资产失败，无法判断是否与源码同批，拒绝误判不同批覆盖；渠道与更新仓资产不动，下轮重试" >&2
+        exit 1
+      fi
+      if cmp -s "$WORK_DIR/$APK" "$WORK_DIR/update-check/$APK" \
           && cmp -s "$WORK_DIR/manifest.json" \
              "$WORK_DIR/update-check/manifest.json" \
           && cmp -s "$WORK_DIR/manifest.json.sig" \
              "$WORK_DIR/update-check/manifest.json.sig"; then
-        echo "更新仓 $TAG 资产与源码同批，跳过上传"
+        if [ "$is_draft" = "1" ]; then
+          # 草稿资产已同批（上轮传完没转正式）：只转正式不重传。
+          assert_publish_lock_held "把更新仓 $TAG 转正式"
+          gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
+          echo "更新仓 $TAG 草稿资产与源码同批，已转正式"
+        else
+          echo "更新仓 $TAG 资产与源码同批，跳过上传"
+        fi
         return
       fi
-      echo "更新仓 $TAG 已有资产与源码不同批，草稿暂存后 clobber 换新"
+      echo "更新仓 $TAG 已有资产与源码不同批，需要换新"
+      backup_dir="$WORK_DIR/update-check"
     fi
-    # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
-    # 草稿，下次运行重新补齐，不留新旧混批的正式资产。
-    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=true >/dev/null
-    gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-      "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
-    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
+    assert_publish_lock_held "修改更新仓 $TAG 资产"
+    if [ "$CHANNEL_REFERENCES_TAG" = "1" ] && [ "$is_draft" = "0" ]; then
+      # 渠道已引用本版且 Release 正式（Wangmin P1）：绝不原地
+      # 转草稿，现行渠道清单指向的 APK 会立刻 404、失败留草稿
+      # 把可用渠道打坏。保持公开逐件 clobber：清单与签名先换、
+      # APK 最后换，APK 换完前渠道旧清单仍配旧 APK 可用；任一
+      # 步失败用事先下载的旧批次回滚三件，渠道清单不动。
+      echo "渠道已引用 $TAG，保持公开换批（不转草稿），失败回滚旧批次"
+      if ! { gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+               "$WORK_DIR/manifest.json" \
+            && gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+               "$WORK_DIR/manifest.json.sig" \
+            && assert_publish_lock_held "换更新仓 $TAG 的 APK" \
+            && gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+               "$WORK_DIR/$APK"; }; then
+        if [ -n "$backup_dir" ]; then
+          echo "保持公开换批失败，回滚更新仓 $TAG 旧批次资产" >&2
+          gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+            "$backup_dir/$APK" "$backup_dir/manifest.json" \
+            "$backup_dir/manifest.json.sig" \
+            || echo "警告：回滚旧批次也失败，渠道可能暂时不一致，下轮运行会补齐" >&2
+        else
+          echo "保持公开换批失败且无完整旧批次可回滚，渠道原本已不完整，下轮重试补齐" >&2
+        fi
+        echo "更新仓 $TAG 换批失败，渠道清单未动，下轮重试" >&2
+        exit 1
+      fi
+    else
+      # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
+      # 草稿，下次运行重新补齐，不留新旧混批的正式资产。渠道
+      # 未引用本版时转草稿不影响现行渠道下载。
+      if [ "$is_draft" = "0" ]; then
+        gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=true >/dev/null
+      fi
+      gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+        "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+      gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
+    fi
   else
+    assert_publish_lock_held "新建更新仓 $TAG Release"
     gh release create "$TAG" --repo "$UPDATE_REPO" --draft \
       --title "$TAG" \
       --notes "文文衣橱 $VERSION。安装包和更新清单已签名校验。" \
@@ -286,6 +491,9 @@ PYEOF
 # 资产（历史版本可查），渠道清单不动。
 CHANNEL_STATE="$(read_channel_state)"
 read -r EXISTING_CODE EXISTING_NAME <<<"$CHANNEL_STATE"
+if [ "$EXISTING_CODE" -eq "$NEW_CODE" ] && [ "$EXISTING_NAME" = "$VERSION" ]; then
+  CHANNEL_REFERENCES_TAG=1
+fi
 if [ "$EXISTING_CODE" -gt "$NEW_CODE" ]; then
   upload_update_release
   echo "渠道已有更高版本 $EXISTING_NAME（versionCode $EXISTING_CODE），跳过 $TAG（$NEW_CODE）渠道清单覆盖"
@@ -310,6 +518,7 @@ while :; do
     break
   fi
   git commit -q -m "chore(update): publish $TAG to $CHANNEL channel"
+  assert_publish_lock_held "提交渠道清单"
   if git push origin HEAD:main 2>"$WORK_DIR/push.log"; then
     break
   fi

@@ -81,5 +81,18 @@ check("publish-channel 与手动发版同一并发组",
       "group: release-${{ matrix.tag }}" in auto)
 check("publish 脚本同 tag 锁 ref", "refs/locks/publish-" in publish)
 check("publish 锁释放带 lease 核对", "--force-with-lease" in publish)
+# Wangmin P1 原地草稿覆盖渠道引用 Release 破坏可用渠道：渠道
+# 已引用本版时保持公开换批加失败回滚，不转草稿；下载现有
+# 资产失败不误判不同批。
+check("publish 渠道引用不原地转草稿",
+      "CHANNEL_REFERENCES_TAG" in publish
+      and "保持公开换批" in publish and "回滚" in publish)
+check("publish 下载失败不误判不同批",
+      "拒绝误判不同批覆盖" in publish)
+# Wangmin P2 过期锁无续租隔离：持锁后台续租，写前隔离校验。
+check("publish 锁续租与隔离校验",
+      "start_lock_heartbeat" in publish
+      and "assert_publish_lock_held" in publish
+      and "PUBLISH_LOCK_RENEW_SECONDS" in publish)
 
 raise SystemExit(1 if failed else 0)

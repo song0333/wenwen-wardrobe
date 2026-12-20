@@ -37,6 +37,10 @@ done
 case "$1 $2" in
   "release download")
     if [ "$repo" = "song0333/wenwen-wardrobe-updates" ]; then
+      if [ -n "${FAKE_UPDATE_DOWNLOAD_FAIL:-}" ]; then
+        echo "fake download network failure" >&2
+        exit 1
+      fi
       cp "$FAKE_UPDATE_DIR/assets"/* "$dir"/
     else
       cp "$FAKE_ASSETS"/* "$dir"/
@@ -61,6 +65,15 @@ PYEOF
     ;;
   "release create"|"release upload")
     echo "$@" >> "$FAKE_GH_LOG"
+    if [ -n "${FAKE_UPLOAD_FAIL_ON:-}" ] && [ ! -f "$FAKE_GH_LOG.upload-failed" ]; then
+      for a in "$@"; do
+        if [ "$(basename -- "$a")" = "$FAKE_UPLOAD_FAIL_ON" ]; then
+          touch "$FAKE_GH_LOG.upload-failed"
+          echo "fake upload failure on $a" >&2
+          exit 1
+        fi
+      done
+    fi
     [ -n "${FAKE_UPLOAD_DELAY:-}" ] && sleep "$FAKE_UPLOAD_DELAY"
     mkdir -p "$FAKE_UPDATE_DIR/assets"
     touch "$FAKE_UPDATE_DIR/exists"
@@ -143,8 +156,10 @@ make_updates_repo() { # existing-manifest-content-or-empty
   export UPDATES_REPO_CLONE_URL="$TMP/updates.git"
   : > "$FAKE_GH_LOG"; rm -f "$FAKE_GH_LOG.concurrent-done"
   unset FAKE_CONCURRENT_MANIFEST EXPECTED_CHANNEL FAKE_SOURCE_DRAFT \
-    FAKE_UPLOAD_DELAY PUBLISH_LOCK_TIMEOUT_SECONDS \
-    PUBLISH_LOCK_POLL_SECONDS PUBLISH_LOCK_STALE_SECONDS || true
+    FAKE_UPLOAD_DELAY FAKE_UPDATE_DOWNLOAD_FAIL FAKE_UPLOAD_FAIL_ON \
+    PUBLISH_LOCK_TIMEOUT_SECONDS PUBLISH_LOCK_POLL_SECONDS \
+    PUBLISH_LOCK_STALE_SECONDS PUBLISH_LOCK_RENEW_SECONDS || true
+  rm -f "$FAKE_GH_LOG.upload-failed"
 }
 
 channel_version() {
@@ -366,6 +381,136 @@ check "并发同tag只上传一次不互踩草稿" "$?"
 git --git-dir="$TMP/updates.git" show-ref --verify -q \
   refs/locks/publish-v0.1.0-test.32
 [ "$?" -ne 0 ]; check "并发同tag无残留锁" "$?"
+
+# 18 Wangmin P1：渠道已引用本版、更新仓旧批次、源码新批次时
+# 绝不原地转草稿（现行渠道 APK 会 404），保持公开换批后渠道
+# 清单跟上新批次，最终非草稿。
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-old-batch
+OLD_CHANNEL_MANIFEST="$(cat "$TMP/assets/manifest.json")"
+make_updates_repo "$OLD_CHANNEL_MANIFEST"
+mkdir -p "$FAKE_UPDATE_DIR/assets"
+cp "$TMP/assets"/* "$FAKE_UPDATE_DIR/assets/"
+touch "$FAKE_UPDATE_DIR/exists"
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-new-batch-rebuilt
+scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out18" 2>&1
+check "渠道引用同版换批退出0" "$?"
+grep -q -- "--draft=true" "$FAKE_GH_LOG"
+[ "$?" -ne 0 ]; check "渠道引用Release不转草稿" "$?"
+grep -q "release upload .*--clobber" "$FAKE_GH_LOG"
+check "渠道引用保持公开 clobber 换批" "$?"
+cmp -s "$TMP/assets/wenwen-wardrobe-v0.1.0-test.32.apk" \
+  "$FAKE_UPDATE_DIR/assets/wenwen-wardrobe-v0.1.0-test.32.apk"
+check "渠道引用更新仓 APK 换新批次" "$?"
+CHANNEL_SHA="$(git --git-dir="$TMP/updates.git" show main:channels/test/manifest.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')"
+SOURCE_SHA="$(python3 -c 'import json; print(json.load(open("'"$TMP"'/assets/manifest.json"))["sha256"])')"
+[ "$CHANNEL_SHA" = "$SOURCE_SHA" ]; check "渠道引用渠道清单换新批次" "$?"
+[ ! -f "$FAKE_UPDATE_DIR/draft" ]; check "渠道引用换批后非草稿" "$?"
+
+# 19 Wangmin P1：渠道引用同版换批中途失败（APK 上传失败）时
+# 回滚旧批次三件，渠道清单停在旧批次仍可用，Release 不留
+# 草稿，锁释放。
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-old-batch
+OLD_CHANNEL_MANIFEST="$(cat "$TMP/assets/manifest.json")"
+OLD_SHA="$(python3 -c 'import json; print(json.load(open("'"$TMP"'/assets/manifest.json"))["sha256"])')"
+rm -rf "$TMP/old-assets"; mkdir -p "$TMP/old-assets"
+cp "$TMP/assets"/* "$TMP/old-assets/"
+make_updates_repo "$OLD_CHANNEL_MANIFEST"
+mkdir -p "$FAKE_UPDATE_DIR/assets"
+cp "$TMP/old-assets"/* "$FAKE_UPDATE_DIR/assets/"
+touch "$FAKE_UPDATE_DIR/exists"
+make_assets 0.1.0-test.32 100320 test 0.1.0-test.32 apk-new-batch-rebuilt
+FAKE_UPLOAD_FAIL_ON=wenwen-wardrobe-v0.1.0-test.32.apk \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out19" 2>&1
+[ "$?" -ne 0 ]; check "渠道引用换批失败报错" "$?"
+grep -q -- "--draft=true" "$FAKE_GH_LOG"
+[ "$?" -ne 0 ]; check "渠道引用换批失败不转草稿" "$?"
+cmp -s "$TMP/old-assets/wenwen-wardrobe-v0.1.0-test.32.apk" \
+  "$FAKE_UPDATE_DIR/assets/wenwen-wardrobe-v0.1.0-test.32.apk"
+check "换批失败回滚旧 APK" "$?"
+cmp -s "$TMP/old-assets/manifest.json" "$FAKE_UPDATE_DIR/assets/manifest.json"
+check "换批失败回滚旧清单" "$?"
+CHANNEL_SHA="$(git --git-dir="$TMP/updates.git" show main:channels/test/manifest.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')"
+[ "$CHANNEL_SHA" = "$OLD_SHA" ]; check "换批失败渠道清单停旧批次可用" "$?"
+[ ! -f "$FAKE_UPDATE_DIR/draft" ]; check "换批失败Release非草稿" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "换批失败锁已释放" "$?"
+
+# 20 Wangmin P1：下载更新仓现有资产失败不能误判不同批。
+# 渠道引用同版同批时下载网络失败直接报错，绝不草稿覆盖，
+# 渠道与更新仓不动，锁释放。
+make_assets 0.1.0-test.32 100320
+OLD_CHANNEL_MANIFEST="$(cat "$TMP/assets/manifest.json")"
+make_updates_repo "$OLD_CHANNEL_MANIFEST"
+mkdir -p "$FAKE_UPDATE_DIR/assets"
+cp "$TMP/assets"/* "$FAKE_UPDATE_DIR/assets/"
+touch "$FAKE_UPDATE_DIR/exists"
+FAKE_UPDATE_DOWNLOAD_FAIL=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out20" 2>&1
+[ "$?" -ne 0 ]; check "下载失败报错不误判不同批" "$?"
+grep -q "下载更新仓" "$TMP/out20"; check "下载失败报错说明" "$?"
+[ ! -s "$FAKE_GH_LOG" ]; check "下载失败未改更新仓资产" "$?"
+[ ! -f "$FAKE_UPDATE_DIR/draft" ]; check "下载失败Release非草稿" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "下载失败渠道不变" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "下载失败锁已释放" "$?"
+
+# 21 Wangmin P2：持锁慢上传超过过期时间时后台续租，活锁不被
+# 等锁方误判过期打破；第二路等第一路完成才进，只上传一次。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+FAKE_UPLOAD_DELAY=7 PUBLISH_LOCK_STALE_SECONDS=4 \
+  PUBLISH_LOCK_RENEW_SECONDS=1 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out21a" 2>&1 &
+FIRST_PID=$!
+for _ in $(seq 50); do
+  grep -q "release create" "$FAKE_GH_LOG" 2>/dev/null && break
+  sleep 0.2
+done
+LOCK_SHA_BEFORE="$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)"
+sleep 2.5
+LOCK_SHA_AFTER="$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)"
+[ -n "$LOCK_SHA_BEFORE" ] && [ "$LOCK_SHA_BEFORE" != "$LOCK_SHA_AFTER" ]
+check "持锁期间锁已续租" "$?"
+PUBLISH_LOCK_TIMEOUT_SECONDS=30 PUBLISH_LOCK_POLL_SECONDS=1 \
+  PUBLISH_LOCK_STALE_SECONDS=4 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out21b" 2>&1
+SECOND_RC=$?
+wait "$FIRST_PID"; FIRST_RC=$?
+check "续租第一路退出0" "$FIRST_RC"
+check "续租第二路等待后退出0" "$SECOND_RC"
+[ "$(grep -cE 'release (create|upload)' "$FAKE_GH_LOG")" = "1" ]
+check "活锁续租不被打破只上传一次" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "续租渠道推进" "$?"
+git --git-dir="$TMP/updates.git" show-ref --verify -q \
+  refs/locks/publish-v0.1.0-test.32
+[ "$?" -ne 0 ]; check "续租发布后无残留锁" "$?"
+
+# 22 Wangmin P2 隔离校验：持锁期间锁被接管（模拟过期接管后
+# 原持锁者恢复），推渠道清单前核对锁已丢失就停写，渠道不
+# 被原持锁者推进，也不删接管者的锁。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+FAKE_UPLOAD_DELAY=3 PUBLISH_LOCK_RENEW_SECONDS=60 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out22" 2>&1 &
+FIRST_PID=$!
+for _ in $(seq 50); do
+  grep -q "release create" "$FAKE_GH_LOG" 2>/dev/null && break
+  sleep 0.2
+done
+THIEF_SHA="$(echo "publish lock v0.1.0-test.32 thief" | git -C "$TMP/seed" \
+  commit-tree 'HEAD^{tree}' -p HEAD)"
+git -C "$TMP/seed" push -q -f origin "$THIEF_SHA:refs/locks/publish-v0.1.0-test.32"
+wait "$FIRST_PID"; FIRST_RC=$?
+[ "$FIRST_RC" -ne 0 ]; check "锁丢失隔离校验报错停写" "$?"
+grep -q "锁已丢失" "$TMP/out22"; check "锁丢失报错说明" "$?"
+[ "$(channel_version)" = "0.1.0-test.31" ]; check "锁丢失渠道未被推进" "$?"
+[ "$(git --git-dir="$TMP/updates.git" rev-parse refs/locks/publish-v0.1.0-test.32)" = "$THIEF_SHA" ]
+check "接管者的锁未被删除" "$?"
+
 
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done
