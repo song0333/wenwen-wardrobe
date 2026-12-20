@@ -30,7 +30,7 @@ jobs:
             robolectric-android-all-14-robolectric-10818077-i6-
       - name: Record screenshots
         run: >-
-          ./gradlew :app:testDebugUnitTest
+          ./gradlew :app:recordRoborazziDebug
           --tests "com.wenwen.wardrobe.ScreenshotTest.likesLight"
           --tests "com.wenwen.wardrobe.ScreenshotTest.likesDark"
           --tests "com.wenwen.wardrobe.ScreenshotTest.favoritesLight"
