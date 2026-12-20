@@ -54,27 +54,56 @@ class IntakePipelineTest {
     private class FakeItemRepository : ItemRepository {
         val items = MutableStateFlow<List<WardrobeItem>>(emptyList())
         var failNextUpsert = false
+        var failNextDelete = false
         var upsertCount = 0
-        override fun observeItems(): Flow<List<WardrobeItem>> = items
+        var nowMillis = 1_000L
+        override fun observeItems(): Flow<List<WardrobeItem>> =
+            MutableStateFlow(items.value.filter { it.deletedAt == null })
+
         override suspend fun getItem(id: String): WardrobeItem? =
-            items.value.firstOrNull { it.id == id }
+            items.value.firstOrNull { it.id == id && it.deletedAt == null }
 
         override suspend fun upsertItem(item: WardrobeItem): WardrobeItem {
             if (failNextUpsert) {
                 failNextUpsert = false
                 throw IllegalStateException("模拟写库失败")
             }
+            val existing = items.value.firstOrNull { it.id == item.id }
+            check(existing?.deletedAt == null) { "单品已删除，不能再更新" }
             upsertCount++
-            val saved = item.copy(id = item.id.ifBlank { "item-${items.value.size + 1}" })
+            val saved = item.copy(
+                id = item.id.ifBlank { "item-${items.value.size + 1}" },
+                createdAt = existing?.createdAt ?: nowMillis,
+                updatedAt = nowMillis,
+                deletedAt = null,
+            )
             items.value = items.value.filterNot { it.id == saved.id } + saved
             return saved
         }
 
         override suspend fun deleteItem(id: String) {
-            items.value = items.value.filterNot { it.id == id }
+            if (failNextDelete) {
+                failNextDelete = false
+                throw IllegalStateException("模拟删库失败")
+            }
+            items.value = items.value.map {
+                if (it.id == id && it.deletedAt == null) {
+                    it.copy(deletedAt = nowMillis, updatedAt = nowMillis)
+                } else {
+                    it
+                }
+            }
         }
 
-        override suspend fun restoreItem(id: String) = Unit
+        override suspend fun restoreItem(id: String) {
+            items.value = items.value.map {
+                if (it.id == id && it.deletedAt != null) {
+                    it.copy(deletedAt = null, updatedAt = nowMillis)
+                } else {
+                    it
+                }
+            }
+        }
     }
 
     private fun photo(hash: String) = ImportedPhoto(
@@ -240,6 +269,118 @@ class IntakePipelineTest {
         assertEquals(kept.itemId, saved.id)
         assertEquals(1, repo.items.value.size)
         assertTrue(store.loadPending().isEmpty())
+    }
+
+    /** Issue #239 整批撤销：回队列、删本批新建 Room 行、幂等、可重新确认。 */
+    @Test fun batchUndoRestoresQueueDeletesRoomIdempotentAndReconfirm() = runBlocking {
+        val repo = FakeItemRepository()
+        val store = FileIntakeQueueStore(temp.newFolder("undo1"))
+        val service = IntakeService(repo, store)
+        val items = listOf(
+            pending(id = "pending-a", hash = "a".repeat(64)),
+            pending(id = "pending-b", hash = "b".repeat(64)),
+        )
+        store.savePending(items)
+        repo.nowMillis = 2_000L
+        items.forEach { service.confirmPending(it) }
+        assertTrue(store.loadPending().isEmpty())
+        assertEquals(2, repo.items.value.count { it.deletedAt == null })
+
+        val undo = service.undoConfirmBatch(items, confirmedSinceMillis = 1_500L)
+        assertEquals(listOf("pending-a", "pending-b"), undo.restoredIds)
+        assertTrue(undo.failedIds.isEmpty())
+        assertEquals(
+            listOf("pending-a", "pending-b"),
+            store.loadPending().map { it.id },
+        )
+        assertNull(repo.getItem("item-pending-a"))
+        assertNull(repo.getItem("item-pending-b"))
+
+        // 重复撤销幂等：队列不重复入队，结果仍报已撤销。
+        val again = service.undoConfirmBatch(items, confirmedSinceMillis = 1_500L)
+        assertEquals(undo.restoredIds, again.restoredIds)
+        assertEquals(2, store.loadPending().size)
+
+        // 撤销后重新确认同 id 可行，不被软删行拦住，也不重复建行。
+        val reconfirmed = service.confirmPending(store.loadPending().first())
+        assertEquals("item-pending-a", reconfirmed.id)
+        assertNotNull(repo.getItem("item-pending-a"))
+        assertEquals(2, repo.items.value.size)
+    }
+
+    /** Issue #239：纠正件确认前原行保留，撤销只回队列不误删衣橱。 */
+    @Test fun batchUndoKeepsPreExistingCorrectionRow() = runBlocking {
+        val repo = FakeItemRepository()
+        val store = FileIntakeQueueStore(temp.newFolder("undo2"))
+        val service = IntakeService(repo, store)
+        val item = pending(itemId = "item-9")
+        repo.items.value = listOf(
+            item.toWardrobeItem()!!.copy(createdAt = 100L, updatedAt = 100L),
+        )
+        service.enqueueCorrection(item.copy(name = "改名开衫"))
+        repo.nowMillis = 2_000L
+        service.confirmPending(store.loadPending().single())
+
+        val undo = service.undoConfirmBatch(
+            listOf(item.copy(name = "改名开衫")),
+            confirmedSinceMillis = 1_500L,
+        )
+        assertEquals(listOf(item.id), undo.restoredIds)
+        assertEquals(1, store.loadPending().size)
+        assertNotNull(repo.getItem("item-9"))
+    }
+
+    /** Issue #239：删 Room 失败诚实报 failed，队列已恢复可原样重试。 */
+    @Test fun batchUndoDeleteFailureHonestAndRetry() = runBlocking {
+        val repo = FakeItemRepository()
+        val store = FileIntakeQueueStore(temp.newFolder("undo3"))
+        val service = IntakeService(repo, store)
+        val item = pending()
+        store.savePending(listOf(item))
+        repo.nowMillis = 2_000L
+        service.confirmPending(item)
+        repo.failNextDelete = true
+
+        val undo = service.undoConfirmBatch(listOf(item), confirmedSinceMillis = 1_500L)
+        assertTrue(undo.restoredIds.isEmpty())
+        assertEquals(listOf(item.id), undo.failedIds)
+        assertEquals(1, store.loadPending().size)
+        assertNotNull(repo.getItem("item-${item.id}"))
+
+        val retry = service.undoConfirmBatch(listOf(item), confirmedSinceMillis = 1_500L)
+        assertEquals(listOf(item.id), retry.restoredIds)
+        assertEquals(1, store.loadPending().size)
+        assertNull(repo.getItem("item-${item.id}"))
+    }
+
+    /** Issue #239：队列落盘失败该件 Room 不动，不先删库再丢队列。 */
+    @Test fun batchUndoQueueSaveFailureKeepsRoom() = runBlocking {
+        val repo = FakeItemRepository()
+        val backing = FileIntakeQueueStore(temp.newFolder("undo4"))
+        var failSave = false
+        val store = object : IntakeQueueStore {
+            override fun loadPending() = backing.loadPending()
+            override fun savePending(items: List<PendingItem>) {
+                if (failSave) throw IllegalStateException("模拟队列落盘失败")
+                backing.savePending(items)
+            }
+            override fun loadDraft() = backing.loadDraft()
+            override fun saveDraft(shots: List<CapturedShot>) = backing.saveDraft(shots)
+            override fun loadCommitStates() = backing.loadCommitStates()
+            override fun saveCommitStates(states: Map<String, ShotCommitState>) =
+                backing.saveCommitStates(states)
+        }
+        val service = IntakeService(repo, store)
+        val item = pending()
+        store.savePending(listOf(item))
+        repo.nowMillis = 2_000L
+        service.confirmPending(item)
+        failSave = true
+
+        val undo = service.undoConfirmBatch(listOf(item), confirmedSinceMillis = 1_500L)
+        assertEquals(listOf(item.id), undo.failedIds)
+        assertNotNull(repo.getItem("item-${item.id}"))
+        assertTrue(backing.loadPending().isEmpty())
     }
 
     @Test fun correctionReusesItemIdWithoutDuplicate() = runBlocking {

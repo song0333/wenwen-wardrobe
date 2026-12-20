@@ -216,7 +216,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("完整版本号 test.14", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开源许可，查看第三方许可").performClick()
         composeRule.onNodeWithText("Apache License 2.0", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("反馈，告诉我们哪里不好用").performClick()
+        composeRule.onNodeWithContentDescription("反馈，告诉我们哪里不好用，记录在本机").performClick()
         composeRule.onNodeWithContentDescription("发送反馈").assertIsNotEnabled()
         assertEquals("", feedback)
     }
@@ -303,12 +303,13 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("通知").assertIsDisplayed()
+        // 每日搭配提醒开关只在 23 提醒页，28 不再重复（Issue #239）。
+        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条")
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("备份提醒，超期时每月最多一条")
             .performClick()
         assertEquals(true, saved?.notifyBackup)
         assertEquals(true, saved?.dailyReminder)
-        composeRule.onNodeWithContentDescription("每日搭配，每天最多一条").performClick()
-        assertEquals(false, saved?.dailyReminder)
         assertEquals(true, saved?.notifyUpdateAvailable)
     }
 

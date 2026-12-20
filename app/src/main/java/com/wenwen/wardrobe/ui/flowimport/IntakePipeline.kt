@@ -985,6 +985,16 @@ data class IntakeCommitResult(
 )
 
 /**
+ * 整批撤销确认结果（Issue #239）：逐件报去向，不整批假报成功。
+ * restoredIds 已回待确认队列且 Room 行已删；failedIds 没撤销成，
+ * 还在衣橱里（或队列与衣橱各一份），可原样重试。
+ */
+data class BatchConfirmUndoResult(
+    val restoredIds: List<String>,
+    val failedIds: List<String>,
+)
+
+/**
  * 录入提交服务：汇总分流写 Room / 入待确认队列，17 页确认写 Room。
  * 所有写操作失败都抛错或记入 failed，绝不先出队再写库。
  */
@@ -1428,11 +1438,65 @@ class IntakeService(
             }
             queueStore.savePending(queue)
         }
+        // 整批撤销确认是软删 Room 行（Issue #239）：重新确认时只清
+        // 本件确定性 id 那行的删除标记，不复活别的已删单品；
+        // 纠正件行已被朋友删掉时确认如实失败，不擅自复活。
+        if (withId.id == "item-${item.id}") {
+            itemRepository.restoreItem(withId.id)
+        }
         val saved = itemRepository.upsertItem(withId)
         val queue = queueStore.loadPending().filterNot { it.id == item.id }
         queueStore.savePending(queue)
         return saved
     }
+
+    /**
+     * 整批撤销确认入库（Issue #239）：逐件先恢复待确认队列落盘，
+     * 再删本批新建的 Room 行（软删进回收站，不真删行）；确认前
+     * 就存在的纠正件原行保留，只回队列重新核对。
+     * 队列落盘失败该件 Room 不动；Room 删除失败该件队列与衣橱各一份，
+     * 记 failed 明示可重试。已在队列、Room 已无此行都算已撤销，
+     * 重复调用不重复入队、不重复删，幂等。单件失败不拖整批。
+     */
+    suspend fun undoConfirmBatch(
+        items: List<PendingItem>,
+        confirmedSinceMillis: Long? = null,
+    ): BatchConfirmUndoResult =
+        serviceMutex.withLock {
+            val restored = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for (item in items.distinctBy { it.id }) {
+                try {
+                    val queue = queueStore.loadPending()
+                    val queued = queue.firstOrNull { it.id == item.id }
+                    val wardrobeId = item.itemId?.takeIf { it.isNotBlank() }
+                        ?: queued?.itemId?.takeIf { it.isNotBlank() }
+                        ?: "item-${item.id}"
+                    if (queued == null) {
+                        queueStore.savePending(queue + item.copy(itemId = wardrobeId))
+                    }
+                    val existing = itemRepository.getItem(wardrobeId)
+                    // 只删本批新建的行：确认前就存在的纠正件原行保留，
+                    // 只把件放回待确认重新核对，不误删真实衣橱数据。
+                    // 没给本批起始时间时保守不删行。
+                    val createdInBatch = existing != null &&
+                        confirmedSinceMillis != null &&
+                        existing.createdAt >= confirmedSinceMillis
+                    if (createdInBatch) {
+                        itemRepository.deleteItem(wardrobeId)
+                        check(itemRepository.getItem(wardrobeId) == null) {
+                            "衣橱里这件没删掉"
+                        }
+                    }
+                    restored += item.id
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failed += item.id
+                }
+            }
+            BatchConfirmUndoResult(restoredIds = restored, failedIds = failed)
+        }
 
     /** 直入库纠正：已入库件放回待确认队首，确认时同 id 更新。 */
     suspend fun enqueueCorrection(item: PendingItem): List<PendingItem> =

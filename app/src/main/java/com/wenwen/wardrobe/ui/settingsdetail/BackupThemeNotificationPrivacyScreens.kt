@@ -307,7 +307,7 @@ fun ThemeSettingsScreen(
             title = "减少动效",
             description = when {
                 state.reduceMotionSystem -> "系统已开启，减少动效生效中"
-                state.reduceMotionManual -> "已开启，只留淡入淡出"
+                state.reduceMotionManual -> "已开启，页面直接切换"
                 else -> "跟随系统"
             },
             switchChecked = state.reduceMotionManual,
@@ -333,13 +333,7 @@ fun NotificationSettingsScreen(
         subtitle = "只发真正有用的",
         onBack = onBack,
     ) {
-        SettingsCardRow(
-            title = "每日搭配",
-            description = "每天最多一条",
-            switchChecked = state.dailyReminder,
-            onSwitchChange = { apply(controller.setDailyReminder(it)) },
-        )
-        SettingsRowGap()
+        // 每日搭配提醒开关只在 23 提醒页，28 不再重复（Issue #239）。
         SettingsCardRow(
             title = "更新可用",
             description = "有新版时提醒",

@@ -115,6 +115,7 @@ import com.wenwen.wardrobe.ui.settingsdetail.BackupPhase
 import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.ClearAllStep
 import com.wenwen.wardrobe.ui.settingsdetail.ConflictChoice
+import com.wenwen.wardrobe.ui.settingsdetail.FeedbackStore
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationPermission
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
@@ -159,6 +160,7 @@ import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.data.photo.importFromUri
+import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
@@ -3106,6 +3108,7 @@ fun WenwenApp(
                 writeTodayOutfitFlag(outfit, liked = target)
             },
             onOpenTryOn = { outfit -> openTryOn(outfit) },
+            reduceMotion = reduceMotion,
         )
         // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
         // 不能只把失败提示留在喜欢页冒充已记下喜欢。
@@ -3134,11 +3137,10 @@ fun WenwenApp(
             onSelectTab = {
                 navigator.selectTab(it)
             },
+            reduceMotion = reduceMotion,
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(
-                    appearance = appearance,
-                    onAppearanceChange = onAppearanceChange,
                     onBack = {
                         requestSystemBack()
                     },
@@ -3146,23 +3148,15 @@ fun WenwenApp(
                     onNavigate = {
                         navigator.navigate(it)
                     },
-                    sharedReminder = settingsDetailState.dailyReminder,
-                    onReminderChange = {
-                        applySettingsDetail(settingsDetailState.copy(dailyReminder = it))
+                    reminderTimeLabel = if (!settingsDetailState.dailyReminder) {
+                        "已关闭"
+                    } else {
+                        (if (settingsDetailState.reminderHour < 12) "早上 " else "下午 ") +
+                            "${settingsDetailState.reminderHour}:" +
+                            "%02d".format(settingsDetailState.reminderMinute)
                     },
-                    sharedReduceMotion = settingsDetailState.reduceMotionManual,
-                    onReduceMotionChange = {
-                        applySettingsDetail(
-                            settingsDetailState.copy(reduceMotionManual = it),
-                        )
-                    },
-                    reminderTimeLabel = (if (settingsDetailState.reminderHour < 12) "早上 " else "下午 ") +
-                        "${settingsDetailState.reminderHour}:" +
-                        "%02d".format(settingsDetailState.reminderMinute),
                     backupSummary = settingsDetailState.lastBackupLabel
                         ?.let { "上次备份 $it" },
-                    storageSummary = settingsDetailState.storage
-                        ?.totalLabel?.takeIf { it.isNotEmpty() },
                 )
             } else if (route == WenwenRoute.TryOn) {
                 // 试穿生产接线（Issue #170/#233）：只展示带进来的当前套，
@@ -3416,6 +3410,7 @@ fun WenwenApp(
                     } else {
                         { outfit, liked -> persistShuffleLike(outfit, liked) }
                     },
+                    reduceMotion = reduceMotion,
                 )
             } else if (route == WenwenRoute.Import) {
                 ImportScreen(
@@ -4028,6 +4023,46 @@ fun WenwenApp(
                         } else {
                             null
                         },
+                        onUndoConfirmRequest = if (intakeReal && intakeService != null) {
+                            { items, confirmedSince, done ->
+                                scope.launch {
+                                    val result = try {
+                                        withContext(intakePersistDispatcher) {
+                                            intakePersistMutex.withLock {
+                                                val undo = intakeService
+                                                    .undoConfirmBatch(
+                                                        items,
+                                                        confirmedSince,
+                                                    )
+                                                // 撤销成功的件移出已确认标记，
+                                                // 随后的队列合并才不把它们过滤掉；
+                                                // 失败件标记保留，还在衣橱里。
+                                                intakeConfirmedIds
+                                                    .removeAll(undo.restoredIds.toSet())
+                                                undo
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        BatchConfirmUndoResult(
+                                            restoredIds = emptyList(),
+                                            failedIds = items.map { it.id },
+                                        )
+                                    }
+                                    if (result.restoredIds.isNotEmpty()) {
+                                        runCatching {
+                                            intakeQueue = refreshPhotoPaths(
+                                                withContext(Dispatchers.IO) {
+                                                    intakeService.loadQueue()
+                                                },
+                                            )
+                                        }
+                                    }
+                                    done(result)
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onQueueChange = if (intakeReal && intakeService != null) {
                             val sessionAtEntry = pendingSessionSeq
                             { queue ->
@@ -4461,6 +4496,22 @@ fun WenwenApp(
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
+                    // 反馈真接线（Issue #239）：追加写 app 私有目录，
+                    // 不假装发送；写失败明示可重试，输入保留在页面。
+                    onSubmitFeedback = { text ->
+                        try {
+                            FeedbackStore(
+                                java.io.File(context.filesDir, "feedback"),
+                            ).record(
+                                text = text,
+                                versionName = settingsDetailState.versionName,
+                                nowMillis = System.currentTimeMillis(),
+                            )
+                            SettingsOperationResult.COMPLETED
+                        } catch (error: Exception) {
+                            SettingsOperationResult.FAILED
+                        }
+                    },
                 )
             } else if (route == WenwenRoute.BackupSettings) {
                 BackupSettingsScreen(

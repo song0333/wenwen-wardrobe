@@ -125,6 +125,8 @@ fun ShuffleScreen(
      * 为空只用于显式演示会话的内存喜欢，不报落库成功。
      */
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
+    /** 应用内减少动效开关（Issue #239），与系统动画缩放任一开启即关拖动位移。 */
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -268,7 +270,7 @@ private fun ShuffleDeck(
     val offsetX = remember(initialFinished) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val reducedMotion = remember(context) {
+    val reducedMotion = reduceMotion || remember(context) {
         Settings.Global.getFloat(
             context.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,

@@ -102,7 +102,6 @@ import com.wenwen.wardrobe.ui.imports.demoImportState
 import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.style.StyleUiState
 import com.wenwen.wardrobe.ui.style.demoStyleProfile
-import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.update.UpdateDialog
@@ -368,7 +367,7 @@ class ScreenshotTest {
     @Test fun settingsLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
+                SettingsScreen(onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-light.png")
@@ -377,7 +376,7 @@ class ScreenshotTest {
     @Test fun settingsDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                SettingsScreen(appearance = AppearanceMode.System, onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
+                SettingsScreen(onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
             }
         }
         capture("src/test/screenshots/settings-dark.png")
@@ -1378,6 +1377,26 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("批量改季节").performClick()
         composeRule.onNodeWithContentDescription("目标季节冬").performClick()
         captureDialog("src/test/screenshots/flow-import-pending-batch-season-dark.png")
+    }
+
+    @Test fun flowImportPendingBatchUndoLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        capture("src/test/screenshots/flow-import-pending-batch-undo-light.png")
+    }
+
+    @Test fun flowImportPendingBatchUndoDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
+        }
+        composeRule.onNodeWithContentDescription("批量处理").performClick()
+        composeRule.onNodeWithContentDescription("全选").performClick()
+        composeRule.onNodeWithContentDescription("批量确认入库").performClick()
+        capture("src/test/screenshots/flow-import-pending-batch-undo-dark.png")
     }
 
     @Test fun importMuseSummaryLight() {

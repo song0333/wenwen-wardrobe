@@ -534,7 +534,7 @@ fun AboutSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "反馈",
-            description = "告诉我们哪里不好用",
+            description = "告诉我们哪里不好用，记录在本机",
             showChevron = true,
             onClick = { toggle("feedback") },
         )
@@ -589,11 +589,11 @@ fun AboutSettingsScreen(
             }
             when (state.feedbackResult) {
                 SettingsOperationResult.COMPLETED ->
-                    SettingsStatusText("反馈已记录，谢谢。")
+                    SettingsStatusText("反馈已记录在本机，谢谢。")
                 SettingsOperationResult.IN_PROGRESS ->
                     SettingsStatusText("反馈发送中…")
                 SettingsOperationResult.FAILED ->
-                    SettingsStatusText("反馈发送失败，可重试。")
+                    SettingsStatusText("反馈没记录上，可重试。")
                 SettingsOperationResult.NOT_WIRED ->
                     SettingsStatusText("反馈入口未接线，尚未发送。")
                 SettingsOperationResult.IDLE -> Unit
