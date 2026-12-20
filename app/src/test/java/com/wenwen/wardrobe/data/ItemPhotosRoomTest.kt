@@ -221,4 +221,56 @@ class ItemPhotosRoomTest {
         items.upsertItem(saved.copy(photoHash = "swapped.webp"))
         assertEquals("swapped.webp", photos.getPhotos(saved.id).first { it.isCover }.photoHash)
     }
+
+    @Test fun moreInvariantBranches() = runBlocking {
+        val saved = items.upsertItem(sampleItem())
+        // upsert 带 photos 且封面哈希与 photoHash 不一致：缓存同步封面。
+        items.upsertItem(
+            saved.copy(
+                photoHash = "stale.webp",
+                photos = listOf(
+                    ItemPhoto(itemId = saved.id, photoHash = "front.webp", isCover = true),
+                ),
+            ),
+        )
+        assertEquals("front.webp", items.getItem(saved.id)?.photoHash)
+        // 重复哈希整组拒绝。
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                items.upsertItem(
+                    saved.copy(
+                        photos = listOf(
+                            ItemPhoto(itemId = saved.id, photoHash = "a.webp", isCover = true),
+                            ItemPhoto(itemId = saved.id, photoHash = "a.webp"),
+                        ),
+                    ),
+                )
+            }
+        }
+        // 跨单品挪用照片 ID 拒绝。
+        val other = items.upsertItem(sampleItem("other.webp"))
+        val foreign = photos.getPhotos(other.id).single()
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                items.upsertItem(
+                    saved.copy(
+                        photos = listOf(foreign.copy(itemId = saved.id, isCover = true)),
+                    ),
+                )
+            }
+        }
+        // 重复删除与恢复未删除件不报错、照片组不变。
+        items.restoreItem(saved.id)
+        items.deleteItem(saved.id)
+        items.deleteItem(saved.id)
+        assertEquals(0, photos.getPhotos(saved.id).size)
+        items.restoreItem(saved.id)
+        assertEquals(1, photos.getPhotos(saved.id).size)
+        // 空哈希加图拒绝。
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                photos.addPhotos(saved.id, listOf(ItemPhoto(itemId = saved.id, photoHash = "")))
+            }
+        }
+    }
 }
