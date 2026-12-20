@@ -7,7 +7,9 @@ import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemPhotoRepository
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.data.local.Converters
 import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import kotlinx.coroutines.runBlocking
@@ -168,5 +170,55 @@ class ItemPhotosRoomTest {
         val rows = photos.getPhotos(updated.id)
         assertEquals(listOf("front.webp", "sole.webp"), rows.map { it.photoHash })
         assertEquals("front.webp", items.getItem(saved.id)?.photoHash)
+    }
+
+    @Test fun validationBranchesRejected() = runBlocking {
+        val saved = items.upsertItem(sampleItem())
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { photos.addPhotos(saved.id, emptyList()) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                photos.addPhotos(
+                    saved.id,
+                    listOf(ItemPhoto(itemId = saved.id, photoHash = "x.webp", caption = "长".repeat(31))),
+                )
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                photos.addPhotos("missing", listOf(ItemPhoto(itemId = "missing", photoHash = "x.webp")))
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { photos.setCover("missing-photo") }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { photos.removePhoto("missing-photo") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { photos.reorderPhotos(saved.id, listOf("nope")) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { photos.replaceCoverPhoto(saved.id, " ") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                items.upsertItem(
+                    saved.copy(
+                        photos = listOf(
+                            ItemPhoto(itemId = saved.id, photoHash = "a.webp"),
+                            ItemPhoto(itemId = saved.id, photoHash = "b.webp"),
+                        ),
+                    ),
+                )
+            }
+        }
+        assertEquals(PhotoKind.UNKNOWN, Converters().stringToPhotoKind("bogus"))
+        assertEquals(PhotoKind.FLAT, Converters().stringToPhotoKind("FLAT"))
+        assertEquals("FLAT", Converters().photoKindToString(PhotoKind.FLAT))
+        // 换照片走 upsert 旧路径：封面行同步新哈希。
+        items.upsertItem(saved.copy(photoHash = "swapped.webp"))
+        assertEquals("swapped.webp", photos.getPhotos(saved.id).first { it.isCover }.photoHash)
     }
 }
