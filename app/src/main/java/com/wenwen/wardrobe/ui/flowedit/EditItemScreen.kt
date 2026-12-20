@@ -313,7 +313,10 @@ private fun EditItemContent(
 
         // 照片 + 名称/分类/换图删除，照片 y92 h130 与设计图一致。
         // 真实单品显真照片（Issue #239），没照片才显占位；点照片换图。
-        Row(Modifier.fillMaxWidth().height(130.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(if (controller.item.hasPhotos) 174.dp else 130.dp),
+        ) {
             val photoBitmap = rememberItemPhoto(controller.item.photoHash, photoFileFor)
             Box(
                 Modifier.width(100.dp).height(130.dp)
@@ -356,13 +359,15 @@ private fun EditItemContent(
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(14.dp))
-                Row {
-                    FlowChip(
-                        label = if (importingPhoto) "保存中…" else "换照片",
-                        selected = false,
-                        onClick = { launchPhotoPicker() },
-                    )
-                    if (controller.item.hasPhotos) {
+                // 三个胶囊一行放不下会截字（361dp 实测），有照片组时
+                // 删除落第二行，头部相应加高，单图无照片组版式不变。
+                if (controller.item.hasPhotos) {
+                    Row {
+                        FlowChip(
+                            label = if (importingPhoto) "保存中…" else "换照片",
+                            selected = false,
+                            onClick = { launchPhotoPicker() },
+                        )
                         Spacer(Modifier.width(10.dp))
                         FlowChip(
                             label = "加照片",
@@ -370,12 +375,25 @@ private fun EditItemContent(
                             onClick = { launchMultiPhotoPicker() },
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
                     FlowChip(
                         label = "删除",
                         selected = false,
                         onClick = { confirmDelete = true },
                     )
+                } else {
+                    Row {
+                        FlowChip(
+                            label = if (importingPhoto) "保存中…" else "换照片",
+                            selected = false,
+                            onClick = { launchPhotoPicker() },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        FlowChip(
+                            label = "删除",
+                            selected = false,
+                            onClick = { confirmDelete = true },
+                        )
+                    }
                 }
             }
         }

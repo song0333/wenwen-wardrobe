@@ -777,9 +777,9 @@ private fun DetailMultiPhoto(
                             .clip(WenwenTokens.Radius.capsule)
                             .background(
                                 if (index == currentIndex) {
-                                    colors.accentCamel
+                                    colors.accentPink
                                 } else {
-                                    colors.imageBadgeBackground
+                                    colors.onImageBadge.copy(alpha = 0.55f)
                                 },
                             ),
                     )
