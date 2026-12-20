@@ -157,4 +157,26 @@ class IntakeDataLayerTest {
         )
         assertEquals(record, record.toEntity().toDomain())
     }
+
+    @Test fun remainingDaoPathsSoftDeleteAndUpsert() = runBlocking {
+        val jobs = db.intakeJobDao()
+        val items = db.intakeItemDao()
+        jobs.insert(job())
+        jobs.upsert(job().copy(totalCount = 5))
+        assertEquals(5, jobs.observeById("job-1").first()?.totalCount)
+        assertEquals(1, jobs.observeAll().first().size)
+        items.insert(item("a"))
+        items.upsert(item("a").copy(confidence = 0.9f))
+        assertEquals(0.9f, items.getById("a")?.confidence)
+        assertEquals(1, items.softDelete("a", now + 1))
+        assertNull(items.getById("a"))
+        assertEquals(1, items.getAllIncludingDeleted().size)
+        assertEquals(1, jobs.softDelete("job-1", now + 1))
+        assertNull(jobs.getById("job-1"))
+        assertEquals(1, jobs.getAllIncludingDeleted().size)
+        items.deleteAll()
+        jobs.deleteAll()
+        assertTrue(items.getAllIncludingDeleted().isEmpty())
+        assertTrue(jobs.getAllIncludingDeleted().isEmpty())
+    }
 }
