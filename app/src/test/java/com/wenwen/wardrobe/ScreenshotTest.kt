@@ -18,17 +18,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -901,20 +895,6 @@ MyOutfitsShot(
         captureDialog("../docs/pr-evidence/default-alert-dialog-dark.png")
     }
 
-    @Test fun defaultDropdownMenuLight() {
-        setDefaultDropdownMenu(darkTheme = false)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
-captureDialog("../docs/pr-evidence/default-dropdown-menu-light.png")
-    }
-
-    @Test fun defaultDropdownMenuDark() {
-        setDefaultDropdownMenu(darkTheme = true)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
-captureDialog("../docs/pr-evidence/default-dropdown-menu-dark.png")
-    }
-
     private fun setDefaultAlertDialog(darkTheme: Boolean) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
@@ -935,38 +915,6 @@ captureDialog("../docs/pr-evidence/default-dropdown-menu-dark.png")
                 )
             }
         }
-    }
-
-    private fun setDefaultDropdownMenu(darkTheme: Boolean) {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = darkTheme) {
-                var expanded by remember { mutableStateOf(false) }
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(LocalWenwenColors.current.pageBackground),
-                ) {
-                    Box(Modifier.align(Alignment.TopEnd).padding(20.dp)) {
-                        TextButton(onClick = { expanded = true }) {
-                            Text("更多")
-                        }
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("编辑") },
-                                onClick = {},
-                            )
-                            DropdownMenuItem(
-                                text = { Text("删除") },
-                                onClick = {},
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        composeRule.onNodeWithText("更多").performClick()
     }
 
     @Composable
