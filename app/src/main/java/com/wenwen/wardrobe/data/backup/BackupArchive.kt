@@ -44,7 +44,12 @@ data class ParsedBackup(
 )
 
 object BackupArchive {
-    const val FORMAT_VERSION = 1
+    /**
+     * 备份格式版本（Issue #272）：v2 起单品带 photos 照片组全行。
+     * v1 旧备份照常恢复并回填封面行；v2 包在旧 App 按 TooNew 拒绝，
+     * 不让旧版静默丢角度图。只加字段不删字段，旧备份永远能恢复。
+     */
+    const val FORMAT_VERSION = 2
     const val FILE_EXTENSION = "wenwen-backup"
 
     private const val MANIFEST = "manifest.json"
@@ -231,7 +236,7 @@ object BackupArchive {
             }
 
             val data = WardrobeData(
-                items = parseItems(readJsonArray(zip, ITEMS)),
+                items = parseItems(readJsonArray(zip, ITEMS), manifest.formatVersion),
                 outfits = parseOutfits(readJsonArray(zip, OUTFITS)),
                 wearRecords = parseWear(readJsonArray(zip, WEAR)),
             )
@@ -280,6 +285,39 @@ object BackupArchive {
         uniqueIds(data.items, { it.id }, "单品")
         uniqueIds(data.outfits, { it.id }, "搭配")
         uniqueIds(data.wearRecords, { it.id }, "穿着记录")
+        uniqueIds(data.items.flatMap { it.photos }, { it.id }, "照片")
+        // 照片组不变量（Issue #272）：坏包整包拒绝，不恢复出无封面、
+        // 双封面或封面缓存对不上的衣橱。已删单品只要求至多一张封面标记，
+        // 回收站恢复后仍能找回封面。
+        data.items.forEach { item ->
+            val alive = item.photos.filter { it.deletedAt == null }
+            if (item.photos.any { it.itemId != item.id }) {
+                throw BackupException.Corrupt("照片所属单品对不上")
+            }
+            if (item.photos.any { it.photoHash.isBlank() }) {
+                throw BackupException.Corrupt("照片哈希为空")
+            }
+            if (item.photos.any { (it.caption?.codePointCount(0, it.caption.length) ?: 0) > 30 }) {
+                throw BackupException.Corrupt("角度说明太长")
+            }
+            if (alive.distinctBy { it.photoHash }.size != alive.size) {
+                throw BackupException.Corrupt("同一件有重复照片")
+            }
+            val covers = alive.filter { it.isCover }
+            if (item.deletedAt == null) {
+                if (alive.isEmpty()) {
+                    throw BackupException.Corrupt("有单品没有照片")
+                }
+                if (covers.size != 1) {
+                    throw BackupException.Corrupt("有单品封面不是恰好一张")
+                }
+                if (covers.single().photoHash != item.photoHash) {
+                    throw BackupException.Corrupt("封面和单品照片对不上")
+                }
+            } else if (covers.size > 1) {
+                throw BackupException.Corrupt("有单品封面不是恰好一张")
+            }
+        }
         try {
             data.items.forEach { WardrobeValidation.validateItem(it) }
             data.outfits.forEach { WardrobeValidation.validateOutfit(it) }
@@ -337,7 +375,21 @@ object BackupArchive {
                     .put(
                         "photos",
                         JSONArray().apply {
-                            item.photos.forEach { photo ->
+                            // 库里偶有无照片行的旧单品：写包时补封面行，
+                            // v2 包不出现空照片组（Issue #272）。
+                            val rows = item.photos.ifEmpty {
+                                listOf(
+                                    ItemPhoto(
+                                        id = "photo-" + item.id, itemId = item.id,
+                                        photoHash = item.photoHash, sortOrder = 1000,
+                                        isCover = true, createdAt = item.createdAt,
+                                        updatedAt = item.updatedAt,
+                                        deletedAt = item.deletedAt,
+                                        syncState = item.syncState,
+                                    ),
+                                )
+                            }
+                            rows.forEach { photo ->
                                 put(
                                     JSONObject()
                                         .put("id", photo.id)
@@ -460,7 +512,7 @@ object BackupArchive {
         throw BackupException.Corrupt("备份清单不完整")
     }
 
-    private fun parseItems(array: JSONArray): List<WardrobeItem> =
+    private fun parseItems(array: JSONArray, formatVersion: Int): List<WardrobeItem> =
         (0 until array.length()).map { index ->
             val json = array.optJSONObject(index)
                 ?: throw BackupException.Corrupt("单品数据格式不对")
@@ -482,7 +534,31 @@ object BackupArchive {
                     deletedAt = json.optNullableLong("deletedAt"),
                     syncState = enumValue<SyncState>(json.optString("syncState", "SYNCED")),
                     tagParams = parseTagParams(json),
-                    photos = parseItemPhotos(json),
+                    photos = parseItemPhotos(json).ifEmpty {
+                        // v2 显式空照片组是坏包，留空交校验整包拒绝；
+                        // 只有 v1 旧包才回填封面行（Issue #272）。
+                        if (formatVersion >= 2) {
+                            emptyList()
+                        } else {
+                        // 旧备份（v1）无照片组：解析层回填一行封面，
+                        // 合并与覆盖恢复口径一致，不丢封面不变量（Issue #272）。
+                        listOf(
+                            ItemPhoto(
+                                id = "photo-" + json.getString("id"),
+                                itemId = json.getString("id"),
+                                photoHash = json.getString("photoHash"),
+                                sortOrder = 1000,
+                                isCover = true,
+                                createdAt = json.getLong("createdAt"),
+                                updatedAt = json.getLong("updatedAt"),
+                                deletedAt = json.optNullableLong("deletedAt"),
+                                syncState = enumValue<SyncState>(
+                                    json.optString("syncState", "SYNCED"),
+                                ),
+                            ),
+                        )
+                        }
+                    },
                 )
             } catch (e: JSONException) {
                 throw BackupException.Corrupt("单品数据不完整")
@@ -503,9 +579,11 @@ object BackupArchive {
                 sortOrder = photo.optInt("sortOrder", (index + 1) * 1000),
                 isCover = photo.optBoolean("isCover", false),
                 caption = photo.optNullableString("caption"),
-                kind = runCatching {
+                kind = try {
                     PhotoKind.valueOf(photo.optString("kind", "UNKNOWN"))
-                }.getOrDefault(PhotoKind.UNKNOWN),
+                } catch (e: IllegalArgumentException) {
+                    throw BackupException.Corrupt("照片种类不认识")
+                },
                 createdAt = photo.optLong("createdAt", 0L),
                 updatedAt = photo.optLong("updatedAt", 0L),
                 deletedAt = photo.optNullableLong("deletedAt"),

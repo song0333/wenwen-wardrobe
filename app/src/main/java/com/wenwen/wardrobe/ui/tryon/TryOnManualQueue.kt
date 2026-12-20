@@ -90,6 +90,7 @@ fun instructionText(
 request: TryOnRequest,
 isDemo: Boolean,
 hasRealPhotos: Boolean,
+photoNotes: List<String> = emptyList(),
 ): String {
 val items = if (request.itemNames.isEmpty()) {
 "（单品清单为空，请在转发时说明要换哪几件）"
@@ -108,7 +109,7 @@ return """
 单品清单：
 $items
 $photoLine
-生成后请把结果图命名为 ${resultFileName(request.id)} 发回，我在 App 里点「导入试穿结果」选这张图就能对上号。
+${if (photoNotes.isEmpty()) "" else "附带照片顺序：" + photoNotes.joinToString("；") + "。封面图看整体，细节图和上身图看材质与穿着效果。\n"}生成后请把结果图命名为 ${resultFileName(request.id)} 发回，我在 App 里点「导入试穿结果」选这张图就能对上号。
 转发说明：把这条消息连同照片转发进 Marley 旁聊，Marley 生成后把结果图发回即可。Marley 不在线时请求会停在排队中，不会自己生成。
 隐私说明：照片会经过你选的聊天软件发给 Marley 生成，请确认照片里的人知情同意再发。
 """.trimIndent()
@@ -216,8 +217,12 @@ fun sharePayload(
 request: TryOnRequest,
 isDemo: Boolean,
 photoPaths: List<String>,
+photoNotes: List<String> = emptyList(),
 ): SharePayload = SharePayload(
-text = instructionText(request, isDemo = isDemo, hasRealPhotos = photoPaths.isNotEmpty()),
+text = instructionText(
+request, isDemo = isDemo, hasRealPhotos = photoPaths.isNotEmpty(),
+photoNotes = if (photoPaths.isEmpty()) emptyList() else photoNotes,
+),
 photoPaths = photoPaths,
 )
 }
