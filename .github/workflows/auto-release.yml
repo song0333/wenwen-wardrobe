@@ -1,0 +1,78 @@
+name: Auto release
+# Issue #285：版本号与更新日志合入 main 后自动发版。
+# 只自动发测试版（-test.N）到 test 渠道；稳定版保留手动打 tag，
+# 防止更新日志合入误发朋友机 stable 渠道。
+on:
+  push:
+    branches: [main]
+    paths: ['CHANGELOG.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+jobs:
+  detect:
+    name: Detect release version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      should_release: ${{ steps.detect.outputs.should_release }}
+      tag: ${{ steps.detect.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect new test version in CHANGELOG
+        id: detect
+        run: |
+          git tag --list 'v*' > /tmp/existing-tags.txt
+          python3 scripts/detect-release-version.py --tags-file /tmp/existing-tags.txt \
+            | tee /tmp/detect.txt >> "$GITHUB_OUTPUT"
+          cat /tmp/detect.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Create and push tag
+        if: steps.detect.outputs.should_release == 'true'
+        env:
+          TAG: ${{ steps.detect.outputs.tag }}
+        run: |
+          git config user.name song0333
+          git config user.email 241665633+song0333@users.noreply.github.com
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "已自动创建 tag $TAG，继续同工作流构建发布" >> "$GITHUB_STEP_SUMMARY"
+  release:
+    name: Build and publish release
+    needs: detect
+    if: needs.detect.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.detect.outputs.tag }}
+    secrets: inherit
+  publish-channel:
+    name: Publish test channel
+    needs: [detect, release]
+    if: needs.detect.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Sync update channel
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
+        run: |
+          if [ -z "$UPDATES_REPO_TOKEN" ]; then
+            echo "::warning::未配置 UPDATES_REPO_TOKEN，源码 Release 已发布，更新渠道尚未同步。配置细粒度 PAT（只给 wenwen-wardrobe-updates contents 写权限）存入仓库 Secrets 后全自动；本次请手动运行 scripts/publish-update-channel.sh $TAG"
+            echo "⚠️ 更新渠道未同步：未配置 UPDATES_REPO_TOKEN，请手动运行 scripts/publish-update-channel.sh $TAG" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          scripts/publish-update-channel.sh "$TAG"
+          echo "✅ 已同步 $TAG 到 test 更新渠道" >> "$GITHUB_STEP_SUMMARY"

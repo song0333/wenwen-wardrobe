@@ -14,6 +14,16 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 gh release download "$TAG" --repo "$SOURCE_REPO" --dir "$WORK_DIR" \
   --pattern "$APK" --pattern manifest.json --pattern manifest.json.sig
 
+# 自动发版（Issue #285）：更新仓写操作用 UPDATES_REPO_TOKEN（细粒度 PAT，
+# 只给 wenwen-wardrobe-updates contents 写权限）；本地手动运行不设此变量，
+# 沿用本机 gh 登录。令牌只进环境变量，不打印、不入仓。
+if [ -n "${UPDATES_REPO_TOKEN:-}" ]; then
+  export GH_TOKEN="$UPDATES_REPO_TOKEN"
+  CHANNEL_CLONE_URL="https://x-access-token:${UPDATES_REPO_TOKEN}@github.com/${UPDATE_REPO}.git"
+else
+  CHANNEL_CLONE_URL="https://github.com/${UPDATE_REPO}.git"
+fi
+
 CHANNEL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channel"])' "$WORK_DIR/manifest.json")"
 case "$CHANNEL" in
   stable|test) ;;
@@ -30,7 +40,7 @@ else
     "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
 fi
 
-git clone --depth 1 "https://github.com/${UPDATE_REPO}.git" "$WORK_DIR/channel"
+git clone --depth 1 "$CHANNEL_CLONE_URL" "$WORK_DIR/channel"
 mkdir -p "$WORK_DIR/channel/channels/$CHANNEL"
 cp "$WORK_DIR/manifest.json" "$WORK_DIR/channel/channels/$CHANNEL/manifest.json"
 cp "$WORK_DIR/manifest.json.sig" "$WORK_DIR/channel/channels/$CHANNEL/manifest.json.sig"

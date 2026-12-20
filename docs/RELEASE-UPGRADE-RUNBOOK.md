@@ -55,7 +55,18 @@
 
 versionCode 由 tag 自动推导，代码里不手写。旧版 `0.1.0-test.4.1` 的实际 versionCode 是 `100`。后续版本从 `100042` 起继续递增，不会触发降级拒绝。
 
-## 第二步：打 tag 并等待构建
+## 自动发版（测试版，Issue #285）
+
+测试版不用再手动打 tag 和同步渠道。发版 PR 把新版本号与详细更新日志写进 `CHANGELOG.md` 并合入 `main` 后，`.github/workflows/auto-release.yml` 自动执行：
+
+1. 检测 `CHANGELOG.md`「未发布」之后第一个版本标题；tag 已存在、版本倒退或稳定版一律跳过，不重复发版、不误发朋友机渠道。
+2. 自动创建并推送 tag，同工作流调用 `release.yml` 构建签名 APK、生成签名清单、发布源码仓库 Release（GITHUB_TOKEN 推的 tag 不会二次触发 tag 工作流，所以必须同工作流串联）。
+3. 同步 test 更新渠道：需要仓库 Secret `UPDATES_REPO_TOKEN`（细粒度 PAT，只给 `song0333/wenwen-wardrobe-updates` 的 contents 写权限，用户在 GitHub 设置后存入 Secrets，不进聊天不进仓库）。未配置时工作流明示警告，源码 Release 照常发布，渠道按第四步手动同步一次。
+4. 稳定版不自动发：正式版本仍按第二步手动打 tag，朋友机渠道只放真机验证通过的版本。
+
+自动发版不替代真机验收：荣耀没过不推一加、不交朋友、不升 stable。发错版本不删 tag、不覆盖 APK，递增版本号重新走发版 PR。
+
+## 第二步：打 tag 并等待构建（稳定版与手动补发）
 
 在源码仓库执行。把例子里的版本号换成本次版本：
 
