@@ -3444,6 +3444,25 @@ fun WenwenApp(
                         wardrobeDeleteController.dismissFailure()
                     },
                     photoFileFor = photoFileFor,
+                    // Issue #236：待确认横幅读真实队列，长按编辑直达编辑页，
+                    // 用它搭把单品带进搭配页对应部位（锁定部位先解锁再换，
+                    // 这是用户亲手选的件），再切搭配 Tab。
+                    pendingCount = intakeQueue.size,
+                    onEditItem = { id ->
+                        editExternalMessage = null
+                        navigator.navigate(WenwenRoute.EditItem, itemId = id)
+                    },
+                    onUseInOutfit = { id ->
+                        val item = matchController.poolItems
+                            .firstOrNull { it.id == id }
+                        if (item != null) {
+                            if (matchController.isLocked(item.slot)) {
+                                matchController.toggleLock(item.slot)
+                            }
+                            matchController.replace(item.slot, item)
+                        }
+                        navigator.navigate(WenwenRoute.Match)
+                    },
                 )
             } else if (route == WenwenRoute.Shuffle) {
                 ShuffleScreen(
