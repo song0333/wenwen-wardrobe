@@ -173,6 +173,7 @@ fun ShuffleScreen(
                 photoFileFor = photoFileFor,
                 photoHashForItem = photoHashForItem,
                 onToggleLikeOutfit = onToggleLikeOutfit,
+                reduceMotion = reduceMotion,
             )
         }
     }
@@ -244,6 +245,7 @@ private fun ShuffleDeck(
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     // Issue #188：游标、锁定、喜欢/跳过计数进程被杀后恢复。
