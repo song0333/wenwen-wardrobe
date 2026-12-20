@@ -14,6 +14,7 @@ import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.DetailField
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
+import com.wenwen.wardrobe.ui.flowedit.photoGroupSignature
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
 import com.wenwen.wardrobe.ui.match.demoMatchPool
 import com.wenwen.wardrobe.ui.today.GarmentKind
@@ -328,6 +329,7 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     // 照片组由宿主观察照片流注入（Issue #270）；单品模型自带时直接带入。
     photos = photos,
     hasPhotos = photos.isNotEmpty(),
+    photosBaseSignature = photoGroupSignature(photos),
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(

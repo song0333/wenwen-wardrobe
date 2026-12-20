@@ -353,4 +353,36 @@ class ItemPhotosRoomTest {
         val cleared = photos.updateCaption(side.id, " ", PhotoKind.UNKNOWN)
         assertEquals(null, cleared.first { it.id == side.id }.caption)
     }
+
+    @Test fun wholeGroupUpsertReplacesAndEmptyPreservesGroup(): Unit =
+        runBlocking {
+            // 编辑整组回写路径（Issue #270）：带组 upsert 替换整组并
+            // 同步封面缓存；不带组（改名等）保留库里原组不被旧快照覆盖。
+            val item = items.upsertItem(sampleItem())
+            photos.addPhotos(
+                item.id,
+                listOf(ItemPhoto(itemId = item.id, photoHash = "side.webp")),
+            )
+            val group = photos.getPhotos(item.id)
+            val swapped = group.map {
+                it.copy(isCover = it.photoHash == "side.webp")
+            }
+            val saved = items.upsertItem(
+                item.copy(photoHash = "side.webp", photos = swapped),
+            )
+            assertEquals("side.webp", saved.photoHash)
+            assertEquals(
+                "side.webp",
+                photos.getPhotos(item.id).first { it.isCover }.photoHash,
+            )
+            val renamed = items.upsertItem(
+                saved.copy(name = "改名裤", photos = emptyList()),
+            )
+            assertEquals("改名裤", renamed.name)
+            assertEquals(2, photos.getPhotos(item.id).size)
+            assertEquals(
+                "side.webp",
+                photos.getPhotos(item.id).first { it.isCover }.photoHash,
+            )
+        }
 }

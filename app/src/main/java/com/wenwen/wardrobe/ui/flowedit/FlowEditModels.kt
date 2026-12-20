@@ -58,7 +58,18 @@ data class EditableItem(
      * 不携带旧照片快照，避免覆盖别处刚完成的照片操作（Issue #270）。
      */
     val photosDirty: Boolean = false,
+    /**
+     * 进入编辑时照片组的签名（Issue #270）。整组回写前宿主与库里
+     * 当前组比对：别处已改组则保留最新组，不用旧快照覆盖。
+     */
+    val photosBaseSignature: String? = null,
 )
+
+/** 照片组签名：顺序、哈希、封面、说明与种类任一变化都不同。 */
+fun photoGroupSignature(photos: List<ItemPhoto>): String =
+    photos.sortedBy { it.sortOrder }.joinToString("|") {
+        "${it.id}:${it.photoHash}:${it.isCover}:${it.caption}:${it.kind}"
+    }
 
 sealed interface EditUiState {
     data object Loading : EditUiState

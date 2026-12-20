@@ -193,6 +193,7 @@ import com.wenwen.wardrobe.ui.imports.ImportScreen
 import com.wenwen.wardrobe.ui.imports.ImportUiState
 import com.wenwen.wardrobe.ui.imports.categoryCountsOf
 import com.wenwen.wardrobe.ui.imports.demoImportState
+import com.wenwen.wardrobe.ui.flowedit.photoGroupSignature
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
 import com.wenwen.wardrobe.ui.flowedit.EditUiState
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
@@ -928,6 +929,8 @@ fun WenwenApp(
     val editDemoById = remember { mutableMapOf<String, Boolean>() }
     val editSnapshotById = remember { mutableMapOf<String, EditUiState.Content>() }
     val editWasDeletedById = remember { mutableMapOf<String, Boolean>() }
+    // 本会话上一笔整组回写的签名（Issue #270 冲突判定）。
+    val lastWrittenPhotoSignatureById = remember { mutableMapOf<String, String>() }
     val editMutex = remember { Mutex() }
     // 编辑回写任务登记：点完成/返回先等回写落定，失败留在编辑页可见可重试，
     // 不让失败提示落在已离开的页面。
@@ -2955,8 +2958,39 @@ fun WenwenApp(
             editJobs += scope.launch {
                 editMutex.withLock {
                     val wasDeleted = editWasDeletedById[editable.id] == true
+                    var photoGroupConflict = false
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
+                            // 照片组改过才整组回写（Issue #270）；未改
+                            // 不携带旧快照。回写前与库里当前组比对签名：
+                            // 别处已改组则保留最新组，不用旧快照覆盖。
+                            val photosToWrite = if (
+                                editable.hasPhotos && editable.photosDirty &&
+                                editable.photos.isNotEmpty()
+                            ) {
+                                val currentGroup = itemPhotoRepository
+                                    ?.getPhotos(editable.id).orEmpty()
+                                val base = editable.photosBaseSignature
+                                val currentSignature =
+                                    photoGroupSignature(currentGroup)
+                                // 本会话连续改组时库里是上一笔自己写的组，
+                                // 不算冲突；与基线和上一笔都不同才是别处改的。
+                                if (
+                                    base != null && currentGroup.isNotEmpty() &&
+                                    currentSignature != base &&
+                                    currentSignature !=
+                                    photoGroupSignature(editable.photos) &&
+                                    currentSignature !=
+                                    lastWrittenPhotoSignatureById[editable.id]
+                                ) {
+                                    photoGroupConflict = true
+                                    emptyList()
+                                } else {
+                                    editable.photos
+                                }
+                            } else {
+                                emptyList()
+                            }
                             when {
                                 deleted -> itemRepository.deleteItem(editable.id)
                                 wasDeleted -> {
@@ -2987,15 +3021,7 @@ fun WenwenApp(
                                             // 照片组改过才整组回写（Issue #270）；
                                             // 未改不携带旧快照，封面行由
                                             // photoHash 同步路径维护。
-                                            photos = if (
-                                                editable.hasPhotos &&
-                                                editable.photosDirty &&
-                                                editable.photos.isNotEmpty()
-                                            ) {
-                                                editable.photos
-                                            } else {
-                                                emptyList()
-                                            },
+                                            photos = photosToWrite,
                                         ),
                                     )
                                 }
@@ -3022,15 +3048,7 @@ fun WenwenApp(
                                             } else {
                                                 current.tagParams
                                             },
-                                            photos = if (
-                                                editable.hasPhotos &&
-                                                editable.photosDirty &&
-                                                editable.photos.isNotEmpty()
-                                            ) {
-                                                editable.photos
-                                            } else {
-                                                emptyList()
-                                            },
+                                            photos = photosToWrite,
                                         ),
                                     )
                                 }
@@ -3039,9 +3057,20 @@ fun WenwenApp(
                     }
                     if (result.isSuccess) {
                         editWasDeletedById[editable.id] = deleted
+                        if (
+                            editable.hasPhotos && editable.photosDirty &&
+                            !photoGroupConflict
+                        ) {
+                            lastWrittenPhotoSignatureById[editable.id] =
+                                photoGroupSignature(editable.photos)
+                        }
                     }
                     editExternalMessage = result.exceptionOrNull()?.let {
                         "保存到本机失败，已保留当前修改，可重试"
+                    } ?: if (photoGroupConflict) {
+                        "照片已在别处更新，已保留最新照片组"
+                    } else {
+                        null
                     }
                 }
             }
@@ -3715,9 +3744,12 @@ fun WenwenApp(
                     ) {
                         { photo ->
                             scope.launch {
+                                // 与编辑回写同一把锁串行（Issue #270）。
                                 val result = runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        itemPhotoRepository.setCover(photo.id)
+                                    editMutex.withLock {
+                                        withContext(Dispatchers.IO) {
+                                            itemPhotoRepository.setCover(photo.id)
+                                        }
                                     }
                                 }
                                 val message = result.exceptionOrNull()?.let {
@@ -3740,8 +3772,10 @@ fun WenwenApp(
                         { photo ->
                             scope.launch {
                                 val result = runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        itemPhotoRepository.removePhoto(photo.id)
+                                    editMutex.withLock {
+                                        withContext(Dispatchers.IO) {
+                                            itemPhotoRepository.removePhoto(photo.id)
+                                        }
                                     }
                                 }
                                 val message = result.fold(
@@ -4529,6 +4563,9 @@ fun WenwenApp(
                             resolution.item.toEditableItem().copy(
                                 photos = editPhotos.orEmpty(),
                                 hasPhotos = itemPhotoRepository != null,
+                                photosBaseSignature = photoGroupSignature(
+                                    editPhotos.orEmpty(),
+                                ),
                             ),
                         )
                     }
