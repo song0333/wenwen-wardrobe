@@ -80,32 +80,39 @@ interface IntakeItemDao {
 
     /**
      * 带前置状态的状态推进：当前状态不在 [from] 里时 0 行受影响，
-     * 调用方据此判定非法迁移并保留原状态。
+     * 调用方据此判定非法迁移并保留原状态。所属批次已取消时只许收尾到
+     * CANCELLED/SKIPPED，不许再推进处理（终审 P1）。
      */
     @Query(
         "UPDATE intake_items SET status = :to, updated_at = :now " +
-            "WHERE id = :id AND deleted_at IS NULL AND status IN (:from)",
+            "WHERE id = :id AND deleted_at IS NULL AND status IN (:from) " +
+            "AND (:to IN ('CANCELLED','SKIPPED') " +
+            "OR job_id IN (SELECT id FROM intake_jobs " +
+            "WHERE cancelled_at IS NULL AND deleted_at IS NULL))",
     )
     suspend fun transition(id: String, from: List<IntakeItemStatus>, to: IntakeItemStatus, now: Long): Int
 
     @Query(
         "UPDATE intake_items SET status = 'FAILED', failure_code = :code, " +
             "failure_message = :message, attempt_count = attempt_count + 1, updated_at = :now " +
-            "WHERE id = :id AND deleted_at IS NULL AND status IN ('QUEUED','RECOGNIZING','SAVING')",
+            "WHERE id = :id AND deleted_at IS NULL AND status IN ('QUEUED','RECOGNIZING','SAVING') " +
+            "AND job_id IN (SELECT id FROM intake_jobs WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
     )
     suspend fun markFailed(id: String, code: IntakeFailureCode, message: String?, now: Long): Int
 
     @Query(
         "UPDATE intake_items SET status = 'SAVED', saved_item_id = :savedItemId, " +
             "failure_code = NULL, failure_message = NULL, updated_at = :now " +
-            "WHERE id = :id AND deleted_at IS NULL AND status IN ('SAVING','NEEDS_CONFIRMATION')",
+            "WHERE id = :id AND deleted_at IS NULL AND status IN ('SAVING','NEEDS_CONFIRMATION') " +
+            "AND job_id IN (SELECT id FROM intake_jobs WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
     )
     suspend fun markSaved(id: String, savedItemId: String, now: Long): Int
 
-    /** 进程中断恢复：停在识别中/保存中的件回到排队，允许重新执行（Issue #160 风险节）。 */
+    /** 进程中断恢复：停在识别中/保存中的件回到排队；已取消批次的件不恢复（终审 P1）。 */
     @Query(
         "UPDATE intake_items SET status = 'QUEUED', updated_at = :now " +
-            "WHERE deleted_at IS NULL AND status IN ('RECOGNIZING','SAVING')",
+            "WHERE deleted_at IS NULL AND status IN ('RECOGNIZING','SAVING') " +
+            "AND job_id IN (SELECT id FROM intake_jobs WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
     )
     suspend fun resetInterrupted(now: Long): Int
 

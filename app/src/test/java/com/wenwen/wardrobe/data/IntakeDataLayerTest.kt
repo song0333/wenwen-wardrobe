@@ -128,6 +128,27 @@ class IntakeDataLayerTest {
         assertEquals("hash-a", dao.getByPhotoHash("hash-a")?.photoHash)
     }
 
+    @Test fun cancelledJobBlocksItemAdvanceAndInterruptedReset() = runBlocking {
+        db.intakeJobDao().insert(job())
+        db.intakeItemDao().insertAll(listOf(item("a"), item("b"), item("c")))
+        val dao = db.intakeItemDao()
+        dao.transition("a", listOf(IntakeItemStatus.QUEUED), IntakeItemStatus.RECOGNIZING, now + 1)
+        dao.transition("c", listOf(IntakeItemStatus.QUEUED), IntakeItemStatus.NEEDS_CONFIRMATION, now + 1)
+        assertEquals(1, db.intakeJobDao().markCancelled("job-1", now + 2))
+        // 取消后推进、失败、保存全部 0 行，原状态保留。
+        assertEquals(0, dao.transition("b", listOf(IntakeItemStatus.QUEUED), IntakeItemStatus.RECOGNIZING, now + 3))
+        assertEquals(0, dao.markFailed("a", IntakeFailureCode.RECOGNITION_FAILED, "x", now + 3))
+        assertEquals(0, dao.markSaved("c", "item-1", now + 3))
+        assertEquals(IntakeItemStatus.QUEUED, dao.getById("b")?.status)
+        assertEquals(IntakeItemStatus.RECOGNIZING, dao.getById("a")?.status)
+        // 取消批次的中断件不恢复排队。
+        assertEquals(0, dao.resetInterrupted(now + 4))
+        assertEquals(IntakeItemStatus.RECOGNIZING, dao.getById("a")?.status)
+        // 只许收尾到 CANCELLED。
+        assertEquals(1, dao.transition("a", listOf(IntakeItemStatus.RECOGNIZING), IntakeItemStatus.CANCELLED, now + 5))
+        assertEquals(IntakeItemStatus.CANCELLED, dao.getById("a")?.status)
+    }
+
     @Test fun convertersAndMappersRoundTripAndUnknownFallback() {
         val c = Converters()
         CaptureSource.entries.forEach {
