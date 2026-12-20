@@ -93,13 +93,20 @@ class FlowEditMultiPhotoScreenTest {
     @Test fun captionDialogUpdatesCaptionAndKind() {
         var latest: EditableItem? = null
         setContent { latest = it }
+        // 菜单关闭与对话框打开动画叠加时 Robolectric 永不 idle，
+        // 手动推进时钟验对话框逻辑，动画本身真机待验。
+        composeRule.mainClock.autoAdvance = false
         longPressSecond()
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithText("改角度说明").performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
         // 对话框内输入框聚焦后光标闪烁让 Robolectric 永不 idle，
         // 文字改动由控制器单测覆盖，这里验对话框打开、选种类、保存。
         composeRule.onNodeWithContentDescription("角度说明").assertExists()
         composeRule.onNodeWithText("细节图").performClick()
         composeRule.onNodeWithText("保存").performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.mainClock.autoAdvance = true
         val updated = latest!!.photos.first { it.id == "p2" }
         assertEquals("侧面", updated.caption)
         assertEquals(PhotoKind.DETAIL, updated.kind)
