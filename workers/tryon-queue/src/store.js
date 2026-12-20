@@ -191,7 +191,8 @@ export class MemoryStore {
 // user's explicit approval before anything is created or billed.
 // ---------------------------------------------------------------------------
 
-export const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS tryon_requests (
+export const CREATE_TABLE_STATEMENTS = [
+`CREATE TABLE IF NOT EXISTS tryon_requests (
   id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -206,19 +207,23 @@ export const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS tryon_requests (
   fail_reason TEXT,
   content_hash TEXT NOT NULL,
   pending_delete_keys_json TEXT NOT NULL DEFAULT '[]'
-);
-CREATE INDEX IF NOT EXISTS idx_tryon_status_created
-  ON tryon_requests (status, created_at);
-CREATE INDEX IF NOT EXISTS idx_tryon_updated_at
-  ON tryon_requests (updated_at);
-CREATE TABLE IF NOT EXISTS pending_deletes (
+)`,
+`CREATE INDEX IF NOT EXISTS idx_tryon_status_created
+  ON tryon_requests (status, created_at)`,
+`CREATE INDEX IF NOT EXISTS idx_tryon_updated_at
+  ON tryon_requests (updated_at)`,
+`CREATE TABLE IF NOT EXISTS pending_deletes (
   key TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
   last_attempt_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
-  ON pending_deletes (last_attempt_at, created_at);`;
+)`,
+`CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
+  ON pending_deletes (last_attempt_at, created_at)`,
+];
+// Joined form kept for schema-parity checks; the DO executes the
+// statements one by one (see TryonQueueDO constructor).
+export const CREATE_TABLE_SQL = CREATE_TABLE_STATEMENTS.join(";\n") + ";";
 
 const COLUMNS = {
   status: "status",
@@ -257,6 +262,62 @@ function rowToRecord(row) {
     failReason: row.fail_reason,
     contentHash: row.content_hash,
     pendingDeleteKeys: JSON.parse(row.pending_delete_keys_json || "[]"),
+  };
+}
+
+// SQL shared by the D1 adapter and the Durable Object adapter: both run
+// SQLite with the same tables, so the statements (and therefore the
+// atomicity semantics) are literally the same strings. The DO adapter
+// appends RETURNING * where it needs the affected row back.
+const INSERT_RECORD_SQL = `INSERT OR IGNORE INTO tryon_requests
+           (id, status, created_at, updated_at, claimed_at, lease_expires_at,
+            claim_id, result_ready_at, meta_json, inputs_json, result_json,
+            fail_reason, content_hash, pending_delete_keys_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const LIST_QUEUED_SQL = `SELECT * FROM tryon_requests WHERE status = 'queued'
+         ORDER BY created_at ASC LIMIT ?`;
+const LIST_SWEEP_SQL = `SELECT * FROM tryon_requests WHERE
+           pending_delete_keys_json != '[]'
+           OR (status = 'queued' AND created_at + ? <= ?)
+           OR (status = 'claimed' AND lease_expires_at IS NOT NULL
+               AND lease_expires_at <= ?)
+           OR (status = 'result_ready' AND result_ready_at IS NOT NULL
+               AND result_ready_at + ? <= ?)
+         ORDER BY updated_at ASC, id ASC LIMIT 200`;
+const UPSERT_PENDING_DELETE_SQL = `INSERT INTO pending_deletes (key, created_at, last_attempt_at, attempts)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT(key) DO UPDATE SET
+             last_attempt_at = excluded.last_attempt_at,
+             attempts = pending_deletes.attempts + 1`;
+const LIST_PENDING_DELETES_SQL = `SELECT key, created_at, last_attempt_at, attempts
+         FROM pending_deletes
+         ORDER BY last_attempt_at ASC, created_at ASC, key ASC LIMIT ?`;
+
+function recordParams(record) {
+  return [
+    record.id,
+    record.status,
+    record.createdAt,
+    record.updatedAt,
+    record.claimedAt,
+    record.leaseExpiresAt,
+    record.claimId ?? null,
+    record.resultReadyAt,
+    JSON.stringify(record.meta),
+    JSON.stringify(record.inputs),
+    record.result ? JSON.stringify(record.result) : null,
+    record.failReason,
+    record.contentHash,
+    JSON.stringify(record.pendingDeleteKeys ?? []),
+  ];
+}
+
+function pendingRowToEntry(row) {
+  return {
+    key: row.key,
+    createdAt: row.created_at,
+    lastAttemptAt: row.last_attempt_at,
+    attempts: row.attempts,
   };
 }
 
@@ -302,29 +363,8 @@ export class D1R2Store {
 
   async create(record) {
     const res = await this.db
-      .prepare(
-        `INSERT OR IGNORE INTO tryon_requests
-           (id, status, created_at, updated_at, claimed_at, lease_expires_at,
-            claim_id, result_ready_at, meta_json, inputs_json, result_json,
-            fail_reason, content_hash, pending_delete_keys_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        record.id,
-        record.status,
-        record.createdAt,
-        record.updatedAt,
-        record.claimedAt,
-        record.leaseExpiresAt,
-        record.claimId ?? null,
-        record.resultReadyAt,
-        JSON.stringify(record.meta),
-        JSON.stringify(record.inputs),
-        record.result ? JSON.stringify(record.result) : null,
-        record.failReason,
-        record.contentHash,
-        JSON.stringify(record.pendingDeleteKeys ?? []),
-      )
+      .prepare(INSERT_RECORD_SQL)
+      .bind(...recordParams(record))
       .run();
     const created = (res?.meta?.changes ?? 0) === 1;
     return { created, record: created ? clone(record) : await this.get(record.id) };
@@ -343,10 +383,7 @@ export class D1R2Store {
 
   async listQueued(limit = 50) {
     const { results } = await this.db
-      .prepare(
-        `SELECT * FROM tryon_requests WHERE status = 'queued'
-         ORDER BY created_at ASC LIMIT ?`,
-      )
+      .prepare(LIST_QUEUED_SQL)
       .bind(limit)
       .all();
     return (results ?? []).map(rowToRecord);
@@ -354,16 +391,7 @@ export class D1R2Store {
 
   async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
     const { results } = await this.db
-      .prepare(
-        `SELECT * FROM tryon_requests WHERE
-           pending_delete_keys_json != '[]'
-           OR (status = 'queued' AND created_at + ? <= ?)
-           OR (status = 'claimed' AND lease_expires_at IS NOT NULL
-               AND lease_expires_at <= ?)
-           OR (status = 'result_ready' AND result_ready_at IS NOT NULL
-               AND result_ready_at + ? <= ?)
-         ORDER BY updated_at ASC, id ASC LIMIT 200`,
-      )
+      .prepare(LIST_SWEEP_SQL)
       .bind(queuedTtlMs, nowMs, nowMs, resultTtlMs, nowMs)
       .all();
     return (results ?? []).map(rowToRecord);
@@ -375,13 +403,7 @@ export class D1R2Store {
   async addPendingDeletes(keys, nowMs) {
     for (const key of keys) {
       await this.db
-        .prepare(
-          `INSERT INTO pending_deletes (key, created_at, last_attempt_at, attempts)
-           VALUES (?, ?, ?, 1)
-           ON CONFLICT(key) DO UPDATE SET
-             last_attempt_at = excluded.last_attempt_at,
-             attempts = pending_deletes.attempts + 1`,
-        )
+        .prepare(UPSERT_PENDING_DELETE_SQL)
         .bind(key, nowMs, nowMs)
         .run();
     }
@@ -389,19 +411,10 @@ export class D1R2Store {
 
   async listPendingDeletes(limit = 200) {
     const { results } = await this.db
-      .prepare(
-        `SELECT key, created_at, last_attempt_at, attempts
-         FROM pending_deletes
-         ORDER BY last_attempt_at ASC, created_at ASC, key ASC LIMIT ?`,
-      )
+      .prepare(LIST_PENDING_DELETES_SQL)
       .bind(limit)
       .all();
-    return (results ?? []).map((row) => ({
-      key: row.key,
-      createdAt: row.created_at,
-      lastAttemptAt: row.last_attempt_at,
-      attempts: row.attempts,
-    }));
+    return (results ?? []).map(pendingRowToEntry);
   }
 
   async removePendingDeletes(keys) {
@@ -434,5 +447,338 @@ export class D1R2Store {
 
   async hasObject(key) {
     return (await this.bucket.head(key)) != null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// No-card adapter (user decision 2026-12-20: validate DO+KV before any
+// payment method is bound): a single SQLite-backed Durable Object holds
+// every request record and the pending_deletes table, Workers KV holds
+// the photo objects. Bindings must be named QUEUE_DO and PHOTOS (see
+// wrangler.toml.example). The D1/R2 adapter above is kept, not deleted;
+// exactly one adapter pair is configured at deployment time.
+//
+// Why this split is safe despite KV being eventually consistent:
+//   * All state lives in the DO. One global instance (idFromName) means
+//     every create / transition / claim is serialized in one place and
+//     runs as synchronous SQL inside transactionSync, so the atomicity
+//     guarantees match the D1 conditional UPDATE: exactly one claim
+//     wins, the claim guard (status + claimId + unexpired lease) is
+//     checked in the same UPDATE, and a duplicate create never
+//     overwrites the stored record.
+//   * Photo keys are content-addressed and immutable (see header), so a
+//     stale KV read can only return the same bytes or a miss, never
+//     different bytes. A miss surfaces as a retryable 409 in the
+//     handler, not as wrong data.
+//   * Every download is gated on the DO record status first. Once a
+//     request reaches a terminal state in the DO, a KV object that is
+//     still propagating its deletion is unreachable through the Worker
+//     even if some edge location can still read it for a while.
+//   * KV values are capped at 25 MiB; the contract caps are 5 MB per
+//     input photo, 15 MB total, 8 MB result, so one photo is always
+//     one KV value, never chunked. putObject still refuses anything
+//     over 25 MiB instead of letting KV reject it opaquely.
+//   * Every object also gets an expirationTtl backstop (inputs 8 days,
+//     result 4 days, just past the 7-day queued / 3-day result TTLs):
+//     if every explicit delete and every sweep retry somehow failed,
+//     KV still drops the photo on its own. Explicit deletes stay the
+//     primary mechanism; the TTL is only a floor under them.
+//
+// Known KV limits that shape behaviour (free tier, contract doc 9.1):
+// writes, deletes and lists are each 1,000/day, reads 100,000/day,
+// storage 1 GB, and the same key accepts at most one write per second
+// (a same-second idempotent re-upload of identical photos can get a
+// 429 from KV and surface as a 500; the App retry backoff covers it).
+// At the contract estimate (~40 requests/month, <=7 puts and <=7
+// deletes per request) this is far from binding; it is a hard stop,
+// not a billing ramp, when exceeded: operations error and the App
+// falls back to the manual queue. Nothing here auto-upgrades.
+//
+// NOT DEPLOYED AND NOT VERIFIED against real Cloudflare DO/KV as of
+// this change. The class, migration and binding usage follow the
+// documented APIs and are unit-tested against fakes backed by a real
+// SQLite engine (test/do-kv-store.test.js); deployment still needs the
+// user's explicit approval, a domain decision, and a demo-photo run
+// that verifies deletion before any real photo is uploaded.
+// ---------------------------------------------------------------------------
+
+export const QUEUE_DO_SINGLETON_NAME = "wenwen-tryon-queue";
+export const KV_MAX_VALUE_BYTES = 25 * 1024 * 1024;
+export const KV_INPUT_TTL_SECONDS = 8 * 24 * 60 * 60;
+export const KV_RESULT_TTL_SECONDS = 4 * 24 * 60 * 60;
+
+function kvTtlSecondsForKey(key) {
+  // Result objects get the shorter backstop (3-day result TTL + 1 day);
+  // inputs and anything unexpected get the longer one (7-day queued
+  // TTL + 1 day). No key this queue writes may live past 8 days.
+  return key.includes("/result-")
+    ? KV_RESULT_TTL_SECONDS
+    : KV_INPUT_TTL_SECONDS;
+}
+
+/** Durable Object class. Exported from the Worker entry (src/index.js
+ *  re-exports it) and created as a SQLite-backed class via the
+ *  new_sqlite_classes migration in wrangler.toml.example; the free
+ *  tier only allows SQLite-backed objects, never new_classes.
+ *
+ *  The class speaks a tiny internal JSON protocol over fetch(): the
+ *  adapter POSTs { op, args } and gets { result } back. The stub is
+ *  only reachable from inside this Worker, never from the network.
+ *  After the body is parsed, dispatch is fully synchronous SQL with
+ *  no await in between, and mutations run inside transactionSync, so
+ *  two operations can never interleave halfway: that is what makes
+ *  create / transition / claim atomic here. */
+export class TryonQueueDO {
+  constructor(ctx, _env) {
+    this.ctx = ctx;
+    this.sql = ctx.storage.sql;
+    // Same tables as D1 (schema.sql); the DO creates them itself, so
+    // there is no separate schema step at deployment time. One
+    // statement per exec: Cloudflare documents multi-statement exec
+    // as supported, but single statements remove any doubt about
+    // bindings/cursor semantics and let the fake in tests pin it.
+    for (const statement of CREATE_TABLE_STATEMENTS)
+      this.sql.exec(statement);
+  }
+
+  async fetch(request) {
+    let payload;
+    try {
+      payload = await request.json();
+    } catch {
+      return Response.json({ error: "invalid_json" }, { status: 400 });
+    }
+    const { op, args } = payload ?? {};
+    try {
+      // No await from here to the response: the whole operation is one
+      // synchronous critical section on this single instance.
+      const result = this.dispatch(op, args ?? {});
+      return Response.json({ result: result ?? null });
+    } catch (e) {
+      if (e instanceof TypeError)
+        return Response.json({ error: "invalid_op" }, { status: 400 });
+      // Internal detail stays inside the DO; the adapter only needs to
+      // know the operation failed so the handler can fail closed.
+      return Response.json({ error: "do_error" }, { status: 500 });
+    }
+  }
+
+  dispatch(op, args) {
+    switch (op) {
+      case "get": return this.opGet(args);
+      case "create": return this.opCreate(args);
+      case "transition": return this.opTransition(args);
+      case "listQueued": return this.opListQueued(args);
+      case "listSweepCandidates": return this.opListSweepCandidates(args);
+      case "addPendingDeletes": return this.opAddPendingDeletes(args);
+      case "listPendingDeletes": return this.opListPendingDeletes(args);
+      case "removePendingDeletes": return this.opRemovePendingDeletes(args);
+      default: throw new TypeError(`unknown op: ${op}`);
+    }
+  }
+
+  rows(sql, ...params) {
+    return this.sql.exec(sql, ...params).toArray();
+  }
+
+  opGet({ id }) {
+    if (typeof id !== "string") throw new TypeError("id must be a string");
+    const [row] = this.rows(
+      "SELECT * FROM tryon_requests WHERE id = ?", id);
+    return rowToRecord(row ?? null);
+  }
+
+  opCreate({ record }) {
+    if (!record || typeof record.id !== "string")
+      throw new TypeError("record.id must be a string");
+    return this.ctx.storage.transactionSync(() => {
+      // INSERT OR IGNORE ... RETURNING: a row comes back only when this
+      // create actually inserted, so created/conflict is decided by
+      // the same statement that writes, never by a racy pre-read.
+      const [inserted] = this.rows(
+        `${INSERT_RECORD_SQL} RETURNING *`, ...recordParams(record));
+      if (inserted) return { created: true, record: rowToRecord(inserted) };
+      const [existing] = this.rows(
+        "SELECT * FROM tryon_requests WHERE id = ?", record.id);
+      return { created: false, record: rowToRecord(existing ?? null) };
+    });
+  }
+
+  opTransition({ id, fromStates, patch, guard = null }) {
+    if (typeof id !== "string" ||
+        !Array.isArray(fromStates) || fromStates.length === 0 ||
+        !fromStates.every((s) => typeof s === "string") ||
+        !patch || typeof patch !== "object")
+      throw new TypeError("invalid transition args");
+    const { sql, params, guardParams } =
+      buildTransitionSql(fromStates, patch, guard);
+    return this.ctx.storage.transactionSync(() => {
+      // Same conditional UPDATE as D1, plus RETURNING: no row back
+      // means the race was lost (wrong status, stale claimId, or the
+      // lease had already expired at guard time) and nothing changed.
+      const [updated] = this.rows(
+        `${sql} RETURNING *`, ...params, id, ...fromStates, ...guardParams);
+      return updated ? rowToRecord(updated) : null;
+    });
+  }
+
+  opListQueued({ limit = 50 }) {
+    return this.rows(LIST_QUEUED_SQL, limit).map(rowToRecord);
+  }
+
+  opListSweepCandidates({ nowMs, queuedTtlMs, resultTtlMs }) {
+    return this.rows(
+      LIST_SWEEP_SQL, queuedTtlMs, nowMs, nowMs, resultTtlMs, nowMs,
+    ).map(rowToRecord);
+  }
+
+  opAddPendingDeletes({ keys, nowMs }) {
+    if (!Array.isArray(keys)) throw new TypeError("keys must be an array");
+    this.ctx.storage.transactionSync(() => {
+      for (const key of keys)
+        this.sql.exec(UPSERT_PENDING_DELETE_SQL, key, nowMs, nowMs);
+    });
+    return null;
+  }
+
+  opListPendingDeletes({ limit = 200 }) {
+    return this.rows(LIST_PENDING_DELETES_SQL, limit).map(pendingRowToEntry);
+  }
+
+  opRemovePendingDeletes({ keys }) {
+    if (!Array.isArray(keys)) throw new TypeError("keys must be an array");
+    if (keys.length === 0) return null;
+    const placeholders = keys.map(() => "?").join(", ");
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `DELETE FROM pending_deletes WHERE key IN (${placeholders})`, ...keys);
+    });
+    return null;
+  }
+}
+
+export class DoKvStore {
+  /** @param doNamespace DurableObjectNamespace binding (QUEUE_DO)
+   *  @param kv KVNamespace binding (PHOTOS) */
+  constructor(doNamespace, kv) {
+    if (!doNamespace || typeof doNamespace.idFromName !== "function" ||
+        typeof doNamespace.get !== "function" ||
+        !kv || typeof kv.put !== "function" ||
+        typeof kv.getWithMetadata !== "function" ||
+        typeof kv.delete !== "function" || typeof kv.list !== "function")
+      throw new Error("DoKvStore requires QUEUE_DO and PHOTOS bindings");
+    this.doNamespace = doNamespace;
+    this.kv = kv;
+    this.stub = null;
+  }
+
+  queueStub() {
+    // One global instance for the whole queue: listQueued ordering,
+    // sweep candidates and claim atomicity all assume a single
+    // serialization point. Per-request objects would need a second
+    // index to list the queue and would reintroduce the races this
+    // adapter exists to remove. Low frequency by design (contract
+    // estimate ~40 requests/month), so the single instance is not a
+    // throughput concern.
+    if (!this.stub)
+      this.stub = this.doNamespace.get(
+        this.doNamespace.idFromName(QUEUE_DO_SINGLETON_NAME));
+    return this.stub;
+  }
+
+  async rpc(op, args) {
+    const res = await this.queueStub().fetch(
+      "https://tryon-queue-do.internal/op",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op, args }),
+      },
+    );
+    if (!res.ok) throw new Error(`queue DO ${op} failed: ${res.status}`);
+    const { result } = await res.json();
+    return result ?? null;
+  }
+
+  async get(id) {
+    return this.rpc("get", { id });
+  }
+
+  async create(record) {
+    return this.rpc("create", { record });
+  }
+
+  async transition(id, fromStates, patch, guard = null) {
+    return this.rpc("transition", { id, fromStates, patch, guard });
+  }
+
+  async listQueued(limit = 50) {
+    return this.rpc("listQueued", { limit });
+  }
+
+  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
+    return this.rpc("listSweepCandidates", { nowMs, queuedTtlMs, resultTtlMs });
+  }
+
+  async addPendingDeletes(keys, nowMs) {
+    if (keys.length === 0) return;
+    await this.rpc("addPendingDeletes", { keys, nowMs });
+  }
+
+  async listPendingDeletes(limit = 200) {
+    return this.rpc("listPendingDeletes", { limit });
+  }
+
+  async removePendingDeletes(keys) {
+    if (keys.length === 0) return;
+    await this.rpc("removePendingDeletes", { keys });
+  }
+
+  async putObject(key, bytes, contentType) {
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (view.byteLength > KV_MAX_VALUE_BYTES)
+      throw new Error(
+        `object exceeds the 25 MiB KV value limit: ${view.byteLength} bytes`);
+    // KV takes an ArrayBuffer; copy out of the view so a subarray can
+    // never leak neighbouring bytes into the stored value.
+    const buffer = view.buffer.slice(
+      view.byteOffset, view.byteOffset + view.byteLength);
+    await this.kv.put(key, buffer, {
+      metadata: { contentType },
+      expirationTtl: kvTtlSecondsForKey(key),
+    });
+  }
+
+  async getObject(key) {
+    const { value, metadata } = await this.kv.getWithMetadata(key, {
+      type: "arrayBuffer",
+    });
+    if (value == null) return null;
+    return {
+      bytes: new Uint8Array(value),
+      contentType: metadata?.contentType ?? "application/octet-stream",
+    };
+  }
+
+  async deleteObject(key) {
+    await this.kv.delete(key);
+    // Confirm the delete is at least visible where it was issued. KV
+    // deletes propagate globally over up to ~60 seconds, so this
+    // cannot prove every edge location has dropped the value; what it
+    // does prove is the delete landed. If the key is still listed
+    // here, throw so the caller records it in pending_deletes and the
+    // scheduled sweep retries, instead of reporting a deletion that
+    // has not happened. Terminal DO status already blocks downloads
+    // in the meantime (see the adapter header).
+    if (await this.hasObject(key))
+      throw new Error("KV delete not yet visible, will retry via sweep");
+  }
+
+  async hasObject(key) {
+    // KV has no head(); list with the key as prefix and match exactly.
+    // The exact key sorts before any longer key it prefixes, so a
+    // small limit cannot hide it behind neighbours.
+    const { keys } = await this.kv.list({ prefix: key, limit: 10 });
+    return (keys ?? []).some((entry) => entry.name === key);
   }
 }

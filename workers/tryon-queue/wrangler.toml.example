@@ -1,34 +1,71 @@
 # Example configuration only. NOT DEPLOYED.
-# Copy to wrangler.toml at deployment time (after the #262 contract/cost
-# decision, a domain decision, and the user's explicit approval), fill in
-# the real D1 database id, and set secrets with `wrangler secret put`.
-# Never commit a real wrangler.toml with ids, never put tokens in this file.
+# Copy to wrangler.toml at deployment time (after the user's explicit
+# approval and a domain decision), fill in the real KV namespace id,
+# and set secrets with `wrangler secret put`.
+# Never commit a real wrangler.toml with ids, never put tokens here.
+#
+# Storage decision (user, 2026-12-20): validate Durable Objects + KV
+# first, without binding a payment method. Records and pending_deletes
+# live in one SQLite-backed Durable Object (atomic create / claim /
+# transition); photos live in KV. The D1 + R2 pair at the bottom is
+# kept as a commented alternative - configure exactly one pair. If
+# both pairs are present the Worker prefers DO + KV; switching pairs
+# with live requests queued would orphan their records, so only
+# switch when the queue is empty.
 name = "wenwen-tryon-queue"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
 # No routes / custom domain here on purpose: workers.dev subdomain vs
-# custom domain is undecided (#262). Do not hardcode a production address
-# in the App before that decision.
+# custom domain is undecided (#261). Do not hardcode a production
+# address in the App before that decision.
 
 [vars]
 # Soft per-token rate limit (per isolate, per minute). See README limits.
 RATE_LIMIT_PER_MINUTE = "120"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "wenwen-tryon-queue"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+# --- Durable Object: request records + pending_deletes (SQLite) ---
+[[durable_objects.bindings]]
+name = "QUEUE_DO"
+class_name = "TryonQueueDO"
 
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "wenwen-tryon-queue-photos"
+# SQLite-backed class. The free tier only allows SQLite-backed
+# Durable Objects; never change this to new_classes (KV-backed).
+# After the first deploy, never edit or reuse tag "v1": later class
+# changes get a new migration tag.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TryonQueueDO"]
 
-# Scheduled sweep: expire queued (7d) / result_ready (3d), recover claim
-# leases (2h), retry pending object deletes.
+# --- KV: photo objects (one photo per value, <= 8 MB by contract) ---
+# Create with: wrangler kv namespace create PHOTOS
+# then paste the printed id here in the real wrangler.toml.
+[[kv_namespaces]]
+binding = "PHOTOS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Scheduled sweep: expire queued (7d) / result_ready (3d), recover
+# claim leases (2h), retry pending object deletes.
 [triggers]
 crons = ["*/15 * * * *"]
 
 # Secrets (set via `wrangler secret put`, never in this file):
 #   APP_TOKEN       App-side bearer token
 #   OPERATOR_TOKEN  side-chat operator bearer token (must differ)
+
+# --- Alternative pair, kept but not configured: D1 + R2 ---
+# Enabling R2 is expected to require a payment method on the account
+# (contract doc section 9.1); that is exactly what the DO + KV path
+# avoids. To use this pair instead, uncomment both blocks, remove the
+# DO/KV blocks above, create the database and bucket, and apply
+# schema.sql to D1. The DO path needs no schema step: TryonQueueDO
+# creates the same tables itself.
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "wenwen-tryon-queue"
+# database_id = "REPLACE_WITH_D1_DATABASE_ID"
+#
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "wenwen-tryon-queue-photos"
