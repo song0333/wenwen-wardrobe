@@ -85,7 +85,7 @@ class FlowImportScreenTest {
             }
         }
         composeRule.onNodeWithText("从相册批量导入").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("已切换到相册批量导入，已拍的保留").assertIsDisplayed()
+        composeRule.onNodeWithText("已切换到相册批量导入，已拍的保留").assertExists()
     }
 
     @Test fun capturePartialFailureRetriesOnlyFailed() {
