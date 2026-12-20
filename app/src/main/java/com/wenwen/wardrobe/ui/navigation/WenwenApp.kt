@@ -997,8 +997,8 @@ fun WenwenApp(
         }
     }
     // 06/16/17 真数据接线（Refs #57 线 C）：相册选图/系统相机拍照后逐张
-    // 复制压缩三档 WebP 进应用目录，模拟识别带演示标签，拍完汇总高置信
-    // 直入库 Room、低置信进待确认队列落盘，17 页确认后真写 Room。
+    // 复制压缩三档 WebP 进应用目录，模拟识别带演示标签，拍完汇总一律
+    // 进待确认队列落盘（高置信也不直入库，Issue #300），17 页确认后真写 Room。
     // itemRepository 或 photoStore 为空时（预览/旧测试）保持原演示接线。
     val intakeReal = itemRepository != null && photoStore != null
     val intakeStore = remember(context, intakeQueueStore) {
@@ -4354,31 +4354,6 @@ fun WenwenApp(
                             navigator.navigate(WenwenRoute.PendingConfirm)
                         }
                     },
-                    onCorrectDirectImported = { shot ->
-                        if (intakeReal && intakeService != null) {
-                            // 直入库纠正沿用同一单品 id 回队首，确认时原位更新。
-                            val item = (shot.recognition ?: shot.toPendingItem())
-                                .copy(itemId = shot.itemId)
-                            scope.launch {
-                                try {
-                                    val queue = withContext(intakePersistDispatcher) {
-                                        intakePersistMutex.withLock {
-                                            intakeService.enqueueCorrection(item)
-                                        }
-                                    }
-                                    intakeQueue = refreshPhotoPaths(queue)
-                                    openPendingQueue()
-                                } catch (e: Exception) {
-                                    intakeLoadError = "纠正入口没打开，已入库的件不受影响"
-                                }
-                            }
-                        } else {
-                            pendingState = PendingUiState.Content(
-                                listOf(shot.toPendingItem()),
-                            )
-                            navigator.navigate(WenwenRoute.PendingConfirm)
-                        }
-                    },
                     modifier = Modifier.fillMaxSize(),
                     externalShots = if (intakeReal) intakeShots else null,
                     cameraDenied = if (intakeReal) intakeCameraDenied else null,
@@ -4427,8 +4402,7 @@ fun WenwenApp(
                                     val result = withContext(intakePersistDispatcher) {
                                         intakePersistMutex.withLock {
                                             intakeService.commitSummary(
-                                                summary.directImported +
-                                                    summary.pending + summary.failed,
+                                                summary.pending + summary.failed,
                                             )
                                         }
                                     }
@@ -4440,15 +4414,13 @@ fun WenwenApp(
                                     // 已分流的件离开草稿，失败件保留草稿可重试；
                                     // 提交期间新选的照片不在本批，保留不动。
                                     val submittedIds = (
-                                        summary.directImported + summary.pending +
-                                            summary.failed
+                                        summary.pending + summary.failed
                                         ).map { it.id }.toSet()
                                     intakeShots = result.failed +
                                         intakeShots.filter { it.id !in submittedIds }
                                     persistDraft(intakeShots)
                                     done(
                                         com.wenwen.wardrobe.ui.flowimport.IntakeSummary(
-                                            directImported = result.directImported,
                                             pending = result.pending,
                                             failed = result.failed,
                                         ),

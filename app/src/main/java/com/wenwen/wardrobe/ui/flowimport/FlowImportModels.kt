@@ -29,10 +29,13 @@ import com.wenwen.wardrobe.domain.model.Thickness
  * 16 录入过程 + 17 待确认表单的状态与纯逻辑（Issue #85）。
  *
  * 规则来源 docs/FLOW-DESIGN-SPEC.md 16/17 节与通用规则：
- * 高置信直入库、低置信进待确认；必填最多三项（品类拉框、名称填框、季节胶囊，Issue #144）；
+ * 分流口径（Issue #300 登记，用户 2026-12-20 裁决）：识别结果
+ * 一律进待确认总览，高置信也不直入库，在总览一键批量确认；
+ * 中置信必填必核对，季节等必填缺失留队列。必填最多三项
+ * （品类拉框、名称填框、季节胶囊，Issue #144）；
  * 不确定处标出；跳过保留队列；部分失败分列成功与失败，不整批回滚，
  * 只重试失败件；照片复制失败/空间不足不显示已入库；
- * 录入未完成退出存草稿，再进恢复；直入库可从汇总查看并修改纠正。
+ * 录入未完成退出存草稿，再进恢复。
  * 数据先模拟，接口形状按真服务预留。本文件不接导航、不碰数据层。
  */
 
@@ -52,7 +55,7 @@ data class CapturedShot(
     val photoHash: String? = null,
     /** 缩略图档文件路径，16 页缩略图显示真实照片。 */
     val thumbPath: String? = null,
-    /** 汇总直入库成功后对应的衣橱单品 id。 */
+    /** 历史直入库或纠正件对应的衣橱单品 id，只作对账与同 id 更新。 */
     val itemId: String? = null,
     /** 识别预填结果，汇总分流和待确认表单共用同一份。 */
     val recognition: PendingItem? = null,
@@ -69,19 +72,24 @@ data class CapturedShot(
     val retrySourceUri: String?
         get() = if (photoHash == null) sourceUri else null
 
-    /** 高置信才直入库；识别中、失败、低置信都不算直入库。 */
-    val isDirectImport: Boolean
+    /**
+     * 高置信（不低于 0.90）：必填齐时进总览即可一键批量确认，
+     * 不直入库（Issue #300）。识别中、失败不算高置信。
+     */
+    val isHighConfidence: Boolean
         get() = status == ShotStatus.READY &&
             (confidence ?: 0f) >= FlowImportController.HIGH_CONFIDENCE
 }
 
-/** 结束汇总：直入库、待确认、失败三列分开，失败不拖成功件回滚。 */
+/**
+ * 结束汇总：待确认与失败分列，失败不拖成功件回滚。
+ * 高置信件也在待确认列，进总览一键确认，不直入库（Issue #300）。
+ */
 data class IntakeSummary(
-    val directImported: List<CapturedShot>,
     val pending: List<CapturedShot>,
     val failed: List<CapturedShot>,
 ) {
-    val total: Int get() = directImported.size + pending.size + failed.size
+    val total: Int get() = pending.size + failed.size
     val hasPartialFailure: Boolean get() = failed.isNotEmpty() && total > failed.size
 }
 
@@ -162,15 +170,12 @@ class FlowImportController(
     }
 
     /**
-     * 拍完了进汇总：高置信直入库，低置信和识别中进待确认，失败单列。
+     * 拍完了进汇总：识别完成与识别中的一律进待确认总览，
+     * 高置信也不直入库（Issue #300），失败单列。
      * 识别中不假装完成，先进待确认队列等结果，不丢件。
      */
     fun finish(): IntakeSummary = IntakeSummary(
-        directImported = _shots.filter { it.isDirectImport },
-        pending = _shots.filter {
-            it.status == ShotStatus.RECOGNIZING ||
-                (it.status == ShotStatus.READY && !it.isDirectImport)
-        },
+        pending = _shots.filter { it.status != ShotStatus.FAILED },
         failed = failedShots,
     )
 
@@ -257,7 +262,7 @@ data class PendingItem(
     val lowConfidenceReason: String? = null,
     /** 模拟识别结果带演示标签，真 AI 接线后为 false。 */
     val isDemoRecognition: Boolean = false,
-    /** 直入库纠正时对应的已入库单品 id，确认时同 id 更新。 */
+    /** 纠正已入库件时对应的单品 id，确认时同 id 更新。 */
     val itemId: String? = null,
     val colorName: String? = null,
     val colorHex: String? = null,
@@ -402,16 +407,6 @@ sealed interface PendingUiState {
     data class Error(val message: String) : PendingUiState
 
     data class Content(val items: List<PendingItem>) : PendingUiState
-
-    /**
-     * 入库结果汇总：直入库件给查看并修改入口纠正，
-     * 待确认和失败分列，不整批回滚。
-     */
-    data class Summary(
-        val directImported: List<PendingItem>,
-        val pendingLeft: Int,
-        val failed: List<CapturedShot> = emptyList(),
-    ) : PendingUiState
 }
 
 /** 待确认总览筛选（Issue #234）：全部、低把握、缺必填、冲突，可重叠计数。 */
@@ -783,10 +778,10 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
     }
 
     /**
-     * 直入库纠正：把已直入库的件放回队首重新确认，
-     * 汇总里的查看并修改入口走这里。
+     * 纠正已入库件：放回队首重新确认，确认时同 id 更新。
+     * 分流不再直入库（Issue #300），本入口只服务纠正通道。
      */
-    fun correctDirectImported(item: PendingItem) {
+    fun requeueForCorrection(item: PendingItem) {
         _confirmed.removeAll { it.id == item.id }
         _queue.removeAll { it.id == item.id }
         _queue.add(0, item)

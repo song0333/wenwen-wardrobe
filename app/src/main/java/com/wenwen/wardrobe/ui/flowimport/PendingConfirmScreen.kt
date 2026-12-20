@@ -78,7 +78,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * 17 待确认表单。拿不准才确认，必填最多三项：品类拉框、名称填框、季节胶囊
  * （Issue #144）；自动标签胶囊点开拉框改，更多参数折叠，低置信标请核对；
  * 总览筛选加逐件表单、上一件下一件、删除可撤销、照片放大；
- * 确认前不参与推荐和洗牌；直入库汇总给查看并修改入口纠正。
+ * 确认前不参与推荐和洗牌。高置信件也在总览一键批量确认，不直入库（Issue #300）。
  *
  * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
  * 主按钮 y700。裁剪旋转空入口已移除（Issue #234）；衣物占位用共享集 dress 语义图标。
@@ -143,9 +143,6 @@ fun PendingConfirmScreen(
         }
     }
     var version by remember { mutableStateOf(0) }
-    var showSummary by remember {
-        mutableStateOf(initialState is PendingUiState.Summary)
-    }
     var confirming by remember { mutableStateOf(false) }
     // 总览是入口（Issue #234）：先看全队列筛选计数，点件进逐件表单。
     // 重拍失败反馈在逐件表单里，带反馈进来直接进详情，不让总览挡住恢复操作。
@@ -252,12 +249,10 @@ fun PendingConfirmScreen(
     val finished = initialState is PendingUiState.Content && controller.current == null &&
         (controller.confirmed.isNotEmpty() || controller.sessionDeletedCount > 0)
     val showBatchAction = !inDetail && !finished &&
-        initialState is PendingUiState.Content && controller.current != null &&
-        !(showSummary && initialState is PendingUiState.Summary)
+        initialState is PendingUiState.Content && controller.current != null
     // 主按钮与逐件导航固定在底部：参数区再长也不把它们推出首屏。
     val showActions = inDetail && initialState !is PendingUiState.Loading &&
         !(initialState is PendingUiState.Error && controller.current == null) &&
-        !(showSummary && initialState is PendingUiState.Summary) &&
         controller.current != null
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -272,7 +267,6 @@ fun PendingConfirmScreen(
         FlowHeader(
             title = "待确认",
             subtitle = when {
-                showSummary -> "入库结果，错了可以改"
                 finished -> "都处理完了"
                 inDetail && remaining > 0 -> "拿不准才要确认 · 还剩 $remaining 件"
                 remaining > 0 -> "共 $remaining 件，点一件开始核对"
@@ -301,28 +295,6 @@ fun PendingConfirmScreen(
                         onRetryLoad()
                         statusText = "正在重新读取，已填的选择保留"
                     }
-                }
-            }
-            showSummary && initialState is PendingUiState.Summary -> {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    SummaryContent(
-                        summary = initialState,
-                        onCorrect = { item ->
-                            controller.correctDirectImported(item)
-                            showSummary = false
-                            inDetail = true
-                            refresh("已把${item.name}放回待确认，改完再确认入库")
-                        },
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    MuseImportSummaryView(
-                        title = "接下来去哪",
-                        detail = "待确认还剩 ${initialState.pendingLeft} 件，入库的件在衣橱里。",
-                        primaryLabel = if (onGoWardrobe != null) "去衣橱看看" else null,
-                        onPrimary = onGoWardrobe,
-                        secondaryLabel = if (onGoToday != null) "回今日" else null,
-                        onSecondary = onGoToday,
-                    )
                 }
             }
             finished -> {
@@ -1681,60 +1653,6 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
             maxLines = 1,
             softWrap = false,
         )
-    }
-}
-
-@Composable
-private fun SummaryContent(
-    summary: PendingUiState.Summary,
-    onCorrect: (PendingItem) -> Unit,
-) {
-    val colors = LocalWenwenColors.current
-    Column(Modifier.fillMaxWidth()) {
-        FlowMessageCard(
-            "直入库 ${summary.directImported.size} 件，待确认还剩 ${summary.pendingLeft} 件，" +
-                "失败 ${summary.failed.size} 件。成功件已保留，不整批回滚。",
-            null,
-        ) {}
-        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-        summary.directImported.forEach { item ->
-            Row(
-                Modifier.fillMaxWidth().height(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        item.name,
-                        style = WenwenTokens.Typography.body
-                            .copy(fontWeight = FontWeight.Medium),
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        "已直入库",
-                        style = WenwenTokens.Typography.caption,
-                        color = colors.textSecondary,
-                    )
-                }
-                FlowChip(
-                    label = "查看并修改",
-                    selected = false,
-                    onClick = { onCorrect(item) },
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        summary.failed.forEach { shot ->
-            Text(
-                "${shot.label}：${shot.failureReason ?: "识别失败"}，没有入库",
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
     }
 }
 

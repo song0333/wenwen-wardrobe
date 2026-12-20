@@ -50,17 +50,19 @@ class FlowImportScreenTest {
         composeRule.onNodeWithText("已删除第4件").assertIsDisplayed()
     }
 
-    @Test fun captureFinishShowsSplitSummary() {
+    @Test fun captureFinishSendsAllToPendingOverview() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) { CaptureFlowScreen(onBack = {}, initialState = demoCaptureState) }
         }
         composeRule.onNodeWithText("拍完了，去确认（3）").performClick()
+        // 高置信件也不直入库（Issue #300）：3 件全进总览一键确认。
         composeRule.onNodeWithText(
-            "拍完了：直入库 1 件，待确认 2 件，失败 0 件。",
+            "拍完了：待确认 3 件，失败 0 件。高置信的到总览一键确认。",
             substring = true,
         ).assertIsDisplayed()
-        composeRule.onNodeWithText("查看并修改").assertIsDisplayed()
-        composeRule.onNodeWithText("去确认待确认的 2 件").assertIsDisplayed()
+        composeRule.onNodeWithText("直入库", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("查看并修改").assertDoesNotExist()
+        composeRule.onNodeWithText("去总览确认 3 件").assertIsDisplayed()
     }
 
     @Test fun captureEmptyDisablesFinishAndDeniedOffersAlbum() {
@@ -150,33 +152,6 @@ class FlowImportScreenTest {
         composeRule.onNodeWithText("还差品类、季节，填完就能入库").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("春").performClick()
         composeRule.onNodeWithText("还差品类，填完就能入库").assertIsDisplayed()
-    }
-
-    @Test fun pendingSummaryOffersCorrection() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                PendingConfirmScreen(
-                    onBack = {},
-                    initialState = PendingUiState.Summary(
-                        directImported = listOf(
-                            PendingItem(
-                                id = "a",
-                                name = "米白针织开衫",
-                                aiLine = "米白针织开衫，适合春秋",
-                                confidencePercent = 96,
-                                categoryLabel = "上衣 · 针织衫",
-                            ),
-                        ),
-                        pendingLeft = 2,
-                        failed = listOf(
-                            CapturedShot("b", "第2件", ShotStatus.FAILED, null, "空间不足"),
-                        ),
-                    ),
-                )
-            }
-        }
-        composeRule.onNodeWithText("查看并修改").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("米白针织开衫，适合春秋").assertIsDisplayed()
     }
 
     @Test fun pendingEmptyState() {

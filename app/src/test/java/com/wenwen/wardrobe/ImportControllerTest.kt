@@ -15,17 +15,22 @@ class ImportControllerTest {
         val c = ImportController(24)
         assertEquals(80, c.percent)
         assertFalse(c.isComplete)
-        repeat(6) { c.recordRecognized(confident = true) }
+        // 识别一律进待确认，高置信也不直入库（Issue #300）：
+        // 确认前已录入数不动，逐件确认后才涨。
+        repeat(6) { c.recordRecognized() }
+        assertEquals(24, c.importedCount)
+        assertEquals(6, c.pendingCount)
+        repeat(6) { assertTrue(c.confirmPending()) }
         assertEquals(30, c.importedCount)
         assertEquals(100, c.percent)
         assertTrue(c.isComplete)
-        c.recordRecognized(confident = true)
+        c.recordRecognized()
         assertEquals(100, c.percent)
     }
 
-    @Test fun lowConfidenceGoesToPendingAndConfirmMovesIt() {
+    @Test fun recognizedGoesToPendingAndConfirmMovesIt() {
         val c = ImportController(24)
-        c.recordRecognized(confident = false)
+        c.recordRecognized()
         assertEquals(24, c.importedCount)
         assertEquals(1, c.pendingCount)
         assertTrue(c.confirmPending())
@@ -37,11 +42,11 @@ class ImportControllerTest {
     @Test fun batchAdvancesOneByOne() {
         val c = ImportController(0)
         c.startBatch(3)
-        assertFalse(c.advanceBatch(confident = true))
-        assertFalse(c.advanceBatch(confident = false))
-        assertTrue(c.advanceBatch(confident = true))
-        assertEquals(2, c.importedCount)
-        assertEquals(1, c.pendingCount)
+        assertFalse(c.advanceBatch())
+        assertFalse(c.advanceBatch())
+        assertTrue(c.advanceBatch())
+        assertEquals(0, c.importedCount)
+        assertEquals(3, c.pendingCount)
         assertEquals(3, c.batchDone)
     }
 

@@ -77,7 +77,6 @@ fun CaptureFlowScreen(
     onAlbumImport: () -> Unit = {},
     onFinish: (IntakeSummary) -> Unit = {},
     onSaveDraft: (FlowImportDraft) -> Unit = {},
-    onCorrectDirectImported: (CapturedShot) -> Unit = {},
     onRetryOpenCamera: () -> Unit = {},
     onShotCaptured: (CapturedShot) -> Unit = {},
     onGoPending: (IntakeSummary) -> Unit = {},
@@ -213,10 +212,6 @@ fun CaptureFlowScreen(
                         }
                     },
                     onGoPending = { onGoPending(summary!!) },
-                    onCorrectDirect = { shot ->
-                        onCorrectDirectImported(shot)
-                        statusText = "打开${shot.label}查看并修改"
-                    },
                     onManualFillFailed = onManualFillFailed?.let { manual ->
                         { shot: CapturedShot ->
                             // 先清汇总快照：手动填成功后这一件离开草稿，
@@ -360,7 +355,7 @@ fun CaptureFlowScreen(
                 Spacer(Modifier.height(24.dp))
                 FlowPrimaryButton(
                     text = if (committing) {
-                        "正在入库…"
+                        "正在进待确认…"
                     } else {
                         "拍完了，去确认（${shots.size}）"
                     },
@@ -370,24 +365,23 @@ fun CaptureFlowScreen(
                         val result = controller.finish()
                         if (onFinishRequest != null) {
                             committing = true
-                            statusText = "正在分流：高置信直入库，拿不准进待确认"
+                            statusText = "正在进待确认：高置信到总览一键确认"
                             onFinishRequest(result) { committed ->
                                 committing = false
                                 if (committed == null) {
-                                    statusText = "入库没成功，照片和已拍的都保留，再试一次"
+                                    statusText = "进待确认没成功，照片和已拍的都保留，再试一次"
                                 } else {
                                     summary = committed
                                     onFinish(committed)
-                                    statusText = "直入库 ${committed.directImported.size} 件，" +
-                                        "待确认 ${committed.pending.size} 件，" +
+                                    statusText = "待确认 ${committed.pending.size} 件，" +
                                         "失败 ${committed.failed.size} 件"
                                 }
                             }
                         } else {
                             summary = result
                             onFinish(result)
-                            statusText = "直入库 ${result.directImported.size} 件，" +
-                                "待确认 ${result.pending.size} 件，失败 ${result.failed.size} 件"
+                            statusText = "待确认 ${result.pending.size} 件，" +
+                                "失败 ${result.failed.size} 件"
                         }
                     },
                 )
@@ -641,54 +635,17 @@ private fun CaptureSummary(
     summary: IntakeSummary,
     onRetryFailed: () -> Unit,
     onGoPending: () -> Unit,
-    onCorrectDirect: (CapturedShot) -> Unit,
     onManualFillFailed: ((CapturedShot) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     Column(Modifier.fillMaxWidth()) {
         FlowMessageCard(
-            "拍完了：直入库 ${summary.directImported.size} 件，" +
-                "待确认 ${summary.pending.size} 件，失败 ${summary.failed.size} 件。" +
+            "拍完了：待确认 ${summary.pending.size} 件，" +
+                "失败 ${summary.failed.size} 件。高置信的到总览一键确认。" +
                 if (summary.hasPartialFailure) "成功件已保留，不整批回滚。" else "",
             null,
         ) {}
         Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-        if (summary.directImported.isNotEmpty()) {
-            Text(
-                "已直入库 ${summary.directImported.size} 件，识别错了可以改",
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
-            summary.directImported.forEach { shot ->
-                Row(
-                    Modifier.fillMaxWidth().height(64.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${shot.label} · 已直入库" +
-                            if (shot.recognition?.isDemoRecognition == true) {
-                                " · 演示识别"
-                            } else {
-                                ""
-                            },
-                        style = WenwenTokens.Typography.body,
-                        color = colors.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlowChip(
-                        label = "查看并修改",
-                        selected = false,
-                        onClick = { onCorrectDirect(shot) },
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
         if (summary.failed.isNotEmpty()) {
             summary.failed.forEach { shot ->
                 Text(
@@ -712,7 +669,7 @@ private fun CaptureSummary(
         if (summary.pending.isNotEmpty()) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             FlowPrimaryButton(
-                text = "去确认待确认的 ${summary.pending.size} 件",
+                text = "去总览确认 ${summary.pending.size} 件",
                 onClick = onGoPending,
             )
         }

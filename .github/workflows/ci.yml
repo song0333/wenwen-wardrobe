@@ -284,6 +284,10 @@ jobs:
           python3 scripts/test-auto-release-workflows.py
           bash scripts/test-create-pending-tags.sh
           bash scripts/test-publish-update-channel.sh
+      - name: Test entry measure script
+        # 20 件样本测量计数自测（Issue #300）：合成夹具只验算术，
+        # 不代表真机达成，口径见 docs/ENTRY-MEASURE-300.md。
+        run: python3 scripts/entry-measure-300.py --self-test
       - name: Test tryon operator scripts
         # 旁聊领取工具零依赖 Node 脚本：单测 + 本地端到端自检
         # （MemoryStore 起真实接口，建请求到删除审计完整圈，#266）

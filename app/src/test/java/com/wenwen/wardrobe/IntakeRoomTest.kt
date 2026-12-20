@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 线 C 真入库：汇总直入库与 17 页确认都真写 Room，队列落盘可恢复。 */
+/** 线 C 真入库：汇总全进待确认队列，17 页确认才真写 Room，队列落盘可恢复。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class IntakeRoomTest {
@@ -58,14 +58,14 @@ class IntakeRoomTest {
         tags = listOf("针织"),
     )
 
-    @Test fun directImportAndConfirmWriteRealRoomRows() = runBlocking {
-        val direct = pending("pending-direct", "a".repeat(64))
+    @Test fun commitQueuesAllAndConfirmWritesRealRoomRows() = runBlocking {
+        val high = pending("pending-high", "a".repeat(64))
         val low = pending("pending-low", "b".repeat(64))
         val result = service.commitSummary(
             listOf(
                 CapturedShot(
                     "s1", "第1件", ShotStatus.READY, 0.96f,
-                    photoHash = direct.photoHash, recognition = direct,
+                    photoHash = high.photoHash, recognition = high,
                 ),
                 CapturedShot(
                     "s2", "第2件", ShotStatus.READY, 0.82f,
@@ -73,17 +73,22 @@ class IntakeRoomTest {
                 ),
             ),
         )
-        assertEquals(1, result.directImported.size)
-        assertEquals(1, result.pending.size)
+        // 高置信也不直入库（Issue #300）：两件都在队列，Room 还没有行。
+        assertEquals(2, result.pending.size)
         val repo = RoomItemRepository(db)
-        val afterDirect = repo.observeItems().first()
-        assertEquals(1, afterDirect.size)
-        assertEquals("a".repeat(64), afterDirect.single().photoHash)
-        assertEquals(listOf(low), store.loadPending())
+        assertTrue(repo.observeItems().first().isEmpty())
+        assertEquals(listOf(high, low), store.loadPending())
 
+        // 总览确认后才写 Room，两件都确认成两行。
+        val savedHigh = service.confirmPending(store.loadPending().first())
         val saved = service.confirmPending(store.loadPending().single())
         val afterConfirm = repo.observeItems().first()
         assertEquals(2, afterConfirm.size)
+        assertTrue(
+            afterConfirm.any {
+                it.id == savedHigh.id && it.photoHash == "a".repeat(64)
+            },
+        )
         assertTrue(afterConfirm.any { it.id == saved.id && it.photoHash == "b".repeat(64) })
         assertTrue(store.loadPending().isEmpty())
     }
