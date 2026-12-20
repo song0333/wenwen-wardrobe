@@ -4201,22 +4201,34 @@ fun WenwenApp(
                                             itemRepository.deleteItem(data.id)
                                             // 删单品即撤销其试穿缓存标记，
                                             // 服务端删除待下次队列交互重试；
-                                            // 撤销删除不恢复该标记。
-                                            tryOnSemiAuto.onItemPhotosRemoved(
-                                                data.id,
-                                                System.currentTimeMillis(),
-                                            )
+                                            // 撤销删除不恢复该标记。标记撤销
+                                            // 失败不推翻已落库的删除，只明示
+                                            // 待重试，不假报这件还在。
+                                            runCatching {
+                                                tryOnSemiAuto
+                                                    .onItemPhotosRemoved(
+                                                        data.id,
+                                                        System
+                                                            .currentTimeMillis(),
+                                                    )
+                                            }.isFailure
                                         }
                                     } else {
                                         demoStore.applyDetail(data, deleted = true)
                                         demoVersion++
+                                        false
                                     }
                                 }
                             }
                             result.fold(
-                                onSuccess = {
+                                onSuccess = { markerCleanupFailed ->
                                     detailDeletedSnapshot = data to persisted
-                                    detailExternalMessage = null
+                                    detailExternalMessage =
+                                        if (markerCleanupFailed) {
+                                            "已删除，试穿标记待下次重试撤销"
+                                        } else {
+                                            null
+                                        }
                                     true
                                 },
                                 onFailure = {
