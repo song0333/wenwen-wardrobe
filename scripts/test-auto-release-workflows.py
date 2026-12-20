@@ -110,4 +110,16 @@ check("publish 永不自动打破过期锁人工清理",
       and "打破接管" not in publish
       and "已接管" not in publish)
 
+# Codex 终审 P1：PUBLISH_LOCK_STALE_SECONDS 非法值（0、负数、
+# 前导零 08、非数字、超大溢出）启动即 fail-closed 拒绝，
+# 不静默回退默认 1800；校验在抢锁与克隆之前、只校验一次，
+# 抢锁与续租共用同一已校验值。
+check("publish 非法STALE阈值fail-closed",
+      "LOCK_STALE_SECONDS" in publish
+      and "^[1-9][0-9]{0,9}$" in publish
+      and "PUBLISH_LOCK_STALE_SECONDS 不合法" in publish
+      and "stale=1800" not in publish
+      and publish.index("LOCK_STALE_SECONDS")
+      < publish.index("git clone"))
+
 raise SystemExit(1 if failed else 0)

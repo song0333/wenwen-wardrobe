@@ -58,6 +58,14 @@ set -euo pipefail
 #   在途写入会与接管者交错。锁龄超阈值 fail-closed 立即
 #   报错并给出人工清理办法：人先确认自动与手动发布都不在
 #   跑，再删锁 ref 后重跑。宁可停发等人工，不冒交错写风险。
+# - 疑似死锁阈值配置 fail-closed（Codex 终审 P1）：
+#   PUBLISH_LOCK_STALE_SECONDS 设了就必须是无前导零的正
+#   整数秒（默认 1800、空值同默认、上限 10 位防算术溢出）。
+#   0 会让活锁一被等待就误判疑似死锁；负数、非数字原先被
+#   静默改回默认照常发布，掩盖配置错误；08 这类前导零值
+#   进 bash 算术按八进制解析，续租间隔推导报错、心跳根本
+#   没启动却照常发布，慢上传必被等锁方误判。非法值启动即
+#   报错拒绝：不抢锁、不改资产、不推渠道，不回退默认值。
 # - 锁续租与隔离（Wangmin P2，续租保留）：持锁期间后台心跳
 #   按 PUBLISH_LOCK_RENEW_SECONDS（默认疑似死锁阈值的三分
 #   之一、上限 300 秒）带 lease 核对续租锁提交时间，锁龄
@@ -78,6 +86,14 @@ VERSION="${TAG#v}"
 APK="wenwen-wardrobe-v${VERSION}.apk"
 SOURCE_REPO="${SOURCE_REPO:-song0333/wenwen-wardrobe}"
 UPDATE_REPO="${UPDATE_REPO:-song0333/wenwen-wardrobe-updates}"
+# 疑似死锁阈值先校验再做任何事（Codex 终审 P1，见文件头）：
+# 非法值 fail-closed 拒绝发布，不静默回退默认、不抢锁。
+LOCK_STALE_SECONDS="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
+if [[ ! "$LOCK_STALE_SECONDS" =~ ^[1-9][0-9]{0,9}$ ]]; then
+  printf 'PUBLISH_LOCK_STALE_SECONDS 不合法（%q）：必须是无前导零的正整数秒（默认 1800），拒绝发布，渠道与资产不动；改对配置后重跑\n' \
+    "$LOCK_STALE_SECONDS" >&2
+  exit 1
+fi
 WORK_DIR="$(mktemp -d)"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # 同 tag 互斥锁（见文件头）：LOCK_HELD_SHA 非空表示本进程持锁，
@@ -185,8 +201,7 @@ print_manual_lock_cleanup() {
 acquire_publish_lock() {
   local timeout="${PUBLISH_LOCK_TIMEOUT_SECONDS:-300}"
   local poll="${PUBLISH_LOCK_POLL_SECONDS:-5}"
-  local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
-  case "$stale" in ''|*[!0-9]*) stale=1800 ;; esac
+  local stale="$LOCK_STALE_SECONDS"
   local deadline=$(( $(date +%s) + timeout ))
   LOCK_OWNER="${GITHUB_RUN_ID:-manual}-$$-$RANDOM"
   local owner="$LOCK_OWNER"
@@ -257,9 +272,8 @@ acquire_publish_lock() {
 # 校验会报错停写。续租只做 commit-tree 加
 # push，不碰工作区与 index，与主进程的渠道提交不冲突。
 start_lock_heartbeat() {
-  local stale="${PUBLISH_LOCK_STALE_SECONDS:-1800}"
+  local stale="$LOCK_STALE_SECONDS"
   local renew="${PUBLISH_LOCK_RENEW_SECONDS:-}"
-  case "$stale" in ''|*[!0-9]*) stale=1800 ;; esac
   case "$renew" in *[!0-9]*) renew="" ;; esac
   if [ -z "$renew" ] || [ "$renew" -eq 0 ]; then
     renew=$((stale / 3))

@@ -603,6 +603,52 @@ check "丢锁后不回滚旧批次" "$?"
 check "丢锁回滚对方的锁未被删除" "$?"
 
 
+# 25 Codex 终审 P1：PUBLISH_LOCK_STALE_SECONDS 非法值必须
+# fail-closed。0 会让活锁一被等就误判疑似死锁；负数与非数字
+# 原先被静默改回默认 1800 照常发布，掩盖配置错误；08 这类
+# 前导零值进 bash 算术按八进制解析，续租间隔推导 $((08/3))
+# 报错、心跳没启动却照常发布；超大值溢出算术与整数比较。
+# 非法值一律启动即拒绝：不抢锁、不改资产、不推渠道，
+# 不静默回退默认值。
+for bad_stale in 0 -1 08 00 +8 abc 1.5 99999999999999999999999; do
+  make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+  make_assets 0.1.0-test.32 100320
+  PUBLISH_LOCK_STALE_SECONDS="$bad_stale" \
+    scripts/publish-update-channel.sh v0.1.0-test.32 \
+    >"$TMP/out25" 2>&1
+  [ "$?" -ne 0 ]; check "非法STALE=$bad_stale 拒绝发布" "$?"
+  grep -q "PUBLISH_LOCK_STALE_SECONDS" "$TMP/out25" \
+    && grep -q "不合法" "$TMP/out25"
+  check "非法STALE=$bad_stale 报错说明" "$?"
+  [ "$(channel_version)" = "0.1.0-test.31" ]
+  check "非法STALE=$bad_stale 渠道不变" "$?"
+  [ ! -s "$FAKE_GH_LOG" ]; check "非法STALE=$bad_stale 未改资产" "$?"
+  git --git-dir="$TMP/updates.git" show-ref --verify -q \
+    refs/locks/publish-v0.1.0-test.32
+  [ "$?" -ne 0 ]; check "非法STALE=$bad_stale 未抢锁" "$?"
+done
+# 合法边界：最小正整数 1、空值走默认 1800、10 位上限值都
+# 正常发布（续租间隔给足避免心跳竞态，只验阈值本身合法）。
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+PUBLISH_LOCK_STALE_SECONDS=1 PUBLISH_LOCK_RENEW_SECONDS=60 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out25b" 2>&1
+check "合法STALE=1 正常发布" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]; check "合法STALE=1 渠道推进" "$?"
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+PUBLISH_LOCK_STALE_SECONDS= \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out25c" 2>&1
+check "STALE空值走默认正常发布" "$?"
+make_updates_repo '{"channel":"test","versionName":"0.1.0-test.31","versionCode":100310}'
+make_assets 0.1.0-test.32 100320
+PUBLISH_LOCK_STALE_SECONDS=9999999999 \
+  scripts/publish-update-channel.sh v0.1.0-test.32 >"$TMP/out25d" 2>&1
+check "合法STALE=9999999999 正常发布" "$?"
+[ "$(channel_version)" = "0.1.0-test.32" ]
+check "合法STALE上限渠道推进" "$?"
+
+
 if [ "$FAILED" -ne 0 ]; then
   for f in "$TMP"/out*; do echo "--- $f"; cat "$f"; done
 fi
