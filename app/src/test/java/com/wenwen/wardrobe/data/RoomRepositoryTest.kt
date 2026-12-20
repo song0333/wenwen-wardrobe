@@ -61,9 +61,9 @@ class RoomRepositoryTest {
         tags = listOf("通勤", "百搭"),
     )
 
-    @Test fun databaseVersionFourWithMigrations() {
-        assertEquals(4, WardrobeDatabase.VERSION)
-        assertEquals(3, Migrations.ALL.size)
+    @Test fun databaseVersionFiveWithMigrations() {
+        assertEquals(5, WardrobeDatabase.VERSION)
+        assertEquals(4, Migrations.ALL.size)
     }
 
     @Test fun migration3To4AddsFavoriteLikeColumnsDefaultZero() {

@@ -5,10 +5,12 @@ import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.local.toDomain
 import com.wenwen.wardrobe.data.local.toEntity
 import com.wenwen.wardrobe.domain.model.IdGenerator
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
 import com.wenwen.wardrobe.domain.model.WearRecord
+import com.wenwen.wardrobe.domain.repository.ItemPhotoRepository
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
@@ -41,10 +43,86 @@ class RoomItemRepository(
             updatedAt = now,
             deletedAt = null,
         )
-        dao.upsert(saved.toEntity())
+        db.withTransaction {
+            dao.upsert(saved.toEntity())
+            syncCoverRow(saved, now)
+        }
         return saved
     }
 
+    /**
+     * 封面不变量（Issue #269）：photos 非空时以其为准整组落行；
+     * 为空时保证封面行存在且哈希等于 photoHash，旧调用方不绕过。
+     */
+    private suspend fun syncCoverRow(item: WardrobeItem, now: Long) {
+        val photoDao = db.itemPhotoDao()
+        if (item.photos.isNotEmpty()) {
+            require(item.photos.count { it.isCover } == 1) { "每件恰好一张封面" }
+            require(item.photos.distinctBy { it.photoHash }.size == item.photos.size) {
+                "同一件照片不能重复"
+            }
+            val keepIds = item.photos.map { it.id }.filter { it.isNotBlank() }.toSet()
+            keepIds.forEach { photoId ->
+                val owner = photoDao.getByIdIncludingDeleted(photoId)
+                require(owner == null || owner.itemId == item.id) {
+                    "照片属于其他单品，不能挪用"
+                }
+            }
+            photoDao.getForItem(item.id).filter { it.id !in keepIds }.forEach {
+                photoDao.upsert(it.copy(deletedAt = now, isCover = false, updatedAt = now))
+            }
+            photoDao.clearCover(item.id, now)
+            item.photos.forEachIndexed { index, photo ->
+                photoDao.upsert(
+                    photo.copy(
+                        id = photo.id.ifBlank { IdGenerator.newId() },
+                        itemId = item.id,
+                        sortOrder = (index + 1) * 1000,
+                        createdAt = if (photo.createdAt == 0L) now else photo.createdAt,
+                        updatedAt = now,
+                        deletedAt = null,
+                    ).toEntity(),
+                )
+            }
+            val cover = item.photos.first { it.isCover }
+            if (cover.photoHash != item.photoHash) {
+                photoDao.updateItemCoverCache(item.id, cover.photoHash, now)
+            }
+            return
+        }
+        val existing = photoDao.getForItem(item.id)
+        val cover = existing.firstOrNull { it.isCover }
+        when {
+            existing.isEmpty() -> photoDao.insert(
+                ItemPhoto(
+                    id = IdGenerator.newId(), itemId = item.id, photoHash = item.photoHash,
+                    sortOrder = 1000, isCover = true, createdAt = now, updatedAt = now,
+                ).toEntity(),
+            )
+            cover == null -> {
+                val target = existing.firstOrNull { it.photoHash == item.photoHash }
+                    ?: existing.first()
+                photoDao.upsert(target.copy(isCover = true, updatedAt = now))
+                if (target.photoHash != item.photoHash) {
+                    photoDao.updateItemCoverCache(item.id, target.photoHash, now)
+                }
+            }
+            cover.photoHash != item.photoHash -> {
+                val dup = existing.firstOrNull { it.photoHash == item.photoHash }
+                photoDao.clearCover(item.id, now)
+                if (dup != null) {
+                    photoDao.upsert(dup.copy(isCover = true, updatedAt = now))
+                } else {
+                    photoDao.upsert(
+                        cover.copy(photoHash = item.photoHash, isCover = true, updatedAt = now),
+                    )
+                }
+            }
+        }
+    }
+
+    // 单品软删不打照片行标记：照片组随单品可见性进出回收站，
+    // 避免与单独删图同毫秒时间戳碰撞误恢复（Issue #269 终审 P2）。
     override suspend fun deleteItem(id: String) {
         dao.softDelete(id, clock())
     }
@@ -166,5 +244,121 @@ class RoomWearRecordRepository(
 
     override suspend fun deleteWearRecord(id: String) {
         dao.softDelete(id, clock())
+    }
+}
+
+/** 一件多图仓库实现（Issue #269），写操作全部单事务。 */
+class RoomItemPhotoRepository(
+    private val db: WardrobeDatabase,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : ItemPhotoRepository {
+    private val dao = db.itemPhotoDao()
+    private val itemDao = db.itemDao()
+
+    override fun observePhotos(itemId: String): Flow<List<ItemPhoto>> =
+        dao.observeForItem(itemId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getPhotos(itemId: String): List<ItemPhoto> =
+        dao.getForItem(itemId).map { it.toDomain() }
+
+    override suspend fun addPhotos(itemId: String, photos: List<ItemPhoto>): List<ItemPhoto> {
+        require(photos.isNotEmpty()) { "没有要添加的照片" }
+        require(photos.all { it.photoHash.isNotBlank() }) { "照片哈希不能为空" }
+        require(photos.all { (it.caption?.length ?: 0) <= 30 }) { "角度说明最长 30 字" }
+        return db.withTransaction {
+            check(itemDao.getById(itemId) != null) { "单品不存在或已删除" }
+            val existing = dao.getForItem(itemId)
+            val hashes = existing.map { it.photoHash }.toSet()
+            require(photos.none { it.photoHash in hashes }) { "同一件照片不能重复" }
+            require(photos.distinctBy { it.photoHash }.size == photos.size) { "同一件照片不能重复" }
+            val now = clock()
+            var nextSort = (existing.maxOfOrNull { it.sortOrder } ?: 0) + 1000
+            photos.forEachIndexed { index, photo ->
+                dao.insert(
+                    photo.copy(
+                        id = photo.id.ifBlank { IdGenerator.newId() },
+                        itemId = itemId,
+                        sortOrder = nextSort,
+                        isCover = existing.isEmpty() && index == 0,
+                        createdAt = now, updatedAt = now, deletedAt = null,
+                    ).toEntity(),
+                )
+                nextSort += 1000
+            }
+            if (existing.isEmpty()) {
+                dao.updateItemCoverCache(itemId, photos.first().photoHash, now)
+            }
+            getPhotos(itemId)
+        }
+    }
+
+    override suspend fun removePhoto(photoId: String): List<ItemPhoto> =
+        db.withTransaction {
+            val target = dao.getById(photoId) ?: error("照片不存在或已删除")
+            val existing = dao.getForItem(target.itemId)
+            check(existing.size > 1) { "最后一张照片不能删，先加一张再删" }
+            val now = clock()
+            dao.upsert(target.copy(isCover = false, deletedAt = now, updatedAt = now))
+            if (target.isCover) {
+                val next = existing.first { it.id != photoId }
+                dao.upsert(next.copy(isCover = true, updatedAt = now))
+                dao.updateItemCoverCache(target.itemId, next.photoHash, now)
+            }
+            getPhotos(target.itemId)
+        }
+
+    override suspend fun setCover(photoId: String): List<ItemPhoto> =
+        db.withTransaction {
+            val target = dao.getById(photoId) ?: error("照片不存在或已删除")
+            val now = clock()
+            dao.clearCover(target.itemId, now)
+            dao.upsert(target.copy(isCover = true, updatedAt = now))
+            dao.updateItemCoverCache(target.itemId, target.photoHash, now)
+            getPhotos(target.itemId)
+        }
+
+    override suspend fun reorderPhotos(
+        itemId: String,
+        orderedIds: List<String>,
+    ): List<ItemPhoto> = db.withTransaction {
+        val existing = dao.getForItem(itemId)
+        require(orderedIds.size == existing.size && orderedIds.toSet() == existing.map { it.id }.toSet()) {
+            "排序须包含全部照片"
+        }
+        val now = clock()
+        val byId = existing.associateBy { it.id }
+        orderedIds.forEachIndexed { index, id ->
+            dao.upsert(byId.getValue(id).copy(sortOrder = (index + 1) * 1000, updatedAt = now))
+        }
+        getPhotos(itemId)
+    }
+
+    override suspend fun replaceCoverPhoto(itemId: String, hash: String): List<ItemPhoto> {
+        require(hash.isNotBlank()) { "照片哈希不能为空" }
+        return db.withTransaction {
+            check(itemDao.getById(itemId) != null) { "单品不存在或已删除" }
+            val existing = dao.getForItem(itemId)
+            val now = clock()
+            val dup = existing.firstOrNull { it.photoHash == hash }
+            when {
+                existing.isEmpty() -> dao.insert(
+                    ItemPhoto(
+                        id = IdGenerator.newId(), itemId = itemId, photoHash = hash,
+                        sortOrder = 1000, isCover = true, createdAt = now, updatedAt = now,
+                    ).toEntity(),
+                )
+                dup != null -> {
+                    dao.clearCover(itemId, now)
+                    dao.upsert(dup.copy(isCover = true, updatedAt = now))
+                }
+                else -> {
+                    val cover = existing.firstOrNull { it.isCover } ?: existing.first()
+                    dao.clearCover(itemId, now)
+                    dao.upsert(cover.copy(photoHash = hash, isCover = true, updatedAt = now))
+                }
+            }
+            dao.updateItemCoverCache(itemId, hash, now)
+            getPhotos(itemId)
+        }
     }
 }

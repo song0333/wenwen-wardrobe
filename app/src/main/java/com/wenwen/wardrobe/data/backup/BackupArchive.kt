@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe.data.backup
 
 import com.wenwen.wardrobe.data.params.TagParamsCodec
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
@@ -254,9 +256,12 @@ object BackupArchive {
     fun referencedPhotoNames(data: WardrobeData): Set<String> {
         val names = mutableSetOf<String>()
         data.items.forEach { item ->
-            listOf("main", "list", "thumb").forEach { tier ->
-                names += "${item.photoHash}-$tier.webp"
-            }
+            (listOf(item.photoHash) + item.photos.map { it.photoHash }).distinct()
+                .forEach { hash ->
+                    listOf("main", "list", "thumb").forEach { tier ->
+                        names += "$hash-$tier.webp"
+                    }
+                }
             item.cutoutHash?.let { names += "$it-cutout.webp" }
         }
         data.outfits.forEach { outfit ->
@@ -328,6 +333,27 @@ object BackupArchive {
                     .put("colorHex", item.colorHex ?: JSONObject.NULL)
                     .put("seasons", JSONArray(item.seasons.map { it.name }))
                     .put("photoHash", item.photoHash)
+                    // 一件多图（Issue #269）：可选键，旧备份没有时恢复回填封面行。
+                    .put(
+                        "photos",
+                        JSONArray().apply {
+                            item.photos.forEach { photo ->
+                                put(
+                                    JSONObject()
+                                        .put("id", photo.id)
+                                        .put("photoHash", photo.photoHash)
+                                        .put("sortOrder", photo.sortOrder)
+                                        .put("isCover", photo.isCover)
+                                        .put("caption", photo.caption ?: JSONObject.NULL)
+                                        .put("kind", photo.kind.name)
+                                        .put("createdAt", photo.createdAt)
+                                        .put("updatedAt", photo.updatedAt)
+                                        .put("deletedAt", photo.deletedAt ?: JSONObject.NULL)
+                                        .put("syncState", photo.syncState.name),
+                                )
+                            }
+                        },
+                    )
                     .put("cutoutHash", item.cutoutHash ?: JSONObject.NULL)
                     .put("tags", JSONArray(item.tags))
                     .put("note", item.note ?: JSONObject.NULL)
@@ -456,11 +482,37 @@ object BackupArchive {
                     deletedAt = json.optNullableLong("deletedAt"),
                     syncState = enumValue<SyncState>(json.optString("syncState", "SYNCED")),
                     tagParams = parseTagParams(json),
+                    photos = parseItemPhotos(json),
                 )
             } catch (e: JSONException) {
                 throw BackupException.Corrupt("单品数据不完整")
             }
         }
+
+    /** 一件多图解析（Issue #269）：旧备份无此键留空，恢复时回填封面行。 */
+    private fun parseItemPhotos(json: JSONObject): List<ItemPhoto> {
+        val array = json.optJSONArray("photos") ?: return emptyList()
+        val itemId = json.getString("id")
+        return (0 until array.length()).map { index ->
+            val photo = array.optJSONObject(index)
+                ?: throw BackupException.Corrupt("照片数据格式不对")
+            ItemPhoto(
+                id = photo.getString("id"),
+                itemId = itemId,
+                photoHash = photo.getString("photoHash"),
+                sortOrder = photo.optInt("sortOrder", (index + 1) * 1000),
+                isCover = photo.optBoolean("isCover", false),
+                caption = photo.optNullableString("caption"),
+                kind = runCatching {
+                    PhotoKind.valueOf(photo.optString("kind", "UNKNOWN"))
+                }.getOrDefault(PhotoKind.UNKNOWN),
+                createdAt = photo.optLong("createdAt", 0L),
+                updatedAt = photo.optLong("updatedAt", 0L),
+                deletedAt = photo.optNullableLong("deletedAt"),
+                syncState = enumValue<SyncState>(photo.optString("syncState", "SYNCED")),
+            )
+        }
+    }
 
     /**
      * 结构化参数解析：旧备份无此键留空；坏枚举等参数层问题由 codec 降级，

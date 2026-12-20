@@ -7,7 +7,9 @@ import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.Outfit
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.SyncState
 import com.wenwen.wardrobe.domain.model.ItemTagParams
@@ -38,6 +40,28 @@ data class ItemEntity(
     val note: String?,
     /** 结构化参数 JSON（Issue #144）。旧行迁移后为空，参数留空照常打开。 */
     @ColumnInfo(name = "tag_params") val tagParams: ItemTagParams?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
+    @ColumnInfo(name = "sync_state") val syncState: SyncState,
+)
+
+/**
+ * 一件多角度多图（Issue #269）。恰好一张未删除封面、同件未删哈希不重复，
+ * 由部分唯一索引保证（Room 2.6.1 @Index 无 where 参数，索引在迁移与建库回调里建）。
+ */
+@Entity(
+    tableName = "item_photos",
+    indices = [Index("item_id"), Index("deleted_at")],
+)
+data class ItemPhotoEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "item_id") val itemId: String,
+    @ColumnInfo(name = "photo_hash") val photoHash: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "is_cover", defaultValue = "0") val isCover: Boolean = false,
+    val caption: String?,
+    @ColumnInfo(name = "kind", defaultValue = "'UNKNOWN'") val kind: PhotoKind = PhotoKind.UNKNOWN,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
@@ -85,6 +109,10 @@ class Converters {
     @TypeConverter fun stringToCategory(v: String): Category = Category.valueOf(v)
     @TypeConverter fun syncStateToString(v: SyncState): String = v.name
     @TypeConverter fun stringToSyncState(v: String): SyncState = SyncState.valueOf(v)
+    @TypeConverter fun photoKindToString(v: PhotoKind): String = v.name
+    @TypeConverter fun stringToPhotoKind(v: String): PhotoKind =
+        runCatching { PhotoKind.valueOf(v) }.getOrDefault(PhotoKind.UNKNOWN)
+
     @TypeConverter fun wearSourceToString(v: WearSource): String = v.name
     @TypeConverter fun stringToWearSource(v: String): WearSource = WearSource.valueOf(v)
 
@@ -116,6 +144,18 @@ fun ItemEntity.toDomain() = WardrobeItem(
     id = id, name = name, category = category, colorName = colorName,
     colorHex = colorHex, seasons = seasons, photoHash = photoHash,
     cutoutHash = cutoutHash, tags = tags, note = note, tagParams = tagParams,
+    createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
+    syncState = syncState,
+)
+
+fun ItemPhoto.toEntity() = ItemPhotoEntity(
+    id, itemId, photoHash, sortOrder, isCover, caption, kind,
+    createdAt, updatedAt, deletedAt, syncState,
+)
+
+fun ItemPhotoEntity.toDomain() = ItemPhoto(
+    id = id, itemId = itemId, photoHash = photoHash, sortOrder = sortOrder,
+    isCover = isCover, caption = caption, kind = kind,
     createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
     syncState = syncState,
 )

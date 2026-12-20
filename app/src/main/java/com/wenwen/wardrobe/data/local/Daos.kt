@@ -132,3 +132,57 @@ interface WearRecordDao {
     @Query("DELETE FROM wear_records")
     suspend fun deleteAll()
 }
+
+@Dao
+interface ItemPhotoDao {
+    @Query(
+        "SELECT * FROM item_photos WHERE item_id = :itemId AND deleted_at IS NULL " +
+            "ORDER BY sort_order ASC, id ASC",
+    )
+    fun observeForItem(itemId: String): Flow<List<ItemPhotoEntity>>
+
+    @Query(
+        "SELECT * FROM item_photos WHERE item_id = :itemId AND deleted_at IS NULL " +
+            "ORDER BY sort_order ASC, id ASC",
+    )
+    suspend fun getForItem(itemId: String): List<ItemPhotoEntity>
+
+    @Query("SELECT * FROM item_photos WHERE id = :id AND deleted_at IS NULL")
+    suspend fun getById(id: String): ItemPhotoEntity?
+
+    @Query("SELECT * FROM item_photos ORDER BY item_id ASC, sort_order ASC, id ASC")
+    suspend fun getAllIncludingDeleted(): List<ItemPhotoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entity: ItemPhotoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ItemPhotoEntity)
+
+    @Query("UPDATE item_photos SET is_cover = 0, updated_at = :now WHERE item_id = :itemId AND deleted_at IS NULL AND is_cover = 1")
+    suspend fun clearCover(itemId: String, now: Long): Int
+
+    @Query("UPDATE items SET photo_hash = :hash, updated_at = :now WHERE id = :itemId AND deleted_at IS NULL")
+    suspend fun updateItemCoverCache(itemId: String, hash: String, now: Long): Int
+
+    @Query(
+        "UPDATE item_photos SET deleted_at = :now, updated_at = :now " +
+            "WHERE item_id = :itemId AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteForItem(itemId: String, now: Long): Int
+
+    @Query(
+        "UPDATE item_photos SET deleted_at = NULL, updated_at = :now " +
+            "WHERE item_id = :itemId AND deleted_at = :deletedAt",
+    )
+    suspend fun restoreForItem(itemId: String, deletedAt: Long, now: Long): Int
+
+    @Query("SELECT * FROM item_photos WHERE id = :id")
+    suspend fun getByIdIncludingDeleted(id: String): ItemPhotoEntity?
+
+    @Query("DELETE FROM item_photos WHERE item_id = :itemId")
+    suspend fun deleteForItem(itemId: String): Int
+
+    @Query("DELETE FROM item_photos")
+    suspend fun deleteAll()
+}

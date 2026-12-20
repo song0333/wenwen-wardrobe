@@ -5,6 +5,8 @@ import com.wenwen.wardrobe.data.backup.BackupException
 import com.wenwen.wardrobe.data.backup.BackupSettings
 import com.wenwen.wardrobe.data.backup.WardrobeData
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import java.io.File
@@ -43,6 +45,18 @@ class BackupArchiveTest {
                 tags = listOf("常穿"),
                 createdAt = 1000L,
                 updatedAt = 2000L,
+                photos = listOf(
+                    ItemPhoto(
+                        id = "photo-1", itemId = "item-1", photoHash = hash,
+                        sortOrder = 1000, isCover = true, caption = "正面",
+                        kind = PhotoKind.FLAT, createdAt = 1000L, updatedAt = 2000L,
+                    ),
+                    ItemPhoto(
+                        id = "photo-2", itemId = "item-1", photoHash = hash,
+                        sortOrder = 2000, caption = "侧面", kind = PhotoKind.DETAIL,
+                        createdAt = 1000L, updatedAt = 2000L,
+                    ),
+                ),
             ),
             WardrobeItem(
                 id = "item-2",

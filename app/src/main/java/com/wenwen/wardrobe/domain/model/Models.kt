@@ -35,6 +35,28 @@ data class WardrobeItem(
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
     val syncState: SyncState = SyncState.SYNCED,
+    /** 全部角度图按 sortOrder 排序（Issue #269）。日常页只读 photoHash 封面缓存。 */
+    val photos: List<ItemPhoto> = emptyList(),
+) {
+    val coverPhoto: ItemPhoto? get() = photos.firstOrNull { it.isCover }
+}
+
+/** 照片种类，只作展示与试穿选图参考，不作推荐硬条件（Issue #269）。 */
+enum class PhotoKind { FLAT, WORN, DETAIL, UNKNOWN }
+
+/** 单品的一张角度图。恰好一张 isCover，其 photoHash 与单品 photoHash 一致。 */
+data class ItemPhoto(
+    val id: String = "",
+    val itemId: String,
+    val photoHash: String,
+    val sortOrder: Int = 1000,
+    val isCover: Boolean = false,
+    val caption: String? = null,
+    val kind: PhotoKind = PhotoKind.UNKNOWN,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val syncState: SyncState = SyncState.SYNCED,
 )
 
 /** 搭配。lockedItemIds 是 itemIds 的子集，锁定单品在补全和洗牌时不动。 */

@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.local.toDomain
 import com.wenwen.wardrobe.data.local.toEntity
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -84,11 +85,20 @@ class BackupService(
 
     // ---- 读取当前数据与设置 ----
 
-    suspend fun loadData(): WardrobeData = WardrobeData(
-        items = database.itemDao().getAllIncludingDeleted().map { it.toDomain() },
+    suspend fun loadData(): WardrobeData {
+        val photosByItem = database.itemPhotoDao().getAllIncludingDeleted()
+            .groupBy { it.itemId }
+        return WardrobeData(
+            items = database.itemDao().getAllIncludingDeleted().map { entity ->
+                entity.toDomain().copy(
+                    photos = photosByItem[entity.id].orEmpty().map { it.toDomain() },
+                )
+            },
         outfits = database.outfitDao().getAllIncludingDeleted().map { it.toDomain() },
-        wearRecords = database.wearRecordDao().getAllIncludingDeleted().map { it.toDomain() },
-    )
+            wearRecords = database.wearRecordDao().getAllIncludingDeleted()
+                .map { it.toDomain() },
+        )
+    }
 
     fun loadSettings(): BackupSettings = BackupSettings(
         appearance = settingsPrefs.getString(KEY_APPEARANCE, "system") ?: "system",
@@ -428,8 +438,24 @@ class BackupService(
         database.withTransaction {
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
+            database.itemPhotoDao().deleteAll()
             database.itemDao().deleteAll()
-            data.items.forEach { database.itemDao().upsert(it.toEntity()) }
+            data.items.forEach { item ->
+                database.itemDao().upsert(item.toEntity())
+                // 照片组同步（Issue #269）：备份带 photos 用其全量，
+                // 旧备份只有封面哈希时回填一行封面，恢复不丢封面不变量。
+                val rows = item.photos.ifEmpty {
+                    listOf(
+                        ItemPhoto(
+                            id = "photo-" + item.id, itemId = item.id,
+                            photoHash = item.photoHash, sortOrder = 1000, isCover = true,
+                            createdAt = item.createdAt, updatedAt = item.updatedAt,
+                            deletedAt = item.deletedAt, syncState = item.syncState,
+                        ),
+                    )
+                }
+                rows.forEach { database.itemPhotoDao().upsert(it.copy(itemId = item.id).toEntity()) }
+            }
             data.outfits.forEach { database.outfitDao().upsert(it.toEntity()) }
             data.wearRecords.forEach { database.wearRecordDao().upsert(it.toEntity()) }
         }
@@ -527,7 +553,10 @@ class BackupService(
         mutex.withLock {
             val item = database.itemDao().getByIdIncludingDeleted(id) ?: return@withLock
             if (item.deletedAt == null) return@withLock
-            database.itemDao().deleteRow(id)
+            database.withTransaction {
+                database.itemPhotoDao().deleteForItem(id)
+                database.itemDao().deleteRow(id)
+            }
             pruneUnreferencedPhotos(loadData())
         }
     }
@@ -538,7 +567,12 @@ class BackupService(
         val expired = database.itemDao().getDeleted().filter {
             (it.deletedAt ?: Long.MAX_VALUE) < cutoff
         }
-        expired.forEach { database.itemDao().deleteRow(it.id) }
+        database.withTransaction {
+            expired.forEach {
+                database.itemPhotoDao().deleteForItem(it.id)
+                database.itemDao().deleteRow(it.id)
+            }
+        }
         if (expired.isNotEmpty()) pruneUnreferencedPhotos(loadData())
         expired.size
     }
@@ -557,6 +591,7 @@ class BackupService(
         database.withTransaction {
             database.wearRecordDao().deleteAll()
             database.outfitDao().deleteAll()
+            database.itemPhotoDao().deleteAll()
             database.itemDao().deleteAll()
         }
         var leftover = 0

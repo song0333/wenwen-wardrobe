@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.domain.repository
 
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
@@ -66,4 +67,22 @@ interface WearRecordRepository {
     suspend fun deleteWearRecords(ids: List<String>) {
         ids.forEach { deleteWearRecord(it) }
     }
+}
+
+/**
+ * 一件多角度多图（Issue #269）。每个写接口单事务维护照片行、封面标记与
+ * 单品 photoHash 封面缓存；恰好一张封面、最后一张不许删、同件哈希不重复。
+ */
+interface ItemPhotoRepository {
+    fun observePhotos(itemId: String): Flow<List<ItemPhoto>>
+    suspend fun getPhotos(itemId: String): List<ItemPhoto>
+    /** 追加角度图，默认不抢封面；单品无图时第一张自动封面。重复哈希整批拒绝。 */
+    suspend fun addPhotos(itemId: String, photos: List<ItemPhoto>): List<ItemPhoto>
+    /** 删一张；删封面按顺序递补，最后一张被拦。返回剩余照片。 */
+    suspend fun removePhoto(photoId: String): List<ItemPhoto>
+    suspend fun setCover(photoId: String): List<ItemPhoto>
+    /** 按给定 id 顺序整组重排，须与现有照片集合一致。 */
+    suspend fun reorderPhotos(itemId: String, orderedIds: List<String>): List<ItemPhoto>
+    /** 兼容现编辑换照片：封面行换新哈希并同步缓存；新哈希已是角度图则改设它为封面。 */
+    suspend fun replaceCoverPhoto(itemId: String, hash: String): List<ItemPhoto>
 }

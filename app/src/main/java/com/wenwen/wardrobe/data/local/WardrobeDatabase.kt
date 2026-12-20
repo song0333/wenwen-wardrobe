@@ -9,13 +9,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * 本地库是唯一数据源。版本 4（Issue #163 搭配收藏/喜欢标记）。
+ * 本地库是唯一数据源。版本 5（Issue #269 一件多图 item_photos）。
  * 表结构改动升版本并在 Migrations 里加迁移步骤，不许删库重建，
  * 所以这里不调 fallbackToDestructiveMigration，缺迁移就报错暴露问题。
  */
 @Database(
     entities = [
         ItemEntity::class,
+        ItemPhotoEntity::class,
         OutfitEntity::class,
         WearRecordEntity::class,
     ],
@@ -25,16 +26,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @TypeConverters(Converters::class)
 abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
+    abstract fun itemPhotoDao(): ItemPhotoDao
     abstract fun outfitDao(): OutfitDao
     abstract fun wearRecordDao(): WearRecordDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
             Room.databaseBuilder(context.applicationContext, WardrobeDatabase::class.java, NAME)
                 .addMigrations(*Migrations.ALL)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        Migrations.createItemPhotoGuards(db)
+                    }
+                })
                 .build()
     }
 }
@@ -106,5 +113,65 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /**
+     * 封面不变量触发器：每件至多一张未删封面、同件未删哈希不重复（Issue #269）。
+     * Room 2.6.1 @Index 无 where 参数（CI 编译实证），额外部分索引会被 Room
+     * 开库校验拒绝（真 v4 迁移开库测试实证），改触发器，迁移与新建库回调共用。
+     */
+    fun createItemPhotoGuards(db: SupportSQLiteDatabase) {
+        listOf("INSERT", "UPDATE").forEach { op ->
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS `item_photos_one_cover_$op` " +
+                    "BEFORE $op ON `item_photos` " +
+                    "WHEN NEW.`is_cover` = 1 AND NEW.`deleted_at` IS NULL AND EXISTS (" +
+                    "SELECT 1 FROM `item_photos` WHERE `item_id` = NEW.`item_id` " +
+                    "AND `id` != NEW.`id` AND `is_cover` = 1 AND `deleted_at` IS NULL) " +
+                    "BEGIN SELECT RAISE(ABORT, 'one cover per item'); END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS `item_photos_unique_hash_$op` " +
+                    "BEFORE $op ON `item_photos` " +
+                    "WHEN NEW.`deleted_at` IS NULL AND EXISTS (" +
+                    "SELECT 1 FROM `item_photos` WHERE `item_id` = NEW.`item_id` " +
+                    "AND `id` != NEW.`id` AND `photo_hash` = NEW.`photo_hash` " +
+                    "AND `deleted_at` IS NULL) " +
+                    "BEGIN SELECT RAISE(ABORT, 'duplicate photo hash'); END",
+            )
+        }
+    }
+
+    /**
+     * 4 到 5（Issue #269）：新增 item_photos 表，旧单图回填为封面行，
+     * 不重建 items、不动搭配与穿着记录；deleted_at 跟随单品。
+     */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `item_photos` (" +
+                    "`id` TEXT NOT NULL, `item_id` TEXT NOT NULL, `photo_hash` TEXT NOT NULL, " +
+                    "`sort_order` INTEGER NOT NULL, `is_cover` INTEGER NOT NULL DEFAULT 0, " +
+                    "`caption` TEXT, `kind` TEXT NOT NULL DEFAULT 'UNKNOWN', " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                    "`deleted_at` INTEGER, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_item_photos_item_id` " +
+                    "ON `item_photos` (`item_id`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_item_photos_deleted_at` " +
+                    "ON `item_photos` (`deleted_at`)",
+            )
+            createItemPhotoGuards(db)
+            db.execSQL(
+                "INSERT INTO `item_photos` (`id`, `item_id`, `photo_hash`, `sort_order`, " +
+                    "`is_cover`, `caption`, `kind`, `created_at`, `updated_at`, `deleted_at`, " +
+                    "`sync_state`) SELECT 'photo-' || `id`, `id`, `photo_hash`, 1000, 1, NULL, " +
+                    "'UNKNOWN', `created_at`, `updated_at`, `deleted_at`, `sync_state` FROM `items`",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> =
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }
