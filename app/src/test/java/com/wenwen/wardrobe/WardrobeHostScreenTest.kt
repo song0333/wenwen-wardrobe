@@ -260,12 +260,11 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithText("大衣").assertExists()
         // 清空搜索后衬衫仍被外套筛选挡住；切全部后衬衫出现，
         // 证明搜索与筛选分别作用于结果集，不是任一条件冒充。
-        println("DEBUG_CLEAR_BOUNDS=" + composeRule.onNodeWithContentDescription("清空搜索").fetchSemanticsNode().boundsInRoot)
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
-        println("DEBUG_AFTER_CLEAR_TEXT=" + composeRule.onAllNodesWithText("大衣").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("全部").performScrollTo().performClick()
+        // 筛选行常驻网格外（Issue #255），不再需要滚动到它。
+        composeRule.onNodeWithContentDescription("全部").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
                 .fetchSemanticsNodes().isNotEmpty()

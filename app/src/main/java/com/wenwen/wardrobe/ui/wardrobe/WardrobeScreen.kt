@@ -258,8 +258,11 @@ fun WardrobeScreen(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // 待聚焦展开期间不许再收：惯性滚动也不能打断这次展开。
-                if (latestPendingFocus) {
+                // 待聚焦、有词、聚焦输入期间不累计也不收：
+                // 惯性滚动不能打断展开，旧累计不能在清词后误触发。
+                if (latestPendingFocus || latestQuery.isNotEmpty() ||
+                    latestSearchFocused
+                ) {
                     downwardPx = 0f
                     return Offset.Zero
                 }
