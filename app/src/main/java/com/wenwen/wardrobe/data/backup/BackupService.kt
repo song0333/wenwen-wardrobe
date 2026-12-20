@@ -85,11 +85,20 @@ class BackupService(
 
     // ---- 读取当前数据与设置 ----
 
-    suspend fun loadData(): WardrobeData = WardrobeData(
-        items = database.itemDao().getAllIncludingDeleted().map { it.toDomain() },
+    suspend fun loadData(): WardrobeData {
+        val photosByItem = database.itemPhotoDao().getAllIncludingDeleted()
+            .groupBy { it.itemId }
+        return WardrobeData(
+            items = database.itemDao().getAllIncludingDeleted().map { entity ->
+                entity.toDomain().copy(
+                    photos = photosByItem[entity.id].orEmpty().map { it.toDomain() },
+                )
+            },
         outfits = database.outfitDao().getAllIncludingDeleted().map { it.toDomain() },
-        wearRecords = database.wearRecordDao().getAllIncludingDeleted().map { it.toDomain() },
-    )
+            wearRecords = database.wearRecordDao().getAllIncludingDeleted()
+                .map { it.toDomain() },
+        )
+    }
 
     fun loadSettings(): BackupSettings = BackupSettings(
         appearance = settingsPrefs.getString(KEY_APPEARANCE, "system") ?: "system",
