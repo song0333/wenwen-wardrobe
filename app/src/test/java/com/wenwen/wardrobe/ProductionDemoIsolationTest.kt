@@ -70,8 +70,6 @@ class ProductionDemoIsolationTest {
                 "todayState: TodayUiState = TodayUiState.Loading",
             "ui/imports/ImportScreen.kt" to
                 "initialState: ImportUiState = ImportUiState.Loading",
-            "ui/style/StyleScreen.kt" to
-                "initialState: StyleUiState = StyleUiState.Insufficient",
             "ui/flowimport/CaptureFlowScreen.kt" to
                 "initialState: CaptureUiState = CaptureUiState.Loading",
             "ui/flowimport/PendingConfirmScreen.kt" to
@@ -104,6 +102,17 @@ class ProductionDemoIsolationTest {
             minOf(app.length, routeStart + 500),
         )
         assertFalse("风格宿主段不许塞演示画像", "demoStyleProfile" in segment)
+        // 风格页接真实衣橱统计（Issue #308）：宿主必须显式传推导状态，
+        // 页面不许再有默认空态，防止恒空死页复发。
+        assertTrue(
+            "风格宿主段应传真实推导状态",
+            "styleUiState(roomItems, wardrobeLoadFailed)" in segment,
+        )
+        val styleScreen = File(sourceRoot(), "ui/style/StyleScreen.kt").readText()
+        assertFalse(
+            "风格页不许有默认状态",
+            "initialState: StyleUiState =" in styleScreen,
+        )
     }
 
     @Test fun previewAndScreenshotDemoIsExplicit() {

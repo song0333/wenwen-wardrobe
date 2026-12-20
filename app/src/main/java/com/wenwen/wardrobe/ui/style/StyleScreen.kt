@@ -22,16 +22,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,18 +50,19 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 13 我的风格页。严格按设计包 v20261217：居中衬线标题、风格标签胶囊多选
- * （蜜桃选中带勾选）、常穿颜色色块带名称、常穿品类占比条、一句 AI 总结。
- * 二级页无底栏，入口在衣橱。边距按设计图量测取 13，与令牌 pageMargin 20
- * 的差值在元素契约和 PR 数值清单登记保留差异，不宣称图面尺寸达标。
- * 生产默认数据不足诚实空态，演示画像只在 Preview 与截图显式注入（Issue #170）；
- * 标签多选立刻生效，后续推荐读同一选中集合。
+ * 13 我的风格页。版式按设计包 v20261217：居中衬线标题、风格标签胶囊、
+ * 颜色色块带名称、品类占比条、一句小结。二级页无底栏，入口在设置。
+ * 边距按设计图量测取 13，与令牌 pageMargin 20 的差值在元素契约和
+ * PR 数值清单登记保留差异，不宣称图面尺寸达标。
+ * 生产状态由宿主按真实衣橱统计显式传入（Issue #308），本页不设默认状态，
+ * 防止再出现恒空死页；演示画像只在 Preview 与截图显式注入（Issue #170）。
+ * 标签胶囊只读展示真实常见风格，不可点选、不影响推荐。
  */
 @Composable
 fun StyleScreen(
     onBack: () -> Unit,
+    initialState: StyleUiState,
     modifier: Modifier = Modifier,
-    initialState: StyleUiState = StyleUiState.Insufficient,
     onRetry: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
@@ -88,7 +84,7 @@ fun StyleScreen(
             StyleUiState.Loading -> StyleLoading()
             StyleUiState.Insufficient -> WenwenEmptyState(
                 title = "还在了解你",
-                message = "先录几件常穿的衣服，穿得多了再来看你的风格。",
+                message = "先录几件常穿的衣服，这里会按你衣橱里的衣服慢慢长出样子。",
             )
             is StyleUiState.Error -> Column(
                 verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
@@ -136,7 +132,7 @@ private fun StyleHeader(onBack: () -> Unit) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                "根据你的衣橱和穿着记录",
+                "根据你衣橱里的衣服",
                 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -164,63 +160,72 @@ private fun StyleLoading() {
 
 @Composable
 private fun StyleContent(profile: StyleProfile) {
-    val controller = remember(profile) {
-        StyleController(profile.selectedTagIds, profile.tags.map { it.id }.toSet())
+    // 某一维没有真实数据就整段不显示，连标题和段间距一起隐藏，
+    // 不拿演示数据补位（Issue #308）。
+    var firstSection = true
+    fun sectionSpacer(): Modifier {
+        val height = if (firstSection) 28.dp else 33.dp
+        firstSection = false
+        return Modifier.height(height)
     }
-    var version by remember(profile) { mutableIntStateOf(0) }
-    @Suppress("UNUSED_EXPRESSION")
-    version
 
-    Spacer(Modifier.height(28.dp))
-    SectionTitle("风格偏好")
-    Spacer(Modifier.height(14.dp))
-    // 设计图两行排布：第一行三枚，第二行三枚，行距 9
-    profile.tags.chunked(3).forEachIndexed { rowIndex, rowTags ->
-        if (rowIndex > 0) Spacer(Modifier.height(5.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            rowTags.forEach { tag ->
-                StyleTagChip(
-                    tag = tag,
-                    selected = controller.isSelected(tag.id),
-                    onClick = {
-                        controller.toggle(tag.id)
-                        version++
-                    },
-                )
+    if (profile.tags.isNotEmpty()) {
+        Spacer(sectionSpacer())
+        SectionTitle("衣橱风格")
+        Spacer(Modifier.height(14.dp))
+        // 设计图两行排布：第一行三枚，第二行三枚，行距 9
+        profile.tags.chunked(3).forEachIndexed { rowIndex, rowTags ->
+            if (rowIndex > 0) Spacer(Modifier.height(5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowTags.forEach { tag -> StyleTagChip(tag) }
             }
         }
     }
 
-    Spacer(Modifier.height(33.dp))
-    SectionTitle("常穿颜色")
-    Spacer(Modifier.height(20.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        profile.colors.forEach { color ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(54.dp)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(swatchColor(color.colorTier))
-                        .border(1.dp, LocalWenwenColors.current.iconBackground, WenwenTokens.Radius.capsule)
-                        .semantics { contentDescription = "常穿颜色 ${color.name}" },
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    color.name,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-                    color = LocalWenwenColors.current.textSecondary,
-                    maxLines = 1,
-                )
+    if (profile.colors.isNotEmpty()) {
+        Spacer(sectionSpacer())
+        SectionTitle("衣橱颜色")
+        Spacer(Modifier.height(20.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = if (profile.colors.size >= 5) {
+                Arrangement.SpaceBetween
+            } else {
+                Arrangement.spacedBy(16.dp)
+            },
+        ) {
+            profile.colors.forEach { color ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    Box(
+                        Modifier.size(54.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(swatchColor(color.colorTier))
+                            .border(1.dp, LocalWenwenColors.current.iconBackground, WenwenTokens.Radius.capsule)
+                            .semantics { contentDescription = "衣橱颜色 ${color.name}" },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        color.name,
+                        style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                        color = LocalWenwenColors.current.textSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 
-    Spacer(Modifier.height(33.dp))
-    SectionTitle("常穿品类")
-    Spacer(Modifier.height(24.dp))
-    profile.categories.forEachIndexed { index, category ->
-        if (index > 0) Spacer(Modifier.height(24.dp))
-        CategoryRow(category)
+    if (profile.categories.isNotEmpty()) {
+        Spacer(sectionSpacer())
+        SectionTitle("主要品类占比")
+        Spacer(Modifier.height(24.dp))
+        profile.categories.forEachIndexed { index, category ->
+            if (index > 0) Spacer(Modifier.height(24.dp))
+            CategoryRow(category)
+        }
     }
 
     Spacer(Modifier.height(38.dp))
@@ -243,43 +248,32 @@ private fun SectionTitle(text: String) {
     )
 }
 
-/** 风格标签胶囊。视觉高 36，可点区补足 44；选中蜜桃底带勾选和文字状态。 */
+/**
+ * 常见风格胶囊。只读展示真实统计结果，无点击语义，
+ * 不冒充可编辑偏好（Issue #308）。视觉高 36，容器高补足 44。
+ */
 @Composable
-private fun StyleTagChip(tag: StyleTag, selected: Boolean, onClick: () -> Unit) {
+private fun StyleTagChip(tag: StyleTag) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
-            .semantics {
-                contentDescription = if (selected) "${tag.label}，已选中" else tag.label
+            .semantics(mergeDescendants = true) {
+                contentDescription = "衣橱风格 ${tag.label}"
             },
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier.height(WenwenTokens.Size.capsuleHeight)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(if (selected) colors.accentPink else colors.pageBackground)
-                .border(
-                    1.dp,
-                    if (selected) colors.accentPink else colors.iconBackground,
-                    WenwenTokens.Radius.capsule,
-                )
-                .padding(horizontal = if (selected) 16.dp else 18.dp),
+                .background(colors.pageBackground)
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (selected) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
             Text(
                 tag.label,
                 style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
-                color = if (selected) colors.textPrimary else colors.textSecondary,
+                color = colors.textSecondary,
                 maxLines = 1,
             )
         }
@@ -304,7 +298,7 @@ private fun CategoryRow(category: StyleCategory) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth().height(18.dp)
-            .semantics { contentDescription = "${category.name}，占比 ${category.percent}%" },
+            .semantics { contentDescription = "${category.name}，占比 ${category.percentLabel}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -326,7 +320,7 @@ private fun CategoryRow(category: StyleCategory) {
             )
         }
         Text(
-            "${category.percent}%",
+            category.percentLabel,
             style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
             color = colors.textPrimary,
             maxLines = 1,
@@ -346,15 +340,9 @@ private fun SummaryCard(summary: String) {
             .background(if (dark) colors.settingsCardSurface else colors.settingsSegmentTrack)
             .padding(horizontal = 17.dp, vertical = 20.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_ai_sparkle),
-            contentDescription = null,
-            tint = colors.accentPink,
-            modifier = Modifier.align(Alignment.TopEnd).size(20.dp),
-        )
         Column {
             Text(
-                "AI 风格总结",
+                "衣橱小结",
                 style = WenwenTokens.Typography.titleSmall.copy(
                     fontSize = 17.5.sp,
                     lineHeight = 22.sp,

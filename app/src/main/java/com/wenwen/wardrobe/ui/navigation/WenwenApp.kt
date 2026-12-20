@@ -212,6 +212,7 @@ import com.wenwen.wardrobe.ui.flowedit.FinalizeUiState
 import com.wenwen.wardrobe.ui.flowedit.FinalizeWearRecorder
 import com.wenwen.wardrobe.ui.flowedit.demoOutfitSessionStore
 import com.wenwen.wardrobe.ui.style.StyleScreen
+import com.wenwen.wardrobe.ui.style.styleUiState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayUiState
@@ -4631,11 +4632,15 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Style) {
+                // 我的风格接真实衣橱统计（Issue #308）：状态由单品流推导，
+                // 不再恒显空态；读取失败可重新读取真重订 Room 流。
                 StyleScreen(
                     onBack = {
                         requestSystemBack()
                     },
+                    initialState = styleUiState(roomItems, wardrobeLoadFailed),
                     modifier = Modifier.fillMaxSize(),
+                    onRetry = { retryRoomItems() },
                 )
             } else if (route == WenwenRoute.CaptureFlow) {
                 CaptureFlowScreen(
