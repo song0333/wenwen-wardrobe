@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Category
@@ -252,7 +253,7 @@ fun PendingConfirmScreen(
             // 键盘避让统一走共享 Modifier：收起为导航栏+12，与迁移前一致
             .wenwenScrollableContent(bottomOccupied = 12.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(8.dp))
         FlowHeader(
             title = "待确认",
             subtitle = when {
@@ -565,6 +566,18 @@ fun PendingConfirmScreen(
                                 refresh("${field.label}已核对，就按现在的来")
                             }
                         },
+                        onSkip = {
+                            // 暂不确定先跳过（Issue #298 裁决）：移到队尾留队列，
+                            // 不入库、不丢失，季节等必填缺失也走这条。
+                            if (!confirming) {
+                                if (controller.skipCurrent()) {
+                                    queueChanged()
+                                    refresh("已跳过这件，留在待确认，稍后再核对")
+                                } else {
+                                    refresh("只剩这一件了，留在待确认，补完必填再入库")
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -658,7 +671,7 @@ fun PendingConfirmScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         FlowStatusText(statusText)
         if (showBatchAction) {
             Spacer(Modifier.height(8.dp))
@@ -704,7 +717,7 @@ fun PendingConfirmScreen(
             val orderIds = visibleItems.map { it.id }
                 .ifEmpty { controller.queue.map { it.id } }
             val position = orderIds.indexOf(item.id)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
             FlowPrimaryButton(
                 text = when {
                     confirming -> "正在入库…"
@@ -743,18 +756,6 @@ fun PendingConfirmScreen(
                     }
                 },
             )
-            if (item.canConfirm && item.unverifiedRequiredFields.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "必填还有${item.unverifiedRequiredFields.joinToString("、") { it.label }}" +
-                        "请核对：核对无误点「核对无误」，改完也算核对；" +
-                        "没核对的件批量确认会跳过",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.accentCamel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             if (!item.canConfirm) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -770,31 +771,28 @@ fun PendingConfirmScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PendingNavText("上一件", enabled = !confirming && position > 0) {
+                PendingNavText("上一件", enabled = !confirming && position > 0, horizontalPadding = 6.dp) {
                     if (controller.moveIn(orderIds, -1)) refresh(null)
                 }
                 Text(
                     if (position >= 0) "第 ${position + 1} / ${orderIds.size} 件" else "还剩 $remaining 件",
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 PendingNavText(
                     "下一件",
                     enabled = !confirming && position >= 0 && position < orderIds.lastIndex,
+                    horizontalPadding = 6.dp,
                 ) {
                     if (controller.moveIn(orderIds, 1)) refresh(null)
                 }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PendingNavText("回总览", enabled = !confirming) {
+                PendingNavText("回总览", enabled = !confirming, horizontalPadding = 6.dp) {
                     inDetail = false
                     refresh(null)
                 }
-                PendingNavText("删除这件", enabled = !confirming) {
+                PendingNavText("删除这件", enabled = !confirming, horizontalPadding = 6.dp) {
                     val deleted = controller.deleteById(item.id, orderIds)
                     if (deleted != null) {
                         lastDeleted = deleted
@@ -1060,19 +1058,26 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
 }
 
 @Composable
-private fun PendingNavText(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun PendingNavText(
+    label: String,
+    enabled: Boolean,
+    horizontalPadding: Dp = 12.dp,
+    onClick: () -> Unit,
+) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
             .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .semantics { contentDescription = label }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = WenwenTokens.Typography.caption,
             color = if (enabled) colors.accentCamel else colors.textSecondary,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -1366,12 +1371,13 @@ private fun PendingForm(
     onSeason: (Season) -> Unit,
     onSetCover: (String) -> Unit = {},
     onAcceptField: (PendingField) -> Unit = {},
+    onSkip: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.width(130.dp).height(170.dp)
+            Modifier.width(84.dp).height(100.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(WenwenTokens.darkColors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
@@ -1398,7 +1404,7 @@ private fun PendingForm(
                         tint = colors.accentCamel,
                         modifier = Modifier.size(56.dp),
                     )
-                    Spacer(Modifier.height(36.dp))
+                    Spacer(Modifier.height(20.dp))
                     Text(
                         item.name,
                         style = WenwenTokens.Typography.micro,
@@ -1410,19 +1416,13 @@ private fun PendingForm(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "AI 识别",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accentCamel,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
                 item.aiLine,
                 style = WenwenTokens.Typography.body
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
+                maxLines = 1,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(4.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
                 (if (item.isLowConfidence) "有拿不准的地方，已标请核对" else "识别结果请核对") +
@@ -1439,24 +1439,20 @@ private fun PendingForm(
                 )
             }
             // 裁剪旋转是空入口（宿主未接真实现），移除不假装可用（Issue #234）。
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
-                FlowChip(label = "放大照片", selected = false, onClick = onPhotoZoom)
+                FlowChip(label = "放大", selected = false, onClick = onPhotoZoom)
+                FlowChip(label = "跳过这件", selected = false, onClick = onSkip)
             }
         }
     }
     if (item.photos.size > 1) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
-    Spacer(Modifier.height(20.dp))
-    FieldLabel(
-        "品类（必填）",
-        uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.CATEGORY) },
-    )
+    Spacer(Modifier.height(6.dp))
     Row(
-        Modifier.fillMaxWidth().height(52.dp)
+        Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
@@ -1465,6 +1461,11 @@ private fun PendingForm(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RequiredLabel(
+            "品类（必填）",
+            uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
             item.categoryLabel,
             style = WenwenTokens.Typography.body
@@ -1478,57 +1479,75 @@ private fun PendingForm(
             tint = colors.textSecondary,
             modifier = Modifier.size(18.dp),
         )
-    }
-    Spacer(Modifier.height(12.dp))
-    FieldLabel(
-        "名称（必填）",
-        uncertain = PendingField.NAME in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.NAME) },
-    )
-    Spacer(Modifier.height(6.dp))
-    Box(
-        Modifier.fillMaxWidth().height(52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (item.name.isEmpty()) {
-            Text(
-                "给这件起个名字",
-                style = WenwenTokens.Typography.body,
-                color = colors.textSecondary,
-            )
+        if (PendingField.CATEGORY in item.unverifiedRequiredFields) {
+            AcceptChip("品类（必填）") { onAcceptField(PendingField.CATEGORY) }
         }
-        BasicTextField(
-            value = item.name,
-            onValueChange = onNameChange,
-            singleLine = true,
-            textStyle = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
-            ),
-            cursorBrush = SolidColor(colors.accentCamel),
-            modifier = Modifier.fillMaxWidth()
-                .semantics { contentDescription = "名称，必填，最长 30 字" },
-        )
     }
-    if (item.name.isBlank()) {
-        Spacer(Modifier.height(6.dp))
+    if (item.category == null) {
+        Spacer(Modifier.height(4.dp))
         Text(
-            "名称还没填，填完就能入库",
+            "品类还没选，选完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(12.dp))
-    FieldLabel(
-        "季节（必填）",
-        uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
-        onAccept = { onAcceptField(PendingField.SEASON) },
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier.fillMaxWidth().height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RequiredLabel(
+            "名称（必填）",
+            uncertain = PendingField.NAME in item.unverifiedRequiredFields,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (item.name.isEmpty()) {
+                Text(
+                    "给这件起个名字",
+                    style = WenwenTokens.Typography.body,
+                    color = colors.textSecondary,
+                )
+            }
+            BasicTextField(
+                value = item.name,
+                onValueChange = onNameChange,
+                singleLine = true,
+                textStyle = WenwenTokens.Typography.body.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
+                ),
+                cursorBrush = SolidColor(colors.accentCamel),
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { contentDescription = "名称，必填，最长 30 字" },
+            )
+        }
+        if (PendingField.NAME in item.unverifiedRequiredFields) {
+            AcceptChip("名称（必填）") { onAcceptField(PendingField.NAME) }
+        }
+    }
+    if (item.name.isBlank()) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "名称还没填，填完就能入库；暂不确定可以先跳过这件",
+            style = WenwenTokens.Typography.caption,
+            color = colors.accentCamel,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RequiredLabel(
+            "季节（必填）",
+            uncertain = PendingField.SEASON in item.unverifiedRequiredFields,
+            stacked = PendingField.SEASON in item.unverifiedRequiredFields,
+        )
         listOf(
             Season.SPRING to "春",
             Season.SUMMER to "夏",
@@ -1541,18 +1560,22 @@ private fun PendingForm(
                 onClick = { onSeason(season) },
             )
         }
+        if (PendingField.SEASON in item.unverifiedRequiredFields) {
+            AcceptChip("季节（必填）") { onAcceptField(PendingField.SEASON) }
+        }
     }
-    Spacer(Modifier.height(16.dp))
+    if (item.seasons.isEmpty()) {
+        Text(
+            "季节还没选，选完就能入库；暂不确定可以先跳过这件，留在待确认",
+            style = WenwenTokens.Typography.caption,
+            color = colors.accentCamel,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
     TagParamsSection(
         params = item.tagParams,
         category = item.category,
         onChange = onTagParamsChange,
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "标签参数可跳过，不必填",
-        style = WenwenTokens.Typography.caption,
-        color = colors.textSecondary,
     )
     if (showCategorySheet) {
         CategorySubcategorySheet(
@@ -1567,58 +1590,78 @@ private fun PendingForm(
     }
 }
 
+/**
+ * 必填行内标签（Issue #298 一屏）：请核对就近标在行内，不另占一行。
+ * 季节行还要放四季胶囊与核对无误按钮，361dp 内单行标签会把按钮
+ * 挤出右缘；不确定时标签改两行叠排（行高仍由 44dp 胶囊决定，
+ * 不增高），按钮完整显示、触摸目标不缩。
+ */
 @Composable
-private fun FieldLabel(
-    text: String,
-    uncertain: Boolean,
-    onAccept: (() -> Unit)? = null,
-) {
+private fun RequiredLabel(text: String, uncertain: Boolean, stacked: Boolean = false) {
     val colors = LocalWenwenColors.current
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-        )
-        if (uncertain) {
-            Spacer(Modifier.width(6.dp))
+    if (stacked) {
+        Column(
+            modifier = Modifier.semantics {
+                contentDescription = "$text，不确定，请核对"
+            },
+        ) {
             Text(
-                "· 不确定，请核对",
+                text.substringBefore("（"),
                 style = WenwenTokens.Typography.caption
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.accentCamel,
-                modifier = Modifier.semantics {
-                    contentDescription = "$text，不确定，请核对"
-                },
+                maxLines = 1,
+                softWrap = false,
             )
-            Spacer(Modifier.weight(1f))
-            // 接受原值（Issue #296）：核对无误不改值，点按记已核对，
-            // 这件才进批量确认 ready；也可以直接改值或跳过这件。
-            if (onAccept != null) {
-                Box(
-                    Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                        .clickable(role = Role.Button) { onAccept() }
-                        .semantics {
-                            contentDescription = "$text 核对无误，接受原值"
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "核对无误",
-                        style = WenwenTokens.Typography.caption
-                            .copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accentCamel,
-                    )
-                }
-            }
+            Text(
+                "请核对",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
+        return
+    }
+    Text(
+        text.substringBefore("（") + if (uncertain) " · 请核对" else " · 必填",
+        style = WenwenTokens.Typography.caption.copy(
+            fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal,
+        ),
+        color = if (uncertain) colors.accentCamel else colors.textSecondary,
+        maxLines = 1,
+        modifier = Modifier.semantics {
+            contentDescription = if (uncertain) "$text，不确定，请核对" else text
+        },
+    )
+}
+
+/**
+ * 接受原值（Issue #296）：核对无误不改值，点按记已核对，
+ * 这件才进批量确认 ready；也可以直接改值或跳过这件。触摸不小于 44dp。
+ */
+@Composable
+private fun AcceptChip(text: String, onAccept: () -> Unit) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.height(WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .clickable(role = Role.Button) { onAccept() }
+            .semantics { contentDescription = "$text 核对无误，接受原值" }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "核对无误",
+            style = WenwenTokens.Typography.caption
+                .copy(fontWeight = FontWeight.SemiBold),
+            color = colors.accentCamel,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

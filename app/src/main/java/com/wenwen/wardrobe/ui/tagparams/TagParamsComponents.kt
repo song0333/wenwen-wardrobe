@@ -57,6 +57,7 @@ import com.wenwen.wardrobe.domain.model.MaterialLook
 import com.wenwen.wardrobe.domain.model.Neckline
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.PatternIntensity
 import com.wenwen.wardrobe.domain.model.Prominence
 import com.wenwen.wardrobe.domain.model.Saturation
@@ -448,8 +449,82 @@ fun categoryLabel(category: Category): String = when (category) {
 }
 
 /**
- * 自动标签胶囊加更多参数折叠。常用层只露已识别的图案、长度、廓形、风格，
- * 点胶囊开拉框改；低置信字段标「请核对」文字，不只靠颜色。
+ * 三层参数归类（Issue #298，用户 2026-12-20 确认 A+C）：
+ * 必填层在页面（品类含子品类/名称/季节）；自动预填层 11 项按品类露
+ * 最多 6 个胶囊；其余进折叠高级层，展开默认只露已填行与请核对行。
+ * 置信口径沿用既有三段：不低于 0.9 预填不警告，0.7 到 0.9 预填标
+ * 请核对，低于 0.7 不预填、只留建议胶囊点按填入（值已被上游清掉，
+ * 点按开拉框由朋友选，不拿低置信猜测直接入库）。朋友改过的字段
+ * 来源记 USER，不再标请核对，也不作建议。
+ */
+internal val PREFILL_FIELDS: List<String> = listOf(
+    TagParamField.COLOR_FAMILY, TagParamField.PATTERN, TagParamField.SILHOUETTE,
+    TagParamField.LENGTH, TagParamField.SLEEVE_LENGTH, TagParamField.BOTTOM_SHAPE,
+    TagParamField.SHOE_SHAPE, TagParamField.BAG_SHAPE, TagParamField.STYLE_TAGS,
+    TagParamField.WARMTH, TagParamField.OCCASIONS,
+)
+
+internal const val MAX_PREFILL_CAPSULES = 6
+
+/** 低于 0.7 的未填字段：只作建议，点按填入，不预填。 */
+internal fun ParamFieldSpec.isSuggestion(params: ItemTagParams): Boolean =
+    readKeys(params).isEmpty() &&
+        !params.isUserEdited(field) &&
+        (params.confidence[field]?.let { it < 0.7 } == true ||
+            (field in params.uncertainFields && params.confidence[field] == null &&
+                params.source[field] == ParamSource.MODEL))
+
+/** 请核对定位：中置信已填，或低置信建议，都要朋友看一眼。 */
+internal fun ParamFieldSpec.needsCheck(params: ItemTagParams): Boolean =
+    !params.isUserEdited(field) &&
+        (field in params.uncertainFields || isSuggestion(params))
+
+/**
+ * 预填胶囊：11 项里适用于当前品类、已填或有建议的字段，
+ * 请核对的排前面定位，最多 6 个；溢出的请核对进更多参数计数。
+ */
+internal fun prefillCapsuleSpecs(
+    category: Category?,
+    params: ItemTagParams,
+): List<ParamFieldSpec> = PREFILL_FIELDS.map { paramSpec(it) }
+    .filter { it.appliesTo(category) }
+    .filter { it.readKeys(params).isNotEmpty() || it.isSuggestion(params) }
+    .sortedByDescending { it.needsCheck(params) }
+    .take(MAX_PREFILL_CAPSULES)
+
+/**
+ * 更多参数展开默认露的行：已填行加请核对行（未填的请核对也要能改），
+ * 不含已在胶囊层露出的字段。显示全部时才露未填的普通行，
+ * 编辑页补新参数走这条，不回归。
+ */
+internal fun moreParamSpecs(
+    category: Category?,
+    params: ItemTagParams,
+    capsuleFields: Set<String>,
+    showAll: Boolean,
+): List<ParamFieldSpec> = paramFieldSpecs
+    .filter { it.appliesTo(category) && it.field !in capsuleFields }
+    .filter {
+        showAll || it.readKeys(params).isNotEmpty() || it.needsCheck(params)
+    }
+
+/** 更多参数折叠行计数：已填几项、还有几项请核对藏在折叠里。 */
+internal fun moreParamCounts(
+    category: Category?,
+    params: ItemTagParams,
+    capsuleFields: Set<String>,
+): Pair<Int, Int> {
+    val rest = paramFieldSpecs
+        .filter { it.appliesTo(category) && it.field !in capsuleFields }
+    return rest.count { it.readKeys(params).isNotEmpty() } to
+        rest.count { it.needsCheck(params) }
+}
+
+/**
+ * 自动预填胶囊加更多参数折叠（Issue #298 三层参数）。
+ * 胶囊最多 6 个、请核对排前定位，点胶囊开拉框改；低置信建议胶囊
+ * 点按填入。更多参数折叠行带已填与请核对计数，展开只露已填行与
+ * 请核对行，点「显示全部参数」才露全部，编辑页补参数不回归。
  * onChange 传回改完的参数（来源已记朋友修改）。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -463,6 +538,7 @@ fun TagParamsSection(
     val colors = LocalWenwenColors.current
     val current = params ?: ItemTagParams()
     var expanded by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
     var editingSpec by remember { mutableStateOf<ParamFieldSpec?>(null) }
 
     fun applyEdit(spec: ParamFieldSpec, keys: Set<String>) {
@@ -472,41 +548,41 @@ fun TagParamsSection(
         onChange(edited)
     }
 
+    val capsules = prefillCapsuleSpecs(category, current)
+    val capsuleFields = capsules.map { it.field }.toSet()
+    val (filledMore, checkMore) = moreParamCounts(category, current, capsuleFields)
+
     Column(modifier.fillMaxWidth()) {
-        Text(
-            "自动标签 · 点开可改",
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-        )
-        Spacer(Modifier.height(6.dp))
-        val commonFields = listOf(
-            TagParamField.PATTERN, TagParamField.LENGTH,
-            TagParamField.SILHOUETTE, TagParamField.STYLE_TAGS,
-        ).map { paramSpec(it) }.filter { it.appliesTo(category) }
-        val filledCommon = commonFields.filter { it.readKeys(current).isNotEmpty() }
-        if (filledCommon.isEmpty()) {
+        if (capsules.isEmpty()) {
             Text(
-                "还没有自动标签，展开更多参数可以补",
+                "还没有自动预填，展开更多参数可以补",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                filledCommon.forEach { spec ->
-                    val uncertain = spec.field in current.uncertainFields
+                capsules.forEach { spec ->
+                    val suggestion = spec.isSuggestion(current)
+                    val uncertain = spec.needsCheck(current)
+                    val shortTitle = spec.title.substringBefore("（")
                     FlowChip(
-                        label = "${spec.title} · ${spec.displayValue(current)}" +
-                            if (uncertain) " · 请核对" else "",
+                        // 高置信只露值省一屏高度，请核对与建议保留字段名定位；
+                        // 字段名在更多参数行与拉框标题里都有。
+                        label = when {
+                            suggestion -> "$shortTitle · 建议填入 · 请核对"
+                            uncertain ->
+                                "$shortTitle · ${spec.displayValue(current)} · 请核对"
+                            else -> spec.displayValue(current)
+                        },
                         selected = uncertain,
                         onClick = { editingSpec = spec },
                     )
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
         Row(
             Modifier.fillMaxWidth()
                 .height(WenwenTokens.Spacing.minTouchTarget)
@@ -520,6 +596,15 @@ fun TagParamsSection(
                 "更多参数",
                 style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
                 color = colors.textPrimary,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                buildString {
+                    append("已填 $filledMore 项")
+                    if (checkMore > 0) append(" · 请核对 $checkMore 项")
+                },
+                style = WenwenTokens.Typography.caption,
+                color = if (checkMore > 0) colors.accentCamel else colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -535,7 +620,14 @@ fun TagParamsSection(
             )
         }
         if (expanded) {
-            val specs = paramFieldSpecs.filter { it.appliesTo(category) }
+            val specs = moreParamSpecs(category, current, capsuleFields, showAll)
+            if (specs.isEmpty()) {
+                Text(
+                    "还没有已填的更多参数",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                )
+            }
             specs.groupBy { it.group }.forEach { (group, groupSpecs) ->
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -548,8 +640,12 @@ fun TagParamsSection(
                 groupSpecs.forEach { spec ->
                     ParamRow(
                         spec = spec,
-                        value = spec.displayValue(current),
-                        uncertain = spec.field in current.uncertainFields,
+                        value = if (spec.isSuggestion(current)) {
+                            "建议填入"
+                        } else {
+                            spec.displayValue(current)
+                        },
+                        uncertain = spec.needsCheck(current),
                         onClick = { editingSpec = spec },
                     )
                 }
@@ -568,6 +664,23 @@ fun TagParamsSection(
                     "穿法提示 · " + current.stylingTips.joinToString("；"),
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .height(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable(role = Role.Button) { showAll = !showAll }
+                    .semantics {
+                        contentDescription =
+                            if (showAll) "只看已填参数" else "显示全部参数"
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (showAll) "只看已填" else "显示全部参数",
+                    style = WenwenTokens.Typography.caption
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accentCamel,
                 )
             }
         }
