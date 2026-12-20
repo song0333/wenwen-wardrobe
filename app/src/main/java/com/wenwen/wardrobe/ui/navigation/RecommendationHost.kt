@@ -9,13 +9,13 @@ import com.wenwen.wardrobe.domain.rules.LocalRuleRecommender
 import com.wenwen.wardrobe.domain.rules.RecommendationRequest
 import com.wenwen.wardrobe.domain.rules.RecommendedOutfit
 import com.wenwen.wardrobe.domain.rules.wearSignalsOf
-import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchPool
 import com.wenwen.wardrobe.ui.match.toCandidateItem
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.DAILY_RECOMMENDATION_COUNT
+import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import kotlinx.coroutines.CancellationException
@@ -36,25 +36,63 @@ data class HostRecommendation(
     val request: RecommendationRequest,
     val outfits: List<RecommendedOutfit>,
     val todayOutfits: List<TodayOutfit>,
+    /** 可参与推荐的真实单品数（未删除，Issue #232）：演示回退只看它是否为零。 */
+    val candidateCount: Int = 0,
+    /** 凑不齐一套时缺的必需部位，如「下装」；可选部位不算缺。 */
+    val missingLabels: List<String> = emptyList(),
 )
 
-/** 今日页实际展示的套与演示标记，宿主按它给今日页状态。 */
+/** 今日页实际展示状态与演示标记，宿主按它给今日页状态。 */
 data class TodayDisplay(
     val outfits: List<TodayOutfit>,
     val isDemo: Boolean,
+    val uiState: TodayUiState = TodayUiState.Content(outfits),
 )
 
 /**
- * 今日页展示判定（Issue #137）：有推荐套就展示推荐套；
- * 真实衣橱凑不齐五部位、推荐套为空时回退每日演示 10 套并标演示，
- * 穿搭卡不整张消失。真实单品凑齐后下一次发射自动切回真实套。
+ * 今日页展示判定（Issue #232，用户反馈推翻 #137 五部位回退）：
+ * 有推荐套就展示推荐套；衣橱为空才回退每日演示 10 套并标演示；
+ * 衣橱非空但凑不齐一套时明说缺的必需部位并给录入入口，
+ * 不拿演示套冒充。真实单品凑齐后下一次发射自动切回真实套。
  */
-fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay =
-    if (host.todayOutfits.isNotEmpty()) {
+fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay = when {
+    host.todayOutfits.isNotEmpty() ->
         TodayDisplay(outfits = host.todayOutfits, isDemo = isDemo)
-    } else {
+    isDemo || host.candidateCount == 0 ->
         TodayDisplay(outfits = demoDailyOutfits, isDemo = true)
-    }
+    else -> TodayDisplay(
+        outfits = emptyList(),
+        isDemo = false,
+        uiState = TodayUiState.Empty(
+            missingLabels = host.missingLabels,
+            wardrobeCount = host.candidateCount,
+        ),
+    )
+}
+
+/**
+ * 洗牌牌组（Issue #232）：今日门槛放宽后推荐套可以只有 3 到 4 件，
+ * 但洗牌拼图固定五槽位、ShuffleController 要求每套恰好 5 件，
+ * 牌组只收五件套；凑不齐五件时牌组为空，宿主诚实空状态，
+ * 不把少件套喂给洗牌导致崩溃。今日页不受影响，照常展示少件套。
+ */
+fun shuffleDeckOf(outfits: List<TodayOutfit>): List<TodayOutfit> =
+    outfits.filter { it.items.size == 5 }
+
+/**
+ * 成套必需部位缺项（Issue #232）：上装加下装或连衣裙成立，
+ * 外套、鞋、包与配饰有则加，不算缺项。已有连衣裙或上下装
+ * 齐全时返回空。
+ */
+fun missingOutfitLabels(candidateItems: List<WardrobeItem>): List<String> {
+    val categories = candidateItems.filter { it.deletedAt == null }
+        .map { it.category }.toSet()
+    if (Category.DRESS in categories) return emptyList()
+    val missing = mutableListOf<String>()
+    if (Category.TOP !in categories) missing += "上装"
+    if (Category.BOTTOM !in categories) missing += "下装"
+    return missing
+}
 
 /** 演示候选池转推荐候选，池顺序即设计初始套顺序。 */
 fun demoCandidateItems(): List<WardrobeItem> =
@@ -71,9 +109,10 @@ fun seasonOfMonth(month: Int): Season = when (month) {
 /**
  * 用当前候选与穿着记录构造一次推荐请求并产出今日套。
  * 每日推荐 10 套（Issue #137），组合不足时如实少于 10 套不硬凑；
- * 今日页固定展示五部位，只收恰好映射五部位的推荐套；
- * 候选不足凑不齐时 todayOutfits 为空，宿主经 todayDisplayFor
- * 回退演示套显示穿搭卡（Issue #137），不冒充真实推荐。
+ * 成套门槛（Issue #232）：上装加下装或连衣裙成立，外套、鞋、
+ * 包与配饰有则加，3 到 5 件都进今日页；衣橱非空凑不齐时
+ * todayOutfits 为空并带缺项，宿主经 todayDisplayFor 明说缺部位，
+ * 只有衣橱为空才回退演示套，不冒充真实推荐。
  */
 fun buildHostRecommendation(
     candidateItems: List<WardrobeItem>,
@@ -98,6 +137,8 @@ fun buildHostRecommendation(
         request = request,
         outfits = outfits,
         todayOutfits = outfits.mapNotNull { it.toTodayOutfit(byId, isDemo, savedOutfits) },
+        candidateCount = candidateItems.count { it.deletedAt == null },
+        missingLabels = missingOutfitLabels(candidateItems),
     )
 }
 
@@ -135,30 +176,36 @@ suspend fun observeHostRecommendations(
     }
 }
 
-private fun Category.toMatchSlot(): MatchSlot? = when (this) {
-    Category.TOP -> MatchSlot.TOP
-    Category.BOTTOM -> MatchSlot.BOTTOM
-    Category.OUTERWEAR -> MatchSlot.OUTERWEAR
-    Category.SHOES -> MatchSlot.SHOES
-    Category.BAG, Category.ACCESSORY -> MatchSlot.ACCESSORY
-    Category.DRESS, Category.OTHER -> null
+/** 今日展示部位（Issue #232）：连衣裙独立成部位，不再映射成空丢弃整套。 */
+private enum class TodaySlot { OUTERWEAR, DRESS, TOP, BOTTOM, SHOES, ACCESSORY }
+
+private fun Category.toTodaySlot(): TodaySlot? = when (this) {
+    Category.TOP -> TodaySlot.TOP
+    Category.BOTTOM -> TodaySlot.BOTTOM
+    Category.DRESS -> TodaySlot.DRESS
+    Category.OUTERWEAR -> TodaySlot.OUTERWEAR
+    Category.SHOES -> TodaySlot.SHOES
+    Category.BAG, Category.ACCESSORY -> TodaySlot.ACCESSORY
+    Category.OTHER -> null
 }
 
-private fun MatchSlot.toGarmentKind(): GarmentKind = when (this) {
-    MatchSlot.TOP -> GarmentKind.TOP
-    MatchSlot.BOTTOM -> GarmentKind.BOTTOM
-    MatchSlot.OUTERWEAR -> GarmentKind.COAT
-    MatchSlot.SHOES -> GarmentKind.SHOES
-    MatchSlot.ACCESSORY -> GarmentKind.BAG
+private fun TodaySlot.toGarmentKind(): GarmentKind = when (this) {
+    TodaySlot.TOP -> GarmentKind.TOP
+    TodaySlot.BOTTOM -> GarmentKind.BOTTOM
+    TodaySlot.DRESS -> GarmentKind.DRESS
+    TodaySlot.OUTERWEAR -> GarmentKind.COAT
+    TodaySlot.SHOES -> GarmentKind.SHOES
+    TodaySlot.ACCESSORY -> GarmentKind.BAG
 }
 
-/** 今日横条展示顺序：外套、上衣、下装、鞋、配饰，与设计图一致。 */
+/** 今日横条展示顺序：外套、连衣裙或上衣、下装、鞋、配饰。 */
 private val TODAY_SLOT_ORDER = listOf(
-    MatchSlot.OUTERWEAR,
-    MatchSlot.TOP,
-    MatchSlot.BOTTOM,
-    MatchSlot.SHOES,
-    MatchSlot.ACCESSORY,
+    TodaySlot.OUTERWEAR,
+    TodaySlot.DRESS,
+    TodaySlot.TOP,
+    TodaySlot.BOTTOM,
+    TodaySlot.SHOES,
+    TodaySlot.ACCESSORY,
 )
 
 /** 推荐套稳定 id：单品集合排序后拼接，顺序变化不重复建搭配（Issue #169）。 */
@@ -171,15 +218,17 @@ private fun RecommendedOutfit.toTodayOutfit(
     savedOutfits: List<Outfit> = emptyList(),
 ): TodayOutfit? {
     val items = itemIds.map { candidateById[it] ?: return null }
-    val bySlot = items.groupBy { it.category.toMatchSlot() ?: return null }
-    if (bySlot.size != TODAY_SLOT_ORDER.size ||
-        TODAY_SLOT_ORDER.any { bySlot[it]?.size != 1 }
-    ) {
-        return null
-    }
-    val ordered = TODAY_SLOT_ORDER.map { bySlot.getValue(it).single() }
+    if (items.map { it.id }.distinct().size != items.size) return null
+    val bySlot = items.groupBy { it.category.toTodaySlot() ?: return null }
+    // 同部位重复、连衣裙与上下装混搭都不成套（Issue #232）
+    if (bySlot.values.any { it.size != 1 }) return null
+    val hasDress = TodaySlot.DRESS in bySlot
+    val hasTopBottom = TodaySlot.TOP in bySlot && TodaySlot.BOTTOM in bySlot
+    if (hasDress && (TodaySlot.TOP in bySlot || TodaySlot.BOTTOM in bySlot)) return null
+    if (!hasDress && !hasTopBottom) return null
+    val ordered = TODAY_SLOT_ORDER.mapNotNull { bySlot[it]?.single() }
     val todayItems = ordered.map { item ->
-        val slot = item.category.toMatchSlot()!!
+        val slot = item.category.toTodaySlot()!!
         val demoItem = if (isDemo) demoMatchPool.firstOrNull { it.id == item.id } else null
         if (demoItem != null) {
             TodayItem(
@@ -200,8 +249,8 @@ private fun RecommendedOutfit.toTodayOutfit(
             )
         }
     }
-    // 推荐套与演示套同件时复用演示文案；其余演示套保留演示天气、
-    // 理由用规则一句话。真实套天气留空，今日页只显示日期不显示假天气。
+    // 推荐套与演示套同件时复用演示理由；天气一律留空（Issue #232），
+    // 今日页只显示真实日期加查看天气入口，不显示写死的假温度。
     val demoOutfit = if (isDemo) {
         demoTodayOutfits.firstOrNull { demo ->
             demo.items.map { it.id }.toSet() == itemIds.toSet()
@@ -220,8 +269,7 @@ private fun RecommendedOutfit.toTodayOutfit(
     }
     return TodayOutfit(
         id = demoOutfit?.id ?: saved?.id ?: recommendedOutfitId(itemIds),
-        weatherLine = demoOutfit?.weatherLine
-            ?: if (isDemo) demoTodayOutfits.first().weatherLine else "",
+        weatherLine = "",
         reason = demoOutfit?.reason ?: reason,
         items = todayItems,
         tryOnPhotoHash = saved?.tryOnPhotoHash?.takeIf { it.isNotBlank() },

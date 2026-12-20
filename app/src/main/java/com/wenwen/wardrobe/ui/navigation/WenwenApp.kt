@@ -546,7 +546,8 @@ fun WenwenApp(
         }
     }
     // 05 洗牌真实牌组（Issue #166）：生产只用 Room 未删除单品走
-    // 推荐管线产出五部位套，带真实 id 与照片哈希；凑不齐一套
+    // 推荐管线产出套，带真实 id 与照片哈希；洗牌拼图固定五槽位，
+    // 只收五件套（Issue #232，少件套只进今日页），凑不齐五件
     // 诚实空状态引导录入，不回退演示牌组。演示会话才用演示牌组。
     val shuffleSeason = seasonOfMonth(LocalDate.now().monthValue)
     val realShuffleDeck = remember(roomItems, demoSession, shuffleSeason) {
@@ -560,7 +561,7 @@ fun WenwenApp(
                     isDemo = false,
                     season = shuffleSeason,
                     count = 6,
-                ).todayOutfits
+                ).todayOutfits.let(::shuffleDeckOf)
             } ?: emptyList()
         }
     }
@@ -2054,7 +2055,8 @@ fun WenwenApp(
             // 衣橱读取失败时保留错误态与上一套真实套，不被演示回退顶掉
             if (!wardrobeLoadFailedNow) {
                 val display = todayDisplayFor(host, isDemo)
-                todayState = TodayUiState.Content(display.outfits)
+                // 缺部位态随 uiState 传入（Issue #232），不再只传套列表
+                todayState = display.uiState
                 todayIsDemo = display.isDemo
             }
         }

@@ -2,6 +2,8 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +21,9 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoDailyOutfits
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,11 +75,9 @@ class TodayScreenTest {
         composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
         assertEquals(listOf(false, true), preferences)
 
-        // 卡内爱心保留原有喜欢切换：不被手势层挡住，不换卡，
-        // 不记滑动喜好（评审 P1，喜好收集只走左右滑）
-        composeRule.onNodeWithContentDescription("喜欢这套搭配").performClick()
-        composeRule.mainClock.advanceTimeBy(400)
-        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        // 大卡右上全屏与爱心已移除（Issue #232），不挡滑动标记
+        composeRule.onNodeWithContentDescription("全屏看试穿效果").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("喜欢这套搭配").assertDoesNotExist()
         assertEquals(listOf(false, true), preferences)
     }
 
@@ -95,9 +97,9 @@ class TodayScreenTest {
             "演示素材，试穿效果，共 5 件单品",
         )
         val actions = hero.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("跳过这套", "喜欢这套"), actions.map { it.label })
-        // TalkBack 动作与左右滑同义：跳过进下一套，再喜欢进下一套
-        actions.first { it.label == "跳过这套" }.action()
+        assertEquals(listOf("不喜欢这套", "喜欢这套"), actions.map { it.label })
+        // TalkBack 动作与左右滑同义并走飞出：不喜欢进下一套，再喜欢进下一套
+        actions.first { it.label == "不喜欢这套" }.action()
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
         hero.fetchSemanticsNode().config[SemanticsActions.CustomActions]
@@ -149,6 +151,115 @@ class TodayScreenTest {
         assertEquals(listOf(false, true), preferences)
     }
 
+    @Test fun swapOnlySwapsWithoutPreferenceAndUndoRestores() {
+        // Issue #232：换一套只换不记态度；滑动后可撤销恢复
+        val preferences = mutableListOf<Boolean>()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
+                    dateLine = "12月20日 星期日",
+                    onPreference = { _, liked -> preferences += liked },
+                )
+            }
+        }
+        composeRule.onNodeWithText("12月20日 星期日").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("换一套搭配").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        assertEquals(emptyList<Boolean>(), preferences)
+
+        // 底部喜欢按钮飞出后记喜好，撤销回到刚才那套
+        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        assertEquals(listOf(true), preferences)
+        composeRule.onNodeWithContentDescription("撤销刚才的滑动").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+    }
+
+    @Test fun undoDisabledWhileSwapAnimationRunning() {
+        // 增量终审 P2：先点换套、动画期间撤销必须禁用，
+        // 否则换套清凭据后撤销回调只取消落库喜欢、恢复不了状态。
+        val preferences = mutableListOf<Boolean>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
+                    onPreference = { _, liked -> preferences += liked },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithContentDescription("喜欢这套，右滑同义").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("2 / 10").assertIsDisplayed()
+        assertEquals(listOf(true), preferences)
+
+        composeRule.onNodeWithContentDescription("换一套搭配").performClick()
+        // 换套延时 320ms 未走完：撤销入口禁用，点不动
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.onNodeWithContentDescription("撤销刚才的滑动")
+            .assertIsNotEnabled()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("3 / 10").assertIsDisplayed()
+        assertEquals(listOf(true), preferences)
+    }
+
+    @Test fun weatherEntryHonestWhenNoWeatherApp() {
+        // Issue #232：查看天气跳本地应用，没有时明说，不显示假温度
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
+                    dateLine = "12月20日 星期日",
+                    onOpenWeather = { false },
+                )
+            }
+        }
+        composeRule.onNodeWithText("查看天气").assertIsDisplayed()
+        // 热区真 44 高（增量终审 P2）：父行固定 20 不许把热区压回 20
+        val weatherBounds = composeRule
+            .onNodeWithContentDescription("查看天气，打开本地天气应用")
+            .getBoundsInRoot()
+        assertTrue(
+            "天气热区高 ${weatherBounds.bottom - weatherBounds.top} 应不小于 44dp",
+            weatherBounds.bottom - weatherBounds.top >= 44.dp,
+        )
+        composeRule.onNodeWithContentDescription("查看天气，打开本地天气应用")
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText("这台手机没找到天气应用，看不了天气。")
+            .assertIsDisplayed()
+    }
+
+    @Test fun missingPartGuideShowsMissingAndImportEntry() {
+        // Issue #232：非空凑不齐明说缺部位并给录入入口，不显演示套
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Empty(
+                        missingLabels = listOf("下装"),
+                        wardrobeCount = 46,
+                    ),
+                    isDemo = false,
+                    dateLine = "12月20日 星期日",
+                )
+            }
+        }
+        composeRule.onNodeWithText("还差下装就能搭一套").assertIsDisplayed()
+        composeRule.onNodeWithText("去录入衣服").assertIsDisplayed()
+    }
+
     @Test fun errorRetryCallsHostAndRealOutfitShowsPlaceholderNotDemo() {
         // Issue #169：失败重试走宿主重读，不塞演示套；真实套缺图
         // 显示占位与「本套单品」，不冒充试穿效果演示图。
@@ -185,13 +296,13 @@ class TodayScreenTest {
         composeRule.onNodeWithText("本套单品").assertIsDisplayed()
         composeRule.onNodeWithText("真外套").assertIsDisplayed()
         // 收藏回写失败：状态不翻，提示可见可重试
-        composeRule.onNodeWithContentDescription("收藏这套搭配").performClick()
+        composeRule.onNodeWithContentDescription("收藏这套搭配，存进收藏").performClick()
         composeRule.mainClock.advanceTimeBy(400)
         // 提示在收藏入口下方，361x800 首屏外，断言存在即可
         org.junit.Assert.assertNotNull(
             composeRule.onNodeWithText("没存上，当前这套还在，可以再试一次。")
                 .fetchSemanticsNode(),
         )
-        composeRule.onNodeWithContentDescription("收藏这套搭配").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("收藏这套搭配，存进收藏").assertIsDisplayed()
     }
 }

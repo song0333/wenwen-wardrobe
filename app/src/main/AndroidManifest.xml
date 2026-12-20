@@ -12,6 +12,19 @@
     <!-- 开机后按偏好重排每日提醒闹钟，不做其他开机工作 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 查看天气跳转本地天气应用（Issue #232）：按系统天气类别与
+         启动器应用名查找，没有天气应用时界面明说，不显示假温度。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_WEATHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
