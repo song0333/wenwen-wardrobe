@@ -307,7 +307,9 @@ private fun FinalizeContent(
                     )
                 }
                 when {
-                    tryOnGenerator == null -> {
+                    tryOnGenerator == null &&
+                        controller.tryOn !is TryOnState.Ready &&
+                        controller.tryOn !is TryOnState.Generating -> {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "自动上身预览还没接好，先看本套单品。",
