@@ -36,7 +36,7 @@ jobs:
           ls -l /dev/kvm
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
-      - name: Capture today fullscreen on default image AVD
+      - name: Capture today fullscreen on google_apis AVD
         run: |
           set -euo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -45,8 +45,8 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME" emulator-out
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "system-images;android-33;default;x86_64" "platform-tools" "emulator"
-          echo no | avdmanager create avd -n wenwen288 -k "system-images;android-33;default;x86_64" -d pixel_6 --force
+          sdkmanager "system-images;android-33;google_apis;x86_64" "platform-tools" "emulator"
+          echo no | avdmanager create avd -n wenwen288 -k "system-images;android-33;google_apis;x86_64" -d pixel_6 --force
           CONFIG="$ANDROID_AVD_HOME/wenwen288.avd/config.ini"
           {
             echo "hw.lcd.width=1264"
