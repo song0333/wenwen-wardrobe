@@ -138,7 +138,7 @@ fun WardrobeScreen(
      * 外部筛选请求（Issue #237 录入品类分布点跳）：序号加筛选，
      * 消费后只改分类并回顶，搜索与更多筛选保留，不靠重挂清状态。
      */
-    externalFilterRequest: Pair<Int, WardrobeFilter>? = null,
+    externalFilterRequest: Pair<Long, WardrobeFilter>? = null,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -193,7 +193,7 @@ fun WardrobeScreen(
         scrollAnchor = WardrobeScrollAnchor()
         scope.launch { gridState.scrollToItem(0) }
     }
-    var consumedFilterSeq by rememberSaveable { mutableStateOf(0) }
+    var consumedFilterSeq by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(externalFilterRequest) {
         val request = externalFilterRequest ?: return@LaunchedEffect
         if (request.first <= consumedFilterSeq) return@LaunchedEffect

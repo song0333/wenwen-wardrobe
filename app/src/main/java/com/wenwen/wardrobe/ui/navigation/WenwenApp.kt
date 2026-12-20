@@ -975,9 +975,8 @@ fun WenwenApp(
     var importNotice by remember { mutableStateOf<String?>(null) }
     // 品类分布点跳衣橱筛选请求（Issue #237）：序号加筛选，衣橱消费后应用。
     var wardrobeFilterRequest by remember {
-        mutableStateOf<Pair<Int, WardrobeFilter>?>(null)
+        mutableStateOf<Pair<Long, WardrobeFilter>?>(null)
     }
-    var wardrobeFilterSeq by remember { mutableIntStateOf(0) }
     var museImporting by remember { mutableStateOf(false) }
     var museImportJob by remember { mutableStateOf<Job?>(null) }
     var intakeShots by remember { mutableStateOf<List<CapturedShot>>(emptyList()) }
@@ -1410,47 +1409,6 @@ fun WenwenApp(
             )
         } catch (e: Exception) {
             intakeLoadError = "相册打不开，换个方式录入，已拍的保留"
-        }
-    }
-
-    /**
-     * 压缩包批量导入（Issue #144）：逐张解压去重，坏图跳过不整包失败，
-     * 照片先落本地草稿，后台演示识别明示不冒充真 AI。去重按原始字节
-     * 哈希对已有单品、待确认队列与录入草稿。
-     */
-    /** 已登记草稿的照片后台演示识别，识别结果回填同一件。 */
-    fun recognizeImportedPhoto(shotId: String, label: String, imported: ImportedPhoto) {
-        scope.launch {
-            intakeMutex.withLock {
-                try {
-                    val outcome = recognizer.recognize(imported, CaptureSource.ZIP)
-                    val readyShot = CapturedShot(
-                        id = shotId,
-                        label = label,
-                        status = ShotStatus.READY,
-                        confidence = outcome.confidence,
-                        photoHash = imported.photoHash,
-                        thumbPath = imported.files[PhotoTier.THUMB]?.absolutePath,
-                        recognition = outcome.pending.copy(id = "pending-$shotId"),
-                    )
-                    intakeShots = intakeShots.map {
-                        if (it.id == shotId) readyShot else it
-                    }
-                    persistDraft(intakeShots)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val current = intakeShots.firstOrNull { it.id == shotId }
-                    if (current != null) {
-                        updateShot(
-                            current.copy(
-                                status = ShotStatus.FAILED,
-                                failureReason = "识别没完成，照片已保留，只重试这一件",
-                            ),
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -3501,8 +3459,9 @@ fun WenwenApp(
                         null
                     },
                     onCategorySelected = { filter ->
-                        wardrobeFilterSeq++
-                        wardrobeFilterRequest = wardrobeFilterSeq to filter
+                        // 序号用时间戳：进程重建后不与已消费序号撞号被丢弃。
+                        wardrobeFilterRequest =
+                            System.currentTimeMillis() to filter
                         navigator.navigate(WenwenRoute.Wardrobe)
                     },
                     onMuseImport = if (intakeReal) {

@@ -283,12 +283,15 @@ fun CaptureFlowScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextAction("相册", Modifier.weight(1f)) {
+                        retakeTargetId = null
                         if (!committing) {
                             onAlbumImport()
                             statusText = "从相册选多张，一次导入多件"
                         }
                     }
                     ShutterButton(enabled = !committing) {
+                        // 普通拍摄先清重拍目标：重拍取消后残留目标会误删原图。
+                        retakeTargetId = null
                         if (onShutterRequest != null) {
                             onShutterRequest()
                             statusText = "正在打开相机，拍完自动接着录"
