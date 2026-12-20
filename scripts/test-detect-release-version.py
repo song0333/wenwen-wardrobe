@@ -37,4 +37,14 @@ for name, changelog, tags, expected in cases:
     ok = result["should_release"] == expected
     print(f"{'PASS' if ok else 'FAIL'} {name}: {result}")
     failed += 0 if ok else 1
+# 补齐漏发与未发布区块限定（codex 终审 P1/P2）
+multi = CHANGELOG.replace("## v0.1.0-test.31", "## v0.1.0-test.33（2026-12-22）\n\n更新。\n\n## v0.1.0-test.31")
+result = detect.decide_all(multi, {"v0.1.0-test.31"})
+ok = result["tags_json"] == '["v0.1.0-test.32", "v0.1.0-test.33"]'
+print(f"{'PASS' if ok else 'FAIL'} 漏发补齐升序: {result}")
+failed += 0 if ok else 1
+result = detect.decide_all(CHANGELOG.replace("## 未发布\n", ""), set())
+ok = result["should_release"] == "false"
+print(f"{'PASS' if ok else 'FAIL'} 无未发布区块不发: {result}")
+failed += 0 if ok else 1
 raise SystemExit(1 if failed else 0)

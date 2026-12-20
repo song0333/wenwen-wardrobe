@@ -25,9 +25,17 @@ HEADING = re.compile(r"^## v(\d+\.\d+\.\d+(?:-test\.\d+(?:\.\d)?)?)(?:（[^）]*
 TEST_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-test\.(\d+)(?:\.(\d))?$")
 
 
+def candidate_versions(changelog: str) -> list[str]:
+    """只认「未发布」标题之后的版本标题；没有未发布区块则无候选。"""
+    marker = re.search(r"^## 未发布\s*$", changelog, re.MULTILINE)
+    if not marker:
+        return []
+    return HEADING.findall(changelog[marker.end():])
+
+
 def candidate_version(changelog: str) -> str | None:
-    match = HEADING.search(changelog)
-    return match.group(1) if match else None
+    versions = candidate_versions(changelog)
+    return versions[0] if versions else None
 
 
 def version_code(version: str) -> int | None:
@@ -61,6 +69,31 @@ def decide(changelog: str, existing_tags: set[str]) -> dict:
             "reason": f"{tag} 是未发布的新测试版，自动发版"}
 
 
+def decide_all(changelog: str, existing_tags: set[str]) -> dict:
+    """补齐漏发：返回所有未打 tag、且大于已有最高测试版的测试版本（升序）。
+
+    并发组可能丢弃排队中的工作流运行（codex 终审 P1），下一次运行靠
+    本函数把漏掉的版本一并补发，不依赖每次合入都得到一次运行。
+    """
+    import json
+    codes = [c for t in existing_tags
+             if (c := version_code(t.removeprefix("v"))) is not None]
+    floor = max(codes, default=-1)
+    tags = []
+    for version in candidate_versions(changelog):
+        code = version_code(version)
+        if code is None or f"v{version}" in existing_tags or code <= floor:
+            continue
+        tags.append((code, f"v{version}"))
+    tags = [tag for _, tag in sorted(set(tags))]
+    return {"should_release": "true" if tags else "false",
+            "tags_json": json.dumps(tags),
+            "tag": tags[0] if tags else "",
+            "version": tags[0].removeprefix("v") if tags else "",
+            "reason": (f"待自动发版 {', '.join(tags)}" if tags
+                       else decide(changelog, existing_tags)["reason"])}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--changelog", default="CHANGELOG.md")
@@ -69,8 +102,8 @@ def main() -> int:
     changelog = Path(args.changelog).read_text(encoding="utf-8")
     raw = Path(args.tags_file).read_text(encoding="utf-8") if args.tags_file else sys.stdin.read()
     tags = {line.strip() for line in raw.splitlines() if line.strip()}
-    result = decide(changelog, tags)
-    for key in ("should_release", "version", "tag", "reason"):
+    result = decide_all(changelog, tags)
+    for key in ("should_release", "version", "tag", "tags_json", "reason"):
         print(f"{key}={result[key]}")
     return 0
 

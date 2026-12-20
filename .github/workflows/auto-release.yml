@@ -22,6 +22,7 @@ jobs:
     outputs:
       should_release: ${{ steps.detect.outputs.should_release }}
       tag: ${{ steps.detect.outputs.tag }}
+      tags_json: ${{ steps.detect.outputs.tags_json }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,22 +37,29 @@ jobs:
       - name: Create and push tag
         if: steps.detect.outputs.should_release == 'true'
         env:
-          TAG: ${{ steps.detect.outputs.tag }}
+          TAGS_JSON: ${{ steps.detect.outputs.tags_json }}
         run: |
           git config user.name song0333
           git config user.email 241665633+song0333@users.noreply.github.com
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "已自动创建 tag $TAG，继续同工作流构建发布" >> "$GITHUB_STEP_SUMMARY"
+          # 补齐漏发：并发组可能丢弃排队运行，本次把所有未打 tag 的新测试版一并打上
+          for TAG in $(python3 -c 'import json,os; print(" ".join(json.loads(os.environ["TAGS_JSON"])))'); do
+            git tag "$TAG"
+            git push origin "$TAG"
+            echo "已自动创建 tag $TAG，继续同工作流构建发布" >> "$GITHUB_STEP_SUMMARY"
+          done
   release:
     name: Build and publish release
     needs: detect
     if: needs.detect.outputs.should_release == 'true'
     permissions:
       contents: write
+    strategy:
+      matrix:
+        tag: ${{ fromJson(needs.detect.outputs.tags_json) }}
+      max-parallel: 1
     uses: ./.github/workflows/release.yml
     with:
-      tag: ${{ needs.detect.outputs.tag }}
+      tag: ${{ matrix.tag }}
     secrets: inherit
   publish-channel:
     name: Publish test channel
@@ -59,13 +67,17 @@ jobs:
     if: needs.detect.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      matrix:
+        tag: ${{ fromJson(needs.detect.outputs.tags_json) }}
+      max-parallel: 1
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Sync update channel
         env:
-          TAG: ${{ needs.detect.outputs.tag }}
+          TAG: ${{ matrix.tag }}
           GH_TOKEN: ${{ github.token }}
           UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
         run: |

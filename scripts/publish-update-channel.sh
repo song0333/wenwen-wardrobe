@@ -30,6 +30,14 @@ case "$CHANNEL" in
   *) echo "未知更新渠道: $CHANNEL" >&2; exit 1 ;;
 esac
 
+# 防倒退：渠道已有更高 versionCode 时不覆盖（补发旧版/矩阵乱序时保护新清单）
+EXISTING_CODE="$(curl -fsSL "https://raw.githubusercontent.com/${UPDATE_REPO}/main/channels/${CHANNEL}/manifest.json" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("versionCode",0))' 2>/dev/null || echo 0)"
+NEW_CODE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$WORK_DIR/manifest.json")"
+if [ "$EXISTING_CODE" -gt "$NEW_CODE" ]; then
+  echo "渠道已有更高 versionCode $EXISTING_CODE，跳过 $TAG（$NEW_CODE）渠道清单覆盖"
+  exit 0
+fi
+
 if gh release view "$TAG" --repo "$UPDATE_REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
     "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
