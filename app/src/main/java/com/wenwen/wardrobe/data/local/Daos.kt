@@ -165,6 +165,18 @@ interface ItemPhotoDao {
     @Query("UPDATE items SET photo_hash = :hash, updated_at = :now WHERE id = :itemId AND deleted_at IS NULL")
     suspend fun updateItemCoverCache(itemId: String, hash: String, now: Long): Int
 
+    @Query(
+        "UPDATE item_photos SET deleted_at = :now, updated_at = :now " +
+            "WHERE item_id = :itemId AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteForItem(itemId: String, now: Long): Int
+
+    @Query(
+        "UPDATE item_photos SET deleted_at = NULL, updated_at = :now " +
+            "WHERE item_id = :itemId AND deleted_at = :deletedAt",
+    )
+    suspend fun restoreForItem(itemId: String, deletedAt: Long, now: Long): Int
+
     @Query("DELETE FROM item_photos")
     suspend fun deleteAll()
 }

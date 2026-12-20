@@ -37,11 +37,6 @@ abstract class WardrobeDatabase : RoomDatabase() {
         fun create(context: Context): WardrobeDatabase =
             Room.databaseBuilder(context.applicationContext, WardrobeDatabase::class.java, NAME)
                 .addMigrations(*Migrations.ALL)
-                .addCallback(object : RoomDatabase.Callback() {
-                    override fun onCreate(db: SupportSQLiteDatabase) {
-                        Migrations.createItemPhotoPartialIndices(db)
-                    }
-                })
                 .build()
     }
 }
@@ -115,7 +110,7 @@ object Migrations {
 
     /**
      * 部分唯一索引：每件恰好一张未删封面、同件未删哈希不重复（Issue #269）。
-     * Room @Index 不支持 WHERE 条件，迁移与新建库回调共用此函数建索引。
+     * 实体 @Index 同名同条件声明负责 schema 导出，迁移手写同名索引。
      */
     fun createItemPhotoPartialIndices(db: SupportSQLiteDatabase) {
         db.execSQL(

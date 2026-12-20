@@ -116,11 +116,22 @@ class RoomItemRepository(
     }
 
     override suspend fun deleteItem(id: String) {
-        dao.softDelete(id, clock())
+        val now = clock()
+        db.withTransaction {
+            if (dao.softDelete(id, now) > 0) {
+                db.itemPhotoDao().softDeleteForItem(id, now)
+            }
+        }
     }
 
     override suspend fun restoreItem(id: String) {
-        dao.restore(id, clock())
+        val now = clock()
+        db.withTransaction {
+            val deletedAt = dao.getByIdIncludingDeleted(id)?.deletedAt
+            if (deletedAt != null && dao.restore(id, now) > 0) {
+                db.itemPhotoDao().restoreForItem(id, deletedAt, now)
+            }
+        }
     }
 }
 

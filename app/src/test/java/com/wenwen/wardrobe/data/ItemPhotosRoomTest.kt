@@ -35,13 +35,7 @@ class ItemPhotosRoomTest {
         db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             WardrobeDatabase::class.java,
-        ).allowMainThreadQueries()
-            .addCallback(object : androidx.room.RoomDatabase.Callback() {
-                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                    Migrations.createItemPhotoPartialIndices(db)
-                }
-            })
-            .build()
+        ).allowMainThreadQueries().build()
         items = RoomItemRepository(db, clock)
         photos = RoomItemPhotoRepository(db, clock)
     }
@@ -147,6 +141,17 @@ class ItemPhotosRoomTest {
         val switched = photos.replaceCoverPhoto(saved.id, "side.webp")
         assertEquals(2, switched.size)
         assertEquals("side.webp", switched.first { it.isCover }.photoHash)
+    }
+
+    @Test fun softDeleteAndRestorePhotosAsGroup() = runBlocking {
+        val saved = items.upsertItem(sampleItem())
+        photos.addPhotos(saved.id, listOf(ItemPhoto(itemId = saved.id, photoHash = "side.webp")))
+        items.deleteItem(saved.id)
+        assertEquals(0, photos.getPhotos(saved.id).size)
+        items.restoreItem(saved.id)
+        val rows = photos.getPhotos(saved.id)
+        assertEquals(2, rows.size)
+        assertEquals("cover.webp", rows.first { it.isCover }.photoHash)
     }
 
     @Test fun upsertWithPhotosReplacesSetWithOneCover() = runBlocking {
