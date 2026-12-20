@@ -61,17 +61,17 @@ class ShuffleControllerTest {
 
     @Test fun lockedItemStaysWhileOthersChange() {
         val controller = ShuffleController(demoShuffleOutfits)
-        controller.selectSlot(2)
+        controller.selectSlot(0)
         assertTrue(controller.toggleLockSelected())
-        assertTrue(controller.isLocked(2))
+        assertTrue(controller.isLocked(0))
         assertTrue(controller.skip())
-        // 锁定位置保留百褶长裙，其余位置换成第二套
-        assertEquals("百褶长裙", controller.current.items[2].name)
-        assertEquals("羊绒大衣", controller.current.items[0].name)
-        assertEquals("百褶长裙", controller.next?.items?.get(2)?.name)
+        // 锁定部位保留奶油开衫，其余部位换成第二套（Issue #307 按部位锁）
+        assertEquals("奶油开衫", controller.current.items[0].name)
+        assertEquals("针织打底", controller.current.items[1].name)
+        assertEquals("奶油开衫", controller.next?.items?.get(0)?.name)
         // 取消锁定后恢复本套单品
         assertFalse(controller.toggleLockSelected())
-        assertEquals("直筒西裤", controller.current.items[2].name)
+        assertEquals("羊绒大衣", controller.current.items[0].name)
     }
 
     @Test fun consecutiveSkipsShowLockHintAndLikeResets() {
@@ -152,15 +152,15 @@ class ShuffleControllerTest {
     @Test fun applyLockedSlotsAtomicAndContinues() {
         val c = ShuffleController(demoShuffleOutfits)
         assertTrue(c.canCombineWith(setOf(0, 2)))
-        assertFalse(c.canCombineWith(setOf(0, 1, 2, 3, 4)))
+        // 全锁当前五部位仍可组合：下一套下装部位未被锁（当前套是连衣裙），
+        // 按部位锁不注入，组合确实会变（Issue #307）
+        assertTrue(c.canCombineWith(setOf(0, 1, 2, 3, 4)))
         val firstCoat = c.current.items[0]
         assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
         assertEquals(1, c.currentIndex)
         assertEquals(setOf(0), c.lockedSlots)
         assertEquals(firstCoat, c.current.items[0])
-        // 不可组合整组不写入：全锁定应用失败，锁定集合保持原样
-        assertFalse(c.applyLockedSlotsAndContinue(setOf(0, 1, 2, 3, 4)))
-        assertEquals(setOf(0), c.lockedSlots)
+        // 越界整组不写入：锁定集合保持原样
         assertFalse(c.applyLockedSlotsAndContinue(setOf(9)))
         assertEquals(setOf(0), c.lockedSlots)
     }

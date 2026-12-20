@@ -152,7 +152,7 @@ class ShuffleSelectorHostScreenTest {
         composeRule.onNodeWithText("我的大衣").assertExists()
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
         composeRule.onNodeWithText("奶油开衫").assertDoesNotExist()
-        composeRule.onNodeWithText("搭配预览").assertExists()
+        composeRule.onNodeWithText("本套单品").assertExists()
 
         composeRule.onNodeWithContentDescription("锁定这件单品：我的大衣")
             .performClick()
