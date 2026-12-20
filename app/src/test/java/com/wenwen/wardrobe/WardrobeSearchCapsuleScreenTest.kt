@@ -74,10 +74,18 @@ class WardrobeSearchCapsuleScreenTest {
             ),
         )
         assertEquals(
-            6 to 30,
+            5 to 30,
             resolveWardrobeScrollTarget(
                 WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
                 ids, hasWarning = false,
+            ),
+        )
+        // 旧序号 2 分不清警告行还是第一件，回网格顶清偏移。
+        assertEquals(
+            0 to 0,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 2, 12, gridVersion = 1),
+                ids, hasWarning = true,
             ),
         )
         assertEquals(

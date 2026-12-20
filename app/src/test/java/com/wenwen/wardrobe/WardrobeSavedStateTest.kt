@@ -235,16 +235,16 @@ class WardrobeSavedStateTest {
                 ids, hasWarning = false,
             ),
         )
-        // 旧单品序号减旧前缀，偏移保留；警告出现时再加一位。
+        // 旧单品序号按旧前缀上限换算，偏移保留；警告出现时再加一位。
         assertEquals(
-            6 to 30,
+            5 to 30,
             resolveWardrobeScrollTarget(
                 WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
                 ids, hasWarning = false,
             ),
         )
         assertEquals(
-            7 to 30,
+            6 to 30,
             resolveWardrobeScrollTarget(
                 WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
                 ids, hasWarning = true,

@@ -229,7 +229,9 @@ fun WardrobeScreen(
     }
     // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
     LaunchedEffect(collapseProgress, pendingSearchFocus) {
-        if (pendingSearchFocus && collapseProgress == 0f) {
+        if (pendingSearchFocus && collapseProgress == 0f &&
+            uiState is WardrobeUiState.Content
+        ) {
             pendingSearchFocus = false
             searchFocusRequester.requestFocus()
             keyboardController?.show()
@@ -238,6 +240,16 @@ fun WardrobeScreen(
     val latestQuery by rememberUpdatedState(query)
     val latestSearchEnabled by rememberUpdatedState(uiState is WardrobeUiState.Content)
     val latestSearchFocused by rememberUpdatedState(searchFocused)
+    val latestPendingFocus by rememberUpdatedState(pendingSearchFocus)
+    // 离开内容态（加载/空/错误）取消待聚焦并复位收起，
+    // 不留残留请求回内容态抢焦点，圆钮也不在无搜索态出现。
+    LaunchedEffect(uiState is WardrobeUiState.Content) {
+        if (uiState !is WardrobeUiState.Content) {
+            pendingSearchFocus = false
+            searchCollapsed = false
+            downwardPx = 0f
+        }
+    }
     // 只累计网格实际消费的用户滚动；程序化回顶、锚点恢复不走这里。
     val searchNestedScroll = remember(gridState, collapseThresholdPx) {
         object : NestedScrollConnection {
@@ -246,7 +258,16 @@ fun WardrobeScreen(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                // 待聚焦展开期间不许再收：惯性滚动也不能打断这次展开。
+                if (latestPendingFocus) {
+                    downwardPx = 0f
+                    return Offset.Zero
+                }
                 if (consumed.y < 0f) {
+                    // 只累计用户拖动，惯性滚动不计入收起阈值。
+                    if (source != NestedScrollSource.UserInput) {
+                        return Offset.Zero
+                    }
                     downwardPx = wardrobeSearchDownwardAccumulation(
                         downwardPx, consumed.y,
                     )
@@ -364,6 +385,9 @@ fun WardrobeScreen(
                     onSettingsClick = { onNavigate(WenwenRoute.Settings) },
                     searchCollapseProgress = collapseProgress,
                     onSearchClick = {
+                        if (uiState !is WardrobeUiState.Content) {
+                            return@WardrobeHeader
+                        }
                         // 点圆钮原地展开并待聚焦，不滚回顶部。
                         downwardPx = 0f
                         pendingSearchFocus = true
@@ -416,7 +440,13 @@ fun WardrobeScreen(
                     enabled = true,
                     collapseProgress = collapseProgress,
                     focusRequester = searchFocusRequester,
-                    onSearchFocusChanged = { searchFocused = it },
+                    onSearchFocusChanged = { focused ->
+                        searchFocused = focused
+                        // 获得焦点立即保证展开；焦点变化清累计，
+                        // 失焦后重新累计下滑量才收。
+                        if (focused) searchCollapsed = false
+                        downwardPx = 0f
+                    },
                     modifier = Modifier.padding(start = 13.dp, end = 13.dp),
                 )
                 else -> Unit
@@ -760,8 +790,9 @@ private fun WardrobeSearchAndFilters(
     var categoryMenuOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     Column(modifier = modifier) {
-        // 搜索区高 33 加与筛选行间距 14，收起时整段收到 0；
-        // 飞行途中只剩淡出外观，收完真输入框离开组合。
+        // 搜索区高 33 加与筛选行间距 14，收起时整段收到 0。
+        // 飞行途中只放无输入、无点击、无语义的假胶囊外观；
+        // 真输入框只在展开落稳（进度 0）时挂载，焦点不丢不抢。
         Box(
             modifier = Modifier.fillMaxWidth()
                 .height(
@@ -770,7 +801,36 @@ private fun WardrobeSearchAndFilters(
                 )
                 .clipToBounds(),
         ) {
-        if (collapseProgress < 1f) {
+        if (collapseProgress > 0f && collapseProgress < 1f) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = 1f - collapseProgress }
+                    .height(WenwenTokens.Size.searchFieldHeight)
+                    .clip(WenwenTokens.Radius.searchField)
+                    .background(colors.surface)
+                    .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    "搜索单品、颜色、标签",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 13.sp, lineHeight = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (collapseProgress == 0f) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

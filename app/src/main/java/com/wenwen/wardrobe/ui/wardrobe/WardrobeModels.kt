@@ -614,12 +614,14 @@ fun resolveWardrobeScrollTarget(
         return wardrobeGridIndexOfVisible(anchorVisibleIndex, hasWarning) to
             anchor.firstVisibleOffset.coerceAtLeast(0)
     }
-    // 旧结构（版本 1）序号含标题、搜索两项：结构项回网格顶，单品序号
-    // 减旧前缀再加当前警告前缀，偏移只对单品保留（Issue #255）。
+    // 旧结构（版本 1）序号含标题、搜索，警告出现时再加一行；旧保存态
+    // 没记当时有没有警告，序号 2 分不清是警告行还是第一件，一律回网格
+    // 顶清偏移；更深序号按旧前缀上限 3 换算，宁可落前一件不落错件
+    // （Issue #255，codex 终审）。
     if (anchor.gridVersion < WARDROBE_GRID_VERSION) {
-        if (anchor.firstVisibleIndex < 2) return 0 to 0
-        val migrated = anchor.firstVisibleIndex - 2 +
-            wardrobeGridPrefixCount(hasWarning)
+        if (anchor.firstVisibleIndex <= 2) return 0 to 0
+        val migrated = (anchor.firstVisibleIndex - 3 +
+            wardrobeGridPrefixCount(hasWarning)).coerceAtLeast(0)
         return migrated.coerceIn(
             0,
             (wardrobeGridItemCount(visibleIds.size, hasWarning) - 1).coerceAtLeast(0),
