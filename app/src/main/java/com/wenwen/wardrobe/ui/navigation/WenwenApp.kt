@@ -2907,6 +2907,13 @@ fun WenwenApp(
                                     itemRepository.upsertItem(
                                         restored.copy(
                                             name = editable.name,
+                                            // 换照片/撤销回写哈希（Issue #239）：
+                                            // hasPhoto 为真才写，空表示撤销回没照片。
+                                            photoHash = if (editable.hasPhoto) {
+                                                editable.photoHash.orEmpty()
+                                            } else {
+                                                restored.photoHash
+                                            },
                                             category = editable.category ?: restored.category,
                                             seasons = if (editable.hasSeasons) {
                                                 editable.seasons.toList()
@@ -2928,6 +2935,11 @@ fun WenwenApp(
                                     itemRepository.upsertItem(
                                         current.copy(
                                             name = editable.name,
+                                            photoHash = if (editable.hasPhoto) {
+                                                editable.photoHash.orEmpty()
+                                            } else {
+                                                current.photoHash
+                                            },
                                             category = editable.category ?: current.category,
                                             seasons = if (editable.hasSeasons) {
                                                 editable.seasons.toList()
@@ -3561,8 +3573,15 @@ fun WenwenApp(
                         "这件单品已经不在衣橱里了，返回上一页看看。",
                     )
                     is ItemResolution.Persisted -> ItemDetailUiState.Content(
-                        resolution.item.toDetailData()
-                            .copy(liked = resolution.item.id in likedIds),
+                        resolution.item.toDetailData().copy(
+                            liked = resolution.item.id in likedIds,
+                            // 常搭真数据（Issue #239）：已保存搭配含本件才显。
+                            combos = detailCombosFor(
+                                resolution.item.id,
+                                roomOutfits.orEmpty(),
+                                roomItems.orEmpty(),
+                            ),
+                        ),
                     )
                     is ItemResolution.Demo -> ItemDetailUiState.Content(
                         resolution.item.toDetailData(),
@@ -3586,6 +3605,18 @@ fun WenwenApp(
                     },
                     isDemo = resolution is ItemResolution.Demo,
                     externalMessage = detailExternalMessage,
+                    photoFileFor = photoFileFor,
+                    onOpenCombo = { combo ->
+                        // 常搭卡按标记进收藏/喜欢列表（Issue #239），
+                        // 两样都不是的已保存搭配回搭配页，不编造去向。
+                        navigator.navigate(
+                            when {
+                                combo.isFavorite -> WenwenRoute.Favorites
+                                combo.isLiked -> WenwenRoute.Likes
+                                else -> WenwenRoute.Match
+                            },
+                        )
+                    },
                 )
             } else if (route == WenwenRoute.Likes) {
                 LikesScreen(
@@ -4284,6 +4315,26 @@ fun WenwenApp(
                     ?: itemId?.let { editSnapshotById[it] }
                     ?: EditUiState.Missing
                 EditItemScreen(
+                    // 换照片落盘（Issue #239）：真实单品才许换，相册图
+                    // 复制压缩进应用目录返回哈希，页面回写落库可撤销；
+                    // 演示单品或本地库未接好明示拒绝，原照片保留。
+                    onImportPhoto = { uri ->
+                        val store = photoStore
+                        when {
+                            resolution is ItemResolution.Demo || demoSession ->
+                                throw IllegalStateException(
+                                    "演示单品不能换照片，录入真实衣服后就能换。",
+                                )
+                            store == null -> throw IllegalStateException(
+                                "本地库还没接好，原照片保留。",
+                            )
+                            else -> withContext(Dispatchers.IO) {
+                                store.importFromUri(context.contentResolver, uri)
+                                    .photoHash
+                            }
+                        }
+                    },
+                    photoFileFor = photoFileFor,
                     onBack = {
                         // 先等全部待回写落定：成功才离页，失败留在编辑页
                         // 显示失败提示并保留修改可重试。等待期间新增的回写

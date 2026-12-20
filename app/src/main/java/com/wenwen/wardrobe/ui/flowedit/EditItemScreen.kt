@@ -1,5 +1,10 @@
 package com.wenwen.wardrobe.ui.flowedit
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
@@ -43,6 +50,10 @@ import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel
@@ -63,7 +74,16 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 fun EditItemScreen(
     onBack: () -> Unit,
     initialState: EditUiState = EditUiState.Loading,
-    onReplacePhoto: () -> String? = { null },
+    /**
+     * 换照片落盘（Issue #239）：宿主把选中的相册图复制压缩进应用目录，
+     * 返回新照片哈希；失败抛带日常话文案的异常，原照片保留。
+     * 缺省未接线时明示不能换，不假装选了。
+     */
+    onImportPhoto: suspend (Uri) -> String = {
+        throw IllegalStateException("本地库还没接好，原照片保留。")
+    },
+    /** 真实照片文件解析，宿主按 LIST 档给（Issue #239）。 */
+    photoFileFor: (String) -> File? = { null },
     onDone: () -> Unit = onBack,
     /** 每次即时改动（含撤销/删除）后回调，父层据此落本机存储。 */
     onItemChanged: (EditableItem, Boolean) -> Unit = { _, _ -> },
@@ -100,7 +120,8 @@ fun EditItemScreen(
             is EditUiState.Content -> EditItemContent(
                 state = state,
                 onBack = onBack,
-                onReplacePhoto = onReplacePhoto,
+                onImportPhoto = onImportPhoto,
+                photoFileFor = photoFileFor,
                 onDone = onDone,
                 onItemChanged = onItemChanged,
                 externalMessage = externalMessage,
@@ -118,7 +139,8 @@ fun EditItemScreen(
 private fun EditItemContent(
     state: EditUiState.Content,
     onBack: () -> Unit,
-    onReplacePhoto: () -> String?,
+    onImportPhoto: suspend (Uri) -> String,
+    photoFileFor: (String) -> File?,
     onDone: () -> Unit,
     onItemChanged: (EditableItem, Boolean) -> Unit,
     externalMessage: String? = null,
@@ -137,6 +159,48 @@ private fun EditItemContent(
     var nameDraft by remember(state.item.id) { mutableStateOf(state.item.name) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    // 换照片（Issue #239）：相册单选，选中后宿主落盘才换哈希；
+    // 取消不动数据，失败明示原因，原照片保留。导入中不重复拉起选图。
+    var importingPhoto by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) {
+            controller.note("还没选新照片，原照片保留")
+            refresh()
+            return@rememberLauncherForActivityResult
+        }
+        importingPhoto = true
+        controller.note("正在保存新照片…")
+        refresh()
+        scope.launch {
+            try {
+                val hash = onImportPhoto(uri)
+                controller.replacePhoto(hash)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                controller.note(e.message ?: "新照片没存上，原照片保留，可以再试一次。")
+            } finally {
+                importingPhoto = false
+            }
+            refresh()
+        }
+    }
+    fun launchPhotoPicker() {
+        if (importingPhoto || controller.deleted) return
+        try {
+            photoPicker.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            controller.note("相册打不开，原照片保留，可以再试一次。")
+            refresh()
+        }
+    }
 
     // 名称草稿离开页面前先提交：点完成/返回不保证输入框先失焦，
     // 未提交草稿不能丢（编辑即时生效）。
@@ -175,20 +239,31 @@ private fun EditItemContent(
         }
 
         // 照片 + 名称/分类/换图删除，照片 y92 h130 与设计图一致。
+        // 真实单品显真照片（Issue #239），没照片才显占位；点照片换图。
         Row(Modifier.fillMaxWidth().height(130.dp)) {
-            FlowPhotoPlaceholder(
-                label = controller.item.photoLabel.ifBlank { "换图" },
-                modifier = Modifier.width(100.dp).height(130.dp)
-                    .clickable(role = Role.Button) {
-                        val picked = onReplacePhoto()
-                        if (picked != null) {
-                            controller.replacePhoto(picked)
-                        } else {
-                            controller.note("还没选新照片，原照片保留")
-                        }
-                        refresh()
-                    },
-            )
+            val photoBitmap = rememberItemPhoto(controller.item.photoHash, photoFileFor)
+            Box(
+                Modifier.width(100.dp).height(130.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.productCardBackground)
+                    .clickable(role = Role.Button) { launchPhotoPicker() }
+                    .semantics { contentDescription = "单品照片，点开换照片" },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (photoBitmap != null) {
+                    Image(
+                        bitmap = photoBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(130.dp),
+                    )
+                } else {
+                    FlowPhotoPlaceholder(
+                        label = controller.item.photoLabel.ifBlank { "换图" },
+                        modifier = Modifier.fillMaxWidth().height(130.dp),
+                    )
+                }
+            }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Spacer(Modifier.height(14.dp))
@@ -210,17 +285,9 @@ private fun EditItemContent(
                 Spacer(Modifier.height(14.dp))
                 Row {
                     FlowChip(
-                        label = "换照片",
+                        label = if (importingPhoto) "保存中…" else "换照片",
                         selected = false,
-                        onClick = {
-                            val picked = onReplacePhoto()
-                            if (picked != null) {
-                                controller.replacePhoto(picked)
-                            } else {
-                                controller.note("还没选新照片，原照片保留")
-                            }
-                            refresh()
-                        },
+                        onClick = { launchPhotoPicker() },
                     )
                     Spacer(Modifier.width(10.dp))
                     FlowChip(

@@ -62,15 +62,15 @@ class ItemDetailScreenTest {
             }
         }
         // 361x800 口径密度 1，boundsInRoot 像素即 dp。
-        // 四格数据和状态胶囊删除后，常搭组合与主按钮上移收拢。
+        // 方案 A 核心表格两行在常搭组合上方，位置按表格高度下移。
         val combo = composeRule.onNodeWithContentDescription("配直筒西裤")
             .fetchSemanticsNode().boundsInRoot
         val button = composeRule.onNodeWithContentDescription("用它搭一套")
             .fetchSemanticsNode().boundsInRoot
         assertEquals(20f, combo.left, 1f)
-        assertTrue("常搭组合 y=${combo.top}", combo.top in 440f..470f)
+        assertTrue("常搭组合 y=${combo.top}", combo.top in 520f..570f)
         assertEquals(20f, button.left, 1f)
-        assertTrue("主按钮 y=${button.top}", button.top in 570f..590f)
+        assertTrue("主按钮 y=${button.top}", button.top in 660f..700f)
         assertEquals(321f, button.width, 1f)
         assertEquals(56f, button.height, 1f)
     }

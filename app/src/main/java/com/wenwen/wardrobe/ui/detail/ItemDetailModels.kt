@@ -8,18 +8,40 @@ import com.wenwen.wardrobe.R
  * 上次穿、穿过几次、利用率、存放位置、状态已随减法删除（Issue #132），
  * 记录穿着只作后台信号，不展示数字。用它搭一套默认锁定本件，删除走更多菜单。
  */
+/**
+ * 常搭组合一张卡。演示卡带演示图；真实卡来自已保存搭配（Issue #239），
+ * 带搭配 id、收藏/喜欢标记和同套其他单品的真实照片哈希，
+ * 点击按标记进收藏或喜欢页，不编造组合。
+ */
 data class ComboSuggestion(
     val label: String,
-    @DrawableRes val imageResA: Int,
-    @DrawableRes val imageResB: Int,
+    @DrawableRes val imageResA: Int? = null,
+    @DrawableRes val imageResB: Int? = null,
+    val outfitId: String? = null,
+    val photoHashA: String? = null,
+    val photoHashB: String? = null,
+    val isFavorite: Boolean = false,
+    val isLiked: Boolean = false,
 )
+
+/** 详情表格一行：只放已保存字段，没填的不生成行（方案 A，Issue #239）。 */
+data class DetailField(val label: String, val value: String)
 
 data class ItemDetailData(
     val id: String = "coat",
     val name: String = "羊绒大衣",
     val meta: String = "驼色 · 外套",
-    /** 演示图资源。真实单品为 null：照片文件渲染未接线前显示占位文案，不拿演示图冒充。 */
+    /** 核心表格：品类/子品类/颜色/季节/版型/图案，已保存才有行。 */
+    val coreFields: List<DetailField> = listOf(
+        DetailField("品类", "外套"),
+        DetailField("颜色", "驼色"),
+    ),
+    /** 更多参数（折叠）：长度/腰线/材质外观/保暖/风格/场合等已保存字段。 */
+    val moreFields: List<DetailField> = emptyList(),
+    /** 演示图资源。真实单品为 null，不拿演示图冒充。 */
     @DrawableRes val imageRes: Int? = R.drawable.demo_item_coat,
+    /** 真实照片哈希（Issue #239）：大图按哈希解码真照片，缺图诚实占位。 */
+    val photoHash: String? = null,
     val liked: Boolean = false,
     val combos: List<ComboSuggestion> = listOf(
         ComboSuggestion("配直筒西裤", R.drawable.demo_item_coat, R.drawable.demo_item_trousers),

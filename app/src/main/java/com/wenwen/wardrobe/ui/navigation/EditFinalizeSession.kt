@@ -10,6 +10,8 @@ import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.ui.detail.ComboSuggestion
+import com.wenwen.wardrobe.ui.detail.DetailField
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.flowedit.EditableItem
 import com.wenwen.wardrobe.ui.flowedit.FinalizeSlot
@@ -320,6 +322,9 @@ fun WardrobeItem.toEditableItem(): EditableItem = EditableItem(
     // 真实单品参数与季节为空也是真状态，撤销回空必须写空。
     hasTagParams = true,
     hasSeasons = true,
+    // 真实照片哈希带进编辑页显真图、换图可撤销（Issue #239）。
+    photoHash = photoHash.takeIf { it.isNotBlank() },
+    hasPhoto = true,
 )
 
 fun SessionItem.toEditableItem(): EditableItem = EditableItem(
@@ -336,24 +341,146 @@ fun SessionItem.toEditableItem(): EditableItem = EditableItem(
     hasSeasons = true,
 )
 
-fun WardrobeItem.toDetailData(): ItemDetailData =
-    ItemDetailData(
+
+/**
+ * 详情方案 A 字段表（Issue #239）：核心表格只放品类/子品类/颜色/季节/
+ * 版型/图案，更多参数折叠放其余已保存字段。没填不生成行；
+ * 置信度、来源、不确定标记、冲突约束等质量层不进详情，
+ * 尺码/身高/体重/存放/状态/上次穿/利用率模型里就没有，不展示。
+ */
+fun detailFieldsFor(
+    category: Category,
+    colorName: String?,
+    seasons: Collection<Season>,
+    params: ItemTagParams?,
+    tags: List<String> = emptyList(),
+    note: String? = null,
+): Pair<List<DetailField>, List<DetailField>> {
+    fun row(label: String, value: String?): DetailField? =
+        value?.takeIf { it.isNotBlank() }?.let { DetailField(label, it) }
+    fun <T> labels(values: List<T>, label: (T) -> String): String? =
+        values.takeIf { it.isNotEmpty() }?.joinToString("、") { label(it) }
+    fun yesNo(value: Boolean?): String? = value?.let { if (it) "是" else "否" }
+
+    val core = listOfNotNull(
+        row("品类", category.flowLabel()),
+        row("子品类", params?.subcategory?.label),
+        row("颜色", colorName),
+        row(
+            "季节",
+            seasons.distinct().takeIf { it.isNotEmpty() }
+                ?.joinToString("、") { it.flowLabel() },
+        ),
+        row("版型", params?.silhouette?.label),
+        row("图案", params?.pattern?.label),
+    )
+    val more = listOfNotNull(
+        row("辅色", labels(params?.secondaryColors.orEmpty()) { it.name }),
+        row("色系", params?.colorFamily?.label),
+        row("明度", params?.lightness?.label),
+        row("冷暖", params?.temperature?.label),
+        row("饱和度", params?.saturation?.label),
+        row("图案强度", params?.patternIntensity?.label),
+        row("长度", params?.length?.label),
+        row("袖长", params?.sleeveLength?.label),
+        row("袖型", params?.sleeveShape?.label),
+        row("领型", params?.neckline?.label),
+        row("腰线", params?.waistline?.label),
+        row("下装版型", params?.bottomShape?.label),
+        row("门襟", params?.closure?.label),
+        row("细节", labels(params?.details.orEmpty()) { it.label }),
+        row("鞋型", params?.shoeShape?.label),
+        row("包型", params?.bagShape?.label),
+        row("包大小", params?.bagSize?.label),
+        row("材质外观", params?.materialLook?.label),
+        row("质感", labels(params?.texture.orEmpty()) { it.label }),
+        row("厚度", params?.thickness?.label),
+        row("保暖度", params?.warmth?.let { "$it/5" }),
+        row("透度", params?.sheerness?.label),
+        row(
+            "适合温度",
+            params?.tempRange?.let { "${it.minC}°C 到 ${it.maxC}°C" },
+        ),
+        row("特性", labels(params?.traits.orEmpty()) { it.label }),
+        row("风格", labels(params?.styleTags.orEmpty()) { it.label }),
+        row("场合", labels(params?.occasions.orEmpty()) { it.label }),
+        row("正式度", params?.formality?.let { "$it/5" }),
+        row("显眼程度", params?.prominence?.label),
+        row("穿着层次", labels(params?.layerRoles.orEmpty()) { it.label }),
+        row("可作内搭", yesNo(params?.canLayerInner)),
+        row("可作外搭", yesNo(params?.canLayerOuter)),
+        row("适合下装", labels(params?.pairsWithBottom.orEmpty()) { it.label }),
+        row("适合上装长度", labels(params?.pairsWithTopLength.orEmpty()) { it.label }),
+        row("适合鞋", labels(params?.pairsWithShoes.orEmpty()) { it.label }),
+        row("需要腰线强调", yesNo(params?.needsWaistDefinition)),
+        row("穿法提示", labels(params?.stylingTips.orEmpty()) { it }),
+        row("标签", labels(tags.filter { it.isNotBlank() }) { it }),
+        row("备注", note),
+    )
+    return core to more
+}
+
+fun WardrobeItem.toDetailData(): ItemDetailData {
+    val (core, more) = detailFieldsFor(category, colorName, seasons, tagParams, tags, note)
+    return ItemDetailData(
         id = id,
         name = name,
-        meta = listOfNotNull(colorName, category.flowLabel()).joinToString(" · "),
-        // 真实单品不带演示图：照片文件渲染未接线前详情显示占位文案。
+        meta = listOfNotNull(
+            colorName?.takeIf { it.isNotBlank() }, category.flowLabel(),
+        ).joinToString(" · "),
+        coreFields = core,
+        moreFields = more,
+        // 真实单品不带演示图，大图按真实照片哈希显示（Issue #239）。
         imageRes = null,
+        photoHash = photoHash.takeIf { it.isNotBlank() },
         combos = emptyList(),
     )
+}
 
-fun SessionItem.toDetailData(): ItemDetailData = ItemDetailData(
-    id = id,
-    name = name,
-    meta = meta.ifBlank { category.flowLabel() },
-    imageRes = imageRes,
-    liked = liked,
-    combos = if (id == ItemDetailData().id) ItemDetailData().combos else emptyList(),
-)
+/**
+ * 详情常搭组合真数据（Issue #239）：已保存搭配里含本件、未删除的，
+ * 按最近更新取两套；卡面显搭配名和同套其他单品的真实照片，
+ * 其他单品已删或没照片时该半幅诚实占位，不编造组合。
+ * 没有这样的搭配返回空，页面整段不占位（方案 A）。
+ */
+fun detailCombosFor(
+    itemId: String,
+    outfits: List<Outfit>,
+    items: List<WardrobeItem>,
+): List<ComboSuggestion> {
+    val itemById = items.filter { it.deletedAt == null }.associateBy { it.id }
+    return outfits
+        .filter { it.deletedAt == null && itemId in it.itemIds }
+        .sortedByDescending { it.updatedAt }
+        .take(2)
+        .map { outfit ->
+            val others = outfit.itemIds.filter { it != itemId }
+                .mapNotNull { itemById[it] }
+            ComboSuggestion(
+                label = outfit.name,
+                outfitId = outfit.id,
+                photoHashA = others.getOrNull(0)?.photoHash?.takeIf { it.isNotBlank() },
+                photoHashB = others.getOrNull(1)?.photoHash?.takeIf { it.isNotBlank() },
+                isFavorite = outfit.isFavorite,
+                isLiked = outfit.isLiked,
+            )
+        }
+}
+
+fun SessionItem.toDetailData(): ItemDetailData {
+    // 演示会话没有独立颜色字段，不从 meta 文案里猜颜色行。
+    val (core, more) = detailFieldsFor(category, null, seasons, tagParams)
+    return ItemDetailData(
+        id = id,
+        name = name,
+        meta = meta.ifBlank { category.flowLabel() },
+        coreFields = core,
+        moreFields = more,
+        imageRes = imageRes,
+        liked = liked,
+        combos = if (id == ItemDetailData().id) ItemDetailData().combos else emptyList(),
+    )
+}
 
 fun persistedFinalizeSlots(items: List<WardrobeItem>): List<FinalizeSlot> = items.map { item ->
     FinalizeSlot(

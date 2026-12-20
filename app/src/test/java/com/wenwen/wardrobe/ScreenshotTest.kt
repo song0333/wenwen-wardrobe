@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -42,11 +44,20 @@ import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.toDetailData
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.today.TodayScreen
 import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.model.Waistline
+import com.wenwen.wardrobe.domain.model.Subcategory
+import com.wenwen.wardrobe.domain.model.StyleTag
+import com.wenwen.wardrobe.domain.model.Silhouette
+import com.wenwen.wardrobe.domain.model.Pattern
+import com.wenwen.wardrobe.domain.model.Occasion
+import com.wenwen.wardrobe.domain.model.MaterialLook
+import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.ColorFamily
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowedit.EditItemScreen
@@ -146,6 +157,84 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true) }
         }
         capture("src/test/screenshots/item-detail-dark.png")
+    }
+
+    // Issue #239：详情真实态大图真照片、常搭已保存搭配真数据，无演示徽标。
+    @Test fun itemDetailRealLight() {
+        setItemDetailReal(darkTheme = false)
+        capture("src/test/screenshots/item-detail-real-light.png")
+    }
+
+    @Test fun itemDetailRealDark() {
+        setItemDetailReal(darkTheme = true)
+        capture("src/test/screenshots/item-detail-real-dark.png")
+    }
+
+    // 方案 A 展开态：滚动到更多参数并展开，361x800 亮暗证据。
+    @Test fun itemDetailRealExpandedLight() {
+        setItemDetailReal(darkTheme = false)
+        composeRule.onNodeWithContentDescription("展开更多参数")
+            .performScrollTo().performClick()
+        capture("src/test/screenshots/item-detail-real-expanded-light.png")
+    }
+
+    @Test fun itemDetailRealExpandedDark() {
+        setItemDetailReal(darkTheme = true)
+        composeRule.onNodeWithContentDescription("展开更多参数")
+            .performScrollTo().performClick()
+        capture("src/test/screenshots/item-detail-real-expanded-dark.png")
+    }
+
+    private fun setItemDetailReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("detail-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(
+                        // 方案 A：真实单品映射出核心表格与更多参数。
+                        WardrobeItem(
+                            id = "real-pants", name = "黑色直筒裤",
+                            category = Category.BOTTOM, colorName = "黑色",
+                            seasons = listOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-coat",
+                            tagParams = ItemTagParams(
+                                subcategory = Subcategory.TROUSERS,
+                                silhouette = Silhouette.STRAIGHT,
+                                pattern = Pattern.SOLID,
+                                waistline = Waistline.HIGH_WAIST,
+                                materialLook = MaterialLook.COTTON,
+                                warmth = 2,
+                                styleTags = listOf(StyleTag.COMMUTE),
+                                occasions = listOf(Occasion.WORK, Occasion.DAILY),
+                            ),
+                        ).toDetailData().copy(
+                            combos = listOf(
+                                ComboSuggestion(
+                                    label = "周末搭配", outfitId = "o1",
+                                    photoHashA = "hash-coat", isFavorite = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                    isDemo = false,
+                    photoFileFor = { hash ->
+                        if (hash == "hash-coat") photoFile else null
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("黑色直筒裤")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun likesLight() {
@@ -1428,6 +1517,55 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { EditItemScreenshotContent() }
         }
         capture("src/test/screenshots/edit-item-dark.png")
+    }
+
+    // Issue #239：编辑真实态显真照片，换照片入口在照片旁。
+    @Test fun editItemRealLight() {
+        setEditItemReal(darkTheme = false)
+        capture("src/test/screenshots/edit-item-real-light.png")
+    }
+
+    @Test fun editItemRealDark() {
+        setEditItemReal(darkTheme = true)
+        capture("src/test/screenshots/edit-item-real-dark.png")
+    }
+
+    private fun setEditItemReal(darkTheme: Boolean) {
+        val photoFile = java.io.File.createTempFile("edit-real-shot", ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(android.graphics.Color.rgb(185, 138, 94))
+        photoFile.outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                EditItemScreen(
+                    onBack = {},
+                    initialState = EditUiState.Content(
+                        EditableItem(
+                            id = "real-cardigan",
+                            name = "米白针织开衫",
+                            categoryLabel = "上衣 · 针织开衫",
+                            seasonLabel = "春季、秋季",
+                            photoLabel = "已录入照片",
+                            category = Category.TOP,
+                            seasons = setOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-cardigan",
+                            hasPhoto = true,
+                        ),
+                    ),
+                    photoFileFor = { hash ->
+                        if (hash == "hash-cardigan") photoFile else null
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已录入照片")
+                .fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Composable
