@@ -30,14 +30,15 @@ test("memory create is atomic: second create returns existing unchanged", async 
 test("memory transition only applies from allowed states", async () => {
   const store = new MemoryStore();
   await store.create(record());
-  const claimed = await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", leaseExpiresAt: 2000, updatedAt: 1500,
-  });
+  // Generic transition can never claim; only store.claim can.
+  assert.equal(await store.transition("tryon-00000001", ["queued"], {
+    status: "claimed", claimId: "x", leaseExpiresAt: 2000, updatedAt: 1500,
+  }), null);
+  const claimed = await store.claim("tryon-00000001", "claim-1", 1500, 500);
   assert.equal(claimed.status, "claimed");
-  const again = await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", updatedAt: 1600,
-  });
-  assert.equal(again, null, "second claim loses");
+  assert.equal(claimed.attempts, 1);
+  assert.equal(await store.claim("tryon-00000001", "claim-2", 1600, 500),
+    null, "second claim loses");
 });
 
 test("claim SQL is a conditional UPDATE guarded by status", () => {
@@ -118,21 +119,23 @@ test("D1 create uses INSERT OR IGNORE and reports conflicts", async () => {
 test("D1 transition: changes=0 means the race was lost -> null", async () => {
   const db = new FakeD1();
   const store = new D1R2Store(db, new FakeR2());
+  db.firstRow = dbRow({ status: "queued" });
   db.changesQueue = [0];
   const lost = await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", updatedAt: 2000,
+    status: "cancelled", updatedAt: 2000,
   });
   assert.equal(lost, null);
-  const stmt = db.statements[0];
+  const stmt = db.statements[1];
   assert.match(stmt.sql, /status IN \(\?\)/);
-  assert.deepEqual(stmt.params, ["claimed", 2000, "tryon-00000001", "queued"]);
+  assert.deepEqual(stmt.params, ["cancelled", 2000, "tryon-00000001", "queued"]);
 
   db.changesQueue = [1];
-  db.firstRow = dbRow({ status: "claimed", updated_at: 2000 });
+  db.firstRow = dbRow({ status: "queued", updated_at: 2000 });
   const won = await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", updatedAt: 2000,
+    status: "cancelled", updatedAt: 2000,
   });
-  assert.equal(won.status, "claimed");
+  // get() after the update returns the scripted row.
+  assert.equal(won.status, "queued");
 });
 
 test("R2 adapter round-trips objects with content type", async () => {
@@ -158,9 +161,7 @@ test("D1R2Store refuses missing bindings (fail closed, no memory fallback)", () 
 test("memory transition guard: stale claimId or expired lease cannot advance", async () => {
   const store = new MemoryStore();
   await store.create({ ...record(), claimId: null });
-  const claimed = await store.transition("tryon-00000001", ["queued"], {
-    status: "claimed", claimId: "claim-new", leaseExpiresAt: 5000, updatedAt: 2000,
-  });
+  const claimed = await store.claim("tryon-00000001", "claim-new", 2000, 3000);
   assert.equal(claimed.claimId, "claim-new");
   const patch = { status: "result_ready", updatedAt: 3000 };
   assert.equal(
@@ -196,12 +197,13 @@ test("claim-guard SQL matches status + claim_id + unexpired lease in one UPDATE"
 test("D1 transition binds guard params after id and fromStates", async () => {
   const db = new FakeD1();
   const store = new D1R2Store(db, new FakeR2());
+  db.firstRow = dbRow({ status: "claimed", claim_id: "claim-new" });
   db.changesQueue = [0];
   const lost = await store.transition("tryon-00000001", ["claimed"],
     { status: "failed", updatedAt: 3000 },
     { claimId: "claim-old", leaseValidAt: 3000 });
   assert.equal(lost, null, "stale claimer loses the conditional update");
-  assert.deepEqual(db.statements[0].params,
+  assert.deepEqual(db.statements[1].params,
     ["failed", 3000, "tryon-00000001", "claimed", "claim-old", 3000]);
 });
 

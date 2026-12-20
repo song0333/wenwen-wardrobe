@@ -7,7 +7,7 @@
 > KV（契约第 10.1 节 C 变体）；D1 加 R2 适配保留不删，作备选。
 > 同日追加线 A：Supabase 存储适配加照片标记缓存可选能力落码
 > （`src/supabase.js`、`supabase/schema.sql`、契约补充见
-> `docs/TRYON-SUPABASE-MARKER.md`），同样未部署、未建表建桶；
+> `docs/TRYON-SUPABASE-MARKER.md`），同样未部署、未建表；私有桶 `tryon-private` 已于 2026-12-20 建好并确认非公开（见下节，全文以此为准）；
 > DO 加 KV 备选保留不删，三套适配部署时只配一套。
 > 免费额度口径以契约第 9.1 节官方复核为准，本目录引用时注明出处，
 > 不承诺免费。超额行为按契约执行，不自动转付费、不绑卡。
@@ -37,6 +37,7 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 | GET | `/v1/operator/requests/:id/inputs/:index` | 旁聊 | 下载输入照片，仅 `claimed`，请求头 `x-claim-id` 必须与本次领取一致 |
 | POST | `/v1/operator/requests/:id/result` | 旁聊 | multipart 回传结果图（字段 `result`、`claimId`，可选 `sha256`） |
 | POST | `/v1/operator/requests/:id/fail` | 旁聊 | JSON `{"reason": "...", "claimId": "..."}` 标记失败，删全部照片 |
+| POST | `/v1/devices/enroll` | App | 登记本机独立设备凭据（首次胜出，见下） |
 | POST | `/v1/consent` | App | 登记服务端同意（`deviceId`、`scopes`、`version`） |
 | POST | `/v1/consent/revoke` | App | 撤回同意，取消在途请求并删标记缓存 |
 | POST | `/v1/markers/check` | App | 标记清单核对，返回命中与缺失（缓存启用时） |
@@ -47,6 +48,17 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 一律同形 404。旁聊令牌可按动作拆分（`OPERATOR_READ_TOKEN`、
 `OPERATOR_CLAIM_TOKEN`、`OPERATOR_RESULT_TOKEN`，主令牌仍通吃），
 `APP_TOKEN_NEXT` 与 `OPERATOR_TOKEN_NEXT` 是轮换窗口的并行令牌。
+App 侧另有独立设备凭据：App 本机生成随机设备密钥（KeyStore
+加密存私有目录），首次使用前调 `/v1/devices/enroll` 把它绑定
+到本机 `deviceId`，服务端只存密钥的 SHA-256。之后同意登记与
+撤回、标记核对/上传/撤销、建请求、查状态、下载、ack、取消
+都必须带 `x-device-id` 与 `x-device-credential` 头并与登记
+绑定一致；只有共享 `APP_TOKEN` 加自报 `deviceId` 冒充不了
+别的设备。同一 `deviceId` 换密钥登记返回 409
+`device_credential_conflict`，绝不覆盖。已知限制：首次登记是
+先到先得，若攻击者在真机首次登记前同时拿到共享令牌与该机
+随机 `deviceId`，理论上可抢先绑定；`deviceId` 本机随机生成、
+登记前不外泄，登记后冒充需要设备密钥本身。
 每单可选 `jobSecretHash`：登记后查状态、下载、ack、取消必须带
 `x-job-secret` 头。`ack` 可带结果图 `sha256`，对不上返回 422
 且不删结果。
@@ -236,11 +248,19 @@ Cloudflare 限流规则，部署时按 #262 口径决定。
   `consent_stale`），无记录先撤回会留墓碑挡旧登记。终态
   （撤销取消、取消、ack、失败、过期）在同一转移里清掉
   note、搭配 id、照片哈希、标记引用、设备哈希与同意版本，
-  只留照片张数等状态信息。
+  只留照片张数等状态信息；设备标识哈希保留作终态查状态、
+  ack、取消的归属绑定依据（它只是随机标识的哈希）。
 - 超额硬停：每日任务数与字节数上限（`MAX_JOBS_PER_DAY` 默认
   20、`MAX_BYTES_PER_DAY` 默认 200MB，部署时按实际配额复核后
-  设在平台额度之下），Supabase 路径靠 RPC 原子预留，超额
-  返回 503 退手动队列，不自动转付费。`QUEUE_KILL_SWITCH=1`
+  设在平台额度之下）。三套生产存储（Supabase、DO 加 KV、
+  D1 加 R2）都在共享存储里原子预留后才写对象；存储缺原子
+  预留或设备凭据能力时直接 503 拒绝写入，不退化为单实例
+  软计数。计数口径：新建请求计 1 个任务加内联照片字节
+  （标记引用字节已在标记上传时计过，不重复计）；标记上传计
+  照片字节，已活跃同内容幂等重传不写新对象不计数；结果
+  回传计结果字节；已存请求/结果的幂等重试不重复计数；
+  取消、ack、失败、领取、登记、同意不计用量。超额返回 503
+  退手动队列，不自动转付费。`QUEUE_KILL_SWITCH=1`
   一键暂停新建、领取和回传，取消、ack、下载仍可用，照片
   随时能撤回。限流按角色加路由类加设备三桶，429 带
   `Retry-After`；设备可按哈希吊销（`REVOKED_DEVICE_HASHES`）。
@@ -262,8 +282,16 @@ TTL 默认 7 天且硬上限 7 天（`MARKER_TTL_DAYS` 只能调小），
 删除 outbox 并保留标记行，对象确认删掉后才删标记行与
 元数据，删除失败靠清扫重试，不先删行留孤儿对象；关掉
 缓存开关后单个标记撤销照常可用，删除不被开关挡。结果图不做缓存复用，
-跨设备不继承缓存授权。DO 加 KV 与 D1 加 R2 适配暂不支持
-标记与服务端同意，启用标记时在那两套上直接 503 失败关闭。
+跨设备不继承缓存授权。DO 加 KV 与 D1 加 R2 适配支持设备凭据、每日硬停、原子领取
+与删除 outbox 领取，但不支持标记与服务端同意：启用标记或
+强制服务端同意时在那两套上直接 503 失败关闭，不静默降级。
+生产路径以 Supabase 为准。删除 outbox 带原子领取与租约令牌，
+旧清扫者不能完成新入队的同路径删除；对象路径带每次上传的
+随机代次后缀，永不复用。同意撤回若墓碑已写但清理未确认，
+返回 503 `cleanup_pending`，App 保留待撤回记录重试，全部
+确认才回 200。标记缓存 TTL 是缓存对象自己的 7 天上限，与
+请求照片的保留口径相互独立：请求终态删请求照片不删缓存，
+缓存到期不影响已建请求。
 App 已按本接口对齐：标记 `mk_` 加 32 位十六进制、设备标识
 `dev_` 加 32 位十六进制（本机生成不进备份）、同意分次登记
 （queue v1、marker_person/marker_item v2）、清单核对回
@@ -295,7 +323,7 @@ cd workers/tryon-queue
 node --test
 ```
 
-共 83 个测试。覆盖 #263 八个用例中的前七个（正常链路删对象、鉴权越权、
+共 97 个测试。覆盖 #263 八个用例中的前七个（正常链路删对象、鉴权越权、
 状态冲突、幂等、取消/失败/过期/ack 删除与清扫、超大/
 非图片/张数/限流、领取超时恢复）、领取代次隔离（旧
 `claimId` 全 409、新 `claimId` 成功）、删除失败追踪清扫

@@ -155,8 +155,9 @@ object TryOnSemiAuto {
         outfitId: String,
         itemNames: List<String>,
         photos: List<UploadPhoto>,
-        deviceId: String = "",
+        deviceId: String,
     ): String {
+        requireValidDeviceId(deviceId)
         val note = ("单品：" + itemNames.joinToString("、")).take(200)
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
@@ -164,6 +165,7 @@ object TryOnSemiAuto {
                 append(",\"outfitId\":").append(jsonQuote(outfitId))
             }
             append(",\"note\":").append(jsonQuote(note))
+            append(",\"schemaVersion\":2")
             appendDeviceAndConsent(deviceId)
             append(",\"photos\":[")
             photos.forEachIndexed { index, photo ->
@@ -177,9 +179,14 @@ object TryOnSemiAuto {
     }
 
     private fun StringBuilder.appendDeviceAndConsent(deviceId: String) {
-        if (deviceId.isNotBlank()) {
-            append(",\"deviceId\":").append(jsonQuote(deviceId))
-            append(",\"consentVersion\":").append(CONSENT_VERSION)
+        append(",\"deviceId\":").append(jsonQuote(deviceId))
+        append(",\"consentVersion\":").append(CONSENT_VERSION)
+    }
+
+    /** 设备标识必填且格式固定；没有有效标识就不启用队列/缓存。 */
+    fun requireValidDeviceId(deviceId: String) {
+        require(deviceId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) {
+            "deviceId 必填且格式不合法"
         }
     }
 
@@ -217,8 +224,9 @@ object TryOnSemiAuto {
         outfitId: String,
         itemNames: List<String>,
         entries: List<PhotoEntry>,
-        deviceId: String = "",
+        deviceId: String,
     ): String {
+        requireValidDeviceId(deviceId)
         val note = ("单品：" + itemNames.joinToString("、")).take(200)
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
@@ -270,8 +278,9 @@ object TryOnSemiAuto {
      * 文案版本，不发照片。上传同意 queue 是 v1，标记缓存
      * marker_person/marker_item 是 v2，版本不同必须分次登记。
      */
-    fun consentGrantJson(deviceId: String, scopes: List<String>, version: Int): String =
-        buildString {
+    fun consentGrantJson(deviceId: String, scopes: List<String>, version: Int): String {
+        requireValidDeviceId(deviceId)
+        return buildString {
             append("{\"deviceId\":").append(jsonQuote(deviceId))
             append(",\"scopes\":[")
             scopes.forEachIndexed { index, scope ->
@@ -280,12 +289,16 @@ object TryOnSemiAuto {
             }
             append("],\"version\":").append(version).append('}')
         }
+    }
 
     /** 服务端同意撤回请求（POST /v1/consent/revoke），scope 为空表示全部。 */
-    fun consentRevokeJson(deviceId: String, scope: String?): String = buildString {
+    fun consentRevokeJson(deviceId: String, scope: String?): String {
+        requireValidDeviceId(deviceId)
+        return buildString {
         append("{\"deviceId\":").append(jsonQuote(deviceId))
         if (scope != null) append(",\"scope\":").append(jsonQuote(scope))
         append('}')
+        }
     }
 
     /**
@@ -293,8 +306,9 @@ object TryOnSemiAuto {
      * 不发照片字节、不发本地来源。服务端回 hits/missing 标记数组
      * （含过期与他人标记同形），App 只补传缺失那几张。
      */
-    fun cacheCheckJson(deviceId: String, markers: List<TryOnPhotoMarker>): String =
-        buildString {
+    fun cacheCheckJson(deviceId: String, markers: List<TryOnPhotoMarker>): String {
+        requireValidDeviceId(deviceId)
+        return buildString {
             append("{\"deviceId\":").append(jsonQuote(deviceId))
             append(",\"markers\":[")
             markers.forEachIndexed { index, marker ->
@@ -306,6 +320,7 @@ object TryOnSemiAuto {
             }
             append("]}")
         }
+    }
 
     /**
      * 单张标记补传 meta（POST /v1/markers，文件字段名 photo）：
@@ -315,18 +330,23 @@ object TryOnSemiAuto {
         deviceId: String,
         marker: TryOnPhotoMarker,
         photo: UploadPhoto,
-    ): String = buildString {
+    ): String {
+        requireValidDeviceId(deviceId)
+        return buildString {
         append("{\"markerId\":").append(jsonQuote(marker.marker))
         append(",\"deviceId\":").append(jsonQuote(deviceId))
         append(",\"role\":").append(jsonQuote(marker.scope.wireName))
         append(",\"sha256\":").append(jsonQuote(photo.sha256))
         append(",\"consentVersion\":").append(CACHE_CONSENT_VERSION)
         append('}')
+        }
     }
 
     /** 单个标记撤销请求（POST /v1/markers/:markerId/revoke）。 */
-    fun markerRevokeJson(deviceId: String): String =
-        "{\"deviceId\":" + jsonQuote(deviceId) + "}"
+    fun markerRevokeJson(deviceId: String): String {
+        requireValidDeviceId(deviceId)
+        return "{\"deviceId\":" + jsonQuote(deviceId) + "}"
+    }
 
     /** 解析服务端 ISO 到期时间（expiresAt），取不到或格式不对返回 null。 */
     fun parseIsoMillis(json: String, field: String): Long? {
@@ -346,6 +366,30 @@ object TryOnSemiAuto {
         val body = arrayPattern.find(json)?.groupValues?.get(1) ?: return emptyList()
         return Regex("\"((?:\\\\.|[^\"\\\\])*)\"").findAll(body)
             .map { it.groupValues[1] }.toList()
+    }
+
+    /**
+     * 严格核验标记清单响应：hits 与 missing 必须都在、无重复、
+     * 无未知标记、互不相交且完整覆盖本次发出的标记集合。
+     * 任一不满足返回 null，调用方按失败处理，绝不把未确认的
+     * 标记推断成命中。
+     */
+    fun parseCacheCheck(
+        body: String,
+        sentIds: Set<String>,
+    ): Pair<Set<String>, Set<String>>? {
+        fun fieldPresent(field: String): Boolean =
+            Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*\\[").containsMatchIn(body)
+        if (!fieldPresent("hits") || !fieldPresent("missing")) return null
+        val hits = jsonStringArrayField(body, "hits")
+        val missing = jsonStringArrayField(body, "missing")
+        if (hits.size != hits.toSet().size) return null
+        if (missing.size != missing.toSet().size) return null
+        val hitSet = hits.toSet()
+        val missingSet = missing.toSet()
+        if (hitSet.intersect(missingSet).isNotEmpty()) return null
+        if (hitSet + missingSet != sentIds) return null
+        return hitSet to missingSet
     }
 
     /** 从响应 JSON 里取整数字段（expiresAtMillis 等），取不到返回 null。 */

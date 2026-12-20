@@ -66,6 +66,10 @@ class TryOnPhotoMarkerControllerTest {
         val createMetas = mutableListOf<String>()
         val createPhotoCounts = mutableListOf<Int>()
         var statusCalls = 0
+        var checkBodyOverride: String? = null
+        var consentRevokeStatus = 200
+        var grantFailScopes = setOf<String>()
+        val seenHeaders = mutableListOf<Map<String, String>>()
 
         private fun markersIn(text: String): List<String> =
             Regex("mk_[0-9a-f]{32}").findAll(text).map { it.value }.toList()
@@ -75,6 +79,7 @@ class TryOnPhotoMarkerControllerTest {
             token: String,
             metaJson: String,
             photos: List<TryOnSemiAuto.UploadPhoto>,
+            headers: Map<String, String>,
         ): TryOnHttpResponse {
             createMetas += metaJson
             createPhotoCounts += photos.size
@@ -86,6 +91,7 @@ class TryOnPhotoMarkerControllerTest {
             token: String,
             metaJson: String,
             fields: List<Pair<String, TryOnSemiAuto.UploadPhoto>>,
+            headers: Map<String, String>,
         ): TryOnHttpResponse {
             check(url.endsWith("/v1/markers")) { "unexpected url $url" }
             cacheUploadPhotoCounts += fields.size
@@ -102,16 +108,19 @@ class TryOnPhotoMarkerControllerTest {
             )
         }
 
-        override fun get(url: String, token: String, acceptBytes: Boolean): TryOnHttpResponse {
+        override fun get(url: String, token: String, acceptBytes: Boolean, headers: Map<String, String>): TryOnHttpResponse {
             statusCalls++
             return statusResponse
         }
 
-        override fun postEmpty(url: String, token: String): TryOnHttpResponse =
+        override fun postEmpty(url: String, token: String, headers: Map<String, String>): TryOnHttpResponse =
             TryOnHttpResponse(200, """{"status":"cancelled"}""")
 
-        override fun postJson(url: String, token: String, json: String): TryOnHttpResponse =
-            when {
+        override fun postJson(url: String, token: String, json: String, headers: Map<String, String>): TryOnHttpResponse {
+            seenHeaders += headers
+            return when {
+                url.endsWith("/v1/devices/enroll") ->
+                    TryOnHttpResponse(200, "{\"enrolled\":true}")
                 url.endsWith("/v1/consent") -> {
                     grantJsons += json
                     TryOnHttpResponse(grantStatus, """{"granted":[]}""")
@@ -124,6 +133,8 @@ class TryOnPhotoMarkerControllerTest {
                     checkJsons += json
                     if (checkStatus !in 200..299) {
                         TryOnHttpResponse(checkStatus, "{}")
+                    } else if (checkBodyOverride != null) {
+                        TryOnHttpResponse(200, checkBodyOverride!!)
                     } else {
                         val ids = markersIn(json)
                         val missing = ids.filter { it !in stored }
@@ -151,6 +162,7 @@ class TryOnPhotoMarkerControllerTest {
                 }
                 else -> TryOnHttpResponse(404, "{}")
             }
+        }
     }
 
     private fun fixture(
@@ -165,6 +177,7 @@ class TryOnPhotoMarkerControllerTest {
             client = TryOnSemiAutoClient(
                 config = { store.loadConfig() }, transport = transport,
                 deviceId = { store.deviceId() },
+                deviceCredential = { store.deviceCredential() },
             ),
             imageValidator = { true },
         )
@@ -533,6 +546,7 @@ class TryOnPhotoMarkerControllerTest {
         assertTrue(TryOnSemiAuto.validateEntries(badMarker) != null)
         val meta = TryOnSemiAuto.metaJsonWithEntries(
             "tryon-aaaa0001", "outfit-1", listOf("大衣"), ok,
+            "device-0123456789abcdef",
         )
         assertTrue(meta.contains("\"schemaVersion\":2"))
         assertTrue(meta.contains("\"markerId\":\"$marker\""))
@@ -640,5 +654,174 @@ class TryOnPhotoMarkerControllerTest {
             TryOnSemiAuto.parseIsoMillis("""{"expiresAt":"nope"}""", "expiresAt"),
         )
         assertEquals(null, TryOnSemiAuto.parseIsoMillis("{}", "expiresAt"))
+    }
+    @Test fun cacheCheckHitsStrictlyValidated() {
+        val sent = setOf("mk_a", "mk_b")
+        assertEquals(
+            setOf("mk_a") to setOf("mk_b"),
+            TryOnSemiAuto.parseCacheCheck(
+                """{"hits":["mk_a"],"missing":["mk_b"]}""", sent,
+            ),
+        )
+        // 重复、未知、交集、缺覆盖、缺字段都拒绝，不推断命中
+        for (body in listOf(
+            """{"hits":["mk_a","mk_a"],"missing":["mk_b"]}""",
+            """{"hits":["mk_a","mk_x"],"missing":["mk_b"]}""",
+            """{"hits":["mk_a"],"missing":["mk_a","mk_b"]}""",
+            """{"hits":["mk_a"],"missing":[]}""",
+            """{"missing":["mk_b"]}""",
+            """{"hits":["mk_a","mk_b"]}""",
+        )) {
+            assertEquals(null, TryOnSemiAuto.parseCacheCheck(body, sent))
+        }
+        // 控制器层：清单对不上就不补传、不建请求、不记已缓存
+        val transport = FakeCacheTransport()
+        val (controller, queueStore) = fixture(transport)
+        controller.recordConsent(now)
+        controller.setCacheConsent(TryOnCacheScope.PERSON, true, now)
+        controller.setCacheConsent(TryOnCacheScope.ITEM, true, now)
+        queueStore.upsert(request("tryon-aaaa0001"))
+        transport.checkBodyOverride = """{"hits":[],"missing":[]}"""
+        val outcome = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport.createMetas.isEmpty())
+        assertTrue(transport.cacheUploadMetas.isEmpty())
+        assertTrue(
+            controller.markers().none { it.state == TryOnMarkerState.CACHED },
+        )
+    }
+
+    @Test fun serverConsentRevokePendingUntilConfirmed() {
+        val transport = FakeCacheTransport()
+        val (controller, _) = fixture(transport)
+        controller.recordConsent(now)
+        controller.setCacheConsent(TryOnCacheScope.PERSON, true, now)
+        // 服务端撤回回 503 清理未确认：本地已关，但待撤回保留
+        transport.consentRevokeStatus = 503
+        controller.setCacheConsent(TryOnCacheScope.PERSON, false, now + 1)
+        assertFalse(controller.cacheConsent().isConsented(TryOnCacheScope.PERSON))
+        val revokesBefore = transport.consentRevokeJsons.size
+        // 下一轮刷新重试；仍失败继续保留
+        controller.refreshAll(now + 2)
+        assertTrue(transport.consentRevokeJsons.size > revokesBefore)
+        // 服务端恢复后刷新重试成功，之后不再重复撤回
+        transport.consentRevokeStatus = 200
+        controller.refreshAll(now + 3)
+        val revokesAfter = transport.consentRevokeJsons.size
+        controller.refreshAll(now + 4)
+        assertEquals(revokesAfter, transport.consentRevokeJsons.size)
+    }
+
+    @Test fun stalePhotoSnapshotNeverUploads() {
+        val transport = FakeCacheTransport()
+        val (controller, queueStore) = fixture(transport)
+        controller.recordConsent(now)
+        controller.setCacheConsent(TryOnCacheScope.PERSON, true, now)
+        controller.savePersonPhoto(jpegA, now)
+        queueStore.upsert(request("tryon-aaaa0001"))
+        val epoch = controller.photoEpoch()
+        // 准备期间换了人物照：旧快照上传必须被拦下且不发网络
+        controller.savePersonPhoto(jpegC, now + 1)
+        val outcome = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now + 2,
+            itemSourceKeys = listOf("item-1#cover"),
+            expectedPhotoEpoch = epoch,
+        )
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport.createMetas.isEmpty())
+        assertTrue(transport.cacheUploadMetas.isEmpty())
+        // 直调上传带旧人物照字节同样被哈希复核拦下
+        val direct = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now + 3,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        assertTrue(direct is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport.createMetas.isEmpty())
+    }
+
+    @Test fun activeMarkerRequiresCurrentPhotoHash() {
+        val dir = tempFolder.newFolder()
+        val markerStore = TryOnPhotoMarkerStore(dir)
+        val marker = TryOnPhotoMarker(
+            marker = "mk_" + "a".repeat(32),
+            scope = TryOnCacheScope.PERSON,
+            sourceKey = TryOnPhotoMarkers.PERSON_SOURCE_KEY,
+            sha256 = "b".repeat(64),
+            state = TryOnMarkerState.CACHED,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            expiresAtMillis = now + 86_400_000L,
+        )
+        markerStore.saveMarkers(listOf(marker))
+        assertEquals(
+            marker,
+            markerStore.activeMarkerFor(
+                TryOnCacheScope.PERSON,
+                TryOnPhotoMarkers.PERSON_SOURCE_KEY,
+                "b".repeat(64),
+            ),
+        )
+        // 换图后哈希不同，旧标记不再算当前照片的标记
+        assertEquals(
+            null,
+            markerStore.activeMarkerFor(
+                TryOnCacheScope.PERSON,
+                TryOnPhotoMarkers.PERSON_SOURCE_KEY,
+                "c".repeat(64),
+            ),
+        )
+    }
+
+    @Test fun markerGrantFailureIsolatedByScope() {
+        val transport = FakeCacheTransport()
+        val (controller, queueStore) = fixture(transport)
+        controller.recordConsent(now)
+        // 只开人物照缓存；单品 scope 登记失败不该影响人物照路径
+        controller.setCacheConsent(TryOnCacheScope.PERSON, true, now)
+        transport.grantFailScopes = setOf("marker_item")
+        queueStore.upsert(request("tryon-aaaa0001"))
+        val ok = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        assertTrue(ok is TryOnSemiAutoController.Outcome.Ok)
+        // 人物照 scope 登记失败：不发照片、不建请求
+        val transport2 = FakeCacheTransport()
+        val (controller2, queueStore2) = fixture(transport2)
+        controller2.recordConsent(now)
+        controller2.setCacheConsent(TryOnCacheScope.PERSON, true, now)
+        transport2.grantFailScopes = setOf("marker_person")
+        queueStore2.upsert(request("tryon-aaaa0002"))
+        val failed = controller2.upload(
+            request("tryon-aaaa0002"), jpegA, listOf(jpegB), now,
+            itemSourceKeys = listOf("item-1#cover"),
+        )
+        assertTrue(failed is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport2.createMetas.isEmpty())
+        assertTrue(transport2.cacheUploadMetas.isEmpty())
+    }
+
+    @Test fun deviceCredentialHeadersSentAndStable() {
+        val transport = FakeCacheTransport()
+        val (controller, queueStore) = fixture(transport)
+        controller.recordConsent(now)
+        queueStore.upsert(request("tryon-aaaa0001"))
+        val outcome = controller.upload(
+            request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
+        )
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Ok)
+        val credentialHeaders = transport.seenHeaders
+            .mapNotNull { it["x-device-credential"] }
+        assertTrue(credentialHeaders.isNotEmpty())
+        assertTrue(credentialHeaders.all { it.length == 64 })
+        assertEquals(1, credentialHeaders.toSet().size)
+        assertTrue(
+            transport.seenHeaders.all {
+                it["x-device-id"]?.matches(Regex("[A-Za-z0-9_-]{16,64}")) == true
+            },
+        )
     }
 }

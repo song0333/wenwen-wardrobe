@@ -21,20 +21,36 @@ data class TryOnHttpResponse(
         get() = TryOnRemoteState.fromWireName(TryOnSemiAuto.jsonStringField(body, "status"))
 }
 
-/** 传输层接口，单测注入替身，不真联网。 */
+/** 传输层接口，单测注入替身，不真联网。headers 带设备标识与设备凭据。 */
 interface TryOnTransport {
     fun postMultipart(
         url: String,
         token: String,
         metaJson: String,
         photos: List<TryOnSemiAuto.UploadPhoto>,
+        headers: Map<String, String> = emptyMap(),
     ): TryOnHttpResponse
 
-    fun get(url: String, token: String, acceptBytes: Boolean): TryOnHttpResponse
-    fun postEmpty(url: String, token: String): TryOnHttpResponse
+    fun get(
+        url: String,
+        token: String,
+        acceptBytes: Boolean,
+        headers: Map<String, String> = emptyMap(),
+    ): TryOnHttpResponse
 
-    /** JSON 请求（同意登记、标记清单核对、撤销），不带照片字节。 */
-    fun postJson(url: String, token: String, json: String): TryOnHttpResponse
+    fun postEmpty(
+        url: String,
+        token: String,
+        headers: Map<String, String> = emptyMap(),
+    ): TryOnHttpResponse
+
+    /** JSON 请求（设备登记、同意登记、标记清单核对、撤销），不带照片字节。 */
+    fun postJson(
+        url: String,
+        token: String,
+        json: String,
+        headers: Map<String, String> = emptyMap(),
+    ): TryOnHttpResponse
 
     /**
      * 带指定文件字段名的 multipart（单张标记补传的字段名是 photo，
@@ -45,7 +61,9 @@ interface TryOnTransport {
         token: String,
         metaJson: String,
         fields: List<Pair<String, TryOnSemiAuto.UploadPhoto>>,
-    ): TryOnHttpResponse = postMultipart(url, token, metaJson, fields.map { it.second })
+        headers: Map<String, String> = emptyMap(),
+    ): TryOnHttpResponse =
+        postMultipart(url, token, metaJson, fields.map { it.second }, headers)
 }
 
 /** 生产传输：HttpURLConnection，只走 HTTPS 地址校验后的配置，不跟随重定向到明文。 */
@@ -55,9 +73,11 @@ class HttpTryOnTransport : TryOnTransport {
         token: String,
         metaJson: String,
         photos: List<TryOnSemiAuto.UploadPhoto>,
+        headers: Map<String, String>,
     ): TryOnHttpResponse = postMultipartFields(
         url, token, metaJson,
         photos.mapIndexed { index, photo -> "photo$index" to photo },
+        headers,
     )
 
     override fun postMultipartFields(
@@ -65,6 +85,7 @@ class HttpTryOnTransport : TryOnTransport {
         token: String,
         metaJson: String,
         fields: List<Pair<String, TryOnSemiAuto.UploadPhoto>>,
+        headers: Map<String, String>,
     ): TryOnHttpResponse {
         val boundary = "wenwen-" + UUID.randomUUID().toString().replace("-", "")
         val payload = ByteArrayOutputStream()
@@ -80,7 +101,7 @@ class HttpTryOnTransport : TryOnTransport {
             write("\r\n")
         }
         write("--$boundary--\r\n")
-        val connection = open(url, token, readTimeoutMs = 120_000)
+        val connection = open(url, token, readTimeoutMs = 120_000, headers = headers)
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
@@ -90,14 +111,23 @@ class HttpTryOnTransport : TryOnTransport {
         return readResponse(connection, acceptBytes = false)
     }
 
-    override fun get(url: String, token: String, acceptBytes: Boolean): TryOnHttpResponse {
-        val connection = open(url, token, readTimeoutMs = 30_000)
+    override fun get(
+        url: String,
+        token: String,
+        acceptBytes: Boolean,
+        headers: Map<String, String>,
+    ): TryOnHttpResponse {
+        val connection = open(url, token, readTimeoutMs = 30_000, headers = headers)
         connection.requestMethod = "GET"
         return readResponse(connection, acceptBytes)
     }
 
-    override fun postEmpty(url: String, token: String): TryOnHttpResponse {
-        val connection = open(url, token, readTimeoutMs = 30_000)
+    override fun postEmpty(
+        url: String,
+        token: String,
+        headers: Map<String, String>,
+    ): TryOnHttpResponse {
+        val connection = open(url, token, readTimeoutMs = 30_000, headers = headers)
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
@@ -107,8 +137,13 @@ class HttpTryOnTransport : TryOnTransport {
         return readResponse(connection, acceptBytes = false)
     }
 
-    override fun postJson(url: String, token: String, json: String): TryOnHttpResponse {
-        val connection = open(url, token, readTimeoutMs = 30_000)
+    override fun postJson(
+        url: String,
+        token: String,
+        json: String,
+        headers: Map<String, String>,
+    ): TryOnHttpResponse {
+        val connection = open(url, token, readTimeoutMs = 30_000, headers = headers)
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
@@ -118,7 +153,12 @@ class HttpTryOnTransport : TryOnTransport {
         return readResponse(connection, acceptBytes = false)
     }
 
-    private fun open(url: String, token: String, readTimeoutMs: Int): HttpURLConnection {
+    private fun open(
+        url: String,
+        token: String,
+        readTimeoutMs: Int,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpURLConnection {
         require(url.startsWith("https://")) { "队列地址必须走 HTTPS" }
         return (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
@@ -127,6 +167,8 @@ class HttpTryOnTransport : TryOnTransport {
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("User-Agent", "WenwenWardrobe-TryOnQueue")
             setRequestProperty("Accept", "application/json, image/*")
+            // 设备标识与独立设备凭据只进请求头，不进 URL 与日志。
+            headers.forEach { (name, value) -> setRequestProperty(name, value) }
         }
     }
 
@@ -165,36 +207,90 @@ class HttpTryOnTransport : TryOnTransport {
 class TryOnSemiAutoClient(
     private val config: () -> TryOnSemiAuto.Config,
     private val transport: TryOnTransport = HttpTryOnTransport(),
-    /** 本机随机队列设备标识，服务端同意与标记归属靠它核对。 */
-    private val deviceId: () -> String = { "" },
+    /** 本机随机队列设备标识，必填；服务端同意与标记归属靠它加设备凭据核对。 */
+    private val deviceId: () -> String,
+    /** 本机独立设备凭据，必填；首次登记绑定 deviceId，之后每次请求带上。 */
+    private val deviceCredential: () -> String,
 ) {
     private fun base(): String = TryOnSemiAuto.normalizedBaseUrl(config().baseUrl)
     private fun token(): String = config().token.trim()
-    fun deviceId(): String = deviceId.invoke()
+    fun deviceId(): String = deviceId.invoke().also {
+        TryOnSemiAuto.requireValidDeviceId(it)
+    }
+
+    private fun deviceHeaders(): Map<String, String> {
+        val credential = deviceCredential.invoke()
+        require(credential.matches(Regex("[A-Za-z0-9_-]{32,128}"))) {
+            "设备凭据不合法"
+        }
+        return mapOf(
+            "x-device-id" to deviceId(),
+            "x-device-credential" to credential,
+        )
+    }
+
+    /** 已登记的地址加设备组合；换地址或换设备重新登记。 */
+    @Volatile
+    private var enrolledFor: String? = null
+
+    /**
+     * 首次使用前登记设备凭据（POST /v1/devices/enroll，服务端只存
+     * 哈希、首次登记胜出）。登记成功记在本机进程内，后续请求直接
+     * 带凭据头；登记失败原样返回失败响应，调用方不发照片。
+     */
+    fun enrollDevice(): TryOnHttpResponse {
+        val key = base() + "|" + deviceId()
+        if (enrolledFor == key) return TryOnHttpResponse(200, "{\"enrolled\":true}")
+        val response = transport.postJson(
+            "${base()}/v1/devices/enroll",
+            token(),
+            "{\"deviceId\":" + TryOnSemiAuto.jsonQuote(deviceId()) + "}",
+            deviceHeaders(),
+        )
+        if (response.isSuccess) enrolledFor = key
+        return response
+    }
+
+    /** 登记没成功就把登记响应当本次结果返回，不继续发请求。 */
+    private fun ensureEnrolled(): TryOnHttpResponse? {
+        val response = enrollDevice()
+        return if (response.isSuccess) null else response
+    }
 
     fun createRequest(
         requestId: String,
         outfitId: String,
         itemNames: List<String>,
         photos: List<TryOnSemiAuto.UploadPhoto>,
-    ): TryOnHttpResponse = transport.postMultipart(
+    ): TryOnHttpResponse = ensureEnrolled() ?: transport.postMultipart(
         url = "${base()}/v1/requests",
         token = token(),
         metaJson = TryOnSemiAuto.metaJson(requestId, outfitId, itemNames, photos, deviceId()),
         photos = photos,
+        headers = deviceHeaders(),
     )
 
     fun fetchStatus(requestId: String): TryOnHttpResponse =
-        transport.get("${base()}/v1/requests/$requestId", token(), acceptBytes = false)
+        ensureEnrolled() ?: transport.get(
+            "${base()}/v1/requests/$requestId", token(),
+            acceptBytes = false, headers = deviceHeaders(),
+        )
 
     fun downloadResult(requestId: String): TryOnHttpResponse =
-        transport.get("${base()}/v1/requests/$requestId/result", token(), acceptBytes = true)
+        ensureEnrolled() ?: transport.get(
+            "${base()}/v1/requests/$requestId/result", token(),
+            acceptBytes = true, headers = deviceHeaders(),
+        )
 
     fun ack(requestId: String): TryOnHttpResponse =
-        transport.postEmpty("${base()}/v1/requests/$requestId/ack", token())
+        ensureEnrolled() ?: transport.postEmpty(
+            "${base()}/v1/requests/$requestId/ack", token(), deviceHeaders(),
+        )
 
     fun cancel(requestId: String): TryOnHttpResponse =
-        transport.postEmpty("${base()}/v1/requests/$requestId/cancel", token())
+        ensureEnrolled() ?: transport.postEmpty(
+            "${base()}/v1/requests/$requestId/cancel", token(), deviceHeaders(),
+        )
 
     /**
      * 带标记清单建请求：与现有 POST /v1/requests 同一入口同形扩展。
@@ -207,11 +303,12 @@ class TryOnSemiAutoClient(
         itemNames: List<String>,
         entries: List<TryOnSemiAuto.PhotoEntry>,
         inlinePhotos: List<TryOnSemiAuto.UploadPhoto>,
-    ): TryOnHttpResponse = transport.postMultipart(
+    ): TryOnHttpResponse = ensureEnrolled() ?: transport.postMultipart(
         url = "${base()}/v1/requests",
         token = token(),
         metaJson = TryOnSemiAuto.metaJsonWithEntries(requestId, outfitId, itemNames, entries, deviceId()),
         photos = inlinePhotos,
+        headers = deviceHeaders(),
     )
 
     /**
@@ -220,26 +317,29 @@ class TryOnSemiAutoClient(
      * 只发设备标识与作用域，不发照片。
      */
     fun grantConsent(scopes: List<String>, version: Int): TryOnHttpResponse =
-        transport.postJson(
+        ensureEnrolled() ?: transport.postJson(
             "${base()}/v1/consent",
             token(),
             TryOnSemiAuto.consentGrantJson(deviceId(), scopes, version),
+            deviceHeaders(),
         )
 
     /** 撤回服务端同意（POST /v1/consent/revoke），scope 为空撤全部。 */
     fun revokeConsent(scope: String?): TryOnHttpResponse =
-        transport.postJson(
+        ensureEnrolled() ?: transport.postJson(
             "${base()}/v1/consent/revoke",
             token(),
             TryOnSemiAuto.consentRevokeJson(deviceId(), scope),
+            deviceHeaders(),
         )
 
     /** 增量清单核对（POST /v1/markers/check）：服务端回 hits/missing。 */
     fun checkMarkers(markers: List<TryOnPhotoMarker>): TryOnHttpResponse =
-        transport.postJson(
+        ensureEnrolled() ?: transport.postJson(
             "${base()}/v1/markers/check",
             token(),
             TryOnSemiAuto.cacheCheckJson(deviceId(), markers),
+            deviceHeaders(),
         )
 
     /**
@@ -249,11 +349,12 @@ class TryOnSemiAutoClient(
     fun uploadMarker(
         marker: TryOnPhotoMarker,
         photo: TryOnSemiAuto.UploadPhoto,
-    ): TryOnHttpResponse = transport.postMultipartFields(
+    ): TryOnHttpResponse = ensureEnrolled() ?: transport.postMultipartFields(
         url = "${base()}/v1/markers",
         token = token(),
         metaJson = TryOnSemiAuto.markerUploadMetaJson(deviceId(), marker, photo),
         fields = listOf("photo" to photo),
+        headers = deviceHeaders(),
     )
 
     /**
@@ -262,9 +363,10 @@ class TryOnSemiAutoClient(
      * 404 表示服务端已无此标记，按已删除确认处理。
      */
     fun revokeMarker(markerId: String): TryOnHttpResponse =
-        transport.postJson(
+        ensureEnrolled() ?: transport.postJson(
             "${base()}/v1/markers/$markerId/revoke",
             token(),
             TryOnSemiAuto.markerRevokeJson(deviceId()),
+            deviceHeaders(),
         )
 }

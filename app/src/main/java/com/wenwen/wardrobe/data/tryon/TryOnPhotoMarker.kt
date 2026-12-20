@@ -143,10 +143,19 @@ class TryOnPhotoMarkerStore(private val filesDir: File) {
         )
     }
 
-    /** 当前槽位未撤销的标记；同槽位只保留一条活标记，旧的已撤销。 */
-    fun activeMarkerFor(scope: TryOnCacheScope, sourceKey: String): TryOnPhotoMarker? =
+    /**
+     * 当前槽位未撤销且内容哈希与当前照片一致的标记。换图后哈希
+     * 变了，旧标记不算当前照片的标记，调用方据此撤销旧标记、
+     * 为新照片建新标记，绝不复用旧照片的缓存。
+     */
+    fun activeMarkerFor(
+        scope: TryOnCacheScope,
+        sourceKey: String,
+        sha256: String,
+    ): TryOnPhotoMarker? =
         loadMarkers().firstOrNull {
             it.scope == scope && it.sourceKey == sourceKey &&
+                it.sha256 == sha256 &&
                 it.state != TryOnMarkerState.REVOKED
         }
 

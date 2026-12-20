@@ -12,6 +12,10 @@ const OPERATOR = "operator-token-for-tests";
 const BASE = "https://queue.example.invalid";
 const DEVICE = "device-0123456789abcdef";
 const DEVICE2 = "device-fedcba9876543210";
+const CREDENTIALS = {
+  [DEVICE]: "device-credential-0123456789abcdef",
+  [DEVICE2]: "device-credential-fedcba9876543210",
+};
 const MARKER_PERSON = `mk_${"p".repeat(24)}`;
 const MARKER_ITEM = `mk_${"i".repeat(24)}`;
 
@@ -22,6 +26,11 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 function setup(config = {}, envExtra = {}) {
   const store = new MemoryStore();
+  for (const [deviceId, credential] of Object.entries(CREDENTIALS))
+    store.devices.set(sha(new TextEncoder().encode(deviceId)), {
+      credentialHash: sha(new TextEncoder().encode(credential)),
+      createdAt: 0,
+    });
   let nowMs = 1_700_000_000_000;
   const handler = createHandler({
     store,
@@ -32,17 +41,24 @@ function setup(config = {}, envExtra = {}) {
   });
   return { store, handler, advance: (ms) => { nowMs += ms; }, now: () => nowMs };
 }
-const req = (path, { method = "GET", token, body, headers = {} } = {}) => {
+const req = (path, { method = "GET", token, body, headers = {}, deviceId = DEVICE } = {}) => {
   const init = { method, headers: { ...headers } };
   if (token) init.headers.authorization = `Bearer ${token}`;
+  if (token === APP) {
+    init.headers["x-device-id"] ??= deviceId;
+    init.headers["x-device-credential"] ??= CREDENTIALS[deviceId];
+  }
   if (body !== undefined) init.body = body;
   return new Request(BASE + path, init);
 };
 const jsonReq = (path, body, token = APP) => req(path, {
   method: "POST", token, body: JSON.stringify(body),
   headers: { "content-type": "application/json" },
+  deviceId: body?.deviceId ?? DEVICE,
 });
 
+const credHash = (deviceId = DEVICE) =>
+  sha(new TextEncoder().encode(CREDENTIALS[deviceId]));
 async function grant(handler, scopes, version, deviceId = DEVICE) {
   const res = await handler(jsonReq("/v1/consent", { deviceId, scopes, version }));
   assert.equal(res.status, 200, await res.clone().text());
@@ -58,7 +74,7 @@ async function uploadMarker(handler, markerId, role, bytes, deviceId = DEVICE) {
     markerId, deviceId, role, sha256: sha(bytes), consentVersion: 2,
   }));
   form.set("photo", new Blob([bytes], { type: role === "person" ? "image/png" : "image/jpeg" }), "photo");
-  return handler(req("/v1/markers", { method: "POST", token: APP, body: form }));
+  return handler(req("/v1/markers", { method: "POST", token: APP, body: form, deviceId }));
 }
 function markerJobForm(id, { deviceId = DEVICE, extra = {} } = {}) {
   const form = new FormData();
@@ -163,7 +179,7 @@ test("marker hash mismatch / wrong role / cross-device job reference rejected 42
     { method: "POST", token: APP, body: badHash }))).status, 422);
   const foreign = markerJobForm("tryon-00000002", { deviceId: DEVICE2 });
   assert.equal((await handler(req("/v1/requests",
-    { method: "POST", token: APP, body: foreign }))).status, 422);
+    { method: "POST", token: APP, body: foreign, deviceId: DEVICE2 }))).status, 422);
 });
 
 test("marker TTL capped at 7 days, expiry sweep deletes object, reuse after expiry 422", async () => {
@@ -193,7 +209,7 @@ test("consent revoke: blocks upload, cancels live job, deletes markers", async (
     { method: "POST", token: APP, body: markerJobForm("tryon-00000001") }))).status, 201);
   const revoke = await handler(jsonReq("/v1/consent/revoke", { deviceId: DEVICE }));
   assert.equal(revoke.status, 200);
-  assert.deepEqual(await revoke.json(), { revoked: true, cancelled: 1, markersRevoked: 2 });
+  assert.deepEqual(await revoke.json(), { revoked: true, cancelled: 1, markersRevoked: 2, cleanupPending: false });
   assert.equal(store.records.get("tryon-00000001").status, "cancelled");
   assert.equal(store.objects.size, 0, "cached objects deleted after job cancelled");
   const again = await handler(req("/v1/requests",
@@ -205,7 +221,7 @@ test("server consent required: no grant 403, wrong version 422, queue scope alon
   const { handler } = setup({ markerCacheEnabled: true, requireServerConsent: true });
   const form = new FormData();
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1,
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2,
     photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
   }));
   form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
@@ -228,7 +244,7 @@ test("kill switch blocks create/claim but allows cancel; daily cap hard-stops wi
   const killed = setup({ killSwitch: true });
   const form = new FormData();
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001",
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2,
     photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
   }));
   form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
@@ -241,7 +257,7 @@ test("kill switch blocks create/claim but allows cancel; daily cap hard-stops wi
   const mk = (id) => {
     const f = new FormData();
     f.set("meta", JSON.stringify({
-      id, photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
+      id, deviceId: DEVICE, consentVersion: 1, schemaVersion: 2, photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
     }));
     f.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
     f.set("photo1", new Blob([jpeg()], { type: "image/jpeg" }), "b.jpg");
@@ -269,13 +285,15 @@ test("scoped operator tokens, rotation token, route whitelist, job secret, ack h
   const form = new FormData();
   const secret = "per-job-secret-value";
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001", jobSecretHash: sha(new TextEncoder().encode(secret)),
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2, jobSecretHash: sha(new TextEncoder().encode(secret)),
     photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
   }));
   form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
   form.set("photo1", new Blob([jpeg()], { type: "image/jpeg" }), "b.jpg");
   assert.equal((await handler(req("/v1/requests",
-    { method: "POST", token: "app-token-next", body: form }))).status, 201);
+    { method: "POST", token: "app-token-next", body: form,
+      headers: { "x-device-id": DEVICE,
+        "x-device-credential": CREDENTIALS[DEVICE] } }))).status, 201);
   // Job secret required for status/result/ack/cancel.
   assert.equal((await handler(req("/v1/requests/tryon-00000001", { token: APP }))).status, 403);
   assert.equal((await handler(req("/v1/requests/tryon-00000001",
@@ -382,6 +400,7 @@ test("stale grant cannot overwrite revocation; stale revoke cannot overwrite new
   const deviceIdHash = [...store.consents.values()][0].deviceIdHash;
   assert.equal(await store.grantConsent({
     deviceIdHash, scope: "queue", version: 1, nowMs: now() - 5,
+    credentialHash: credHash(),
   }), false, "old grant must not resurrect revoked consent");
   assert.equal(await store.checkConsent(
     { deviceIdHash, scope: "queue", version: 1 }), false);
@@ -394,7 +413,7 @@ test("stale grant cannot overwrite revocation; stale revoke cannot overwrite new
   await grant(handler, ["queue"], 1);
   // A revocation stamped before this grant is stale and cancels nothing.
   const staleRevoke = await store.revokeConsent(
-    { deviceIdHash, scope: "queue", nowMs: now() - 5 });
+    { deviceIdHash, scope: "queue", nowMs: now() - 5, credentialHash: credHash() });
   assert.deepEqual(staleRevoke, { revokedScopes: [], staleScopes: ["queue"] });
   assert.equal(await store.checkConsent(
     { deviceIdHash, scope: "queue", version: 1 }), true);
@@ -406,6 +425,7 @@ test("stale grant cannot overwrite revocation; stale revoke cannot overwrite new
   const hash2 = [...fresh.store.consents.values()][0].deviceIdHash;
   assert.equal(await fresh.store.grantConsent({
     deviceIdHash: hash2, scope: "queue", version: 1, nowMs: fresh.now() - 1,
+    credentialHash: credHash(DEVICE2),
   }), false);
   fresh.advance(1);
   await grant(fresh.handler, ["queue"], 1, DEVICE2);
@@ -436,10 +456,12 @@ test("marker create validates consent in the store, not only in the handler", as
     sha256: sha(png()), size: png().length, contentType: "image/png",
     key: `markers/${MARKER_PERSON}-${sha(png())}`,
     consentVersion: 2, createdAt: now(), expiresAt: now() + 1000,
+    deviceCredentialHash: credHash(),
   };
   assert.equal((await store.createMarker(marker)).created, true);
   // Revoke, then a direct reactivation attempt must be refused.
-  await store.revokeConsent({ deviceIdHash, scope: "marker_person", nowMs: now() + 1 });
+  await store.revokeConsent(
+    { deviceIdHash, scope: "marker_person", nowMs: now() + 1, credentialHash: credHash() });
   const again = await store.createMarker(
     { ...marker, createdAt: now() + 2, expiresAt: now() + 2000 });
   assert.equal(again.consentRequired, true);
@@ -465,7 +487,7 @@ test("revocation racing job/marker create leaves no live record or object", asyn
   const origCreateMarker = store.createMarker.bind(store);
   store.createMarker = async (marker) => {
     await store.revokeConsent(
-      { deviceIdHash, scope: "marker_person", nowMs: now() + 1 });
+      { deviceIdHash, scope: "marker_person", nowMs: now() + 1, credentialHash: credHash() });
     return origCreateMarker(marker);
   };
   assert.equal((await uploadMarker(handler, MARKER_PERSON, "person", png())).status, 403);
@@ -477,12 +499,12 @@ test("revocation racing job/marker create leaves no live record or object", asyn
   const origCreate = store.create.bind(store);
   store.create = async (record) => {
     await store.revokeConsent(
-      { deviceIdHash, scope: "queue", nowMs: now() + 2 });
+      { deviceIdHash, scope: "queue", nowMs: now() + 2, credentialHash: credHash() });
     return origCreate(record);
   };
   const form = new FormData();
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1,
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2,
     photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
   }));
   form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
@@ -544,7 +566,8 @@ test("consent revoke scrubs job metadata and marker rows; failed delete keeps tr
   assert.deepEqual(record.meta, { photoCount: 2 },
     "note/outfit/photo hashes scrubbed");
   assert.deepEqual(record.markerRefs, []);
-  assert.equal(record.deviceIdHash, null);
+  assert.equal(record.deviceIdHash, sha(new TextEncoder().encode(DEVICE)),
+    "device binding survives terminal scrub");
   assert.equal(record.consentVersion, null);
   assert.deepEqual(record.inputs, []);
   assert.equal(store.markers.size, 0, "marker metadata rows removed");
@@ -576,7 +599,7 @@ test("single marker revoke works with cache disabled; ack rejects malformed body
   await grant(handler, ["queue"], 1);
   const form = new FormData();
   form.set("meta", JSON.stringify({
-    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1,
+    id: "tryon-00000001", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2,
     photos: [{ field: "photo0", role: "person" }, { field: "photo1", role: "item" }],
   }));
   form.set("photo0", new Blob([png()], { type: "image/png" }), "a.png");
@@ -635,7 +658,7 @@ test("stale sweep list cannot expire a reactivated marker; legacy terminal metad
     claimedAt: null, leaseExpiresAt: null, claimId: null, resultReadyAt: null,
     meta: { outfitId: "o1", note: "n", photos: [{ role: "person", sha256: "a".repeat(64), markerId: MARKER_PERSON }] },
     inputs: [], result: null, failReason: null, contentHash: "x",
-    pendingDeleteKeys: [], deviceIdHash: "dh", jobSecretHash: null,
+    pendingDeleteKeys: [], deviceIdHash: sha(new TextEncoder().encode(DEVICE)), jobSecretHash: null,
     consentVersion: 1, markerRefs: [MARKER_PERSON], attempts: 0,
   });
   const status = await handler(req("/v1/requests/tryon-00000009", { token: APP }));
@@ -644,5 +667,5 @@ test("stale sweep list cannot expire a reactivated marker; legacy terminal metad
   const scrubbed = store.records.get("tryon-00000009");
   assert.deepEqual(scrubbed.meta, { photoCount: 1 });
   assert.deepEqual(scrubbed.markerRefs, []);
-  assert.equal(scrubbed.deviceIdHash, null);
+  assert.equal(scrubbed.deviceIdHash, sha(new TextEncoder().encode(DEVICE)), "binding retained");
 });

@@ -23,13 +23,17 @@ export const SUPABASE_BUCKET = "tryon-private";
 // The complete whitelist of PostgREST tables this adapter may read.
 // Writes go through RPC functions only, except audit inserts.
 const READABLE_TABLES = new Set(["tryon_jobs", "pending_deletes", "photo_markers", "tryon_consents"]);
+// tryon_devices is deliberately NOT readable: credential hashes are
+// only ever compared inside SQL RPCs, never returned to the Worker.
 const RPC_FUNCTIONS = new Set([
   "tryon_create_job",
   "tryon_transition",
   "tryon_claim",
   "tryon_upsert_pending_deletes",
-  "tryon_list_pending_deletes",
+  "tryon_claim_pending_deletes",
   "tryon_complete_pending_deletes",
+  "tryon_enroll_device",
+  "tryon_verify_device",
   "tryon_grant_consent",
   "tryon_revoke_consent",
   "tryon_check_consent",
@@ -43,8 +47,11 @@ const RPC_FUNCTIONS = new Set([
 
 // Object paths are server-generated and content-addressed. Anything
 // else (traversal, arbitrary buckets/paths) is refused before fetch.
+// Object paths carry a per-upload random generation suffix, so a
+// path in the delete outbox is never re-uploaded: a stale consumer
+// can only ever delete its own generation's object.
 const OBJECT_PATH_PATTERN =
-  /^(requests\/tryon-[0-9a-f]{8}\/(inputs\/[0-9]+-[0-9a-f]{64}|result-[0-9a-f]{64})|markers\/mk_[A-Za-z0-9_-]{22,64}-[0-9a-f]{64})$/;
+  /^(requests\/tryon-[0-9a-f]{8}\/(inputs\/[0-9]+-[0-9a-f]{64}-[0-9a-f]{16}|result-[0-9a-f]{64}-[0-9a-f]{16})|markers\/mk_[A-Za-z0-9_-]{22,64}-[0-9a-f]{64}-[0-9a-f]{16})$/;
 
 export function isAllowedObjectPath(path) {
   return typeof path === "string" && OBJECT_PATH_PATTERN.test(path);
@@ -110,8 +117,10 @@ const PATCH_FIELDS = new Set([
   "status", "updatedAt", "claimedAt", "leaseExpiresAt", "claimId",
   "resultReadyAt", "inputs", "result", "failReason", "pendingDeleteKeys",
   // Terminal metadata scrub (note/outfit/photo hashes, marker refs,
-  // device hash, consent version) on revoke/cancel/done/failed/expired.
-  "meta", "markerRefs", "deviceIdHash", "consentVersion",
+  // consent version) on revoke/cancel/done/failed/expired. The device
+  // binding is never patchable: terminal jobs stay bound to their
+  // device credential for status/ack/cancel.
+  "meta", "markerRefs", "consentVersion",
 ]);
 
 function markerRowToMarker(row) {
@@ -151,6 +160,7 @@ export class SupabaseStore {
     this.supportsMarkers = true;
     this.supportsUsage = true;
     this.supportsAudit = true;
+    this.supportsDeviceCredential = true;
   }
 
   headers(extra = {}) {
@@ -195,21 +205,47 @@ export class SupabaseStore {
   }
 
   async create(record) {
+    // No silent default: a create without the complete consent-check
+    // set and the device credential hash is refused here, and SQL
+    // derives/re-validates the required set again inside the RPC.
+    if (!Array.isArray(record.consentChecks) || !record.deviceCredentialHash)
+      throw new Error("create requires consentChecks and deviceCredentialHash");
     const out = await this.rpc("tryon_create_job", {
       p_row: {
         ...recordToRow(record),
-        // Validated atomically inside the RPC (consent rows locked
-        // FOR SHARE), never stored as a column.
-        consent_checks: record.consentChecks ?? [],
+        consent_checks: record.consentChecks,
+        device_credential_hash: record.deviceCredentialHash,
       },
     });
-    // RPC returns { created, consent_required?, marker_missing?, job }
+    // RPC returns { created, consent_required?, marker_missing?,
+    // device_credential_required?, job }
     return {
       created: out?.created === true,
       consentRequired: out?.consent_required === true,
       markerMissing: out?.marker_missing === true,
+      deviceCredentialRequired: out?.device_credential_required === true,
       record: rowToRecord(out?.job ?? null),
     };
+  }
+
+  // --------------------------------------------------- device binding
+  async enrollDevice({ deviceIdHash, credentialHash, nowMs }) {
+    const out = await this.rpc("tryon_enroll_device", {
+      p_device_id_hash: deviceIdHash, p_credential_hash: credentialHash,
+      p_now_ms: nowMs,
+    });
+    return {
+      enrolled: out?.enrolled === true,
+      conflict: out?.conflict === true,
+    };
+  }
+
+  async verifyDeviceCredential({ deviceIdHash, credentialHash }) {
+    if (!credentialHash) return false;
+    const out = await this.rpc("tryon_verify_device", {
+      p_device_id_hash: deviceIdHash, p_credential_hash: credentialHash,
+    });
+    return out === true;
   }
 
   async transition(id, fromStates, patch, guard = null) {
@@ -283,8 +319,17 @@ export class SupabaseStore {
   }
 
   async listPendingDeletes(limit = 200) {
-    const rows = await this.rpc("tryon_list_pending_deletes", {
-      p_limit: Math.min(limit, 200), p_now_ms: Date.now(),
+    // Read-only peek for tests/audits via claim with an immediate
+    // lease is NOT safe; the sweep uses claimPendingDeletes. This
+    // legacy shape is kept only as a claim with a fresh token.
+    return this.claimPendingDeletes(limit, Date.now(), crypto.randomUUID());
+  }
+
+  /** Atomically claim due pending deletes under a lease token. */
+  async claimPendingDeletes(limit = 200, nowMs = Date.now(), claimToken, leaseMs = 5 * 60 * 1000) {
+    const rows = await this.rpc("tryon_claim_pending_deletes", {
+      p_limit: Math.min(limit, 200), p_now_ms: nowMs,
+      p_claim_token: claimToken, p_lease_ms: leaseMs,
     });
     return (rows ?? []).map((r) => ({
       key: r.path,
@@ -295,38 +340,41 @@ export class SupabaseStore {
     }));
   }
 
-  async removePendingDeletes(keys) {
+  async removePendingDeletes(keys, claimToken = null) {
     if (keys.length === 0) return;
     await this.rpc("tryon_complete_pending_deletes", {
-      p_paths: keys, p_now_ms: Date.now(),
+      p_paths: keys, p_claim_token: claimToken, p_now_ms: Date.now(),
     });
   }
 
   // ---------------------------------------------------------- consent
   /** False when the grant is stale (not newer than a revocation). */
-  async grantConsent({ deviceIdHash, scope, version, nowMs }) {
+  async grantConsent({ deviceIdHash, scope, version, nowMs, credentialHash }) {
     const out = await this.rpc("tryon_grant_consent", {
       p_device_id_hash: deviceIdHash, p_scope: scope,
-      p_version: version, p_now_ms: nowMs,
+      p_version: version, p_now_ms: nowMs, p_credential_hash: credentialHash,
     });
     return out === true;
   }
 
   /** { revokedScopes, staleScopes }: a stale revocation (older than
    *  the current grant) revokes nothing and must not trigger cleanup. */
-  async revokeConsent({ deviceIdHash, scope = null, nowMs }) {
+  async revokeConsent({ deviceIdHash, scope = null, nowMs, credentialHash }) {
     const out = await this.rpc("tryon_revoke_consent", {
       p_device_id_hash: deviceIdHash, p_scope: scope, p_now_ms: nowMs,
+      p_credential_hash: credentialHash,
     });
     return {
       revokedScopes: out?.revoked_scopes ?? [],
       staleScopes: out?.stale_scopes ?? [],
+      deviceCredentialRequired: out?.device_credential_required === true,
     };
   }
 
-  async checkConsent({ deviceIdHash, scope, version }) {
+  async checkConsent({ deviceIdHash, scope, version, credentialHash }) {
     const out = await this.rpc("tryon_check_consent", {
       p_device_id_hash: deviceIdHash, p_scope: scope, p_version: version,
+      p_credential_hash: credentialHash ?? null,
     });
     return out === true;
   }
@@ -356,12 +404,15 @@ export class SupabaseStore {
         consent_version: marker.consentVersion,
         created_at_ms: marker.createdAt,
         expires_at_ms: marker.expiresAt,
+        device_credential_hash: marker.deviceCredentialHash ?? null,
       },
     });
     return {
       created: out?.created === true,
       conflict: out?.conflict === true,
       consentRequired: out?.consent_required === true,
+      deviceCredentialRequired: out?.device_credential_required === true,
+      previousKey: out?.previous_path ?? null,
       marker: markerRowToMarker(out?.marker ?? null),
     };
   }

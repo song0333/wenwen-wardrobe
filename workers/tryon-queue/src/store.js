@@ -65,6 +65,65 @@ function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
+// ------------------------------------------------- transition field rules
+// Shared by Memory / DO / D1 (the Supabase SQL enforces the same table
+// in tryon_transition). Generic transitions may never claim
+// (queued -> claimed is tryon_claim / store.claim only, so attempts +
+// lease are set atomically), may never rewrite the device binding,
+// and same-status patches are limited to pending-delete tracking
+// (plus terminal metadata scrub). markerRefs is always derived from
+// inputs, never taken from the caller.
+const TERMINAL_STATUSES = new Set(["done", "failed", "cancelled", "expired"]);
+const TRANSITION_EDGES = {
+  queued: new Set(["cancelled", "expired"]),
+  claimed: new Set(["queued", "result_ready", "failed", "cancelled", "expired"]),
+  result_ready: new Set(["done", "cancelled", "expired"]),
+  done: new Set(), failed: new Set(), cancelled: new Set(), expired: new Set(),
+};
+export function deriveMarkerRefs(inputs) {
+  return [...new Set((inputs ?? []).map((i) => i?.markerId).filter(Boolean))];
+}
+/** Returns a sanitized patch, or null when the edge/fields are illegal. */
+export function validateTransitionPatch(current, patch) {
+  if (!current || !patch || typeof patch !== "object") return null;
+  const target = patch.status ?? current.status;
+  const keys = Object.keys(patch);
+  if ("deviceIdHash" in patch && patch.deviceIdHash !== current.deviceIdHash)
+    return null;
+  if ("jobSecretHash" in patch) return null;
+  let allowed;
+  if (target === current.status) {
+    allowed = TERMINAL_STATUSES.has(current.status)
+      ? new Set(["status", "pendingDeleteKeys", "updatedAt", "inputs",
+          "result", "meta", "markerRefs", "consentVersion", "claimId",
+          "failReason", "leaseExpiresAt"])
+      : new Set(["status", "pendingDeleteKeys", "updatedAt"]);
+  } else {
+    if (!TRANSITION_EDGES[current.status]?.has(target)) return null;
+    if (target === "queued")
+      allowed = new Set(["status", "claimedAt", "leaseExpiresAt", "claimId", "updatedAt"]);
+    else if (target === "result_ready")
+      allowed = new Set(["status", "resultReadyAt", "leaseExpiresAt", "inputs", "result", "updatedAt"]);
+    else // terminal scrub
+      allowed = new Set(["status", "inputs", "result", "meta", "markerRefs",
+        "consentVersion", "leaseExpiresAt", "claimId", "failReason", "updatedAt"]);
+  }
+  if (keys.some((k) => !allowed.has(k))) return null;
+  // Claim generation can only be cleared (requeue/terminal), never
+  // assigned or rotated by a generic transition.
+  if ("claimId" in patch && patch.claimId !== null &&
+      patch.claimId !== current.claimId) return null;
+  if ("claimedAt" in patch && patch.claimedAt !== null) return null;
+  if ("leaseExpiresAt" in patch && patch.leaseExpiresAt !== null) return null;
+  const clean = { ...patch };
+  delete clean.deviceIdHash;
+  if ("inputs" in clean) clean.markerRefs = deriveMarkerRefs(clean.inputs);
+  else if ("markerRefs" in clean &&
+      JSON.stringify(clean.markerRefs) !== JSON.stringify(deriveMarkerRefs(current.inputs)))
+    return null;
+  return clean;
+}
+
 /** In-memory adapter. Used by tests; also usable for local `wrangler dev`
  *  smoke checks. NOT for production: data dies with the isolate. */
 export class MemoryStore {
@@ -76,6 +135,7 @@ export class MemoryStore {
     // the Supabase adapter so handler behaviour is testable locally.
     // DO+KV and D1+R2 adapters do not implement these yet; the handler
     // fails closed (503) for marker/consent features on those stores.
+    this.devices = new Map(); // deviceIdHash -> { credentialHash, createdAt }
     this.consents = new Map(); // `${deviceIdHash}:${scope}` -> row
     this.markers = new Map(); // markerId -> marker
     this.usage = new Map(); // day -> { jobs, bytes }
@@ -84,6 +144,36 @@ export class MemoryStore {
     this.supportsMarkers = true;
     this.supportsUsage = true;
     this.supportsAudit = true;
+    this.supportsDeviceCredential = true;
+  }
+
+  // Device credential binding (P0): the App generates a random
+  // per-device secret and enrolls it once; only its SHA-256 is stored,
+  // bound to the deviceId hash. First enrollment wins: re-enrolling
+  // the same secret is idempotent, a different secret for an enrolled
+  // deviceId is a conflict and never overwrites. Knowing a deviceId
+  // (plus the shared APP_TOKEN) is therefore not enough to consent,
+  // revoke, use markers or touch jobs for that device.
+  async enrollDevice({ deviceIdHash, credentialHash, nowMs }) {
+    const existing = this.devices.get(deviceIdHash);
+    if (existing)
+      return existing.credentialHash === credentialHash
+        ? { enrolled: true, conflict: false }
+        : { enrolled: false, conflict: true };
+    this.devices.set(deviceIdHash, { credentialHash, createdAt: nowMs });
+    return { enrolled: true, conflict: false };
+  }
+
+  async verifyDeviceCredential({ deviceIdHash, credentialHash }) {
+    const existing = this.devices.get(deviceIdHash);
+    return !!existing && !!credentialHash &&
+      existing.credentialHash === credentialHash;
+  }
+
+  credentialOk(deviceIdHash, credentialHash) {
+    const existing = this.devices.get(deviceIdHash);
+    return !!existing && !!credentialHash &&
+      existing.credentialHash === credentialHash;
   }
 
   async get(id) {
@@ -103,9 +193,38 @@ export class MemoryStore {
   // this create) must not leave a live job behind, and a marker that
   // was revoked/expired in between must not be referenced by a new job.
   async create(record) {
-    const { consentChecks = [], ...stored } = record;
+    const { consentChecks = [], deviceCredentialHash = null, ...rest } = record;
+    // Initial state is forced here (mirrors SQL): a caller-supplied
+    // status/claim/lease/result can never create a pre-claimed or
+    // pre-finished job, and markerRefs is derived from inputs.
+    const stored = {
+      ...rest, status: "queued", claimedAt: null, leaseExpiresAt: null,
+      claimId: null, resultReadyAt: null, result: null, failReason: null,
+      attempts: 0, pendingDeleteKeys: [],
+      markerRefs: deriveMarkerRefs(rest.inputs),
+    };
     const existing = this.records.get(record.id);
-    const consentOk = consentChecks.every((check) =>
+    if (record.deviceIdHash &&
+        !this.credentialOk(record.deviceIdHash, deviceCredentialHash))
+      return {
+        created: false, deviceCredentialRequired: true,
+        record: clone(existing ?? null),
+      };
+    // Consent checks must be complete: exactly the queue check (when
+    // a device is bound) plus one required check per marker role in
+    // the inputs. An empty/partial list is refused, never waved
+    // through (mirrors tryon_create_job deriving the required set).
+    const requiredScopes = new Set();
+    if (record.deviceIdHash) requiredScopes.add("queue");
+    for (const input of stored.inputs ?? [])
+      if (input.markerId) requiredScopes.add(`marker_${input.role}`);
+    const checkScopes = consentChecks.map((c) => c.scope);
+    const checksComplete =
+      checkScopes.length === requiredScopes.size &&
+      checkScopes.every((scope) => requiredScopes.has(scope)) &&
+      consentChecks.every((c) =>
+        c.scope === "queue" || c.required === true);
+    const consentOk = checksComplete && consentChecks.every((check) =>
       this.consentValid({ deviceIdHash: record.deviceIdHash, ...check }));
     if (existing) {
       const live = ["queued", "claimed", "result_ready"].includes(existing.status);
@@ -150,12 +269,14 @@ export class MemoryStore {
   async transition(id, fromStates, patch, guard = null) {
     const current = this.records.get(id);
     if (!current || !fromStates.includes(current.status)) return null;
+    const clean = validateTransitionPatch(current, patch);
+    if (!clean) return null;
     if (guard) {
       if (!guard.claimId || current.claimId !== guard.claimId) return null;
       if (current.leaseExpiresAt == null ||
           current.leaseExpiresAt <= guard.leaseValidAt) return null;
     }
-    const next = { ...clone(current), ...clone(patch) };
+    const next = { ...clone(current), ...clone(clean) };
     this.records.set(id, next);
     return clone(next);
   }
@@ -195,9 +316,12 @@ export class MemoryStore {
       if (existing) {
         existing.lastAttemptAt = nowMs;
         existing.attempts++;
+        existing.claimToken = null;
+        existing.claimUntil = null;
       } else {
         this.pendingDeletes.set(key, {
           key, createdAt: nowMs, lastAttemptAt: nowMs, attempts: 1,
+          claimToken: null, claimUntil: null,
         });
       }
     }
@@ -216,8 +340,36 @@ export class MemoryStore {
       .map(clone);
   }
 
-  async removePendingDeletes(keys) {
-    for (const key of keys) this.pendingDeletes.delete(key);
+  async removePendingDeletes(keys, claimToken = null) {
+    for (const key of keys) {
+      const entry = this.pendingDeletes.get(key);
+      // Conditional completion: a stale consumer whose claim expired
+      // (and was re-claimed / re-added) cannot complete the new row.
+      if (entry && claimToken && entry.claimToken !== claimToken) continue;
+      this.pendingDeletes.delete(key);
+    }
+  }
+
+  /** Atomically claim due pending deletes under a lease token, so two
+   *  sweeps never delete the same path concurrently and a stale
+   *  consumer cannot complete a re-added row. Object paths are unique
+   *  per upload generation, so a claimed path is never re-uploaded. */
+  async claimPendingDeletes(limit = 200, nowMs = Date.now(), claimToken, leaseMs = 5 * 60 * 1000) {
+    const liveMarkerKeys = new Set([...this.markers.values()]
+      .filter((m) => m.status === "active").map((m) => m.key));
+    const due = [...this.pendingDeletes.values()]
+      .filter((entry) => !liveMarkerKeys.has(entry.key) &&
+        (entry.claimUntil == null || entry.claimUntil <= nowMs))
+      .sort((a, b) =>
+        a.lastAttemptAt - b.lastAttemptAt ||
+        a.createdAt - b.createdAt ||
+        (a.key < b.key ? -1 : 1))
+      .slice(0, limit);
+    for (const entry of due) {
+      entry.claimToken = claimToken;
+      entry.claimUntil = nowMs + leaseMs;
+    }
+    return due.map(clone);
   }
 
   // ------------------------------------------------ extended surface
@@ -235,7 +387,8 @@ export class MemoryStore {
   // stale revocation must not overwrite a newer grant. Revoking a
   // scope with no row writes a tombstone so an older in-flight grant
   // cannot create consent after the revocation.
-  async grantConsent({ deviceIdHash, scope, version, nowMs }) {
+  async grantConsent({ deviceIdHash, scope, version, nowMs, credentialHash }) {
+    if (!this.credentialOk(deviceIdHash, credentialHash)) return false;
     const key = `${deviceIdHash}:${scope}`;
     const existing = this.consents.get(key);
     if (existing?.revokedAt != null && nowMs <= existing.revokedAt) return false;
@@ -247,7 +400,9 @@ export class MemoryStore {
     return true;
   }
 
-  async revokeConsent({ deviceIdHash, scope = null, nowMs }) {
+  async revokeConsent({ deviceIdHash, scope = null, nowMs, credentialHash }) {
+    if (!this.credentialOk(deviceIdHash, credentialHash))
+      return { revokedScopes: [], staleScopes: [], deviceCredentialRequired: true };
     const scopes = scope ? [scope] : ["queue", "marker_person", "marker_item"];
     const revokedScopes = [];
     const staleScopes = [];
@@ -273,7 +428,9 @@ export class MemoryStore {
     return { revokedScopes, staleScopes };
   }
 
-  async checkConsent({ deviceIdHash, scope, version }) {
+  async checkConsent({ deviceIdHash, scope, version, credentialHash }) {
+    if (credentialHash !== undefined &&
+        !this.credentialOk(deviceIdHash, credentialHash)) return false;
     const row = this.consents.get(`${deviceIdHash}:${scope}`);
     return !!row && !row.revokedAt && row.version === version;
   }
@@ -293,7 +450,14 @@ export class MemoryStore {
   // synchronous section as the insert/reactivation, so a revocation
   // racing the upload cannot leave a live cached photo behind.
   async createMarker(marker) {
+    const { deviceCredentialHash = null, ...markerRest } = marker;
+    marker = markerRest;
     const existing = this.markers.get(marker.markerId);
+    if (!this.credentialOk(marker.deviceIdHash, deviceCredentialHash))
+      return {
+        created: false, conflict: false, consentRequired: false,
+        deviceCredentialRequired: true, marker: clone(existing ?? null),
+      };
     const consentOk = this.consentValid({
       deviceIdHash: marker.deviceIdHash,
       scope: `marker_${marker.role}`,
@@ -322,6 +486,7 @@ export class MemoryStore {
       // the App re-sends missing photos under the same marker id, and
       // returning the stale expiry would make every later job 422.
       // Mere reference/check never extends TTL; only re-upload does.
+      const previousKey = existing.key !== marker.key ? existing.key : null;
       existing.status = "active";
       existing.expiresAt = marker.expiresAt;
       existing.key = marker.key;
@@ -330,7 +495,9 @@ export class MemoryStore {
       existing.consentVersion = marker.consentVersion;
       delete existing.revokedAt;
       this.pendingDeletes.delete(existing.key);
-      return { created: false, conflict: false, marker: clone(existing) };
+      return {
+        created: false, conflict: false, marker: clone(existing), previousKey,
+      };
     }
     this.pendingDeletes.delete(marker.key);
     const stored = { ...clone(marker), status: "active" };
@@ -467,7 +634,12 @@ export const CREATE_TABLE_STATEMENTS = [
   result_json TEXT,
   fail_reason TEXT,
   content_hash TEXT NOT NULL,
-  pending_delete_keys_json TEXT NOT NULL DEFAULT '[]'
+  pending_delete_keys_json TEXT NOT NULL DEFAULT '[]',
+  device_id_hash TEXT,
+  job_secret_hash TEXT,
+  consent_version INTEGER,
+  marker_refs_json TEXT NOT NULL DEFAULT '[]',
+  attempts INTEGER NOT NULL DEFAULT 0
 )`,
 `CREATE INDEX IF NOT EXISTS idx_tryon_status_created
   ON tryon_requests (status, created_at)`,
@@ -477,7 +649,19 @@ export const CREATE_TABLE_STATEMENTS = [
   key TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
   last_attempt_at INTEGER NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 1
+  attempts INTEGER NOT NULL DEFAULT 1,
+  claim_token TEXT,
+  claim_until INTEGER
+)`,
+`CREATE TABLE IF NOT EXISTS tryon_devices (
+  device_id_hash TEXT PRIMARY KEY,
+  credential_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)`,
+`CREATE TABLE IF NOT EXISTS tryon_usage_daily (
+  day TEXT PRIMARY KEY,
+  jobs INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0
 )`,
 `CREATE INDEX IF NOT EXISTS idx_pending_deletes_attempt
   ON pending_deletes (last_attempt_at, created_at)`,
@@ -498,8 +682,10 @@ const COLUMNS = {
   result: "result_json",
   failReason: "fail_reason",
   pendingDeleteKeys: "pending_delete_keys_json",
+  markerRefs: "marker_refs_json",
+  consentVersion: "consent_version",
 };
-const JSON_FIELDS = new Set(["meta", "inputs", "result", "pendingDeleteKeys"]);
+const JSON_FIELDS = new Set(["meta", "inputs", "result", "pendingDeleteKeys", "markerRefs"]);
 
 function encodeField(field, value) {
   if (value == null) return null;
@@ -523,6 +709,11 @@ function rowToRecord(row) {
     failReason: row.fail_reason,
     contentHash: row.content_hash,
     pendingDeleteKeys: JSON.parse(row.pending_delete_keys_json || "[]"),
+    deviceIdHash: row.device_id_hash ?? null,
+    jobSecretHash: row.job_secret_hash ?? null,
+    consentVersion: row.consent_version ?? null,
+    markerRefs: JSON.parse(row.marker_refs_json || "[]"),
+    attempts: row.attempts ?? 0,
   };
 }
 
@@ -530,11 +721,45 @@ function rowToRecord(row) {
 // SQLite with the same tables, so the statements (and therefore the
 // atomicity semantics) are literally the same strings. The DO adapter
 // appends RETURNING * where it needs the affected row back.
+// Initial state is forced in SQL (queued, no claim/lease/result), so a
+// caller-supplied status or claim field can never create a
+// pre-claimed job on the SQLite paths either.
 const INSERT_RECORD_SQL = `INSERT OR IGNORE INTO tryon_requests
            (id, status, created_at, updated_at, claimed_at, lease_expires_at,
             claim_id, result_ready_at, meta_json, inputs_json, result_json,
-            fail_reason, content_hash, pending_delete_keys_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+            fail_reason, content_hash, pending_delete_keys_json,
+            device_id_hash, job_secret_hash, consent_version,
+            marker_refs_json, attempts)
+         VALUES (?, 'queued', ?, ?, NULL, NULL, NULL, NULL, ?, ?, NULL,
+            NULL, ?, '[]', ?, ?, ?, ?, 0)`;
+const CLAIM_SQL = `UPDATE tryon_requests
+           SET status = 'claimed', claimed_at = ?, claim_id = ?,
+               lease_expires_at = ? + ?, attempts = attempts + 1,
+               updated_at = ?
+         WHERE id = ? AND status = 'queued'
+           AND created_at + 604800000 > ?`;
+const ENROLL_DEVICE_SQL = `INSERT OR IGNORE INTO tryon_devices
+           (device_id_hash, credential_hash, created_at) VALUES (?, ?, ?)`;
+const SELECT_DEVICE_SQL = `SELECT credential_hash FROM tryon_devices
+         WHERE device_id_hash = ?`;
+// Atomic daily hard stop (params: day, jobs, bytes, jobs, maxJobs,
+// bytes, maxBytes, maxJobs, maxBytes). The SELECT guard stops a
+// first-of-day reservation that alone exceeds a cap; the upsert
+// WHERE stops concurrent reservations from jointly exceeding it.
+// changes = 1 iff the whole reservation fit.
+const RESERVE_USAGE_SQL = `INSERT INTO tryon_usage_daily (day, jobs, bytes)
+           SELECT ?, ?, ? WHERE ? <= ? AND ? <= ?
+         ON CONFLICT(day) DO UPDATE SET
+           jobs = tryon_usage_daily.jobs + excluded.jobs,
+           bytes = tryon_usage_daily.bytes + excluded.bytes
+         WHERE tryon_usage_daily.jobs + excluded.jobs <= ?
+           AND tryon_usage_daily.bytes + excluded.bytes <= ?`;
+const CLAIM_PENDING_DELETES_SQL = `UPDATE pending_deletes
+           SET claim_token = ?, claim_until = ? + ?
+         WHERE key IN (SELECT key FROM pending_deletes
+           WHERE claim_until IS NULL OR claim_until <= ?
+           ORDER BY last_attempt_at ASC, created_at ASC, key ASC LIMIT ?)
+         RETURNING key, created_at, last_attempt_at, attempts`;
 const LIST_QUEUED_SQL = `SELECT * FROM tryon_requests WHERE status = 'queued'
          ORDER BY created_at ASC LIMIT ?`;
 const LIST_SWEEP_SQL = `SELECT * FROM tryon_requests WHERE
@@ -549,7 +774,8 @@ const UPSERT_PENDING_DELETE_SQL = `INSERT INTO pending_deletes (key, created_at,
            VALUES (?, ?, ?, 1)
            ON CONFLICT(key) DO UPDATE SET
              last_attempt_at = excluded.last_attempt_at,
-             attempts = pending_deletes.attempts + 1`;
+             attempts = pending_deletes.attempts + 1,
+             claim_token = NULL, claim_until = NULL`;
 const LIST_PENDING_DELETES_SQL = `SELECT key, created_at, last_attempt_at, attempts
          FROM pending_deletes
          ORDER BY last_attempt_at ASC, created_at ASC, key ASC LIMIT ?`;
@@ -557,19 +783,15 @@ const LIST_PENDING_DELETES_SQL = `SELECT key, created_at, last_attempt_at, attem
 function recordParams(record) {
   return [
     record.id,
-    record.status,
     record.createdAt,
     record.updatedAt,
-    record.claimedAt,
-    record.leaseExpiresAt,
-    record.claimId ?? null,
-    record.resultReadyAt,
     JSON.stringify(record.meta),
     JSON.stringify(record.inputs),
-    record.result ? JSON.stringify(record.result) : null,
-    record.failReason,
     record.contentHash,
-    JSON.stringify(record.pendingDeleteKeys ?? []),
+    record.deviceIdHash ?? null,
+    record.jobSecretHash ?? null,
+    record.consentVersion ?? null,
+    JSON.stringify(deriveMarkerRefs(record.inputs)),
   ];
 }
 
@@ -612,6 +834,44 @@ export class D1R2Store {
     if (!db || !bucket) throw new Error("D1R2Store requires DB and BUCKET bindings");
     this.db = db;
     this.bucket = bucket;
+    // Shared atomic usage reservation + device credential binding via
+    // conditional SQL (same statements as the DO). Server consent /
+    // marker cache remain Supabase-only and fail closed here.
+    this.supportsUsage = true;
+    this.supportsDeviceCredential = true;
+  }
+
+  async enrollDevice({ deviceIdHash, credentialHash, nowMs }) {
+    await this.db.prepare(ENROLL_DEVICE_SQL)
+      .bind(deviceIdHash, credentialHash, nowMs).run();
+    const row = await this.db.prepare(SELECT_DEVICE_SQL)
+      .bind(deviceIdHash).first();
+    return row?.credential_hash === credentialHash
+      ? { enrolled: true, conflict: false }
+      : { enrolled: false, conflict: true };
+  }
+
+  async verifyDeviceCredential({ deviceIdHash, credentialHash }) {
+    if (!credentialHash) return false;
+    const row = await this.db.prepare(SELECT_DEVICE_SQL)
+      .bind(deviceIdHash).first();
+    return row?.credential_hash === credentialHash;
+  }
+
+  async reserveUsage({ day, jobs, bytes, maxJobs, maxBytes }) {
+    if (!(jobs >= 0) || !(bytes >= 0) || !(maxJobs > 0) || !(maxBytes > 0))
+      return false;
+    const res = await this.db.prepare(RESERVE_USAGE_SQL)
+      .bind(day, jobs, bytes, jobs, maxJobs, bytes, maxBytes, maxJobs, maxBytes)
+      .run();
+    return (res?.meta?.changes ?? 0) === 1;
+  }
+
+  async claim(id, claimId, nowMs, leaseMs) {
+    const res = await this.db.prepare(CLAIM_SQL)
+      .bind(nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs).run();
+    if ((res?.meta?.changes ?? 0) !== 1) return null;
+    return this.get(id);
   }
 
   async get(id) {
@@ -623,17 +883,39 @@ export class D1R2Store {
   }
 
   async create(record) {
+    if (record.deviceIdHash && !(await this.verifyDeviceCredential({
+      deviceIdHash: record.deviceIdHash,
+      credentialHash: record.deviceCredentialHash,
+    }))) {
+      return {
+        created: false, deviceCredentialRequired: true,
+        record: await this.get(record.id),
+      };
+    }
     const res = await this.db
       .prepare(INSERT_RECORD_SQL)
       .bind(...recordParams(record))
       .run();
     const created = (res?.meta?.changes ?? 0) === 1;
-    return { created, record: created ? clone(record) : await this.get(record.id) };
+    const stored = created
+      ? { ...clone(record), status: "queued", claimId: null,
+          leaseExpiresAt: null, claimedAt: null, resultReadyAt: null,
+          result: null, failReason: null, attempts: 0,
+          pendingDeleteKeys: [],
+          markerRefs: deriveMarkerRefs(record.inputs) }
+      : await this.get(record.id);
+    delete stored?.deviceCredentialHash;
+    delete stored?.consentChecks;
+    return { created, record: stored };
   }
 
   async transition(id, fromStates, patch, guard = null) {
+    const current = await this.get(id);
+    if (!current || !fromStates.includes(current.status)) return null;
+    const clean = validateTransitionPatch(current, patch);
+    if (!clean) return null;
     const { sql, params, guardParams } =
-      buildTransitionSql(fromStates, patch, guard);
+      buildTransitionSql(fromStates, clean, guard);
     const res = await this.db
       .prepare(sql)
       .bind(...params, id, ...fromStates, ...guardParams)
@@ -678,13 +960,20 @@ export class D1R2Store {
     return (results ?? []).map(pendingRowToEntry);
   }
 
-  async removePendingDeletes(keys) {
+  async removePendingDeletes(keys, claimToken = null) {
     if (keys.length === 0) return;
     const placeholders = keys.map(() => "?").join(", ");
-    await this.db
-      .prepare(`DELETE FROM pending_deletes WHERE key IN (${placeholders})`)
-      .bind(...keys)
-      .run();
+    const sql = claimToken
+      ? `DELETE FROM pending_deletes WHERE key IN (${placeholders}) AND claim_token = ?`
+      : `DELETE FROM pending_deletes WHERE key IN (${placeholders})`;
+    await this.db.prepare(sql)
+      .bind(...keys, ...(claimToken ? [claimToken] : [])).run();
+  }
+
+  async claimPendingDeletes(limit = 200, nowMs = Date.now(), claimToken, leaseMs = 5 * 60 * 1000) {
+    const { results } = await this.db.prepare(CLAIM_PENDING_DELETES_SQL)
+      .bind(claimToken, nowMs, leaseMs, nowMs, Math.min(limit, 200)).all();
+    return (results ?? []).map(pendingRowToEntry);
   }
 
   async putObject(key, bytes, contentType) {
@@ -800,6 +1089,20 @@ export class TryonQueueDO {
     // bindings/cursor semantics and let the fake in tests pin it.
     for (const statement of CREATE_TABLE_STATEMENTS)
       this.sql.exec(statement);
+    // Columns added after the first DO schema: CREATE TABLE IF NOT
+    // EXISTS does not add them to an existing database, so migrate
+    // idempotently (duplicate-column errors are expected and ignored).
+    for (const alter of [
+      "ALTER TABLE tryon_requests ADD COLUMN device_id_hash TEXT",
+      "ALTER TABLE tryon_requests ADD COLUMN job_secret_hash TEXT",
+      "ALTER TABLE tryon_requests ADD COLUMN consent_version INTEGER",
+      "ALTER TABLE tryon_requests ADD COLUMN marker_refs_json TEXT NOT NULL DEFAULT '[]'",
+      "ALTER TABLE tryon_requests ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE pending_deletes ADD COLUMN claim_token TEXT",
+      "ALTER TABLE pending_deletes ADD COLUMN claim_until INTEGER",
+    ]) {
+      try { this.sql.exec(alter); } catch { /* already migrated */ }
+    }
   }
 
   async fetch(request) {
@@ -834,6 +1137,11 @@ export class TryonQueueDO {
       case "addPendingDeletes": return this.opAddPendingDeletes(args);
       case "listPendingDeletes": return this.opListPendingDeletes(args);
       case "removePendingDeletes": return this.opRemovePendingDeletes(args);
+      case "enrollDevice": return this.opEnrollDevice(args);
+      case "verifyDeviceCredential": return this.opVerifyDeviceCredential(args);
+      case "reserveUsage": return this.opReserveUsage(args);
+      case "claim": return this.opClaim(args);
+      case "claimPendingDeletes": return this.opClaimPendingDeletes(args);
       default: throw new TypeError(`unknown op: ${op}`);
     }
   }
@@ -849,10 +1157,63 @@ export class TryonQueueDO {
     return rowToRecord(row ?? null);
   }
 
+  opEnrollDevice({ deviceIdHash, credentialHash, nowMs }) {
+    return this.ctx.storage.transactionSync(() => {
+      this.sql.exec(ENROLL_DEVICE_SQL, deviceIdHash, credentialHash, nowMs);
+      const [row] = this.rows(SELECT_DEVICE_SQL, deviceIdHash);
+      return row?.credential_hash === credentialHash
+        ? { enrolled: true, conflict: false }
+        : { enrolled: false, conflict: true };
+    });
+  }
+
+  opVerifyDeviceCredential({ deviceIdHash, credentialHash }) {
+    if (!credentialHash) return false;
+    const [row] = this.rows(SELECT_DEVICE_SQL, deviceIdHash);
+    return row?.credential_hash === credentialHash;
+  }
+
+  opReserveUsage({ day, jobs, bytes, maxJobs, maxBytes }) {
+    if (!(jobs >= 0) || !(bytes >= 0) || !(maxJobs > 0) || !(maxBytes > 0))
+      return false;
+    return this.ctx.storage.transactionSync(() => {
+      const cursor = this.sql.exec(RESERVE_USAGE_SQL,
+        day, jobs, bytes, jobs, maxJobs, bytes, maxBytes, maxJobs, maxBytes);
+      return cursor.rowsWritten === 1;
+    });
+  }
+
+  opClaim({ id, claimId, nowMs, leaseMs }) {
+    return this.ctx.storage.transactionSync(() => {
+      const [updated] = this.rows(
+        `${CLAIM_SQL} RETURNING *`,
+        nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs);
+      return updated ? rowToRecord(updated) : null;
+    });
+  }
+
+  opClaimPendingDeletes({ limit = 200, nowMs, claimToken, leaseMs = 300000 }) {
+    return this.ctx.storage.transactionSync(() =>
+      this.rows(CLAIM_PENDING_DELETES_SQL,
+        claimToken, nowMs, leaseMs, nowMs, Math.min(limit, 200))
+        .map(pendingRowToEntry));
+  }
+
   opCreate({ record }) {
     if (!record || typeof record.id !== "string")
       throw new TypeError("record.id must be a string");
     return this.ctx.storage.transactionSync(() => {
+      if (record.deviceIdHash && !this.opVerifyDeviceCredential({
+        deviceIdHash: record.deviceIdHash,
+        credentialHash: record.deviceCredentialHash,
+      })) {
+        const [existing] = this.rows(
+          "SELECT * FROM tryon_requests WHERE id = ?", record.id);
+        return {
+          created: false, deviceCredentialRequired: true,
+          record: rowToRecord(existing ?? null),
+        };
+      }
       // INSERT OR IGNORE ... RETURNING: a row comes back only when this
       // create actually inserted, so created/conflict is decided by
       // the same statement that writes, never by a racy pre-read.
@@ -871,9 +1232,13 @@ export class TryonQueueDO {
         !fromStates.every((s) => typeof s === "string") ||
         !patch || typeof patch !== "object")
       throw new TypeError("invalid transition args");
-    const { sql, params, guardParams } =
-      buildTransitionSql(fromStates, patch, guard);
     return this.ctx.storage.transactionSync(() => {
+      const current = this.opGet({ id });
+      if (!current || !fromStates.includes(current.status)) return null;
+      const clean = validateTransitionPatch(current, patch);
+      if (!clean) return null;
+      const { sql, params, guardParams } =
+        buildTransitionSql(fromStates, clean, guard);
       // Same conditional UPDATE as D1, plus RETURNING: no row back
       // means the race was lost (wrong status, stale claimId, or the
       // lease had already expired at guard time) and nothing changed.
@@ -906,13 +1271,18 @@ export class TryonQueueDO {
     return this.rows(LIST_PENDING_DELETES_SQL, limit).map(pendingRowToEntry);
   }
 
-  opRemovePendingDeletes({ keys }) {
+  opRemovePendingDeletes({ keys, claimToken = null }) {
     if (!Array.isArray(keys)) throw new TypeError("keys must be an array");
     if (keys.length === 0) return null;
     const placeholders = keys.map(() => "?").join(", ");
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec(
-        `DELETE FROM pending_deletes WHERE key IN (${placeholders})`, ...keys);
+      if (claimToken)
+        this.sql.exec(
+          `DELETE FROM pending_deletes WHERE key IN (${placeholders}) AND claim_token = ?`,
+          ...keys, claimToken);
+      else
+        this.sql.exec(
+          `DELETE FROM pending_deletes WHERE key IN (${placeholders})`, ...keys);
     });
     return null;
   }
@@ -931,6 +1301,25 @@ export class DoKvStore {
     this.doNamespace = doNamespace;
     this.kv = kv;
     this.stub = null;
+    // The single DO instance serializes usage reservations and
+    // device enrollment, so both are deployment-wide hard guarantees,
+    // not per-isolate counters. Consent/markers stay Supabase-only.
+    this.supportsUsage = true;
+    this.supportsDeviceCredential = true;
+  }
+
+  async enrollDevice(args) { return this.rpc("enrollDevice", args); }
+  async verifyDeviceCredential(args) {
+    return (await this.rpc("verifyDeviceCredential", args)) === true;
+  }
+  async reserveUsage(args) {
+    return (await this.rpc("reserveUsage", args)) === true;
+  }
+  async claim(id, claimId, nowMs, leaseMs) {
+    return this.rpc("claim", { id, claimId, nowMs, leaseMs });
+  }
+  async claimPendingDeletes(limit, nowMs, claimToken, leaseMs) {
+    return this.rpc("claimPendingDeletes", { limit, nowMs, claimToken, leaseMs });
   }
 
   queueStub() {
@@ -990,9 +1379,9 @@ export class DoKvStore {
     return this.rpc("listPendingDeletes", { limit });
   }
 
-  async removePendingDeletes(keys) {
+  async removePendingDeletes(keys, claimToken = null) {
     if (keys.length === 0) return;
-    await this.rpc("removePendingDeletes", { keys });
+    await this.rpc("removePendingDeletes", { keys, claimToken });
   }
 
   async putObject(key, bytes, contentType) {

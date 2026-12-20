@@ -76,7 +76,9 @@ test("supabase claim/transition/create go through whitelisted RPCs only", async 
     id: "tryon-00000001", status: "queued", createdAt: 1, updatedAt: 1,
     claimedAt: null, leaseExpiresAt: null, claimId: null, resultReadyAt: null,
     meta: {}, inputs: [], result: null, failReason: null, contentHash: "x",
-    pendingDeleteKeys: [],
+    pendingDeleteKeys: [], deviceIdHash: "dh", consentVersion: 1,
+    deviceCredentialHash: "c".repeat(64),
+    consentChecks: [{ scope: "queue", version: 1, required: true }],
   });
   assert.equal(created.created, true);
   await assert.rejects(() => store.rpc("tryon_drop_everything", {}), /not whitelisted/);
@@ -96,7 +98,7 @@ test("supabase storage: private bucket paths, traversal refused before fetch", a
     if (init.method === "HEAD") return new Response(null, { status: objects.has(path) ? 200 : 404 });
     throw new Error(init.method);
   });
-  const key = `requests/tryon-00000001/inputs/0-${"a".repeat(64)}`;
+  const key = `requests/tryon-00000001/inputs/0-${"a".repeat(64)}-${"c".repeat(16)}`;
   await store.putObject(key, new Uint8Array([1, 2]), "image/png");
   assert.match(calls[0].url, /\/storage\/v1\/object\/tryon-private\/requests\//);
   assert.equal(calls[0].init.headers["x-upsert"], "true");
@@ -109,7 +111,9 @@ test("supabase storage: private bucket paths, traversal refused before fetch", a
   await assert.rejects(() => store.putObject("../secret", new Uint8Array([1]), "image/png"));
   await assert.rejects(() => store.getObject("requests/tryon-00000001/../../etc/passwd"));
   assert.equal(calls.length, before, "refused paths never reach the network");
-  assert.equal(isAllowedObjectPath(`markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`), true);
+  assert.equal(isAllowedObjectPath(`markers/mk_${"a".repeat(24)}-${"b".repeat(64)}-${"c".repeat(16)}`), true);
+  assert.equal(isAllowedObjectPath(`markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`), false,
+    "generation-less paths are refused");
 });
 
 test("supabase consent/usage/marker RPCs map results", async () => {
@@ -120,7 +124,7 @@ test("supabase consent/usage/marker RPCs map results", async () => {
       created: false, conflict: true, marker: {
         marker_id: `mk_${"a".repeat(24)}`, device_id_hash: "dh", role: "item",
         sha256: "b".repeat(64), size_bytes: 10, content_type: "image/png",
-        object_path: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`,
+        object_path: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}-${"c".repeat(16)}`,
         status: "active", consent_version: 2, created_at_ms: 1, expires_at_ms: 2 } });
     return jsonRes(true);
   });
@@ -130,7 +134,7 @@ test("supabase consent/usage/marker RPCs map results", async () => {
   const out = await store.createMarker({
     markerId: `mk_${"a".repeat(24)}`, deviceIdHash: "dh", role: "item",
     sha256: "b".repeat(64), size: 10, contentType: "image/png",
-    key: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`,
+    key: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}-${"c".repeat(16)}`,
     consentVersion: 2, createdAt: 1, expiresAt: 2,
   });
   assert.equal(out.conflict, true);
@@ -167,15 +171,17 @@ test("storeFromEnv: supabase preferred, half-configured fails closed, DO+KV kept
 
 test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL cap", () => {
   const sql = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
-  for (const table of ["tryon_jobs", "pending_deletes", "photo_markers",
-    "tryon_consents", "tryon_audit", "tryon_usage_daily"]) {
+  for (const table of ["tryon_devices", "tryon_jobs", "pending_deletes",
+    "photo_markers", "tryon_consents", "tryon_audit", "tryon_usage_daily"]) {
     assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
     assert.match(sql, new RegExp(`revoke all on public\\.${table} from public, anon, authenticated`));
   }
   assert.ok(!/^\s*create policy/im.test(sql), "no anon/authenticated policies");
   assert.match(sql, /insert into storage\.buckets[\s\S]*'tryon-private', 'tryon-private', false/);
-  for (const fn of ["tryon_create_job", "tryon_claim", "tryon_transition",
-    "tryon_upsert_pending_deletes", "tryon_grant_consent", "tryon_revoke_consent",
+  for (const fn of ["tryon_enroll_device", "tryon_verify_device",
+    "tryon_create_job", "tryon_claim", "tryon_transition",
+    "tryon_upsert_pending_deletes", "tryon_claim_pending_deletes",
+    "tryon_complete_pending_deletes", "tryon_grant_consent", "tryon_revoke_consent",
     "tryon_check_consent", "tryon_reserve_usage", "tryon_create_marker",
     "tryon_revoke_marker", "tryon_expire_marker", "tryon_remove_marker_record",
     "tryon_purge_audit"]) {
@@ -189,7 +195,8 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   assert.ok(!/v_current = 'queued'[^\n]*'claimed'/.test(sql));
   assert.match(sql, /v_current = 'claimed' and v_target in \('queued','result_ready','failed','cancelled','expired'\)/);
   assert.match(sql, /v_current = 'result_ready' and v_target in \('done','cancelled','expired'\)/);
-  assert.ok(!/v_current in \('done'/.test(sql));
+  // Same-status patches are restricted; terminal scrub only.
+  assert.match(sql, /v_allowed_keys := array\['status','pendingDeleteKeys','updatedAt'\]/);
   // Marker TTL hard cap 7 days + opaque id + role namespaces.
   assert.match(sql, /expires_at_ms - created_at_ms <= 7 \* 24 \* 60 \* 60 \* 1000/);
   assert.match(sql, /marker_id ~ '\^mk_/);
@@ -215,9 +222,20 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   assert.ok(!/delete from public\.photo_markers/.test(expireFn),
     "expire must not delete the marker row before the object");
   assert.match(sql, /delete from public\.photo_markers\s+where marker_id = p_marker_id and status in \('revoked','expired'\)/);
-  // Terminal metadata scrub fields are patchable through transition.
-  for (const field of ["meta", "markerRefs", "deviceIdHash", "consentVersion"])
+  // Terminal metadata scrub fields are patchable; the device binding
+  // is explicitly rejected as a patch field.
+  for (const field of ["meta", "markerRefs", "consentVersion"])
     assert.match(sql, new RegExp(`p_patch \\? '${field}'`));
+  assert.match(sql, /p_patch \? 'deviceIdHash' or p_patch \? 'jobSecretHash'/);
+  // Device credential verified in SQL for consent/marker/job create;
+  // required consent set derived, marker_refs derived, initial state
+  // forced, outbox claimed under a token.
+  assert.match(sql, /tryon_verify_device\(\s*p_row->>'device_id_hash'/);
+  assert.match(sql, /v_required_scopes/);
+  assert.match(sql, /jsonb_agg\(distinct value->>'markerId'\)/);
+  assert.match(sql, /p_row->>'public_id', 'queued'/);
+  assert.match(sql, /for update skip locked/);
+  assert.match(sql, /claim_token = p_claim_token/);
   // Negative usage reservations are refused in SQL too.
   assert.match(sql, /p_jobs < 0 or p_bytes < 0/);
 });
@@ -240,6 +258,7 @@ test("supabase adapter maps consent flags, stale scopes, marker removal, scrub p
     id: "tryon-00000001", status: "queued", createdAt: 1, updatedAt: 1,
     meta: {}, inputs: [], contentHash: "x", pendingDeleteKeys: [],
     consentChecks: [{ scope: "queue", version: 1, required: true }],
+    deviceCredentialHash: "c".repeat(64),
   });
   assert.equal(created.consentRequired, true);
   assert.equal(created.record, null);
@@ -249,11 +268,11 @@ test("supabase adapter maps consent flags, stale scopes, marker removal, scrub p
     { deviceIdHash: "dh", scope: "queue", version: 1, nowMs: 1 }), false);
   assert.deepEqual(await store.revokeConsent(
     { deviceIdHash: "dh", scope: "queue", nowMs: 1 }),
-    { revokedScopes: [], staleScopes: ["queue"] });
+    { revokedScopes: [], staleScopes: ["queue"], deviceCredentialRequired: false });
   const marker = await store.createMarker({
     markerId: `mk_${"a".repeat(24)}`, deviceIdHash: "dh", role: "person",
     sha256: "b".repeat(64), size: 10, contentType: "image/png",
-    key: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}`,
+    key: `markers/mk_${"a".repeat(24)}-${"b".repeat(64)}-${"c".repeat(16)}`,
     consentVersion: 2, createdAt: 1, expiresAt: 2,
   });
   assert.equal(marker.consentRequired, true);
@@ -265,8 +284,8 @@ test("supabase adapter maps consent flags, stale scopes, marker removal, scrub p
   const patch = JSON.parse(calls.at(-1).init.body).p_patch;
   assert.deepEqual(patch, {
     status: "cancelled", meta: { photoCount: 2 }, markerRefs: [],
-    deviceIdHash: null, consentVersion: null,
-  });
+    consentVersion: null,
+  }, "device binding is never patchable and is dropped here");
   await store.listExpiredMarkers(1000);
   assert.match(decodeURIComponent(calls.at(-1).url),
     /status\.in\.\(revoked,expired\)/);

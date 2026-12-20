@@ -9,6 +9,8 @@ import { MemoryStore } from "../src/store.js";
 const APP = "app-token-for-tests";
 const OPERATOR = "operator-token-for-tests";
 const BASE = "https://queue.example.invalid";
+const DEVICE = "device-0123456789abcdef";
+const DEVICE_CREDENTIAL = "device-credential-0123456789abcdef";
 
 function pngBytes(extra = 32) {
   const head = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -27,6 +29,10 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function setup(config = {}) {
   const store = new MemoryStore();
+  store.devices.set(sha(new TextEncoder().encode(DEVICE)), {
+    credentialHash: sha(new TextEncoder().encode(DEVICE_CREDENTIAL)),
+    createdAt: 0,
+  });
   let nowMs = 1_700_000_000_000;
   const logs = [];
   const handler = createHandler({
@@ -46,6 +52,10 @@ function setup(config = {}) {
 function req(path, { method = "GET", token, body, headers = {} } = {}) {
   const init = { method, headers: { ...headers } };
   if (token) init.headers.authorization = `Bearer ${token}`;
+  if (token === APP) {
+    init.headers["x-device-id"] ??= DEVICE;
+    init.headers["x-device-credential"] ??= DEVICE_CREDENTIAL;
+  }
   if (body !== undefined) init.body = body;
   return new Request(BASE + path, init);
 }
@@ -56,7 +66,10 @@ function uploadForm(id, { person = pngBytes(), item = jpegBytes(), metaExtra = {
     { field: "photo0", role: "person", sha256: sha(person) },
     { field: "photo1", role: "item", sha256: sha(item) },
   ];
-  form.set("meta", JSON.stringify({ id, outfitId: "outfit-1", photos, ...metaExtra }));
+  form.set("meta", JSON.stringify({
+    id, outfitId: "outfit-1", photos, schemaVersion: 2,
+    deviceId: DEVICE, consentVersion: 1, ...metaExtra,
+  }));
   form.set("photo0", new Blob([person], { type: "image/png" }), "photo0.png");
   if (photos.length > 1)
     form.set("photo1", new Blob([item], { type: "image/jpeg" }), "photo1.jpg");
@@ -373,7 +386,7 @@ test("case6 validation: oversize, non-image, too many, bad meta, checksum, rate 
   const form = new FormData();
   const text = new TextEncoder().encode("not an image at all");
   form.set("meta", JSON.stringify({
-    id: "tryon-00000013",
+    id: "tryon-00000013", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2,
     photos: [
       { field: "photo0", role: "person" },
       { field: "photo1", role: "item" },
@@ -389,7 +402,7 @@ test("case6 validation: oversize, non-image, too many, bad meta, checksum, rate 
   const photos = Array.from({ length: 7 }, (_, i) => ({
     field: `photo${i}`, role: i === 0 ? "person" : "item",
   }));
-  many.set("meta", JSON.stringify({ id: "tryon-00000014", photos }));
+  many.set("meta", JSON.stringify({ id: "tryon-00000014", deviceId: DEVICE, consentVersion: 1, schemaVersion: 2, photos }));
   photos.forEach((p, i) =>
     many.set(p.field, new Blob([pngBytes()], { type: "image/png" }), `${i}.png`));
   res = await handler(req("/v1/requests", { method: "POST", token: APP, body: many }));
@@ -565,14 +578,16 @@ test("P1-2 id-conflict cleanup delete failure is tracked and swept, not dropped"
     body: uploadForm("tryon-00000001", { person: pngBytes(64) }),
   }));
   assert.equal(conflict.status, 409);
-  assert.equal(store.objects.size, 3, "orphan still present because delete failed");
+  // Per-upload generation paths: both conflict photos are orphans
+  // (the identical item photo no longer overwrites the original key).
+  assert.equal(store.objects.size, 4, "orphans still present because delete failed");
   const pending = await store.listPendingDeletes();
-  assert.equal(pending.length, 1, "failed orphan delete is tracked");
-  assert.match(pending[0].key, /inputs\/0-/);
+  assert.equal(pending.length, 2, "failed orphan deletes are tracked");
+  assert.ok(pending.every((entry) => /inputs\/[01]-/.test(entry.key)));
 
   failDeletes = false;
   const summary = await sweep(store, now(), DEFAULTS, () => {});
-  assert.equal(summary.pendingDeleted, 1);
+  assert.equal(summary.pendingDeleted, 2);
   assert.equal(store.objects.size, 2, "sweep removed the orphan, originals kept");
   assert.equal((await store.listPendingDeletes()).length, 0);
 });

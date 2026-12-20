@@ -1,6 +1,8 @@
 -- Supabase schema for the try-on semi-auto queue + optional photo
--- marker cache. NOT EXECUTED: no project/tables/bucket have been
--- created. Run only after the user's explicit approval, in the
+-- marker cache. NOT EXECUTED: tables/RPCs have not been run and the
+-- Worker is not deployed (the private bucket may already exist;
+-- this script creates it if missing and forces it private). Run
+-- only after the user's explicit approval, in the
 -- Supabase SQL editor or via migration tooling, then verify RLS and
 -- the private bucket before any real photo is uploaded.
 --
@@ -52,6 +54,18 @@ create index if not exists tryon_jobs_device_idx
 create index if not exists tryon_jobs_lease_idx
   on public.tryon_jobs (lease_until_ms) where status = 'claimed';
 
+-- ------------------------------------------------------------ devices
+-- Device credential binding (P0): each device enrolls its own random
+-- credential once; only its SHA-256 is stored, bound to the deviceId
+-- hash, first enrollment wins. Consent grant/revoke, marker create
+-- and job create verify the credential hash inside SQL, so the
+-- shared APP_TOKEN plus a known deviceId cannot act for a device.
+create table if not exists public.tryon_devices (
+  device_id_hash text primary key,
+  credential_hash text not null check (credential_hash ~ '^[0-9a-f]{64}$'),
+  created_at_ms bigint not null
+);
+
 -- ------------------------------------------------------- pending deletes
 -- Outbox/tombstone for object deletion: a row is written before (or
 -- when) an object delete fails, retried by the sweep with backoff,
@@ -64,7 +78,9 @@ create table if not exists public.pending_deletes (
   created_at_ms bigint not null,
   last_attempt_at_ms bigint not null,
   next_retry_at_ms bigint,
-  completed_at_ms bigint
+  completed_at_ms bigint,
+  claim_token text,
+  claim_until_ms bigint
 );
 create index if not exists pending_deletes_retry_idx
   on public.pending_deletes (next_retry_at_ms, last_attempt_at_ms)
@@ -138,6 +154,7 @@ create table if not exists public.tryon_usage_daily (
 );
 
 -- ------------------------------------------------------------ RLS全锁
+alter table public.tryon_devices enable row level security;
 alter table public.tryon_jobs enable row level security;
 alter table public.pending_deletes enable row level security;
 alter table public.photo_markers enable row level security;
@@ -146,6 +163,7 @@ alter table public.tryon_audit enable row level security;
 alter table public.tryon_usage_daily enable row level security;
 -- Intentionally NO create policy statements: with RLS enabled and no
 -- policy, anon/authenticated can read and write nothing.
+revoke all on public.tryon_devices from public, anon, authenticated;
 revoke all on public.tryon_jobs from public, anon, authenticated;
 revoke all on public.pending_deletes from public, anon, authenticated;
 revoke all on public.photo_markers from public, anon, authenticated;
@@ -166,6 +184,43 @@ on conflict (id) do update set public = false;
 -- All functions: security definer with a pinned search_path, execute
 -- revoked from public/anon/authenticated, granted to service_role.
 
+-- Enroll a device credential: first enrollment wins, same secret is
+-- idempotent, a different secret for an enrolled deviceId conflicts
+-- and never overwrites.
+create or replace function public.tryon_enroll_device(
+  p_device_id_hash text, p_credential_hash text, p_now_ms bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v_hash text;
+begin
+  insert into public.tryon_devices (device_id_hash, credential_hash, created_at_ms)
+  values (p_device_id_hash, p_credential_hash, p_now_ms)
+  on conflict (device_id_hash) do nothing;
+  select credential_hash into v_hash from public.tryon_devices
+   where device_id_hash = p_device_id_hash;
+  if v_hash = p_credential_hash then
+    return jsonb_build_object('enrolled', true, 'conflict', false);
+  end if;
+  return jsonb_build_object('enrolled', false, 'conflict', true);
+end;
+$$;
+
+create or replace function public.tryon_verify_device(
+  p_device_id_hash text, p_credential_hash text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.tryon_devices
+     where device_id_hash = p_device_id_hash
+       and credential_hash = p_credential_hash);
+$$;
+
 -- Atomic create: consent (p_row.consent_checks) and marker references
 -- are validated under row locks in the same transaction as the
 -- insert. Duplicate public_id returns the existing row unchanged
@@ -185,29 +240,71 @@ declare
   v_input jsonb;
   v_marker public.photo_markers;
   v_consent_ok boolean := true;
+  v_required_scopes text[];
+  v_check_scopes text[];
+  v_marker_refs jsonb;
 begin
+  -- Device binding is mandatory and verified in SQL: no device, no
+  -- enrolled credential, or a credential for another device refuses
+  -- the create before anything is stored.
+  if p_row->>'device_id_hash' is null
+     or not public.tryon_verify_device(
+       p_row->>'device_id_hash', p_row->>'device_credential_hash') then
+    return jsonb_build_object(
+      'created', false, 'device_credential_required', true, 'job', null);
+  end if;
+
   select * into v_job from public.tryon_jobs
    where public_id = p_row->>'public_id' for update;
+  if found and v_job.device_id_hash is distinct from p_row->>'device_id_hash' then
+    -- Another device's job id: reveal nothing, store nothing.
+    return jsonb_build_object(
+      'created', false, 'device_credential_required', true, 'job', null);
+  end if;
   if found and v_job.status in ('done','failed','cancelled','expired') then
-    -- Terminal tombstone: idempotent retry returns it as-is; there is
-    -- no live photo left for a revocation to protect.
     return jsonb_build_object('created', false, 'job', to_jsonb(v_job));
+  end if;
+
+  -- The required consent set is derived here, never trusted from the
+  -- caller: exactly the queue check plus one required check per
+  -- marker role present in inputs. An empty, partial, duplicated or
+  -- extra check list is refused. The queue check's version must
+  -- match the job's consent_version; marker checks must be required.
+  select array_agg(distinct scope) into v_required_scopes from (
+    select 'queue' as scope
+    union all
+    select 'marker_' || (value->>'role')
+      from jsonb_array_elements(coalesce(p_row->'inputs', '[]'::jsonb))
+     where value->>'markerId' is not null
+  ) required;
+  select array_agg(value->>'scope') into v_check_scopes
+    from jsonb_array_elements(coalesce(p_row->'consent_checks', '[]'::jsonb));
+  if v_check_scopes is null
+     or array_length(v_check_scopes, 1) <> array_length(v_required_scopes, 1)
+     or exists (select 1 from unnest(v_required_scopes) r
+                 where not (r = any (v_check_scopes)))
+     or exists (select 1
+                  from jsonb_array_elements(p_row->'consent_checks') c
+                 where (c->>'scope' <> 'queue'
+                        and coalesce((c->>'required')::boolean, false) is not true)
+                    or (c->>'scope' = 'queue'
+                        and (c->>'version')::int is distinct from
+                            (p_row->>'consent_version')::int)) then
+    return jsonb_build_object(
+      'created', false, 'consent_required', true,
+      'job', case when v_job.public_id is null then null
+                  else to_jsonb(v_job) end);
   end if;
 
   -- Consent is validated inside this transaction with the consent
   -- rows locked FOR SHARE, in scope order. A concurrent revocation
-  -- (which updates those rows) either commits first, and this create
-  -- is refused, or waits until this job is committed, after which
-  -- the revocation's job sweep sees and cancels it. Checking consent
-  -- in the Worker before this RPC would leave both races open.
+  -- either commits first, and this create is refused, or waits until
+  -- this job is committed, after which the revocation's job sweep
+  -- sees and cancels it.
   for v_check in
-    select value from jsonb_array_elements(coalesce(p_row->'consent_checks', '[]'::jsonb))
+    select value from jsonb_array_elements(p_row->'consent_checks')
      order by value->>'scope'
   loop
-    -- Advisory lock also serializes against grant/revoke creating the
-    -- consent row (tombstone) when none exists yet, which a row lock
-    -- alone cannot do. Scope order is sorted everywhere to avoid
-    -- deadlocks between multi-scope operations.
     perform pg_advisory_xact_lock(hashtextextended(
       (p_row->>'device_id_hash') || ':' || (v_check->>'scope'), 0));
     select * into v_consent from public.tryon_consents
@@ -230,7 +327,6 @@ begin
                   else to_jsonb(v_job) end);
   end if;
   if v_job.public_id is not null then
-    -- Idempotent retry of a live job, consent still valid.
     return jsonb_build_object('created', false, 'job', to_jsonb(v_job));
   end if;
 
@@ -256,21 +352,27 @@ begin
     end if;
   end loop;
 
+  -- marker_refs is derived from the validated inputs, never copied
+  -- from the caller, so revoke/expire reference checks always agree
+  -- with the job's actual inputs.
+  select coalesce(jsonb_agg(distinct value->>'markerId'), '[]'::jsonb)
+    into v_marker_refs
+    from jsonb_array_elements(coalesce(p_row->'inputs', '[]'::jsonb))
+   where value->>'markerId' is not null;
+
+  -- Initial state is forced: queued, no claim/lease/result/fail,
+  -- attempts 0, no pending deletes, whatever the caller supplied.
   insert into public.tryon_jobs (
     public_id, status, device_id_hash, job_secret_hash, consent_version,
     meta, inputs, result, marker_refs, claim_id, lease_until_ms,
     claimed_at_ms, result_ready_at_ms, fail_reason, content_hash,
     pending_delete_keys, attempts, created_at_ms, updated_at_ms)
   values (
-    p_row->>'public_id', p_row->>'status', p_row->>'device_id_hash',
+    p_row->>'public_id', 'queued', p_row->>'device_id_hash',
     p_row->>'job_secret_hash', (p_row->>'consent_version')::int,
     coalesce(p_row->'meta', '{}'::jsonb), coalesce(p_row->'inputs', '[]'::jsonb),
-    p_row->'result', coalesce(p_row->'marker_refs', '[]'::jsonb),
-    p_row->>'claim_id', (p_row->>'lease_until_ms')::bigint,
-    (p_row->>'claimed_at_ms')::bigint, (p_row->>'result_ready_at_ms')::bigint,
-    p_row->>'fail_reason', p_row->>'content_hash',
-    coalesce(p_row->'pending_delete_keys', '[]'::jsonb),
-    coalesce((p_row->>'attempts')::int, 0),
+    null, v_marker_refs, null, null, null, null, null,
+    p_row->>'content_hash', '[]'::jsonb, 0,
     (p_row->>'created_at_ms')::bigint, (p_row->>'updated_at_ms')::bigint)
   on conflict (public_id) do nothing
   returning * into v_job;
@@ -279,10 +381,15 @@ begin
   else
     select * into v_job from public.tryon_jobs
      where public_id = p_row->>'public_id';
+    if v_job.device_id_hash is distinct from p_row->>'device_id_hash' then
+      return jsonb_build_object(
+        'created', false, 'device_credential_required', true, 'job', null);
+    end if;
   end if;
   return jsonb_build_object('created', v_created, 'job', to_jsonb(v_job));
 end;
 $$;
+
 
 -- Atomic claim: exactly one caller moves queued -> claimed, and only
 -- while the 7-day queue expiry has not passed. attempts increments
@@ -334,13 +441,35 @@ declare
   v_target text := p_patch->>'status';
   v_job public.tryon_jobs;
   v_allowed boolean;
+  v_keys text[];
+  v_allowed_keys text[];
+  v_marker_refs jsonb;
 begin
-  select status into v_current from public.tryon_jobs
+  select * into v_job from public.tryon_jobs
    where public_id = p_public_id for update;
   if not found then return null; end if;
+  v_current := v_job.status;
   if not (v_current = any (p_from)) then return null; end if;
+  v_target := coalesce(v_target, v_current);
+  select array_agg(key) into v_keys from jsonb_object_keys(p_patch) as key;
 
-  if v_target is not null and v_target <> v_current then
+  -- Field-level rules per edge. The device binding is never
+  -- patchable; claim_id can only be cleared or kept, never assigned
+  -- or rotated here; claimed_at/lease can only be cleared (claiming
+  -- is tryon_claim only); same-status patches are pending-delete
+  -- tracking plus terminal metadata scrub.
+  if p_patch ? 'deviceIdHash' or p_patch ? 'jobSecretHash' then
+    return null;
+  end if;
+  if v_target = v_current then
+    if v_current in ('done','failed','cancelled','expired') then
+      v_allowed_keys := array['status','pendingDeleteKeys','updatedAt',
+        'inputs','result','meta','markerRefs','consentVersion','claimId',
+        'failReason','leaseExpiresAt'];
+    else
+      v_allowed_keys := array['status','pendingDeleteKeys','updatedAt'];
+    end if;
+  else
     v_allowed := case
       when v_current = 'queued'  and v_target in ('cancelled','expired') then true
       when v_current = 'claimed' and v_target in ('queued','result_ready','failed','cancelled','expired') then true
@@ -348,10 +477,53 @@ begin
       else false
     end;
     if not v_allowed then return null; end if;
+    if v_target = 'queued' then
+      v_allowed_keys := array['status','claimedAt','leaseExpiresAt','claimId','updatedAt'];
+    elsif v_target = 'result_ready' then
+      v_allowed_keys := array['status','resultReadyAt','leaseExpiresAt',
+        'inputs','result','updatedAt'];
+    else
+      v_allowed_keys := array['status','inputs','result','meta','markerRefs',
+        'consentVersion','leaseExpiresAt','claimId','failReason','updatedAt'];
+    end if;
+  end if;
+  if exists (select 1 from unnest(v_keys) k where not (k = any (v_allowed_keys))) then
+    return null;
+  end if;
+  if (p_patch ? 'claimId')
+     and (p_patch->>'claimId') is not null
+     and (p_patch->>'claimId') is distinct from v_job.claim_id then
+    return null;
+  end if;
+  if (p_patch ? 'claimedAt') and (p_patch->>'claimedAt') is not null then
+    return null;
+  end if;
+  if (p_patch ? 'leaseExpiresAt')
+     and (p_patch->>'leaseExpiresAt') is not null then
+    return null;
+  end if;
+
+  -- marker_refs follows inputs: derived when inputs change, and a
+  -- standalone markerRefs patch must already agree with the inputs.
+  if p_patch ? 'inputs' then
+    select coalesce(jsonb_agg(distinct value->>'markerId'), '[]'::jsonb)
+      into v_marker_refs
+      from jsonb_array_elements(coalesce(p_patch->'inputs', '[]'::jsonb))
+     where value->>'markerId' is not null;
+  elsif p_patch ? 'markerRefs' then
+    select coalesce(jsonb_agg(distinct value->>'markerId'), '[]'::jsonb)
+      into v_marker_refs
+      from jsonb_array_elements(coalesce(v_job.inputs, '[]'::jsonb))
+     where value->>'markerId' is not null;
+    if (p_patch->'markerRefs') is distinct from v_marker_refs then
+      return null;
+    end if;
+  else
+    v_marker_refs := v_job.marker_refs;
   end if;
 
   update public.tryon_jobs set
-    status = coalesce(v_target, status),
+    status = v_target,
     updated_at_ms = coalesce((p_patch->>'updatedAt')::bigint, updated_at_ms),
     claimed_at_ms = case when p_patch ? 'claimedAt'
       then (p_patch->>'claimedAt')::bigint else claimed_at_ms end,
@@ -373,10 +545,7 @@ begin
       then p_patch->'pendingDeleteKeys' else pending_delete_keys end,
     meta = case when p_patch ? 'meta'
       then p_patch->'meta' else meta end,
-    marker_refs = case when p_patch ? 'markerRefs'
-      then p_patch->'markerRefs' else marker_refs end,
-    device_id_hash = case when p_patch ? 'deviceIdHash'
-      then p_patch->>'deviceIdHash' else device_id_hash end,
+    marker_refs = v_marker_refs,
     consent_version = case when p_patch ? 'consentVersion'
       then (p_patch->>'consentVersion')::int else consent_version end
    where public_id = p_public_id
@@ -388,6 +557,7 @@ begin
   return to_jsonb(v_job);
 end;
 $$;
+
 
 -- Pending-delete outbox: upsert bumps attempts and schedules the
 -- next retry with capped exponential backoff (1m, 2m, 4m ... 1h).
@@ -409,45 +579,62 @@ begin
     last_attempt_at_ms = p_now_ms,
     next_retry_at_ms = p_now_ms +
       least(3600000, 60000 * (1 << least(public.pending_deletes.attempts, 6))),
-    completed_at_ms = null;
+    completed_at_ms = null,
+    claim_token = null,
+    claim_until_ms = null;
 end;
 $$;
 
-create or replace function public.tryon_list_pending_deletes(
-  p_limit int, p_now_ms bigint)
+-- Atomically claim due outbox rows under a lease token: concurrent
+-- sweeps split the work, completion is conditional on the token,
+-- and object paths are unique per upload generation so a claimed
+-- path is never a live re-upload. A path that is again the object
+-- of an active marker is still excluded as a second wall.
+create or replace function public.tryon_claim_pending_deletes(
+  p_limit int, p_now_ms bigint, p_claim_token text, p_lease_ms bigint)
 returns setof public.pending_deletes
-language sql
+language plpgsql
 security definer
 set search_path = public
 as $$
-  select pd.* from public.pending_deletes pd
-   where pd.completed_at_ms is null
-     and coalesce(pd.next_retry_at_ms, 0) <= p_now_ms
-     -- A path that is again the object of an active marker (re-upload
-     -- after an earlier deletion) must never be deleted by a stale
-     -- outbox row.
-     and not exists (
-       select 1 from public.photo_markers pm
-        where pm.object_path = pd.path and pm.status = 'active')
-   order by pd.last_attempt_at_ms asc, pd.created_at_ms asc, pd.path asc
-   limit least(p_limit, 200);
+begin
+  return query
+  update public.pending_deletes pd
+     set claim_token = p_claim_token,
+         claim_until_ms = p_now_ms + p_lease_ms
+   where pd.path in (
+     select cand.path from public.pending_deletes cand
+      where cand.completed_at_ms is null
+        and coalesce(cand.next_retry_at_ms, 0) <= p_now_ms
+        and (cand.claim_until_ms is null or cand.claim_until_ms <= p_now_ms)
+        and not exists (
+          select 1 from public.photo_markers pm
+           where pm.object_path = cand.path and pm.status = 'active')
+      order by cand.last_attempt_at_ms asc, cand.created_at_ms asc, cand.path asc
+      limit least(p_limit, 200)
+      for update skip locked)
+  returning pd.*;
+end;
 $$;
 
 create or replace function public.tryon_complete_pending_deletes(
-  p_paths text[], p_now_ms bigint)
+  p_paths text[], p_claim_token text, p_now_ms bigint)
 returns void
 language sql
 security definer
 set search_path = public
 as $$
   update public.pending_deletes
-     set completed_at_ms = p_now_ms
-   where path = any (p_paths);
+     set completed_at_ms = p_now_ms, claim_token = null, claim_until_ms = null
+   where path = any (p_paths)
+     and (p_claim_token is null or claim_token = p_claim_token);
 $$;
 
 -- Consent grant / revoke / check.
+drop function if exists public.tryon_grant_consent(text, text, int, bigint);
 create or replace function public.tryon_grant_consent(
-  p_device_id_hash text, p_scope text, p_version int, p_now_ms bigint)
+  p_device_id_hash text, p_scope text, p_version int, p_now_ms bigint,
+  p_credential_hash text)
 returns boolean
 language plpgsql
 security definer
@@ -455,6 +642,9 @@ set search_path = public
 as $$
 declare v_applied boolean;
 begin
+  if not public.tryon_verify_device(p_device_id_hash, p_credential_hash) then
+    return false;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(
     p_device_id_hash || ':' || p_scope, 0));
   -- p_now_ms is the request-start time. A grant that was in flight
@@ -477,8 +667,10 @@ end;
 $$;
 
 drop function if exists public.tryon_revoke_consent(text, text, bigint);
+drop function if exists public.tryon_revoke_consent(text, text, bigint, text);
 create or replace function public.tryon_revoke_consent(
-  p_device_id_hash text, p_scope text, p_now_ms bigint)
+  p_device_id_hash text, p_scope text, p_now_ms bigint,
+  p_credential_hash text)
 returns jsonb
 language plpgsql
 security definer
@@ -490,6 +682,11 @@ declare
   v_revoked text[] := '{}';
   v_stale text[] := '{}';
 begin
+  if not public.tryon_verify_device(p_device_id_hash, p_credential_hash) then
+    return jsonb_build_object(
+      'revoked_scopes', '[]'::jsonb, 'stale_scopes', '[]'::jsonb,
+      'device_credential_required', true);
+  end if;
   -- Revoking a scope with no row writes a tombstone, so an older
   -- in-flight grant cannot create consent after the revocation. A
   -- revocation older than the current grant is stale: it revokes
@@ -529,14 +726,18 @@ begin
 end;
 $$;
 
+drop function if exists public.tryon_check_consent(text, text, int);
 create or replace function public.tryon_check_consent(
-  p_device_id_hash text, p_scope text, p_version int)
+  p_device_id_hash text, p_scope text, p_version int,
+  p_credential_hash text default null)
 returns boolean
 language sql
 security definer
 set search_path = public
 as $$
-  select exists (
+  select (p_credential_hash is null
+          or public.tryon_verify_device(p_device_id_hash, p_credential_hash))
+     and exists (
     select 1 from public.tryon_consents
      where device_id_hash = p_device_id_hash
        and scope = p_scope
@@ -584,7 +785,18 @@ declare
   v_marker public.photo_markers;
   v_created boolean := false;
   v_consent public.tryon_consents;
+  v_previous_path text;
 begin
+  if not public.tryon_verify_device(
+       p_marker->>'device_id_hash', p_marker->>'device_credential_hash') then
+    select * into v_marker from public.photo_markers
+     where marker_id = p_marker->>'marker_id';
+    return jsonb_build_object(
+      'created', false, 'conflict', false, 'consent_required', false,
+      'device_credential_required', true,
+      'marker', case when v_marker.marker_id is null then null
+                     else to_jsonb(v_marker) end);
+  end if;
   -- The namespace consent is validated under a FOR SHARE lock in the
   -- same transaction as the insert/reactivation: a revocation racing
   -- this upload either commits first (refused here) or waits, after
@@ -633,6 +845,8 @@ begin
       return jsonb_build_object(
         'created', false, 'conflict', true, 'marker', to_jsonb(v_marker));
     end if;
+    v_previous_path := case when v_marker.object_path <> p_marker->>'object_path'
+      then v_marker.object_path else null end;
     -- Same marker id + same device/role/hash re-upload reactivates an
     -- expired/revoked marker and refreshes TTL (the App re-sends
     -- missing photos under the same marker id).
@@ -664,7 +878,8 @@ begin
   -- row for it must not delete it later.
   delete from public.pending_deletes where path = v_marker.object_path;
   return jsonb_build_object(
-    'created', v_created, 'conflict', false, 'marker', to_jsonb(v_marker));
+    'created', v_created, 'conflict', false, 'marker', to_jsonb(v_marker),
+    'previous_path', v_previous_path);
 end;
 $$;
 
@@ -705,7 +920,9 @@ begin
       reason = excluded.reason,
       last_attempt_at_ms = p_now_ms,
       next_retry_at_ms = p_now_ms,
-      completed_at_ms = null;
+      completed_at_ms = null,
+      claim_token = null,
+      claim_until_ms = null;
   end if;
   return jsonb_build_object(
     'marker', to_jsonb(v_marker),
@@ -752,7 +969,9 @@ begin
       reason = excluded.reason,
       last_attempt_at_ms = p_now_ms,
       next_retry_at_ms = p_now_ms,
-      completed_at_ms = null;
+      completed_at_ms = null,
+      claim_token = null,
+      claim_until_ms = null;
   end if;
   return jsonb_build_object(
     'marker', to_jsonb(v_marker),
@@ -801,11 +1020,13 @@ revoke execute on function public.tryon_create_job(jsonb) from public, anon, aut
 revoke execute on function public.tryon_claim(text, text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_transition(text, text[], jsonb, text, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) from public, anon, authenticated;
-revoke execute on function public.tryon_list_pending_deletes(int, bigint) from public, anon, authenticated;
-revoke execute on function public.tryon_complete_pending_deletes(text[], bigint) from public, anon, authenticated;
-revoke execute on function public.tryon_grant_consent(text, text, int, bigint) from public, anon, authenticated;
-revoke execute on function public.tryon_revoke_consent(text, text, bigint) from public, anon, authenticated;
-revoke execute on function public.tryon_check_consent(text, text, int) from public, anon, authenticated;
+revoke execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_enroll_device(text, text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_verify_device(text, text) from public, anon, authenticated;
+revoke execute on function public.tryon_complete_pending_deletes(text[], text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_grant_consent(text, text, int, bigint, text) from public, anon, authenticated;
+revoke execute on function public.tryon_revoke_consent(text, text, bigint, text) from public, anon, authenticated;
+revoke execute on function public.tryon_check_consent(text, text, int, text) from public, anon, authenticated;
 revoke execute on function public.tryon_reserve_usage(date, int, bigint, int, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_create_marker(jsonb) from public, anon, authenticated;
 revoke execute on function public.tryon_revoke_marker(text, text, bigint) from public, anon, authenticated;
@@ -816,11 +1037,13 @@ grant execute on function public.tryon_create_job(jsonb) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_transition(text, text[], jsonb, text, bigint) to service_role;
 grant execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) to service_role;
-grant execute on function public.tryon_list_pending_deletes(int, bigint) to service_role;
-grant execute on function public.tryon_complete_pending_deletes(text[], bigint) to service_role;
-grant execute on function public.tryon_grant_consent(text, text, int, bigint) to service_role;
-grant execute on function public.tryon_revoke_consent(text, text, bigint) to service_role;
-grant execute on function public.tryon_check_consent(text, text, int) to service_role;
+grant execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) to service_role;
+grant execute on function public.tryon_enroll_device(text, text, bigint) to service_role;
+grant execute on function public.tryon_verify_device(text, text) to service_role;
+grant execute on function public.tryon_complete_pending_deletes(text[], text, bigint) to service_role;
+grant execute on function public.tryon_grant_consent(text, text, int, bigint, text) to service_role;
+grant execute on function public.tryon_revoke_consent(text, text, bigint, text) to service_role;
+grant execute on function public.tryon_check_consent(text, text, int, text) to service_role;
 grant execute on function public.tryon_reserve_usage(date, int, bigint, int, bigint) to service_role;
 grant execute on function public.tryon_create_marker(jsonb) to service_role;
 grant execute on function public.tryon_revoke_marker(text, text, bigint) to service_role;

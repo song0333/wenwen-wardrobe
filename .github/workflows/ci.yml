@@ -232,6 +232,7 @@ jobs:
         run: |
           node --version
           node --test scripts/tryon-operator/tryon-operator.test.mjs
+          node --test workers/tryon-queue/test/
           node scripts/tryon-operator/e2e-local.mjs
       - name: Install Pillow
         run: pip install --quiet 'pillow>=11,<13'
