@@ -59,6 +59,8 @@ class SafeAreaAuditTest {
             "settingsdetail/SettingsDetailCommon.kt",
         // 底部弹层例外：Material3 ModalBottomSheet 自带 inset 管理
         "tagparams/TagParamsComponents.kt" to "tagparams/TagParamsComponents.kt",
+        // 队列配置弹窗由 29 隐私页脚手架承载，键盘避让走 SettingsDetailCommon
+        "tryon/TryOnSemiAutoUi.kt" to "settingsdetail/SettingsDetailCommon.kt",
     )
 
     private fun uiSourceRoot(): File {
