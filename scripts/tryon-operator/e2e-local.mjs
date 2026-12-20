@@ -303,6 +303,23 @@ async function main() {
     assert.equal(store.objects.size, 0);
     pass("负例：下载文件名是符号链接指向仓库时不跟随写入，链接被普通文件替代");
 
+    // Mid-download failure: first input lands in a custom dir, second
+    // input object is gone server-side. The landed file must be rolled
+    // back, not left unregistered in the custom dir.
+    const partialId = "tryon-0000e2e8";
+    await createRequest(partialId, "person-h", "item-h");
+    await cliOk(["claim", partialId]);
+    const partialDir = join(work, "partial-download");
+    mkdirSync(partialDir);
+    const partialRecord = await store.get(partialId);
+    store.objects.delete(partialRecord.inputs[1].key);
+    const partial = await cli(["download", partialId, "--dir", partialDir]);
+    assert.notEqual(partial.status, 0);
+    assert.deepEqual(readdirSync(partialDir), [], "half-downloaded photos rolled back");
+    await cliOk(["fail", partialId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.equal(store.objects.size, 0);
+    pass("负例：自定义目录下载中途失败时已落地照片回滚删除，不留残留");
+
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");
     assert.ok(!allOutput.includes(operatorToken), "operator token leaked to CLI output");

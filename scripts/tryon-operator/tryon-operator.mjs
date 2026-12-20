@@ -429,6 +429,12 @@ async function cmdDownload(client, dir, id, flags) {
   ensurePrivateDir(targetDir);
 
   const saved = [];
+  // Register each landed file in state immediately: if a later input
+  // fails, cleanup/fail must still know about the files already on disk
+  // (custom --dir files are only reachable through state.downloaded).
+  state.downloadDir = targetDir;
+  state.downloaded = state.downloaded ?? [];
+  try {
   for (const input of inputs) {
     const response = await client.call(
       `/v1/operator/requests/${id}/inputs/${input.index}`,
@@ -450,10 +456,22 @@ async function cmdDownload(client, dir, id, flags) {
     const file = join(targetDir, `input-${input.index}-${input.role}.${type.ext}`);
     writeFileNoFollow(file, bytes);
     saved.push({ index: input.index, role: input.role, file, size: bytes.length, sha256: digest });
+    state.downloaded = [
+      ...state.downloaded.filter((d) => d.file !== file),
+      { index: input.index, role: input.role, file },
+    ];
+    saveState(dir, state);
   }
-  state.downloadDir = targetDir;
-  state.downloaded = saved.map(({ index, role, file }) => ({ index, role, file }));
-  saveState(dir, state);
+  } catch (e) {
+    // Roll back this attempt's landed files so a half-download never
+    // leaves unregistered photos behind; earlier registered files from
+    // a previous complete download stay tracked for cleanup.
+    for (const entry of saved) rmSync(entry.file, { force: true });
+    const savedFiles = new Set(saved.map((entry) => entry.file));
+    state.downloaded = state.downloaded.filter((d) => !savedFiles.has(d.file));
+    try { saveState(dir, state); } catch { /* original error wins */ }
+    throw e;
+  }
   print({ id, files: saved }, flags.json, () => {
     console.log(`已下载 ${id} 的 ${saved.length} 张输入照片到临时目录（哈希已核对）：`);
     for (const f of saved) console.log(`  ${f.index} ${f.role}  ${f.file}`);
