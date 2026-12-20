@@ -4,7 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -48,7 +55,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
@@ -188,6 +198,69 @@ private fun EditItemContent(
             refresh()
         }
     }
+    // 加角度图（Issue #270）：相册多选一次补到 9 张，逐张落盘取哈希后
+    // 整组加入不抢封面；单张失败不拖垮整批，失败张数明示可重试。
+    val remainingSlots = (EditItemController.MAX_PHOTOS -
+        controller.item.photos.size).coerceAtLeast(1)
+    val multiPhotoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = remainingSlots),
+    ) { uris ->
+        if (uris.isEmpty()) {
+            controller.note("还没选新照片，原照片保留")
+            refresh()
+            return@rememberLauncherForActivityResult
+        }
+        importingPhoto = true
+        controller.note("正在保存新照片…")
+        refresh()
+        scope.launch {
+            val hashes = mutableListOf<String>()
+            var failures = 0
+            var firstFailure: String? = null
+            for (uri in uris) {
+                try {
+                    hashes += onImportPhoto(uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures++
+                    if (firstFailure == null) firstFailure = e.message
+                }
+            }
+            val added = if (hashes.isEmpty()) 0 else controller.addPhotos(hashes)
+            if (failures > 0) {
+                controller.note(
+                    if (added > 0) {
+                        "已加 $added 张，$failures 张没存上，可以再试一次"
+                    } else {
+                        firstFailure ?: "新照片没存上，原照片保留，可以再试一次。"
+                    },
+                )
+            }
+            importingPhoto = false
+            refresh()
+        }
+    }
+    fun launchMultiPhotoPicker() {
+        if (importingPhoto || controller.deleted) return
+        if (controller.item.photos.size >= EditItemController.MAX_PHOTOS) {
+            controller.note(
+                "最多 ${EditItemController.MAX_PHOTOS} 张照片，先删一张再加",
+            )
+            refresh()
+            return
+        }
+        try {
+            multiPhotoPicker.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            controller.note("相册打不开，原照片保留，可以再试一次。")
+            refresh()
+        }
+    }
     fun launchPhotoPicker() {
         if (importingPhoto || controller.deleted) return
         try {
@@ -240,7 +313,10 @@ private fun EditItemContent(
 
         // 照片 + 名称/分类/换图删除，照片 y92 h130 与设计图一致。
         // 真实单品显真照片（Issue #239），没照片才显占位；点照片换图。
-        Row(Modifier.fillMaxWidth().height(130.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(if (controller.item.hasPhotos) 174.dp else 130.dp),
+        ) {
             val photoBitmap = rememberItemPhoto(controller.item.photoHash, photoFileFor)
             Box(
                 Modifier.width(100.dp).height(130.dp)
@@ -283,20 +359,70 @@ private fun EditItemContent(
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(14.dp))
-                Row {
-                    FlowChip(
-                        label = if (importingPhoto) "保存中…" else "换照片",
-                        selected = false,
-                        onClick = { launchPhotoPicker() },
-                    )
-                    Spacer(Modifier.width(10.dp))
+                // 三个胶囊一行放不下会截字（361dp 实测），有照片组时
+                // 删除落第二行，头部相应加高，单图无照片组版式不变。
+                if (controller.item.hasPhotos) {
+                    Row {
+                        FlowChip(
+                            label = if (importingPhoto) "保存中…" else "换照片",
+                            selected = false,
+                            onClick = { launchPhotoPicker() },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        FlowChip(
+                            label = "加照片",
+                            selected = false,
+                            onClick = { launchMultiPhotoPicker() },
+                        )
+                    }
                     FlowChip(
                         label = "删除",
                         selected = false,
                         onClick = { confirmDelete = true },
                     )
+                } else {
+                    Row {
+                        FlowChip(
+                            label = if (importingPhoto) "保存中…" else "换照片",
+                            selected = false,
+                            onClick = { launchPhotoPicker() },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        FlowChip(
+                            label = "删除",
+                            selected = false,
+                            onClick = { confirmDelete = true },
+                        )
+                    }
                 }
             }
+        }
+
+        // 多图照片条（Issue #270）：单图不占位，版式与改前一致；
+        // 多图显角度图条，长按设封面/改角度/排序/删除，点图看大图。
+        if (controller.item.photos.size > 1) {
+            Spacer(Modifier.height(14.dp))
+            EditPhotoStrip(
+                photos = controller.item.photos,
+                photoFileFor = photoFileFor,
+                onAddPhoto = { launchMultiPhotoPicker() },
+                onSetCover = { photo ->
+                    controller.setCover(photo.id)
+                    refresh()
+                },
+                onRemove = { photo ->
+                    controller.removePhoto(photo.id)
+                    refresh()
+                },
+                onMove = { photo, delta ->
+                    controller.movePhoto(photo.id, delta)
+                    refresh()
+                },
+                onUpdateCaption = { photo, caption, kind ->
+                    controller.updateCaption(photo.id, caption, kind)
+                    refresh()
+                },
+            )
         }
 
         Spacer(Modifier.height(14.dp))
@@ -474,4 +600,311 @@ private fun EditItemContent(
             },
         )
     }
+}
+
+/**
+ * 编辑多图照片条（Issue #270）：56dp 方图 8dp 间距，封面蜜桃粉描边加
+ * 「封面」标，末尾加照片格；点图看大图，长按菜单设封面、改角度说明、
+ * 左移、右移、删除这张。排序用左右移兜底无障碍，不依赖拖动。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EditPhotoStrip(
+    photos: List<ItemPhoto>,
+    photoFileFor: (String) -> File?,
+    onAddPhoto: () -> Unit,
+    onSetCover: (ItemPhoto) -> Unit,
+    onRemove: (ItemPhoto) -> Unit,
+    onMove: (ItemPhoto, Int) -> Unit,
+    onUpdateCaption: (ItemPhoto, String?, PhotoKind) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var preview by remember { mutableStateOf<ItemPhoto?>(null) }
+    var captionTarget by remember { mutableStateOf<ItemPhoto?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowFieldLabel("角度图")
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${photos.size}/${EditItemController.MAX_PHOTOS} 张，长按照片可设封面",
+            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+            color = colors.textSecondary,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+            var menuOpen by remember(photo.id) { mutableStateOf(false) }
+            Box(
+                Modifier.size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .combinedClickable(
+                        onClick = { preview = photo },
+                        onLongClick = { menuOpen = true },
+                    )
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "第 ${index + 1} 张照片" +
+                            (photo.caption?.takeIf { it.isNotBlank() }
+                                ?.let { "，$it" } ?: "") +
+                            (if (photo.isCover) "，封面" else "") +
+                            "，点开看大图，长按设封面、改角度、排序或删除"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                        .background(colors.productCardBackground)
+                        .border(
+                            width = 2.dp,
+                            color = if (photo.isCover) {
+                                colors.accentPink
+                            } else {
+                                colors.productCardBackground
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val thumb = rememberItemPhoto(
+                        photo.photoHash, photoFileFor, PhotoVariant.Thumbnail200,
+                    )
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_dress),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    if (photo.isCover) {
+                        Text(
+                            "封面",
+                            style = WenwenTokens.Typography.caption.copy(
+                                fontSize = 10.sp, lineHeight = 13.sp,
+                            ),
+                            color = colors.onImageBadge,
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .padding(4.dp)
+                                .clip(WenwenTokens.Radius.capsule)
+                                .background(colors.imageBadgeBackground)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (photo.isCover) "已是封面" else "设为封面") },
+                        enabled = !photo.isCover,
+                        onClick = {
+                            menuOpen = false
+                            onSetCover(photo)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("改角度说明") },
+                        onClick = {
+                            menuOpen = false
+                            captionTarget = photo
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("左移") },
+                        enabled = index > 0,
+                        onClick = {
+                            menuOpen = false
+                            onMove(photo, -1)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("右移") },
+                        enabled = index < photos.lastIndex,
+                        onClick = {
+                            menuOpen = false
+                            onMove(photo, 1)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除这张") },
+                        onClick = {
+                            menuOpen = false
+                            onRemove(photo)
+                        },
+                    )
+                }
+            }
+        }
+        item(key = "add-photo") {
+            Box(
+                Modifier.size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button) { onAddPhoto() }
+                    .semantics { contentDescription = "加照片" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plus),
+                        contentDescription = null,
+                        tint = colors.accentCamel,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        "加照片",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontSize = 11.sp, lineHeight = 14.sp,
+                        ),
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+    }
+    preview?.let { photo ->
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = {
+                Text(photo.caption?.takeIf { it.isNotBlank() } ?: "角度图")
+            },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val bitmap = rememberItemPhoto(
+                        photo.photoHash, photoFileFor, PhotoVariant.Main1600,
+                    )
+                    Box(
+                        Modifier.fillMaxWidth().height(300.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.productCardBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = photo.caption ?: "角度图大图",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().height(300.dp),
+                            )
+                        } else {
+                            Text(
+                                "这张照片暂不可用",
+                                style = WenwenTokens.Typography.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        buildString {
+                            append(photo.kind.label())
+                            if (photo.isCover) append(" · 封面")
+                        },
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.textSecondary,
+                    )
+                }
+            },
+            confirmButton = {
+                if (!photo.isCover) {
+                    TextButton(onClick = {
+                        preview = null
+                        onSetCover(photo)
+                    }) { Text("设为封面") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { preview = null }) { Text("关闭") }
+            },
+        )
+    }
+    captionTarget?.let { photo ->
+        EditCaptionDialog(
+            photo = photo,
+            onDismiss = { captionTarget = null },
+            onSave = { caption, kind ->
+                captionTarget = null
+                onUpdateCaption(photo, caption, kind)
+            },
+        )
+    }
+
+}
+
+/** 改角度说明对话框（Issue #270）：说明输入加种类四选，保存才落库。 */
+@Composable
+internal fun EditCaptionDialog(
+    photo: ItemPhoto,
+    onDismiss: () -> Unit,
+    onSave: (String?, PhotoKind) -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var draft by remember(photo.id) { mutableStateOf(photo.caption.orEmpty()) }
+    var kind by remember(photo.id) { mutableStateOf(photo.kind) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("改角度说明") },
+        text = {
+            Column {
+                Box(
+                    Modifier.fillMaxWidth().height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = WenwenTokens.Typography.body.copy(
+                            color = colors.textPrimary,
+                        ),
+                        cursorBrush = SolidColor(colors.accentCamel),
+                        modifier = Modifier.fillMaxWidth()
+                            .semantics { contentDescription = "角度说明" },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "例如侧面、鞋底、平铺正面，最多 " +
+                        "${EditItemController.MAX_CAPTION_LENGTH} 字",
+                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        PhotoKind.FLAT, PhotoKind.WORN,
+                        PhotoKind.DETAIL, PhotoKind.UNKNOWN,
+                    ).forEach { option ->
+                        FlowChip(
+                            label = option.label(),
+                            selected = kind == option,
+                            onClick = { kind = option },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft, kind) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }

@@ -6,6 +6,7 @@ import com.wenwen.wardrobe.data.local.toDomain
 import com.wenwen.wardrobe.data.local.toEntity
 import com.wenwen.wardrobe.domain.model.IdGenerator
 import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WardrobeValidation
@@ -359,6 +360,24 @@ class RoomItemPhotoRepository(
             }
             dao.updateItemCoverCache(itemId, hash, now)
             getPhotos(itemId)
+        }
+    }
+    override fun observePhotoCounts(): Flow<Map<String, Int>> =
+        dao.observeCounts().map { rows -> rows.associate { it.itemId to it.photoCount } }
+
+    override suspend fun updateCaption(
+        photoId: String,
+        caption: String?,
+        kind: PhotoKind,
+    ): List<ItemPhoto> {
+        val trimmed = caption?.trim()?.takeIf { it.isNotEmpty() }
+        require((trimmed?.length ?: 0) <= 30) { "角度说明最长 30 字" }
+        return db.withTransaction {
+            val target = dao.getById(photoId) ?: error("照片不存在或已删除")
+            dao.upsert(
+                target.copy(caption = trimmed, kind = kind, updatedAt = clock()),
+            )
+            getPhotos(target.itemId)
         }
     }
 }

@@ -35,6 +35,8 @@ import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
 import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
@@ -241,6 +243,157 @@ class ScreenshotTest {
             composeRule.onAllNodesWithContentDescription("黑色直筒裤")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+
+    // Issue #270：详情多图轮播、编辑角度图条、衣橱张数角标，361x800 亮暗。
+    private fun multiPhotoFiles(): Map<String, java.io.File> {
+        fun file(r: Int, g: Int, b: Int): java.io.File {
+            val f = java.io.File.createTempFile("multi-shot", ".png")
+            val bitmap = android.graphics.Bitmap.createBitmap(
+                240, 300, android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            bitmap.eraseColor(android.graphics.Color.rgb(r, g, b))
+            f.outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            return f
+        }
+        return mapOf(
+            "hash-front" to file(185, 138, 94),
+            "hash-side" to file(120, 140, 160),
+            "hash-detail" to file(90, 90, 90),
+        )
+    }
+
+    private fun multiPhotos() = listOf(
+        ItemPhoto(
+            id = "p1", itemId = "real-pants", photoHash = "hash-front",
+            sortOrder = 1000, isCover = true, caption = "平铺正面",
+            kind = PhotoKind.FLAT,
+        ),
+        ItemPhoto(
+            id = "p2", itemId = "real-pants", photoHash = "hash-side",
+            sortOrder = 2000, caption = "侧面", kind = PhotoKind.FLAT,
+        ),
+        ItemPhoto(
+            id = "p3", itemId = "real-pants", photoHash = "hash-detail",
+            sortOrder = 3000, caption = "细节", kind = PhotoKind.DETAIL,
+        ),
+    )
+
+    private fun setItemDetailMulti(darkTheme: Boolean) {
+        val files = multiPhotoFiles()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(
+                        WardrobeItem(
+                            id = "real-pants", name = "黑色直筒裤",
+                            category = Category.BOTTOM, colorName = "黑色",
+                            seasons = listOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-front",
+                        ).toDetailData().copy(photos = multiPhotos()),
+                    ),
+                    isDemo = false,
+                    photoFileFor = { hash -> files[hash] },
+                    onSetCoverPhoto = {},
+                    onRemovePhoto = {},
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("1/3").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun itemDetailMultiLight() {
+        setItemDetailMulti(darkTheme = false)
+        capture("src/test/screenshots/item-detail-multi-light.png")
+    }
+
+    @Test fun itemDetailMultiDark() {
+        setItemDetailMulti(darkTheme = true)
+        capture("src/test/screenshots/item-detail-multi-dark.png")
+    }
+
+    private fun setEditItemMulti(darkTheme: Boolean) {
+        val files = multiPhotoFiles()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                EditItemScreen(
+                    onBack = {},
+                    initialState = EditUiState.Content(
+                        EditableItem(
+                            id = "real-pants",
+                            name = "黑色直筒裤",
+                            categoryLabel = "下装 · 直筒裤",
+                            seasonLabel = "春季、秋季",
+                            photoLabel = "已录入照片",
+                            category = Category.BOTTOM,
+                            seasons = setOf(Season.SPRING, Season.AUTUMN),
+                            photoHash = "hash-front",
+                            hasPhoto = true,
+                            photos = multiPhotos(),
+                            hasPhotos = true,
+                        ),
+                    ),
+                    photoFileFor = { hash -> files[hash] },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("3/9 张，长按照片可设封面")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun editItemMultiLight() {
+        setEditItemMulti(darkTheme = false)
+        capture("src/test/screenshots/edit-item-multi-light.png")
+    }
+
+    @Test fun editItemMultiDark() {
+        setEditItemMulti(darkTheme = true)
+        capture("src/test/screenshots/edit-item-multi-dark.png")
+    }
+
+    private fun setWardrobeBadge(darkTheme: Boolean) {
+        val entries = demoWardrobeEntries.mapIndexed { index, entry ->
+            if (index == 0) entry.copy(photoCount = 4) else entry
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Scaffold(
+                    bottomBar = {
+                        WenwenBottomBar(
+                            selectedTab = WenwenRoute.Wardrobe, onSelectTab = {},
+                        )
+                    },
+                ) { padding ->
+                    WardrobeScreen(
+                        onNavigate = {},
+                        state = WardrobeUiState.Content(entries),
+                        isDemo = true,
+                        modifier = Modifier.padding(padding),
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("4 张").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun wardrobeBadgeLight() {
+        setWardrobeBadge(darkTheme = false)
+        capture("src/test/screenshots/wardrobe-badge-light.png")
+    }
+
+    @Test fun wardrobeBadgeDark() {
+        setWardrobeBadge(darkTheme = true)
+        capture("src/test/screenshots/wardrobe-badge-dark.png")
     }
 
     @Test fun likesLight() {

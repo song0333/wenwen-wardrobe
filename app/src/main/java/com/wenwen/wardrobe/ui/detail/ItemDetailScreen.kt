@@ -1,6 +1,12 @@
 package com.wenwen.wardrobe.ui.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +33,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +50,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -54,6 +66,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.ItemPhoto
+import kotlinx.coroutines.launch
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
@@ -93,6 +107,12 @@ fun ItemDetailScreen(
     photoFileFor: (String) -> File? = { null },
     /** 点常搭卡：宿主按收藏/喜欢标记进对应列表；演示卡回搭配页。 */
     onOpenCombo: (ComboSuggestion) -> Unit = { onNavigate(WenwenRoute.Match) },
+    /** 减少动效（Issue #270）：轮播跳转直接切换不做滑动动画。 */
+    reduceMotion: Boolean = false,
+    /** 长按缩略图设封面，宿主落库；为空时不显菜单（演示单品）。 */
+    onSetCoverPhoto: ((ItemPhoto) -> Unit)? = null,
+    /** 长按缩略图删这张，宿主落库；为空时不显菜单（演示单品）。 */
+    onRemovePhoto: ((ItemPhoto) -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -144,6 +164,25 @@ fun ItemDetailScreen(
                         Spacer(Modifier.height(16.dp))
                         PrimaryButton("返回衣橱") { onBack() }
                     } else {
+                        if (data.photos.size > 1) {
+                        // 多图轮播（Issue #270）：大图高不变，缩略图条在卡下；
+                        // 单图走下面原版式，不显页码与缩略图条。
+                        DetailMultiPhoto(
+                            data = data,
+                            photoFileFor = photoFileFor,
+                            isDemo = isDemo,
+                            reduceMotion = reduceMotion,
+                            onSetCoverPhoto = onSetCoverPhoto,
+                            onRemovePhoto = onRemovePhoto,
+                            onToggleLiked = {
+                                statusText = if (controller.toggleLiked()) {
+                                    version++; onDataChanged(controller.data); "已喜欢"
+                                } else {
+                                    version++; onDataChanged(controller.data); "已取消喜欢"
+                                }
+                            },
+                        )
+                        } else {
                         // 大图卡
                         Box(
                             Modifier.fillMaxWidth().height(282.dp)
@@ -230,20 +269,9 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
+                        }
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            data.name,
-                            style = WenwenTokens.Typography.titleLarge.copy(
-                                fontSize = 26.sp, lineHeight = 32.sp,
-                            ),
-                            color = colors.textPrimary,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Text(
-                            data.meta,
-                            style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
-                            color = colors.textSecondary,
-                        )
+                        DetailTitleBlock(data)
                         // 方案 A 核心表格：只显已保存字段，没填不占行。
                         if (data.coreFields.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
@@ -577,6 +605,312 @@ private fun MessageCard(message: String) {
             color = colors.textPrimary,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** 详情标题块：单图与多图共用，版式数值与改前一致。 */
+@Composable
+private fun DetailTitleBlock(data: ItemDetailData) {
+    val colors = LocalWenwenColors.current
+    Text(
+        data.name,
+        style = WenwenTokens.Typography.titleLarge.copy(
+            fontSize = 26.sp, lineHeight = 32.sp,
+        ),
+        color = colors.textPrimary,
+        modifier = Modifier.semantics { heading() },
+    )
+    Text(
+        data.meta,
+        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+        color = colors.textSecondary,
+    )
+}
+
+/**
+ * 多图轮播（Issue #270）：大图卡高 282dp 与单图一致，左右滑看角度图；
+ * 页码点加当前/总数、caption 左下胶囊无则不占位；卡下缩略图条
+ * 56dp 方图 8dp 间距，封面蜜桃粉描边加「封面」标，当前页驼色外描边，
+ * 点缩略图跳转，长按菜单设封面/删除。减少动效时跳转直接切换。
+ * 横滑只在大图卡内消费，系统边缘返回照常（真机待验）。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DetailMultiPhoto(
+    data: ItemDetailData,
+    photoFileFor: (String) -> File?,
+    isDemo: Boolean,
+    reduceMotion: Boolean,
+    onSetCoverPhoto: ((ItemPhoto) -> Unit)?,
+    onRemovePhoto: ((ItemPhoto) -> Unit)?,
+    onToggleLiked: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val photos = data.photos
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = photos.indexOfFirst { it.isCover }.coerceAtLeast(0),
+        pageCount = { photos.size },
+    )
+    val currentIndex = pagerState.currentPage.coerceIn(0, photos.lastIndex)
+    val current = photos[currentIndex]
+    fun goTo(index: Int) {
+        val target = index.coerceIn(0, photos.lastIndex)
+        scope.launch {
+            if (reduceMotion) {
+                pagerState.scrollToPage(target)
+            } else {
+                pagerState.animateScrollToPage(target)
+            }
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth().height(282.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.productCardBackground)
+            .semantics {
+                contentDescription = "照片轮播，第 ${currentIndex + 1} 张，共 ${photos.size} 张" +
+                    (current.caption?.takeIf { it.isNotBlank() }?.let { "，$it" } ?: "") +
+                    if (current.isCover) "，封面" else ""
+                customActions = buildList {
+                    if (currentIndex > 0) {
+                        add(CustomAccessibilityAction("上一张") { goTo(currentIndex - 1); true })
+                    }
+                    if (currentIndex < photos.lastIndex) {
+                        add(CustomAccessibilityAction("下一张") { goTo(currentIndex + 1); true })
+                    }
+                    if (onSetCoverPhoto != null && !current.isCover) {
+                        add(
+                            CustomAccessibilityAction("设为封面") {
+                                onSetCoverPhoto(current); true
+                            },
+                        )
+                    }
+                }
+            },
+    ) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            val photo = photos[page]
+            val bitmap = rememberItemPhoto(
+                photo.photoHash, photoFileFor, PhotoVariant.Main1600,
+            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_dress),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "这张照片暂不可用，长按下方缩略图可删",
+                            style = WenwenTokens.Typography.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+        if (isDemo) {
+            DemoBadge(
+                Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp),
+            )
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(8.dp)
+                .size(WenwenTokens.Spacing.minTouchTarget)
+                .toggleable(value = data.liked, role = Role.Switch) { onToggleLiked() }
+                .semantics {
+                    contentDescription = if (data.liked) "已喜欢" else "喜欢"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(WenwenTokens.Radius.capsule)
+                    .background(colors.pageBackground.copy(alpha = 0.95f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (data.liked) R.drawable.ic_like_filled else R.drawable.ic_like,
+                    ),
+                    contentDescription = null,
+                    tint = colors.accentPink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        // 底部一行：caption 左、页码点中、当前/总数右，互不挤压。
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val caption = current.caption?.takeIf { it.isNotBlank() }
+            if (caption != null) {
+                Text(
+                    caption,
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 12.sp, lineHeight = 16.sp,
+                    ),
+                    color = colors.onImageBadge,
+                    maxLines = 1,
+                    modifier = Modifier.clip(WenwenTokens.Radius.capsule)
+                        .background(colors.imageBadgeBackground)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                photos.forEachIndexed { index, _ ->
+                    Box(
+                        Modifier.size(if (index == currentIndex) 8.dp else 6.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(
+                                if (index == currentIndex) {
+                                    colors.accentPink
+                                } else {
+                                    colors.onImageBadge.copy(alpha = 0.55f)
+                                },
+                            ),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${currentIndex + 1}/${photos.size}",
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                ),
+                color = colors.onImageBadge,
+                modifier = Modifier.clip(WenwenTokens.Radius.capsule)
+                    .background(colors.imageBadgeBackground)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .semantics {
+                        contentDescription = "第 ${currentIndex + 1} 张，共 ${photos.size} 张"
+                    },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+            var menuOpen by remember(photo.id) { mutableStateOf(false) }
+            val isCurrent = index == currentIndex
+            Box(
+                Modifier.size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(
+                        width = 2.dp,
+                        color = if (isCurrent) {
+                            colors.accentCamel
+                        } else {
+                            colors.pageBackground
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    .combinedClickable(
+                        onClick = { goTo(index) },
+                        onLongClick = {
+                            if (onSetCoverPhoto != null || onRemovePhoto != null) {
+                                menuOpen = true
+                            }
+                        },
+                    )
+                    .semantics {
+                        role = Role.Button
+                        selected = isCurrent
+                        contentDescription = "第 ${index + 1} 张照片" +
+                            (photo.caption?.takeIf { it.isNotBlank() }
+                                ?.let { "，$it" } ?: "") +
+                            (if (photo.isCover) "，封面" else "") +
+                            (if (isCurrent) "，当前显示" else "") +
+                            "，点开查看，长按设封面或删除"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                        .background(colors.productCardBackground)
+                        .border(
+                            width = 2.dp,
+                            color = if (photo.isCover) {
+                                colors.accentPink
+                            } else {
+                                colors.productCardBackground
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val thumb = rememberItemPhoto(
+                        photo.photoHash, photoFileFor, PhotoVariant.Thumbnail200,
+                    )
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_dress),
+                            contentDescription = null,
+                            tint = colors.accentCamel,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    if (photo.isCover) {
+                        Text(
+                            "封面",
+                            style = WenwenTokens.Typography.caption.copy(
+                                fontSize = 10.sp, lineHeight = 13.sp,
+                            ),
+                            color = colors.onImageBadge,
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .padding(4.dp)
+                                .clip(WenwenTokens.Radius.capsule)
+                                .background(colors.imageBadgeBackground)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    if (onSetCoverPhoto != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (photo.isCover) "已是封面" else "设为封面") },
+                            enabled = !photo.isCover,
+                            onClick = {
+                                menuOpen = false
+                                onSetCoverPhoto(photo)
+                            },
+                        )
+                    }
+                    if (onRemovePhoto != null) {
+                        DropdownMenuItem(
+                            text = { Text("删除这张") },
+                            onClick = {
+                                menuOpen = false
+                                onRemovePhoto(photo)
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

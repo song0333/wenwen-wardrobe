@@ -12,6 +12,7 @@ import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -328,4 +329,60 @@ class ItemPhotosRoomTest {
             file.delete()
         }
     }
+    @Test fun photoCountsAndUpdateCaption(): Unit = runBlocking {
+        val item = items.upsertItem(sampleItem())
+        photos.addPhotos(
+            item.id,
+            listOf(
+                ItemPhoto(itemId = item.id, photoHash = "side.webp"),
+                ItemPhoto(itemId = item.id, photoHash = "detail.webp"),
+            ),
+        )
+        val counts = photos.observePhotoCounts().first()
+        assertEquals(3, counts[item.id])
+        val side = photos.getPhotos(item.id).first { it.photoHash == "side.webp" }
+        val updated = photos.updateCaption(side.id, "  侧面  ", PhotoKind.FLAT)
+        val row = updated.first { it.id == side.id }
+        assertEquals("侧面", row.caption)
+        assertEquals(PhotoKind.FLAT, row.kind)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                photos.updateCaption(side.id, "字".repeat(31), PhotoKind.FLAT)
+            }
+        }
+        val cleared = photos.updateCaption(side.id, " ", PhotoKind.UNKNOWN)
+        assertEquals(null, cleared.first { it.id == side.id }.caption)
+    }
+
+    @Test fun wholeGroupUpsertReplacesAndEmptyPreservesGroup(): Unit =
+        runBlocking {
+            // 编辑整组回写路径（Issue #270）：带组 upsert 替换整组并
+            // 同步封面缓存；不带组（改名等）保留库里原组不被旧快照覆盖。
+            val item = items.upsertItem(sampleItem())
+            photos.addPhotos(
+                item.id,
+                listOf(ItemPhoto(itemId = item.id, photoHash = "side.webp")),
+            )
+            val group = photos.getPhotos(item.id)
+            val swapped = group.map {
+                it.copy(isCover = it.photoHash == "side.webp")
+            }
+            val saved = items.upsertItem(
+                item.copy(photoHash = "side.webp", photos = swapped),
+            )
+            assertEquals("side.webp", saved.photoHash)
+            assertEquals(
+                "side.webp",
+                photos.getPhotos(item.id).first { it.isCover }.photoHash,
+            )
+            val renamed = items.upsertItem(
+                saved.copy(name = "改名裤", photos = emptyList()),
+            )
+            assertEquals("改名裤", renamed.name)
+            assertEquals(2, photos.getPhotos(item.id).size)
+            assertEquals(
+                "side.webp",
+                photos.getPhotos(item.id).first { it.isCover }.photoHash,
+            )
+        }
 }

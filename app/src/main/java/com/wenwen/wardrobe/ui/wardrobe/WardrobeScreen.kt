@@ -1061,7 +1061,12 @@ private fun WardrobeItemCell(
             )
             .semantics {
                 role = Role.Button
-                contentDescription = "${entry.name}，${entry.colorName}"
+                contentDescription = "${entry.name}，${entry.colorName}" +
+                        if (entry.photoCount > 1) {
+                            "，共 ${entry.photoCount} 张照片"
+                        } else {
+                            ""
+                        }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -1100,6 +1105,24 @@ private fun WardrobeItemCell(
                             modifier = Modifier.size(40.dp),
                         )
                     }
+                }
+                // 多图张数角标（Issue #270）：右下小胶囊，单图不显。
+                if (entry.photoCount > 1) {
+                    Text(
+                        "${entry.photoCount} 张",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontSize = 11.sp, lineHeight = 14.sp,
+                        ),
+                        color = colors.onImageBadge,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.imageBadgeBackground)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .semantics {
+                                contentDescription = "共 ${entry.photoCount} 张照片"
+                            },
+                    )
                 }
             }
             // 长按操作单（Issue #236）：编辑、用它搭、删除（红色），
