@@ -185,9 +185,13 @@ class MatchControllerTest {
         assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
         assertTrue(controller.isLocked(MatchSlot.TOP))
         assertEquals(listOf("top-stripe"), controller.lockedItemIds())
-        // 锁定后随机换一件与补全都不动本件
-        controller.randomReplaceOne()
+        // 锁定后随机换一件与补全都不动本件；随机必须真换动
+        // 其他部位，不拿无候选的 false 假绿（codex 终审 P2）。
+        assertTrue(controller.randomReplaceOne())
         assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
+        controller.aiComplete()
+        assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
     /** 信任批 P0-3：本件已选且已锁定时重复点保持锁定，不解锁。 */
@@ -221,6 +225,19 @@ class MatchControllerTest {
         assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
         assertTrue(controller.isLocked(MatchSlot.TOP))
         assertEquals(MatchSaveState.Saving, controller.saveState)
+    }
+
+    /** 信任批 P0-3：已保存后换锁另一件回未保存，不冒充已保存。 */
+    @Test
+    fun selectAndLockAfterSavedReturnsToIdle() {
+        val controller = demoMatchController()
+        assertTrue(controller.saveSuccessfully())
+        assertTrue(controller.isSaved)
+        val stripe = demoMatchPool.first { it.id == "top-stripe" }
+        assertTrue(controller.selectAndLock(stripe))
+        assertEquals(MatchSaveState.Idle, controller.saveState)
+        assertEquals("top-stripe", controller.itemOf(MatchSlot.TOP)?.id)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
     /** Issue #235：真随机只换一件未锁定部位，锁定件永不动，种子可复现。 */
