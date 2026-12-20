@@ -170,4 +170,27 @@ class ImportScreenTest {
         org.junit.Assert.assertTrue(dismissed)
         org.junit.Assert.assertFalse(wentPending)
     }
+
+    /** 终审 P2：中断确认打开时导入自行完成，下一轮不误弹旧确认框。 */
+    @Test fun interruptConfirmDoesNotLeakIntoNextImport() {
+        val importing = androidx.compose.runtime.mutableStateOf(true)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onMuseImport = {},
+                    museImporting = importing.value,
+                    onCancelMuseImport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Muse 标签包导入").performClick()
+        composeRule.onNodeWithText("中断这次导入？").assertIsDisplayed()
+        // 导入自行完成，确认框消失；下一轮导入开始不误弹。
+        importing.value = false
+        composeRule.onNodeWithText("中断这次导入？").assertDoesNotExist()
+        importing.value = true
+        composeRule.onNodeWithText("中断这次导入？").assertDoesNotExist()
+    }
 }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +110,10 @@ fun ImportScreen(
     var statusText by remember { mutableStateOf<String?>(null) }
     // 中断确认（Issue #239）：导入中点取消先确认，不直接中断。
     var showMuseInterruptConfirm by remember { mutableStateOf(false) }
+    // 导入自行结束时清掉中断确认，不带进下一轮导入误弹（终审 P2）。
+    LaunchedEffect(museImporting) {
+        if (!museImporting) showMuseInterruptConfirm = false
+    }
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
