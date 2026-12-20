@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe
 
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.imports.ImportController
+import com.wenwen.wardrobe.ui.imports.categoryCountsOf
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +51,22 @@ class ImportControllerTest {
         assertFalse(ImportController.validateRequiredTags(listOf("a", "b", "c", "d")))
         assertFalse(ImportController.validateRequiredTags(listOf("通勤", "通勤")))
         assertFalse(ImportController.validateRequiredTags(listOf(" ")))
+    }
+
+    @Test fun categoryCountsUseWardrobeFilterMapping() {
+        // Issue #237：裙装归下装、鞋包合并、其余归配饰，与衣橱筛选同口径。
+        val counts = categoryCountsOf(
+            listOf(
+                Category.TOP, Category.TOP, Category.DRESS, Category.BOTTOM,
+                Category.OUTERWEAR, Category.SHOES, Category.BAG,
+                Category.ACCESSORY, Category.OTHER,
+            ),
+        )
+        assertEquals(2, counts[WardrobeFilter.TOP])
+        assertEquals(2, counts[WardrobeFilter.BOTTOM])
+        assertEquals(1, counts[WardrobeFilter.OUTERWEAR])
+        assertEquals(2, counts[WardrobeFilter.SHOES_BAG])
+        assertEquals(2, counts[WardrobeFilter.ACCESSORY])
+        assertEquals(9, counts.values.sum())
     }
 }

@@ -56,16 +56,16 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
 /**
- * 16 录入过程。取景框单件平铺，连拍计数，已拍缩略图可移除、识别中占位，
- * 快门 56dp，相册/闪光次级。结束进汇总，退出存草稿，权限拒绝改相册导入，
+ * 16 录入过程。最近一张大图预览可删除重拍，连拍计数，已拍缩略图可移除，
+ * 快门 56dp，相册/重拍次级。结束进汇总，退出存草稿，权限拒绝改相册导入，
  * 部分失败汇总保留成功件。
  *
  * 几何按 FLOW 元素契约（361x800）：取景框 y92–470、缩略图 y512–592、
  * 快门 y620–676、主按钮 y700。标注版写快门 72dp 与契约 56dp 冲突，
  * 本实现按契约 56dp，冲突在 PR 里登记待裁决。
- * 缺素材登记：设计图衣架/上衣线稿、闪光灯图标不在 assets/icons 共享集，
- * 衣物占位用共享集 dress 语义图标、闪光用文字入口，形状差待补齐，不冒充。
- * 取景框亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
+ * 缺素材登记：设计图衣架/上衣线稿不在 assets/icons 共享集，
+ * 衣物占位用共享集 dress 语义图标，形状差待补齐，不冒充。
+ * 预览区亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
  * 因此固定引用 darkColors 的 surface/productCardBackground 令牌，不写死色值。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
@@ -101,7 +101,9 @@ fun CaptureFlowScreen(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var statusText by remember { mutableStateOf<String?>(null) }
     var summary by remember { mutableStateOf<IntakeSummary?>(null) }
-    var flashOn by remember { mutableStateOf(false) }
+    // 重拍目标（Issue #237）：新照片到达才删旧的，取消/失败保留原图。
+    var retakeTargetId by remember { mutableStateOf<String?>(null) }
+    var retakeKnownIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var permissionDenied by remember {
         mutableStateOf(initialState is CaptureUiState.CameraDenied)
     }
@@ -119,6 +121,18 @@ fun CaptureFlowScreen(
         if (externalShots != null) {
             controller.syncExternal(externalShots)
             version++
+            val target = retakeTargetId
+            if (target != null &&
+                externalShots.any { it.id != target && it.id !in retakeKnownIds }
+            ) {
+                externalShots.firstOrNull { it.id == target }?.let { old ->
+                    onRemoveShot?.invoke(old)
+                    controller.removeShot(old.id)
+                }
+                retakeTargetId = null
+                statusText = "已重拍，旧的已删除"
+                version++
+            }
         }
     }
     LaunchedEffect(cameraDenied) {
@@ -206,7 +220,18 @@ fun CaptureFlowScreen(
                 if ((initialState as? CaptureUiState.Content)?.draftRestored == true) {
                     FlowStatusText("草稿已恢复，接着上次的拍")
                 }
-                Viewfinder()
+                LatestShotPreview(
+                    shot = shots.lastOrNull(),
+                    onDeleteLatest = {
+                        val latest = shots.lastOrNull()
+                        if (!committing && latest != null) {
+                            onRemoveShot?.invoke(latest)
+                            if (controller.removeShot(latest.id)) {
+                                refresh("已删除${latest.label}")
+                            }
+                        }
+                    },
+                )
                 Spacer(Modifier.height(13.dp))
                 Text(
                     if (shots.isEmpty()) {
@@ -231,6 +256,7 @@ fun CaptureFlowScreen(
                         }
                     },
                     onAdd = {
+                        retakeTargetId = null
                         if (!committing) {
                             onAlbumImport()
                             statusText = "从相册选多张，一次导入多件"
@@ -258,12 +284,15 @@ fun CaptureFlowScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextAction("相册", Modifier.weight(1f)) {
+                        retakeTargetId = null
                         if (!committing) {
                             onAlbumImport()
                             statusText = "从相册选多张，一次导入多件"
                         }
                     }
                     ShutterButton(enabled = !committing) {
+                        // 普通拍摄先清重拍目标：重拍取消后残留目标会误删原图。
+                        retakeTargetId = null
                         if (onShutterRequest != null) {
                             onShutterRequest()
                             statusText = "正在打开相机，拍完自动接着录"
@@ -279,16 +308,29 @@ fun CaptureFlowScreen(
                         }
                     }
                     TextAction(
-                        if (flashOn) "闪光开" else "闪光",
+                        "重拍",
                         Modifier.weight(1f),
-                        selected = flashOn,
                     ) {
-                        if (onShutterRequest != null) {
-                            // 系统相机接管拍摄，闪光在系统相机里调，不假装本页能控制。
-                            statusText = "闪光在系统相机里调，点快门打开相机"
+                        val latest = controller.shots.lastOrNull()
+                        if (committing) {
+                            // 入库中不重拍。
+                        } else if (latest == null) {
+                            statusText = "还没拍，先点快门拍一件"
+                        } else if (onShutterRequest != null) {
+                            retakeTargetId = latest.id
+                            retakeKnownIds = controller.shots.map { it.id }.toSet()
+                            onShutterRequest()
+                            statusText = "重拍${latest.label}，拍到新的才删旧的，取消保留原图"
                         } else {
-                            flashOn = !flashOn
-                            statusText = if (flashOn) "闪光已开" else "闪光已关"
+                            val next = controller.shotCount + 1
+                            val shot = CapturedShot(
+                                id = "shot-new-$next-${version}",
+                                label = latest.label,
+                            )
+                            controller.removeShot(latest.id)
+                            controller.capture(shot)
+                            onShotCaptured(shot)
+                            refresh("已重拍${latest.label}")
                         }
                     }
                 }
@@ -343,34 +385,86 @@ fun CaptureFlowScreen(
     }
 }
 
+/**
+ * 最近一张预览（Issue #237）：真照片大图显示，无照片诚实空态，
+ * 不假装实时取景。删除只删最近一张，重拍在快门行。
+ */
 @Composable
-private fun Viewfinder() {
+private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.fillMaxWidth().height(378.dp)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(WenwenTokens.darkColors.surface)
-            .semantics { contentDescription = "取景框，单件平铺" },
+            .semantics {
+                contentDescription = if (shot == null) {
+                    "还没拍，点快门打开系统相机"
+                } else {
+                    "最近一张预览，${shot.label}"
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.width(140.dp).height(262.dp)
-                .clip(WenwenTokens.Radius.cardSmall)
-                .background(WenwenTokens.darkColors.productCardBackground),
-            contentAlignment = Alignment.Center,
-        ) {
+        if (shot == null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_dress),
+                    painter = painterResource(R.drawable.ic_camera),
                     contentDescription = null,
                     tint = colors.accentCamel,
                     modifier = Modifier.size(64.dp),
                 )
-                Spacer(Modifier.height(72.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    "取景框 · 单件平铺",
-                    style = WenwenTokens.Typography.micro,
-                    color = WenwenTokens.lightColors.textSecondary,
+                    "还没拍，点快门打开系统相机",
+                    style = WenwenTokens.Typography.caption,
+                    color = WenwenTokens.darkColors.textSecondary,
+                )
+            }
+        } else {
+            val bitmap = rememberAsyncPhotoByFile(
+                photoHash = shot.photoHash,
+                file = shot.thumbPath?.let { java.io.File(it) },
+                variant = PhotoVariant.Thumbnail200,
+            )
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "${shot.label}的照片",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dress),
+                        contentDescription = null,
+                        tint = colors.accentCamel,
+                        modifier = Modifier.size(64.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        when (shot.status) {
+                            ShotStatus.RECOGNIZING -> "最近一张 ${shot.label}，处理中"
+                            ShotStatus.FAILED -> "最近一张 ${shot.label}，没处理成功"
+                            ShotStatus.READY -> "最近一张 ${shot.label}"
+                        },
+                        style = WenwenTokens.Typography.caption,
+                        color = WenwenTokens.darkColors.textSecondary,
+                    )
+                }
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .size(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable(role = Role.Button, onClick = onDeleteLatest)
+                    .semantics { contentDescription = "删除最近一张" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "删除",
+                    style = WenwenTokens.Typography.caption
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = WenwenTokens.darkColors.textPrimary,
                 )
             }
         }
@@ -388,7 +482,7 @@ private fun ThumbnailRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        shots.take(3).forEach { shot ->
+        shots.takeLast(3).forEach { shot ->
             Box(
                 Modifier.weight(1f).height(80.dp)
                     .clip(RoundedCornerShape(14.dp))
