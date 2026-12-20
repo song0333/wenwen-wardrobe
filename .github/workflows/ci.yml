@@ -228,6 +228,8 @@ jobs:
           path: |
             app/build/reports/kover/
             app/schemas/
+            app/src/test/screenshots/wardrobe-longpress-preview-light.png
+            app/src/test/screenshots/wardrobe-longpress-preview-dark.png
           retention-days: 14
           if-no-files-found: ignore
   screenshot:
