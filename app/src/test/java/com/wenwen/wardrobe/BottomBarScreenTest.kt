@@ -193,7 +193,16 @@ class BottomBarScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("关闭添加菜单").performClick()
         composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("添加，按钮，打开录入菜单")
+                .fetchSemanticsNodes().any {
+                    it.config.contains(
+                        androidx.compose.ui.semantics.SemanticsProperties.Focused,
+                    ) && it.config[
+                        androidx.compose.ui.semantics.SemanticsProperties.Focused
+                    ]
+                }
+        }
         composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
             .assertIsFocused()
     }
@@ -214,7 +223,9 @@ class BottomBarScreenTest {
         }
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithContentDescription("录入衣服，拍照或相册选图")
-            .performClick()
+            .performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.OnClick,
+            )
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.waitForIdle()
