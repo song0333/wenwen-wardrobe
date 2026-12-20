@@ -97,8 +97,10 @@ import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
+import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
@@ -1899,6 +1901,22 @@ fun WenwenApp(
             },
         )
     }
+    // 半自动试穿队列（Issue #264/#265）：默认未配置关闭，配置与令牌只存
+    // 本机私有目录（令牌加密），不写死生产地址。手动队列退路保留。
+    val tryOnSemiAuto = remember {
+        TryOnSemiAutoController(
+            store = TryOnSemiAutoStore(context.filesDir),
+            queueStore = TryOnQueueStore(context.filesDir),
+            imageValidator = { file ->
+                runCatching {
+                    val bounds = android.graphics.BitmapFactory.Options()
+                        .apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    bounds.outWidth > 0 && bounds.outHeight > 0
+                }.getOrDefault(false)
+            },
+        )
+    }
     // 真实单品喜欢状态读本机偏好，重启后仍在。
     LaunchedEffect(context) {
         // 11 尺码建议已退役（Issue #132）：旧版身高体重偏好升级后清掉，不留存。
@@ -3274,6 +3292,7 @@ fun WenwenApp(
                     },
                     isDemo = tryOnIsDemo,
                     manualQueue = tryOnManualQueue,
+                    semiAuto = tryOnSemiAuto,
                     photoFileFor = photoFileFor,
                     tryOnPhotoFileFor = tryOnPhotoFileFor,
                     onToggleFavorite = { outfit, target ->
@@ -4647,6 +4666,7 @@ fun WenwenApp(
                     onBackupFirst = {
                         navigator.navigate(WenwenRoute.BackupSettings)
                     },
+                    semiAuto = tryOnSemiAuto,
                 )
             } else error("未接线路由：$route")
         }
