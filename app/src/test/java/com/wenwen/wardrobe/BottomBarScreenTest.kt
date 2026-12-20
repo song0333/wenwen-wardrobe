@@ -192,6 +192,7 @@ class BottomBarScreenTest {
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("关闭添加菜单").performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
             .assertIsFocused()
@@ -211,6 +212,7 @@ class BottomBarScreenTest {
             composeRule.onAllNodesWithContentDescription("录入衣服，拍照或相册选图")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithContentDescription("录入衣服，拍照或相册选图")
             .performClick()
         composeRule.waitForIdle()

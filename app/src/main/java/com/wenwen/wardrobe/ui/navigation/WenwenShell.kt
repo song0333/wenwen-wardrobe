@@ -56,6 +56,7 @@ fun WenwenShell(
             addDrawerWasOpen = true
         } else if (addDrawerWasOpen) {
             addDrawerWasOpen = false
+            kotlinx.coroutines.delay(350)
             runCatching { addFocusRequester.requestFocus() }
         }
     }
