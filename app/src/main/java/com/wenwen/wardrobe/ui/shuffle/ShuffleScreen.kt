@@ -51,9 +51,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -85,7 +82,6 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
-import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.drawGarment
@@ -94,11 +90,13 @@ import kotlinx.coroutines.launch
 
 /**
  * 05 洗牌页。对齐 visual-baseline/v0.1.0 洗牌页亮暗基准图：
- * 居中标题、真人卡含卡内下方 5 件单品、跳过喜欢锁定三个圆形按钮。设计图无底栏，
+ * 居中标题、真人卡含卡内下方单品条、跳过喜欢锁定三个圆形按钮。设计图无底栏，
  * 三圆、标签和滑动提示首屏全露，不被底栏遮挡。
  * 左滑跳过、右滑喜欢，跟手旋转不超 8 度，滑过三成确认，下一张在下方预加载露出。
  * 锁定单品在后续洗牌里保留，其余继续换。生产牌组只含 Room 真实单品
- * 与真实照片，凑不齐一套诚实空状态引导录入，不回退演示牌组；
+ * 与真实照片，成套门槛与今日页一致（上装加下装或连衣裙，Issue #307），
+ * 少于 5 件照常洗，hero 按实际件数拼真实照片；凑不齐一套诚实空状态
+ * 引导录入，不回退演示牌组；
  * 喜欢经宿主落库成功才报已存到喜欢，失败停在当前卡可重试。
  * 演示牌组只在显式演示会话、Preview、截图和测试注入并带演示徽标，
  * 第一套演示搭配的生成素材只在演示模式显示。
@@ -592,7 +590,7 @@ private fun ShuffleDeck(
 
 /**
  * 洗牌主卡，对齐基准图 05：真人照片内嵌卡片上部，
- * 五件单品在卡内下方成行，名称和颜色在图下。
+ * 单品在卡内下方成行，名称和颜色在图下。
  * 第一套演示搭配显示生成素材，其余套保留图示占位。
  */
 @Composable
@@ -637,6 +635,8 @@ private fun ShuffleCard(
         ShuffleHeroPhoto(
             outfit = outfit,
             isDemo = isDemo,
+            photoFileFor = photoFileFor,
+            photoHashForItem = photoHashForItem,
             liked = liked,
             onLikeClick = onLikeClick,
         )
@@ -656,6 +656,8 @@ private fun ShuffleCard(
 private fun ShuffleHeroPhoto(
     outfit: TodayOutfit,
     isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File? = { null },
+    photoHashForItem: (String) -> String? = { null },
     liked: Boolean,
     onLikeClick: () -> Unit,
 ) {
@@ -684,9 +686,9 @@ private fun ShuffleHeroPhoto(
                 contentDescription = when {
                     demoHero != null ->
                         "AI 试穿效果演示图，共 ${outfit.items.size} 件单品"
-                    isDemo -> "AI 试穿效果演示图示，共 ${outfit.items.size} 件单品"
+                    isDemo -> "演示单品拼图，共 ${outfit.items.size} 件单品"
                     // 生产没有生成试穿图时只说搭配预览，不冒充 AI 试穿
-                    else -> "搭配预览图示，共 ${outfit.items.size} 件单品"
+                    else -> "本套单品照片拼图，共 ${outfit.items.size} 件单品"
                 }
             },
     ) {
@@ -699,7 +701,12 @@ private fun ShuffleHeroPhoto(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Canvas(modifier = Modifier.fillMaxSize()) { drawShufflePlaceholder(outfit) }
+            ShuffleRealPhotoCollage(
+                items = outfit.items,
+                isDemo = isDemo,
+                photoFileFor = photoFileFor,
+                photoHashForItem = photoHashForItem,
+            )
         }
         Row(
             modifier = Modifier
@@ -718,7 +725,7 @@ private fun ShuffleHeroPhoto(
                 modifier = Modifier.size(12.dp),
             )
             Text(
-                if (isDemo) "AI 试穿效果" else "搭配预览",
+                if (isDemo) "AI 试穿效果" else "本套单品",
                 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -776,218 +783,145 @@ private fun demoItemImage(itemName: String): Int? = when (itemName) {
 }
 
 /**
- * 洗牌页演示图示占位。真人试穿图接线前用柔和扁平图示，不冒充真人照片：
- * 渐变光晕和地面投影托住人物，衣服颜色随当前套变化并压低饱和，
- * 下装按裙装和裤装区分轮廓，裙摆带褶线。
+ * 洗牌 hero 真实拼图（Issue #307）：按实际件数拼真实单品照片，
+ * 口径与今日页拼图一致，1 件全幅、2 件并排、3 件左大右二、
+ * 4 件四宫格、5 件左大右四，不留空格冒充缺件。
+ * 缺图走单品图示占位；演示态用演示单品图并保持演示标注。
  */
-private fun DrawScope.drawShufflePlaceholder(outfit: TodayOutfit) {
-    val photo = WenwenTokens.lightColors
-    val w = size.width
-    val h = size.height
-    val cx = w * 0.5f
-    fun soft(color: Color, alpha: Float) = color.copy(alpha = alpha)
-    val coat = garmentColor(outfit.items[0].colorTier)
-    val top = garmentColor(outfit.items[1].colorTier)
-    val bottom = garmentColor(outfit.items[2].colorTier)
-    val shoes = garmentColor(outfit.items[3].colorTier)
-    val bag = garmentColor(outfit.items[4].colorTier)
-    val outline = soft(photo.textSecondary, 0.20f)
-
-    // 背景光晕和地面：多层低透明椭圆叠出柔和过渡
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(soft(photo.accentCamel, 0.16f), Color.Transparent),
-            center = Offset(cx, h * 0.42f),
-            radius = w * 0.46f,
-        ),
-        radius = w * 0.46f,
-        center = Offset(cx, h * 0.42f),
-    )
-    listOf(0.24f to 0.03f, 0.19f to 0.045f, 0.14f to 0.06f).forEach { (rx, alpha) ->
-        drawOval(
-            soft(photo.textPrimary, alpha),
-            topLeft = Offset(cx - w * rx, h * 0.905f),
-            size = Size(w * rx * 2f, h * 0.045f),
-        )
-    }
-
-    // 长发：圆润轮廓垂到肩下
-    drawPath(
-        Path().apply {
-            moveTo(cx - w * 0.078f, h * 0.09f)
-            quadraticBezierTo(cx - w * 0.07f, h * 0.03f, cx, h * 0.03f)
-            quadraticBezierTo(cx + w * 0.07f, h * 0.03f, cx + w * 0.078f, h * 0.09f)
-            quadraticBezierTo(cx + w * 0.10f, h * 0.22f, cx + w * 0.082f, h * 0.345f)
-            quadraticBezierTo(cx, h * 0.325f, cx - w * 0.082f, h * 0.345f)
-            quadraticBezierTo(cx - w * 0.10f, h * 0.22f, cx - w * 0.078f, h * 0.09f)
-            close()
-        },
-        soft(photo.textPrimary, 0.88f),
-    )
-    // 脸和脖子：浅肤色图示，不画五官
-    drawOval(
-        photo.onPrimaryButton,
-        topLeft = Offset(cx - w * 0.052f, h * 0.085f),
-        size = Size(w * 0.104f, h * 0.115f),
-    )
-    drawOval(
-        soft(photo.accentPink, 0.38f),
-        topLeft = Offset(cx - w * 0.052f, h * 0.085f),
-        size = Size(w * 0.104f, h * 0.115f),
-    )
-    drawRect(
-        photo.onPrimaryButton,
-        topLeft = Offset(cx - w * 0.02f, h * 0.185f),
-        size = Size(w * 0.04f, h * 0.045f),
-    )
-    drawRect(
-        soft(photo.accentPink, 0.38f),
-        topLeft = Offset(cx - w * 0.02f, h * 0.185f),
-        size = Size(w * 0.04f, h * 0.045f),
-    )
-    // 内搭
-    drawPath(
-        Path().apply {
-            moveTo(cx - w * 0.07f, h * 0.235f)
-            quadraticBezierTo(cx, h * 0.265f, cx + w * 0.07f, h * 0.235f)
-            lineTo(cx + w * 0.062f, h * 0.45f)
-            lineTo(cx - w * 0.062f, h * 0.45f)
-            close()
-        },
-        soft(top, 0.95f),
-    )
-    // 下装：裙装梯形加褶线，裤装两腿
-    if (outfit.items[2].kind == GarmentKind.DRESS) {
-        drawPath(
-            Path().apply {
-                moveTo(cx - w * 0.075f, h * 0.445f)
-                lineTo(cx + w * 0.075f, h * 0.445f)
-                quadraticBezierTo(cx + w * 0.13f, h * 0.68f, cx + w * 0.145f, h * 0.845f)
-                quadraticBezierTo(cx, h * 0.875f, cx - w * 0.145f, h * 0.845f)
-                quadraticBezierTo(cx - w * 0.13f, h * 0.68f, cx - w * 0.075f, h * 0.445f)
-                close()
-            },
-            soft(bottom, 0.90f),
-        )
-        listOf(-0.09f, -0.045f, 0f, 0.045f, 0.09f).forEach { dx ->
-            drawLine(
-                soft(photo.onPrimaryButton, 0.16f),
-                Offset(cx + w * dx * 0.55f, h * 0.47f),
-                Offset(cx + w * dx, h * 0.84f),
-                strokeWidth = w * 0.006f,
-            )
+@Composable
+private fun ShuffleRealPhotoCollage(
+    items: List<TodayItem>,
+    isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File?,
+    photoHashForItem: (String) -> String?,
+) {
+    @Composable
+    fun cell(index: Int, modifier: Modifier) {
+        Box(modifier = modifier.clip(RoundedCornerShape(12.dp))) {
+            ShuffleCollageCell(items.getOrNull(index), isDemo, photoFileFor, photoHashForItem)
         }
-    } else {
-        drawPath(
-            Path().apply {
-                moveTo(cx - w * 0.082f, h * 0.445f)
-                lineTo(cx - w * 0.006f, h * 0.445f)
-                lineTo(cx - w * 0.016f, h * 0.885f)
-                lineTo(cx - w * 0.088f, h * 0.885f)
-                close()
-            },
-            soft(bottom, 0.90f),
-        )
-        drawPath(
-            Path().apply {
-                moveTo(cx + w * 0.006f, h * 0.445f)
-                lineTo(cx + w * 0.082f, h * 0.445f)
-                lineTo(cx + w * 0.096f, h * 0.885f)
-                lineTo(cx + w * 0.024f, h * 0.885f)
-                close()
-            },
-            soft(bottom, 0.82f),
-        )
     }
-    // 外套左右两片：圆肩、微收腰、衣摆弧线，内侧加一层阴影
-    listOf(-1f, 1f).forEach { side ->
-        drawPath(
-            Path().apply {
-                moveTo(cx + side * w * 0.062f, h * 0.23f)
-                quadraticBezierTo(
-                    cx + side * w * 0.155f, h * 0.245f,
-                    cx + side * w * 0.165f, h * 0.33f,
-                )
-                quadraticBezierTo(
-                    cx + side * w * 0.15f, h * 0.55f,
-                    cx + side * w * 0.145f, h * 0.71f,
-                )
-                quadraticBezierTo(
-                    cx + side * w * 0.10f, h * 0.73f,
-                    cx + side * w * 0.052f, h * 0.715f,
-                )
-                lineTo(cx + side * w * 0.055f, h * 0.38f)
-                close()
-            },
-            soft(coat, if (side < 0) 0.78f else 0.70f),
-        )
-        // 袖子
-        drawPath(
-            Path().apply {
-                moveTo(cx + side * w * 0.165f, h * 0.33f)
-                lineTo(cx + side * w * 0.112f, h * 0.33f)
-                quadraticBezierTo(
-                    cx + side * w * 0.122f, h * 0.48f,
-                    cx + side * w * 0.128f, h * 0.575f,
-                )
-                lineTo(cx + side * w * 0.178f, h * 0.575f)
-                quadraticBezierTo(
-                    cx + side * w * 0.175f, h * 0.45f,
-                    cx + side * w * 0.165f, h * 0.33f,
-                )
-                close()
-            },
-            soft(coat, if (side < 0) 0.78f else 0.70f),
-        )
-        // 翻领阴影
-        drawPath(
-            Path().apply {
-                moveTo(cx + side * w * 0.062f, h * 0.23f)
-                lineTo(cx + side * w * 0.018f, h * 0.30f)
-                lineTo(cx + side * w * 0.055f, h * 0.38f)
-                close()
-            },
-            soft(coat, 0.28f),
-        )
+    when (items.size) {
+        0, 1 -> Box(Modifier.fillMaxSize().padding(8.dp)) {
+            cell(0, Modifier.fillMaxSize())
+        }
+        2 -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1f).fillMaxSize())
+            cell(1, Modifier.weight(1f).fillMaxSize())
+        }
+        3 -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1.15f).fillMaxSize())
+            Column(
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cell(1, Modifier.weight(1f).fillMaxWidth())
+                cell(2, Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+        4 -> Column(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cell(0, Modifier.weight(1f).fillMaxSize())
+                cell(1, Modifier.weight(1f).fillMaxSize())
+            }
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cell(2, Modifier.weight(1f).fillMaxSize())
+                cell(3, Modifier.weight(1f).fillMaxSize())
+            }
+        }
+        else -> Row(
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cell(0, Modifier.weight(1.15f).fillMaxSize())
+            Column(
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    cell(1, Modifier.weight(1f).fillMaxSize())
+                    cell(2, Modifier.weight(1f).fillMaxSize())
+                }
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    cell(3, Modifier.weight(1f).fillMaxSize())
+                    cell(4, Modifier.weight(1f).fillMaxSize())
+                }
+            }
+        }
     }
-    // 手提包：弧形提手加梯形包身
-    drawArc(
-        soft(bag, 0.85f),
-        startAngle = 180f,
-        sweepAngle = 180f,
-        useCenter = false,
-        topLeft = Offset(cx - w * 0.215f, h * 0.545f),
-        size = Size(w * 0.09f, h * 0.13f),
-        style = Stroke(width = w * 0.009f),
-    )
-    drawPath(
-        Path().apply {
-            moveTo(cx - w * 0.235f, h * 0.635f)
-            lineTo(cx - w * 0.105f, h * 0.635f)
-            quadraticBezierTo(cx - w * 0.115f, h * 0.72f, cx - w * 0.13f, h * 0.745f)
-            lineTo(cx - w * 0.21f, h * 0.745f)
-            quadraticBezierTo(cx - w * 0.225f, h * 0.72f, cx - w * 0.235f, h * 0.635f)
-            close()
-        },
-        soft(bag, 0.80f),
-    )
-    drawLine(
-        outline,
-        Offset(cx - w * 0.235f, h * 0.635f),
-        Offset(cx - w * 0.105f, h * 0.635f),
-        strokeWidth = w * 0.005f,
-    )
-    // 鞋
-    drawOval(
-        soft(shoes, 0.92f),
-        topLeft = Offset(cx - w * 0.115f, h * 0.885f),
-        size = Size(w * 0.105f, h * 0.028f),
-    )
-    drawOval(
-        soft(shoes, 0.92f),
-        topLeft = Offset(cx + w * 0.012f, h * 0.885f),
-        size = Size(w * 0.105f, h * 0.028f),
-    )
+}
+
+/** 拼图单格：真实照片优先，演示图只在演示态用，缺图单品图示占位。 */
+@Composable
+private fun ShuffleCollageCell(
+    item: TodayItem?,
+    isDemo: Boolean,
+    photoFileFor: (String) -> java.io.File?,
+    photoHashForItem: (String) -> String?,
+) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        colors.productCardBackground,
+                        WenwenTokens.lightColors.iconBackground,
+                    ),
+                ),
+            ),
+    ) {
+        if (item == null) return@Box
+        val photoBitmap = rememberItemPhoto(
+            photoHashForItem(item.id) ?: item.photoHash,
+            photoFileFor,
+        )
+        val demoImage = if (isDemo) demoItemImage(item.name) else null
+        when {
+            photoBitmap != null -> Image(
+                bitmap = photoBitmap,
+                contentDescription = "${item.name}的照片",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            demoImage != null -> Image(
+                painter = painterResource(demoImage),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> Canvas(modifier = Modifier.fillMaxSize()) {
+                drawOval(
+                    WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+                    topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
+                    size = Size(size.width * 0.56f, size.height * 0.07f),
+                )
+                drawGarment(item.kind, garmentColor(item.colorTier).copy(alpha = 0.88f))
+            }
+        }
+    }
 }
 
 @Composable
@@ -1246,8 +1180,8 @@ private fun ShuffleEmptyCard(
             color = colors.textPrimary,
         )
         Text(
-            "现在有 $availableCount 件，还凑不齐外套、上衣、下装、鞋、配饰各一件。" +
-                "先录几件常穿的，就能开始洗牌。",
+            "现在有 $availableCount 件，还凑不齐一套：需要上装加下装，" +
+                "或者一件连衣裙。先录几件常穿的，就能开始洗牌。",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )

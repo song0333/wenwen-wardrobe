@@ -279,4 +279,97 @@ class ShuffleControllerTest {
         assertTrue(!c.currentLiked)
         assertTrue(c.likedOutfits.isEmpty())
     }
+
+    // 信任批 P0-1（Issue #307）：洗牌复用今日成套门槛，少于 5 件也能洗。
+    private fun item(id: String, kind: GarmentKind) =
+        TodayItem("单品$id", "米白", kind, id = id)
+
+    private fun outfitOf(id: String, vararg items: TodayItem) = TodayOutfit(
+        id = id, weatherLine = "", reason = "真实搭配。", items = items.toList(),
+    )
+
+    @Test fun acceptsFewerThanFiveItemOutfits() {
+        val two = outfitOf(
+            "o1", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val dress = outfitOf("o2", item("d1", GarmentKind.DRESS))
+        val c = ShuffleController(listOf(two, dress))
+        assertEquals(2, c.current.items.size)
+        assertTrue(c.skip())
+        assertEquals(1, c.current.items.size)
+        assertEquals("d1", c.current.items.single().id)
+    }
+
+    @Test fun lockFollowsKindAcrossCompositionsWithoutInjecting() {
+        val split = outfitOf(
+            "o1", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val dress = outfitOf(
+            "o2", item("d1", GarmentKind.DRESS), item("s1", GarmentKind.SHOES),
+        )
+        val split2 = outfitOf(
+            "o3", item("t2", GarmentKind.TOP), item("b2", GarmentKind.BOTTOM),
+            item("s2", GarmentKind.SHOES),
+        )
+        val c = ShuffleController(listOf(split, dress, split2))
+        c.selectSlot(0)
+        assertTrue(c.toggleLockSelected())
+        assertTrue(c.skip())
+        // 连衣裙套没有上装：锁定上装不注入，不破坏成套
+        assertEquals(listOf("d1", "s1"), c.current.items.map { it.id })
+        assertTrue(c.lockedSlots.isEmpty())
+        assertTrue(c.skip())
+        // 回到上下装套：休眠的上装锁恢复生效，其余部位换新
+        assertEquals(listOf("t1", "b2", "s2"), c.current.items.map { it.id })
+        assertEquals(setOf(0), c.lockedSlots)
+    }
+
+    @Test fun selectedSlotClampsWhenOutfitShrinks() {
+        val five = realOutfit("o1", "a")
+        val two = outfitOf(
+            "o2", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val c = ShuffleController(listOf(five, two))
+        c.selectSlot(4)
+        assertTrue(c.skip())
+        assertTrue(c.selectedSlot in c.current.items.indices)
+        // 选中件可直接锁定，不越界
+        assertTrue(c.toggleLockSelected())
+    }
+
+    @Test fun canCombineAcrossDifferentSizes() {
+        val a = outfitOf(
+            "o1", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val same = outfitOf(
+            "o2", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val dress = outfitOf("o3", item("d1", GarmentKind.DRESS))
+        val c = ShuffleController(listOf(a, same, dress))
+        // 锁上装加下装：第二套应用后与当前完全相同，第三套连衣裙不同，可组合
+        assertTrue(c.canCombineWith(setOf(0, 1)))
+        assertTrue(c.applyLockedSlotsAndContinue(setOf(0, 1)))
+        assertEquals("o3", c.current.id)
+        assertEquals(listOf("d1"), c.current.items.map { it.id })
+    }
+
+    @Test fun snapshotRestoresDormantLocksByItemId() {
+        val split = outfitOf(
+            "o1", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
+        )
+        val dress = outfitOf("o2", item("d1", GarmentKind.DRESS))
+        val c = ShuffleController(listOf(split, dress))
+        c.selectSlot(0)
+        assertTrue(c.toggleLockSelected())
+        assertTrue(c.skip())
+        // 当前是连衣裙套，上装锁休眠；快照仍保存它，恢复后回上下装套生效
+        val saved = c.snapshot()
+        val restored = ShuffleController(listOf(split, dress))
+        restored.restoreSavedState(saved)
+        assertEquals("o2", restored.current.id)
+        val back = ShuffleController(listOf(dress, split))
+        back.restoreSavedState(saved.copy(cursorOutfitId = "o1", cursorIndex = 0))
+        assertEquals(listOf("t1", "b1"), back.current.items.map { it.id })
+        assertEquals(setOf(0), back.lockedSlots)
+    }
 }

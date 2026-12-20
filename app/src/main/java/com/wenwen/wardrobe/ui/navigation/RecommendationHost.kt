@@ -71,13 +71,22 @@ fun todayDisplayFor(host: HostRecommendation, isDemo: Boolean): TodayDisplay = w
 }
 
 /**
- * 洗牌牌组（Issue #232）：今日门槛放宽后推荐套可以只有 3 到 4 件，
- * 但洗牌拼图固定五槽位、ShuffleController 要求每套恰好 5 件，
- * 牌组只收五件套；凑不齐五件时牌组为空，宿主诚实空状态，
- * 不把少件套喂给洗牌导致崩溃。今日页不受影响，照常展示少件套。
+ * 洗牌牌组（Issue #307，信任批 P0-1）：复用今日成套门槛（Issue #232），
+ * 上装加下装或连衣裙成立即可进洗牌，外套、鞋、包与配饰有则加，
+ * 少于 5 件照常洗，拼图按实际件数。宿主产出的今日套本已满足门槛，
+ * 这里再过滤一遍作防御：件数 1 到 5、部位不重复、连衣裙不与上下装混搭，
+ * 不成套的套不进牌组，凑不出一套时牌组为空走诚实空状态。
  */
 fun shuffleDeckOf(outfits: List<TodayOutfit>): List<TodayOutfit> =
-    outfits.filter { it.items.size == 5 }
+    outfits.filter { outfit ->
+        val kinds = outfit.items.map { it.kind }
+        val hasDress = GarmentKind.DRESS in kinds
+        val hasTopBottom = GarmentKind.TOP in kinds && GarmentKind.BOTTOM in kinds
+        outfit.items.size in 1..5 &&
+            kinds.distinct().size == kinds.size &&
+            (hasDress != hasTopBottom) &&
+            !(hasDress && (GarmentKind.TOP in kinds || GarmentKind.BOTTOM in kinds))
+    }
 
 /**
  * 成套必需部位缺项（Issue #232）：上装加下装或连衣裙成立，

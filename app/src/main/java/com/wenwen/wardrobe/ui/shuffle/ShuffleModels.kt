@@ -51,18 +51,23 @@ fun swipeRotationDegrees(offsetPx: Float, widthPx: Float): Float {
  * 洗牌页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：
  * - 跳过和喜欢都进下一张，喜欢同时把这套存下来，刷完进入完成态，可重新洗；
- * - 锁定的是单品位置，锁定的单品在后续洗牌里原位保留，其余位置继续换；
+ * - 锁定的是单品部位，锁定的单品在后续含该部位的套里保留，
+ *   不含该部位的套不注入（上装锁不进连衣裙套），其余部位继续换；
  * - 连续跳过五套提示可以锁定一件再洗，不强推；
  * - 重新洗牌回到第一套并清掉锁定，已喜欢的保留。
  */
 class ShuffleController(outfits: List<TodayOutfit>) {
     init {
         require(outfits.isNotEmpty()) { "洗牌搭配至少要有一套" }
-        require(outfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+        // 复用今日成套门槛（Issue #307）：少于 5 件也能洗，件数 1 到 5。
+        // 构成合法性由牌组过滤保证，演示套构成特殊不在此拦。
+        require(outfits.all { it.items.size in 1..5 }) { "每套搭配 1 到 5 件单品" }
     }
 
     private var outfits = outfits.toList()
-    private val lockedItems = mutableMapOf<Int, TodayItem>()
+
+    /** 锁定按部位存：少件套构成不同，按下标锁会把外套顶到上装位置。 */
+    private val lockedByKind = mutableMapOf<GarmentKind, TodayItem>()
     private val liked = mutableListOf<TodayOutfit>()
 
     var currentIndex: Int = 0
@@ -80,49 +85,58 @@ class ShuffleController(outfits: List<TodayOutfit>) {
 
     val outfitCount: Int get() = outfits.size
     val likedOutfits: List<TodayOutfit> get() = liked.toList()
-    val lockedSlots: Set<Int> get() = lockedItems.keys.toSet()
+    /** 当前套里被锁部位对应的下标，抽屉与界面按下标展示。 */
+    val lockedSlots: Set<Int>
+        get() = outfits[currentIndex].items.indices
+            .filter { outfits[currentIndex].items[it].kind in lockedByKind }
+            .toSet()
     val pageLabel: String get() = "${currentIndex + 1} / ${outfits.size}"
 
     /** 连续跳过五套后提示锁定一件再洗；已经锁了单品就不再提示。 */
     val showLockHint: Boolean
-        get() = consecutiveSkips >= 5 && !finished && lockedItems.isEmpty()
+        get() = consecutiveSkips >= 5 && !finished && lockedByKind.isEmpty()
 
-    /** 当前套：锁定位置保留锁定单品，其余位置用本套单品。 */
-    val current: TodayOutfit
-        get() {
-            val base = outfits[currentIndex]
-            if (lockedItems.isEmpty()) return base
-            return base.copy(
-                items = base.items.mapIndexed { slot, item -> lockedItems[slot] ?: item },
-            )
-        }
+    /** 把锁定单品覆盖到一套的同部位位置；套里没有该部位就不注入。 */
+    private fun applyLocks(
+        base: TodayOutfit,
+        locks: Map<GarmentKind, TodayItem> = lockedByKind,
+    ): TodayOutfit {
+        if (locks.isEmpty()) return base
+        return base.copy(items = base.items.map { item -> locks[item.kind] ?: item })
+    }
+
+    /** 当前套：锁定部位保留锁定单品，其余部位用本套单品。 */
+    val current: TodayOutfit get() = applyLocks(outfits[currentIndex])
 
     val next: TodayOutfit?
-        get() = outfits.getOrNull(currentIndex + 1)?.let { base ->
-            if (lockedItems.isEmpty()) {
-                base
-            } else {
-                base.copy(
-                    items = base.items.mapIndexed { slot, item -> lockedItems[slot] ?: item },
-                )
-            }
-        }
+        get() = outfits.getOrNull(currentIndex + 1)?.let { applyLocks(it) }
 
-    fun isLocked(slot: Int): Boolean = slot in lockedItems
+    fun isLocked(slot: Int): Boolean =
+        outfits[currentIndex].items.getOrNull(slot)?.kind in lockedByKind
 
     fun selectSlot(slot: Int) {
-        require(slot in 0..4) { "单品位置只能是 0 到 4" }
+        require(slot in outfits[currentIndex].items.indices) {
+            "单品位置只能在当前套件数内"
+        }
         selectedSlot = slot
     }
 
-    /** 锁定或取消锁定选中单品。返回锁定后的状态，true 表示已锁定。 */
+    /** 切套后选中位置钳制到新套件数内，少件套不越界。 */
+    private fun clampSelectedSlot() {
+        selectedSlot = selectedSlot.coerceIn(
+            0, outfits[currentIndex].items.lastIndex.coerceAtLeast(0),
+        )
+    }
+
+    /** 锁定或取消锁定选中单品的部位。返回锁定后的状态，true 表示已锁定。 */
     fun toggleLockSelected(): Boolean {
-        val slot = selectedSlot
-        return if (slot in lockedItems) {
-            lockedItems.remove(slot)
+        clampSelectedSlot()
+        val item = current.items[selectedSlot]
+        return if (item.kind in lockedByKind) {
+            lockedByKind.remove(item.kind)
             false
         } else {
-            lockedItems[slot] = current.items[slot]
+            lockedByKind[item.kind] = item
             true
         }
     }
@@ -135,17 +149,25 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     fun canCombineWith(lockedSlots: Set<Int>): Boolean =
         nextCombinableIndex(lockedSlots) != null
 
+    /** 抽屉下标映射为当前套部位锁定；下标越界整组无效返回 null。 */
+    private fun locksForSlots(slots: Set<Int>): Map<GarmentKind, TodayItem>? {
+        val base = outfits[currentIndex]
+        if (slots.any { it !in base.items.indices }) return null
+        val actual = current.items
+        return slots.associate { slot -> actual[slot].kind to actual[slot] }
+    }
+
     /**
-     * 下一套可组合搭配的下标。锁定单品覆盖到后续套的锁定位置，
-     * 因此候选套锁定位置恒与当前相同；可组合要求至少一个未锁定位置不同。
+     * 下一套可组合搭配的下标：按部位应用拟锁定后，
+     * 候选套实际组合与当前拟锁定组合不同才算可组合，
+     * 跨件数与跨构成都按最终组合判，不比下标。
      */
     private fun nextCombinableIndex(lockedSlots: Set<Int>): Int? {
         if (finished || currentIndex >= outfits.lastIndex) return null
-        val currentItems = current.items
+        val locks = locksForSlots(lockedSlots) ?: return null
+        val currentItems = applyLocks(outfits[currentIndex], locks).items
         return (currentIndex + 1..outfits.lastIndex).firstOrNull { index ->
-            outfits[index].items.indices.any { slot ->
-                slot !in lockedSlots && outfits[index].items[slot] != currentItems[slot]
-            }
+            applyLocks(outfits[index], locks).items != currentItems
         }
     }
 
@@ -155,13 +177,13 @@ class ShuffleController(outfits: List<TodayOutfit>) {
      * 不增加跳过计数，不自动喜欢当前套。
      */
     fun applyLockedSlotsAndContinue(lockedSlots: Set<Int>): Boolean {
-        if (lockedSlots.any { it !in 0..4 }) return false
+        val locks = locksForSlots(lockedSlots) ?: return false
         // 先确认目标套存在再写锁定集合，失败整组不写入（原子）
         val target = nextCombinableIndex(lockedSlots) ?: return false
-        val currentItems = current.items
-        lockedItems.clear()
-        lockedSlots.forEach { slot -> lockedItems[slot] = currentItems[slot] }
+        lockedByKind.clear()
+        lockedByKind.putAll(locks)
         currentIndex = target
+        clampSelectedSlot()
         return true
     }
 
@@ -241,6 +263,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
             return false
         }
         currentIndex++
+        clampSelectedSlot()
         return true
     }
 
@@ -251,7 +274,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         consecutiveSkips = 0
         finished = false
         selectedSlot = 0
-        lockedItems.clear()
+        lockedByKind.clear()
     }
 
     /**
@@ -266,7 +289,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         availableItemIds: Set<String>? = null,
     ) {
         require(newOutfits.isNotEmpty()) { "洗牌搭配至少要有一套" }
-        require(newOutfits.all { it.items.size == 5 }) { "每套搭配固定展示 5 件单品" }
+        require(newOutfits.all { it.items.size in 1..5 }) { "每套搭配 1 到 5 件单品" }
         // 当前套按牌组原套定位，不按锁定覆盖后的组合定位，
         // 否则锁定件不在原套里时会误跳回含锁定件的那套。
         val baseIds = outfits[currentIndex].items.map { it.id }.toSet()
@@ -284,14 +307,14 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         // 锁定件不在新牌组任何一套里也保留，只要它还没被删。
         val deckItemIds = outfits.flatMap { it.items }.map { it.id }.toSet()
         val available = availableItemIds ?: deckItemIds
-        lockedItems.entries.retainAll { (_, item) ->
+        lockedByKind.entries.retainAll { (_, item) ->
             item.id.isNotBlank() && item.id in available
         }
-        lockedItems.keys.toList().forEach { slot ->
-            val lockedId = lockedItems.getValue(slot).id
+        lockedByKind.keys.toList().forEach { kind ->
+            val lockedId = lockedByKind.getValue(kind).id
             outfits.firstNotNullOfOrNull { outfit ->
                 outfit.items.firstOrNull { it.id == lockedId }
-            }?.let { fresh -> lockedItems[slot] = fresh }
+            }?.let { fresh -> lockedByKind[kind] = fresh }
         }
         liked.retainAll { likedOutfit ->
             likedOutfit.items.all { it.id.isBlank() || it.id in available } &&
@@ -299,22 +322,24 @@ class ShuffleController(outfits: List<TodayOutfit>) {
                     outfits.any { sameOutfit(it, likedOutfit) })
         }
         finished = wasFinished && currentIndex >= outfits.lastIndex
-        if (selectedSlot !in 0..4) selectedSlot = 0
+        clampSelectedSlot()
     }
 
     /** 是否全新会话：宿主进程重建新建 controller 时为真，进抽屉回来为假。 */
     val isFreshSession: Boolean
         // 不看 liked：宿主恢复前可能先用 Room 喜欢同步新建 controller。
         get() = currentIndex == 0 && skippedCount == 0 && !finished &&
-            lockedItems.isEmpty()
+            lockedByKind.isEmpty()
 
     /** 保存当前会话快照（Issue #188）：游标按套 id 加单品 id 集合锚定。 */
     fun snapshot(): ShuffleSavedState = ShuffleSavedState(
         cursorOutfitId = outfits[currentIndex].id.takeIf { it.isNotBlank() },
         cursorIndex = currentIndex,
         cursorItemIds = outfits[currentIndex].items.map { it.id }.filter { it.isNotBlank() }.toSet(),
-        lockedItemIdsBySlot = lockedItems.mapValues { it.value.id },
-        lockedSlots = lockedItems.keys.toSet(),
+        // 旧格式字段只写当前套可见锁定，降级兼容；休眠锁靠 lockedItemIds 全量保存
+        lockedItemIdsBySlot = lockedSlots.associateWith { slot -> current.items[slot].id },
+        lockedSlots = lockedSlots,
+        lockedItemIds = lockedByKind.values.map { it.id }.filter { it.isNotBlank() }.toSet(),
         likedOutfitIds = liked.map { it.id }.filter { it.isNotBlank() }.toSet(),
         skippedCount = skippedCount,
         consecutiveSkips = consecutiveSkips,
@@ -342,16 +367,22 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         }
         currentIndex = (byId ?: byItems ?: valid.cursorIndex)
             .coerceIn(0, outfits.lastIndex)
-        lockedItems.clear()
+        lockedByKind.clear()
+        // 按单品 id 恢复部位锁，含当前套没有该部位的休眠锁；
+        // 旧存档只有下标到 id 的映射，同样按 id 定位推导部位。
+        val lockedIds = valid.lockedItemIds +
+            valid.lockedItemIdsBySlot.values.filter { it.isNotBlank() }
+        lockedIds.forEach { id ->
+            outfits.firstNotNullOfOrNull { outfit ->
+                outfit.items.firstOrNull { it.id == id }
+            }?.let { item -> lockedByKind[item.kind] = item }
+        }
         valid.lockedSlots.forEach { slot ->
             val itemId = valid.lockedItemIdsBySlot[slot]
-            val item = itemId?.takeIf { it.isNotBlank() }?.let { id ->
-                outfits.firstNotNullOfOrNull { outfit ->
-                    outfit.items.firstOrNull { it.id == id }
-                }
-            } ?: outfits[currentIndex].items.getOrNull(slot)
-                ?.takeIf { itemId.isNullOrBlank() }
-            item?.let { lockedItems[slot] = it }
+            if (itemId.isNullOrBlank()) {
+                outfits[currentIndex].items.getOrNull(slot)
+                    ?.let { item -> lockedByKind[item.kind] = item }
+            }
         }
         liked.clear()
         outfits.filter { it.id in valid.likedOutfitIds }.forEach { liked.add(it) }
@@ -359,6 +390,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         consecutiveSkips = valid.consecutiveSkips
         finished = valid.finished && currentIndex >= outfits.lastIndex
         selectedSlot = valid.selectedSlot
+        clampSelectedSlot()
     }
 
     /** 两套是否同一组合：单品 id 齐全时按 id 集合判，演示套按条目判。 */
@@ -455,12 +487,14 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
  * 不双写；宿主同步 Room 喜欢后覆盖。
  */
 data class ShuffleSavedState(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val cursorOutfitId: String? = null,
     val cursorIndex: Int = 0,
     val cursorItemIds: Set<String> = emptySet(),
     val lockedItemIdsBySlot: Map<Int, String> = emptyMap(),
     val lockedSlots: Set<Int> = emptySet(),
+    /** 全部锁定单品 id（schema 2，Issue #307）：含休眠锁，恢复按 id 推导部位。 */
+    val lockedItemIds: Set<String> = emptySet(),
     val likedOutfitIds: Set<String> = emptySet(),
     val skippedCount: Int = 0,
     val consecutiveSkips: Int = 0,
@@ -472,7 +506,7 @@ data class ShuffleSavedState(
 
 /** 恢复校验：未知 schema 整份回退；越界字段钳制或丢弃，不崩页面。 */
 fun ShuffleSavedState.validated(): ShuffleSavedState? {
-    if (schemaVersion != 1) return null
+    if (schemaVersion !in 1..2) return null
     return copy(
         cursorOutfitId = cursorOutfitId?.takeIf { it.isNotBlank() },
         cursorIndex = cursorIndex.coerceAtLeast(0),
@@ -482,6 +516,7 @@ fun ShuffleSavedState.validated(): ShuffleSavedState? {
             .filterValues { it.isNotBlank() },
         lockedSlots = (lockedSlots + lockedItemIdsBySlot.keys)
             .filter { it in 0..4 }.toSet(),
+        lockedItemIds = lockedItemIds.filter { it.isNotBlank() }.toSet(),
         likedOutfitIds = likedOutfitIds.filter { it.isNotBlank() }.toSet(),
         skippedCount = skippedCount.coerceAtLeast(0),
         consecutiveSkips = consecutiveSkips.coerceAtLeast(0),
@@ -505,6 +540,7 @@ val ShuffleSavedStateSaver: Saver<ShuffleSavedState, Any> = listSaver(
             state.finished.toString(),
             state.selectedSlot.toString(),
             state.lockedSlots.sorted().joinToString(","),
+            state.lockedItemIds.sorted().joinToString(","),
         )
     },
     restore = { saved ->
@@ -525,6 +561,8 @@ val ShuffleSavedStateSaver: Saver<ShuffleSavedState, Any> = listSaver(
                 selectedSlot = saved[9].toInt(),
                 lockedSlots = saved.getOrNull(10)?.split(",")
                     ?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty(),
+                lockedItemIds = saved.getOrNull(11)?.split(",")
+                    ?.filter { it.isNotEmpty() }?.toSet().orEmpty(),
             ).validated()
         }.getOrNull() ?: ShuffleSavedState()
     },
