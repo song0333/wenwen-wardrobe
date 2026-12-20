@@ -149,7 +149,7 @@ class NavigationTest {
         // schema 改成未知版本
         assertEquals(
             WenwenNavState.default(),
-            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:2", "1:9")),
+            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:3", "1:9")),
         )
     }
 
