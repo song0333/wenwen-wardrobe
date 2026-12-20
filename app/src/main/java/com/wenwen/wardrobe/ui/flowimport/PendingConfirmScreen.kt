@@ -568,9 +568,13 @@ fun PendingConfirmScreen(
                         onSkip = {
                             // 暂不确定先跳过（Issue #298 裁决）：移到队尾留队列，
                             // 不入库、不丢失，季节等必填缺失也走这条。
-                            if (!confirming && controller.skipCurrent()) {
-                                queueChanged()
-                                refresh("已跳过这件，留在待确认，稍后再核对")
+                            if (!confirming) {
+                                if (controller.skipCurrent()) {
+                                    queueChanged()
+                                    refresh("已跳过这件，留在待确认，稍后再核对")
+                                } else {
+                                    refresh("只剩这一件了，留在待确认，补完必填再入库")
+                                }
                             }
                         },
                     )
