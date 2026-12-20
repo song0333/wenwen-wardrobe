@@ -510,8 +510,8 @@ private fun SavedOutfitCard(
             ) {
                 Text(
                     when (segment) {
-                        SavedOutfitSegment.Favorites -> "已收藏 "
-                        SavedOutfitSegment.Likes -> "已喜欢 "
+                        SavedOutfitSegment.Favorites -> "已收藏"
+                        SavedOutfitSegment.Likes -> "已喜欢"
                     },
                     style = WenwenTokens.Typography.caption,
                     color = colors.accentCamel,
@@ -528,7 +528,7 @@ private fun SavedOutfitCard(
                         SavedOutfitSegment.Likes -> "已喜欢"
                     },
                     tint = colors.accentPink,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.padding(start = 4.dp).size(20.dp),
                 )
             }
             Text(
