@@ -82,8 +82,8 @@ class ProductionDemoIsolationTest {
                 "initialState: TryOnUiState = TryOnUiState.Empty",
             "ui/wardrobe/WardrobeScreen.kt" to
                 "state: WardrobeUiState = WardrobeUiState.Empty",
-            "ui/favorites/FavoritesScreen.kt" to
-                "state: FavoritesUiState = FavoritesUiState.Empty",
+            "ui/myoutfits/MyOutfitsScreen.kt" to
+                "favoritesState: FavoritesUiState",
             "ui/shuffle/ShuffleScreen.kt" to
                 "initialState: ShuffleUiState = ShuffleUiState.Empty(availableCount = 0)",
         )

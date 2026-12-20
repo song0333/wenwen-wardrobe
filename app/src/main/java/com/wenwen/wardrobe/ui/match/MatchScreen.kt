@@ -151,26 +151,15 @@ fun MatchScreen(
             },
         )
         Spacer(Modifier.height(12.dp))
-        // 收藏/喜欢入口显形（Issue #239）：两页此前只有彼此互跳、
-        // 用户路径不可达。入口常驻搭配页页头下（保存即收藏就在本页），
-        // 不加第四个 Tab，双列表不合并，各进各的真数据页。
-        Row(
+        // 搭配收藏入口（Issue #239 显形、#294 合并一卡）：单入口进
+        // 合并页默认收藏分段，页内切喜欢分段；不加第四个 Tab，
+        // 数据双列表不合并。
+        SavedOutfitEntry(
+            iconRes = R.drawable.ic_bookmark,
+            label = "搭配收藏",
+            description = "打开搭配收藏",
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SavedOutfitEntry(
-                iconRes = R.drawable.ic_bookmark,
-                label = "收藏",
-                description = "打开收藏",
-                modifier = Modifier.weight(1f),
-            ) { onNavigate(WenwenRoute.Favorites) }
-            SavedOutfitEntry(
-                iconRes = R.drawable.ic_like,
-                label = "喜欢",
-                description = "打开喜欢",
-                modifier = Modifier.weight(1f),
-            ) { onNavigate(WenwenRoute.Likes) }
-        }
+        ) { onNavigate(WenwenRoute.Favorites) }
         Spacer(Modifier.height(12.dp))
         when (state) {
             MatchUiState.Loading -> Column(

@@ -58,13 +58,12 @@ import com.wenwen.wardrobe.domain.repository.WearRecordRepository
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
-import com.wenwen.wardrobe.ui.likes.LikesScreen
+import com.wenwen.wardrobe.ui.myoutfits.MyOutfitsScreen
 import com.wenwen.wardrobe.ui.likes.LikesUiState
 import com.wenwen.wardrobe.ui.likes.likedOutfitId
 import com.wenwen.wardrobe.ui.likes.likedOutfitName
 import com.wenwen.wardrobe.ui.likes.likesUiState
 import com.wenwen.wardrobe.ui.likes.sameItemSet
-import com.wenwen.wardrobe.ui.favorites.FavoritesScreen
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
 import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.favorites.favoritesUiState
@@ -3152,8 +3151,8 @@ fun WenwenApp(
     val route = navState.currentEntry.route
     LaunchedEffect(route) {
         // 定版/单品详情是试穿的下级页，回来仍是同一套（Issue #233）。
-        if (route != WenwenRoute.TryOn && route != WenwenRoute.Favorites &&
-            route != WenwenRoute.Likes && route != WenwenRoute.Finalize &&
+        if (route != WenwenRoute.TryOn && route != WenwenRoute.MyOutfits &&
+            route != WenwenRoute.Finalize &&
             route != WenwenRoute.ItemDetail
         ) {
             tryOnSelectedOutfit = null
@@ -3866,120 +3865,39 @@ fun WenwenApp(
                     onOpenCombo = { combo ->
                         // 常搭卡按标记进收藏/喜欢列表（Issue #239），
                         // 两样都不是的已保存搭配回搭配页，不编造去向。
-                        navigator.navigate(
-                            when {
-                                combo.isFavorite -> WenwenRoute.Favorites
-                                combo.isLiked -> WenwenRoute.Likes
-                                else -> WenwenRoute.Match
-                            },
-                        )
+                        when {
+                            combo.isFavorite -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Favorites,
+                            )
+                            combo.isLiked -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Likes,
+                            )
+                            else -> navigator.navigate(WenwenRoute.Match)
+                        }
                     },
                 )
-            } else if (route == WenwenRoute.Likes) {
-                LikesScreen(
-                    onBack = {
-                        requestSystemBack()
-                    },
-                    onNavigate = {
-                        navigateRoute(it)
-                    },
-                    // 生产传 Room 真实喜欢状态与照片，演示不进生产
-                    // 路径（Issue #168）。
-                    state = likesState,
-                    isDemo = false,
-                    onRetry = { retryLikes() },
-                    removeMessage = likesMessage,
-                    undoNotice = likeUndo?.let { "已移除喜欢「${it.second}」" },
-                    onUndoRemoveLike = {
-                        val undo = likeUndo
-                        if (undo != null) {
-                            scope.launch {
-                                try {
-                                    val restored = outfitRepository
-                                        ?.updateLiked(undo.first, true)
-                                    if (restored == null) {
-                                        // 失败保留撤销入口，用户能再试一次。
-                                        likesMessage =
-                                            "撤销没成功，这套还没回到喜欢里，可以再点撤销"
-                                    } else {
-                                        likesMessage = null
-                                        // 只清自己这一项，期间新移除的
-                                        // 撤销入口保留（终审 P1 竞态）。
-                                        if (likeUndo == undo) likeUndo = null
-                                    }
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    likesMessage =
-                                        "撤销没成功，这套还没回到喜欢里，可以再点撤销"
-                                }
-                            }
-                        }
-                    },
-                    onOpenLike = { outfitId ->
-                        // 点卡进试穿传所选套：只带未删单品，部分缺失
-                        // 也能看；全缺失明示留在本页，不拿今日套顶替。
-                        val outfit = likedOutfits
-                            ?.firstOrNull { it.id == outfitId }
-                        val selected = outfit?.let { selectedTodayOutfit(it) }
-                        if (selected == null) {
-                            likesMessage =
-                                "这套单品都已删除，没法试穿，可以移除喜欢"
-                        } else {
-                            likesMessage = null
-                            openTryOn(selected)
-                        }
-                    },
-                    removingIds = removingLikeIds,
-                    onRemoveLike = { outfitId ->
-                        // 移除真实持久化：只清喜欢标记，收藏列表独立
-                        // 不受影响；成功靠喜欢流发射消失并给五秒撤销，
-                        // 失败卡保留并明示，可再试。进行中防重复点击。
-                        val name = (likesState as? LikesUiState.Content)
-                            ?.entries?.firstOrNull { it.outfitId == outfitId }?.name
-                            ?: "这套搭配"
-                        if (outfitId !in removingLikeIds) {
-                            removingLikeIds = removingLikeIds + outfitId
-                            scope.launch {
-                                try {
-                                    val updated = outfitRepository
-                                        ?.updateLiked(outfitId, false)
-                                    if (updated == null) {
-                                        likesMessage =
-                                            "移除没成功，这套还在喜欢里，可以再试一次"
-                                    } else {
-                                        likesMessage = null
-                                        likeUndo = outfitId to name
-                                    }
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    likesMessage =
-                                        "移除没成功，这套还在喜欢里，可以再试一次"
-                                } finally {
-                                    removingLikeIds =
-                                        removingLikeIds - outfitId
-                                }
-                            }
-                        }
-                    },
-                    photoFileFor = photoFileFor,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (route == WenwenRoute.Favorites) {
-                FavoritesScreen(
-                    onBack = {
-                        requestSystemBack()
-                    },
-                    onNavigate = {
-                        navigateRoute(it)
-                    },
-                    // 生产读 Room 收藏真数据，演示只在显式演示会话（Issue #167）。
-                    state = favoritesState,
+            } else if (route == WenwenRoute.MyOutfits) {
+                // 收藏与喜欢合并单页双分段（Issue #294）：数据双列表，
+                // 移除/撤销/点卡试穿各走原逻辑，互不影响。
+                MyOutfitsScreen(
+                    segment = navState.currentEntry.segment,
+                    onSegmentChange = { navigator.setSavedOutfitSegment(it) },
+                    onBack = { requestSystemBack() },
+                    onNavigate = { navigateRoute(it) },
+                    favoritesState = favoritesState,
+                    likesState = likesState,
                     isDemo = demoSession,
-                    onRetry = { retryFavorites() },
-                    removeNotice = favoriteRemoveNotice,
-                    undoNotice = favoriteUndo?.let { "已移除收藏「${it.second}」" },
+                    favoriteRemoveNotice = favoriteRemoveNotice,
+                    likeRemoveNotice = likesMessage,
+                    favoriteUndoNotice = favoriteUndo?.let { "已移除收藏「${it.second}」" },
+                    likeUndoNotice = likeUndo?.let { "已移除喜欢「${it.second}」" },
+                    removingFavoriteIds = removingFavoriteIds,
+                    removingLikeIds = removingLikeIds,
+                    photoFileFor = photoFileFor,
+                    onRetryFavorites = { retryFavorites() },
+                    onRetryLikes = { retryLikes() },
                     onUndoRemoveFavorite = {
                         val undo = favoriteUndo
                         if (undo != null) {
@@ -3993,12 +3911,11 @@ fun WenwenApp(
                                         val restored = outfitRepository
                                             ?.updateFavorite(undo.first, true)
                                         if (restored == null) {
-                                            // 失败保留撤销入口，用户能再试一次。
                                             favoriteRemoveNotice =
                                                 "撤销没成功，这套还没回到收藏里，可以再点撤销。"
                                         } else {
                                             favoriteRemoveNotice = null
-                                            favoriteUndo = null
+                                            if (favoriteUndo == undo) favoriteUndo = null
                                         }
                                     } catch (error: CancellationException) {
                                         throw error
@@ -4010,9 +3927,30 @@ fun WenwenApp(
                             }
                         }
                     },
+                    onUndoRemoveLike = {
+                        val undo = likeUndo
+                        if (undo != null) {
+                            scope.launch {
+                                try {
+                                    val restored = outfitRepository
+                                        ?.updateLiked(undo.first, true)
+                                    if (restored == null) {
+                                        likesMessage =
+                                            "撤销没成功，这套还没回到喜欢里，可以再点撤销"
+                                    } else {
+                                        likesMessage = null
+                                        if (likeUndo == undo) likeUndo = null
+                                    }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    likesMessage =
+                                        "撤销没成功，这套还没回到喜欢里，可以再点撤销"
+                                }
+                            }
+                        }
+                    },
                     onRemoveFavorite = { outfitId ->
-                        // 移除只清收藏标记落库，不删搭配、不动喜欢（Issue #167）；
-                        // 成功靠收藏流发射消失，失败保留卡片明示可再试。
                         val name = (favoritesState as? FavoritesUiState.Content)
                             ?.entries?.firstOrNull { it.id == outfitId }?.name
                             ?: "这套搭配"
@@ -4046,6 +3984,35 @@ fun WenwenApp(
                             }
                         }
                     },
+                    onRemoveLike = { outfitId ->
+                        val name = (likesState as? LikesUiState.Content)
+                            ?.entries?.firstOrNull { it.outfitId == outfitId }?.name
+                            ?: "这套搭配"
+                        if (outfitId !in removingLikeIds) {
+                            removingLikeIds = removingLikeIds + outfitId
+                            scope.launch {
+                                try {
+                                    val updated = outfitRepository
+                                        ?.updateLiked(outfitId, false)
+                                    if (updated == null) {
+                                        likesMessage =
+                                            "移除没成功，这套还在喜欢里，可以再试一次"
+                                    } else {
+                                        likesMessage = null
+                                        likeUndo = outfitId to name
+                                    }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    likesMessage =
+                                        "移除没成功，这套还在喜欢里，可以再试一次"
+                                } finally {
+                                    removingLikeIds =
+                                        removingLikeIds - outfitId
+                                }
+                            }
+                        }
+                    },
                     onOpenFavorite = { outfitId ->
                         val selected = if (demoSession) {
                             demoFavoriteEntries.firstOrNull { it.id == outfitId }
@@ -4070,7 +4037,6 @@ fun WenwenApp(
                                 ?.let { selectedTodayOutfit(it) }
                         }
                         if (selected == null) {
-                            // 所选套解析不到不拿今日套顶替（Issue #233）。
                             favoriteRemoveNotice =
                                 "这套单品都已删除，没法试穿，可以移除收藏"
                         } else {
@@ -4078,8 +4044,18 @@ fun WenwenApp(
                             openTryOn(selected)
                         }
                     },
-                    photoFileFor = photoFileFor,
-                    removingIds = removingFavoriteIds,
+                    onOpenLike = { outfitId ->
+                        val outfit = likedOutfits
+                            ?.firstOrNull { it.id == outfitId }
+                        val selected = outfit?.let { selectedTodayOutfit(it) }
+                        if (selected == null) {
+                            likesMessage =
+                                "这套单品都已删除，没法试穿，可以移除喜欢"
+                        } else {
+                            likesMessage = null
+                            openTryOn(selected)
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.Style) {

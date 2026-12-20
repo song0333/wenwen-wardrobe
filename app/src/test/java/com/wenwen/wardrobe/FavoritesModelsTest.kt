@@ -4,7 +4,6 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
-import com.wenwen.wardrobe.ui.favorites.favoriteSceneOf
 import com.wenwen.wardrobe.ui.favorites.favoritesUiState
 import com.wenwen.wardrobe.ui.favorites.toFavoriteEntry
 import java.time.ZoneId
@@ -81,14 +80,6 @@ class FavoritesModelsTest {
         assertNull(entry.detailLine)
     }
 
-    @Test
-    fun sceneOnlyFromDeterministicMatch() {
-        val tagged = listOf(item("a", "西装", tags = listOf("通勤")))
-        assertEquals("通勤", favoriteSceneOf(outfit(), tagged))
-        assertNull(favoriteSceneOf(outfit(), listOf(item("a", "西装"))))
-        val named = outfit().copy(name = "温柔约会")
-        assertEquals("约会", favoriteSceneOf(named, emptyList()))
-    }
 
     @Test
     fun stateLoadingEmptyErrorContent() {

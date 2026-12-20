@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
@@ -23,6 +24,8 @@ data class LikeEntry(
     val photoHash: String? = null,
     val dateLabel: String = "",
     @DrawableRes val imageRes: Int? = null,
+    /** 单品小图条，与收藏卡统一形态（Issue #294）。 */
+    val items: List<FavoriteItemThumb> = emptyList(),
 )
 
 /** 喜欢页四种状态互斥，判定在数据层，界面只负责显示（同衣橱页口径）。 */
@@ -52,8 +55,16 @@ fun Outfit.toLikeEntry(itemsById: Map<String, WardrobeItem>): LikeEntry {
         name = name,
         itemNames = present.joinToString(" · ") { it.name },
         hasMissingItem = present.size != itemIds.size,
-        photoHash = present.firstOrNull()?.photoHash?.takeIf { it.isNotBlank() },
+        photoHash = tryOnPhotoHash?.takeIf { it.isNotBlank() }
+            ?: present.firstNotNullOfOrNull { it.photoHash.takeIf { hash -> hash.isNotBlank() } },
         dateLabel = likeDateLabel(updatedAt),
+        items = present.take(4).map { item ->
+            FavoriteItemThumb(
+                id = item.id,
+                name = item.name,
+                photoHash = item.photoHash.takeIf { it.isNotBlank() },
+            )
+        },
     )
 }
 
@@ -134,6 +145,7 @@ val demoLikeEntries: List<LikeEntry> = listOf(
         hasMissingItem = true,
         dateLabel = "12月15日",
         imageRes = R.drawable.demo_item_coat,
+        items = demoLikeThumbs(),
     ),
     LikeEntry(
         outfitId = "outfit-weekend",
@@ -142,6 +154,7 @@ val demoLikeEntries: List<LikeEntry> = listOf(
         hasMissingItem = false,
         dateLabel = "12月12日",
         imageRes = R.drawable.demo_item_cardigan,
+        items = demoLikeThumbs(),
     ),
     LikeEntry(
         outfitId = "outfit-date",
@@ -150,5 +163,13 @@ val demoLikeEntries: List<LikeEntry> = listOf(
         hasMissingItem = false,
         dateLabel = "12月8日",
         imageRes = R.drawable.demo_item_skirt,
+        items = demoLikeThumbs(),
     ),
+)
+
+private fun demoLikeThumbs(): List<FavoriteItemThumb> = listOf(
+    FavoriteItemThumb("demo-coat", "驼色大衣", imageRes = R.drawable.demo_item_coat),
+    FavoriteItemThumb("demo-top", "奶白针织", imageRes = R.drawable.demo_item_top),
+    FavoriteItemThumb("demo-trousers", "浅灰直筒裤", imageRes = R.drawable.demo_item_trousers),
+    FavoriteItemThumb("demo-loafers", "乐福鞋", imageRes = R.drawable.demo_item_loafers),
 )

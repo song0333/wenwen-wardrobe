@@ -51,13 +51,14 @@ data class WenwenNavState(
                 fields += entry.route.name
                 fields += entry.itemId.orEmpty()
                 fields += entry.outfitId.orEmpty()
+                fields += entry.segment.name
             }
         }
         return fields.joinToString(separator = "") { "${it.length}:$it" }
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
 
         /** 恢复数据上限，异常长串直接回默认，不消耗资源解析。 */
         private const val MAX_ENCODED_LENGTH = 100_000
@@ -73,7 +74,19 @@ data class WenwenNavState(
          * 测试与预览的起始页构造三栈：Tab 页直接激活该 Tab；
          * 二级页压在今日栈上，返回回今日根页，与旧单栈口径一致。
          */
-        fun fromInitialEntry(entry: WenwenNavEntry): WenwenNavState {
+        fun fromInitialEntry(rawEntry: WenwenNavEntry): WenwenNavState {
+            // 旧收藏/喜欢起始页映射到合并页对应分段（Issue #294）
+            val entry = when (rawEntry.route) {
+                WenwenRoute.Favorites -> WenwenNavEntry(
+                    WenwenRoute.MyOutfits,
+                    segment = SavedOutfitSegment.Favorites,
+                )
+                WenwenRoute.Likes -> WenwenNavEntry(
+                    WenwenRoute.MyOutfits,
+                    segment = SavedOutfitSegment.Likes,
+                )
+                else -> rawEntry
+            }
             if (entry.route.isTab) return WenwenNavState(activeTab = entry.route)
             val stacks = defaultStacks().toMutableMap()
             stacks[WenwenRoute.Today] = listOf(
@@ -96,7 +109,10 @@ data class WenwenNavState(
                 val fields = decodeFields(raw) ?: return default()
                 var index = 0
                 fun next(): String? = fields.getOrNull(index++)
-                if (next()?.toIntOrNull() != CURRENT_SCHEMA_VERSION) return default()
+                val schema = next()?.toIntOrNull() ?: return default()
+                // v1 旧保存态兼容（Issue #294）：条目无分段字段，
+                // 旧收藏/喜欢路由映射到合并页对应分段。
+                if (schema != 1 && schema != CURRENT_SCHEMA_VERSION) return default()
                 val activeRoute = next()?.let { routeOrNull(it) } ?: return default()
                 // activeTab 不是 Tab 只回今日，合法的栈保留不丢
                 val activeTab = if (activeRoute.isTab) activeRoute else WenwenRoute.Today
@@ -115,18 +131,35 @@ data class WenwenNavState(
                         val routeName = next()
                         val itemId = next()
                         val outfitId = next()
-                        if (routeName == null || itemId == null || outfitId == null) {
+                        val segmentName = if (schema == CURRENT_SCHEMA_VERSION) next() else null
+                        if (routeName == null || itemId == null || outfitId == null ||
+                            (schema == CURRENT_SCHEMA_VERSION && segmentName == null)
+                        ) {
                             return default()
                         }
-                        val route = routeOrNull(routeName)
-                        if (route == null) {
+                        val rawRoute = routeOrNull(routeName)
+                        if (rawRoute == null) {
                             stackValid = false
                         } else if (stackValid) {
                             try {
+                                val segment = when (rawRoute) {
+                                    WenwenRoute.Favorites -> SavedOutfitSegment.Favorites
+                                    WenwenRoute.Likes -> SavedOutfitSegment.Likes
+                                    else -> segmentName?.let { name ->
+                                        SavedOutfitSegment.entries
+                                            .firstOrNull { it.name == name }
+                                    } ?: SavedOutfitSegment.Favorites
+                                }
+                                val route = when (rawRoute) {
+                                    WenwenRoute.Favorites, WenwenRoute.Likes ->
+                                        WenwenRoute.MyOutfits
+                                    else -> rawRoute
+                                }
                                 entries += WenwenNavEntry(
                                     route = route,
                                     itemId = itemId.ifEmpty { null },
                                     outfitId = outfitId.ifEmpty { null },
+                                    segment = segment,
                                 )
                             } catch (e: IllegalArgumentException) {
                                 stackValid = false
@@ -141,9 +174,17 @@ data class WenwenNavState(
                         // 重复同页截断到首次出现，与 navigate 退回已有层同口径，
                         // 保证恢复后同栈页面实例唯一、holder key 不串用
                         entries.fold(mutableListOf()) { acc, entry ->
-                            val existing = acc.indexOf(entry)
+                            val existing = if (entry.route == WenwenRoute.MyOutfits) {
+                                acc.indexOfFirst { it.route == WenwenRoute.MyOutfits }
+                            } else {
+                                acc.indexOf(entry)
+                            }
                             if (existing >= 0) {
                                 while (acc.size > existing + 1) acc.removeAt(acc.lastIndex)
+                                // 合并页保留最新分段（旧双页同栈时以靠上的一页为准）
+                                if (entry.route == WenwenRoute.MyOutfits) {
+                                    acc[existing] = entry
+                                }
                             } else {
                                 acc += entry
                             }

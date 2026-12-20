@@ -184,7 +184,7 @@ class FavoritesHostScreenTest {
         waitForText("我的搭配")
         composeRule.onNodeWithText("又收藏又喜欢").assertExists()
         composeRule.onNodeWithText("只喜欢的套").assertDoesNotExist()
-        composeRule.onNodeWithText("共 2 套").assertExists()
+        composeRule.onNodeWithText("收藏 2 套 · 喜欢 2 套").assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
         composeRule.onNodeWithText("驼色大衣通勤").assertDoesNotExist()
     }
@@ -197,7 +197,7 @@ class FavoritesHostScreenTest {
         val outfits = FakeOutfitRepository(listOf(favoriteOutfit()))
         setHost(items, outfits)
         waitForText("我的搭配")
-        composeRule.onNodeWithText("我的搭配").performClick()
+        composeRule.onNodeWithContentDescription("我的搭配").performClick()
         // 试穿页展示所选收藏套的真实单品，不拿今日搭配顶替；
         // 两件套分解视图不崩。
         waitForText("本套搭配")
@@ -220,7 +220,7 @@ class FavoritesHostScreenTest {
         setHost(items, outfits)
         waitForText("我的搭配")
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
-        waitForNoText("我的搭配")
+        waitForText("收藏 0 套 · 喜欢 1 套")
         val stored = outfits.outfits.value.single()
         assertFalse(stored.isFavorite)
         // 移除收藏不动喜欢，双列表独立。
@@ -242,10 +242,10 @@ class FavoritesHostScreenTest {
         waitForText("我的搭配")
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
         waitForText("移除没成功，这套还在收藏里，可以再试一次。")
-        composeRule.onNodeWithText("我的搭配").assertExists()
+        composeRule.onNodeWithContentDescription("我的搭配").assertExists()
         assertTrue(outfits.outfits.value.single().isFavorite)
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
-        waitForNoText("我的搭配")
+        waitForText("收藏 0 套 · 喜欢 0 套")
         assertFalse(outfits.outfits.value.single().isFavorite)
     }
 
@@ -257,9 +257,9 @@ class FavoritesHostScreenTest {
         )
         setHost(items, outfits)
         waitForText("这套里有单品已删除")
-        composeRule.onNodeWithContentDescription("移除这套收藏，我的搭配")
+        composeRule.onNodeWithContentDescription("移除收藏，我的搭配")
             .performClick()
-        waitForNoText("我的搭配")
+        waitForText("收藏 0 套 · 喜欢 0 套")
         assertFalse(outfits.outfits.value.single().isFavorite)
     }
 
@@ -268,8 +268,8 @@ class FavoritesHostScreenTest {
         val items = FakeItemRepository(emptyList())
         val outfits = FakeOutfitRepository(emptyList())
         setHost(items, outfits)
-        waitForText("还没有收藏，去洗牌看看，喜欢的整套存下来就会出现在这里。")
-        composeRule.onNodeWithText("共 0 套").assertExists()
+        waitForText("还没有收藏搭配。在搭配页保存的整套会出现在这里，存好以后穿。")
+        composeRule.onNodeWithText("收藏 0 套 · 喜欢 0 套").assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
     }
 
@@ -285,9 +285,9 @@ class FavoritesHostScreenTest {
         hostGeneration++
         waitForText("我的搭配")
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
-        waitForNoText("我的搭配")
+        waitForText("收藏 0 套 · 喜欢 0 套")
         hostGeneration++
-        waitForText("还没有收藏，去洗牌看看，喜欢的整套存下来就会出现在这里。")
+        waitForText("还没有收藏搭配。在搭配页保存的整套会出现在这里，存好以后穿。")
         assertEquals(false, outfits.outfits.value.single().isFavorite)
     }
 }
