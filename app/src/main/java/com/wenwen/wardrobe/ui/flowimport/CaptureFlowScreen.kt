@@ -256,6 +256,7 @@ fun CaptureFlowScreen(
                         }
                     },
                     onAdd = {
+                        retakeTargetId = null
                         if (!committing) {
                             onAlbumImport()
                             statusText = "从相册选多张，一次导入多件"
