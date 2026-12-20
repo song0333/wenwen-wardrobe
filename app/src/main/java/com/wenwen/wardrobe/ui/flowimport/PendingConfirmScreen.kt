@@ -1540,7 +1540,7 @@ private fun PendingForm(
     }
     Spacer(Modifier.height(4.dp))
     Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RequiredLabel(
@@ -1651,7 +1651,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
             .clickable(role = Role.Button) { onAccept() }
             .semantics { contentDescription = "$text 核对无误，接受原值" }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
