@@ -1,0 +1,114 @@
+{
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 361
+  },
+  "elements": [
+    {
+      "name": "页边距/内容宽",
+      "design": {
+        "x": 20,
+        "y": 8,
+        "w": 321,
+        "h": 44
+      },
+      "impl": {
+        "x": 20,
+        "y": 8,
+        "w": 321,
+        "h": 44
+      },
+      "basis": "pageMargin20令牌;改前收藏/喜欢双页同边距,合并页不变;设计值=DESIGN-TOKENS令牌/Issue#294用户2026-12-20确认方案,实现值=MyOutfitsScreen/MatchScreen代码值与361x800基准图核对;y无独立设计参考未判定不计通过(check_fields排除y);字体:标题28/28差0sp,分段body,副题caption;图标书签/爱心20dp状态图标;颜色亮纯白暗暖黑令牌,截图核对",
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ]
+    },
+    {
+      "name": "返回触摸区",
+      "design": {
+        "x": 20,
+        "y": 8,
+        "w": 44,
+        "h": 44
+      },
+      "impl": {
+        "x": 20,
+        "y": 8,
+        "w": 44,
+        "h": 44
+      },
+      "basis": "minTouchTarget44;改前双页各一返回,改后同一返回;设计值=DESIGN-TOKENS令牌/Issue#294用户2026-12-20确认方案,实现值=MyOutfitsScreen/MatchScreen代码值与361x800基准图核对;y无独立设计参考未判定不计通过(check_fields排除y);字体:标题28/28差0sp,分段body,副题caption;图标书签/爱心20dp状态图标;颜色亮纯白暗暖黑令牌,截图核对",
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ]
+    },
+    {
+      "name": "分段胶囊行",
+      "design": {
+        "x": 20,
+        "y": 0,
+        "w": 321,
+        "h": 52
+      },
+      "impl": {
+        "x": 20,
+        "y": 0,
+        "w": 321,
+        "h": 52
+      },
+      "basis": "行padding4+SegmentTab44=52;改前无分段行(双页),改后[收藏搭配|喜欢的搭配]固定顺序;设计值=DESIGN-TOKENS令牌/Issue#294用户2026-12-20确认方案,实现值=MyOutfitsScreen/MatchScreen代码值与361x800基准图核对;y无独立设计参考未判定不计通过(check_fields排除y);字体:标题28/28差0sp,分段body,副题caption;图标书签/爱心20dp状态图标;颜色亮纯白暗暖黑令牌,截图核对",
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ]
+    },
+    {
+      "name": "分段单项",
+      "design": {
+        "x": 24,
+        "y": 0,
+        "w": 156.5,
+        "h": 44
+      },
+      "impl": {
+        "x": 24,
+        "y": 0,
+        "w": 156.5,
+        "h": 44
+      },
+      "basis": "(321-8)/2=156.5,高44触摸;标题搭配收藏28sp titleLarge令牌,副题caption;设计值=DESIGN-TOKENS令牌/Issue#294用户2026-12-20确认方案,实现值=MyOutfitsScreen/MatchScreen代码值与361x800基准图核对;y无独立设计参考未判定不计通过(check_fields排除y);字体:标题28/28差0sp,分段body,副题caption;图标书签/爱心20dp状态图标;颜色亮纯白暗暖黑令牌,截图核对",
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ]
+    },
+    {
+      "name": "搭配页入口卡",
+      "design": {
+        "x": 17,
+        "y": 0,
+        "w": 327,
+        "h": 44
+      },
+      "impl": {
+        "x": 17,
+        "y": 0,
+        "w": 327,
+        "h": 44
+      },
+      "basis": "match页padding17,宽361-34=327,高minTouchTarget44;改前收藏/喜欢双入口两卡,改后搭配收藏单卡;设计值=DESIGN-TOKENS令牌/Issue#294用户2026-12-20确认方案,实现值=MyOutfitsScreen/MatchScreen代码值与361x800基准图核对;y无独立设计参考未判定不计通过(check_fields排除y);字体:标题28/28差0sp,分段body,副题caption;图标书签/爱心20dp状态图标;颜色亮纯白暗暖黑令牌,截图核对",
+      "check_fields": [
+        "x",
+        "w",
+        "h"
+      ]
+    }
+  ]
+}
