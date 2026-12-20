@@ -3501,6 +3501,10 @@ fun WenwenApp(
                     },
                     externalFilterRequest = wardrobeFilterRequest,
                     photoFileFor = photoFileFor,
+                    itemPhotosFor = { itemId ->
+                        itemPhotoRepository?.getPhotos(itemId).orEmpty()
+                    },
+                    reduceMotion = reduceMotion,
                     // Issue #236：待确认横幅读真实队列，长按编辑直达编辑页，
                     // 用它搭把单品带进搭配页对应部位（锁定部位先解锁再换，
                     // 这是用户亲手选的件），再切搭配 Tab。

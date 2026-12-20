@@ -73,11 +73,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenBottomContentPadding
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -88,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.GarmentLength
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.Pattern
@@ -156,7 +161,9 @@ fun WardrobeScreen(
      * 消费后只改分类并回顶，搜索与更多筛选保留，不靠重挂清状态。
      */
     externalFilterRequest: Pair<Long, WardrobeFilter>? = null,
-    /** 减少动效（Issue #255）：胶囊收放直接切换，不动画。 */
+    /** 长按预览按单品 id 读照片组（Issue #292），宿主走照片仓库。 */
+    itemPhotosFor: suspend (String) -> List<ItemPhoto> = { emptyList() },
+    /** 减少动效（Issue #255/#292）：胶囊收放与预览翻图直接切换，不动画。 */
     reduceMotion: Boolean = false,
     /** 只有 Preview/截图显式注入收起态时为 true，生产恒 false。 */
     initialSearchCollapsed: Boolean = false,
@@ -306,6 +313,17 @@ fun WardrobeScreen(
         savedState = next
         scrollAnchor = WardrobeScrollAnchor()
         scope.launch { gridState.scrollToItem(0) }
+    }
+    var previewEntry by remember { mutableStateOf<WardrobeEntry?>(null) }
+    var previewPhotos by remember { mutableStateOf<List<ItemPhoto>>(emptyList()) }
+    var previewPhotosLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(previewEntry?.id) {
+        val entry = previewEntry ?: return@LaunchedEffect
+        previewPhotos = emptyList()
+        previewPhotosLoaded = false
+        previewPhotos = runCatching { itemPhotosFor(entry.id) }
+            .getOrDefault(emptyList())
+        previewPhotosLoaded = true
     }
     var consumedFilterSeq by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(externalFilterRequest) {
@@ -571,12 +589,44 @@ fun WardrobeScreen(
                                     { use(entry.id) }
                                 },
                                 onDelete = { onDeleteRequested(entry.id) },
+                                onPreview = { previewEntry = entry },
                             )
                         }
                     }
                 }
             }
             }
+        }
+        previewEntry?.let { entry ->
+            WardrobeLongPressPreview(
+                entry = entry,
+                photos = previewPhotos,
+                photosLoaded = previewPhotosLoaded,
+                isDemo = isDemo,
+                reduceMotion = reduceMotion,
+                photoFileFor = photoFileFor,
+                onDismiss = { previewEntry = null },
+                onOpenDetail = {
+                    previewEntry = null
+                    onOpenItem(entry.id)
+                },
+                onEdit = onEditItem?.let { edit ->
+                    {
+                        previewEntry = null
+                        edit(entry.id)
+                    }
+                },
+                onUseInOutfit = onUseInOutfit?.let { use ->
+                    {
+                        previewEntry = null
+                        use(entry.id)
+                    }
+                },
+                onDelete = {
+                    previewEntry = null
+                    onDeleteRequested(entry.id)
+                },
+            )
         }
         if (actionMessage != null) {
             Row(
@@ -1286,16 +1336,20 @@ private fun WardrobeItemCell(
     onEdit: (() -> Unit)? = null,
     onUseInOutfit: (() -> Unit)? = null,
     onDelete: () -> Unit,
+    onPreview: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
-    var menuOpen by remember(entry.id) { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var confirmDelete by remember(entry.id) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .padding(bottom = 0.dp)
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = { menuOpen = true },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPreview()
+                },
             )
             .semantics {
                 role = Role.Button
@@ -1305,6 +1359,21 @@ private fun WardrobeItemCell(
                         } else {
                             ""
                         }
+                customActions = buildList {
+                    add(CustomAccessibilityAction("预览照片") { onPreview(); true })
+                    add(CustomAccessibilityAction("查看详情") { onClick(); true })
+                    if (onEdit != null) {
+                        add(CustomAccessibilityAction("编辑") { onEdit(); true })
+                    }
+                    if (onUseInOutfit != null) {
+                        add(CustomAccessibilityAction("用它搭") {
+                            onUseInOutfit(); true
+                        })
+                    }
+                    add(CustomAccessibilityAction("删除") {
+                        confirmDelete = true; true
+                    })
+                }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -1362,40 +1431,6 @@ private fun WardrobeItemCell(
                             },
                     )
                 }
-            }
-            // 长按操作单（Issue #236）：编辑、用它搭、删除（红色），
-            // 删除先弹统一风格确认弹窗，确认后仍有撤销条兜底。
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                if (onEdit != null) {
-                    DropdownMenuItem(
-                        text = { Text("编辑") },
-                        onClick = {
-                            menuOpen = false
-                            onEdit()
-                        },
-                    )
-                }
-                if (onUseInOutfit != null) {
-                    DropdownMenuItem(
-                        text = { Text("用它搭") },
-                        onClick = {
-                            menuOpen = false
-                            onUseInOutfit()
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            "删除",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        confirmDelete = true
-                    },
-                )
             }
             if (confirmDelete) {
                 AlertDialog(
