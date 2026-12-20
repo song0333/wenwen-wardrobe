@@ -147,7 +147,7 @@ class TagParamsLayers298ScreenTest {
         assertTrue("accept right=${accept.right}", accept.right <= 341f)
         assertTrue("accept width=${accept.width}", accept.width >= 64f)
         assertTrue("accept height=${accept.height}", accept.height >= 44f)
-        val delete = composeRule.onNodeWithText("删除这件")
+        val delete = composeRule.onNodeWithText("删除这件", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("delete left=${delete.left}", delete.left >= 0f)
         assertTrue("delete right=${delete.right}", delete.right <= 341f)
@@ -273,7 +273,7 @@ class TagParamsLayers298At800ScreenTest {
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("accept right=${accept.right}", accept.right <= 341f)
         assertTrue("accept width=${accept.width}", accept.width >= 64f)
-        val delete = composeRule.onNodeWithText("删除这件")
+        val delete = composeRule.onNodeWithText("删除这件", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("delete right=${delete.right}", delete.right <= 341f)
         assertTrue("delete height=${delete.height}", delete.height <= 24f)
