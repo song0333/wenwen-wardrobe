@@ -758,9 +758,8 @@ fun PendingConfirmScreen(
             if (item.canConfirm && item.unverifiedRequiredFields.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "必填还有${item.unverifiedRequiredFields.joinToString("、") { it.label }}" +
-                        "请核对：核对无误点「核对无误」，改完也算核对；" +
-                        "没核对的件批量确认会跳过",
+                    "必填${item.unverifiedRequiredFields.joinToString("、") { it.label }}" +
+                        "请核对：点核对无误或改值，批量会跳过未核对",
                     style = WenwenTokens.Typography.caption,
                     color = colors.accentCamel,
                     textAlign = TextAlign.Center,
@@ -796,12 +795,6 @@ fun PendingConfirmScreen(
                 ) {
                     if (controller.moveIn(orderIds, 1)) refresh(null)
                 }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
                 PendingNavText("回总览", enabled = !confirming) {
                     inDetail = false
                     refresh(null)
@@ -1601,7 +1594,7 @@ private fun PendingForm(
 private fun RequiredLabel(text: String, uncertain: Boolean) {
     val colors = LocalWenwenColors.current
     Text(
-        text + if (uncertain) " · 请核对" else "",
+        text.substringBefore("（") + if (uncertain) " · 请核对" else " · 必填",
         style = WenwenTokens.Typography.caption.copy(
             fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal,
         ),
