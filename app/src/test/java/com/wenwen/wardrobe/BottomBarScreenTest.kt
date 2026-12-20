@@ -229,7 +229,10 @@ class BottomBarScreenTest {
                 androidx.compose.ui.semantics.SemanticsActions.OnClick,
             )
         composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("返回")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
