@@ -1,0 +1,34 @@
+# Example configuration only. NOT DEPLOYED.
+# Copy to wrangler.toml at deployment time (after the #262 contract/cost
+# decision, a domain decision, and the user's explicit approval), fill in
+# the real D1 database id, and set secrets with `wrangler secret put`.
+# Never commit a real wrangler.toml with ids, never put tokens in this file.
+name = "wenwen-tryon-queue"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# No routes / custom domain here on purpose: workers.dev subdomain vs
+# custom domain is undecided (#262). Do not hardcode a production address
+# in the App before that decision.
+
+[vars]
+# Soft per-token rate limit (per isolate, per minute). See README limits.
+RATE_LIMIT_PER_MINUTE = "120"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wenwen-tryon-queue"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "wenwen-tryon-queue-photos"
+
+# Scheduled sweep: expire queued (7d) / result_ready (3d), recover claim
+# leases (2h), retry pending object deletes.
+[triggers]
+crons = ["*/15 * * * *"]
+
+# Secrets (set via `wrangler secret put`, never in this file):
+#   APP_TOKEN       App-side bearer token
+#   OPERATOR_TOKEN  side-chat operator bearer token (must differ)
