@@ -367,7 +367,7 @@ internal fun WardrobeLongPressPreview(
     if (embeddedForScreenshot) {
         Box(
             modifier = Modifier.fillMaxSize()
-                .background(colors.scrim)
+                .background(colors.pageBackground)
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) { previewContent() }
