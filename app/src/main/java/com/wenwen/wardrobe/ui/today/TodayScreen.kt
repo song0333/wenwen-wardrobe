@@ -529,7 +529,9 @@ private fun TodayOutfitSection(
                 onWeatherClick = onWeatherClick,
                 weatherNotice = weatherNotice,
             )
-            Spacer(Modifier.height(6.dp))
+            // 段内间距收紧共 16dp（终审 P2）：整屏含状态栏时
+            // 收藏这套文案也要完整露在底栏上方，不被玻璃栏遮挡。
+            Spacer(Modifier.height(2.dp))
         }
         TryOnHero(
             outfit = outfit,
@@ -551,7 +553,7 @@ private fun TodayOutfitSection(
                 }
             },
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         // 底部不喜欢/喜欢按钮与左右滑等价（Issue #150/#232）：
         // 点按同样飞出大卡并渐显标记，动画后才提交喜好。
         Row(
@@ -584,7 +586,7 @@ private fun TodayOutfitSection(
                 },
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -630,7 +632,7 @@ private fun TodayOutfitSection(
             photoFileFor = photoFileFor,
             onItemClick = { item -> onOpenItem(item.id) },
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         // 就穿这套：整宽黑按钮（暗色奶油），高 48，设计图约 38，
         // 触摸目标不小于 44，取 48 保首屏四入口全露。
         Box(
@@ -677,7 +679,7 @@ private fun TodayOutfitSection(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         SecondaryEntries(
             favorited = controller.favorited,
             onFavoriteClick = {
