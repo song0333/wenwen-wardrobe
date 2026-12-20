@@ -17,8 +17,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
-  existsSync, mkdtempSync, readFileSync, readdirSync, rmSync,
-  statSync, symlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -280,6 +280,28 @@ async function main() {
     await cliOk(["fail", linkId, "--reason", "本地验证结束，清理演示请求"]);
     assert.equal(store.objects.size, 0);
     pass("负例：状态目录是仓库外符号链接指向仓库内时同样被拒");
+
+    // File-level symlink: download dir outside the repo, but the target
+    // filename inside it is a symlink into the repo. Writing must not
+    // follow it; the link itself is replaced by a regular file.
+    const fileLinkId = "tryon-0000e2e7";
+    const { person: fileLinkPerson } = await createRequest(fileLinkId, "person-g", "item-g");
+    await cliOk(["claim", fileLinkId]);
+    const customDir = join(work, "custom-download");
+    mkdirSync(customDir);
+    const repoTarget = join(HERE, "symlink-target-should-not-exist.png");
+    symlinkSync(repoTarget, join(customDir, "input-0-person.png"));
+    await cliOk(["download", fileLinkId, "--dir", customDir]);
+    const landedInRepo = existsSync(repoTarget);
+    if (landedInRepo) rmSync(repoTarget, { force: true });
+    assert.equal(landedInRepo, false, "photo bytes must not follow file symlink into repo");
+    const landed = join(customDir, "input-0-person.png");
+    assert.equal(lstatSync(landed).isSymbolicLink(), false);
+    assert.equal(sha(readFileSync(landed)), sha(fileLinkPerson));
+    await cliOk(["fail", fileLinkId, "--reason", "本地验证结束，清理演示请求"]);
+    assert.equal(existsSync(landed), false, "custom-dir downloads cleaned on fail");
+    assert.equal(store.objects.size, 0);
+    pass("负例：下载文件名是符号链接指向仓库时不跟随写入，链接被普通文件替代");
 
     // ------------------------------------------------ secret hygiene
     const allOutput = cliOutputs.join("\n");

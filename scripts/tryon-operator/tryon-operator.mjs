@@ -185,12 +185,23 @@ function assertStateDirSafe(dir) {
       "去掉 TRYON_OPERATOR_STATE_DIR 用默认临时目录，或指向仓库外的临时目录。");
 }
 
+/** Write bytes to `file` without following a pre-existing symlink at
+ *  that path: unlink whatever is there first (a symlink is removed
+ *  itself, its target untouched), then create exclusively. Without
+ *  this, a planted input-0-person.png symlink in an outside download
+ *  dir could redirect photo bytes into the repo despite the dir guard. */
+function writeFileNoFollow(file, bytes) {
+  rmSync(file, { force: true });
+  writeFileSync(file, bytes, { mode: 0o600, flag: "wx" });
+  try { chmodSync(file, 0o600); } catch { /* best effort */ }
+}
+
 function saveState(dir, state) {
   assertStateDirSafe(dir);
   ensurePrivateDir(dir);
   const file = stateFile(dir, state.id);
   const tmp = `${file}.tmp-${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(state, null, 2), { mode: 0o600 });
+  writeFileNoFollow(tmp, JSON.stringify(state, null, 2));
   renameSync(tmp, file);
   try { chmodSync(file, 0o600); } catch { /* best effort */ }
 }
@@ -437,8 +448,7 @@ async function cmdDownload(client, dir, id, flags) {
     if (!type || type.contentType !== input.contentType)
       throw new CliError(`输入 ${input.index} 文件头与清单类型对不上，不要生成，fail 写明原因。`, 2);
     const file = join(targetDir, `input-${input.index}-${input.role}.${type.ext}`);
-    writeFileSync(file, bytes, { mode: 0o600 });
-    try { chmodSync(file, 0o600); } catch { /* best effort */ }
+    writeFileNoFollow(file, bytes);
     saved.push({ index: input.index, role: input.role, file, size: bytes.length, sha256: digest });
   }
   state.downloadDir = targetDir;
