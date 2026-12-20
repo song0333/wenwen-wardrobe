@@ -251,7 +251,7 @@ fun WenwenApp(
      * 应用更新页。序号消费后记入可保存状态，旋转或恢复不重放；
      * 普通启动为空，不重置当前页面。
      */
-    externalOpenRouteRequest: Pair<Int, String>? = null,
+    externalOpenRouteRequest: Pair<Long, String>? = null,
 ) {
     val context = LocalContext.current
     // 导航状态可保存（Issue #183）：三 Tab 独立栈，进程被杀恢复上次
@@ -265,7 +265,7 @@ fun WenwenApp(
     // 再 removeState。组合完成前旧 provider 还在，直接删会被它
     // 离开组合时重新保存回来，旧滚动就复活了。
     var pendingHolderRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var consumedOpenRouteSeq by rememberSaveable { mutableStateOf(0) }
+    var consumedOpenRouteSeq by rememberSaveable { mutableStateOf(0L) }
     val navigator = remember {
         WenwenNavigator(navState) { next ->
             // 栈里明确移除的页面清掉 holder 状态，再进同页不复活旧滚动；

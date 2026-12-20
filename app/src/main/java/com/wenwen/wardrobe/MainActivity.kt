@@ -33,15 +33,14 @@ class MainActivity : ComponentActivity() {
 
     // 通知直达请求（Issue #238）：序号加路由，冷启读启动 Intent，
     // 热启 onNewIntent 递增序号；宿主消费后不重放。
-    private var openRouteRequest by mutableStateOf<Pair<Int, String>?>(null)
-    private var openRouteSeq = 0
+    private var openRouteRequest by mutableStateOf<Pair<Long, String>?>(null)
 
     private fun captureOpenRoute(intent: Intent?) {
         val route = NotificationOpenRoute.parse(
             intent?.getStringExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE),
         ) ?: return
-        openRouteSeq++
-        openRouteRequest = openRouteSeq to route
+        // 序号用时间戳：Activity 重建后不与宿主已消费序号撞号被丢弃。
+        openRouteRequest = System.currentTimeMillis() to route
     }
 
     override fun onNewIntent(intent: Intent) {
