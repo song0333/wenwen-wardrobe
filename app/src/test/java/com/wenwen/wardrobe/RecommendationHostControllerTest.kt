@@ -16,7 +16,7 @@ import com.wenwen.wardrobe.ui.navigation.seasonOfMonth
 import com.wenwen.wardrobe.ui.navigation.recommendedOutfitId
 import com.wenwen.wardrobe.ui.navigation.shuffleDeckOf
 import com.wenwen.wardrobe.ui.navigation.todayDisplayFor
-import GarmentKind
+import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.TodayUiState
