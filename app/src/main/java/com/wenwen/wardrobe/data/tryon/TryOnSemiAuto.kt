@@ -129,6 +129,13 @@ object TryOnSemiAuto {
         }
     }
 
+    /** 上传内容指纹：角色与照片哈希序列的哈希，重试同 id 必须一致。 */
+    fun uploadContentHash(photos: List<UploadPhoto>): String =
+        sha256Hex(
+            photos.joinToString("|") { "${it.role}:${it.sha256}" }
+                .toByteArray(Charsets.UTF_8),
+        )
+
     fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }

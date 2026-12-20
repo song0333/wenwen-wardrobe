@@ -70,6 +70,8 @@ data class TryOnRemoteRecord(
     val cancelUnconfirmed: Boolean = false,
     val failureReason: String? = null,
     val updatedAtMillis: Long = 0L,
+    /** 首次上传内容哈希，重试必须同内容，避免同 id 不同哈希冲突。 */
+    val contentHash: String? = null,
 )
 
 data class TryOnConsentRecord(
@@ -211,6 +213,8 @@ class TryOnSemiAutoStore(
         append(",\"failureReason\":")
             .append(record.failureReason?.let { TryOnSemiAuto.jsonQuote(it) } ?: "null")
         append(",\"updatedAtMillis\":").append(record.updatedAtMillis)
+        append(",\"contentHash\":")
+            .append(record.contentHash?.let { TryOnSemiAuto.jsonQuote(it) } ?: "null")
         append('}')
     }
 
@@ -231,6 +235,7 @@ class TryOnSemiAutoStore(
             cancelUnconfirmed = boolField("cancelUnconfirmed"),
             failureReason = TryOnSemiAuto.jsonStringField(line, "failureReason"),
             updatedAtMillis = updated,
+            contentHash = TryOnSemiAuto.jsonStringField(line, "contentHash"),
         )
     }
 

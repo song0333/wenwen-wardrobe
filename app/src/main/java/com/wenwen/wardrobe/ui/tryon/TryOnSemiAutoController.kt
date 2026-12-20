@@ -24,6 +24,9 @@ class TryOnSemiAutoController(
         TryOnManualQueueController.isSupportedImageFile(it)
     },
 ) {
+    /** 上传、刷新、取消、撤回串行，避免网络返回覆盖取消终态。 */
+    private val lock = Any()
+
     fun config(): TryOnSemiAuto.Config = store.loadConfig()
     fun saveConfig(config: TryOnSemiAuto.Config) = store.saveConfig(config)
     fun consent(): TryOnConsentRecord = store.loadConsent()
@@ -47,6 +50,13 @@ class TryOnSemiAutoController(
      * 未同意、未配置、无真实单品照都在这里诚实拦下，不发网络请求。
      */
     fun upload(
+        request: TryOnRequest,
+        personJpeg: ByteArray?,
+        itemJpegs: List<ByteArray>,
+        nowMillis: Long,
+    ): Outcome = synchronized(lock) { uploadLocked(request, personJpeg, itemJpegs, nowMillis) }
+
+    private fun uploadLocked(
         request: TryOnRequest,
         personJpeg: ByteArray?,
         itemJpegs: List<ByteArray>,
@@ -75,16 +85,30 @@ class TryOnSemiAutoController(
             itemJpegs.take(TryOnSemiAuto.MAX_PHOTOS - 1)
                 .map { TryOnSemiAuto.UploadPhoto("item", it) }
         TryOnSemiAuto.validateUpload(photos)?.let { return Outcome.Failed(it) }
+        val contentHash = TryOnSemiAuto.uploadContentHash(photos)
+        if (existing?.contentHash != null && existing.contentHash != contentHash) {
+            return Outcome.Failed(
+                "这条请求之前发过但结果还没确认，照片已经换了，不能用同一条请求重发。" +
+                    "先刷新看状态，或取消这条再重新建一条",
+                existing,
+            )
+        }
         // 先落本地远程记录再上传，上传中断、App 被杀都不丢请求。
         val local = (existing ?: TryOnRemoteRecord(request.id)).copy(
             state = TryOnRemoteState.LOCAL_PENDING,
             updatedAtMillis = nowMillis,
+            contentHash = contentHash,
         )
         store.upsertRecord(local)
         val response = try {
             client.createRequest(request.id, request.outfitId, request.itemNames, photos)
         } catch (e: Exception) {
-            return Outcome.Failed(TryOnSemiAuto.friendlyError(null, null), local)
+            // 响应丢失时服务端可能已接收，不说成确定没发出去。
+            return Outcome.Failed(
+                "发送结果还没确认，照片可能已经在队列排队。先点刷新试穿队列看状态，" +
+                    "确认没排上再重试，不要同时手动转发同一套，避免 Marley 收到两份",
+                local,
+            )
         }
         if (!response.isSuccess) {
             // 服务端终态（如已取消墓碑）如实收敛，不复活。
@@ -113,7 +137,10 @@ class TryOnSemiAutoController(
      * 轮询一条请求：查状态、收敛、result_ready 时下载校验导入并 ack，
      * ackPending 时补发 ack。无待处理时调用方不调本方法，零请求。
      */
-    fun refresh(requestId: String, nowMillis: Long): Outcome {
+    fun refresh(requestId: String, nowMillis: Long): Outcome =
+        synchronized(lock) { refreshLocked(requestId, nowMillis) }
+
+    private fun refreshLocked(requestId: String, nowMillis: Long): Outcome {
         val local = store.recordFor(requestId)
             ?: return Outcome.Failed("这条请求不在半自动队列里")
         if (!config().isConfigured) {
@@ -123,7 +150,7 @@ class TryOnSemiAutoController(
             return ackPending(local, nowMillis)
         }
         if (local.cancelUnconfirmed) {
-            return cancel(requestId, nowMillis)
+            return cancelLocked(requestId, nowMillis)
         }
         if (local.state.isTerminal) {
             return Outcome.Ok("请求 $requestId：${local.state.label}。", local)
@@ -143,7 +170,9 @@ class TryOnSemiAutoController(
                 return Outcome.Ok("请求 $requestId：${next.state.label}。", next)
             }
             return Outcome.Failed(
-                TryOnSemiAuto.friendlyError(response.status, response.errorCode), local,
+                "状态还没刷新成功，请求还在队列里，稍后再刷新。" +
+                    TryOnSemiAuto.friendlyError(response.status, response.errorCode),
+                local,
             )
         }
         val remote = response.remoteState
@@ -244,13 +273,16 @@ class TryOnSemiAutoController(
     }
 
     /** 取消排队请求。通知失败本地如实提示删除未确认，不假装已删。 */
-    fun cancel(requestId: String, nowMillis: Long): Outcome {
+    fun cancel(requestId: String, nowMillis: Long): Outcome =
+        synchronized(lock) { cancelLocked(requestId, nowMillis) }
+
+    private fun cancelLocked(requestId: String, nowMillis: Long): Outcome {
         val local = store.recordFor(requestId)
             ?: return Outcome.Failed("这条请求不在半自动队列里")
         if (local.state == TryOnRemoteState.DONE && !local.ackPending) {
             return Outcome.Failed("请求 $requestId 已经完成，没法取消", local)
         }
-        if (local.state.isTerminal && !local.cancelUnconfirmed) {
+        if (local.state.isTerminal && !local.cancelUnconfirmed && !local.ackPending) {
             return Outcome.Ok("请求 $requestId：${local.state.label}。", local)
         }
         if (local.state == TryOnRemoteState.LOCAL_PENDING && !local.cancelUnconfirmed) {
@@ -311,16 +343,19 @@ class TryOnSemiAutoController(
      * 撤回同意：先记撤回时间，再逐个取消非终态请求。
      * 取消失败的明示计数，不假装撤回干净。已下载结果不受影响。
      */
-    fun revokeConsent(nowMillis: Long): Outcome {
+    fun revokeConsent(nowMillis: Long): Outcome =
+        synchronized(lock) { revokeConsentLocked(nowMillis) }
+
+    private fun revokeConsentLocked(nowMillis: Long): Outcome {
         store.recordRevoke(nowMillis)
         val active = store.loadRecords().filter {
-            it.state.isActive || it.cancelUnconfirmed
+            it.state.isActive || it.cancelUnconfirmed || it.ackPending
         }
         var unconfirmed = 0
         for (record in active) {
-            val outcome = cancel(record.id, nowMillis)
+            val outcome = cancelLocked(record.id, nowMillis)
             val after = store.recordFor(record.id)
-            if (after?.cancelUnconfirmed == true) unconfirmed++
+            if (after?.cancelUnconfirmed == true || after?.ackPending == true) unconfirmed++
             if (outcome is Outcome.Failed) unconfirmed++
         }
         return if (unconfirmed == 0) {

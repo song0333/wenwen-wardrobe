@@ -495,4 +495,44 @@ class TryOnSemiAutoControllerTest {
         assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
         assertEquals(TryOnRemoteState.CANCELLED, controller.recordFor("tryon-0123abcd")?.state)
     }
+
+    @Test fun retryWithChangedPhotosRefused() {
+        val transport = FakeTransport().apply {
+            createResponse = TryOnHttpResponse(503, "{}")
+        }
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        controller.upload(request(), jpeg, listOf(jpeg), now)
+        val changed = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 9, 9, 9)
+        val outcome = controller.upload(request(), changed, listOf(jpeg), now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(
+            (outcome as TryOnSemiAutoController.Outcome.Failed).message.contains("结果还没确认"),
+        )
+        assertEquals(1, transport.calls.count { it.startsWith("create") })
+        // 同内容重试放行
+        transport.createResponse = TryOnHttpResponse(201, "{\"status\":\"queued\"}")
+        assertTrue(
+            controller.upload(request(), jpeg, listOf(jpeg), now)
+                is TryOnSemiAutoController.Outcome.Ok,
+        )
+    }
+
+    @Test fun revokeCleansAckPendingResult() {
+        val transport = FakeTransport()
+        val (controller, store, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        store.upsertRecord(
+            TryOnRemoteRecord(
+                "tryon-0123abcd", TryOnRemoteState.DONE, ackPending = true,
+            ),
+        )
+        val outcome = controller.revokeConsent(now + 10)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Ok)
+        assertTrue(transport.calls.any { it.endsWith("/cancel") })
+        assertFalse(controller.recordFor("tryon-0123abcd")!!.ackPending)
+        assertEquals(TryOnRemoteState.CANCELLED, controller.recordFor("tryon-0123abcd")?.state)
+    }
 }
