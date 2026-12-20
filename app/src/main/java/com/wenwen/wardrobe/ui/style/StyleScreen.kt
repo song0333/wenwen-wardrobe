@@ -171,7 +171,7 @@ private fun StyleContent(profile: StyleProfile) {
 
     if (profile.tags.isNotEmpty()) {
         Spacer(sectionSpacer())
-        SectionTitle("常见风格")
+        SectionTitle("衣橱风格")
         Spacer(Modifier.height(14.dp))
         // 设计图两行排布：第一行三枚，第二行三枚，行距 9
         profile.tags.chunked(3).forEachIndexed { rowIndex, rowTags ->
@@ -184,7 +184,7 @@ private fun StyleContent(profile: StyleProfile) {
 
     if (profile.colors.isNotEmpty()) {
         Spacer(sectionSpacer())
-        SectionTitle("常见颜色")
+        SectionTitle("衣橱颜色")
         Spacer(Modifier.height(20.dp))
         Row(
             Modifier.fillMaxWidth(),
@@ -195,13 +195,16 @@ private fun StyleContent(profile: StyleProfile) {
             },
         ) {
             profile.colors.forEach { color ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
                     Box(
                         Modifier.size(54.dp)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(swatchColor(color.colorTier))
                             .border(1.dp, LocalWenwenColors.current.iconBackground, WenwenTokens.Radius.capsule)
-                            .semantics { contentDescription = "常见颜色 ${color.name}" },
+                            .semantics { contentDescription = "衣橱颜色 ${color.name}" },
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -254,7 +257,9 @@ private fun StyleTagChip(tag: StyleTag) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
-            .semantics { contentDescription = "常见风格 ${tag.label}" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = "衣橱风格 ${tag.label}"
+            },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -293,7 +298,7 @@ private fun CategoryRow(category: StyleCategory) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth().height(18.dp)
-            .semantics { contentDescription = "${category.name}，占比 ${category.percent}%" },
+            .semantics { contentDescription = "${category.name}，占比 ${category.percentLabel}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -315,7 +320,7 @@ private fun CategoryRow(category: StyleCategory) {
             )
         }
         Text(
-            "${category.percent}%",
+            category.percentLabel,
             style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
             color = colors.textPrimary,
             maxLines = 1,

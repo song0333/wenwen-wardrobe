@@ -127,7 +127,7 @@ class StyleProfileTest {
         val profile = content(styleUiState(items, loadFailed = false))
         assertEquals(listOf("驼色", "奶白", "黑色"), profile.colors.map { it.name })
         assertEquals(listOf(0, 1, 3), profile.colors.map { it.colorTier })
-        assertTrue(profile.summary.contains("常见颜色是驼色、奶白"))
+        assertTrue(profile.summary.contains("颜色最多的是驼色、奶白"))
     }
 
     @Test fun styleTagsCountedOncePerItemAndRanked() {
@@ -140,7 +140,7 @@ class StyleProfileTest {
         val profile = content(styleUiState(items, loadFailed = false))
         // 温柔与通勤各 2 件，并列按枚举序温柔在前。
         assertEquals(listOf("温柔", "通勤"), profile.tags.map { it.label })
-        assertTrue(profile.summary.contains("常见风格偏温柔、通勤"))
+        assertTrue(profile.summary.contains("风格最多的是温柔、通勤"))
     }
 
     @Test fun missingDimensionsStayEmptyForSectionHiding() {
@@ -150,9 +150,18 @@ class StyleProfileTest {
         assertTrue(profile.tags.isEmpty())
         assertTrue(profile.colors.isEmpty())
         assertEquals(listOf(StyleCategory("上衣", 100)), profile.categories)
-        assertTrue(!profile.summary.contains("常见颜色"))
-        assertTrue(!profile.summary.contains("常见风格"))
+        assertTrue(!profile.summary.contains("颜色最多"))
+        assertTrue(!profile.summary.contains("风格最多"))
         assertTrue(!profile.summary.contains("件数还不多"))
+    }
+
+    @Test fun tinyCategoryPercentLabelIsNotZero() {
+        // 200 件上衣加 1 件鞋：鞋真实存在但占比四舍五入为 0，展示小于 1%。
+        val items = List(200) { item(Category.TOP) } + item(Category.SHOES)
+        val profile = content(styleUiState(items, loadFailed = false))
+        val shoes = profile.categories.first { it.name == "鞋" }
+        assertEquals(0, shoes.percent)
+        assertEquals("<1%", shoes.percentLabel)
     }
 
     @Test(expected = IllegalArgumentException::class)

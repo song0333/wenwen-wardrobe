@@ -19,6 +19,9 @@ data class StyleCategory(val name: String, val percent: Int) {
     init {
         require(percent in 0..100) { "品类占比必须在 0 到 100 之间" }
     }
+
+    /** 展示文案。真实存在但四舍五入为 0 的品类写小于 1%，不写 0%。 */
+    val percentLabel: String get() = if (percent == 0) "<1%" else "$percent%"
 }
 
 /**
@@ -126,11 +129,11 @@ private fun styleSummary(
     val topPercent = (topCount * 100.0 / total).roundToInt()
     val text = StringBuilder("衣橱里共 $total 件，占比最高的是$topNames（$topPercent%）")
     if (colors.isNotEmpty()) {
-        text.append("，常见颜色是")
+        text.append("，颜色最多的是")
         text.append(colors.take(2).joinToString("、") { it.name })
     }
     if (tags.isNotEmpty()) {
-        text.append("，常见风格偏")
+        text.append("，风格最多的是")
         text.append(tags.take(2).joinToString("、") { it.label })
     }
     text.append("。")
