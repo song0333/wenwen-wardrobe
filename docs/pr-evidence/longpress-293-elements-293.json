@@ -19,7 +19,7 @@
         "w": 320,
         "h": 544.9
       },
-      "basis": "设计参考 docs/DESIGN-TOKENS.md pageMargin 20dp（卡左右边距），宽=361-2x20=321；y/h 无设计图定版，取方案居中大卡并标注非设计图量测；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w/h判定通过，y无独立设计参考未判定不计通过（check_fields已排除y）",
+      "basis": "设计参考 docs/DESIGN-TOKENS.md pageMargin 20dp（卡左右边距），宽=361-2x20=321；y/h 无设计图定版，取方案居中大卡并标注非设计图量测；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w判定通过，y/卡高无设计图定版、按方案居中参考接受未判定不计通过（check_fields只判x/w）",
       "check_fields": [
         "x",
         "w"
@@ -39,7 +39,7 @@
         "w": 288,
         "h": 340
       },
-      "basis": "设计参考 pageMargin20+卡内边距16=36，宽=321-32=289，高340为方案定版；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w/h判定通过，y无独立设计参考未判定不计通过（check_fields已排除y）",
+      "basis": "设计参考 pageMargin20+卡内边距16=36，宽=321-32=289，高340为方案定版；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w判定通过，y/卡高无设计图定版、按方案居中参考接受未判定不计通过（check_fields只判x/w）",
       "check_fields": [
         "x",
         "w",
@@ -60,7 +60,7 @@
         "w": 288,
         "h": 44
       },
-      "basis": "设计参考 DESIGN-TOKENS minTouchTarget 44dp，标题17sp/副题13sp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w/h判定通过，y无独立设计参考未判定不计通过（check_fields已排除y）",
+      "basis": "设计参考 DESIGN-TOKENS minTouchTarget 44dp，标题17sp/副题13sp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w判定通过，y/卡高无设计图定版、按方案居中参考接受未判定不计通过（check_fields只判x/w）",
       "check_fields": [
         "x",
         "w",
@@ -81,7 +81,7 @@
         "w": 288,
         "h": 32
       },
-      "basis": "设计参考标签 chip 高32方案定版，与照片间隔12=cardGap令牌；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w/h判定通过，y无独立设计参考未判定不计通过（check_fields已排除y）",
+      "basis": "设计参考标签 chip 高32方案定版，与照片间隔12=cardGap令牌；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w判定通过，y/卡高无设计图定版、按方案居中参考接受未判定不计通过（check_fields只判x/w）",
       "check_fields": [
         "x",
         "w",
@@ -102,7 +102,7 @@
         "w": 288,
         "h": 56
       },
-      "basis": "设计参考 DESIGN-TOKENS primaryButtonHeight 56dp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w/h判定通过，y无独立设计参考未判定不计通过（check_fields已排除y）",
+      "basis": "设计参考 DESIGN-TOKENS primaryButtonHeight 56dp；实现值 ins真实Dialog截图像素/UIAutomator量测 dp=px/3.5，head e51ebcec，亮暗一致；字体图标：标题17sp副题13sp页码12sp，更多图标22dp触摸44dp，卡圆角24dp=cardLarge令牌；字体参考/实现/差值：标题17/17/0sp、副题13/13/0sp、页码图注12/12/0sp（令牌Typography对UIAutomator字号）；图标参考/实现/差值：更多22/22/0dp触摸44/44/0、关闭触摸44/44/0；颜色参考/实现：亮卡面纯白pageBackground、暗暖黑，照片不随暗色变暗，亮暗截图核对一致；照片340与标签32为Issue #292用户2026-12-20确认方案定版值，仓库无设计图定版如实标注，位置y以居中大卡方案为参考非设计图量测；颜色色值参考/实现：亮卡面#FFFFFF/#FFFFFF、主文字#111111/#111111、按钮#000000/#000000，暗卡面#100E0C/#100E0C、主文字#F3EDE4/#F3EDE4、按钮#F0E6D6/#F0E6D6（DESIGN-TOKENS令牌对截图取色，差值0）；确认依据链接 https://github.com/song0333/wenwen-wardrobe/issues/292 用户2026-12-20确认居中大卡方案，340/32为该方案落码定版值非设计图值；卡片y/h无独立设计参考，check_fields只判x/w，y/h仅展示不计通过；验收结论仅x/w判定通过，y/卡高无设计图定版、按方案居中参考接受未判定不计通过（check_fields只判x/w）",
       "check_fields": [
         "x",
         "w",
