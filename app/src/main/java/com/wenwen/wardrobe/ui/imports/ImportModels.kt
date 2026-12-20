@@ -1,5 +1,8 @@
 package com.wenwen.wardrobe.ui.imports
 
+import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
+
 /**
  * 06 录入页状态与纯逻辑。数据先模拟，接口形状按真服务预留：
  * 连拍不打断、批量逐张进度、必填标签不超过 3 个、低置信度进待确认、
@@ -8,8 +11,8 @@ package com.wenwen.wardrobe.ui.imports
 enum class ImportEntry(val title: String, val line1: String, val line2: String) {
     BURST("连拍", "连续拍摄多件衣服", "快速批量录入"),
     ALBUM("相册批量", "从相册选择多张图片", "一次导入多件"),
-    OUTFIT_PHOTO("拍今日穿搭", "拍下上身效果", "AI 自动拆解单品"),
-    PENDING("待确认", "AI 识别待核对", "确认后加入衣橱"),
+    OUTFIT_PHOTO("拍今日穿搭", "拍下上身效果", "拍完逐件核对"),
+    PENDING("待确认", "标签待核对", "确认后加入衣橱"),
 }
 
 sealed interface ImportUiState {
@@ -26,6 +29,8 @@ sealed interface ImportUiState {
     data class Content(
         val importedCount: Int,
         val pendingCount: Int = 0,
+        /** 品类分布（Issue #237）：与衣橱筛选同一映射，点胶囊跳衣橱对应筛选。 */
+        val categoryCounts: Map<WardrobeFilter, Int> = emptyMap(),
     ) : ImportUiState
 }
 
@@ -88,5 +93,26 @@ class ImportController(
     }
 }
 
-/** 设计图 06 演示数据：常穿 24/30 件，80%，共 24 件。 */
-val demoImportState = ImportUiState.Content(importedCount = 24, pendingCount = 0)
+/**
+ * 品类分布计数（Issue #237）：复用衣橱筛选映射（裙装归下装、鞋包合并、
+ * 其余归配饰），分布数字与点进衣橱看到的件数同一口径，不另写一套。
+ */
+fun categoryCountsOf(categories: List<Category>): Map<WardrobeFilter, Int> =
+    WardrobeFilter.entries
+        .filter { it != WardrobeFilter.ALL }
+        .associateWith { filter ->
+            categories.count { it in (filter.categories ?: emptySet()) }
+        }
+
+/** 设计图 06 演示数据：共 24 件，品类分布合计 24。 */
+val demoImportState = ImportUiState.Content(
+    importedCount = 24,
+    pendingCount = 0,
+    categoryCounts = mapOf(
+        WardrobeFilter.TOP to 9,
+        WardrobeFilter.BOTTOM to 6,
+        WardrobeFilter.OUTERWEAR to 3,
+        WardrobeFilter.SHOES_BAG to 4,
+        WardrobeFilter.ACCESSORY to 2,
+    ),
+)

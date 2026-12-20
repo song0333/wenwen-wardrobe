@@ -40,10 +40,14 @@ class FlowImportScreenTest {
         composeRule.onNodeWithText("连拍录入").assertIsDisplayed()
         composeRule.onNodeWithText("已拍 3 件 · 识别中 1 件").assertIsDisplayed()
         composeRule.onNodeWithText("拍完了，去确认（3）").assertIsDisplayed()
+        // Issue #237：假闪光下线，换重拍；最近一张预览可删除。
+        composeRule.onNodeWithText("闪光").assertDoesNotExist()
+        composeRule.onNodeWithText("重拍").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("最近一张预览，第3件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("快门，拍一件").performClick()
         composeRule.onNodeWithText("已拍 4 件 · 识别中 2 件").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("移除第1件").performClick()
-        composeRule.onNodeWithText("已移除第1件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("删除最近一张").performClick()
+        composeRule.onNodeWithText("已删除第4件").assertIsDisplayed()
     }
 
     @Test fun captureFinishShowsSplitSummary() {

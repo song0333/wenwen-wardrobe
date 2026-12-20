@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,9 +52,10 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 
 /**
- * 06 录入页。无底栏。居中衬线标题、常穿进度卡、四宫格入口、开始连拍主按钮。
+ * 06 录入页。无底栏。居中衬线标题、品类分布卡、标签包高亮行、四宫格入口、开始连拍主按钮。
  * 几何按设计包 v20261217 06 图实测（361x800），颜色只引用令牌。
  * 缺素材登记：设计图连拍扫描框、拍今日穿搭人像相机、待确认剪贴板不在
  * assets/icons 共享集，暂用共享集语义图标 camera/dress/check，形状差待确认后补齐，
@@ -74,8 +74,8 @@ fun ImportScreen(
     onEntrySelected: ((ImportEntry) -> Unit)? = null,
     onPrimaryAction: (() -> Unit)? = null,
     onAlbumImport: (() -> Unit)? = null,
-    /** 压缩包批量导入（Issue #144）：宿主拉起文件选择并逐张解压去重。 */
-    onZipImport: (() -> Unit)? = null,
+    /** 品类分布点跳衣橱筛选（Issue #237）：宿主带筛选请求跳衣橱页。 */
+    onCategorySelected: ((WardrobeFilter) -> Unit)? = null,
     /** Muse 标签包导入（Issue #222）：宿主选 .wenwen-muse 包整包校验进待确认。 */
     onMuseImport: (() -> Unit)? = null,
     /** Muse 包导入进行中：行内显示进度与取消。 */
@@ -175,7 +175,17 @@ fun ImportScreen(
                 val controller = remember(content) {
                     ImportController(content.importedCount, content.pendingCount)
                 }
-                ProgressCard(controller)
+                CategoryCard(
+                    controller = controller,
+                    categoryCounts = content.categoryCounts,
+                    onCategorySelected = { filter ->
+                        if (onCategorySelected != null) {
+                            onCategorySelected(filter)
+                        } else {
+                            statusText = "去衣橱看${filter.label}"
+                        }
+                    },
+                )
                 if (notice != null) {
                     Spacer(Modifier.height(12.dp))
                     Text(
@@ -187,12 +197,23 @@ fun ImportScreen(
                             .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(12.dp))
+                MuseImportRow(
+                    importing = museImporting,
+                    onClick = {
+                        if (museImporting) {
+                            onCancelMuseImport?.invoke()
+                        } else if (onMuseImport != null) {
+                            onMuseImport()
+                        } else {
+                            statusText = "选 Muse 打好标签的包，导入后逐件核对"
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
                 EntryGrid(
                     pendingCount = controller.pendingCount,
                     onEntry = { entry ->
-                        // 二级流程接线（Issue #85）：连拍/相册/拍今日穿搭进 16，
-                        // 待确认进 17。真数据模式宿主按入口设来源并拉起相机/相册。
                         if (onEntrySelected != null) {
                             onEntrySelected(entry)
                         } else when (entry) {
@@ -201,16 +222,6 @@ fun ImportScreen(
                                 onNavigate(WenwenRoute.CaptureFlow)
                             ImportEntry.PENDING ->
                                 onNavigate(WenwenRoute.PendingConfirm)
-                        }
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-                ZipImportRow(
-                    onClick = {
-                        if (onZipImport != null) {
-                            onZipImport()
-                        } else {
-                            statusText = "选一个 zip，里面的照片一次导入"
                         }
                     },
                 )
@@ -224,19 +235,6 @@ fun ImportScreen(
                             onNavigate(WenwenRoute.Today)
                         } else {
                             onNavigate(WenwenRoute.CaptureFlow)
-                        }
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-                MuseImportRow(
-                    importing = museImporting,
-                    onClick = {
-                        if (museImporting) {
-                            onCancelMuseImport?.invoke()
-                        } else if (onMuseImport != null) {
-                            onMuseImport()
-                        } else {
-                            statusText = "选 Muse 打好标签的包，导入后逐件核对"
                         }
                     },
                 )
@@ -258,7 +256,7 @@ fun ImportScreen(
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
-                        statusText ?: "智能抠图 · 自动识别颜色与品类",
+                        statusText ?: "照片进待确认，逐件核对标签",
                         style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
                         color = colors.textSecondary,
                         maxLines = 1,
@@ -270,7 +268,11 @@ fun ImportScreen(
 }
 
 @Composable
-private fun ProgressCard(controller: ImportController) {
+private fun CategoryCard(
+    controller: ImportController,
+    categoryCounts: Map<WardrobeFilter, Int>,
+    onCategorySelected: (WardrobeFilter) -> Unit,
+) {
     val colors = LocalWenwenColors.current
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -278,11 +280,9 @@ private fun ProgressCard(controller: ImportController) {
             .background(colors.surface)
             .border(1.dp, colors.bottomBarBorder, shape)
             .padding(horizontal = 15.dp)
-            .padding(top = 21.dp, bottom = 13.dp)
+            .padding(top = 16.dp, bottom = 12.dp)
             .semantics {
-                contentDescription =
-                    "常穿 ${controller.importedCount} / ${controller.targetCount} 件，" +
-                        "已录入 ${controller.percent}%"
+                contentDescription = "衣橱共 ${controller.importedCount} 件，点品类去衣橱看"
             },
     ) {
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +301,7 @@ private fun ProgressCard(controller: ImportController) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
-                    "常穿${controller.importedCount}/${controller.targetCount}件",
+                    "衣橱共${controller.importedCount}件",
                     style = WenwenTokens.Typography.titleSmall.copy(
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.SemiBold,
@@ -314,7 +314,7 @@ private fun ProgressCard(controller: ImportController) {
                     if (controller.importedCount == 0) {
                         "先录常穿的，不用一次录完"
                     } else {
-                        "已录入 ${controller.importedCount} 件常用单品"
+                        "点品类去衣橱看这一类"
                     },
                     style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
                     color = colors.textSecondary,
@@ -322,52 +322,56 @@ private fun ProgressCard(controller: ImportController) {
                 )
             }
             Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "${controller.percent}%",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 22.sp,
-                    ),
-                    color = colors.textPrimary,
-                )
-                Text(
-                    if (controller.isComplete) "已经够用" else "继续完善",
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
-                    color = colors.textSecondary,
-                )
+            if (controller.pendingCount > 0) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "${controller.pendingCount}",
+                        style = WenwenTokens.Typography.titleSmall.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 22.sp,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        "件待确认",
+                        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(22.dp))
-        Box(
-            Modifier.fillMaxWidth().height(4.dp).clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier.fillMaxWidth(controller.percent / 100f).fillMaxHeight()
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.accentCamel),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(16.dp)) {
-            Text(
-                if (controller.isComplete) {
-                    "常穿已经录够，去看今日搭配"
-                } else {
-                    "建议至少录入30件，搭配更准确"
-                },
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                "共 ${controller.importedCount} 件",
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-                color = colors.textSecondary,
-            )
+            WardrobeFilter.entries.filter { it != WardrobeFilter.ALL }.forEach { filter ->
+                val count = categoryCounts[filter] ?: 0
+                Box(
+                    Modifier.weight(1f).height(44.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.iconBackground)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "去衣橱看${filter.label}",
+                        ) { onCategorySelected(filter) }
+                        .semantics {
+                            contentDescription = "${filter.label} $count 件，去衣橱看${filter.label}"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "${filter.label} $count",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 16.sp,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -546,71 +550,15 @@ private fun ImportDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) { ImportScreen(onBack = {}, initialState = demoImportState) }
 }
 
-/** 压缩包导入行：与入口卡同表面样式，重复和坏图自动跳过先说清。 */
-@Composable
-private fun ZipImportRow(onClick: () -> Unit) {
-    val colors = LocalWenwenColors.current
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(shape)
-            .background(colors.settingsCardSurface)
-            .border(1.dp, colors.bottomBarBorder, shape)
-            .clickable(role = Role.Button, onClickLabel = "压缩包导入", onClick = onClick)
-            .padding(horizontal = 16.dp)
-            .semantics {
-                contentDescription = "压缩包导入，zip 照片一次导入，重复和坏图自动跳过"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_layers),
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "压缩包导入",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            Text(
-                "zip 照片一次导入，坏图自动跳过",
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/** Muse 标签包导入行：整包校验进待确认，低置信逐件核对先说清。 */
+/** Muse 标签包导入行（Issue #237 上移高亮）：蜜桃粉描边加推荐徽标，整包校验进待确认。 */
 @Composable
 private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(shape)
+        Modifier.fillMaxWidth().height(72.dp).clip(shape)
             .background(colors.settingsCardSurface)
-            .border(1.dp, colors.bottomBarBorder, shape)
+            .border(1.5.dp, colors.accentPink, shape)
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (importing) "取消导入" else "Muse 标签包导入",
@@ -640,16 +588,30 @@ private fun MuseImportRow(importing: Boolean, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                "Muse 标签包导入",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Muse 标签包导入",
+                    style = WenwenTokens.Typography.titleSmall.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.clip(WenwenTokens.Radius.capsule)
+                        .background(colors.accentPink)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        "推荐",
+                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                        color = colors.textPrimary,
+                    )
+                }
+            }
             Text(
                 if (importing) "正在校验导入…点按取消" else "打好标签的包，导入后逐件核对",
                 style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),

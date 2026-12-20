@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 06 录入页：四宫格、进度、待确认入口和权限拒绝替代入口，361x800 同截图定义。 */
+/** 06 录入页：品类分布、标签包高亮、四宫格、待确认入口和权限拒绝替代入口，361x800 同截图定义。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -31,14 +31,19 @@ class ImportScreenTest {
             }
         }
         composeRule.onNodeWithText("录入衣服").assertIsDisplayed()
-        composeRule.onNodeWithText("常穿24/30件").assertIsDisplayed()
-        composeRule.onNodeWithText("80%").assertIsDisplayed()
+        // Issue #237：顶部改品类分布，zip 入口与常穿进度下线，标签包上移高亮。
+        composeRule.onNodeWithText("衣橱共24件").assertIsDisplayed()
+        composeRule.onNodeWithText("上衣 9").assertIsDisplayed()
+        composeRule.onNodeWithText("Muse 标签包导入").assertIsDisplayed()
+        composeRule.onNodeWithText("推荐").assertIsDisplayed()
+        composeRule.onNodeWithText("压缩包导入").assertDoesNotExist()
+        composeRule.onNodeWithText("常穿24/30件").assertDoesNotExist()
         listOf("连拍", "相册批量", "拍今日穿搭", "待确认").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         composeRule.onNodeWithText("开始连拍").assertIsDisplayed()
         // 二级流程接线（Issue #85）：待确认入口进 17 待确认表单。
-        composeRule.onNodeWithContentDescription("待确认，AI 识别待核对，确认后加入衣橱")
+        composeRule.onNodeWithContentDescription("待确认，标签待核对，确认后加入衣橱")
             .performClick()
         org.junit.Assert.assertEquals(
             com.wenwen.wardrobe.ui.navigation.WenwenRoute.PendingConfirm,
@@ -63,7 +68,25 @@ class ImportScreenTest {
                 ImportScreen(onBack = {}, initialState = ImportUiState.Empty)
             }
         }
-        composeRule.onNodeWithText("常穿0/30件").assertIsDisplayed()
+        composeRule.onNodeWithText("衣橱共0件").assertIsDisplayed()
         composeRule.onNodeWithText("先录常穿的，不用一次录完").assertIsDisplayed()
+    }
+
+    @Test fun categoryChipJumpsToWardrobeFilter() {
+        var selected: com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                ImportScreen(
+                    onBack = {},
+                    initialState = demoImportState,
+                    onCategorySelected = { selected = it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("外套 3 件，去衣橱看外套").performClick()
+        org.junit.Assert.assertEquals(
+            com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter.OUTERWEAR,
+            selected,
+        )
     }
 }

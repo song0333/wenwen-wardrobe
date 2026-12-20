@@ -134,6 +134,11 @@ fun WardrobeScreen(
     /** 宿主动作失败提示（如用它搭未生效），页面只显示，不静默失败。 */
     actionMessage: String? = null,
     onDismissActionMessage: () -> Unit = {},
+    /**
+     * 外部筛选请求（Issue #237 录入品类分布点跳）：序号加筛选，
+     * 消费后只改分类并回顶，搜索与更多筛选保留，不靠重挂清状态。
+     */
+    externalFilterRequest: Pair<Int, WardrobeFilter>? = null,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -187,6 +192,18 @@ fun WardrobeScreen(
         savedState = next
         scrollAnchor = WardrobeScrollAnchor()
         scope.launch { gridState.scrollToItem(0) }
+    }
+    var consumedFilterSeq by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(externalFilterRequest) {
+        val request = externalFilterRequest ?: return@LaunchedEffect
+        if (request.first <= consumedFilterSeq) return@LaunchedEffect
+        consumedFilterSeq = request.first
+        updateSavedState(
+            savedState.copy(
+                category = request.second
+                    .takeIf { it != WardrobeFilter.ALL }?.name,
+            ),
+        )
     }
     // 首次真实内容到达才恢复滚动：加载期不消费锚点，临时空列表不覆盖它。
     // 进详情返回或切 Tab 回来时组合重建，恢复重新执行一次；同一组合内
