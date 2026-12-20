@@ -52,8 +52,8 @@ class MatchScreenTest {
         assertEquals(WenwenRoute.Shuffle, navigated)
     }
 
-    /** Issue #239：收藏/喜欢入口常驻搭配页页头下，不加 Tab 也走得到。 */
-    @Test fun favoritesAndLikesEntriesNavigate() {
+    /** Issue #294：搭配页单入口卡进合并页默认收藏分段。 */
+    @Test fun savedOutfitsEntryNavigates() {
         var navigated: WenwenRoute? = null
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -65,12 +65,10 @@ class MatchScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("打开收藏")
+        composeRule.onNodeWithContentDescription("打开搭配收藏")
             .assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.Favorites, navigated)
-        composeRule.onNodeWithContentDescription("打开喜欢")
-            .assertIsDisplayed().performClick()
-        assertEquals(WenwenRoute.Likes, navigated)
+        composeRule.onNodeWithContentDescription("打开喜欢").assertDoesNotExist()
     }
 
     /**

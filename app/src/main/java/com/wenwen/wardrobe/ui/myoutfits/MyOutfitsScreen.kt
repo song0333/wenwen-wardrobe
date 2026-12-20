@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +78,7 @@ private data class SavedOutfitCardData(
 
 /**
  * 我的搭配（Issue #294）：收藏与喜欢合并为单页双分段，统一标题
- * 「我的搭配」、分段顺序固定 [收藏搭配 | 喜欢的搭配]、同一返回、
+ * 「搭配收藏」、分段顺序固定 [收藏搭配 | 喜欢的搭配]、同一返回、
  * 同一卡片形态。收藏用书签、喜欢用爱心区分；移除按钮分开带撤销；
  * 删一个列表不影响另一个。场景假筛选已删除（无真字段）。
  * 切分段只换页内状态不进返回栈，返回回来源页。
@@ -154,7 +155,14 @@ fun MyOutfitsScreen(
     }
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 双分段各自保留滚动位置，切分段不串（Issue #294 codex 讨论）。
+    val favoritesListState = rememberLazyListState()
+    val likesListState = rememberLazyListState()
     WenwenLazyColumn(
+        state = when (segment) {
+            SavedOutfitSegment.Favorites -> favoritesListState
+            SavedOutfitSegment.Likes -> likesListState
+        },
         items = cards,
         key = { "outfit:${segment.name}:${it.id}" },
         contentType = { WenwenLazyContentType.OUTFIT_CARD },
@@ -181,7 +189,7 @@ fun MyOutfitsScreen(
                         )
                         Column {
                             Text(
-                                "我的搭配",
+                                "搭配收藏",
                                 style = WenwenTokens.Typography.titleLarge.copy(fontSize = 28.sp),
                                 color = colors.textPrimary,
                             )
@@ -589,9 +597,10 @@ private fun SavedOutfitCard(
                     }
                 }
             }
+            // 移除是明确 44dp 文字按钮，图标只作状态不承担点击。
             Box(
                 Modifier.padding(top = 12.dp)
-                    .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+                    .height(WenwenTokens.Spacing.minTouchTarget)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.accentPink.copy(alpha = 0.35f))
                     .clickable(enabled = !removing) { onRemove() }

@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 我的搭配单页双分段（Issue #294）：统一标题顺序卡片，双列表不合并。 */
+/** 搭配收藏单页双分段（Issue #294）：统一标题顺序卡片，双列表不合并。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -97,7 +97,7 @@ class MyOutfitsScreenTest {
 
     @Test fun favoritesSegmentUnifiedHeaderNoSceneFilter() {
         setScreen()
-        composeRule.onNodeWithText("我的搭配").assertExists()
+        composeRule.onNodeWithText("搭配收藏").assertExists()
         composeRule.onNodeWithText("收藏 3 套 · 喜欢 2 套").assertExists()
         composeRule.onNodeWithText("收藏搭配").assertExists()
         composeRule.onNodeWithText("喜欢的搭配").assertExists()
@@ -133,7 +133,7 @@ class MyOutfitsScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("喜欢的搭配，共 2 套").performClick()
-        composeRule.onNodeWithText("我的搭配").assertExists()
+        composeRule.onNodeWithText("搭配收藏").assertExists()
         composeRule.onNodeWithText("收藏 3 套 · 喜欢 2 套").assertExists()
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
         assertEquals(true, composeRule.onAllNodesWithText("已喜欢").fetchSemanticsNodes().isNotEmpty())
