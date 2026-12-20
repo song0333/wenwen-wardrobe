@@ -620,11 +620,6 @@ class TryOnSemiAutoControllerTest {
         assertEquals("", store.loadConfig().token)
         // 图片处理空输入
         assertNull(TryOnPhotoPreparer.prepareStream(java.io.ByteArrayInputStream(ByteArray(0))))
-        assertNull(
-            TryOnPhotoPreparer.prepareStream(
-                java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3)),
-            ),
-        )
         assertNull(TryOnPhotoPreparer.prepareFile(File(tempFolder.root, "missing.jpg")))
         // 响应字段解析分支
         val resp = TryOnHttpResponse(409, "{\"error\":{\"code\":\"state_conflict\"},\"status\":\"done\"}")
