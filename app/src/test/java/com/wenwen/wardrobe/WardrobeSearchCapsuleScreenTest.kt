@@ -10,6 +10,8 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchDownwardAccumulation
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeScrollAnchor
+import com.wenwen.wardrobe.ui.wardrobe.resolveWardrobeScrollTarget
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchShouldCollapse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
-class WardrobeSearchCapsuleTest {
+class WardrobeSearchCapsuleScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
@@ -58,6 +60,33 @@ class WardrobeSearchCapsuleTest {
         assertEquals(55f, wardrobeSearchDownwardAccumulation(30f, -25f), 0f)
         assertEquals(0f, wardrobeSearchDownwardAccumulation(55f, 10f), 0f)
         assertEquals(0f, wardrobeSearchDownwardAccumulation(55f, 0f), 0f)
+    }
+
+    @Test
+    fun legacyAnchorMigratesAfterHeaderMovedOutOfGrid() {
+        val ids = (0 until 24).map { "item-$it" }
+        // 旧结构版本 1 的结构项锚点回网格顶，单品序号减旧前缀。
+        assertEquals(
+            0 to 0,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 1, 12, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
+        assertEquals(
+            6 to 30,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor(null, 8, 30, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
+        assertEquals(
+            6 to 30,
+            resolveWardrobeScrollTarget(
+                WardrobeScrollAnchor("item-6", 8, 30, gridVersion = 1),
+                ids, hasWarning = false,
+            ),
+        )
     }
 
     @Test
