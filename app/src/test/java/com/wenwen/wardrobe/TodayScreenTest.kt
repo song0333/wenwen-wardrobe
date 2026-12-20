@@ -234,6 +234,12 @@ class TodayScreenTest {
             "天气热区高 ${weatherBounds.bottom - weatherBounds.top} 应不小于 44dp",
             weatherBounds.bottom - weatherBounds.top >= 44.dp,
         )
+        // Issue #257：天气入口不得上移压住标题
+        val titleBounds = composeRule.onNodeWithText("今日穿搭").getBoundsInRoot()
+        assertTrue(
+            "天气顶 ${weatherBounds.top} 应不高于标题底 ${titleBounds.bottom}",
+            weatherBounds.top >= titleBounds.bottom,
+        )
         composeRule.onNodeWithContentDescription("查看天气，打开本地天气应用")
             .performClick()
         composeRule.mainClock.advanceTimeBy(400)
