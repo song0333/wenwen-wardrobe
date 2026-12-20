@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
+import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 
 /** 知情同意弹窗（Issue #264）：全文展示，明确同意才上传，拒绝退手动转发。 */
 @Composable
@@ -49,7 +50,7 @@ fun TryOnConsentContent(modifier: Modifier = Modifier) {
             .heightIn(max = 420.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(TryOnSemiAuto.CONSENT_TEXT)
+        Text(TryOnSemiAuto.CONSENT_TEXT, color = LocalWenwenColors.current.textPrimary)
     }
 }
 
@@ -60,7 +61,7 @@ fun TryOnConsentScreenshotContent() {
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("上传照片前先确认")
+        Text("上传照片前先确认", color = LocalWenwenColors.current.textPrimary)
         TryOnConsentContent()
         Row(
             modifier = Modifier.fillMaxWidth(),
