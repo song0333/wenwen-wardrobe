@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - side: base
-            ref: 80b6b2e0
+            ref: 80b6b2e0beeb1f2e4acef0ec607c5d5c707b2e02
           - side: head
             ref: ${{ github.sha }}
     steps:
