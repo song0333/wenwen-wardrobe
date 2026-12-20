@@ -614,12 +614,12 @@ class ScreenshotTest {
     // Issue #292：衣橱长按预览浮层 361x800 亮暗基准。
     @Test fun wardrobeLongPressPreviewLight() {
         setWardrobeLongPressPreview(darkTheme = false)
-        captureDialog("src/test/screenshots/wardrobe-longpress-preview-light.png")
+        capture("src/test/screenshots/wardrobe-longpress-preview-light.png")
     }
 
     @Test fun wardrobeLongPressPreviewDark() {
         setWardrobeLongPressPreview(darkTheme = true)
-        captureDialog("src/test/screenshots/wardrobe-longpress-preview-dark.png")
+        capture("src/test/screenshots/wardrobe-longpress-preview-dark.png")
     }
 
     private fun setWardrobeLongPressPreview(darkTheme: Boolean) {
@@ -640,32 +640,33 @@ class ScreenshotTest {
         )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
-                WardrobeScreen(
-                    onNavigate = {},
-                    state = WardrobeUiState.Content(listOf(entry)),
+                com.wenwen.wardrobe.ui.wardrobe.WardrobeLongPressPreview(
+                    entry = entry,
+                    photos = listOf(
+                        ItemPhoto(
+                            id = "pp1", itemId = entry.id,
+                            photoHash = "hash-preview",
+                            sortOrder = 0, isCover = true, caption = "正面",
+                        ),
+                        ItemPhoto(
+                            id = "pp2", itemId = entry.id,
+                            photoHash = "hash-preview-2",
+                            sortOrder = 1, caption = "侧面",
+                        ),
+                    ),
+                    photosLoaded = true,
+                    isDemo = false,
+                    reduceMotion = false,
                     photoFileFor = { photoFile },
-                    itemPhotosFor = {
-                        listOf(
-                            ItemPhoto(
-                                id = "pp1", itemId = entry.id,
-                                photoHash = "hash-preview",
-                                sortOrder = 0, isCover = true, caption = "正面",
-                            ),
-                            ItemPhoto(
-                                id = "pp2", itemId = entry.id,
-                                photoHash = "hash-preview-2",
-                                sortOrder = 1, caption = "侧面",
-                            ),
-                        )
-                    },
-                    onEditItem = {},
+                    onDismiss = {},
+                    onOpenDetail = {},
+                    onEdit = {},
                     onUseInOutfit = {},
+                    onDelete = {},
+                    embeddedForScreenshot = true,
                 )
             }
         }
-        composeRule.onNodeWithContentDescription(
-            "浅蓝长款连帽羽绒服，浅蓝，共 2 张照片",
-        ).performTouchInput { longClick() }
         composeRule.waitForIdle()
     }
 

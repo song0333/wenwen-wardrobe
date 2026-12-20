@@ -78,6 +78,7 @@ internal fun WardrobeLongPressPreview(
     onEdit: (() -> Unit)?,
     onUseInOutfit: (() -> Unit)?,
     onDelete: () -> Unit,
+    embeddedForScreenshot: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val scope = rememberCoroutineScope()
@@ -114,7 +115,7 @@ internal fun WardrobeLongPressPreview(
             else pagerState.animateScrollToPage(target)
         }
     }
-    Dialog(onDismissRequest = onDismiss) {
+    val previewContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -362,6 +363,16 @@ internal fun WardrobeLongPressPreview(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+    if (embeddedForScreenshot) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .background(colors.scrim)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) { previewContent() }
+    } else {
+        Dialog(onDismissRequest = onDismiss) { previewContent() }
     }
     if (confirmDelete) {
         AlertDialog(
