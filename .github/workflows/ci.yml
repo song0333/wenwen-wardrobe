@@ -226,6 +226,15 @@ jobs:
         run: |
           python3 -m py_compile scripts/*.py
           for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Test auto-release scripts
+        # 发版自动化脚本自测（Issue #285）：检测、资产一致性、渠道
+        # 同步、预打 tag、工作流接线，改脚本或工作流时自动回归。
+        run: |
+          python3 scripts/test-detect-release-version.py
+          python3 scripts/test-verify-release-assets.py
+          python3 scripts/test-auto-release-workflows.py
+          bash scripts/test-create-pending-tags.sh
+          bash scripts/test-publish-update-channel.sh
       - name: Test tryon operator scripts
         # 旁聊领取工具零依赖 Node 脚本：单测 + 本地端到端自检
         # （MemoryStore 起真实接口，建请求到删除审计完整圈，#266）
