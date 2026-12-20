@@ -163,9 +163,9 @@ class WardrobeScreenTest {
         assertTrue("搜索框 y=${search.top}", search.top in 68f..78f)
         assertTrue("搜索框 x=${search.left}", search.left in 12f..14f)
 
-        val plus = bounds("录入衣服")
-        assertTrue("加号触摸盒 x=${plus.left}", plus.left in 271f..273f)
-        assertTrue("加号触摸盒 y=${plus.top}", plus.top in 2f..10f)
+        // Issue #291：右上录入圆钮已去重，录入走底栏中间加号
+        composeRule.onNodeWithContentDescription("录入衣服").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
 
         composeRule.onNodeWithText("共 24 件").assertExists()
         // 风格入口已移设置页，网格连续排单品（Issue #236）。
