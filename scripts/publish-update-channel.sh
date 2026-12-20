@@ -21,18 +21,24 @@ set -euo pipefail
 #   清单渠道走（仍校验渠道与版本类型一致）。
 # - 更新仓 Release 先转草稿再 clobber、传完转回正式；中途失败
 #   留草稿不留混批正式资产。已有资产只有与源码三件逐字节同批
-#   才跳过上传：旧资产自洽但与源码新批次失配时必须 clobber
-#   换新，否则渠道清单（源码新批次）会指向更新仓里不存在的
-#   那批 APK。渠道清单在上传完成后才提交，顺序保证清单与
-#   更新仓资产始终同批。
-# - 例外（Wangmin P1）：渠道清单已引用本版、更新仓 Release 是
-#   正式版时绝不原地转草稿——渠道现行清单指向的 APK 会立刻
-#   404，中途失败留草稿等于把本来能用的渠道打坏。这种情况
-#   保持公开 clobber：先换清单与签名、APK 最后换，APK 换完
-#   前渠道旧清单仍配旧 APK 可用；任一步失败用事先下载的旧
-#   批次回滚三件，渠道清单不动。判断同批时下载更新仓资产
-#   失败（网络等）与下载成功但字节不同是两回事：下载失败
-#   无法判断批次，直接报错退出、绝不误判不同批去草稿覆盖
+#   才跳过上传：渠道未引用本版时旧资产自洽但与源码新批次
+#   失配必须 clobber 换新，否则渠道清单（源码新批次）会指向
+#   更新仓里不存在的那批 APK。渠道清单在上传完成后才提交，
+#   顺序保证清单与更新仓资产始终同批。
+# - 例外（Wangmin P1）：渠道清单已引用本版时，更新仓 Release
+#   是现行渠道下载源，绝不原地换批。转草稿会让现行 APK 立刻
+#   404；保持公开逐件 clobber 同样有失配窗口：清单签名先换、
+#   APK 后换时更新仓清单与 APK 不同批，APK 换完、渠道清单
+#   提交前渠道旧清单又与新 APK 哈希失配，任一顺序都存在
+#   渠道清单与 APK 对不上的窗口。所以渠道引用本版且更新仓
+#   资产与源码不同批（或资产不完整、Release 缺失，无法证明
+#   同批）时 fail-closed：任何写之前拒绝原地换批、要求发新
+#   版本（新 tag），渠道与更新仓资产都不动，可用渠道不被
+#   打坏。只有更新仓三件与源码逐字节同批才放行（正式版无
+#   写、草稿只转正式，随后渠道清单提交把旧批次清单换新批，
+#   关闭的是既有失配、不新造窗口）。判断同批时下载更新仓
+#   资产失败（网络等）与下载成功但字节不同是两回事：下载
+#   失败无法判断批次，直接报错退出、绝不误判不同批去覆盖
 #   本来同批的渠道引用 Release，下轮重试。
 # - 源码 Release 必须是正式版：草稿暂存中途失败留下的草稿
 #   资产再自洽也不许进公开渠道，同步前先查 isDraft 拒绝。
@@ -50,9 +56,12 @@ set -euo pipefail
 #   的持锁者误判过期、与接管者交错写。持锁期间后台心跳按
 #   PUBLISH_LOCK_RENEW_SECONDS（默认过期时间的三分之一、上限
 #   300 秒）带 lease 核对续租锁提交时间，活锁永远不过期；
-#   改更新仓资产前与推渠道清单前再核对锁 ref 仍是自己持有的
-#   那把（隔离校验），锁已丢失或读不到就报错停写，不与接管
-#   者交错。退出先停心跳再带 lease 删锁。
+#   每一步远端写之前（转草稿、上传、新建、转正式、推渠道
+#   清单）再核对锁 ref 仍是自己持有的那把（隔离校验），锁
+#   已丢失或读不到就报错停写，丢锁后禁止任何写、含回滚写：
+#   本脚本不做失败回滚，失败留草稿或原状由持锁的下轮运行
+#   补齐，绝不无锁回滚与接管者交错（Wangmin P1）。退出先
+#   停心跳再带 lease 删锁，只删自己那把。
 # - 并发重试重判核对批次：并发已发布同版但清单是旧批次时
 #   不能当已同步退出（本路已把更新仓资产换新批，渠道旧清单
 #   会指向不存在的 APK），清单与签名逐字节同批才算已同步，
@@ -385,14 +394,20 @@ PYEOF
 }
 
 # 渠道清单是否已引用本版（在读完渠道现状后赋值）：引用时
-# 更新仓 Release 是现行渠道的下载源，原地转草稿会打坏可用
-# 渠道，换批必须走保持公开加失败回滚的路径（Wangmin P1）。
+# 更新仓 Release 是现行渠道的下载源，原地换批无论转草稿
+# 还是保持公开逐件 clobber 都有渠道清单与 APK 失配窗口，
+# 不同批一律 fail-closed 拒绝、要求新版本（Wangmin P1）。
 CHANNEL_REFERENCES_TAG=0
+
+refuse_channel_referenced_rebatch() { # reason
+  echo "渠道已引用 $TAG 且$1，拒绝原地换批：原地替换必有渠道清单与 APK 失配窗口，会打坏可用渠道；请发新版本（递增版本号、用新 tag）再同步。渠道与更新仓资产未动" >&2
+  exit 1
+}
 
 upload_update_release() {
   if gh release view "$TAG" --repo "$UPDATE_REPO" --json isDraft,assets \
       > "$WORK_DIR/update-release.json" 2>/dev/null; then
-    local release_state is_draft assets_complete backup_dir=""
+    local release_state is_draft assets_complete
     release_state="$(python3 - "$WORK_DIR/update-release.json" "$APK" <<'PYEOF2'
 import json, sys
 release = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -436,53 +451,48 @@ PYEOF2
         fi
         return
       fi
+      # 渠道已引用本版且不同批（Wangmin P1）：任何写之前
+      # fail-closed 拒绝原地换批、要求新版本，不转草稿、不
+      # 保持公开逐件 clobber、不回滚，可用渠道原样保留。
+      # 草稿状态同样拒绝：渠道清单仍指向本版，换批转正式
+      # 到渠道清单提交之间同样失配。
+      if [ "$CHANNEL_REFERENCES_TAG" = "1" ]; then
+        refuse_channel_referenced_rebatch "更新仓资产与源码不同批"
+      fi
       echo "更新仓 $TAG 已有资产与源码不同批，需要换新"
-      backup_dir="$WORK_DIR/update-check"
+    elif [ "$CHANNEL_REFERENCES_TAG" = "1" ]; then
+      # 资产不完整无法证明与源码同批：同样 fail-closed，
+      # 不猜批次去覆盖渠道正在引用的 Release。
+      refuse_channel_referenced_rebatch \
+        "更新仓资产不完整、无法证明与源码同批"
     fi
-    assert_publish_lock_held "修改更新仓 $TAG 资产"
-    if [ "$CHANNEL_REFERENCES_TAG" = "1" ] && [ "$is_draft" = "0" ]; then
-      # 渠道已引用本版且 Release 正式（Wangmin P1）：绝不原地
-      # 转草稿，现行渠道清单指向的 APK 会立刻 404、失败留草稿
-      # 把可用渠道打坏。保持公开逐件 clobber：清单与签名先换、
-      # APK 最后换，APK 换完前渠道旧清单仍配旧 APK 可用；任一
-      # 步失败用事先下载的旧批次回滚三件，渠道清单不动。
-      echo "渠道已引用 $TAG，保持公开换批（不转草稿），失败回滚旧批次"
-      if ! { gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-               "$WORK_DIR/manifest.json" \
-            && gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-               "$WORK_DIR/manifest.json.sig" \
-            && assert_publish_lock_held "换更新仓 $TAG 的 APK" \
-            && gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-               "$WORK_DIR/$APK"; }; then
-        if [ -n "$backup_dir" ]; then
-          echo "保持公开换批失败，回滚更新仓 $TAG 旧批次资产" >&2
-          gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-            "$backup_dir/$APK" "$backup_dir/manifest.json" \
-            "$backup_dir/manifest.json.sig" \
-            || echo "警告：回滚旧批次也失败，渠道可能暂时不一致，下轮运行会补齐" >&2
-        else
-          echo "保持公开换批失败且无完整旧批次可回滚，渠道原本已不完整，下轮重试补齐" >&2
-        fi
-        echo "更新仓 $TAG 换批失败，渠道清单未动，下轮重试" >&2
-        exit 1
-      fi
-    else
-      # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
-      # 草稿，下次运行重新补齐，不留新旧混批的正式资产。渠道
-      # 未引用本版时转草稿不影响现行渠道下载。
-      if [ "$is_draft" = "0" ]; then
-        gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=true >/dev/null
-      fi
-      gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
-        "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
-      gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
+    # 草稿暂存：先转草稿再 clobber，传完转回正式。中途失败留
+    # 草稿，下次运行重新补齐，不留新旧混批的正式资产。渠道
+    # 未引用本版时转草稿不影响现行渠道下载。每一步远端写
+    # 之前都做隔离校验，丢锁后禁止任何写、含回滚写（本脚本
+    # 无回滚写，失败留草稿由持锁下轮补齐）。
+    if [ "$is_draft" = "0" ]; then
+      assert_publish_lock_held "把更新仓 $TAG 转草稿暂存"
+      gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=true >/dev/null
     fi
+    assert_publish_lock_held "上传更新仓 $TAG 资产"
+    gh release upload "$TAG" --repo "$UPDATE_REPO" --clobber \
+      "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+    assert_publish_lock_held "把更新仓 $TAG 转正式"
+    gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
   else
+    # Release 缺失或读不到：渠道已引用本版时无法证明同批，
+    # fail-closed 拒绝新建覆盖，要求新版本；渠道未引用才新建。
+    if [ "$CHANNEL_REFERENCES_TAG" = "1" ]; then
+      refuse_channel_referenced_rebatch \
+        "更新仓 Release 缺失或读不到、无法证明与源码同批"
+    fi
     assert_publish_lock_held "新建更新仓 $TAG Release"
     gh release create "$TAG" --repo "$UPDATE_REPO" --draft \
       --title "$TAG" \
       --notes "文文衣橱 $VERSION。安装包和更新清单已签名校验。" \
       "$WORK_DIR/$APK" "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.json.sig"
+    assert_publish_lock_held "把更新仓 $TAG 转正式"
     gh release edit "$TAG" --repo "$UPDATE_REPO" --draft=false >/dev/null
   fi
 }

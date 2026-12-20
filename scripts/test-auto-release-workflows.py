@@ -81,12 +81,19 @@ check("publish-channel 与手动发版同一并发组",
       "group: release-${{ matrix.tag }}" in auto)
 check("publish 脚本同 tag 锁 ref", "refs/locks/publish-" in publish)
 check("publish 锁释放带 lease 核对", "--force-with-lease" in publish)
-# Wangmin P1 原地草稿覆盖渠道引用 Release 破坏可用渠道：渠道
-# 已引用本版时保持公开换批加失败回滚，不转草稿；下载现有
-# 资产失败不误判不同批。
-check("publish 渠道引用不原地转草稿",
+# Wangmin P1 渠道引用版原地换批窗口失配：渠道已引用本版且
+# 不同批时 fail-closed 拒绝原地换批、要求新版本，不转草稿、
+# 不保持公开逐件 clobber；下载现有资产失败不误判不同批。
+check("publish 渠道引用不同批拒绝原地换批",
       "CHANNEL_REFERENCES_TAG" in publish
-      and "保持公开换批" in publish and "回滚" in publish)
+      and "refuse_channel_referenced_rebatch" in publish
+      and "拒绝原地换批" in publish and "新版本" in publish)
+# Wangmin P1 丢锁回滚写入：每一步远端写前隔离校验，丢锁后
+# 禁止任何写含回滚，脚本无回滚上传路径。
+check("publish 丢锁后禁止任何写含回滚",
+      publish.count("assert_publish_lock_held") >= 8
+      and "无回滚写" in publish
+      and "回滚更新仓" not in publish)
 check("publish 下载失败不误判不同批",
       "拒绝误判不同批覆盖" in publish)
 # Wangmin P2 过期锁无续租隔离：持锁后台续租，写前隔离校验。
