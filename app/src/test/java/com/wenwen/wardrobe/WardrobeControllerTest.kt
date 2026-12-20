@@ -139,12 +139,56 @@ class WardrobeControllerTest {
     }
 
     @Test
-    fun detailLineOnlyShowsColor() {
+    fun detailLineShowsCategorySeasonColor() {
+        // 网格小字品类·季节·颜色（Issue #236），缺字段不伪造。
         val bag = WardrobeEntry(
             id = "bag", name = "托特包", colorName = "燕麦棕",
             category = Category.BAG, kind = GarmentKind.BAG,
         )
-        assertEquals("燕麦棕", bag.detail)
-        assertEquals("驼色", demoWardrobeEntries.first().detail)
+        assertEquals("包包 · 燕麦棕", bag.detail)
+        val coat = bag.copy(
+            category = Category.OUTERWEAR,
+            seasons = setOf(com.wenwen.wardrobe.domain.model.Season.WINTER),
+        )
+        assertEquals("外套 · 冬 · 燕麦棕", coat.detail)
+    }
+
+    @Test
+    fun sortOrdersVisibleEntries() {
+        val c = controller()
+        val recent = c.visibleEntries.map { it.id }
+        c.setSort(com.wenwen.wardrobe.ui.wardrobe.WardrobeSort.NAME)
+        assertEquals(
+            c.visibleEntries.map { it.name }.sorted(),
+            c.visibleEntries.map { it.name },
+        )
+        c.setSort(com.wenwen.wardrobe.ui.wardrobe.WardrobeSort.CATEGORY)
+        assertEquals(
+            c.visibleEntries.map { it.category.ordinal }.sorted(),
+            c.visibleEntries.map { it.category.ordinal },
+        )
+        c.setSort(com.wenwen.wardrobe.ui.wardrobe.WardrobeSort.RECENT)
+        assertEquals(recent, c.visibleEntries.map { it.id })
+    }
+
+    @Test
+    fun searchMatchesCategoryAndSeasonAndFilteringFlag() {
+        val c = controller()
+        assertFalse(c.isFiltering)
+        c.setQuery("外套")
+        assertTrue(c.isFiltering)
+        assertTrue(c.visibleEntries.isNotEmpty())
+        assertTrue(
+            c.visibleEntries.all { it.category == Category.OUTERWEAR },
+        )
+        c.setQuery("冬")
+        assertTrue(c.visibleEntries.isNotEmpty())
+        assertTrue(
+            c.visibleEntries.all {
+                com.wenwen.wardrobe.domain.model.Season.WINTER in it.seasons ||
+                    com.wenwen.wardrobe.domain.model.Season.ALL_SEASON in it.seasons ||
+                    it.name.contains("冬") || it.colorName.contains("冬")
+            },
+        )
     }
 }

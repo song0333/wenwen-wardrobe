@@ -199,6 +199,17 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(22.dp))
 
+        // 我的风格从衣橱网格移入设置（Issue #236），衣橱只管单品本身。
+        Group("我的风格") {
+            ValueRow(
+                "风格偏好",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.Style) },
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+
         Group("提醒") {
             SwitchRow("每日搭配提醒", reminder) {
                 if (onReminderChange != null) {

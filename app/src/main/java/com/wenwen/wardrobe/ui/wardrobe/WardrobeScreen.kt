@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,12 +30,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,8 +96,9 @@ import kotlinx.coroutines.launch
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
- * 标题和件数、右上角录入和设置、搜索框、分类胶囊、三列单品网格、
- * 我的风格入口（穿着统计已随减法删除，Issue #132）。
+ * 标题和件数、右上角录入和设置、搜索框、固定筛选行（品类与排序
+ * 下拉，不横滚，Issue #236）、三列单品网格。我的风格已移设置页，
+ * 网格不再插口行。
  * 生产宿主传 Room 真实状态（Issue #164）：空/加载/错误诚实显示，
  * 删除软删除落库后才报已删除并给五秒撤销，失败保留条目可重试，
  * 重试只回调宿主真读，不塞演示数据。演示只在 Preview/截图显式注入。
@@ -123,6 +125,15 @@ fun WardrobeScreen(
     onDismissDeleteNotice: () -> Unit = {},
     /** 按照片哈希解析本地文件，宿主走 PhotoStore LIST 档；解析不到显示占位。 */
     photoFileFor: (String) -> File? = { null },
+    /** 待确认队列件数，宿主传真实队列大小；大于零时网格上方显横幅。 */
+    pendingCount: Int = 0,
+    /** 长按编辑入口，宿主接 EditItem 路由；未接线时菜单不显编辑项。 */
+    onEditItem: ((String) -> Unit)? = null,
+    /** 长按用它搭入口，宿主把单品带进搭配页；未接线时菜单不显该项。 */
+    onUseInOutfit: ((String) -> Unit)? = null,
+    /** 宿主动作失败提示（如用它搭未生效），页面只显示，不静默失败。 */
+    actionMessage: String? = null,
+    onDismissActionMessage: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -149,7 +160,12 @@ fun WardrobeScreen(
     var scrollAnchor by rememberSaveable(stateSaver = WardrobeScrollAnchorSaver) {
         mutableStateOf(WardrobeScrollAnchor())
     }
+    // 排序会话内保存（Issue #236）：切 Tab 回来不丢，不进筛选保存态结构。
+    var sortName by rememberSaveable { mutableStateOf(WardrobeSort.RECENT.name) }
+    val sort = WardrobeSort.entries.firstOrNull { it.name == sortName }
+        ?: WardrobeSort.RECENT
     val controller = remember { WardrobeController(entries) }
+    controller.setSort(sort)
     // Room 发射换数据不重建控制器；保存态是唯一真源，控制器每轮按它派生，
     // 恢复条件先定，结果集再重算，空结果不闪旧列表。
     controller.updateEntries(entries)
@@ -236,18 +252,31 @@ fun WardrobeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WardrobeHeader(
-                    subtitle = when (uiState) {
-                        WardrobeUiState.Loading -> "正在整理衣橱"
-                        WardrobeUiState.Empty -> "还没有衣服，先录常穿的"
-                        is WardrobeUiState.Error -> "衣橱没能读出来"
-                        is WardrobeUiState.Content ->
-                            "共 $totalCount 件"
-                    },
-                    isDemo = isDemo,
-                    onImportClick = { onNavigate(WenwenRoute.Import) },
-                    onSettingsClick = { onNavigate(WenwenRoute.Settings) },
-                )
+                Column {
+                    WardrobeHeader(
+                        subtitle = when (uiState) {
+                            WardrobeUiState.Loading -> "正在整理衣橱"
+                            WardrobeUiState.Empty -> "还没有衣服，先录常穿的"
+                            is WardrobeUiState.Error -> "衣橱没能读出来"
+                            is WardrobeUiState.Content ->
+                                if (controller.isFiltering) {
+                                    "筛出 ${visibleEntries.size} 件 · 共 $totalCount 件"
+                                } else {
+                                    "共 $totalCount 件"
+                                }
+                        },
+                        isDemo = isDemo,
+                        onImportClick = { onNavigate(WenwenRoute.Import) },
+                        onSettingsClick = { onNavigate(WenwenRoute.Settings) },
+                    )
+                    if (pendingCount > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        WardrobePendingBanner(
+                            pendingCount = pendingCount,
+                            onClick = { onNavigate(WenwenRoute.PendingConfirm) },
+                        )
+                    }
+                }
             }
             when (val state = uiState) {
                 WardrobeUiState.Loading -> {
@@ -258,6 +287,8 @@ fun WardrobeScreen(
                         onFilterChange = {},
                         paramFilter = controller.paramFilter,
                         onParamFilterChange = {},
+                        sort = sort,
+                        onSortChange = {},
                         enabled = false,
                     ) }
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -321,6 +352,8 @@ fun WardrobeScreen(
                                     wardrobeSavedStateOf(query, activeFilter, it),
                                 )
                             },
+                            sort = sort,
+                            onSortChange = { sortName = it.name },
                             enabled = true,
                         )
                     }
@@ -359,40 +392,63 @@ fun WardrobeScreen(
                                 onImportClick = { onNavigate(WenwenRoute.Import) },
                             )
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            WardrobeEntryCards(
-                                onStyleClick = { onNavigate(WenwenRoute.Style) },
-                            )
-                        }
                     } else {
-                        // 入口行排在首屏六件（两行）之后，对设计包 02 首屏：
-                        // 两行单品加两个入口行首屏全露，入口与底栏之间留白，
-                        // 其余单品在入口行之后继续向下排，滚动可见（D2）。
-                        items(visibleEntries.take(6), key = { it.id }) { entry ->
+                        // 网格连续排单品（我的风格移设置页，Issue #236），
+                        // 不再在首屏六件后插口行和留白。
+                        items(visibleEntries, key = { it.id }) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
                                 isDemo = isDemo,
                                 photoFileFor = photoFileFor,
                                 onClick = { onOpenItem(entry.id) },
-                                onDelete = { onDeleteRequested(entry.id) },
-                            )
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            WardrobeEntryCards(
-                                onStyleClick = { onNavigate(WenwenRoute.Style) },
-                            )
-                        }
-                        items(visibleEntries.drop(6), key = { it.id }) { entry ->
-                            WardrobeItemCell(
-                                entry = entry,
-                                isDemo = isDemo,
-                                photoFileFor = photoFileFor,
-                                onClick = { onOpenItem(entry.id) },
+                                onEdit = onEditItem?.let { edit -> { edit(entry.id) } },
+                                onUseInOutfit = onUseInOutfit?.let { use ->
+                                    { use(entry.id) }
+                                },
                                 onDelete = { onDeleteRequested(entry.id) },
                             )
                         }
                     }
                 }
+            }
+        }
+        if (actionMessage != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        start = WenwenTokens.Spacing.pageMargin,
+                        end = WenwenTokens.Spacing.pageMargin,
+                        bottom = wenwenBottomContentPadding(
+                            bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
+                            imeBottomSpacing = 16.dp,
+                        ),
+                    )
+                    .fillMaxWidth()
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryButton)
+                    .padding(
+                        horizontal = WenwenTokens.Spacing.pageMargin,
+                        vertical = 8.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(
+                    WenwenTokens.Spacing.cardGap,
+                ),
+            ) {
+                Text(
+                    actionMessage,
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.onPrimaryButton,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                DeleteBarAction(
+                    label = "知道了",
+                    description = "关闭提示",
+                    onClick = onDismissActionMessage,
+                )
             }
         }
         if (deleteState !is WardrobeDeleteState.Idle) {
@@ -526,11 +582,15 @@ private fun WardrobeSearchAndFilters(
     onFilterChange: (WardrobeFilter) -> Unit,
     paramFilter: WardrobeParamFilter,
     onParamFilterChange: (WardrobeParamFilter) -> Unit,
+    sort: WardrobeSort,
+    onSortChange: (WardrobeSort) -> Unit,
     enabled: Boolean,
 ) {
     val colors = LocalWenwenColors.current
     var showMore by remember { mutableStateOf(false) }
     var sheetField by remember { mutableStateOf<String?>(null) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.padding(bottom = 3.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -593,18 +653,44 @@ private fun WardrobeSearchAndFilters(
                 }
             }
         }
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        // 固定高频筛选一行排开不横滚（Issue #236）：品类和排序走下拉，
+        // 季节、色系直达，更多筛选二次点选展开。
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // 常用筛选紧跟全部，首屏可见；分类胶囊随后横滚（Issue #144）。
             WardrobeChip(
                 label = WardrobeFilter.ALL.label,
                 selected = filter == WardrobeFilter.ALL,
                 onClick = { if (enabled) onFilterChange(WardrobeFilter.ALL) },
             )
-            // 季节、色系、更多筛选不增首屏高度。
-            // 入口文案固定短词，已选值在下方已选胶囊展示，长文案不挤掉更多筛选。
+            Box {
+                WardrobeChip(
+                    label = if (filter == WardrobeFilter.ALL) {
+                        "品类 ▾"
+                    } else {
+                        "${filter.label} ▾"
+                    },
+                    selected = filter != WardrobeFilter.ALL,
+                    onClick = { if (enabled) categoryMenuOpen = true },
+                )
+                DropdownMenu(
+                    expanded = categoryMenuOpen,
+                    onDismissRequest = { categoryMenuOpen = false },
+                ) {
+                    WardrobeFilter.entries
+                        .filter { it != WardrobeFilter.ALL }
+                        .forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.label) },
+                                onClick = {
+                                    categoryMenuOpen = false
+                                    onFilterChange(item)
+                                },
+                            )
+                        }
+                }
+            }
             WardrobeChip(
                 label = "季节",
                 selected = paramFilter.seasons.isNotEmpty(),
@@ -623,15 +709,27 @@ private fun WardrobeSearchAndFilters(
                 selected = showMore || moreCount > 0,
                 onClick = { if (enabled) showMore = !showMore },
             )
-            WardrobeFilter.entries
-                .filter { it != WardrobeFilter.ALL }
-                .forEach { item ->
-                    WardrobeChip(
-                        label = item.label,
-                        selected = filter == item,
-                        onClick = { if (enabled) onFilterChange(item) },
-                    )
+            Box {
+                WardrobeChip(
+                    label = "${sort.label} ▾",
+                    selected = sort != WardrobeSort.RECENT,
+                    onClick = { if (enabled) sortMenuOpen = true },
+                )
+                DropdownMenu(
+                    expanded = sortMenuOpen,
+                    onDismissRequest = { sortMenuOpen = false },
+                ) {
+                    WardrobeSort.entries.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.label) },
+                            onClick = {
+                                sortMenuOpen = false
+                                onSortChange(item)
+                            },
+                        )
+                    }
                 }
+            }
         }
         if (showMore) {
             FlowRow(
@@ -685,14 +783,6 @@ private fun WardrobeSearchAndFilters(
             onDismiss = { sheetField = null },
         )
     }
-}
-
-private fun seasonShortLabel(season: Season): String = when (season) {
-    Season.SPRING -> "春"
-    Season.SUMMER -> "夏"
-    Season.AUTUMN -> "秋"
-    Season.WINTER -> "冬"
-    Season.ALL_SEASON -> "四季"
 }
 
 /** 更多筛选维度：字段键、胶囊文案、是否已选。 */
@@ -938,10 +1028,13 @@ private fun WardrobeItemCell(
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
     onClick: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onUseInOutfit: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     var menuOpen by remember(entry.id) { mutableStateOf(false) }
+    var confirmDelete by remember(entry.id) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .padding(bottom = 0.dp)
@@ -951,7 +1044,7 @@ private fun WardrobeItemCell(
             )
             .semantics {
                 role = Role.Button
-                contentDescription = "${entry.name}，${entry.detail}"
+                contentDescription = "${entry.name}，${entry.colorName}"
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -992,12 +1085,67 @@ private fun WardrobeItemCell(
                     }
                 }
             }
+            // 长按操作单（Issue #236）：编辑、用它搭、删除（红色），
+            // 删除先弹统一风格确认弹窗，确认后仍有撤销条兜底。
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (onEdit != null) {
+                    DropdownMenuItem(
+                        text = { Text("编辑") },
+                        onClick = {
+                            menuOpen = false
+                            onEdit()
+                        },
+                    )
+                }
+                if (onUseInOutfit != null) {
+                    DropdownMenuItem(
+                        text = { Text("用它搭") },
+                        onClick = {
+                            menuOpen = false
+                            onUseInOutfit()
+                        },
+                    )
+                }
                 DropdownMenuItem(
-                    text = { Text("删除这件") },
+                    text = {
+                        Text(
+                            "删除",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
                     onClick = {
                         menuOpen = false
-                        onDelete()
+                        confirmDelete = true
+                    },
+                )
+            }
+            if (confirmDelete) {
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("删除这件？") },
+                    text = {
+                        Text("「${entry.name}」会从衣橱移除，删除后短时间内可以撤销。")
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                onDelete()
+                            },
+                            modifier = Modifier.semantics {
+                                contentDescription = "确认删除"
+                            },
+                        ) {
+                            Text(
+                                "删除",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDelete = false }) {
+                            Text("取消")
+                        }
                     },
                 )
             }
@@ -1136,77 +1284,43 @@ private data class Quad(
     val action: () -> Unit,
 )
 
-/** 我的风格入口，网格下方一组（穿着统计已随减法删除，Issue #132）。 */
+/** 待确认横幅（Issue #236）：队列有件才出现，点按进待确认页核对。 */
 @Composable
-private fun WardrobeEntryCards(onStyleClick: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        WardrobeEntryRow(
-            iconRes = R.drawable.ic_dress,
-            title = "我的风格",
-            subtitle = "柔和通勤 · 极简韩系",
-            onClick = onStyleClick,
-        )
-        // 入口行后留白，对设计首屏入口与底栏之间的空白，
-        // 后续单品滚动后才露出，不挤进首屏留白。
-        Spacer(Modifier.height(52.dp))
-    }
-}
-
-@Composable
-private fun WardrobeEntryRow(
-    iconRes: Int,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
+private fun WardrobePendingBanner(pendingCount: Int, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(67.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
             .clickable { onClick() }
-            .padding(horizontal = 0.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = title
+                contentDescription = "有 $pendingCount 件待确认，点按去核对"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.iconBackground),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(25.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = WenwenTokens.Typography.body.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            Text(
-                subtitle,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Icon(
+            painterResource(R.drawable.ic_info),
+            contentDescription = null,
+            tint = colors.accentCamel,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            "有 $pendingCount 件待确认，去核对标签",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Icon(
             painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(15.dp),
         )
     }
 }

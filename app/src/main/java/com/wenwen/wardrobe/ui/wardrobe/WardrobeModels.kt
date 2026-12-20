@@ -19,6 +19,7 @@ import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.tagparams.categoryLabel
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +36,25 @@ enum class WardrobeFilter(val label: String, val categories: Set<Category>?) {
     OUTERWEAR("外套", setOf(Category.OUTERWEAR)),
     SHOES_BAG("鞋包", setOf(Category.SHOES, Category.BAG)),
     ACCESSORY("配饰", setOf(Category.ACCESSORY, Category.OTHER)),
+}
+
+/** 季节短标签，网格小字和搜索口径共用。 */
+fun seasonShortLabel(season: Season): String = when (season) {
+    Season.SPRING -> "春"
+    Season.SUMMER -> "夏"
+    Season.AUTUMN -> "秋"
+    Season.WINTER -> "冬"
+    Season.ALL_SEASON -> "四季"
+}
+
+/**
+ * 衣橱网格排序（Issue #236）。会话内选择，不进保存态：
+ * 默认保持录入顺序，其余按名称、品类稳定排序。
+ */
+enum class WardrobeSort(val label: String) {
+    RECENT("最近录入"),
+    NAME("按名称"),
+    CATEGORY("按品类"),
 }
 
 /** 衣橱页单品展示模型。生产条目由 Room 单品映射，照片走 photoHash；imageRes 只给演示数据。 */
@@ -54,8 +74,18 @@ data class WardrobeEntry(
     /** 结构化参数（Issue #144），筛选按参数匹配；旧单品为空。 */
     val tagParams: ItemTagParams? = null,
 ) {
-    /** 图下第二行，只显示颜色（尺码已随减法删除，Issue #132）。 */
-    val detail: String get() = colorName
+    /**
+     * 图下第二行：品类·季节·颜色（Issue #236 网格信息补全）。
+     * 季节或颜色为空就不写该段，不伪造信息；尺码已随减法删除。
+     */
+    val detail: String
+        get() = listOf(
+            categoryLabel(category),
+            seasons.sortedBy { it.ordinal }
+                .joinToString("/") { seasonShortLabel(it) }
+                .takeIf { it.isNotEmpty() },
+            colorName.takeIf { it.isNotBlank() },
+        ).filterNotNull().joinToString(" · ")
 }
 
 /** 衣橱页四种状态互斥，判定在数据层，界面只负责显示。 */
@@ -504,22 +534,16 @@ val WardrobeScrollAnchorSaver: Saver<WardrobeScrollAnchor, Any> = listSaver(
 /** 网格结构项数量：标题加搜索，旧数据警告出现时再加一行。 */
 fun wardrobeGridPrefixCount(hasWarning: Boolean): Int = if (hasWarning) 3 else 2
 
-/** 网格元素总数。空结果是无结果行加口行，有结果是单品加首屏六件后的入口行。 */
-fun wardrobeGridItemCount(visibleCount: Int, hasWarning: Boolean): Int =
-    wardrobeGridPrefixCount(hasWarning) + if (visibleCount == 0) 2 else visibleCount + 1
-
 /**
- * 可见单品序号换网格元素序号。首屏六件在入口行之前，第七件起在入口行之后，
- * 映射只在这里定一次，恢复和采样共用。
+ * 网格元素总数。空结果只有无结果一行；有结果就是单品连续排
+ * （我的风格入口已移设置页，Issue #236，网格不再插口行）。
  */
-fun wardrobeGridIndexOfVisible(visibleIndex: Int, hasWarning: Boolean): Int {
-    val prefix = wardrobeGridPrefixCount(hasWarning)
-    return if (visibleIndex < 6) {
-        prefix + visibleIndex
-    } else {
-        prefix + 6 + 1 + (visibleIndex - 6)
-    }
-}
+fun wardrobeGridItemCount(visibleCount: Int, hasWarning: Boolean): Int =
+    wardrobeGridPrefixCount(hasWarning) + if (visibleCount == 0) 1 else visibleCount
+
+/** 可见单品序号换网格元素序号，映射只在这里定一次，恢复和采样共用。 */
+fun wardrobeGridIndexOfVisible(visibleIndex: Int, hasWarning: Boolean): Int =
+    wardrobeGridPrefixCount(hasWarning) + visibleIndex
 
 /** 网格元素序号换可见单品序号，结构项和越界返回 null。 */
 fun wardrobeVisibleIndexOfGrid(
@@ -527,13 +551,7 @@ fun wardrobeVisibleIndexOfGrid(
     visibleCount: Int,
     hasWarning: Boolean,
 ): Int? {
-    val prefix = wardrobeGridPrefixCount(hasWarning)
-    val visibleIndex = when {
-        gridIndex < prefix -> return null
-        gridIndex < prefix + 6 -> gridIndex - prefix
-        gridIndex == prefix + 6 -> return null
-        else -> gridIndex - prefix - 1
-    }
+    val visibleIndex = gridIndex - wardrobeGridPrefixCount(hasWarning)
     return visibleIndex.takeIf { it in 0 until visibleCount }
 }
 
@@ -583,7 +601,8 @@ fun resolveWardrobeScrollTarget(
 
 /**
  * 衣橱页交互状态。纯逻辑不依赖界面，方便单元测试。
- * 规则：搜索按名称、颜色、标签、子品类、风格匹配；分类、搜索、参数筛选叠加。
+ * 规则：搜索按名称、颜色、标签、品类、季节、子品类、风格、色系、
+ * 图案、场合匹配；分类、搜索、参数筛选叠加，排序会话内生效。
  * 删除落库与撤销走 WardrobeDeleteController，这里只管筛选。
  */
 class WardrobeController(entries: List<WardrobeEntry>) {
@@ -595,6 +614,8 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         private set
     var paramFilter: WardrobeParamFilter = WardrobeParamFilter()
         private set
+    var sort: WardrobeSort = WardrobeSort.RECENT
+        private set
 
     val totalCount: Int get() = entries.size
 
@@ -603,25 +624,42 @@ class WardrobeController(entries: List<WardrobeEntry>) {
         entries = newEntries.toList()
     }
 
-    /** 当前条件叠加后的可见单品，顺序保持录入顺序。 */
+    /** 当前条件叠加后的可见单品，再按所选排序稳定排列。 */
     val visibleEntries: List<WardrobeEntry>
         get() {
             val categories = filter.categories
-            return entries.filter { entry ->
+            val filtered = entries.filter { entry ->
                 (categories == null || entry.category in categories) &&
                     paramFilter.matches(entry) &&
                     matchesQuery(entry)
             }
+            return when (sort) {
+                WardrobeSort.RECENT -> filtered
+                WardrobeSort.NAME -> filtered.sortedBy { it.name }
+                WardrobeSort.CATEGORY ->
+                    filtered.sortedBy { it.category.ordinal }
+            }
         }
+
+    /** 是否正在搜索或筛选，界面据此显示筛出件数。 */
+    val isFiltering: Boolean
+        get() = query.isNotBlank() || filter != WardrobeFilter.ALL ||
+            paramFilter.isActive
 
     private fun matchesQuery(entry: WardrobeEntry): Boolean {
         val keyword = query.trim()
         if (keyword.isEmpty()) return true
+        val params = entry.tagParams
         return entry.name.contains(keyword, ignoreCase = true) ||
             entry.colorName.contains(keyword, ignoreCase = true) ||
             entry.tags.any { it.contains(keyword, ignoreCase = true) } ||
-            entry.tagParams?.subcategory?.label?.contains(keyword) == true ||
-            entry.tagParams?.styleTags?.any { it.label.contains(keyword) } == true
+            categoryLabel(entry.category).contains(keyword) ||
+            entry.seasons.any { seasonShortLabel(it).contains(keyword) } ||
+            params?.subcategory?.label?.contains(keyword) == true ||
+            params?.styleTags?.any { it.label.contains(keyword) } == true ||
+            params?.colorFamily?.label?.contains(keyword) == true ||
+            params?.pattern?.label?.contains(keyword) == true ||
+            params?.occasions?.any { it.label.contains(keyword) } == true
     }
 
     /** 可见为空时是哪种空。衣橱本身为空由 UiState.Empty 管，这里只管筛选结果。 */
@@ -645,6 +683,10 @@ class WardrobeController(entries: List<WardrobeEntry>) {
 
     fun setParamFilter(value: WardrobeParamFilter) {
         paramFilter = value
+    }
+
+    fun setSort(value: WardrobeSort) {
+        sort = value
     }
 
     /**
