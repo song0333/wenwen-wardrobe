@@ -1402,12 +1402,13 @@ private fun PendingForm(
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
+            // 识别行允许两行：上身照识别行在 361dp 下单行会截断末字（Issue #311）。
             Text(
                 item.aiLine,
                 style = WenwenTokens.Typography.body
                     .copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
             )
             Spacer(Modifier.height(4.dp))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。

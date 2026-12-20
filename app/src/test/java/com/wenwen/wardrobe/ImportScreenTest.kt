@@ -44,9 +44,16 @@ class ImportScreenTest {
         composeRule.onNodeWithText("推荐").assertIsDisplayed()
         composeRule.onNodeWithText("压缩包导入").assertDoesNotExist()
         composeRule.onNodeWithText("常穿24/30件").assertDoesNotExist()
-        listOf("连拍", "相册批量", "拍今日穿搭", "待确认").forEach {
+        listOf("连拍", "相册批量", "拍上身照片", "待确认").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
+        // 信任批 P0-5（Issue #311）：上身照入口降承诺，每张只核对一件，
+        // 读屏文案同步新说法，旧「拍今日穿搭/逐件核对」承诺不再出现。
+        composeRule.onNodeWithContentDescription(
+            "拍上身照片，记录衣服穿着效果，每张只核对一件",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("拍今日穿搭").assertDoesNotExist()
+        composeRule.onNodeWithText("拍完逐件核对").assertDoesNotExist()
         composeRule.onNodeWithText("开始连拍").assertIsDisplayed()
         // 二级流程接线（Issue #85）：待确认入口进 17 待确认表单。
         composeRule.onNodeWithContentDescription("待确认，标签待核对，确认后加入衣橱")

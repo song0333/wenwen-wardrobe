@@ -97,8 +97,8 @@ class MockClothingRecognizer : ClothingRecognizer {
         val pending = PendingItem(
             id = "pending-${hash.take(16)}",
             name = template.name,
-            aiLine = if (source == CaptureSource.OUTFIT_SPLIT) {
-                "演示识别：穿搭拆分未接真 AI，先按一件确认"
+            aiLine = if (source == CaptureSource.WORN_SINGLE) {
+                "演示识别：上身照生成一件待确认"
             } else {
                 "演示识别：${template.name}，${template.seasonLine}"
             },

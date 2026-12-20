@@ -39,8 +39,8 @@ import com.wenwen.wardrobe.domain.model.Thickness
  * 数据先模拟，接口形状按真服务预留。本文件不接导航、不碰数据层。
  */
 
-/** 录入来源：连拍、相册导入、拍今日穿搭拆分。拆分后逐件走同一确认流程。 */
-enum class CaptureSource { BURST, ALBUM, OUTFIT_SPLIT }
+/** 录入来源：连拍、相册导入、拍上身照片。每张上身照只按一件确认，不拆整套。 */
+enum class CaptureSource { BURST, ALBUM, WORN_SINGLE }
 
 enum class ShotStatus { RECOGNIZING, READY, FAILED }
 

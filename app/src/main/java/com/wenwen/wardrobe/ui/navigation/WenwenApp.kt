@@ -3961,8 +3961,8 @@ fun WenwenApp(
                                     navigator.navigate(WenwenRoute.CaptureFlow)
                                     launchAlbum()
                                 }
-                                ImportEntry.OUTFIT_PHOTO -> {
-                                    intakeSource = CaptureSource.OUTFIT_SPLIT
+                                ImportEntry.WORN_SINGLE -> {
+                                    intakeSource = CaptureSource.WORN_SINGLE
                                     navigator.navigate(WenwenRoute.CaptureFlow)
                                     requestCamera()
                                 }

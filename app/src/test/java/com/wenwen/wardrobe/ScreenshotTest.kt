@@ -117,6 +117,10 @@ import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.CaptureSource
+import com.wenwen.wardrobe.data.photo.ImportedPhoto
+import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
+import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
 import com.wenwen.wardrobe.ui.flowimport.MuseImportFailure
 import com.wenwen.wardrobe.ui.flowimport.MuseImportState
@@ -1797,6 +1801,45 @@ MyOutfitsShot(
         composeRule.onNodeWithContentDescription("米白针织开衫，上衣 · 针织衫，春秋 · 米棕 · 温柔/休闲，点开核对")
             .performClick()
         capture("src/test/screenshots/flow-import-pending-detail-dark.png")
+    }
+
+    // 信任批 P0-5（Issue #311）：上身照识别行降承诺，待确认详情亮暗基准。
+    // 待确认件由真实模拟识别管线生成，识别行文案不写死在夹具里。
+    private fun wornSinglePendingState(): PendingUiState.Content {
+        val hash = "b".repeat(64)
+        val photo = ImportedPhoto(
+            photoHash = hash,
+            cutoutHash = null,
+            files = PhotoTier.REQUIRED.associateWith { java.io.File("/tmp/$hash-${it.suffix}.webp") },
+            deduplicated = false,
+            totalBytes = 3,
+        )
+        val pending = kotlinx.coroutines.runBlocking {
+            MockClothingRecognizer().recognize(photo, CaptureSource.WORN_SINGLE).pending
+        }
+        return PendingUiState.Content(listOf(pending))
+    }
+
+    @Test fun flowImportPendingWornSingleLight() {
+        val state = wornSinglePendingState()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(onBack = {}, initialState = state, initialDetailItemId = state.items[0].id)
+            }
+        }
+        composeRule.onNodeWithText("演示识别：上身照生成一件待确认").assertIsDisplayed()
+        capture("src/test/screenshots/flow-import-pending-worn-single-light.png")
+    }
+
+    @Test fun flowImportPendingWornSingleDark() {
+        val state = wornSinglePendingState()
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                PendingConfirmScreen(onBack = {}, initialState = state, initialDetailItemId = state.items[0].id)
+            }
+        }
+        composeRule.onNodeWithText("演示识别：上身照生成一件待确认").assertIsDisplayed()
+        capture("src/test/screenshots/flow-import-pending-worn-single-dark.png")
     }
 
     @Test fun flowImportPendingMultiLight() {

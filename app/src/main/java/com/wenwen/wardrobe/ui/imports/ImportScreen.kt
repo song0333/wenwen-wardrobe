@@ -71,7 +71,7 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 /**
  * 06 录入页。无底栏。居中衬线标题、品类分布卡、标签包高亮行、四宫格入口、开始连拍主按钮。
  * 几何按设计包 v20261217 06 图实测（361x800），颜色只引用令牌。
- * 缺素材登记：设计图连拍扫描框、拍今日穿搭人像相机、待确认剪贴板不在
+ * 缺素材登记：设计图连拍扫描框、拍上身照片人像相机、待确认剪贴板不在
  * assets/icons 共享集，暂用共享集语义图标 camera/dress/check，形状差待确认后补齐，
  * 不自创图标。相册批量用 album（本次按 SVG 机械转换新增 drawable）。
  */
@@ -293,7 +293,7 @@ fun ImportScreen(
                             onEntrySelected(entry)
                         } else when (entry) {
                             ImportEntry.BURST, ImportEntry.ALBUM,
-                            ImportEntry.OUTFIT_PHOTO ->
+                            ImportEntry.WORN_SINGLE ->
                                 onNavigate(WenwenRoute.CaptureFlow)
                             ImportEntry.PENDING ->
                                 onNavigate(WenwenRoute.PendingConfirm)
@@ -556,7 +556,7 @@ private fun EntryCard(
     val iconRes = when (entry) {
         ImportEntry.BURST -> R.drawable.ic_camera
         ImportEntry.ALBUM -> R.drawable.ic_album
-        ImportEntry.OUTFIT_PHOTO -> R.drawable.ic_dress
+        ImportEntry.WORN_SINGLE -> R.drawable.ic_dress
         ImportEntry.PENDING -> R.drawable.ic_check
     }
     Box(

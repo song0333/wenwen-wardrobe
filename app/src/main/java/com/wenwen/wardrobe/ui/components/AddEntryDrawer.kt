@@ -41,7 +41,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 /**
  * 加号抽屉总入口的五项（Issue #291 方案 A）。只放真实入口：
  * 每一项都由宿主接现有录入流程，不造占位动作。
- * 录入页里的「拍今日穿搭」不在抽屉里，继续留在录入页。
+ * 录入页里的「拍上身照片」不在抽屉里，继续留在录入页。
  */
 enum class AddEntry {
     Import,
