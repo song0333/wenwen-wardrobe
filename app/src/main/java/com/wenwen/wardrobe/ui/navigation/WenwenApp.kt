@@ -3477,15 +3477,24 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.EditItem, itemId = id)
                     },
                     onUseInOutfit = { id ->
+                        // 候选池与 Room 可能短暂不同步，回退最新 roomItems
+                        // 转换（codex 评审 P2）；替换未生效不切页，不静默失败。
                         val item = matchController.poolItems
                             .firstOrNull { it.id == id }
+                            ?: roomItems?.firstOrNull { it.id == id }
+                                ?.toMatchItem()
                         if (item != null) {
-                            if (matchController.isLocked(item.slot)) {
+                            val wasLocked = matchController.isLocked(item.slot)
+                            val unlocked = !wasLocked ||
+                                matchController.toggleLock(item.slot)
+                            if (unlocked &&
+                                matchController.replace(item.slot, item)
+                            ) {
+                                navigator.navigate(WenwenRoute.Match)
+                            } else if (wasLocked && unlocked) {
                                 matchController.toggleLock(item.slot)
                             }
-                            matchController.replace(item.slot, item)
                         }
-                        navigator.navigate(WenwenRoute.Match)
                     },
                 )
             } else if (route == WenwenRoute.Shuffle) {
