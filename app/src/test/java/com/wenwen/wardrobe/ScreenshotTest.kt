@@ -73,7 +73,13 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
+import com.wenwen.wardrobe.data.tryon.SecretCipher
+import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
+import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
+import com.wenwen.wardrobe.ui.tryon.TryOnConsentDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
+import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
@@ -1633,6 +1639,61 @@ class ScreenshotTest {
             WenwenWardrobeTheme(darkTheme = true) { UpdateDialogScreenshotContent() }
         }
         captureDialog("src/test/screenshots/update-dialog-dark.png")
+    }
+
+    // 半自动队列同意弹窗（Issue #264）：361x800 亮暗，文案 v1 全文。
+    @Test fun tryOnConsentDialogLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnConsentDialog(onAgree = {}, onDismiss = {})
+            }
+        }
+        captureDialog("src/test/screenshots/tryon-consent-light.png")
+    }
+
+    @Test fun tryOnConsentDialogDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnConsentDialog(onAgree = {}, onDismiss = {})
+            }
+        }
+        captureDialog("src/test/screenshots/tryon-consent-dark.png")
+    }
+
+    // 隐私页半自动区（Issue #264）：未配置默认关闭，361x800 亮暗。
+    @Test fun privacySemiAutoLight() {
+        setPrivacySemiAuto(darkTheme = false)
+        capture("src/test/screenshots/privacy-semi-auto-light.png")
+    }
+
+    @Test fun privacySemiAutoDark() {
+        setPrivacySemiAuto(darkTheme = true)
+        capture("src/test/screenshots/privacy-semi-auto-dark.png")
+    }
+
+    private fun setPrivacySemiAuto(darkTheme: Boolean) {
+        val filesDir = java.nio.file.Files.createTempDirectory("tryon-semi").toFile()
+        val cipher = object : SecretCipher {
+            override fun encrypt(plain: String): String = plain
+            override fun decrypt(cipherText: String): String = cipherText
+        }
+        val controller = TryOnSemiAutoController(
+            store = TryOnSemiAutoStore(filesDir, cipher),
+            queueStore = TryOnQueueStore(filesDir),
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                PrivacySettingsScreen(onBack = {}, semiAuto = controller)
+            }
+        }
     }
 
     private fun captureDialog(filePath: String) {

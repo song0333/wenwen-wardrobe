@@ -14,7 +14,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据。
@@ -375,6 +386,11 @@ fun PrivacySettingsScreen(
     /** 异步清空，结果经 initialState.clearAllStep 回填。 */
     onClearAllData: () -> Unit = {},
     onBackupFirst: () -> Unit = {},
+    /**
+     * 半自动试穿队列（Issue #264）：宿主注入真控制器才显示配置、同意撤回
+     * 与人物照入口；不注入时页面与基准图不变，默认关闭不影响手动队列。
+     */
+    semiAuto: TryOnSemiAutoController? = null,
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
     val controller = binding.controller
@@ -399,12 +415,26 @@ fun PrivacySettingsScreen(
     ) {
         SettingsCardRow(
             title = "照片",
-            description = "只存本机，不上传",
+            description = if (semiAuto == null) {
+                "只存本机，不上传"
+            } else {
+                "默认只存本机，同意后才上传试穿队列"
+            },
             showChevron = true,
             onClick = { toggle("photo") },
         )
         if (expanded == "photo") {
-            SettingsStatusText("照片只存本机，不上传。")
+            SettingsStatusText(
+                if (semiAuto == null) {
+                    "照片只存本机，不上传。"
+                } else {
+                    "照片默认只存本机。只有你同意并点上传时，人物照和选中单品照" +
+                        "才会压缩去掉位置信息后发到试穿队列；不同意就继续手动转发。"
+                },
+            )
+        }
+        if (semiAuto != null) {
+            TryOnSemiAutoPrivacySection(semiAuto)
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -506,6 +536,147 @@ fun PrivacySettingsScreen(
                     Text("取消")
                 }
             },
+        )
+    }
+}
+
+/** 29 隐私页半自动队列区（Issue #264）：配置、同意状态与撤回、人物照选择删除。 */
+@Composable
+private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var notice by remember(semiAuto) { mutableStateOf<String?>(null) }
+    var showConfig by remember(semiAuto) { mutableStateOf(false) }
+    var refreshKey by remember(semiAuto) { mutableStateOf(0) }
+    var configured by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var consented by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var hasPerson by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var baseUrl by remember(semiAuto, refreshKey) { mutableStateOf("") }
+    var hasToken by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    LaunchedEffect(semiAuto, refreshKey) {
+        val snapshot = withContext(Dispatchers.IO) {
+            val config = semiAuto.config()
+            Triple(config, semiAuto.consent().isConsented, semiAuto.hasPersonPhoto())
+        }
+        configured = snapshot.first.isConfigured
+        baseUrl = snapshot.first.baseUrl
+        hasToken = snapshot.first.token.isNotBlank()
+        consented = snapshot.second
+        hasPerson = snapshot.third
+    }
+    val personLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val bytes = context.contentResolver.openInputStream(uri)?.use {
+                    TryOnPhotoPreparer.prepareStream(it)
+                }
+                if (bytes != null) {
+                    semiAuto.savePersonPhoto(bytes)
+                    true
+                } else {
+                    false
+                }
+            }
+            notice = if (saved) {
+                "人物照已存到本机，上传前会再压缩并去掉位置信息。"
+            } else {
+                "这张人物照读不出来，换一张再试。"
+            }
+            refreshKey++
+        }
+    }
+    SettingsRowGap()
+    SettingsCardRow(
+        title = "试穿队列",
+        description = if (configured) "已配置，同意后可上传排队" else "未配置，默认关闭",
+        showChevron = true,
+        onClick = { showConfig = true },
+    )
+    SettingsRowGap()
+    SettingsCardRow(
+        title = "上传知情同意",
+        description = if (consented) "已同意，可撤回" else "未同意，照片不会上传",
+        showChevron = consented,
+        onClick = if (consented) {
+            {
+                scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        semiAuto.revokeConsent(System.currentTimeMillis())
+                    }
+                    notice = when (outcome) {
+                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+                    }
+                    refreshKey++
+                }
+            }
+        } else {
+            null
+        },
+    )
+    SettingsRowGap()
+    SettingsCardRow(
+        title = "人物照",
+        description = if (hasPerson) "已存本机，点按更换" else "还没选，点按选择",
+        showChevron = true,
+        onClick = { personLauncher.launch("image/*") },
+    )
+    if (hasPerson) {
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "删除人物照",
+            description = "只删本机这份，不影响已下载结果",
+            showChevron = true,
+            onClick = {
+                scope.launch {
+                    val deleted = withContext(Dispatchers.IO) { semiAuto.deletePersonPhoto() }
+                    notice = if (deleted) "人物照已从本机删除。" else "人物照没删掉，再试一次。"
+                    refreshKey++
+                }
+            },
+        )
+    }
+    if (notice != null) {
+        SettingsStatusText(notice!!)
+    }
+    SettingsFootnote(
+        "试穿队列默认关闭。同意文案版本 ${TryOnSemiAuto.CONSENT_VERSION}；" +
+            "撤回后不再自动上传，排队请求会取消。手动转发一直可用。",
+    )
+    if (showConfig) {
+        TryOnQueueConfigDialog(
+            initialBaseUrl = baseUrl,
+            hasToken = hasToken,
+            onSave = { url, token ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val current = semiAuto.config()
+                        semiAuto.saveConfig(
+                            TryOnSemiAuto.Config(
+                                baseUrl = url,
+                                token = token.ifBlank { current.token },
+                            ),
+                        )
+                    }
+                    showConfig = false
+                    notice = "试穿队列配置已保存到本机。同意后才能上传照片。"
+                    refreshKey++
+                }
+            },
+            onClear = {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        semiAuto.saveConfig(TryOnSemiAuto.Config("", ""))
+                    }
+                    showConfig = false
+                    notice = "试穿队列配置已清空，半自动上传已关闭，手动转发照常可用。"
+                    refreshKey++
+                }
+            },
+            onDismiss = { showConfig = false },
         )
     }
 }

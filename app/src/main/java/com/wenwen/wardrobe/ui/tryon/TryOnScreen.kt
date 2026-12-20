@@ -74,6 +74,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
+import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationResult
@@ -134,6 +137,11 @@ fun TryOnScreen(
      * 不注入，菜单不显示队列两项，页面几何和基准图不变。
      */
     manualQueue: TryOnManualQueueController? = null,
+    /**
+     * 半自动队列（Issue #264/#265）。宿主注入真控制器；未配置队列地址和
+     * 令牌时入口明示未配置并退手动转发。Preview 和截图测试不注入。
+     */
+    semiAuto: TryOnSemiAutoController? = null,
     /** 真实单品照片解析（Issue #233），宿主按 LIST 档给。 */
     photoFileFor: (String) -> File? = { null },
     /** 已保存试穿照片解析，宿主按 MAIN 档给。 */
@@ -164,6 +172,195 @@ fun TryOnScreen(
         queueScope.launch {
             queueRequests = withContext(Dispatchers.IO) { queue.requests() }
         }
+    }
+    var semiRecords by remember(semiAuto) {
+        mutableStateOf<List<TryOnRemoteRecord>>(emptyList())
+    }
+    var showConsent by remember(semiAuto) { mutableStateOf(false) }
+    var pendingSemiUpload by remember(semiAuto) { mutableStateOf(false) }
+    LaunchedEffect(semiAuto) {
+        if (semiAuto != null) {
+            semiRecords = withContext(Dispatchers.IO) { semiAuto.records() }
+        }
+    }
+    fun reloadSemi() {
+        val semi = semiAuto ?: return
+        queueScope.launch {
+            semiRecords = withContext(Dispatchers.IO) { semi.records() }
+            reloadQueue()
+        }
+    }
+    fun refreshSemi(manual: Boolean) {
+        val semi = semiAuto ?: return
+        queueScope.launch {
+            val outcomes = withContext(Dispatchers.IO) {
+                semi.refreshAll(System.currentTimeMillis())
+            }
+            if (manual) {
+                queueNotice = outcomes.lastOrNull()?.let {
+                    when (it) {
+                        is TryOnSemiAutoController.Outcome.Ok -> it.message
+                        is TryOnSemiAutoController.Outcome.Failed -> it.message
+                    }
+                } ?: "现在没有排队中的半自动请求。"
+            } else {
+                outcomes.filterIsInstance<TryOnSemiAutoController.Outcome.Ok>()
+                    .lastOrNull()?.let { queueNotice = it.message }
+            }
+            reloadSemi()
+        }
+    }
+    // 前台轮询（Issue #265）：本页可见且有待处理请求时每 20 秒查一次，
+    // 离开页面组合取消即停；无待处理零请求。手动刷新不受间隔限制。
+    val hasActiveSemi = semiRecords.any {
+        it.state.isActive || it.ackPending || it.cancelUnconfirmed
+    }
+    LaunchedEffect(semiAuto, hasActiveSemi) {
+        if (semiAuto == null || !hasActiveSemi) return@LaunchedEffect
+        while (true) {
+            delay(TryOnSemiAuto.POLL_INTERVAL_MILLIS)
+            refreshSemi(manual = false)
+        }
+    }
+    fun startSemiUpload() {
+        val semi = semiAuto ?: return
+        val queue = manualQueue
+        val outfit = currentOutfit
+        if (queue == null || outfit == null) {
+            queueNotice = "先选一套搭配，再发给 Marley 生成。"
+            return
+        }
+        queueScope.launch {
+            val itemFiles = outfit.items.mapNotNull { item ->
+                item.photoHash?.let { photoFileFor(it) }?.takeIf { it.isFile }
+            }
+            if (itemFiles.isEmpty()) {
+                queueNotice = "这套搭配还没有真实单品照片，没法上传排队。" +
+                    "先录入真实照片，或改走手动转发。"
+                return@launch
+            }
+            val outcome = withContext(Dispatchers.IO) {
+                val request = queue.createRequest(
+                    outfitId = outfit.id,
+                    itemNames = outfit.items.map { it.name },
+                    nowMillis = System.currentTimeMillis(),
+                )
+                val person = if (semi.hasPersonPhoto()) {
+                    semi.personPhotoFile().readBytes()
+                } else {
+                    null
+                }
+                val items = itemFiles.mapNotNull { TryOnPhotoPreparer.prepareFile(it) }
+                semi.upload(request, person, items, System.currentTimeMillis())
+            }
+            queueNotice = when (outcome) {
+                is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                is TryOnSemiAutoController.Outcome.Failed ->
+                    outcome.message + "也可以点「发给 Marley 生成」手动转发。"
+            }
+            reloadSemi()
+        }
+    }
+    val personPhotoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        val semi = semiAuto
+        if (uri == null || semi == null) {
+            pendingSemiUpload = false
+            return@rememberLauncherForActivityResult
+        }
+        queueScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val bytes = context.contentResolver.openInputStream(uri)?.use {
+                    TryOnPhotoPreparer.prepareStream(it)
+                }
+                if (bytes != null) {
+                    semi.savePersonPhoto(bytes)
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!saved) {
+                queueNotice = "这张人物照读不出来，换一张再试。"
+                pendingSemiUpload = false
+                return@launch
+            }
+            queueNotice = "人物照已存到本机，可以在隐私与数据里更换或删除。"
+            if (pendingSemiUpload) {
+                pendingSemiUpload = false
+                startSemiUpload()
+            }
+        }
+    }
+    fun requestSemiUpload() {
+        val semi = semiAuto ?: return
+        queueScope.launch {
+            val (consented, configured, hasPerson) = withContext(Dispatchers.IO) {
+                Triple(
+                    semi.consent().isConsented,
+                    semi.config().isConfigured,
+                    semi.hasPersonPhoto(),
+                )
+            }
+            when {
+                !configured -> queueNotice =
+                    "试穿队列还没配置好，照片没有发出去。" +
+                        "到隐私与数据里填队列地址和令牌，也可以改走手动转发。"
+                !consented -> showConsent = true
+                !hasPerson -> {
+                    pendingSemiUpload = true
+                    queueNotice = "先选一张人物照，选好就发到队列排队。"
+                    personPhotoLauncher.launch("image/*")
+                }
+                else -> startSemiUpload()
+            }
+        }
+    }
+    fun cancelSemi() {
+        val semi = semiAuto ?: return
+        val active = semiRecords.lastOrNull { it.state.isActive || it.cancelUnconfirmed }
+        if (active == null) {
+            queueNotice = "现在没有可以取消的排队请求。"
+            return
+        }
+        queueScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                semi.cancel(active.id, System.currentTimeMillis())
+            }
+            queueNotice = when (outcome) {
+                is TryOnSemiAutoController.Outcome.Ok -> outcome.message
+                is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+            }
+            reloadSemi()
+        }
+    }
+    if (showConsent) {
+        TryOnConsentDialog(
+            onAgree = {
+                showConsent = false
+                val semi = semiAuto
+                if (semi != null) {
+                    queueScope.launch {
+                        val hasPerson = withContext(Dispatchers.IO) {
+                            semi.recordConsent(System.currentTimeMillis())
+                            semi.hasPersonPhoto()
+                        }
+                        if (hasPerson) {
+                            startSemiUpload()
+                        } else {
+                            pendingSemiUpload = true
+                            queueNotice = "已同意。先选一张人物照，选好就发到队列排队。"
+                            personPhotoLauncher.launch("image/*")
+                        }
+                    }
+                }
+            },
+            onDismiss = {
+                showConsent = false
+                queueNotice = "没有同意上传，照片没有发出去。可以点「发给 Marley 生成」手动转发。"
+            },
+        )
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -284,6 +481,13 @@ fun TryOnScreen(
             },
             onShareManualQueue = { shareManualQueueRequest() },
             onImportManualQueue = { importLauncher.launch("image/*") },
+            semiAutoEnabled = semiAuto != null,
+            semiStatusLabel = semiRecords.maxByOrNull { it.updatedAtMillis }
+                ?.let { "试穿队列：${it.state.label}" },
+            hasActiveSemi = hasActiveSemi,
+            onSemiUpload = { requestSemiUpload() },
+            onSemiRefresh = { refreshSemi(manual = true) },
+            onSemiCancel = { cancelSemi() },
         )
         when (val state = initialState) {
             TryOnUiState.Empty -> WenwenEmptyState(
@@ -333,6 +537,12 @@ private fun TryOnHeader(
     frequencyLabel: String? = null,
     onShareManualQueue: () -> Unit = {},
     onImportManualQueue: () -> Unit = {},
+    semiAutoEnabled: Boolean = false,
+    semiStatusLabel: String? = null,
+    hasActiveSemi: Boolean = false,
+    onSemiUpload: () -> Unit = {},
+    onSemiRefresh: () -> Unit = {},
+    onSemiCancel: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -405,6 +615,38 @@ private fun TryOnHeader(
                                 onImportManualQueue()
                             },
                         )
+                        if (semiAutoEnabled) {
+                            DropdownMenuItem(
+                                text = { Text("上传队列发给 Marley") },
+                                onClick = {
+                                    menuOpen = false
+                                    onSemiUpload()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("刷新试穿队列") },
+                                onClick = {
+                                    menuOpen = false
+                                    onSemiRefresh()
+                                },
+                            )
+                            if (hasActiveSemi) {
+                                DropdownMenuItem(
+                                    text = { Text("取消排队请求") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onSemiCancel()
+                                    },
+                                )
+                            }
+                            if (semiStatusLabel != null) {
+                                DropdownMenuItem(
+                                    text = { Text(semiStatusLabel) },
+                                    onClick = { menuOpen = false },
+                                    enabled = false,
+                                )
+                            }
+                        }
                         if (frequencyLabel != null) {
                             DropdownMenuItem(
                                 text = { Text(frequencyLabel) },

@@ -1,0 +1,107 @@
+package com.wenwen.wardrobe.ui.tryon
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
+
+/** 知情同意弹窗（Issue #264）：全文展示，明确同意才上传，拒绝退手动转发。 */
+@Composable
+fun TryOnConsentDialog(
+    onAgree: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("上传照片前先确认") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(TryOnSemiAuto.CONSENT_TEXT)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onAgree) { Text("同意并发送") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("先不发") }
+        },
+    )
+}
+
+/**
+ * 队列地址与 App 令牌设置（Issue #264）。地址和令牌由用户填入，
+ * 令牌加密存本机，不进源码。未填时半自动关闭，手动转发照常可用。
+ */
+@Composable
+fun TryOnQueueConfigDialog(
+    initialBaseUrl: String,
+    hasToken: Boolean,
+    onSave: (baseUrl: String, token: String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var baseUrl by remember { mutableStateOf(initialBaseUrl) }
+    var token by remember { mutableStateOf("") }
+    val baseError = if (baseUrl.isBlank()) null else TryOnSemiAuto.validateBaseUrl(baseUrl)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("试穿队列设置") },
+        text = {
+            Column {
+                Text(
+                    "填队列服务的 https 地址和 App 令牌后，试穿照片才能上传排队。" +
+                        "不填就保持关闭，继续用手动转发。令牌只加密存在这台手机上。",
+                )
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = { Text("队列地址（https）") },
+                    singleLine = true,
+                    isError = baseError != null,
+                    supportingText = { if (baseError != null) Text(baseError) },
+                )
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = {
+                        Text(if (hasToken) "App 令牌（已保存，留空不改）" else "App 令牌")
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = baseError == null && baseUrl.isNotBlank() &&
+                    (token.isNotBlank() || hasToken),
+                onClick = { onSave(baseUrl.trim(), token.trim()) },
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            Column {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                if (initialBaseUrl.isNotBlank() || hasToken) {
+                    TextButton(onClick = onClear) { Text("清空配置") }
+                }
+            }
+        },
+    )
+}
