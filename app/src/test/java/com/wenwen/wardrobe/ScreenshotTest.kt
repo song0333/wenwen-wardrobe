@@ -558,10 +558,24 @@ MyOutfitsShot(
         capture("src/test/screenshots/favorites-empty-dark.png")
     }
 
+    // 设置已升底栏第 4 个 Tab（Issue #291）：根页带底栏、无返回箭头，
+    // 与生产宿主同一脚手架，待确认 3 件显粉点。
     @Test fun settingsLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                SettingsScreen(onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Settings,
+                    onSelectTab = {},
+                    pendingCount = 3,
+                ) {
+                    SettingsScreen(
+                        onBack = {},
+                        showBack = false,
+                        screenshotFixture = SettingsScreenshotFixture.Design09,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
         capture("src/test/screenshots/settings-light.png")
@@ -570,10 +584,59 @@ MyOutfitsShot(
     @Test fun settingsDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                SettingsScreen(onBack = {}, screenshotFixture = SettingsScreenshotFixture.Design09)
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Settings,
+                    onSelectTab = {},
+                    pendingCount = 3,
+                ) {
+                    SettingsScreen(
+                        onBack = {},
+                        showBack = false,
+                        screenshotFixture = SettingsScreenshotFixture.Design09,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
         capture("src/test/screenshots/settings-dark.png")
+    }
+
+    // 加号抽屉打开态（Issue #291）：衣橱根页点中间加号，
+    // 五入口加待确认件数，亮暗双份 361x800。
+    private fun setAddDrawer(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Wardrobe,
+                    onSelectTab = {},
+                    pendingCount = 3,
+                ) {
+                    WardrobeScreen(
+                        onNavigate = {},
+                        state = WardrobeUiState.Content(demoWardrobeEntries),
+                        isDemo = true,
+                        pendingCount = 3,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            "添加，按钮，打开录入菜单，3件待确认",
+        ).performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test fun addDrawerLight() {
+        setAddDrawer(darkTheme = false)
+        capture("src/test/screenshots/add-drawer-light.png")
+    }
+
+    @Test fun addDrawerDark() {
+        setAddDrawer(darkTheme = true)
+        capture("src/test/screenshots/add-drawer-dark.png")
     }
 
     // 衣橱页内容态：从 App 启动点衣橱 Tab，和改前占位图同一定义截。

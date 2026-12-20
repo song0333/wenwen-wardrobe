@@ -47,6 +47,9 @@ object WenwenTokens {
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
         val bottomBarPill: Color,       // 底栏滑动药丸，亮驼棕暗蜜桃半透明
         val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
+        val bottomBarAdd: Color,        // 底栏中间加号圆钮底，驼棕（Issue #291）
+        val onBottomBarAdd: Color,      // 加号本体，亮白暗奶油
+        val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
         val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
@@ -76,6 +79,9 @@ object WenwenTokens {
         bottomBarUnselected = Color(0xFF6E6E6E),
         bottomBarPill = Color(0x1FB98A5E),        // 驼棕 12%
         bottomBarPillPressed = Color(0x2EB98A5E), // 驼棕 18%
+        bottomBarAdd = Color(0xFFB98A5E),
+        onBottomBarAdd = Color(0xFFFFFFFF),
+        bottomBarAddBorder = Color(0xFFFFFFFF),
         bottomBarShadow = Color(0x14000000),     // 黑 8%，原 16% 灰影过重
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
@@ -105,6 +111,9 @@ object WenwenTokens {
         bottomBarUnselected = Color(0xFFD3C2AC),
         bottomBarPill = Color(0x33F2A7B8),        // 蜜桃 20%
         bottomBarPillPressed = Color(0x42F2A7B8), // 蜜桃 26%
+        bottomBarAdd = Color(0xFFB98A5E),
+        onBottomBarAdd = Color(0xFFF3EDE4),
+        bottomBarAddBorder = Color(0xFFF3EDE4),
         bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗底再压一档防脏灰带
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
@@ -193,7 +202,7 @@ object WenwenTokens {
         const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
     }
 
-    // 底栏定版 2026-12-17：D2 毛玻璃悬浮胶囊现版，总占用 76dp 不压缩。
+    // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
     object BottomBar {
         val height: Dp = 64.dp          // 栏高
         val bottomMargin: Dp = 12.dp    // 底距，总占用 76dp
@@ -201,7 +210,7 @@ object WenwenTokens {
         val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
         val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
         val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
-        val pillWidth: Dp = 76.dp       // 滑动药丸宽，罩住图标文字
+        val pillWidth: Dp = 56.dp       // 滑动药丸宽，罩住图标文字
         val pillHeight: Dp = 52.dp      // 滑动药丸高
         val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
         const val pillSlideMs: Int = 160 // 药丸滑动时长，140-180 档内
@@ -209,6 +218,12 @@ object WenwenTokens {
         val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
+        // 中间加号总入口（Issue #291 方案 A）：四 Tab 五槽位，槽宽均分栏宽
+        val addButtonSize: Dp = 56.dp   // 加号圆钮直径
+        val addButtonProtrusion: Dp = 8.dp // 圆钮顶边高出栏体顶边
+        val addIconSize: Dp = 24.dp     // 加号本体
+        val addDotSize: Dp = 10.dp      // 待确认粉点直径
+        const val slotCount: Int = 5    // 今日/衣橱/加号/搭配/设置
     }
 
     // ---------- 动效 ----------

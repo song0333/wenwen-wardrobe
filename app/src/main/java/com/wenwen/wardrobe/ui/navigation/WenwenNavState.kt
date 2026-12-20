@@ -3,12 +3,20 @@ package com.wenwen.wardrobe.ui.navigation
 import androidx.compose.runtime.saveable.Saver
 
 /**
- * 可保存的导航状态（Issue #183 治顺 1/12）。
+ * 可保存的导航状态（Issue #183 治顺 1/12，Issue #291 扩四栈）。
  *
- * 三个 Tab 各自保留二级栈，互不影响。状态是不可变纯数据，
+ * 四个 Tab 各自保留二级栈，互不影响。状态是不可变纯数据，
  * 编解码不依赖 Android Bundle，方便单元测试锁损坏恢复规则：
  * 未知 schema、未知路由、空栈、栈底不对一律安全回退，
  * 不根据残缺数据猜测用户停在哪一页。
+ *
+ * schema v3 是四栈（今日、衣橱、搭配、设置）加分段字段。旧版 v1/v2 是三栈
+ * （今日、衣橱、搭配），设置是压在某个栈里的二级页。解码 v1
+ * 时迁移：三栈保留并补设置根栈，旧栈里的设置段（设置页及其
+ * 后续页面）移入设置栈，原栈保留设置之前的页面；多个旧栈都
+ * 含设置段时优先保留当前栈的那段，其余栈截去设置段，避免同一
+ * 设置栈出现多份冲突状态。升级前正停在设置段里时，恢复后
+ * 激活设置 Tab 并落在对应页面。
  */
 data class WenwenNavState(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -18,7 +26,7 @@ data class WenwenNavState(
     init {
         require(schemaVersion == CURRENT_SCHEMA_VERSION) { "未知导航状态版本" }
         require(activeTab.isTab) { "activeTab 必须是 Tab 页" }
-        require(tabStacks.keys == WenwenRoute.tabs.toSet()) { "三 Tab 栈必须齐全" }
+        require(tabStacks.keys == WenwenRoute.tabs.toSet()) { "四 Tab 栈必须齐全" }
         WenwenRoute.tabs.forEach { tab ->
             val stack = tabStacks.getValue(tab)
             require(stack.isNotEmpty()) { "$tab 栈不能为空" }
@@ -36,7 +44,8 @@ data class WenwenNavState(
 
     /**
      * 系统返回是否由 App 拦截：有二级页可退，或当前不在今日根页
-     * （衣橱和搭配根页回今日）。只有今日根页为 false，交给系统退出。
+     * （衣橱、搭配、设置根页回今日）。只有今日根页为 false，
+     * 交给系统退出。
      */
     val canHandleSystemBack: Boolean
         get() = canGoBack || activeTab != WenwenRoute.Today
@@ -58,7 +67,13 @@ data class WenwenNavState(
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
+
+        /** 旧版三栈 schema（v1 无分段字段，v2 有），解码迁移四栈。 */
+        private const val LEGACY_SCHEMA_VERSION = 1
+        private val legacyTabs = listOf(
+            WenwenRoute.Today, WenwenRoute.Wardrobe, WenwenRoute.Match,
+        )
 
         /** 恢复数据上限，异常长串直接回默认，不消耗资源解析。 */
         private const val MAX_ENCODED_LENGTH = 100_000
@@ -67,12 +82,13 @@ data class WenwenNavState(
         private fun defaultStacks(): Map<WenwenRoute, List<WenwenNavEntry>> =
             WenwenRoute.tabs.associateWith { listOf(WenwenNavEntry(it)) }
 
-        /** 默认状态：今日 Tab，三栈都只有根页。 */
+        /** 默认状态：今日 Tab，四栈都只有根页。 */
         fun default(): WenwenNavState = WenwenNavState()
 
         /**
-         * 测试与预览的起始页构造三栈：Tab 页直接激活该 Tab；
-         * 二级页压在今日栈上，返回回今日根页，与旧单栈口径一致。
+         * 测试与预览的起始页构造四栈：Tab 页直接激活该 Tab；
+         * 设置二级页压在设置栈上，返回回设置根页；其余二级页
+         * 压在今日栈上，返回回今日根页，与旧单栈口径一致。
          */
         fun fromInitialEntry(rawEntry: WenwenNavEntry): WenwenNavState {
             // 旧收藏/喜欢起始页映射到合并页对应分段（Issue #294）
@@ -88,12 +104,14 @@ data class WenwenNavState(
                 else -> rawEntry
             }
             if (entry.route.isTab) return WenwenNavState(activeTab = entry.route)
+            val owner = if (entry.route in WenwenRoute.settingsDetails) {
+                WenwenRoute.Settings
+            } else {
+                WenwenRoute.Today
+            }
             val stacks = defaultStacks().toMutableMap()
-            stacks[WenwenRoute.Today] = listOf(
-                WenwenNavEntry(WenwenRoute.Today),
-                entry,
-            )
-            return WenwenNavState(activeTab = WenwenRoute.Today, tabStacks = stacks)
+            stacks[owner] = listOf(WenwenNavEntry(owner), entry)
+            return WenwenNavState(activeTab = owner, tabStacks = stacks)
         }
 
         /**
@@ -102,6 +120,7 @@ data class WenwenNavState(
          * 路由未知、参数校验失败、栈底不对、栈里压 Tab 页。
          * 单个 Tab 栈损坏只重置该栈，其余栈与 activeTab 照常恢复；
          * activeTab 本身损坏才整体回今日根页。
+         * v1 三栈先按旧口径解析，再迁移设置段到设置栈。
          */
         fun decodeOrDefault(raw: String?): WenwenNavState {
             if (raw.isNullOrEmpty() || raw.length > MAX_ENCODED_LENGTH) return default()
@@ -110,14 +129,23 @@ data class WenwenNavState(
                 var index = 0
                 fun next(): String? = fields.getOrNull(index++)
                 val schema = next()?.toIntOrNull() ?: return default()
-                // v1 旧保存态兼容（Issue #294）：条目无分段字段，
-                // 旧收藏/喜欢路由映射到合并页对应分段。
-                if (schema != 1 && schema != CURRENT_SCHEMA_VERSION) return default()
+                if (schema !in 1..CURRENT_SCHEMA_VERSION) return default()
+                val tabs = if (schema == CURRENT_SCHEMA_VERSION) {
+                    WenwenRoute.tabs
+                } else {
+                    legacyTabs
+                }
                 val activeRoute = next()?.let { routeOrNull(it) } ?: return default()
-                // activeTab 不是 Tab 只回今日，合法的栈保留不丢
-                val activeTab = if (activeRoute.isTab) activeRoute else WenwenRoute.Today
+                // activeTab 不是 Tab 只回今日，合法的栈保留不丢；
+                // v1 里设置还不是 Tab，写成 activeTab 时按设置 Tab 迁移。
+                val activeTab = when {
+                    activeRoute.isTab -> activeRoute
+                    schema < CURRENT_SCHEMA_VERSION &&
+                        activeRoute == WenwenRoute.Settings -> WenwenRoute.Settings
+                    else -> WenwenRoute.Today
+                }
                 val stacks = mutableMapOf<WenwenRoute, List<WenwenNavEntry>>()
-                for (tab in WenwenRoute.tabs) {
+                for (tab in tabs) {
                     val size = next()?.toIntOrNull() ?: return default()
                     if (size < 0 || size > MAX_STACK_SIZE) return default()
                     if (size == 0) {
@@ -131,9 +159,9 @@ data class WenwenNavState(
                         val routeName = next()
                         val itemId = next()
                         val outfitId = next()
-                        val segmentName = if (schema == CURRENT_SCHEMA_VERSION) next() else null
+                        val segmentName = if (schema >= 2) next() else null
                         if (routeName == null || itemId == null || outfitId == null ||
-                            (schema == CURRENT_SCHEMA_VERSION && segmentName == null)
+                            (schema >= 2 && segmentName == null)
                         ) {
                             return default()
                         }
@@ -166,10 +194,13 @@ data class WenwenNavState(
                             }
                         }
                     }
+                    // v1 栈里设置是合法二级页，校验时按旧 Tab 集判；
+                    // v2 栈里压任何 Tab 页（含设置）都判该栈损坏。
+                    val tabRoutes = tabs.toSet()
                     stacks[tab] = if (
                         stackValid &&
                         entries.firstOrNull() == WenwenNavEntry(tab) &&
-                        entries.drop(1).none { it.route.isTab }
+                        entries.drop(1).none { it.route in tabRoutes }
                     ) {
                         // 重复同页截断到首次出现，与 navigate 退回已有层同口径，
                         // 保证恢复后同栈页面实例唯一、holder key 不串用
@@ -195,11 +226,75 @@ data class WenwenNavState(
                     }
                 }
                 if (index != fields.size) return default()
-                WenwenNavState(activeTab = activeTab, tabStacks = stacks)
+                if (schema < CURRENT_SCHEMA_VERSION) {
+                    migrateLegacy(activeTab, stacks)
+                } else {
+                    WenwenNavState(activeTab = activeTab, tabStacks = stacks)
+                }
             } catch (e: Exception) {
                 default()
             }
         }
+
+        /**
+         * v1 三栈迁移四栈：设置段移入设置栈。
+         * 优先保留当前栈的设置段，其余栈截去设置及其后续页面；
+         * 设置段里再出现 Tab 页或重复页时在该处截断，
+         * 无法确定归属的后续页面不猜、不保留。
+         */
+        private fun migrateLegacy(
+            activeTab: WenwenRoute,
+            legacyStacks: Map<WenwenRoute, List<WenwenNavEntry>>,
+        ): WenwenNavState {
+            val settingsEntry = WenwenNavEntry(WenwenRoute.Settings)
+            val owner = when {
+                activeTab in legacyTabs &&
+                    settingsEntry in legacyStacks.getValue(activeTab) -> activeTab
+                else -> legacyTabs.firstOrNull {
+                    settingsEntry in legacyStacks.getValue(it)
+                }
+            }
+            val stacks = mutableMapOf<WenwenRoute, List<WenwenNavEntry>>()
+            legacyTabs.forEach { tab ->
+                val stack = legacyStacks.getValue(tab)
+                val cut = stack.indexOf(settingsEntry)
+                stacks[tab] = if (cut >= 0) stack.take(cut) else stack
+            }
+            stacks[WenwenRoute.Settings] = if (owner == null) {
+                listOf(settingsEntry)
+            } else {
+                val segment = legacyStacks.getValue(owner)
+                    .dropWhile { it != settingsEntry }
+                // 段内首个 Tab 页（再次出现的设置或根页）之后归属不明，截断
+                val tail = segment.drop(1)
+                    .takeWhile { !it.route.isTab }
+                dedupeTruncate(listOf(settingsEntry) + tail)
+            }
+            // 升级前停在设置段里（当前栈含设置段）恢复到设置 Tab；
+            // activeTab 已是设置时同理。其余情况保留原当前 Tab。
+            val migratedActive = if (
+                activeTab == WenwenRoute.Settings || owner == activeTab
+            ) {
+                WenwenRoute.Settings
+            } else {
+                activeTab
+            }
+            return WenwenNavState(activeTab = migratedActive, tabStacks = stacks)
+        }
+
+        /** 重复同页截断到首次出现，保证同栈页面实例唯一。 */
+        private fun dedupeTruncate(
+            entries: List<WenwenNavEntry>,
+        ): List<WenwenNavEntry> =
+            entries.fold(mutableListOf()) { acc, entry ->
+                val existing = acc.indexOf(entry)
+                if (existing >= 0) {
+                    while (acc.size > existing + 1) acc.removeAt(acc.lastIndex)
+                } else {
+                    acc += entry
+                }
+                acc
+            }
 
         private fun routeOrNull(name: String): WenwenRoute? =
             WenwenRoute.entries.firstOrNull { it.name == name }

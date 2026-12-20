@@ -116,7 +116,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 02 衣橱页。对齐 visual-baseline/v0.1.0 衣橱页亮暗基准图：
- * 标题和件数、右上角录入和设置、搜索框、固定筛选行（品类与排序
+ * 标题和件数、搜索框、固定筛选行（品类与排序
+ * 录入走底栏中间加号、设置走底栏设置 Tab，右上无重复圆钮（Issue #291）。
  * 下拉，不横滚，Issue #236）、三列单品网格。我的风格已移设置页，
  * 网格不再插口行。标题、搜索、筛选常驻网格外（Issue #255）：
  * 下滑搜索胶囊收成标题行放大镜圆钮，点圆钮原地展开聚焦，
@@ -417,8 +418,6 @@ fun WardrobeScreen(
                             }
                     },
                     isDemo = isDemo,
-                    onImportClick = { onNavigate(WenwenRoute.Import) },
-                    onSettingsClick = { onNavigate(WenwenRoute.Settings) },
                     searchCollapseProgress = collapseProgress,
                     onSearchClick = {
                         if (uiState !is WardrobeUiState.Content) {
@@ -730,8 +729,6 @@ fun WardrobeScreen(
 private fun WardrobeHeader(
     subtitle: String,
     isDemo: Boolean,
-    onImportClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     /** 搜索胶囊收起进度：0 展开不占位，1 收成放大镜圆钮（Issue #255）。 */
     searchCollapseProgress: Float = 0f,
     onSearchClick: () -> Unit = {},
@@ -764,9 +761,7 @@ private fun WardrobeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderCircleButtons(
-            onImportClick, onSettingsClick, searchCollapseProgress, onSearchClick,
-        )
+        HeaderSearchButton(searchCollapseProgress, onSearchClick)
     }
 }
 
@@ -776,8 +771,6 @@ private fun WardrobeHeader(
  */
 @Composable
 private fun HeaderCircleButtons(
-    onImportClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     searchCollapseProgress: Float = 0f,
     onSearchClick: () -> Unit = {},
 ) {

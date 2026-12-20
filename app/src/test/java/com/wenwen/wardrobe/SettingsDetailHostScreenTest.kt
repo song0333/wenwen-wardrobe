@@ -20,8 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 设置二级入口宿主集成实证（Issue #88）：衣橱进 09 设置，
- * 七个入口逐一到达 23–29、无底栏、返回 09。
+ * 设置二级入口宿主集成实证（Issue #88、#291）：底栏设置 Tab
+ * 进 09 设置根页，七个入口逐一到达 23–29、无底栏、返回 09。
  * 24 只进页面不点检查，避免测试联网。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -32,8 +32,7 @@ class SettingsDetailHostScreenTest {
 
     private fun launchToSettings() {
         composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
-        composeRule.onNodeWithContentDescription("衣橱").performClick()
-        composeRule.onNodeWithContentDescription("打开设置").performClick()
+        composeRule.onNodeWithContentDescription("设置").performClick()
         composeRule.onNodeWithText("主题外观").assertIsDisplayed()
     }
 

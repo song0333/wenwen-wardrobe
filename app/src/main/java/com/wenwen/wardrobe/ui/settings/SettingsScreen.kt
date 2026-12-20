@@ -61,10 +61,12 @@ data class SettingsScreenshotFixture(
     }
 }
 
-/** 09 设置页。居中衬线标题、细 chevron、白卡细描边；每项设置只有一个入口，开关本体在二级页（Issue #239 重复入口清理）。 */
+/** 09 设置页。居中衬线标题、白卡细描边；每项设置只有一个入口，开关本体在二级页（Issue #239 重复入口清理）。设置已升底栏第 4 个 Tab（Issue #291），根页无返回箭头，系统返回回今日；showBack 只留给非根页复用场景。 */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    /** 根页（底栏设置 Tab）不显返回箭头；默认保留旧二级页形态给预览。 */
+    showBack: Boolean = true,
     modifier: Modifier = Modifier,
     screenshotFixture: SettingsScreenshotFixture? = null,
     onNavigate: (WenwenRoute) -> Unit = {},
@@ -87,11 +89,12 @@ fun SettingsScreen(
             )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp)
-            .padding(bottom = navigationBarBottom + WenwenTokens.Spacing.sectionGap),
+            .padding(bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding),
     ) {
-        // 居中衬线标题，左细 chevron，标题相对整页居中不受箭头影响
+        // 居中衬线标题，标题相对整页居中不受箭头影响；
+        // 根页无返回箭头，底部留白含底栏占用，最后一行滚出底栏上方
         Box(Modifier.fillMaxWidth().height(48.dp)) {
-            Box(
+            if (showBack) Box(
                 Modifier.align(Alignment.CenterStart)
                     .size(WenwenTokens.Spacing.minTouchTarget)
                     .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack),

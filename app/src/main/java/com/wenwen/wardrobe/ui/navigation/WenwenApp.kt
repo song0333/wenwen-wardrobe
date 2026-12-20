@@ -104,6 +104,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
+import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.data.backup.BackupConflictChoice
 import com.wenwen.wardrobe.data.backup.BackupException
@@ -222,7 +223,7 @@ private sealed interface SelectorContext {
 }
 
 /**
- * 导航宿主。三 Tab 和二级页进出、返回规则、底栏显隐都在这里接线。
+ * 导航宿主。四 Tab、中间加号抽屉和二级页进出、返回规则、底栏显隐都在这里接线。
  * 页面内容先占位，后续批次逐页替换，路由和底栏规则不变。
  */
 @Composable
@@ -262,7 +263,7 @@ fun WenwenApp(
     externalOpenRouteRequest: Pair<Long, String>? = null,
 ) {
     val context = LocalContext.current
-    // 导航状态可保存（Issue #183）：三 Tab 独立栈，进程被杀恢复上次
+    // 导航状态可保存（Issue #183、#291）：四 Tab 独立栈，进程被杀恢复上次
     // Tab 与二级页；恢复数据损坏回今日根页。initialEntry 只在没有
     // 恢复数据时作初值，测试与预览传二级页仍直达该页。
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -293,7 +294,7 @@ fun WenwenApp(
         if (request.first <= consumedOpenRouteSeq) return@LaunchedEffect
         consumedOpenRouteSeq = request.first
         if (request.second == NotificationOpenRoute.UPDATE) {
-            navigator.navigate(WenwenRoute.UpdateSettings)
+            navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
         }
     }
     SideEffect {
@@ -1810,6 +1811,34 @@ fun WenwenApp(
         }
     }
 
+    /**
+     * 加号抽屉总入口接线（Issue #291）：五项都复用现有流程，
+     * 压在打开抽屉的根页所在栈上，返回落回该根页、抽屉关闭。
+     * Muse 直达录入页并拉起选包，进度、取消确认、完成摘要
+     * 仍由录入页承载；选包取消停在录入页，返回回原根页。
+     * 连拍与相册进连拍页，汇总进待确认后返回回连拍页，
+     * 与录入页入口同一口径。待确认走队列打开流程刷新会话。
+     */
+    fun handleAddEntry(entry: AddEntry) {
+        when (entry) {
+            AddEntry.Import -> navigator.navigate(WenwenRoute.Import)
+            AddEntry.Muse -> {
+                navigator.navigate(WenwenRoute.Import)
+                if (intakeReal) launchMuse()
+            }
+            AddEntry.Burst -> {
+                intakeSource = CaptureSource.BURST
+                navigator.navigate(WenwenRoute.CaptureFlow)
+            }
+            AddEntry.Album -> {
+                intakeSource = CaptureSource.ALBUM
+                navigator.navigate(WenwenRoute.CaptureFlow)
+                if (intakeReal) launchAlbum()
+            }
+            AddEntry.Pending -> openPendingQueue()
+        }
+    }
+
     LaunchedEffect(intakeReal, intakeStore) {
         if (!intakeReal) return@LaunchedEffect
         // 启动恢复与新输入互斥协议：队列与草稿在持久化单线程加互斥锁内
@@ -2580,7 +2609,7 @@ fun WenwenApp(
             changelogCachedLabel = "刚刚",
         )
         if (navigator.current != WenwenRoute.UpdateSettings) {
-            navigator.navigate(WenwenRoute.UpdateSettings)
+            navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
         }
         downloadUpdate()
     }
@@ -3159,9 +3188,9 @@ fun WenwenApp(
         }
     }
 
-    // 只有今日根页不拦截，交给系统退出；衣橱和搭配根页回今日，
-    // 二级页退上一页（Issue #145）。enabled 只看 canGoBack 时
-    // 衣橱和搭配根页栈深为 1，手势返回会直接退出桌面。
+    // 只有今日根页不拦截，交给系统退出；衣橱、搭配、设置根页
+    // 回今日，二级页退上一页（Issue #145、#291）。enabled 只看
+    // canGoBack 时非今日根页栈深为 1，手势返回会直接退出桌面。
     // Issue #194：预测性返回与普通返回互斥启用不双触发，三种
     // 返回共用同一清理口径，快速连退由闸门防重复弹栈。
     val reduceMotion = settingsDetailState.reduceMotionEffective
@@ -3262,6 +3291,8 @@ fun WenwenApp(
             },
             onOpenTryOn = { outfit -> openTryOn(outfit) },
             reduceMotion = reduceMotion,
+            pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
+            onAddEntry = { entry -> handleAddEntry(entry) },
         )
         // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
         // 不能只把失败提示留在喜欢页冒充已记下喜欢。
@@ -3291,12 +3322,15 @@ fun WenwenApp(
                 navigator.selectTab(it)
             },
             reduceMotion = reduceMotion,
+            pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
+            onAddEntry = { entry -> handleAddEntry(entry) },
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(
                     onBack = {
                         requestSystemBack()
                     },
+                    showBack = false,
                     modifier = Modifier.fillMaxSize(),
                     onNavigate = {
                         navigateRoute(it)

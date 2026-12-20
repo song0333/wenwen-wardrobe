@@ -2,10 +2,13 @@ package com.wenwen.wardrobe.ui.navigation
 
 /**
  * 路由表。页面顺序和底栏规则以 design-spec.md 为准：
- * 今日、衣橱、搭配是底部三 Tab；其余二级页（录入、洗牌、试穿、
- * 单品详情、设置、收藏、我的风格、喜欢）和二级流程页
- * （连拍录入、待确认 Issue #85；单品选择器、锁定抽屉 Issue #86；
- * 编辑、定版确认 Issue #87；设置二级七页 Issue #88）无底栏。
+ * 今日、衣橱、搭配、设置是底部四 Tab（2026-12-20 用户方案 A
+ * 裁决，Issue #291，替代三 Tab 封顶），衣橱与搭配之间是中间
+ * 凸起加号总入口，加号不是 Tab、不是路由，点开录入抽屉。
+ * 其余二级页（录入、洗牌、试穿、单品详情、收藏、我的风格、
+ * 喜欢）和二级流程页（连拍录入、待确认 Issue #85；单品选择器、
+ * 锁定抽屉 Issue #86；编辑、定版确认 Issue #87；设置二级七页
+ * Issue #88）无底栏。四个根页带底栏，二级页一律无底栏。
  * 周计划、尺码建议、分享、穿着统计、失效搭配已随减法删除（Issue #132）。
  */
 enum class WenwenRoute(
@@ -20,7 +23,7 @@ enum class WenwenRoute(
     Shuffle("洗牌搭配", isTab = false, showsBottomBar = false),
     Import("录入衣服", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
-    Settings("设置", isTab = false, showsBottomBar = false),
+    Settings("设置", isTab = true, showsBottomBar = true),
     MyOutfits("搭配收藏", isTab = false, showsBottomBar = false),
     // 旧双路由只作入口兼容别名（Issue #294）：navigate 时映射到
     // MyOutfits 对应分段，栈里不出现这两个路由，旧保存态解码同样映射。
@@ -43,8 +46,31 @@ enum class WenwenRoute(
     ;
 
     companion object {
-        /** 底部三 Tab 封顶，顺序固定：今日、衣橱、搭配。 */
-        val tabs: List<WenwenRoute> = listOf(Today, Wardrobe, Match)
+        /**
+         * 底部四 Tab，逻辑顺序固定：今日、衣橱、搭配、设置。
+         * 视觉五槽位里中间槽位是加号，搭配和设置的槽位序号
+         * 由 [bottomBarSlotIndex] 给出，不按本表下标直接排。
+         */
+        val tabs: List<WenwenRoute> = listOf(Today, Wardrobe, Match, Settings)
+
+        /** 设置二级页：从设置根页进入，返回逐层回设置根页。 */
+        val settingsDetails: Set<WenwenRoute> = setOf(
+            ReminderSettings, UpdateSettings, AboutSettings,
+            BackupSettings, ThemeSettings, NotificationSettings,
+            PrivacySettings,
+        )
+
+        /**
+         * Tab 在底栏五槽位中的序号（今日 0、衣橱 1、加号 2、
+         * 搭配 3、设置 4）。非 Tab 返回 -1。
+         */
+        fun bottomBarSlotIndex(route: WenwenRoute): Int = when (route) {
+            Today -> 0
+            Wardrobe -> 1
+            Match -> 3
+            Settings -> 4
+            else -> -1
+        }
     }
 }
 
@@ -79,12 +105,15 @@ data class WenwenNavEntry(
 }
 
 /**
- * 返回栈（Issue #183 治顺 1/12）。纯逻辑，不依赖界面，方便单元测试。
- * 三个 Tab 各自保留二级栈：切 Tab 只换 activeTab，不清任何栈；
- * 再点当前 Tab 只回本 Tab 根页，其他 Tab 栈原样保留。
- * 返回先退本 Tab 二级页，衣橱和搭配根页返回回今日（今日栈原样保留，
- * 停在详情就回详情），只有今日根页返回才交给系统退出
+ * 返回栈（Issue #183 治顺 1/12，Issue #291 扩四栈）。纯逻辑，
+ * 不依赖界面，方便单元测试。四个 Tab 各自保留二级栈：切 Tab
+ * 只换 activeTab，不清任何栈；再点当前 Tab 只回本 Tab 根页，
+ * 其他 Tab 栈原样保留。返回先退本 Tab 二级页，衣橱、搭配、
+ * 设置根页返回回今日（今日栈原样保留，停在详情就回详情），
+ * 只有今日根页返回才交给系统退出
  * （Issue #145 真机反馈：手势返回退出桌面）。
+ * 加号抽屉不进导航栈：抽屉入口压在打开抽屉的根页所在栈上，
+ * 从抽屉进的二级页返回落回该根页，抽屉保持关闭。
  * 栈顶同路由同参数不重复压栈，同路由不同单品或搭配视为新页压栈。
  * 系统手势返回与页面返回按钮共用 goBack 同一口径。
  * 状态变化经 onChanged 回写宿主的可保存状态，进程被杀可恢复。
@@ -107,7 +136,8 @@ class WenwenNavigator(
 
     /**
      * 系统返回是否由 App 拦截：有上一页可退，或当前不在今日根页
-     * （衣橱和搭配根页回今日）。只有今日根页为 false，交给系统退出。
+     * （衣橱、搭配、设置根页回今日）。只有今日根页为 false，
+     * 交给系统退出。
      */
     val canHandleSystemBack: Boolean get() = state.canHandleSystemBack
 
@@ -178,6 +208,21 @@ class WenwenNavigator(
         val stacks = state.tabStacks.toMutableMap()
         stacks[state.activeTab] = entries.dropLast(1) + currentEntry.copy(segment = segment)
         update(state.copy(tabStacks = stacks))
+    }
+
+    /**
+     * 程序化打开设置二级页（更新通知直达、更新弹窗）：切到设置
+     * Tab 并保留其栈，再压二级页，返回逐层回设置根页，
+     * 不把设置二级页压到当前 Tab 栈上（Issue #291）。
+     */
+    fun openSettingsDetail(route: WenwenRoute) {
+        require(route in WenwenRoute.settingsDetails) {
+            "openSettingsDetail 只接受设置二级页"
+        }
+        if (state.activeTab != WenwenRoute.Settings) {
+            update(state.copy(activeTab = WenwenRoute.Settings))
+        }
+        navigate(route)
     }
 
     fun selectTab(route: WenwenRoute) {

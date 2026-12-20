@@ -1,0 +1,172 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.wenwen.wardrobe.ui.components.AddEntry
+import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.components.addEntryRows
+import com.wenwen.wardrobe.ui.components.bottomBarAddDescription
+import com.wenwen.wardrobe.ui.components.bottomBarPillAlpha
+import com.wenwen.wardrobe.ui.components.bottomBarPillX
+import com.wenwen.wardrobe.ui.components.bottomBarSlotWidth
+import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.WenwenShell
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 底栏方案 A（Issue #291）：四 Tab 五槽位、中间凸起加号、
+ * 抽屉五入口、待确认粉点口径与 TalkBack 描述。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class BottomBarScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test fun slotGeometryAt361() {
+        // 栏宽 329 五槽均分 65.8，触摸区大于 44 且不重叠
+        assertEquals(65.8f, bottomBarSlotWidth(329.dp).value, 0.01f)
+        assertTrue(bottomBarSlotWidth(329.dp).value >= 44f)
+        // 药丸 56 宽中心对齐槽位中心：今日槽中心 32.9，设置槽中心 296.1
+        assertEquals(4.9f, bottomBarPillX(329.dp, WenwenRoute.Today).value, 0.01f)
+        assertEquals(
+            268.1f,
+            bottomBarPillX(329.dp, WenwenRoute.Settings).value,
+            0.01f,
+        )
+        // 搭配在加号右侧槽位 3，衣橱在左侧槽位 1
+        assertEquals(1, WenwenRoute.bottomBarSlotIndex(WenwenRoute.Wardrobe))
+        assertEquals(3, WenwenRoute.bottomBarSlotIndex(WenwenRoute.Match))
+        assertEquals(-1, WenwenRoute.bottomBarSlotIndex(WenwenRoute.Import))
+        // 药丸停靠时不透明，跨到栏中心时淡出
+        assertEquals(
+            1f,
+            bottomBarPillAlpha(329.dp, bottomBarPillX(329.dp, WenwenRoute.Wardrobe)),
+            0.01f,
+        )
+        val centerPillX = 329.dp / 2 - WenwenTokens.BottomBar.pillWidth / 2
+        assertTrue(bottomBarPillAlpha(329.dp, centerPillX) < 0.2f)
+    }
+
+    @Test fun addDescriptionAndDrawerRows() {
+        assertEquals(
+            "添加，按钮，打开录入菜单，3件待确认",
+            bottomBarAddDescription(3),
+        )
+        assertEquals("添加，按钮，打开录入菜单", bottomBarAddDescription(0))
+        // 件数未知不报零
+        assertEquals("添加，按钮，打开录入菜单", bottomBarAddDescription(null))
+        val rows = addEntryRows(3)
+        assertEquals(
+            listOf(
+                AddEntry.Import, AddEntry.Muse, AddEntry.Burst,
+                AddEntry.Album, AddEntry.Pending,
+            ),
+            rows.map { it.entry },
+        )
+        assertEquals("3 件待核对", rows.last().subtitle)
+        assertEquals("暂无待确认", addEntryRows(0).last().subtitle)
+        assertTrue(addEntryRows(null).last().subtitle.contains("读取失败"))
+    }
+
+    @Test fun tabsAndAddSemantics() {
+        var added = false
+        var selected: WenwenRoute? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Wardrobe,
+                        onSelectTab = { selected = it },
+                        pendingCount = 3,
+                        onAddClick = { added = true },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("今日").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("衣橱，已选中").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("搭配").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单，3件待确认")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(added)
+        // 点加号不切 Tab
+        assertEquals(null, selected)
+        composeRule.onNodeWithContentDescription("设置").performClick()
+        assertEquals(WenwenRoute.Settings, selected)
+    }
+
+    @Test fun drawerOpensAndEntryCallback() {
+        var picked: AddEntry? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Today,
+                    onSelectTab = {},
+                    pendingCount = 3,
+                    onAddEntry = { picked = it },
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单，3件待确认")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("录入衣服，拍照或相册选图")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Muse 标签包，导入后逐件核对")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("连拍录入，一件一件拍")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("相册批量，一次选多张")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("待确认，3 件待核对")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(AddEntry.Pending, picked)
+    }
+
+    @Test fun drawerCloseKeepsTab() {
+        var picked: AddEntry? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Match,
+                    onSelectTab = {},
+                    pendingCount = 0,
+                    onAddEntry = { picked = it },
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("关闭添加菜单").performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, picked)
+        composeRule.onNodeWithContentDescription("搭配，已选中").assertIsDisplayed()
+    }
+}

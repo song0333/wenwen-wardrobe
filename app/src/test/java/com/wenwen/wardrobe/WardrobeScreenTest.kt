@@ -107,20 +107,13 @@ class WardrobeScreenTest {
     }
 
     @Test
-    fun headerNavigatesAndStyleEntryMovedOut() {
-        val visited = mutableListOf<WenwenRoute>()
-        setWardrobe { visited.add(it) }
-        composeRule.onNodeWithContentDescription("打开设置").performClick()
-        composeRule.onNodeWithContentDescription("录入衣服").performClick()
-        // 我的风格已移设置页（Issue #236），衣橱网格不再有风格入口。
+    fun headerHasNoDuplicateImportOrSettingsEntry() {
+        // Issue #291 去重：录入走底栏中间加号、设置走设置 Tab，
+        // 衣橱右上不再放难按的重复圆钮；我的风格已移设置页（#236）。
+        setWardrobe { }
+        composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("录入衣服").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的风格").assertDoesNotExist()
-        assertEquals(
-            listOf(
-                WenwenRoute.Settings,
-                WenwenRoute.Import,
-            ),
-            visited,
-        )
     }
 
     @Test
