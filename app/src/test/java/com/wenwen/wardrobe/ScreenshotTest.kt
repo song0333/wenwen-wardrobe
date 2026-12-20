@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -2188,6 +2189,30 @@ MyOutfitsShot(
     @Test fun privacySemiAutoDark() {
         setPrivacySemiAuto(darkTheme = true)
         capture("src/test/screenshots/privacy-semi-auto-dark.png")
+    }
+
+    // 隐私页导出确认弹窗（Issue #315）：点导出行打开弹窗，截弹窗窗口亮暗。
+    // AlertDialog 窗口按内容 wrap，不进 361x800 基准目录，证据图放 docs/pr-evidence。
+    @Test fun privacyExportDialogLight() {
+        setPrivacyExportDialog(darkTheme = false)
+        captureDialog("../docs/pr-evidence/privacy-export-dialog-light.png")
+    }
+
+    @Test fun privacyExportDialogDark() {
+        setPrivacyExportDialog(darkTheme = true)
+        captureDialog("../docs/pr-evidence/privacy-export-dialog-dark.png")
+    }
+
+    private fun setPrivacyExportDialog(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                PrivacySettingsScreen(onBack = {})
+            }
+        }
+        composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText("打包衣橱、记录、设置和衣服照片", substring = true)
+            .assertIsDisplayed()
     }
 
     private fun setPrivacySemiAuto(darkTheme: Boolean) {

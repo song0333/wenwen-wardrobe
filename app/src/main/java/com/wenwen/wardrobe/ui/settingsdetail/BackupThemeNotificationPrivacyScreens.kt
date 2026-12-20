@@ -568,7 +568,7 @@ fun PrivacySettingsScreen(
             onDismissRequest = { confirmExport = false },
             title = { Text("导出我的数据？") },
             text = {
-                Text("打包衣橱、记录、设置与身体信息，导出包不含账号凭据。存到自己放心的地方。")
+                Text("打包衣橱、记录、设置和衣服照片，导出包不含账号凭据。存到自己放心的地方。")
             },
             confirmButton = {
                 TextButton(onClick = {
