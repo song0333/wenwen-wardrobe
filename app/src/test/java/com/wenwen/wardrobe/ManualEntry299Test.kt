@@ -3,9 +3,6 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -265,7 +262,8 @@ class ManualEntry299Test {
         // 直达空表单不先停总览：必填缺失就近提示可见，确认吸底。
         composeRule.onNodeWithText("品类还没选，选完就能入库；暂不确定可以先跳过这件")
             .assertIsDisplayed()
-        assertTrue(composeRule.onRoot(useUnmergedTree = true).printToString(), composeRule.onAllNodesWithText("没走识别，填完三项就能入库", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithText("没走识别，填完三项就能入库", useUnmergedTree = true).assertExists()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("确认入库").assertIsDisplayed()
     }
 }
