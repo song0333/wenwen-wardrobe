@@ -34,13 +34,13 @@ class BackupService(
     context: Context,
     private val database: WardrobeDatabase,
     private val appVersion: String,
-    private val clock: () -> Long = System::currentTimeMillis,
     /**
      * Room 之外仍在用的照片哈希（待确认队列与草稿，Issue #272）：
      * 墓碑文件清理前纳入保留集合，读不到时调用方返回空集，
      * 清理只删超期墓碑独占哈希，不碰未知孤儿文件。
      */
     private val protectedPhotoHashes: () -> Set<String> = { emptySet() },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val appContext = context.applicationContext
     private val filesDir: File = appContext.filesDir

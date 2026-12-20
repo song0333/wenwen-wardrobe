@@ -268,8 +268,9 @@ class BackupServiceTest {
         photoRow("pending-dead", "1", pendingHash, old)
         photoRow("fresh-dead", "1", "2".repeat(64), now)
         val guarded = BackupService(
-            context, db, "test.31", { now },
+            context, db, "test.31",
             protectedPhotoHashes = { setOf(pendingHash) },
+            clock = { now },
         )
         guarded.purgeExpiredDeleted()
         val rows = db.itemPhotoDao().getAllIncludingDeleted().map { it.id }
