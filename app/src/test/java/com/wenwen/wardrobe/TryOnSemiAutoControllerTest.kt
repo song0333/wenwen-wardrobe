@@ -578,10 +578,20 @@ class TryOnSemiAutoControllerTest {
         val (controller, store, queueStore) = fixture(transport)
         configured(controller)
         queueStore.upsert(request())
-        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.LOCAL_PENDING))
+        store.upsertRecord(TryOnRemoteRecord("tryon-0123abcd", TryOnRemoteState.QUEUED))
         val outcome = controller.refresh("tryon-0123abcd", now)
         val message = (outcome as TryOnSemiAutoController.Outcome.Failed).message
         assertTrue(message.contains("找不到"))
         assertFalse(message.contains("还在队列"))
+        // 退回待发送，重新上传不被已在队列拦截
+        assertEquals(
+            TryOnRemoteState.LOCAL_PENDING,
+            controller.recordFor("tryon-0123abcd")?.state,
+        )
+        transport.createResponse = TryOnHttpResponse(201, "{\"status\":\"queued\"}")
+        assertTrue(
+            controller.upload(request(), jpeg, listOf(jpeg), now)
+                is TryOnSemiAutoController.Outcome.Ok,
+        )
     }
 }

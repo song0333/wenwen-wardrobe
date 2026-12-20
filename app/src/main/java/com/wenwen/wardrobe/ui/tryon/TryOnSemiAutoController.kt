@@ -167,6 +167,19 @@ class TryOnSemiAutoController(
             return Outcome.Failed("没连上队列服务，状态还没刷新，稍后再试", local)
         }
         if (!response.isSuccess) {
+            if (response.status == 404) {
+                // 服务端没有这条请求：退回待发送，重新上传入口才走得通。
+                val next = local.copy(
+                    state = TryOnRemoteState.LOCAL_PENDING,
+                    updatedAtMillis = nowMillis,
+                )
+                store.upsertRecord(next)
+                return Outcome.Failed(
+                    "队列里找不到这条请求，可能还没排上。" +
+                        "可以重新上传，或改走手动转发",
+                    next,
+                )
+            }
             if (response.status == 410) {
                 val next = local.copy(
                     state = TryOnRemoteState.EXPIRED, updatedAtMillis = nowMillis,
@@ -180,8 +193,6 @@ class TryOnSemiAutoController(
                     401, 403 -> "队列令牌不对或已失效，状态还没刷新成功。" +
                         "到隐私与数据里检查令牌，请求还在队列里"
                     429 -> "查得太密了，稍等一会儿再刷新"
-                    404 -> "队列里找不到这条请求，可能还没排上。" +
-                        "可以重新上传，或改走手动转发"
                     else -> "状态还没确认，稍后再刷新看请求还在不在队列里"
                 },
                 local,
