@@ -183,7 +183,7 @@ private fun EditItemContent(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteUndoBar by remember { mutableStateOf(false) }
     // 删除撤销条六秒窗口（Issue #366，5-8 秒定版取 6 秒）；
-    // 到期只收撤销条，已删除态恢复入口保留，不真删照片文件。
+    // 到期收撤销条并关闭恢复入口，不真删照片文件。
     LaunchedEffect(controller.deleted, showDeleteUndoBar) {
         if (controller.deleted && showDeleteUndoBar) {
             delay(6_000)
@@ -361,13 +361,20 @@ private fun EditItemContent(
         },
     ) {
         if (controller.deleted) {
+            // 六秒撤销窗口内可恢复；到期只留返回，恢复走回收站，
+            // 不保留常驻恢复入口（Issue #366 终审 P1）。
             FlowMessageCard(
                 message = "「${controller.item.name}」已删除。已保存的搭配不会被删，" +
                     "收藏里会提示移除。",
-                actionText = "恢复这件",
+                actionText = if (showDeleteUndoBar) "恢复这件" else "返回",
                 onAction = {
-                    controller.undo()
-                    refresh()
+                    if (showDeleteUndoBar) {
+                        showDeleteUndoBar = false
+                        controller.undo()
+                        refresh()
+                    } else {
+                        onBack()
+                    }
                 },
             )
             return@FlowEditScaffold
@@ -575,7 +582,7 @@ private fun EditItemContent(
         }
     }
     // 删除撤销条（Issue #366）：软删除后六秒可撤销，恢复参数、
-    // 照片与顺序（控制器快照）；到期收条，已删除态仍可恢复。
+    // 照片与顺序（控制器快照）；到期收条，恢复入口一并关闭。
     if (controller.deleted && showDeleteUndoBar) {
         Row(
             Modifier.align(Alignment.BottomCenter)
