@@ -1,0 +1,50 @@
+{
+  "issue": 366,
+  "viewport": "361x800",
+  "before": "main 5f868c9e 已合入基准",
+  "after": "tona recordRoborazziDebug ScreenshotTest.editItem* 同环境录制",
+  "elements": [
+    {
+      "name": "照片轮播",
+      "before": "左侧 100x130 Crop",
+      "after": "x20 w321 h240 contain 不裁主体",
+      "diff": "按定版 220-260 上限280",
+      "verdict": "通过 bounds 断言"
+    },
+    {
+      "name": "名称",
+      "before": "照片右侧一行",
+      "after": "轮播下方最多两行 19sp/24",
+      "diff": "按定版",
+      "verdict": "通过"
+    },
+    {
+      "name": "季节摘要",
+      "before": "逐个罗列顺序随存储",
+      "after": "四季全选四季皆宜、未选未设置、春夏秋冬顺序",
+      "diff": "按定版",
+      "verdict": "通过单测"
+    },
+    {
+      "name": "换/加照片双按钮",
+      "before": "小胶囊，删除落第二行",
+      "after": "各 w154.5 h48 间距12 误差<=2dp",
+      "diff": "按定版",
+      "verdict": "通过 bounds 断言"
+    },
+    {
+      "name": "删除入口",
+      "before": "头部删除胶囊",
+      "after": "右上角更多菜单红字删除单品，确认说明删单品及照片，6秒撤销条",
+      "diff": "按定版",
+      "verdict": "通过屏测"
+    },
+    {
+      "name": "封面",
+      "before": "isCover 标记可在任意位置",
+      "after": "第一张即封面，设封面移第一，删封面下一张提升",
+      "diff": "按定版",
+      "verdict": "通过控制器测试"
+    }
+  ]
+}
