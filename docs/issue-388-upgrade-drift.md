@@ -49,3 +49,10 @@ pass1 照片区驼色 (185,138,94) 变浅灰 (245,245,245)，bbox x20-120、y185
 - catalog.json 只更新确认接受的 16 张 correction，sourceBaseSha 保持冻结起点 S 不变。
 - baseline-manifest.json 由 scripts/screenshot-baseline-manifest.py --write 生成并 --check 通过（154 张，core-gate 64，environment roborazzi 更新为 1.76.0）。
 - local-screenshots/manifest.json：构建文件进今日页输入指纹，今日页整屏图本身不变（today/scaffold 基准未漂移），按脚本重新生成指纹，不手工改哈希。
+
+## 补充验证（tona，2026-12-21）
+
+- Room schema diff：U 栈 KSP 生成后 app/schemas 无变更（git status 为空），Room 2.8.5 未改数据库结构，1-6.json 不变。
+- 5 个非 CI 测试旧栈对照：MuseImportDataTest、PhotoMigrationAuditTest、ShuffleTryOnSavedStateTest、TryOnFavoriteFinalize233Test、WardrobeFilterOneRowTest 同命令同名单在 U 与 F 各跑一遍，两边同为 41 个测试 5 个失败且失败用例完全相同（paramOnlyLowConfidenceSortedToTop、listScreensUseTargetVariantsAndKeys、shuffleCursorLockAndCountsRestore、tryOnHonestImageShareAndMarleyEntry、drawerApplyCommitsCategorySeasonSortBadgeAndChips），属既有问题，非升级引入，不删测试不放宽。
+- 回退重编：F（即 U 撤销 #388 全部变更）tona 清 transforms 后 assembleDebug 成功（app-debug.apk 61M），assembleRelease R8 成功（app-release-unsigned.apk 4.5M，首次因 tona 磁盘写满失败，清 transforms 与构建目录后重跑成功）。回退包安装启动与数据库打开未验（无设备），真机验收时补。
+- selector 等待修复后子集两遍：selector-real 亮暗与 6 张证据图两遍逐字节一致，selector 基准未改。
