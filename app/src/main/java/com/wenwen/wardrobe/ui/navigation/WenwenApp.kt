@@ -1277,6 +1277,7 @@ fun WenwenApp(
         val store = photoStore ?: return
         scope.launch {
             intakeMutex.withLock {
+                var intakeStage = "import"
                 try {
                     // 复制之前先把带来源 Uri 的草稿落盘，并按实际
                     // 落盘的最新快照确认这一件仍带这个来源引用：
@@ -1364,6 +1365,7 @@ fun WenwenApp(
                         }
                         persistDraftAwait(intakeShots)
                     }
+                    intakeStage = "recognize"
                     val outcome = recognizer.recognize(imported, source)
                     val recognition = outcome.pending.copy(id = "pending-$shotId")
                     val readyShot = CapturedShot(
@@ -1459,7 +1461,7 @@ fun WenwenApp(
                                 CaptureSource.WORN_SINGLE -> "worn_single"
                             },
                             "failure_code" to "unknown",
-                            "stage" to "import",
+                            "stage" to intakeStage,
                         ),
                     )
                     // 失败不丢照片：来源 Uri 留在草稿里落盘，只重试这一件，
