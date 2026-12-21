@@ -73,7 +73,7 @@ class ExcludeRecommendation342Test {
             id = "o1",
             name = "一套",
             itemIds = listOf("top-a", "bottom"),
-            lockedItemIds = setOf("bottom"),
+            lockedItemIds = listOf("bottom"),
         )
         val items = listOf(
             item("top-a", Category.TOP),
