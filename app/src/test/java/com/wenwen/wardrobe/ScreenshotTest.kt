@@ -101,6 +101,8 @@ import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
@@ -2498,6 +2500,46 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) { UpdateDialogScreenshotContent() }
         }
         captureDialog("src/test/screenshots/update-dialog-dark.png")
+    }
+
+    // 更新日志二级页（Issue #400 方案 A）：长日志独立滚动，
+    // 无底栏无悬浮按钮，361x800 亮暗。固定长文夹具不依赖真实缓存。
+    private fun setUpdateChangelog(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                UpdateChangelogScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(
+                        versionName = "0.1.0-test.34",
+                        channelLabel = "测试版 · 点按切换",
+                        updatePhase = UpdatePhase.UpToDate("刚刚"),
+                        changelogVersion = "0.1.0-test.34",
+                        changelogCachedLabel = "刚刚",
+                        changelogFull = "多了什么：\n" +
+                            "- 更新日志改到独立页面查看，长文自己滚动，底部按钮不再压住文字。\n" +
+                            "- 界面顶栏统一，四个主页和二级页的标题位置一致。\n" +
+                            "- 天气入口换新图标，点按还是打开本地天气。\n\n" +
+                            "改好了什么：\n" +
+                            "- 试穿配置可以导入文件，不用再手填长令牌。\n" +
+                            "- 字体大小滑杆在设置里调整后，各页面同步生效。\n" +
+                            "- 滑动换一套的手感更跟手，锁定抽屉不再跳动。\n\n" +
+                            "使用说明：\n" +
+                            "在应用更新页点更新日志就能看这一版的全部变化，返回后渠道、更新源和检查状态都保留。\n" +
+                            "下载校验失败会保留旧版，可以重新下载；安装需要系统确认。",
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test fun updateChangelogLight() {
+        setUpdateChangelog(darkTheme = false)
+        capture("src/test/screenshots/update-changelog-light.png")
+    }
+
+    @Test fun updateChangelogDark() {
+        setUpdateChangelog(darkTheme = true)
+        capture("src/test/screenshots/update-changelog-dark.png")
     }
 
     // 半自动队列同意弹窗（Issue #264）：361x800 亮暗，文案 v1 全文。

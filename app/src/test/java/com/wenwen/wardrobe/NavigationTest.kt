@@ -376,6 +376,23 @@ class NavigationTest {
         assertEquals(WenwenRoute.Settings, navigator.current)
     }
 
+    @Test fun updateChangelogStacksAboveUpdateSettingsAndRestores() {
+        // Issue #400 方案 A：日志二级页压在应用更新页之上，
+        // 返回回更新页；编解码恢复后栈序不变，无底栏。
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Settings)
+        navigator.navigate(WenwenRoute.UpdateSettings)
+        navigator.navigate(WenwenRoute.UpdateChangelog)
+        assertEquals(WenwenRoute.UpdateChangelog, navigator.current)
+        assertFalse(WenwenRoute.UpdateChangelog.showsBottomBar)
+        val restored = WenwenNavState.decodeOrDefault(navigator.snapshot().encode())
+        assertEquals(navigator.snapshot(), restored)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.UpdateSettings, navigator.current)
+        assertTrue(navigator.goBack())
+        assertEquals(WenwenRoute.Settings, navigator.current)
+    }
+
     @Test fun drawerEntriesReturnToOriginRoot() {
         // 抽屉入口压在打开抽屉的根页栈上：从任一根页进录入、
         // 连拍、待确认，返回都落回该根页（Issue #291）

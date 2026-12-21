@@ -195,6 +195,8 @@ fun UpdateSettingsScreen(
     onChannelChange: () -> Unit = {},
     /** 更新源保存由接线方持久化；忙碌时接线方拒绝并回填提示。 */
     onUpdateSourceChange: (UpdateSourceConfig) -> Unit = {},
+    /** 更新日志入口进二级页（Issue #400 方案 A），本页不再展开全文。 */
+    onOpenChangelog: () -> Unit = {},
 ) {
     var pickingSource by remember { mutableStateOf(false) }
     // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
@@ -214,7 +216,6 @@ fun UpdateSettingsScreen(
     val binding = rememberSettingsDetailBinding(effectiveInitial, onStateChange)
     val controller = binding.controller
     val state = binding.state
-    var changelogExpanded by remember { mutableStateOf(false) }
     fun apply(next: SettingsDetailState) = binding.apply(next)
     fun startCheck() {
         val next = controller.startCheck()
@@ -293,27 +294,15 @@ fun UpdateSettingsScreen(
         state.updateSourceNotice?.let { SettingsStatusText(it) }
         SettingsRowGap()
         // Issue #230 用户真机反馈：检查更新只保留底部主按钮，不再重复选项行。
+        // Issue #400 方案 A：日志全文进二级页独立滚动，本页只留入口，
+        // 悬浮主按钮不再压住日志文字；chevron 语义与进下一页一致。
         SettingsCardRow(
             title = "更新日志",
             description = state.changelogCachedLabel?.let { "查看本版变化 · 缓存于 $it" }
                 ?: "暂无缓存日志",
             showChevron = true,
-            onClick = { changelogExpanded = !changelogExpanded },
+            onClick = onOpenChangelog,
         )
-        if (changelogExpanded) {
-            // Issue #230：展开显示所属版本全文，页面本身可滚动到末尾，
-            // 不再只给 72 字摘要；无全文时回退摘要/空占位，不造假。
-            val full = state.changelogFull?.trim()?.ifBlank { null }
-            if (full != null) {
-                state.changelogVersion?.let { SettingsStatusText("v$it 更新日志") }
-                SettingsStatusText(full)
-            } else {
-                SettingsStatusText(
-                    state.changelogSummary
-                        ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。",
-                )
-            }
-        }
         if (phase is UpdatePhase.Downloading) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Box(
@@ -347,6 +336,48 @@ fun UpdateSettingsScreen(
                 onUpdateSourceChange(config)
             },
         )
+    }
+}
+
+/**
+ * 更新日志二级页（Issue #400 方案 A）：独立页面独立滚动，
+ * 无底栏、无悬浮主按钮，长文任意滚动位置都不被遮挡，
+ * 最后一行滚到末尾完整可见并留安全区底部留白。
+ * 只读宿主状态：全文优先，无全文回退摘要，再无显示空占位，
+ * 文案沿用页内展开时期口径，不造假、不发起检查、不写缓存。
+ * 返回回应用更新页，更新页状态由宿主持有原样保留。
+ */
+@Composable
+fun UpdateChangelogScreen(
+    onBack: () -> Unit,
+    initialState: SettingsDetailState = SettingsDetailState(),
+) {
+    val state = initialState
+    val full = state.changelogFull?.trim()?.ifBlank { null }
+    val body = full ?: state.changelogSummary?.trim()?.ifBlank { null }
+        ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。"
+    SettingsDetailScaffold(
+        title = "更新日志",
+        subtitle = when {
+            state.changelogVersion != null -> "v${state.changelogVersion} 更新日志"
+            state.changelogCachedLabel != null -> "缓存于 ${state.changelogCachedLabel}"
+            else -> "暂无缓存日志"
+        },
+        onBack = onBack,
+    ) {
+        // 正文是静态长文，不用状态提示的 liveRegion 语义，
+        // 避免 TalkBack 把整篇日志当状态变化播报；按段落分节点可读。
+        body.split(Regex("\\n\\s*\\n")).forEachIndexed { index, paragraph ->
+            if (index > 0) Spacer(Modifier.height(10.dp))
+            Text(
+                paragraph.trim(),
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                ),
+                color = LocalWenwenColors.current.textPrimary,
+            )
+        }
     }
 }
 

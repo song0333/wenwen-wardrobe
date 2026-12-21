@@ -38,6 +38,9 @@ enum class WenwenRoute(
     Finalize("定版确认", isTab = false, showsBottomBar = false),
     ReminderSettings("提醒", isTab = false, showsBottomBar = false),
     UpdateSettings("应用更新", isTab = false, showsBottomBar = false),
+    // 更新日志二级页（Issue #400 方案 A）：从应用更新页进入，
+    // 独立滚动、无底栏、无悬浮按钮，返回回应用更新页。
+    UpdateChangelog("更新日志", isTab = false, showsBottomBar = false),
     AboutSettings("关于", isTab = false, showsBottomBar = false),
     BackupSettings("备份与存储", isTab = false, showsBottomBar = false),
     ThemeSettings("主题外观", isTab = false, showsBottomBar = false),
@@ -53,9 +56,13 @@ enum class WenwenRoute(
          */
         val tabs: List<WenwenRoute> = listOf(Today, Wardrobe, Match, Settings)
 
-        /** 设置二级页：从设置根页进入，返回逐层回设置根页。 */
+        /**
+         * 设置二级页：从设置根页进入，返回逐层回设置根页。
+         * UpdateChangelog 只从应用更新页压栈进入（返回回更新页）；
+         * 列入本集只为归属设置栈与恢复口径，不作直达入口。
+         */
         val settingsDetails: Set<WenwenRoute> = setOf(
-            ReminderSettings, UpdateSettings, AboutSettings,
+            ReminderSettings, UpdateSettings, UpdateChangelog, AboutSettings,
             BackupSettings, ThemeSettings, NotificationSettings,
             PrivacySettings,
         )
