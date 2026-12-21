@@ -1,0 +1,90 @@
+package com.wenwen.wardrobe.data.photo
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import java.io.ByteArrayInputStream
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Android 侧质检采样（Issue #336）：只降采样解一张小图算亮度和模糊，
+ * 不整张解进内存，不写文件，不动 PhotoStore 三档落盘和去重。
+ * 判定规则在 PhotoQuality.kt 纯逻辑里，本文件只负责把原图字节变成采样。
+ *
+ * 顺序：先读尺寸边界，解不出直接报解码失败；再按拍摄方向算转正后尺寸，
+ * 降采样解码到灰度长边约 128 像素，逐像素转灰度喂判定。
+ * 质检在识别之前、落盘之前调用，硬拦截时不写任何文件。
+ */
+fun inspectPhotoQuality(source: ByteArray): PhotoQualityResult {
+    if (source.isEmpty()) return PhotoQualityChecker.undecodable()
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        return PhotoQualityChecker.undecodable()
+    }
+    val transform = PhotoOrientation.transformFor(readQualityOrientation(source))
+    val orientedWidth = if (transform.swapsDimensions) bounds.outHeight else bounds.outWidth
+    val orientedHeight = if (transform.swapsDimensions) bounds.outWidth else bounds.outHeight
+
+    val targetLongEdge = QUALITY_SAMPLE_LONG_EDGE
+    val longEdge = max(orientedWidth, orientedHeight)
+    val scale = if (longEdge <= targetLongEdge) {
+        1.0
+    } else {
+        targetLongEdge.toDouble() / longEdge
+    }
+    val targetWidth = max(1, (orientedWidth * scale).roundToInt())
+    val targetHeight = max(1, (orientedHeight * scale).roundToInt())
+
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = PhotoSizing.sampleSize(
+            orientedWidth, orientedHeight, targetWidth, targetHeight,
+        )
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    var bitmap = BitmapFactory.decodeByteArray(source, 0, source.size, options)
+        ?: return PhotoQualityChecker.undecodable()
+    try {
+        if (bitmap.width != targetWidth || bitmap.height != targetHeight) {
+            val scaled = Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+            if (scaled !== bitmap) bitmap.recycle()
+            bitmap = scaled
+        }
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val gray = IntArray(pixels.size) { i -> luminanceOf(pixels[i]) }
+        return PhotoQualityChecker.check(
+            DecodedPhotoSample(
+                width = orientedWidth,
+                height = orientedHeight,
+                grayWidth = bitmap.width,
+                grayHeight = bitmap.height,
+                gray = gray,
+            ),
+        )
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** 灰度采样长边，模糊阈值按这个尺度校准，改这里要同步复核阈值。 */
+private const val QUALITY_SAMPLE_LONG_EDGE = 128
+
+/** 读不到拍摄方向就按正常方向处理，和三档编码同一口径。 */
+private fun readQualityOrientation(source: ByteArray): Int = try {
+    ExifInterface(ByteArrayInputStream(source))
+        .getAttributeInt(ExifInterface.TAG_ORIENTATION, PhotoOrientation.NORMAL)
+} catch (e: Exception) {
+    PhotoOrientation.NORMAL
+}
+
+/** ARGB 像素转亮度，权重按人眼敏感度，透明像素按黑色算。 */
+private fun luminanceOf(argb: Int): Int {
+    val alpha = (argb ushr 24) and 0xFF
+    if (alpha == 0) return 0
+    val red = (argb shr 16) and 0xFF
+    val green = (argb shr 8) and 0xFF
+    val blue = argb and 0xFF
+    return (red * 299 + green * 587 + blue * 114) / 1000
+}
