@@ -302,19 +302,15 @@ fun CaptureFlowScreen(
                 // 可以继续确认，也可以移除这一件换图。
                 shots.filter { it.qualityWarning != null }.forEach { shot ->
                     Spacer(Modifier.height(10.dp))
-                    FlowMessageCard(
-                        "${shot.label}：${shot.qualityWarning}",
-                        null,
-                    ) {}
+                    QualityNoticeCard("${shot.label}：${shot.qualityWarning}")
                 }
                 // 质检硬拦截：识别前挡下，原因明示，只能移除换图，不给重试。
                 shots.filter { it.qualityHardFailure }.forEach { shot ->
                     Spacer(Modifier.height(10.dp))
-                    FlowMessageCard(
+                    QualityNoticeCard(
                         "${shot.label}：${shot.failureReason ?: "这张照片用不了"}" +
                             "移除这一件后换一张。",
-                        null,
-                    ) {}
+                    )
                 }
                 if (controller.hasFailure && onManualFillFailed != null) {
                     Spacer(Modifier.height(10.dp))
@@ -549,6 +545,30 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * 质检提示紧凑卡（Issue #336）：caption 字号、上下内距 10，
+ * 尽量不把快门行和主按钮推离首屏；页面可滚动，主按钮仍可达。
+ */
+@Composable
+private fun QualityNoticeCard(message: String) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            message,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
