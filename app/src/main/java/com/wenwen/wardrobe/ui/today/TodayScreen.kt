@@ -541,9 +541,18 @@ private fun TodayOutfitSection(
     LaunchedEffect(pendingUndo) {
         val pending = pendingUndo ?: return@LaunchedEffect
         var remainingMs = 5_000L
+        var pausedMs = 0L
+        undoAccessibilityFocused = false
         while (remainingMs > 0) {
             delay(100)
-            if (!undoFocused && !undoAccessibilityFocused && !toggleBusy) remainingMs -= 100
+            if (!undoFocused && !undoAccessibilityFocused && !toggleBusy) {
+                remainingMs -= 100
+            } else if (!toggleBusy) {
+                // 焦点暂停有上限（终审 P1）：无障碍焦点离开无回调，
+                // 暂停累计 30 秒后到期释放，不无限挂住撤回入口。
+                pausedMs += 100
+                if (pausedMs >= 30_000L) break
+            }
         }
         if (pendingUndo == pending && !toggleBusy) {
             // 到期只清撤回入口，不回滚已提交的喜欢/不喜欢信号。

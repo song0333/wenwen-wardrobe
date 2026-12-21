@@ -195,6 +195,9 @@ class TodayScreenTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(6_000)
         composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertIsDisplayed()
+        // 焦点暂停上限 30 秒：无解除回调也不会无限挂住入口。
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertDoesNotExist()
     }
 
     @Test fun todayLayout363MeasurementsAndFavoriteBookmark() {
