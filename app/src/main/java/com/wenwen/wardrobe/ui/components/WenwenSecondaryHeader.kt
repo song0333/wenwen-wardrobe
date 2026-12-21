@@ -112,6 +112,6 @@ fun WenwenSecondaryHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().semantics { traversalIndex = 2f },
         )
-        Spacer(Modifier.height(WenwenTokens.Header.secondarySubtitleGap))
+        if (subtitle != null) Spacer(Modifier.height(WenwenTokens.Header.secondarySubtitleGap))
     }
 }
