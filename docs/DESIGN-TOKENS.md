@@ -34,6 +34,7 @@
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
 | tabSelectedCapsule | 旧 Tab 选中胶囊 | #F0F0F0 | #B98A5E | 后期主题形态一兼容，现版 D2 不使用 |
+| weatherCapsuleBackground | 天气胶囊底 | #FCE4E9 | #FCE4E9 | 今日天气胶囊浅粉底亮暗同值，驼棕线两版一致（Issue #401） |
 
 照片不随模式变暗。界面低饱和，颜色留给衣服。正文和次级文字对比度不低于 4.5:1，自动检查。
 
@@ -50,12 +51,18 @@
 | label | 11sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
 | micro | 9.5sp | Normal | 无衬线 | 设计图小字 |
 | nano | 9sp | Normal | 无衬线 | 设计图更小字 |
+| headerPrimaryTitle | 24sp/行高30 | SemiBold | 衬线 | 一级 Header 标题左对齐（Issue #401 方案 C） |
+| headerPrimarySubtitle | 11.5sp/行高15 | Normal | 无衬线 | 一级 Header 副标题一行 |
+| headerSecondaryTitle | 17sp/行高22 | SemiBold | 衬线 | 二级标题栏标题居中 |
+| headerSecondarySubtitle | 10.5sp/行高14 | Normal | 无衬线 | 二级标题栏副题居中 |
 
 行高尚未定版：令牌代码没有 lineHeight，契约表里的行高是各 PR 实测记录，不许引用成定版行高。行高定版前，逐页量测如实登记字号、行高、字重、衬线无衬线；字形高不等于字号。逐页按设计图字号取值并登记，字形差异按 D4 登记。
 
 ## 间距与圆角
 
 间距：pageMargin 20、cardGap 12、sectionGap 24、gridColumnGap 10、minTouchTarget 44，主操作 48，单位 dp。
+
+Header 几何（Issue #401 方案 C，用户 2026-12-21 定版，令牌对象 WenwenTokens.Header）：顶距 topInset 8（安全区下沿起算）、边距 sideMargin 16，一级内容高 primaryContentHeight 56、总高 64，二级标题行 secondaryTitleRowHeight 44、顶栏总高 52（副题在标题行下方不计入），副题到内容 secondarySubtitleGap 14，返回图标 backIconSize 22、热区 backTouchSize 44，天气图标 weatherIconSize 24、胶囊视觉高 weatherCapsuleHeight 40、热区高 weatherTouchHeight 48，单位 dp。Header 边距统一 16，内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12、二级内容 20），登记为有意差异，不整页改宽。140% 系统字号下 Header 行高用最小高随内容长高推内容，不遮挡。
 
 圆角：cardLarge 24、cardSmall 16、entryCard 20、searchField 12（设计实测，PR #18 已改齐）、capsule 全圆（高度一半）、底栏 28、药丸 26，单位 dp。验收逐项核圆角数值和图标形状，只量坐标宽高不算通过。
 
