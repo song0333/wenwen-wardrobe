@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 156,
+  "expectedImageCount": 158,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1660,6 +1660,30 @@
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
       "sha256": "220b2cd797b27ea03fcfd4348cad793fb786f727b72905b3293dacdc81ee1860",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-changelog-dark.png",
+      "producer": "ScreenshotTest.updateChangelogDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#400）：更新日志二级页长日志亮暗，tona record 与 CI replay 双跑一致",
+      "sha256": "2d8e8c7071cf6b293c5f72f0b0b074b0539bd2ef5d820fe9fef7dc9cafc618b2",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-changelog-light.png",
+      "producer": "ScreenshotTest.updateChangelogLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#400）：更新日志二级页长日志亮暗，tona record 与 CI replay 双跑一致",
+      "sha256": "0576d5c1670d3b916f452d45773e6cae66c8e6d6c7fd5af9756693b66b9168f8",
       "width": 361,
       "height": 800
     },
