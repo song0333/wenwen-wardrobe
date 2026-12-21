@@ -72,27 +72,35 @@ class AsyncPhotoScreenshotTest {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("AsyncPhoto 三态", color = colors.textPrimary)
-            AsyncPhoto(
-                photoHash = LOADED_HASH,
-                variant = PhotoVariant.List600,
-                contentDescription = "缓存命中的衣服照片",
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                resolver = missingResolver,
-            ) { Fallback() }
-            AsyncPhoto(
-                photoHash = MISSING_HASH,
-                variant = PhotoVariant.List600,
-                contentDescription = "缺失的衣服照片",
-                modifier = Modifier.fillMaxWidth().height(160.dp),
-                resolver = missingResolver,
-            ) { Fallback() }
-            AsyncPhoto(
-                photoHash = null,
-                variant = PhotoVariant.Thumbnail200,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(110.dp),
-                resolver = missingResolver,
-            ) { Fallback() }
+            // Issue #387：fallback 不吃 modifier，固定高度包在外层 Box，
+            // 三态同屏可见，不被占位 fillMaxSize 撑出屏幕。
+            Box(Modifier.fillMaxWidth().height(260.dp)) {
+                AsyncPhoto(
+                    photoHash = LOADED_HASH,
+                    variant = PhotoVariant.List600,
+                    contentDescription = "缓存命中的衣服照片",
+                    modifier = Modifier.fillMaxSize(),
+                    resolver = missingResolver,
+                ) { Fallback() }
+            }
+            Box(Modifier.fillMaxWidth().height(160.dp)) {
+                AsyncPhoto(
+                    photoHash = MISSING_HASH,
+                    variant = PhotoVariant.List600,
+                    contentDescription = "缺失的衣服照片",
+                    modifier = Modifier.fillMaxSize(),
+                    resolver = missingResolver,
+                ) { Fallback() }
+            }
+            Box(Modifier.fillMaxWidth().height(110.dp)) {
+                AsyncPhoto(
+                    photoHash = null,
+                    variant = PhotoVariant.Thumbnail200,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    resolver = missingResolver,
+                ) { Fallback() }
+            }
         }
     }
 

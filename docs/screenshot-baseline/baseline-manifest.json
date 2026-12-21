@@ -1,0 +1,1929 @@
+{
+  "schemaVersion": 1,
+  "issue": "#387",
+  "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
+  "expectedImageCount": 154,
+  "coreGateCount": 64,
+  "environment": {
+    "sdk": 34,
+    "qualifiers": "en-rUS-w361dp-h800dp-port-mdpi",
+    "densityDpi": 160,
+    "density": 1.0,
+    "fontScale": 1.0,
+    "widthPx": 361,
+    "heightPx": 800,
+    "orientation": "portrait",
+    "configLocale": "en-US",
+    "jvmLocale": "en-US",
+    "timeZone": "UTC",
+    "graphicsMode": "NATIVE",
+    "robolectric": "4.13",
+    "roborazzi": "1.32.0",
+    "jdk": "temurin 17 (CI setup-java); tona openjdk 17.0.13 预检",
+    "runner": "ubuntu-24.04 (GitHub hosted; image version 见 CI run 日志留档)",
+    "contractSource": "ScreenshotBaselineEnvironment.kt"
+  },
+  "images": [
+    {
+      "path": "app/src/test/screenshots/add-drawer-dark.png",
+      "producer": "ScreenshotTest.addDrawerDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "34a10e5f1af03889978d98de3254622d2f37d724b2ada5c830de5fe85442b909",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/add-drawer-light.png",
+      "producer": "ScreenshotTest.addDrawerLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "d751072cbf76e87c8add5c01b144e553f9572a167c002d2eb4178880f9a96852",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/async-photo-states-dark.png",
+      "producer": "AsyncPhotoScreenshotTest.asyncPhotoStatesDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "coverage-gap",
+        "async"
+      ],
+      "origin": "newly-added",
+      "sha256": "b95bf4f79953b12d5e1458f7cd541e87187885efb0ad602679a83eed4f5b88ad",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/async-photo-states-light.png",
+      "producer": "AsyncPhotoScreenshotTest.asyncPhotoStatesLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "coverage-gap",
+        "async"
+      ],
+      "origin": "newly-added",
+      "sha256": "0816e1e91ef21426f55e9440aeaf76d0d4e2ccd95a38574c21bd1e55060b9692",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/components-dark.png",
+      "producer": "ScreenshotTest.componentsDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "806236c265910047d81dda225698163e45cadfdd9d6f05b6b5eac5f2a7c7a035",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/components-light.png",
+      "producer": "ScreenshotTest.componentsLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "66dbe90d9c8957ad4ac8f919dc1cb250fb04020dc13ee3b4f660404f80cbfc6b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-dark.png",
+      "producer": "ScreenshotTest.editItemDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "cc147194d1f123310c87205320ff2206675ac580221f41cf818ed546cdb338cc",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-light.png",
+      "producer": "ScreenshotTest.editItemLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "576a94ab7fa69470e52b58c82c6548ff42f9580e320e395355b76c9e2e7d7b85",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-multi-dark.png",
+      "producer": "ScreenshotTest.editItemMultiDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "00f677cfc048bfca366936e3b7f13d9209560bf1a6df883f2cee12c6aa2481c1",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-multi-light.png",
+      "producer": "ScreenshotTest.editItemMultiLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "27bb92cd2f637a8841c6620fe3538040f9b02a05381818e315c336fbd6c25135",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-real-dark.png",
+      "producer": "ScreenshotTest.editItemRealDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "aca3074e7e804f63390aa64c42d64d8cf4eb599823947fe9a135b456a9f2363d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/edit-item-real-light.png",
+      "producer": "ScreenshotTest.editItemRealLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "41ec880399bc7271c1c48ac1bab7ac1b6bd592d640c72c663dc2b637d72d4687",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-dark.png",
+      "producer": "ScreenshotTest.favoritesDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "1937038bccfc5634e8659787f87d3a71c24f0b10d1bb082c22f6a9b24c39e4a9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-empty-dark.png",
+      "producer": "ScreenshotTest.favoritesEmptyDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "13f3301dc7280155f9c6917068c296e257e449368443130151bfb9882123ca2b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-empty-light.png",
+      "producer": "ScreenshotTest.favoritesEmptyLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "7aae4be69886582569f5eeb4387bd5522a39ab1e43cf9850acffe57a6335151c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-light.png",
+      "producer": "ScreenshotTest.favoritesLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "7f3c9e840f4796cd14a126cdb7deac71143898d2fdae63ba9095a9d6a4416396",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-real-dark.png",
+      "producer": "ScreenshotTest.favoritesRealDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b56e6b9a38d1f9032ca7ebaa8e28aa976a33fbee9c567a2237b833d0bb16d5cb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/favorites-real-light.png",
+      "producer": "ScreenshotTest.favoritesRealLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "322f3a475cb6791a6c4172253e26b9b5b5002b4f7a640b10d20e9c66f1ba0e0b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-dark.png",
+      "producer": "ScreenshotTest.flowImportCaptureDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b70cf67fdf47fb27005704335071466e36f4d1872c4d263bd946aa77e65808ae",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-denied-dark.png",
+      "producer": "ScreenshotTest.flowImportCaptureDeniedDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "40f2221142d58df56cd1dc26c91e19dc9b3925c748cd5e1687b180842d17dcfb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-denied-light.png",
+      "producer": "ScreenshotTest.flowImportCaptureDeniedLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "5a08f6b6601dd4f6743e143eeafe1d7f233afde35036e1b546603ab678d9d492",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-light.png",
+      "producer": "ScreenshotTest.flowImportCaptureLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "48a76b7993ddf97cc2d05cd188d4bfde5c07188d06f80f8187c3c76114df7243",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-batch-season-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingBatchSeasonDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "8794272a0b57e0af072ea7ebe324f1dd0a666f2cf26eb2cb8256af3e26c3e8c0",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-batch-season-light.png",
+      "producer": "ScreenshotTest.flowImportPendingBatchSeasonLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "d0256dc506e5f9ea2ec2b55f97d86dfdbfb4f94b730be6a894aa50f8c6232928",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-batch-undo-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingBatchUndoDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "796c6afd5fc14d9d60a1ce3e41c7aca61a6e8f66808dcdfba86e4844cd72dc6a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-batch-undo-light.png",
+      "producer": "ScreenshotTest.flowImportPendingBatchUndoLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "b4f5a33ee8ec3d9eafa43953677a39edf26a5e10e1c0780be1392da463fee3f1",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "05a69f5752115c725c83ef82cf01b303f0c3490adc98004d9bfaf93979a024be",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-detail-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingDetailDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "7b47b8a5df5ef090101f3fed36bbc1c45cff8ed52defcf15300c5a1a408d0c6a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-detail-light.png",
+      "producer": "ScreenshotTest.flowImportPendingDetailLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "60048723b39e9aefb33b2eee7c632c84fcf16df927f2097634ee9d70434df44a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-light.png",
+      "producer": "ScreenshotTest.flowImportPendingLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "1229d83229157c09bbd506fcf4c708a487ae999f7fa7a4b00f160b40d0d27032",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-multi-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingMultiDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "25c38e120e91c0b142bb191f952dadfd73619bdc6cf087e939ecef1981a6cd74",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-multi-light.png",
+      "producer": "ScreenshotTest.flowImportPendingMultiLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "29b9816a98321a88fb7c0329a7cf62e0e969541bfc6f5107d10a5333a7ca6a2c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-worn-single-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingWornSingleDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "121408844d402c439f6f6d856f42a1181e987da36431237d25ed123c78fd7610",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-worn-single-light.png",
+      "producer": "ScreenshotTest.flowImportPendingWornSingleLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "c1d621da8ab899f178812f42474c3b9267d33ac37e1ed5e06c177013eb803bda",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-camera-denied-dark.png",
+      "producer": "ScreenshotTest.importCameraDeniedDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "8916313c704555a6724e0b487c9b06b3510907c4ae5862d215827710369a806b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-camera-denied-light.png",
+      "producer": "ScreenshotTest.importCameraDeniedLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "5a686ca1df429f62bd351bd5f31b3a10a1eaf2215dd288b35de7323cfce40e13",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-content-dark.png",
+      "producer": "ScreenshotTest.importContentDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "46e995205289c7f44cde648c4665f4a6c7178bcbd839bd116c07b3f1beff98bf",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-content-light.png",
+      "producer": "ScreenshotTest.importContentLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "01d8646cae34ce194bd4f35a711b03edf34d31f8a0baea24b6aa5b02bcf808a3",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-denied-content-dark.png",
+      "producer": "ScreenshotTest.importDeniedContentDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "895c19ab110e7c201e0b0975611d365517517cc713f24dfbff6569033d5e2f59",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-denied-content-light.png",
+      "producer": "ScreenshotTest.importDeniedContentLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "bc5e2593946c83bedd1b97a8996f27bd74e948826bf255c9b891aa836c2abe9c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-empty-dark.png",
+      "producer": "ScreenshotTest.importEmptyDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "coverage-gap"
+      ],
+      "origin": "newly-added",
+      "sha256": "b6792ef8e29d225b1f610d8f1dce759a21112b050994fac95b093aa22ddc8b3c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-empty-light.png",
+      "producer": "ScreenshotTest.importEmptyLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "4f40d63b47eecc39f805d3190b56ffb68036cac7655bd35a8db439f4b3afbfe3",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-manual-entry-dark.png",
+      "producer": "ScreenshotTest.importManualEntryDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "ccce709669ebeb3a9dd4e3807b435c230cb4bdd7e6eabbe36ca8b77f66333b4e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-manual-entry-light.png",
+      "producer": "ScreenshotTest.importManualEntryLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "8fc7e3a854b9146f5fc71dbe0b393f042373f794873541c83dc7c5d60bba1989",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-muse-summary-dark.png",
+      "producer": "ScreenshotTest.importMuseSummaryDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b632607166783b669dc06795216b1b220357c43943718565ea40101959eb7710",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/import-muse-summary-light.png",
+      "producer": "ScreenshotTest.importMuseSummaryLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "3f4d0fb3c123ee0d65f795617ac25d59421ee15cf9240cee3f420789a564a8ce",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-dark.png",
+      "producer": "ScreenshotTest.itemDetailDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "8a647e345d295b71d31a9644128a951b36f6fe2c41b312f2e8e078f8c12dc0bb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-light.png",
+      "producer": "ScreenshotTest.itemDetailLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "e2c6fe5313b6710c36b259cb0aaa6efb33bb7aa1222de8fa9f4dcbb12b0b3bfc",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-multi-dark.png",
+      "producer": "ScreenshotTest.itemDetailMultiDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "11775542a8441e11d73907a0122e0296ff75f71064da7852aafef561f7daa2e1",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-multi-light.png",
+      "producer": "ScreenshotTest.itemDetailMultiLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "ddfc853375220afbdea0fcc8fd30003d158ea452e721052229e67df828d030ee",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-real-dark.png",
+      "producer": "ScreenshotTest.itemDetailRealDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "df1c0f31fe74936c958c79bfa58741ad9f357fd57b7be2aec23e527e70cc8759",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-real-expanded-dark.png",
+      "producer": "ScreenshotTest.itemDetailRealExpandedDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "d7b56c9f8157e83e59894f4b04c838321771856cab637f68b94efad37792898d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-real-expanded-light.png",
+      "producer": "ScreenshotTest.itemDetailRealExpandedLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "b9c03ee7517ffc21bf9ef9ae832409f0f3f4325cbf93e1517b7e59c9c2c9a805",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-real-light.png",
+      "producer": "ScreenshotTest.itemDetailRealLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "3d55acc921f5c2cce9b79ef8ff02f365fd70ab2942aedc007b576883b1536cf2",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/likes-dark.png",
+      "producer": "ScreenshotTest.likesDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "a7a434e1412e15f17900eb5c572d7e1361c951572d5a006375b28f8a7a0cbec7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/likes-light.png",
+      "producer": "ScreenshotTest.likesLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "3cccc060fb0314a25a9913bf4c3458c886debed6fca3a5e6f890085488288a70",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/lock-real-dark.png",
+      "producer": "ScreenshotTest.lockRealDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "5aa1fa9d8f7a97e3f5405ba4a4d5ba5614009cd336df889c477d110b455cd552",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/lock-real-light.png",
+      "producer": "ScreenshotTest.lockRealLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "168e5d63652fed59b9fbbd4c2d8abeb724d4d15a16906437955e7f7edc24bd25",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/manual-empty-form-dark.png",
+      "producer": "ScreenshotTest.manualEmptyFormDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "9ed01040b2ecf6d6fdb6ecb9470008ba88849cb9d3068675774d18ace8377715",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/manual-empty-form-light.png",
+      "producer": "ScreenshotTest.manualEmptyFormLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "746a605b81a9cabcc272a5b7e4295626be5016c215d4d2542838288a5f6426c6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-content-dark.png",
+      "producer": "ScreenshotTest.matchContentDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "bbcda3aa5e6ca16f38c1a813fae83229be8c2897b34bcc6372103e3ae60ce326",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-content-light.png",
+      "producer": "ScreenshotTest.matchContentLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "8d54579781c49c995643f06a90adcee7f78b31f9e58a364b506a0b2a63e42973",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-empty-dark.png",
+      "producer": "ScreenshotTest.matchEmptySlotDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "d24f82bdc7d149147f90a3981f4734c46ce1ffcdedc2273ff0098720cac22fa8",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-empty-light.png",
+      "producer": "ScreenshotTest.matchEmptySlotLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "c54258c05f0acdfed0c56900dd7af1e21c8c9a5413d1126ff92d2f8bad627ccf",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-empty-wardrobe-dark.png",
+      "producer": "ScreenshotTest.matchEmptyWardrobeDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "19461e6722d8ee3d5abd429734ec292c5a9fb882eae5f60e1c48125af184f18a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-empty-wardrobe-light.png",
+      "producer": "ScreenshotTest.matchEmptyWardrobeLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "16adb37fa1824029a5fa92a58b4f51d3548ef5298f35710024afb4181c31679f",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-error-dark.png",
+      "producer": "ScreenshotTest.matchErrorDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "524ffc4c5f85eeb570e0866074a9affc4ffad487a8e894feb062d3d94ee482f9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-error-light.png",
+      "producer": "ScreenshotTest.matchErrorLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b88f158b78a0deffc604cd78118fa5db83562c784cfef68b7b2c9550dddcf850",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-loading-dark.png",
+      "producer": "ScreenshotTest.matchLoadingDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "cc96a6e274c0bd63bad0f6c99f5b7f572edb614dff81070c83b84882f2bd4f6d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-loading-light.png",
+      "producer": "ScreenshotTest.matchLoadingLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "b56bd4b45b2ac4791104a982175e0ecac0307d0e8b2d8a8777ac1f6fd08fe0c4",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-real-dark.png",
+      "producer": "ScreenshotTest.matchRealDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "24ed71333a788e13c98042c74f6eba77c1872afc5701fd0be0b2f77be06523df",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-real-light.png",
+      "producer": "ScreenshotTest.matchRealLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "3a8e94fd5716530625749ca48ed45e27b42b4a5d2081fe74c02a802db95dd01c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-expanded-dark.png",
+      "producer": "ScreenshotTest.paramSheetExpandedDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "23b19a0bd5dfba1c8124ade8d3e862bd1de1c34001544ee2a5d94c8b6c8a0308",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-expanded-light.png",
+      "producer": "ScreenshotTest.paramSheetExpandedLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "e46e852c9f98bbe646b5b8a4ef3233ee508f52f21043fe7105e481b99ee0a1de",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-full-dark.png",
+      "producer": "ScreenshotTest.paramSheetFullDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "9bfa0d828779b13c0fa49fed3f5389986a8babbc689a9f1fea453d57ae8a2dcc",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-full-light.png",
+      "producer": "ScreenshotTest.paramSheetFullLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "6497d97f32af4116a51e931a9c5090917a7d511d0feb612993c3279ef209677b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-hint-dark.png",
+      "producer": "ScreenshotTest.paramSheetHintDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "84936450189dfdb6037b1f740a79f25d54d27b896493ce075260d1914dc98e60",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-hint-light.png",
+      "producer": "ScreenshotTest.paramSheetHintLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "bacf3dc490f3471747001a14b610c2a2512fef4cc783704738c690b7daa8372d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-notfull-dark.png",
+      "producer": "ScreenshotTest.paramSheetNotFullDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "959963c1b65312221ad0877b3b9cb186f2f6e33764eb7b6a5849660f47eaf0db",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/param-sheet-notfull-light.png",
+      "producer": "ScreenshotTest.paramSheetNotFullLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "9ccb231ef3027131fa93ec5973bd3050efb89be3ba5bb7f243bb1165083fa9b6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-semi-auto-dark.png",
+      "producer": "ScreenshotTest.privacySemiAutoDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "eeb9296d898d0138d362bdd2bc93ab6d3fd1330bb7c6611cfca330ec649b1111",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-semi-auto-light.png",
+      "producer": "ScreenshotTest.privacySemiAutoLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "80727fa512aa3df9cc466e1055c8a6012835cb9e5c5a7ec6270ac0e16fb7a1a6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/scaffold-dark.png",
+      "producer": "ScreenshotTest.scaffoldDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
+      "sha256": "f21f18af6d87cf04b88dac8fa07e87fd7b5e6a5136d2312a410eb78e0064e93a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/scaffold-light.png",
+      "producer": "ScreenshotTest.scaffoldLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
+      "sha256": "45f6403a1a69e98e46424e163cd4f3cf4ec064dda076cc178b90f4d139598ea6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/selector-empty-dark.png",
+      "producer": "ScreenshotTest.selectorEmptyDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "c8b19aad0f99fd3f7be7b5a50f2adc3ef53b5b743ae3d2a5d112d1f63d645eb9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/selector-empty-light.png",
+      "producer": "ScreenshotTest.selectorEmptyLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "59b689a51a9993459616df3d155b439c99972e10b861369f367e65b865f8d262",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/selector-real-dark.png",
+      "producer": "ScreenshotTest.selectorRealDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "41bd249cc2a281c62c43516f7f1e9ab70a054e4f70589fc2f817a5f9a7f065c4",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/selector-real-light.png",
+      "producer": "ScreenshotTest.selectorRealLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "08122ec6249b3f627582cdcb79a2aa13cee0b32d47d300cc4e51f7f923dfc3a7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/settings-dark.png",
+      "producer": "ScreenshotTest.settingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "037d860bdfc76a39741cf2f49b55a2da03858bd9e0720ab14db79ef3fecf9749",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/settings-light.png",
+      "producer": "ScreenshotTest.settingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "d2992ff071c5f77fa1859cfe526b009dd81c12726fee6a88f4fa7533fae8748f",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-content-dark.png",
+      "producer": "ScreenshotTest.shuffleContentDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "3a202c781cf2b85344fce76f60847bb09db9a8e84fcc13221630dc65c90ccd32",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-content-light.png",
+      "producer": "ScreenshotTest.shuffleContentLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "369bccbc5a0c83412d06c5b07dcdbf9527f24c9224943083dec963c0c8403619",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-empty-dark.png",
+      "producer": "ScreenshotTest.shuffleEmptyDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "15f67551976afb04ce9e50553cd18dab9db9835f8d416aea19186ffaae5535ed",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-empty-light.png",
+      "producer": "ScreenshotTest.shuffleEmptyLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "46eff8b33f5b4e020d1bf3beb9d20c29800cf13e0b1323ab37d2bac91204b972",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-finished-dark.png",
+      "producer": "ScreenshotTest.shuffleFinishedDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "ecdc9c10beae49572f112fda73ea3fd8d94c82b29682d8a5de0411d626f09814",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-finished-light.png",
+      "producer": "ScreenshotTest.shuffleFinishedLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "074a72bedd998a6aaf0a28e01cb0fbe8af536753f549b104b8f7e82a1ca10d5e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-real-dark.png",
+      "producer": "ScreenshotTest.shuffleRealDark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "80393a2bf589050228d689bb3e4fc8a461353094d1b1f48ecc1f54f47b3b5d4d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/shuffle-real-light.png",
+      "producer": "ScreenshotTest.shuffleRealLight",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "d82ebc01ea18bcf47d256dc91fd95c533e214fd9aabfd7e9b472790045935726",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/style-content-dark.png",
+      "producer": "ScreenshotTest.styleContentDark",
+      "group": "风格",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "53ef04772ed0f37868a3c237dd2a33f494013979908d6a09949b2afabbbba6cb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/style-content-light.png",
+      "producer": "ScreenshotTest.styleContentLight",
+      "group": "风格",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "2bc97a02efbe6842647d6ed7b51fe958164eb13effcd07a1469f56c3815aeaa0",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/style-insufficient-dark.png",
+      "producer": "ScreenshotTest.styleInsufficientDark",
+      "group": "风格",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "3abf8b75ff1500d632068462e44444bed09a5cda8050bed5614531391b8d4c18",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/style-insufficient-light.png",
+      "producer": "ScreenshotTest.styleInsufficientLight",
+      "group": "风格",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "010529873ef4263d23919bf7a3b87ea9b82c66018101f468a9057818aa07f7ac",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-dark-100.png",
+      "producer": "ScreenshotTest.themeFontDark100",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "typography"
+      ],
+      "origin": "existing",
+      "sha256": "39f0d911a0a5f09aad7908f60b52996cd0b3fe060c4abe7cd1642779a8e659c1",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-dark-140.png",
+      "producer": "ScreenshotTest.themeFontDark140",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "typography"
+      ],
+      "origin": "existing",
+      "sha256": "5b4afe452f57d1d558c08754ed83ba44cb705fae6ec7ccd1c0f895960e856578",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-light-100.png",
+      "producer": "ScreenshotTest.themeFontLight100",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "typography"
+      ],
+      "origin": "existing",
+      "sha256": "b6142b0580365af8db7f11b85f34cb5c2f0804558f3c72e6a2c8115bf9f45868",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-light-140.png",
+      "producer": "ScreenshotTest.themeFontLight140",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "typography"
+      ],
+      "origin": "existing",
+      "sha256": "5dde9f6035e2a1fc6fe260d7f92e2223f438213a6c37f967c2dd247b441ceebe",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-content-dark.png",
+      "producer": "ScreenshotTest.todayContentDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "7e34a88281506a4248f499c35ef80ab021081efb4c3bdca9557e84698d804adc",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-content-light.png",
+      "producer": "ScreenshotTest.todayContentLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "18f01a98b87c1efcaf895265b2332ad4b3411c3a852cdf97a6a6287467478a0d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-empty-dark.png",
+      "producer": "ScreenshotTest.todayEmptyDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "dedfaee297eef9cc88e76f125c4f38b696d81b1fa0422e8f3ea2b7eb2b951f29",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-empty-light.png",
+      "producer": "ScreenshotTest.todayEmptyLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "a2a55730e9beaaf7fe3578216a418c65adf524b7ac21dd2bb30617a1d367a0ac",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-error-dark.png",
+      "producer": "ScreenshotTest.todayErrorDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "31a09252678ebb76894d3b31224f1779d768991cbc8698003b282120dab8b9ba",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-error-light.png",
+      "producer": "ScreenshotTest.todayErrorLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "f4bb0d131a35701075506a0af96d1fcc775df853d8830753a426f1c6a634e31a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-loading-dark.png",
+      "producer": "ScreenshotTest.todayLoadingDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "date-sensitive",
+        "async"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "d4d6232c47920dd97fe858ae7c44e51e6d56a463bb7293ab459fee53e00f1ad9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-loading-light.png",
+      "producer": "ScreenshotTest.todayLoadingLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "date-sensitive",
+        "async"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "cc2d9e6359c62d0fb1ff0e52c313ab81d7a49f34d9628ed7d4cce4a58405cf33",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-real-dark.png",
+      "producer": "ScreenshotTest.todayRealDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "bf71cc203f67098d0d23d41956321b3af83821f39b3741099821c27f73911fe5",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-real-light.png",
+      "producer": "ScreenshotTest.todayRealLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "date-sensitive"
+      ],
+      "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "92a1c2fa02cb6844770d93cd73068a4cc961a3177b7f7d7ffed7a33b82896ffb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-consent-dark.png",
+      "producer": "ScreenshotTest.tryOnConsentDialogDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "c3aa9615ed86ed39aa685a66f713e37e503af71fd908c0d15efe621a93420ee3",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-consent-light.png",
+      "producer": "ScreenshotTest.tryOnConsentDialogLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "df0a8cd83cdb84496b1bbb08e055b526d9f4b75e1cd4d41a9398224cbb1b205a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-content-dark.png",
+      "producer": "ScreenshotTest.tryOnContentDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "e636f477765135402b26489a7e8b21d409b0c479443b5a179bcc7695f6f7eaa1",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-content-light.png",
+      "producer": "ScreenshotTest.tryOnContentLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "2861884f143970a1002152716c76c825d16b782d8644604a40168d0d6fd09518",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-empty-dark.png",
+      "producer": "ScreenshotTest.tryOnEmptyDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "1774f691ee9234d5b896e8587bae89c60f4d2317a1a4fac4fb77f31b159a2c46",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-empty-light.png",
+      "producer": "ScreenshotTest.tryOnEmptyLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "209dbb7dcf8706ce2abc8152811a67e2d29d4ee73fec165274cdf8eb1e35a507",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-exploded-dark.png",
+      "producer": "ScreenshotTest.tryOnExplodedDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "8d1a07518f675cdd4cd6cb592aff7b9e3a2341881b11b08612ea14d08926a5ef",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-exploded-light.png",
+      "producer": "ScreenshotTest.tryOnExplodedLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "3a514b736fd9352ac3958395ccdd174b5a0e66bc50baff8559f638e4dea5ca54",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-exploded4-dark.png",
+      "producer": "ScreenshotTest.tryOnExploded4Dark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "4946defd802df8b58e469d4c93acbdffe67f3f5365416b4957f577a6501916a7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-exploded4-light.png",
+      "producer": "ScreenshotTest.tryOnExploded4Light",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "ceda46e74af6df8e7eaedc7e73d9ac41b7de434b6c63e4363ba4b0b3b958bd65",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-failed-dark.png",
+      "producer": "ScreenshotTest.tryOnFailedDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "afa4a2bfa5be1e50ae683924a2de3821986020e7efcd00de02fee7841947f900",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-failed-light.png",
+      "producer": "ScreenshotTest.tryOnFailedLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "cc6eabca2a7ae9360b4f850cae5d7ada897ba1944377d51196f0b290c289bb0e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-generating-dark.png",
+      "producer": "ScreenshotTest.tryOnGeneratingDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "f76a858a48f7f8eef1dedfe915d29f1f3f8d86aa703917e317575b50d17169f0",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-generating-light.png",
+      "producer": "ScreenshotTest.tryOnGeneratingLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "954cffc158cb3510937ec910a5ff62676feeed34abc1b523ea0f8bff78091340",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-dialog-dark.png",
+      "producer": "ScreenshotTest.updateDialogDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "465f03608d96899b9aaa05c4aec80613a2b3a0e33d7b405cad19cef2f939b5ef",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-dialog-light.png",
+      "producer": "ScreenshotTest.updateDialogLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "e56486801327214d0b18100c60be1f5d02ed0a61241266d86de3fe5edd28c18b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-badge-dark.png",
+      "producer": "ScreenshotTest.wardrobeBadgeDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "6789f06a76cb10ebf454fae660524dca8d2938b7f8b8341d9227c28b89772f4a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-badge-light.png",
+      "producer": "ScreenshotTest.wardrobeBadgeLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "e6b03598ad31cef59d493f441ed6e0d8aa0f9529314bdbdeba65b2e2a0c97764",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-content-collapsed-dark.png",
+      "producer": "ScreenshotTest.wardrobeContentCollapsedDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "88c44a5e561d723a4a4efe85bdfc52b761eac5ad50744e4dc4eac3757518d04e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-content-collapsed-light.png",
+      "producer": "ScreenshotTest.wardrobeContentCollapsedLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "378d6e370d5f897d4f3c78b3f84ec62b5810fd4fc55b487af8ddf52a4353fa83",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-content-dark.png",
+      "producer": "ScreenshotTest.wardrobeContentDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "7f62f9e81d91f85d22f99779ca1430a8180fa46d3a61e4c228b591a53a7776b4",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-content-light.png",
+      "producer": "ScreenshotTest.wardrobeContentLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "9750c148164cf4211bb2617dd88060a4cffa902da9657294206b7bff4107903a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-empty-dark.png",
+      "producer": "ScreenshotTest.wardrobeEmptyDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "6ca7d5d8efd312847bae9d4f6953bc2ac83fdd021991e7b021d54930606a089b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-empty-light.png",
+      "producer": "ScreenshotTest.wardrobeEmptyLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "add94651cb7c637d5be795d100ce9baf5448278ca0a42f93b376916d1fabe666",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-error-dark.png",
+      "producer": "ScreenshotTest.wardrobeErrorDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b791f41e1bd235891750429960697810e75dcc26df433abbc4e7d4ab995274b5",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-error-light.png",
+      "producer": "ScreenshotTest.wardrobeErrorLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "4af76ee79490c7486a682ca96e9d0eba3c9a406b89851e5b7df3c40324bb58eb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-filter-dark.png",
+      "producer": "ScreenshotTest.wardrobeFilterDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "28cd0554a20896ceb0a82d1d8622c9bc28975658c120245eaa26962ceb2a1bf0",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-filter-drawer-dark.png",
+      "producer": "ScreenshotTest.wardrobeFilterDrawerDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "28166a91788f2630ee3c6dddd318d8ac00804c4446ff7cca17d3fdf2cae27818",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-filter-drawer-light.png",
+      "producer": "ScreenshotTest.wardrobeFilterDrawerLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "fc4f0b12e404e6d32bfce09b14c4a17705ccdab03e09427e827b83a647e7bfc9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-filter-light.png",
+      "producer": "ScreenshotTest.wardrobeFilterLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "9566a3be8a858784e5dd107515d49da8785956563b3f6cf5268012bfa741caa7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-loading-dark.png",
+      "producer": "ScreenshotTest.wardrobeLoadingDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "cbd5126e9fb199fb53b74cda211171f0826830d29a47c500418cb82e99da0a52",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-loading-light.png",
+      "producer": "ScreenshotTest.wardrobeLoadingLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "async"
+      ],
+      "origin": "existing",
+      "sha256": "011abae632a7a6053a27c05575d476571e9891a14598d7fdede6a69066c0c5b5",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-longpress-preview-dark.png",
+      "producer": "ScreenshotTest.wardrobeLongPressPreviewDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "241dc4cfb7e525ba2aab7d2b5b5d16ecaf2f94e948d1e221c4eb2324512a8d59",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-longpress-preview-light.png",
+      "producer": "ScreenshotTest.wardrobeLongPressPreviewLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate",
+        "overlay"
+      ],
+      "origin": "existing",
+      "sha256": "88e7db569249e2256e1c6e71af9fb3317c036c0d7889615828a1aadfa0127da7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-noresult-dark.png",
+      "producer": "ScreenshotTest.wardrobeNoResultDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "a22e2546e6038b9866f23dbd33c6ef779c02becd43621835c2952a7446018577",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-noresult-light.png",
+      "producer": "ScreenshotTest.wardrobeNoResultLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "bb153a15e0af5b970501001196ef768e54870f69878b55b9f4d510885d801df8",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-real-dark.png",
+      "producer": "ScreenshotTest.wardrobeRealDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "b14ca116478a218ccc5beafa834b0a747e41954c2792ce6a19e57630dc55eb46",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-real-light.png",
+      "producer": "ScreenshotTest.wardrobeRealLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "0869586ff442c98e80e794be17746e6eafcdde6dd5089eeb739441d8033cee3e",
+      "width": 361,
+      "height": 800
+    }
+  ]
+}
