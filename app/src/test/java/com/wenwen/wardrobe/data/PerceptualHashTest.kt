@@ -25,7 +25,7 @@ class PerceptualHashTest {
                 x < width / 2 -> 80
                 else -> 140
             }
-            val wave = (sin(x / 6.0) * 20).toInt()
+            val wave = (sin(x * 20.0 / width) * 20).toInt()
             (base + wave + brightness).coerceIn(0, 255)
         }
 
