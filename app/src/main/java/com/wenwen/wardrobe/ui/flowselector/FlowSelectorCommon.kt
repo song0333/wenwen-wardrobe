@@ -53,61 +53,6 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 与 ui/flowimport 的内部件同口径，本包独立实现，不改共享组件。
  */
 
-@Composable
-internal fun SelectorHeader(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    isDemo: Boolean = false,
-) {
-    val colors = LocalWenwenColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)) {
-            Box(
-                Modifier.align(Alignment.CenterStart)
-                    .size(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack)
-                    .semantics { contentDescription = "返回" },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                title,
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 19.sp,
-                    lineHeight = 24.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            )
-            // 演示数据全链路标识，徽标放标题行右侧，不挤占标题居中坐标
-            if (isDemo) {
-                com.wenwen.wardrobe.ui.components.DemoBadge(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
-            }
-        }
-        Text(
-            subtitle,
-            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
 /**
  * 主按钮。18 页高 52，19 页高 48，亮黑底白字、暗奶油底深字。
  * Issue #124 第一批：委托共享 WenwenPrimaryButton（内部 Material 3 Button），

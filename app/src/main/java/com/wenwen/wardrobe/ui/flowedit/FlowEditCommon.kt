@@ -34,9 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
-import com.wenwen.wardrobe.ui.flowimport.FlowHeader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 20/21/22 二级流程共用件（Issue #87）。几何按 docs/FLOW-DESIGN-SPEC.md
@@ -75,12 +75,10 @@ internal fun FlowEditScaffold(
             // 键盘避让统一走共享 Modifier：收起为导航栏+16，与迁移前一致
             .wenwenScrollableContent(bottomOccupied = 16.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
-        FlowHeader(
+        WenwenSecondaryHeader(
             title = title, subtitle = subtitle, onBack = onBack,
             actions = headerActions,
         )
-        Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
                 .verticalScroll(rememberScrollState()),

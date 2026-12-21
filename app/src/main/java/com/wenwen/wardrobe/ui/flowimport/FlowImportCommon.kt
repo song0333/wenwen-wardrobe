@@ -48,58 +48,6 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
  * 本包局部实现契约尺寸，不改共享组件，差值在 PR 里如实标注。
  */
 
-/** 二级页居中标题栏。TalkBack 顺序：返回、标题、副题，与视觉一致。 */
-@Composable
-internal fun FlowHeader(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** 右上角操作（如编辑单品更多菜单 Issue #366），缺省不占位。 */
-    actions: @Composable () -> Unit = {},
-) {
-    val colors = LocalWenwenColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)) {
-            Box(
-                Modifier.align(Alignment.CenterStart)
-                    .size(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack)
-                    .semantics { contentDescription = "返回" },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                title,
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 19.sp,
-                    lineHeight = 24.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            )
-            Box(Modifier.align(Alignment.CenterEnd)) { actions() }
-        }
-        Text(
-            subtitle,
-            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
 /**
  * 主按钮。契约高 52 圆角 26，亮黑底白字、暗奶油底深字，走 primaryButton 令牌。
  * Issue #124 第一批：委托共享 WenwenPrimaryButton（内部 Material 3 Button），
