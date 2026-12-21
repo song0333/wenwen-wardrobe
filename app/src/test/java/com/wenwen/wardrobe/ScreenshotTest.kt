@@ -84,6 +84,7 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDrawerContent
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
+import com.wenwen.wardrobe.ui.tagparams.ParamOptionSheet
 import com.wenwen.wardrobe.ui.tagparams.ParamOptionSheetContent
 import com.wenwen.wardrobe.ui.tagparams.paramSpec
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
@@ -2372,6 +2373,38 @@ MyOutfitsShot(
         }
         capture(
             "src/test/screenshots/param-sheet-$state-" +
+                if (darkTheme) "dark.png" else "light.png",
+        )
+    }
+
+    // 参数抽屉改后整抽屉证据（Issue #365）：与改前 main 同定义截
+    // ModalBottomSheet 全屏遮罩加抽屉，拼 docs/pr-evidence/365-compare。
+    @Test fun paramSheetAfterLight() { paramSheetAfter(false) }
+    @Test fun paramSheetAfterDark() { paramSheetAfter(true) }
+
+    private fun paramSheetAfter(darkTheme: Boolean) {
+        val spec = paramSpec(com.wenwen.wardrobe.domain.model.TagParamField.OCCASIONS)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                ParamOptionSheet(
+                    title = spec.title,
+                    options = spec.options,
+                    selectedKeys = setOf(
+                        Occasion.DAILY.name, Occasion.WORK.name, Occasion.DATE.name,
+                    ),
+                    multi = spec.multi,
+                    maxSelect = spec.maxSelect,
+                    onConfirm = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        captureDialog(
+            "../docs/pr-evidence/365-after-" +
                 if (darkTheme) "dark.png" else "light.png",
         )
     }
