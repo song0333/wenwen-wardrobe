@@ -5682,6 +5682,11 @@ fun WenwenApp(
                                         tryOnSemiAuto.onClearAllData(
                                             System.currentTimeMillis(),
                                         )
+                                        // 清空全部连带清体验日志并关开关。
+                                        analyticsLogger?.clear()
+                                        com.wenwen.wardrobe.data.analytics
+                                            .AnalyticsPrefs
+                                            .setEnabled(context, false)
                                         partial
                                     }
                                 }
@@ -5721,6 +5726,7 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.BackupSettings)
                     },
                     semiAuto = tryOnSemiAuto,
+                    analyticsLogger = analyticsLogger,
                 )
             } else error("未接线路由：$route")
         }

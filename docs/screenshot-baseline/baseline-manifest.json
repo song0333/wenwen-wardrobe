@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 164,
+  "expectedImageCount": 166,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1070,6 +1070,30 @@
       ],
       "origin": "existing",
       "sha256": "9ccb231ef3027131fa93ec5973bd3050efb89be3ba5bb7f243bb1165083fa9b6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-analytics-dark.png",
+      "producer": "ScreenshotTest.privacyAnalyticsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-156",
+      "fixture": "PrivacySettingsScreen analyticsLogger",
+      "sha256": "21b0cdb73437f8e2ffce0aacf192ce4aa26ff0e7de4edac7194411175f26ae5c",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-analytics-light.png",
+      "producer": "ScreenshotTest.privacyAnalyticsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-156",
+      "fixture": "PrivacySettingsScreen analyticsLogger",
+      "sha256": "85e0c4230f3003388d5a0cc7fdccabc3b5b7df618cf120cb6771458e22d50083",
       "width": 361,
       "height": 800
     },

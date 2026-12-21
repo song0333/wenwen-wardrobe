@@ -2675,6 +2675,34 @@ MyOutfitsShot(
         capture("src/test/screenshots/privacy-semi-auto-dark.png")
     }
 
+    // 隐私页体验日志区（Issue #156 B）：默认关，361x800 亮暗。
+    @Test fun privacyAnalyticsLight() {
+        setPrivacyAnalytics(darkTheme = false)
+        capture("src/test/screenshots/privacy-analytics-light.png")
+    }
+
+    @Test fun privacyAnalyticsDark() {
+        setPrivacyAnalytics(darkTheme = true)
+        capture("src/test/screenshots/privacy-analytics-dark.png")
+    }
+
+    private fun setPrivacyAnalytics(darkTheme: Boolean) {
+        com.wenwen.wardrobe.data.analytics.AnalyticsPrefs.setEnabled(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+            false,
+        )
+        val logger = com.wenwen.wardrobe.data.analytics.AnalyticsLogger(
+            context = androidx.test.core.app.ApplicationProvider
+                .getApplicationContext(),
+            appVersionCode = 1,
+        )
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                PrivacySettingsScreen(onBack = {}, analyticsLogger = logger)
+            }
+        }
+    }
+
     // 试穿配置已配置卡加连通性三步（Issue #402 四屏之三），361x800 亮暗。
     @Test fun privacyTryOnConfiguredLight() {
         setTryOnConfigured(darkTheme = false)
