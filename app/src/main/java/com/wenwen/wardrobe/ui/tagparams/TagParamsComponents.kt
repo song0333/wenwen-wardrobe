@@ -518,11 +518,26 @@ internal fun prefillCapsuleSpecs(
  * 已有软禁值（Issue #349 D2）：字段通常不适用于当前品类但已有值。
  * 不静默丢弃，更多参数里露行告警，朋友可改可清；无值时默认隐藏。
  */
+/** 软禁字段集（Issue #349 矩阵 — 格）：硬禁字段不在此列，不露行编辑。 */
+internal val SOFT_BANNED_FIELDS: Set<String> = setOf(
+    TagParamField.SILHOUETTE, TagParamField.LENGTH,
+    TagParamField.THICKNESS, TagParamField.WARMTH,
+    TagParamField.LAYER_ROLES, TagParamField.CAN_LAYER_INNER,
+    TagParamField.CAN_LAYER_OUTER, TagParamField.NEEDS_WAIST_DEFINITION,
+)
+
 internal fun ParamFieldSpec.hasSoftBannedValue(
     category: Category?,
     params: ItemTagParams,
-): Boolean = category != null && !appliesTo(category) &&
-    readKeys(params).isNotEmpty()
+): Boolean = category != null && field in SOFT_BANNED_FIELDS &&
+    !appliesTo(category) && readKeys(params).isNotEmpty()
+
+/** pairsWithShoes 只存不编辑的已有软禁值（鞋与其他品类）。 */
+internal fun hasPairsWithShoesSoftValue(
+    category: Category?,
+    params: ItemTagParams,
+): Boolean = (category == Category.SHOES || category == Category.OTHER) &&
+    params.pairsWithShoes.isNotEmpty()
 
 internal fun moreParamSpecs(
     category: Category?,
@@ -550,10 +565,12 @@ internal fun moreParamCounts(
                 it.hasSoftBannedValue(category, params)) &&
                 it.field !in capsuleFields
         }
-    return rest.count { it.readKeys(params).isNotEmpty() } to
-        rest.count {
+    val pairsSoft = hasPairsWithShoesSoftValue(category, params)
+    return (rest.count { it.readKeys(params).isNotEmpty() } +
+        if (pairsSoft) 1 else 0) to
+        (rest.count {
             it.needsCheck(params) || it.hasSoftBannedValue(category, params)
-        }
+        } + if (pairsSoft) 1 else 0)
 }
 
 /**
@@ -691,12 +708,7 @@ fun TagParamsSection(
             }
             // pairsWithShoes 只存不编辑（Issue #349）：鞋与其他品类已有值
             // 不静默丢弃，露行告警并给清除入口，改具体值不在本片范围。
-            if (category != null &&
-                category !in setOf(
-                    Category.TOP, Category.BOTTOM, Category.DRESS,
-                    Category.OUTERWEAR, Category.BAG, Category.ACCESSORY,
-                ) && current.pairsWithShoes.isNotEmpty()
-            ) {
+            if (hasPairsWithShoesSoftValue(category, current)) {
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth()
@@ -711,13 +723,13 @@ fun TagParamsSection(
                         }
                         .semantics {
                             contentDescription =
-                                "适合鞋型通常不适用于${categoryLabel(category)}，" +
+                                "适合鞋型通常不适用于${categoryLabel(category!!)}，" +
                                     "已有值仍保留，点按清除"
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "适合鞋型通常不适用于${categoryLabel(category)}，" +
+                        "适合鞋型通常不适用于${categoryLabel(category!!)}，" +
                             "已有值仍保留 · 请核对",
                         style = WenwenTokens.Typography.caption,
                         color = colors.accentCamel,

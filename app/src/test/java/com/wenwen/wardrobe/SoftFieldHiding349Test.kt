@@ -3,6 +3,8 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.TagParamField
+import com.wenwen.wardrobe.domain.model.SleeveLength
+import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.Thickness
 import com.wenwen.wardrobe.ui.tagparams.moreParamCounts
 import com.wenwen.wardrobe.ui.tagparams.moreParamSpecs
@@ -80,5 +82,28 @@ class SoftFieldHiding349Test {
         val (filled, check) = moreParamCounts(Category.TOP, params, emptySet())
         assertEquals(1, filled)
         assertEquals(0, check)
+    }
+
+    /** 硬禁字段已有值不露行编辑，硬禁口径不变（Issue #349）。 */
+    @Test fun hardBannedValueNotShown() {
+        val params = ItemTagParams(sleeveLength = SleeveLength.LONG_SLEEVE)
+        val specs = moreParamSpecs(
+            Category.BOTTOM, params, emptySet(), showAll = true,
+        )
+        assertFalse(specs.any { it.field == TagParamField.SLEEVE_LENGTH })
+    }
+
+    /** pairsWithShoes 软禁已有值计入折叠计数（Issue #349）。 */
+    @Test fun pairsWithShoesSoftValueCounted() {
+        val params = ItemTagParams(
+            pairsWithShoes = listOf(Subcategory.SNEAKERS),
+        )
+        val (filled, check) = moreParamCounts(Category.SHOES, params, emptySet())
+        assertEquals(1, filled)
+        assertEquals(1, check)
+        val (filledTop, checkTop) =
+            moreParamCounts(Category.TOP, params, emptySet())
+        assertEquals(0, filledTop)
+        assertEquals(0, checkTop)
     }
 }
