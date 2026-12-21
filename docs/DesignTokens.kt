@@ -40,7 +40,8 @@ object WenwenTokens {
         val onPrimaryButton: Color,     // 主按钮文字
         val accentCamel: Color,         // 强调色驼色
         val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
-        val productCardBackground: Color, // 商品图卡底，托住白色衣服
+        val productCardBackground: Color, // 产品卡容器底，暗色暖黑（Issue #369）
+        val photoBackdrop: Color,       // 商品小图衬底，宽高不超过 72dp 才可用（Issue #369）
         val tabSelectedCapsule: Color,  // 旧底部导航选中胶囊，底栏定版后保留兼容
         val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
         val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
@@ -51,6 +52,7 @@ object WenwenTokens {
         val onBottomBarAdd: Color,      // 加号本体，亮白暗奶油
         val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
         val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
+        val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
         val stateSelected: Color,       // 单品状态胶囊选中底
@@ -73,6 +75,7 @@ object WenwenTokens {
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF6B8C6),
         productCardBackground = Color(0xFFF5F5F5),
+        photoBackdrop = Color(0xFFF5F5F5),
         tabSelectedCapsule = Color(0xFFF0F0F0),
         bottomBarGlass = Color(0xCCFFFFFF),
         bottomBarBorder = Color(0x1A111111),
@@ -83,6 +86,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFFFFFFF),
         bottomBarAddBorder = Color(0xFFFFFFFF),
         drawerScrim = Color(0x52000000),
+        bottomBarShadow = Color(0x14000000),     // 黑 8%，原 16% 灰影过重
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
@@ -104,7 +108,8 @@ object WenwenTokens {
         onPrimaryButton = Color(0xFF100E0C),
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF2A7B8),
-        productCardBackground = Color(0xFFEFE7DA),
+        productCardBackground = Color(0xFF2A241E), // 暖黑容器，与页面底和 surface 拉开层级
+        photoBackdrop = Color(0xFFEFE7DA), // 奶油只留小图衬底托住白色衣服
         tabSelectedCapsule = Color(0xFFB98A5E),
         bottomBarGlass = Color(0xCC3A3129),
         bottomBarBorder = Color(0x33F3EDE4),
@@ -115,6 +120,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFF3EDE4),
         bottomBarAddBorder = Color(0xFFF3EDE4),
         drawerScrim = Color(0x52000000),
+        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗底再压一档防脏灰带
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
@@ -126,9 +132,9 @@ object WenwenTokens {
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
     )
 
-    // ---------- 字号五档 ----------
+    // ---------- 字号 ----------
 
-    // 全 App 只用五档。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
+    // 字号按设计图逐页取值，最小字号没有限制（2026-12-18 用户推翻 D1 11sp 下限）。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
     object Typography {
         val titleLarge = TextStyle(     // 页面标题，例如今日搭配、我的衣橱
             fontSize = 28.sp,
@@ -145,13 +151,23 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val caption = TextStyle(        // 颜色尺码、状态说明
+        val caption = TextStyle(        // 颜色、说明文字
             fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
         val label = TextStyle(          // 角标、图片内标注、Tab 标签
             fontSize = 11.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
+            fontSize = 9.5.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val nano = TextStyle(           // 设计图更小字档
+            fontSize = 9.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
@@ -205,6 +221,8 @@ object WenwenTokens {
         val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
         const val pillSlideMs: Int = 160 // 药丸滑动时长，140-180 档内
         const val pressScale: Float = 0.95f    // 按下缩放
+        val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
+        val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
         // 中间加号总入口（Issue #291 方案 A）：四 Tab 五槽位，槽宽均分栏宽
         val addButtonSize: Dp = 56.dp   // 加号圆钮直径

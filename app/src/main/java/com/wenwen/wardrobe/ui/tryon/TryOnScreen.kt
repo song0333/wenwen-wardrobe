@@ -2051,7 +2051,7 @@ private fun ImportedResultRow(request: TryOnRequest, file: File) {
             modifier = Modifier
                 .size(72.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(WenwenTokens.darkColors.productCardBackground),
+                .background(colors.photoBackdrop),
             contentAlignment = Alignment.Center,
         ) {
             if (bitmap != null) {

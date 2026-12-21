@@ -19,7 +19,8 @@
 | primaryButton / onPrimaryButton | 主按钮底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 主按钮 |
 | accentCamel | 驼色 | #B98A5E | #B98A5E | 选中、大字图形 |
 | accentPink | 蜜桃粉强调 | #F6B8C6 | #F2A7B8 | 点缀、喜欢、AI 星光，只许装饰和选中形状 |
-| productCardBackground | 商品图卡底 | #F5F5F5 | #EFE7DA | 托住白色衣服，暗色浅米相框 |
+| productCardBackground | 产品卡容器底 | #F5F5F5 | #2A241E | 大卡网格图框容器，暗色暖黑（Issue #369） |
+| photoBackdrop | 商品小图衬底 | #F5F5F5 | #EFE7DA | 宽高不超过 72dp 的小图框托住白色衣服，不用于大卡整行主图 |
 | bottomBarGlass | 底栏毛玻璃底 | #FFFFFF 80% | #3A3129 80% | D2 悬浮底栏半透明底，暗色不黑 |
 | bottomBarBorder | 底栏边框 | #111111 10% | #F3EDE4 20% | 悬浮底栏细边框 |
 | bottomBarUnselected | 底栏未选中 | #6E6E6E | #D3C2AC | 未选中图标文字，暗色浅驼不虚 |

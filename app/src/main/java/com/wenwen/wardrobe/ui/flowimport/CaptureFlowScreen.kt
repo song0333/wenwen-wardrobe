@@ -65,8 +65,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * 本实现按契约 56dp，冲突在 PR 里登记待裁决。
  * 缺素材登记：设计图衣架/上衣线稿不在 assets/icons 共享集，
  * 衣物占位用共享集 dress 语义图标，形状差待补齐，不冒充。
- * 预览区亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
- * 因此固定引用 darkColors 的 surface/productCardBackground 令牌，不写死色值。
+ * 预览区亮暗都保持深色，照片卡容器跟随主题令牌（Issue #369 暗色暖黑），照片不随暗色变暗，不写死色值。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
 @Composable
@@ -550,7 +549,7 @@ private fun ThumbnailRow(
             Box(
                 Modifier.weight(1f).height(80.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(WenwenTokens.darkColors.productCardBackground),
+                    .background(colors.productCardBackground),
             ) {
                 Column(
                     Modifier.fillMaxSize().padding(top = 10.dp, bottom = 6.dp),
@@ -565,7 +564,7 @@ private fun ThumbnailRow(
                             "失败",
                             style = WenwenTokens.Typography.caption
                                 .copy(fontWeight = FontWeight.SemiBold),
-                            color = WenwenTokens.lightColors.textPrimary,
+                            color = colors.textPrimary,
                         )
                         ShotStatus.READY -> {
                             val bitmap = rememberAsyncPhotoByFile(
@@ -595,7 +594,7 @@ private fun ThumbnailRow(
                     Text(
                         if (shot.status == ShotStatus.RECOGNIZING) "识别中" else shot.label,
                         style = WenwenTokens.Typography.micro,
-                        color = WenwenTokens.lightColors.textSecondary,
+                        color = colors.textSecondary,
                     )
                 }
                 // 移除热区 44，视觉只占右上角小字。
@@ -609,7 +608,7 @@ private fun ThumbnailRow(
                     Text(
                         "×",
                         style = WenwenTokens.Typography.body,
-                        color = WenwenTokens.lightColors.textPrimary,
+                        color = colors.textPrimary,
                         modifier = Modifier.padding(end = 6.dp, top = 2.dp),
                     )
                 }
