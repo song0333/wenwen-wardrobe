@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 160,
+  "expectedImageCount": 162,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -430,6 +430,30 @@
       "riskTags": [],
       "origin": "existing",
       "sha256": "e7b342286e530ef1c5681bd95d5ec088af25ee8c37a13ef5fcfed597eb642a7b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice",
+      "sha256": "60c3ed9ff5dff05d8ac996c4f18d7180e577be47033694969ecac2e6ab1de749",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-light.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice",
+      "sha256": "85d89ac457a9c548565b21ee5bfb4d4de092e520ac06d8a69c48ecbe766bcd38",
       "width": 361,
       "height": 800
     },
