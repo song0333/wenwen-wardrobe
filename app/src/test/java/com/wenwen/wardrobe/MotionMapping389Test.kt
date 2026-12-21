@@ -250,7 +250,8 @@ class MotionMapping389Test {
         }
         composeRule.mainClock.advanceTimeBy(16)
         tab = WenwenRoute.Wardrobe
-        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.mainClock.advanceTimeBy(16)
+        composeRule.mainClock.advanceTimeBy(64)
         captureEvidence("389-midframe-bottombar-light")
         reduce = true
         composeRule.mainClock.advanceTimeBy(16)
