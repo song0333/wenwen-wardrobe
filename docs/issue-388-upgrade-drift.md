@@ -56,3 +56,4 @@ pass1 照片区驼色 (185,138,94) 变浅灰 (245,245,245)，bbox x20-120、y185
 - 5 个非 CI 测试旧栈对照：MuseImportDataTest、PhotoMigrationAuditTest、ShuffleTryOnSavedStateTest、TryOnFavoriteFinalize233Test、WardrobeFilterOneRowTest 同命令同名单在 U 与 F 各跑一遍，两边同为 41 个测试 5 个失败且失败用例完全相同（paramOnlyLowConfidenceSortedToTop、listScreensUseTargetVariantsAndKeys、shuffleCursorLockAndCountsRestore、tryOnHonestImageShareAndMarleyEntry、drawerApplyCommitsCategorySeasonSortBadgeAndChips），属既有问题，非升级引入，不删测试不放宽。
 - 回退重编：F（即 U 撤销 #388 全部变更）tona 清 transforms 后 assembleDebug 成功（app-debug.apk 61M），assembleRelease R8 成功（app-release-unsigned.apk 4.5M，首次因 tona 磁盘写满失败，清 transforms 与构建目录后重跑成功）。回退包安装启动与数据库打开未验（无设备），真机验收时补。
 - selector 等待修复后子集两遍：selector-real 亮暗与 6 张证据图两遍逐字节一致，selector 基准未改。
+- CI 配置修复（codex 讨论裁决，PR 评论 7906357794）：Test 长按/字体 record 步加 --no-build-cache --rerun-tasks，防删基准后 UP-TO-DATE 不重生成；Detect changes screenshot 触发加入构建文件路径，纯构建变更不再 skipping。plugin resolve 间歇失败归网络/仓库环境，不加镜像不循环重跑。

@@ -53,7 +53,9 @@ jobs:
           HEAD="${{ github.event.pull_request.head.sha }}"
           CHANGED="$(git diff --name-only "$BASE...$HEAD")"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|docs/pr-evidence/[^/]*-elements-[^/]*\.json$|\.github/workflows/|scripts/)'; then
+          # 构建文件改变渲染依赖与截图运行时，同样触发截图与 replay（Issue #388：
+          # 纯构建变更曾被判 skipping，跳过不等于通过）。
+          if echo "$CHANGED" | grep -qE '^(app/src/main/|app/src/test/screenshots/|app/src/test/java/com/wenwen/wardrobe/.*(Test|Screenshot)|visual-baseline/|design-sheets/|assets/|docs/pr-evidence/[^/]*-elements-[^/]*\.json$|\.github/workflows/|scripts/|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/wrapper/|gradle/libs\.versions\.toml$)'; then
             echo "screenshot=true" >> "$GITHUB_OUTPUT"
           else
             echo "screenshot=false" >> "$GITHUB_OUTPUT"
@@ -202,7 +204,8 @@ jobs:
         # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
         run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.ScreenshotEnvironmentTest" --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.LazyListBaselineTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.EntryMeasure300Test" --tests "com.wenwen.wardrobe.IntakePipelineTest" --tests "com.wenwen.wardrobe.IntakeRoomTest" --tests "com.wenwen.wardrobe.ManualEntry299Test" --tests "com.wenwen.wardrobe.CameraAccessTest" --tests "com.wenwen.wardrobe.PendingOverviewControllerTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
       - name: Verify long-press preview screenshot baselines
-        # 长按预览基准像素对比链（Issue #292）：CI 渲染候选图覆盖工作区
+        # 长按预览基准像素对比链（Issue #292，#388 补强制重执行）：删基准后 record 必须真跑，
+        # build cache/execution history 判 UP-TO-DATE 会不重生成 PNG 使 cmp 报缺文件。CI 渲染候选图覆盖工作区
         # 基准路径，再与提交基准逐字节比对，任一变化判失败并上传候选图。
         # 全仓其余 ScreenshotTest 基准仍走对比-only 尺寸校验既有口径，
         # 本步只给长按预览亮暗两张接真实渲染对比。
@@ -212,7 +215,7 @@ jobs:
           # 先删原路径基准：渲染没写出候选图时 cmp 直接失败，
           # 证明候选图确由本步生成，不是拿原基准自比。
           rm app/src/test/screenshots/wardrobe-longpress-preview-light.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
-          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight" --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark" --no-daemon
+          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewLight" --tests "com.wenwen.wardrobe.ScreenshotTest.wardrobeLongPressPreviewDark" --no-daemon --no-build-cache --rerun-tasks
           cmp /tmp/preview-light-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-light.png
           cmp /tmp/preview-dark-baseline.png app/src/test/screenshots/wardrobe-longpress-preview-dark.png
           echo "长按预览亮暗候选图与提交基准逐字节一致"
@@ -236,7 +239,7 @@ jobs:
             cp "app/src/test/screenshots/$f.png" "/tmp/$f-baseline.png"
             rm "app/src/test/screenshots/$f.png"
           done
-          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight140" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark140" --no-daemon
+          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight140" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark140" --no-daemon --no-build-cache --rerun-tasks
           for f in theme-font-light-100 theme-font-dark-100 theme-font-light-140 theme-font-dark-140; do
             cmp "/tmp/$f-baseline.png" "app/src/test/screenshots/$f.png"
           done
