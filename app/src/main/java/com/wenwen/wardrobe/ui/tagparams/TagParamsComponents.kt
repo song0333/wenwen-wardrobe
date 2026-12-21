@@ -131,12 +131,14 @@ private val TOP_LIKE = setOf(Category.TOP, Category.DRESS, Category.OUTERWEAR)
 private fun boolSpec(
     field: String,
     title: String,
+    applicable: Set<Category>? = null,
     read: (ItemTagParams) -> Boolean?,
     write: (ItemTagParams, Boolean?) -> ItemTagParams,
 ) = ParamFieldSpec(
     field = field,
     title = title,
     group = "搭配约束",
+    applicable = applicable,
     options = listOf(ParamOption("true", "可以"), ParamOption("false", "不可以")),
     readKeys = { read(it)?.let { v -> setOf(v.toString()) } ?: emptySet() },
     writeKeys = { params, keys -> write(params, keys.firstOrNull()?.toBooleanStrictOrNull()) },
@@ -146,12 +148,14 @@ private fun scoreSpec(
     field: String,
     title: String,
     group: String,
+    applicable: Set<Category>? = null,
     read: (ItemTagParams) -> Int?,
     write: (ItemTagParams, Int?) -> ItemTagParams,
 ) = ParamFieldSpec(
     field = field,
     title = title,
     group = group,
+    applicable = applicable,
     options = (1..5).map { ParamOption(it.toString(), "$it") },
     readKeys = { read(it)?.let { v -> setOf(v.toString()) } ?: emptySet() },
     writeKeys = { params, keys -> write(params, keys.firstOrNull()?.toIntOrNull()) },
@@ -308,11 +312,14 @@ val paramFieldSpecs: List<ParamFieldSpec> = listOf(
     ParamFieldSpec(
         TagParamField.THICKNESS, "厚度", "材质与保暖",
         optionsOf(Thickness.entries.toTypedArray()) { it.label },
+        // 软禁 BAG/OTHER（Issue #349 矩阵）：默认隐藏，已有值告警保留。
+        applicable = CLOTHING + Category.SHOES + Category.ACCESSORY,
         readKeys = { it.thickness?.let { v -> setOf(v.name) } ?: emptySet() },
         writeKeys = { p, k -> p.copy(thickness = pick(Thickness.entries.toTypedArray(), k)) },
     ),
     scoreSpec(
         TagParamField.WARMTH, "保暖度（1 最薄，5 最保暖）", "材质与保暖",
+        applicable = CLOTHING + Category.SHOES + Category.ACCESSORY,
         read = { it.warmth }, write = { p, v -> p.copy(warmth = v) },
     ),
     ParamFieldSpec(
@@ -390,10 +397,12 @@ val paramFieldSpecs: List<ParamFieldSpec> = listOf(
     ),
     boolSpec(
         TagParamField.CAN_LAYER_INNER, "可内搭",
+        applicable = TOP_LIKE,
         read = { it.canLayerInner }, write = { p, v -> p.copy(canLayerInner = v) },
     ),
     boolSpec(
         TagParamField.CAN_LAYER_OUTER, "可外搭",
+        applicable = TOP_LIKE,
         read = { it.canLayerOuter }, write = { p, v -> p.copy(canLayerOuter = v) },
     ),
     ParamFieldSpec(
@@ -436,6 +445,7 @@ val paramFieldSpecs: List<ParamFieldSpec> = listOf(
     ),
     boolSpec(
         TagParamField.NEEDS_WAIST_DEFINITION, "需要腰线",
+        applicable = setOf(Category.TOP, Category.BOTTOM, Category.DRESS),
         read = { it.needsWaistDefinition },
         write = { p, v -> p.copy(needsWaistDefinition = v) },
     ),
@@ -504,13 +514,26 @@ internal fun prefillCapsuleSpecs(
  * 不含已在胶囊层露出的字段。显示全部时才露未填的普通行，
  * 编辑页补新参数走这条，不回归。
  */
+/**
+ * 已有软禁值（Issue #349 D2）：字段通常不适用于当前品类但已有值。
+ * 不静默丢弃，更多参数里露行告警，朋友可改可清；无值时默认隐藏。
+ */
+internal fun ParamFieldSpec.hasSoftBannedValue(
+    category: Category?,
+    params: ItemTagParams,
+): Boolean = category != null && !appliesTo(category) &&
+    readKeys(params).isNotEmpty()
+
 internal fun moreParamSpecs(
     category: Category?,
     params: ItemTagParams,
     capsuleFields: Set<String>,
     showAll: Boolean,
 ): List<ParamFieldSpec> = paramFieldSpecs
-    .filter { it.appliesTo(category) && it.field !in capsuleFields }
+    .filter {
+        (it.appliesTo(category) || it.hasSoftBannedValue(category, params)) &&
+            it.field !in capsuleFields
+    }
     .filter {
         showAll || it.readKeys(params).isNotEmpty() || it.needsCheck(params)
     }
@@ -522,9 +545,15 @@ internal fun moreParamCounts(
     capsuleFields: Set<String>,
 ): Pair<Int, Int> {
     val rest = paramFieldSpecs
-        .filter { it.appliesTo(category) && it.field !in capsuleFields }
+        .filter {
+            (it.appliesTo(category) ||
+                it.hasSoftBannedValue(category, params)) &&
+                it.field !in capsuleFields
+        }
     return rest.count { it.readKeys(params).isNotEmpty() } to
-        rest.count { it.needsCheck(params) }
+        rest.count {
+            it.needsCheck(params) || it.hasSoftBannedValue(category, params)
+        }
 }
 
 /**
@@ -645,15 +674,60 @@ fun TagParamsSection(
                 )
                 Spacer(Modifier.height(4.dp))
                 groupSpecs.forEach { spec ->
+                    val softBanned = spec.hasSoftBannedValue(category, current)
                     ParamRow(
                         spec = spec,
-                        value = if (spec.isSuggestion(current)) {
-                            "建议填入"
-                        } else {
-                            spec.displayValue(current)
+                        value = when {
+                            spec.isSuggestion(current) -> "建议填入"
+                            softBanned && category != null ->
+                                spec.displayValue(current) +
+                                    " · 通常不适用于${categoryLabel(category)}"
+                            else -> spec.displayValue(current)
                         },
-                        uncertain = spec.needsCheck(current),
+                        uncertain = spec.needsCheck(current) || softBanned,
                         onClick = { editingSpec = spec },
+                    )
+                }
+            }
+            // pairsWithShoes 只存不编辑（Issue #349）：鞋与其他品类已有值
+            // 不静默丢弃，露行告警并给清除入口，改具体值不在本片范围。
+            if (category != null &&
+                category !in setOf(
+                    Category.TOP, Category.BOTTOM, Category.DRESS,
+                    Category.OUTERWEAR, Category.BAG, Category.ACCESSORY,
+                ) && current.pairsWithShoes.isNotEmpty()
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+                        .clickable(role = Role.Button) {
+                            onChange(
+                                current.withUserEdit(
+                                    TagParamField.PAIRS_WITH_SHOES,
+                                    System.currentTimeMillis(),
+                                ) { it.copy(pairsWithShoes = emptyList()) },
+                            )
+                        }
+                        .semantics {
+                            contentDescription =
+                                "适合鞋型通常不适用于${categoryLabel(category)}，" +
+                                    "已有值仍保留，点按清除"
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "适合鞋型通常不适用于${categoryLabel(category)}，" +
+                            "已有值仍保留 · 请核对",
+                        style = WenwenTokens.Typography.caption,
+                        color = colors.accentCamel,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "清除",
+                        style = WenwenTokens.Typography.caption
+                            .copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentCamel,
                     )
                 }
             }
