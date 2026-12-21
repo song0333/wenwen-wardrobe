@@ -178,12 +178,12 @@ class ScreenshotTest {
     }
 
     @Test fun scaffoldLight() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE) } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-light.png")
     }
 
     @Test fun scaffoldDark() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE) } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-dark.png")
     }
 

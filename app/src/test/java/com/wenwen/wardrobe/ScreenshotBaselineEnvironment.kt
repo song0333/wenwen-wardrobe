@@ -20,8 +20,15 @@ object ScreenshotBaselineEnvironment {
     const val QUALIFIERS = "en-rUS-w361dp-h800dp-port-mdpi"
     const val FONT_SCALE = 1.0f
 
-    /** 截图固定日期行：与旧 scaffold/today 基准图一致（12月20日 星期日）。 */
+    /** 今日页截图固定日期行：与旧 today 基准图一致（12月20日 星期日）。 */
     const val FIXED_DATE_LINE = "12月20日 星期日"
+
+    /**
+     * scaffold 截图固定日期行：旧 scaffold-dark 录于 12月21日 星期一，
+     * 用同值保其原字节；旧 scaffold-light 是更早版式加 12月20日，
+     * 与现行版式不一致，冻结时逐图纠正重录（Issue #387 登记）。
+     */
+    const val SCAFFOLD_DATE_LINE = "12月21日 星期一"
 
     private var savedLocale: Locale? = null
     private var savedTimeZone: TimeZone? = null
