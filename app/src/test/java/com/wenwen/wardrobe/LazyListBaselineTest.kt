@@ -173,11 +173,9 @@ class LazyListBaselineTest {
         root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
             val source = file.readText()
             emission.findAll(source).forEach { match ->
-                // 参数块取发射点后 400 字符，足够覆盖多行命名参数。
-                val block = source.substring(
-                    match.range.first,
-                    minOf(source.length, match.range.first + 400),
-                )
+                // 参数块取发射调用的括号配平范围，跳过字符串字面量，
+                // 长参数块不漏检、尾随 lambda 里的 key 字样不误判。
+                val block = emissionBlock(source, match.range.first)
                 if ("key" !in block || "contentType" !in block) {
                     val line = source.substring(0, match.range.first).count { it == '\n' } + 1
                     offenders += "${file.name}:$line ${match.value.trim()}"
@@ -191,6 +189,27 @@ class LazyListBaselineTest {
             )
         }
         assertTrue("Lazy 发射点缺 key/contentType：$offenders", offenders.isEmpty())
+    }
+
+    /** 取发射调用从名称到配平右括号的参数块文本。 */
+    private fun emissionBlock(source: String, start: Int): String {
+        var depth = 0
+        var inString = false
+        var i = start
+        while (i < source.length) {
+            val c = source[i]
+            when {
+                inString -> if (c == '"' && source[i - 1] != '\\') inString = false
+                c == '"' -> inString = true
+                c == '(' -> depth++
+                c == ')' -> {
+                    depth--
+                    if (depth == 0) return source.substring(start, i + 1)
+                }
+            }
+            i++
+        }
+        return source.substring(start)
     }
 
     @Test fun shortFormScreensEvaluatedNotForcedLazy() {

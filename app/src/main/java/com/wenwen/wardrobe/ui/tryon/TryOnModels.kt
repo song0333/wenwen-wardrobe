@@ -56,8 +56,12 @@ fun tryOnItemKeys(items: List<TodayItem>): List<String> {
         val base = if (item.id.isNotBlank()) {
             "tryon:item:${item.id}"
         } else {
-            "tryon:anon:${item.name}|${item.detail}|${item.kind}|" +
-                "${item.category}|${item.photoHash}"
+            // 长度前缀编码，字段含分隔符也不撞 key。
+            val fields = listOf(
+                item.name, item.detail, item.kind.name,
+                item.category?.name.orEmpty(), item.photoHash.orEmpty(),
+            )
+            "tryon:anon:" + fields.joinToString("") { "${it.length}:$it" }
         }
         val occurrence = seen.getOrDefault(base, 0)
         seen[base] = occurrence + 1
