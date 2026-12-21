@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 162,
+  "expectedImageCount": 164,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -288,6 +288,30 @@
       "origin": "existing",
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
       "sha256": "06bc8d502d1677e714316370e83e737f84729308ff58e57df165f8fbbb8f15f7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-near-duplicate-dark.png",
+      "producer": "ScreenshotTest.flowImportCaptureNearDuplicateDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-337",
+      "fixture": "demoCaptureNearDuplicateState",
+      "sha256": "e70da654512e0d00a4d5927a18798c1156ae94062f0c9e7f41448ea4b4a7190a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-near-duplicate-light.png",
+      "producer": "ScreenshotTest.flowImportCaptureNearDuplicateLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-337",
+      "fixture": "demoCaptureNearDuplicateState",
+      "sha256": "d46527a7fa252c94d842f170f3442e53e724b3813b759fd67f086c7a10b43d9e",
       "width": 361,
       "height": 800
     },
