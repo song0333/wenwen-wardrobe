@@ -1942,6 +1942,33 @@ MyOutfitsShot(
         capture("src/test/screenshots/flow-import-capture-quality-warning-dark.png")
     }
 
+    // 手动添加质检软提示（Issue #336）：入队后待确认页 notice 明示，可继续填或换图。
+    @Test fun flowImportPendingQualityWarningLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    retakeNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                )
+            }
+        }
+        capture("src/test/screenshots/flow-import-pending-quality-warning-light.png")
+    }
+
+    @Test fun flowImportPendingQualityWarningDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    retakeNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                )
+            }
+        }
+        capture("src/test/screenshots/flow-import-pending-quality-warning-dark.png")
+    }
+
     @Test fun flowImportPendingLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { PendingConfirmScreen(onBack = {}, initialState = demoPendingState) }
