@@ -662,12 +662,15 @@ object IntakeCodec {
         enc(shot.itemId),
         enc(shot.recognition?.let { encodePending(it) }),
         enc(shot.sourceUri),
+        enc(shot.qualityWarning),
+        enc(shot.qualityHardFailure.toString()),
     ).joinToString(".")
 
     fun decodeShot(line: String): CapturedShot {
         val f = line.split(".")
-        // 9 字段是加来源 Uri 之前的旧草稿，升级后照常恢复，来源为空。
-        require(f.size == 9 || f.size == 10) { "录入草稿记录字段数不对" }
+        // 9 字段是加来源 Uri 之前的旧草稿，10 字段是加质检字段之前的，
+        // 升级后照常恢复，缺的字段取默认值。12 字段是现行格式。
+        require(f.size == 9 || f.size == 10 || f.size == 12) { "录入草稿记录字段数不对" }
         return CapturedShot(
             id = dec(f[0]) ?: throw IllegalArgumentException("录入草稿缺 id"),
             label = dec(f[1]) ?: "",
@@ -678,7 +681,9 @@ object IntakeCodec {
             thumbPath = dec(f[6]),
             itemId = dec(f[7]),
             recognition = dec(f[8])?.let { decodePending(it) },
-            sourceUri = if (f.size == 10) dec(f[9]) else null,
+            sourceUri = if (f.size >= 10) dec(f[9]) else null,
+            qualityWarning = if (f.size == 12) dec(f[10]) else null,
+            qualityHardFailure = f.size == 12 && dec(f[11]) == "true",
         )
     }
 

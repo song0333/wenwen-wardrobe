@@ -31,6 +31,9 @@ sealed class PhotoImportException(
 
     class IoFailed(cause: Throwable? = null) :
         PhotoImportException("照片没存上，再试一次", cause)
+
+    /** 质检硬拦截（Issue #336）：解码失败或太小，识别前挡下，只能换图，重试同一张没用。 */
+    class QualityRejected(message: String) : PhotoImportException(message)
 }
 
 /** 一次导入的结果。数据库存 photoHash 和 cutoutHash，文件按档位从哈希派生。 */

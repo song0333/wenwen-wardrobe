@@ -125,6 +125,7 @@ import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.demoCaptureQualityWarningState
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
@@ -1920,6 +1921,25 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/flow-import-capture-denied-dark.png")
+    }
+
+    // 质检软提示（Issue #336）：第2件过暗提示卡，可继续或移除换图。
+    @Test fun flowImportCaptureQualityWarningLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(onBack = {}, initialState = demoCaptureQualityWarningState)
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-quality-warning-light.png")
+    }
+
+    @Test fun flowImportCaptureQualityWarningDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                CaptureFlowScreen(onBack = {}, initialState = demoCaptureQualityWarningState)
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-quality-warning-dark.png")
     }
 
     @Test fun flowImportPendingLight() {
