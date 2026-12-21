@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -250,10 +251,20 @@ object WenwenTokens {
         const val durationStandard: Int = 280   // 公共预设；页面淡入走 WenwenTransitions.ENTER_FADE_MS
         const val durationSwap: Int = 320       // 换一套等待与过渡
         const val durationProgress: Int = 480   // 公共预设，当前生产引用 0
+        const val cardStagger: Int = 40         // 未引用，待 MotionScheme 对接裁决
+        const val splashLoop: Int = 3000        // 未引用，启动动图由 GIF 资源控制
+        const val sparkleLoop: Int = 2400       // 未引用，待 MotionScheme 对接裁决
 
-        // 曲线只用标准缓出一条，页面不许自创。零引用的正弦曲线与
-        // 弹簧预设已按 Issue #385 审计删除，不保留虚假能力；手势
-        // 弹簧模型归 #386 手感项，升级后对接 MotionScheme 再定。
+        // 生产曲线只用标准缓出一条，页面不许自创。未引用动效令牌
+        // 共 8 个（durationFast/durationStandard/durationProgress/
+        // cardStagger/splashLoop/sparkleLoop/easingSine/springFeedback），
+        // 按令牌扫描基线裁决不直接删，升级后对接 MotionScheme（#389）
+        // 时统一判定去留；手势弹簧模型归 #386。
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        val easingSine: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+        val springFeedback: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 0.7f,
+            stiffness = 400f,
+        )
     }
 }

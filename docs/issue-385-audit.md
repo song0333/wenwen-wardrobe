@@ -68,13 +68,12 @@ Screenshot tests 绿加受影响页同配置对比作零漂移证据；动态手
 | 启动动图 | GIF 资源 | 环境循环 | 资源自身 3 秒循环 | assets 动图 | 资源控制，无代码时长 | 静态帧口径见规范 |
 | 提示停留与焦点等待 delay（5000/6000/2500/1000/350/100） | 无 | 非动画等待 | 各值 | 页面逻辑 | 不属于动效时长 | 同 |
 
-五档令牌处置：durationFast 200、durationStandard 280、
-durationProgress 480 当前生产引用为 0，保留为公共预设并在令牌注释
-标注，不为制造引用强行改链路。零引用附属项 easingSine、
-springFeedback、cardStagger、splashLoop、sparkleLoop 本次删除：
-无生产使用、无已确认语义需求，不拿未来 MotionScheme 对接作保留
-理由；手势弹簧模型归 #386，升级后对接 MotionScheme 在 #389 再定。
-删除只删未使用声明，不改任何生产动效数值、曲线、目标值与顺序。
+五档令牌处置：未引用动效令牌共 8 个（durationFast 200、
+durationStandard 280、durationProgress 480、cardStagger 40、
+splashLoop 3000、sparkleLoop 2400、easingSine、springFeedback），
+按令牌扫描基线裁决不直接删，保留并在令牌注释标注，升级后对接
+MotionScheme（#389）时统一判定去留；不为制造引用强行改链路。
+手势弹簧模型归 #386。本项不改任何生产动效数值、曲线、目标值与顺序。
 
 ## 三、验收对照
 
@@ -93,6 +92,15 @@ springFeedback、cardStagger、splashLoop、sparkleLoop 本次删除：
 - 14dp 圆角 46 处无对应令牌。
 - 14sp 字号 43 处裸用。
 - 表外时长 180/80 共 7 处（本项已逐处语义裁决并命名登记，数值不变）。
-- 未引用令牌 14 个，其中动效占 8 个（本项删除 5 个无依据附属项，
-  五档中 3 个保留公共预设并标注）。
+- 未引用令牌 14 个，其中动效占 8 个：durationFast 200、
+  durationStandard 280、durationProgress 480、cardStagger 40、
+  splashLoop 3000、sparkleLoop 2400、easingSine、springFeedback；
+  MotionScheme 对接裁决不直接删，升级后 #389 统一判定。
+- 表外时长定位（基线 main 0008a56f）：tween 裸值 7 处，180ms 5 处
+  在 TodayScreen:1024/1091/1098/1113 与 WardrobeScreen:239，
+  80ms 2 处在 TodayScreen:896-897；本项已逐处命名登记。
+- 药丸 160 是令牌语义裁决（保留基线、分名登记），不是表外裸值。
+- 14dp 圆角与 14sp 字号转 #328/#122，不在两天内落码。
+- 证据：~/workspace/proactivity/wenwen-readonly-20261221/scan-out.txt
+  与 comment326/327.md；升级后复跑同脚本对比，只拦新增违规。
 - 裸色值零处；颜色 31 字段亮暗成对。
