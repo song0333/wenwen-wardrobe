@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 158,
+  "expectedImageCount": 162,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -292,6 +292,30 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/flow-import-capture-quality-warning-dark.png",
+      "producer": "ScreenshotTest.flowImportCaptureQualityWarningDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoCaptureQualityWarningState",
+      "sha256": "5841c020ace91dff4d2af908759ad9459624103bf7c9955068d013034ca834ee",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-quality-warning-light.png",
+      "producer": "ScreenshotTest.flowImportCaptureQualityWarningLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoCaptureQualityWarningState",
+      "sha256": "86c0605de4febebdd2fc17aae266d8f200e1599a642c3e68f5444177a99daa89",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/flow-import-pending-batch-season-dark.png",
       "producer": "ScreenshotTest.flowImportPendingBatchSeasonDark",
       "group": "录入",
@@ -406,6 +430,30 @@
       "riskTags": [],
       "origin": "existing",
       "sha256": "e7b342286e530ef1c5681bd95d5ec088af25ee8c37a13ef5fcfed597eb642a7b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice",
+      "sha256": "562bd724482951e3f7050571a7d81cf8eac2e38b14338a022a55302dd3abeada",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-light.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice",
+      "sha256": "6f4ba1707c0a4a3e020e9d76afdaf685966f559bfd970d0fe6085e1e4737f198",
       "width": 361,
       "height": 800
     },

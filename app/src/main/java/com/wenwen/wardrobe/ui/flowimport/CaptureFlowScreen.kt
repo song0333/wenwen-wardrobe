@@ -298,9 +298,24 @@ fun CaptureFlowScreen(
                         }
                     },
                 )
+                // 质检软提示（Issue #336）：不阻塞识别，逐件明示，
+                // 可以继续确认，也可以移除这一件换图。
+                shots.filter { it.qualityWarning != null }.forEach { shot ->
+                    Spacer(Modifier.height(10.dp))
+                    QualityNoticeCard("${shot.label}：${shot.qualityWarning}")
+                }
+                // 质检硬拦截：识别前挡下，原因明示，只能移除换图，不给重试。
+                shots.filter { it.qualityHardFailure }.forEach { shot ->
+                    Spacer(Modifier.height(10.dp))
+                    QualityNoticeCard(
+                        "${shot.label}：${shot.failureReason ?: "这张照片用不了"}" +
+                            "移除这一件后换一张。",
+                    )
+                }
                 if (controller.hasFailure && onManualFillFailed != null) {
                     Spacer(Modifier.height(10.dp))
-                    controller.failedShots.forEach { shot ->
+                    controller.failedShots.filterNot { it.qualityHardFailure }
+                        .forEach { shot ->
                         FlowSecondaryButton(
                             text = "${shot.label}识别失败，手动填这一件",
                             onClick = { onManualFillFailed(shot) },
@@ -308,10 +323,10 @@ fun CaptureFlowScreen(
                         Spacer(Modifier.height(8.dp))
                     }
                 }
-                if (controller.hasFailure) {
+                if (controller.failedShots.any { !it.qualityHardFailure }) {
                     Spacer(Modifier.height(10.dp))
                     FlowMessageCard(
-                        "${controller.failedShots.size} 件没识别成功，成功件已保留，只重试失败件。",
+                        "${controller.failedShots.count { !it.qualityHardFailure }} 件没识别成功，成功件已保留，只重试失败件。",
                         "只重试失败件",
                     ) {
                         if (onRetryFailedExternal != null) {
@@ -533,6 +548,30 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
     }
 }
 
+/**
+ * 质检提示紧凑卡（Issue #336）：caption 字号、上下内距 10，
+ * 尽量不把快门行和主按钮推离首屏；页面可滚动，主按钮仍可达。
+ */
+@Composable
+private fun QualityNoticeCard(message: String) {
+    val colors = LocalWenwenColors.current
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            message,
+            style = WenwenTokens.Typography.caption,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Composable
 private fun ThumbnailRow(
     shots: List<CapturedShot>,
@@ -701,7 +740,7 @@ private fun CaptureSummary(
                 Spacer(Modifier.height(4.dp))
             }
             if (onManualFillFailed != null) {
-                summary.failed.forEach { shot ->
+                summary.failed.filterNot { it.qualityHardFailure }.forEach { shot ->
                     FlowSecondaryButton(
                         text = "${shot.label}手动填这一件",
                         onClick = { onManualFillFailed(shot) },
@@ -709,7 +748,9 @@ private fun CaptureSummary(
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            FlowSecondaryButton("只重试失败件", onRetryFailed)
+            if (summary.failed.any { !it.qualityHardFailure }) {
+                FlowSecondaryButton("只重试失败件", onRetryFailed)
+            }
         }
         if (summary.pending.isNotEmpty()) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))

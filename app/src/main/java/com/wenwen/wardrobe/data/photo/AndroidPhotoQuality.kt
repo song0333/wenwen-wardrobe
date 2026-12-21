@@ -1,8 +1,10 @@
 package com.wenwen.wardrobe.data.photo
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
+import android.net.Uri
 import java.io.ByteArrayInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -90,4 +92,41 @@ private fun luminanceOf(argb: Int): Int {
     val green = (argb shr 8) and 0xFF
     val blue = argb and 0xFF
     return (red * 299 + green * 587 + blue * 114) / 1000
+}
+
+/** 一次带质检的导入结果。warning 是软提示日常话，为空表示质检通过。 */
+data class QualityCheckedImport(
+    val imported: ImportedPhoto,
+    val warning: String?,
+)
+
+/**
+ * 录入入口统一走这里（Issue #336）：原图字节只读一次，
+ * 先质检再落盘。硬拦截抛 [PhotoImportException.QualityRejected]，
+ * 不写任何文件、不进识别；软提示照常落盘，警告带回界面显示，
+ * 朋友可以继续，也可以移除换图。去重与三档落盘沿用 PhotoStore。
+ */
+fun PhotoStore.importFromUriWithQuality(
+    resolver: ContentResolver,
+    uri: Uri,
+): QualityCheckedImport = PhotoStore.withImportLock {
+    val bytes = try {
+        resolver.openInputStream(uri)?.use { PhotoStore.readSourceBytes(it) }
+            ?: throw PhotoImportException.Undecodable()
+    } catch (e: SecurityException) {
+        throw PhotoImportException.IoFailed(e)
+    } catch (e: java.io.IOException) {
+        throw PhotoImportException.IoFailed(e)
+    } catch (e: IllegalArgumentException) {
+        throw PhotoImportException.Undecodable(e)
+    }
+    val quality = inspectPhotoQuality(bytes)
+    quality.issues.firstOrNull { it.hard }?.let {
+        throw PhotoImportException.QualityRejected(it.message)
+    }
+    QualityCheckedImport(
+        imported = importPhoto(bytes),
+        warning = quality.issues.takeIf { it.isNotEmpty() }
+            ?.joinToString("；") { it.message },
+    )
 }

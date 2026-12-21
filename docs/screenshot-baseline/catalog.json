@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 158,
+  "expectedImageCount": 162,
   "coreGateCount": 64,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
@@ -208,6 +208,24 @@
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
+      "path": "app/src/test/screenshots/flow-import-capture-quality-warning-dark.png",
+      "producer": "ScreenshotTest.flowImportCaptureQualityWarningDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoCaptureQualityWarningState"
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-capture-quality-warning-light.png",
+      "producer": "ScreenshotTest.flowImportCaptureQualityWarningLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoCaptureQualityWarningState"
+    },
+    {
       "path": "app/src/test/screenshots/flow-import-pending-batch-season-dark.png",
       "producer": "ScreenshotTest.flowImportPendingBatchSeasonDark",
       "group": "录入",
@@ -294,6 +312,24 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-dark.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice"
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-pending-quality-warning-light.png",
+      "producer": "ScreenshotTest.flowImportPendingQualityWarningLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-336",
+      "fixture": "demoPendingState+retakeNotice"
     },
     {
       "path": "app/src/test/screenshots/flow-import-pending-worn-single-dark.png",

@@ -67,6 +67,10 @@ data class CapturedShot(
      * 移除这一件落盘确认后才清理，不留全尺寸副本引用。
      */
     val sourceUri: String? = null,
+    /** 质检软提示日常话（Issue #336）：过暗过亮或可能模糊，不阻塞识别，可继续或移除换图。 */
+    val qualityWarning: String? = null,
+    /** 质检硬拦截失败（Issue #336）：重试同一张必然再失败，只给移除换图，不进重试集合。 */
+    val qualityHardFailure: Boolean = false,
 ) {
     /** 还没拿到哈希时可凭来源引用重试复制；哈希已有就只凭哈希恢复。 */
     val retrySourceUri: String?
@@ -161,7 +165,8 @@ class FlowImportController(
     fun retryFailed(): Int {
         var retried = 0
         for (i in _shots.indices) {
-            if (_shots[i].status == ShotStatus.FAILED) {
+            // 质检硬拦截件不重试（Issue #336）：同一张必然再失败，只移除换图。
+            if (_shots[i].status == ShotStatus.FAILED && !_shots[i].qualityHardFailure) {
                 _shots[i] = _shots[i].copy(status = ShotStatus.RECOGNIZING, failureReason = null)
                 retried++
             }
@@ -800,6 +805,18 @@ val demoCaptureState = CaptureUiState.Content(
     shots = listOf(
         CapturedShot(id = "shot-1", label = "第1件", status = ShotStatus.READY, confidence = 0.96f),
         CapturedShot(id = "shot-2", label = "第2件", status = ShotStatus.READY, confidence = 0.82f),
+        CapturedShot(id = "shot-3", label = "第3件", status = ShotStatus.RECOGNIZING),
+    ),
+)
+
+/** 质检软提示演示数据（Issue #336）：第2件过暗提示，可继续或移除换图。 */
+val demoCaptureQualityWarningState = CaptureUiState.Content(
+    shots = listOf(
+        CapturedShot(id = "shot-1", label = "第1件", status = ShotStatus.READY, confidence = 0.96f),
+        CapturedShot(
+            id = "shot-2", label = "第2件", status = ShotStatus.READY, confidence = 0.82f,
+            qualityWarning = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+        ),
         CapturedShot(id = "shot-3", label = "第3件", status = ShotStatus.RECOGNIZING),
     ),
 )

@@ -169,6 +169,7 @@ import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.data.photo.importFromUri
+import com.wenwen.wardrobe.data.photo.importFromUriWithQuality
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CameraAccess
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
@@ -1097,6 +1098,8 @@ fun WenwenApp(
     // 17 页重拍失败反馈：权限拒绝、相机启动失败、照片没存上都在 17 页
     // 明示并给相册替换/重新申请权限，不只改 16 页的拒绝状态。
     var intakeRetakeNotice by remember { mutableStateOf<String?>(null) }
+    var intakeQualityNotice by remember { mutableStateOf<String?>(null) }
+    var intakeQualityNoticeItemId by remember { mutableStateOf<String?>(null) }
 
     fun deleteCameraCache(uri: Uri) {
         // 只删应用自己的相机缓存文件，相册原图永远不动。
@@ -1243,7 +1246,7 @@ fun WenwenApp(
                     // 确认失败就停止本次导入：这一件还在且没哈希
                     // 时转可重试失败并明示，来源文件不动；这一件
                     // 已被移除或已有哈希可恢复时不误报失败。
-                    val imported = importAfterSourcePersisted(
+                    val qualityImport = importAfterSourcePersisted(
                         persistSourceDraft = {
                             persistSourceDraftAwait(
                                 intakeShots, shotId, uri.toString(),
@@ -1271,9 +1274,12 @@ fun WenwenApp(
                         },
                     ) {
                         withContext(Dispatchers.IO) {
-                            store.importFromUri(context.contentResolver, uri)
+                            store.importFromUriWithQuality(
+                                context.contentResolver, uri,
+                            )
                         }
                     } ?: return@withLock
+                    val imported = qualityImport.imported
                     // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
                     // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
                     val currentShot = intakeShots.firstOrNull { it.id == shotId }
@@ -1284,6 +1290,7 @@ fun WenwenApp(
                                     photoHash = imported.photoHash,
                                     thumbPath = imported.files[PhotoTier.THUMB]
                                         ?.absolutePath,
+                                    qualityWarning = qualityImport.warning,
                                 )
                             } else {
                                 it
@@ -1303,6 +1310,7 @@ fun WenwenApp(
                         recognition = recognition,
                         // 哈希已落盘，来源引用清理，凭哈希恢复。
                         sourceUri = null,
+                        qualityWarning = qualityImport.warning,
                     )
                     intakeShots = intakeShots.map {
                         if (it.id == shotId) readyShot else it
@@ -1332,6 +1340,19 @@ fun WenwenApp(
                     }
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: PhotoImportException.QualityRejected) {
+                    // 质检硬拦截（Issue #336）：识别前挡下，不落盘不识别。
+                    // 重试同一张必然再失败，只明示原因，移除后换一张。
+                    val current = intakeShots.firstOrNull { it.id == shotId }
+                    updateShot(
+                        (current ?: CapturedShot(id = shotId, label = label)).copy(
+                            status = ShotStatus.FAILED,
+                            confidence = null,
+                            failureReason = e.message,
+                            sourceUri = current?.sourceUri ?: uri.toString(),
+                            qualityHardFailure = true,
+                        ),
+                    )
                 } catch (e: Exception) {
                     // 失败不丢照片：来源 Uri 留在草稿里落盘，只重试这一件，
                     // 进程重启后仍能重试同一张相机原图。
@@ -1378,7 +1399,9 @@ fun WenwenApp(
     }
 
     fun retryFailedIntake() {
-        intakeShots.filter { it.status == ShotStatus.FAILED }.forEach { shot ->
+        intakeShots.filter {
+            it.status == ShotStatus.FAILED && !it.qualityHardFailure
+        }.forEach { shot ->
             val uri = shot.retrySourceUri?.let { Uri.parse(it) }
             when {
                 uri != null -> {
@@ -1661,9 +1684,10 @@ fun WenwenApp(
         scope.launch {
             intakeMutex.withLock {
                 try {
-                    val imported = withContext(Dispatchers.IO) {
-                        store.importFromUri(context.contentResolver, uri)
+                    val qualityImport = withContext(Dispatchers.IO) {
+                        store.importFromUriWithQuality(context.contentResolver, uri)
                     }
+                    val imported = qualityImport.imported
                     // 锁内以最新落盘队列为准，只换目标的照片字段；
                     // 目标已确认出队则不写回，已确认件不回队列。
                     val queue = withContext(intakePersistDispatcher) {
@@ -1701,10 +1725,16 @@ fun WenwenApp(
                     intakeQueue = queue
                     pendingState = PendingUiState.Content(queue)
                     pendingSessionSeq++
-                    intakeRetakeNotice = null
+                    intakeQualityNotice = qualityImport.warning
+                    intakeQualityNoticeItemId = retakeId
                     deleteCameraCache(uri)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: PhotoImportException.QualityRejected) {
+                    // 质检硬拦截：不换照片，原来的照片和选择保留，明示原因。
+                    deleteCameraCache(uri)
+                    intakeRetakeNotice = e.message +
+                        "原来的照片保留，可以从相册选一张替换，或再拍一次。"
                 } catch (e: Exception) {
                     deleteCameraCache(uri)
                     intakeRetakeNotice =
@@ -1746,7 +1776,11 @@ fun WenwenApp(
             listOf(item.photoHash) + item.photos.map { it.photoHash }
         }.toSet()
 
-    fun enqueueManualItem(item: PendingItem, failedShot: CapturedShot?) {
+    fun enqueueManualItem(
+        item: PendingItem,
+        failedShot: CapturedShot?,
+        qualityWarning: String? = null,
+    ) {
         val service = intakeService ?: return
         scope.launch {
             try {
@@ -1766,6 +1800,10 @@ fun WenwenApp(
                             deleteShotSource(failedShot)
                         }
                         importNotice = null
+                        // 质检软提示随待确认页 notice 显示（Issue #336），
+                        // 不写 importNotice，避免入队成功清掉后看不到。
+                        intakeQualityNotice = qualityWarning
+                        intakeQualityNoticeItemId = result.item.id
                         openPendingQueue(focusItemId = result.item.id)
                     }
                     is ManualEnqueueResult.AlreadyPending -> {
@@ -1778,6 +1816,8 @@ fun WenwenApp(
                             deleteShotSource(failedShot)
                         }
                         importNotice = "这张照片已经在待确认里，打开那件继续填"
+                        intakeQualityNotice = qualityWarning
+                        intakeQualityNoticeItemId = result.existing.id
                         openPendingQueue(focusItemId = result.existing.id)
                     }
                     ManualEnqueueResult.AlreadyInWardrobe -> {
@@ -1805,9 +1845,10 @@ fun WenwenApp(
         scope.launch {
             intakeMutex.withLock {
                 try {
-                    val imported = withContext(Dispatchers.IO) {
-                        store.importFromUri(context.contentResolver, uri)
+                    val qualityImport = withContext(Dispatchers.IO) {
+                        store.importFromUriWithQuality(context.contentResolver, uri)
                     }
+                    val imported = qualityImport.imported
                     val item = manualPendingItem(
                         id = "pending-manual-" +
                             IntakeService.newShotId().removePrefix("shot-"),
@@ -1818,7 +1859,8 @@ fun WenwenApp(
                     // 识别失败件的相机原图等入队成功再删，入队失败
                     // 草稿来源还在可重试；新拍手动件照片已落盘可删缓存。
                     if (failedShot == null) deleteCameraCache(uri)
-                    enqueueManualItem(item, failedShot)
+                    // 质检软提示不阻塞手动填，随入队传到待确认页明示。
+                    enqueueManualItem(item, failedShot, qualityImport.warning)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -4804,6 +4846,12 @@ fun WenwenApp(
                             if (intakeReal) requestCamera(retakeItemId = item.id)
                         },
                         retakeNotice = if (intakeReal) intakeRetakeNotice else null,
+                        qualityNotice = if (intakeReal) intakeQualityNotice else null,
+                        qualityNoticeItemId = if (intakeReal) {
+                            intakeQualityNoticeItemId
+                        } else {
+                            null
+                        },
                         onRetakeAlbum = if (intakeReal) {
                             { item -> launchRetakeAlbum(item.id) }
                         } else {

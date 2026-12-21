@@ -114,6 +114,13 @@ fun PendingConfirmScreen(
      * 本页明示并给恢复操作，不只改宿主内部状态。为空不显示。
      */
     retakeNotice: String? = null,
+    /**
+     * 质检软提示（Issue #336）：手动添加或换照片的照片有点暗或模糊时宿主传入，
+     * 本页明示可继续填或从相册换图，不带相机权限按钮。为空不显示。
+     */
+    qualityNotice: String? = null,
+    /** 质检提示绑定的待确认件 id，只在这一件详情显示，不跟随到下一件。 */
+    qualityNoticeItemId: String? = null,
     /** 相册替代重拍：选一张替换当前件的照片，不另录一件。 */
     onRetakeAlbum: ((PendingItem) -> Unit)? = null,
     /**
@@ -150,6 +157,7 @@ fun PendingConfirmScreen(
     var inDetail by remember(initialDetailItemId) {
         mutableStateOf(
             retakeNotice != null ||
+                (qualityNotice != null && qualityNoticeItemId != null) ||
                 (initialDetailItemId != null &&
                     controller.queue.any { it.id == initialDetailItemId }),
         )
@@ -483,6 +491,16 @@ fun PendingConfirmScreen(
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 ) {
+                    if (qualityNotice != null && qualityNoticeItemId == item.id) {
+                        FlowMessageCard(
+                            qualityNotice,
+                            if (onRetakeAlbum != null) "从相册选一张替换" else null,
+                        ) {
+                            if (!confirming) onRetakeAlbum?.invoke(item)
+                            statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                     if (retakeNotice != null) {
                         FlowMessageCard(
                             retakeNotice,
