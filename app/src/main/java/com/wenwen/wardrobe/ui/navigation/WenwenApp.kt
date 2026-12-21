@@ -1382,18 +1382,6 @@ fun WenwenApp(
                     intakeShots = intakeShots.map {
                         if (it.id == shotId) readyShot else it
                     }
-                    logAnalytics(
-                        AnalyticsEventName.INTAKE_COMPLETED,
-                        mapOf(
-                            "source" to when (source) {
-                                CaptureSource.BURST -> "camera"
-                                CaptureSource.ALBUM -> "album"
-                                CaptureSource.WORN_SINGLE -> "worn_single"
-                            },
-                            "saved_count" to 1,
-                            "needs_confirm_count" to 1,
-                        ),
-                    )
                     // 带哈希、清来源的草稿确认落盘、且实际落盘的
                     // 最新快照不再引用来源后才删相机缓存原图：
                     // 保存失败或清理快照被带来源的更新快照取代时
@@ -1417,6 +1405,18 @@ fun WenwenApp(
                         }
                         persistDraftAwait(intakeShots)
                     }
+                    logAnalytics(
+                        AnalyticsEventName.INTAKE_COMPLETED,
+                        mapOf(
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
+                            },
+                            "saved_count" to 1,
+                            "needs_confirm_count" to 1,
+                        ),
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: PhotoImportException.QualityRejected) {
