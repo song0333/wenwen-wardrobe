@@ -94,6 +94,8 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.data.tryon.SecretCipher
+import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
@@ -101,6 +103,9 @@ import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
+import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
@@ -2531,6 +2536,105 @@ MyOutfitsShot(
     @Test fun privacySemiAutoDark() {
         setPrivacySemiAuto(darkTheme = true)
         capture("src/test/screenshots/privacy-semi-auto-dark.png")
+    }
+
+    // 试穿配置已配置卡加连通性三步（Issue #402 四屏之三），361x800 亮暗。
+    @Test fun privacyTryOnConfiguredLight() {
+        setTryOnConfigured(darkTheme = false)
+        capture("src/test/screenshots/privacy-tryon-configured-light.png")
+    }
+
+    @Test fun privacyTryOnConfiguredDark() {
+        setTryOnConfigured(darkTheme = true)
+        capture("src/test/screenshots/privacy-tryon-configured-dark.png")
+    }
+
+    private fun setTryOnConfigured(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    TryOnQueueConfigCard(
+                        config = TryOnSemiAuto.Config(
+                            baseUrl = "https://tryon.example.com",
+                            token = "demo-token-0123456789-8F3A",
+                            // 2027-03-21T00:00:00Z，基准环境时区 UTC。
+                            expiresAtMillis = 1805587200000L,
+                            keyId = "tryon-config-2026-12-a",
+                            issuer = TryOnConfigImport.ISSUER,
+                        ),
+                        freshness = TryOnConfigImport.ConfigFreshness.ACTIVE,
+                        health = TryOnConfigImport.HealthResult(
+                            listOf(true, true, true), null,
+                        ),
+                        busy = false,
+                        onImport = {},
+                        onManual = {},
+                        onRetest = {},
+                        onClear = {},
+                    )
+                }
+            }
+        }
+    }
+
+    // 确认导入与导入失败弹窗证据（Issue #402 四屏之二、四）：
+    // AlertDialog 窗口按内容 wrap，不进 361x800 基准目录。
+    @Test fun tryOnImportConfirmDialogLight() {
+        setTryOnImportConfirm(darkTheme = false)
+        captureDialog("../docs/pr-evidence/tryon-import-confirm-light.png")
+    }
+
+    @Test fun tryOnImportConfirmDialogDark() {
+        setTryOnImportConfirm(darkTheme = true)
+        captureDialog("../docs/pr-evidence/tryon-import-confirm-dark.png")
+    }
+
+    private fun setTryOnImportConfirm(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                TryOnImportConfirmDialog(
+                    staged = TryOnConfigImport.StagedConfig(
+                        issuer = TryOnConfigImport.ISSUER,
+                        keyId = "tryon-config-2026-12-a",
+                        queueUrl = "https://tryon.example.com",
+                        token = "demo-token-0123456789-8F3A",
+                        expiresAtMillis = 1805587200000L,
+                    ),
+                    oldHostLabel = "old.example.com",
+                    busy = false,
+                    onConfirm = {},
+                    onDismiss = {},
+                )
+            }
+        }
+    }
+
+    @Test fun tryOnImportFailureDialogLight() {
+        setTryOnImportFailure(darkTheme = false)
+        captureDialog("../docs/pr-evidence/tryon-import-failure-light.png")
+    }
+
+    @Test fun tryOnImportFailureDialogDark() {
+        setTryOnImportFailure(darkTheme = true)
+        captureDialog("../docs/pr-evidence/tryon-import-failure-dark.png")
+    }
+
+    private fun setTryOnImportFailure(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                TryOnImportFailureDialog(
+                    failure = TryOnConfigImport.Failure.TOKEN_INVALID,
+                    hadConfig = true,
+                    onRetry = {},
+                    onManual = {},
+                    onDismiss = {},
+                )
+            }
+        }
     }
 
     // 隐私页导出确认弹窗（Issue #315）：点导出行打开弹窗，截弹窗窗口亮暗。

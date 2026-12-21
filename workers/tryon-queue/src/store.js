@@ -446,6 +446,12 @@ export class MemoryStore {
     return true;
   }
 
+  /** Read-only daily usage for the health check (#402); never writes. */
+  async readUsage(day) {
+    const cur = this.usage.get(day) ?? { jobs: 0, bytes: 0 };
+    return { jobs: cur.jobs, bytes: cur.bytes };
+  }
+
   // Marker creation validates its namespace consent inside the same
   // synchronous section as the insert/reactivation, so a revocation
   // racing the upload cannot leave a live cached photo behind.
@@ -867,6 +873,15 @@ export class D1R2Store {
     return (res?.meta?.changes ?? 0) === 1;
   }
 
+  /** Read-only daily usage for the health check (#402); never writes. */
+  async readUsage(day) {
+    const row = await this.db
+      .prepare("SELECT jobs, bytes FROM tryon_usage_daily WHERE day = ?")
+      .bind(day)
+      .first();
+    return { jobs: Number(row?.jobs ?? 0), bytes: Number(row?.bytes ?? 0) };
+  }
+
   async claim(id, claimId, nowMs, leaseMs) {
     const res = await this.db.prepare(CLAIM_SQL)
       .bind(nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs).run();
@@ -1140,6 +1155,7 @@ export class TryonQueueDO {
       case "enrollDevice": return this.opEnrollDevice(args);
       case "verifyDeviceCredential": return this.opVerifyDeviceCredential(args);
       case "reserveUsage": return this.opReserveUsage(args);
+      case "readUsage": return this.opReadUsage(args);
       case "claim": return this.opClaim(args);
       case "claimPendingDeletes": return this.opClaimPendingDeletes(args);
       default: throw new TypeError(`unknown op: ${op}`);
@@ -1181,6 +1197,13 @@ export class TryonQueueDO {
         day, jobs, bytes, jobs, maxJobs, bytes, maxBytes, maxJobs, maxBytes);
       return cursor.rowsWritten === 1;
     });
+  }
+
+  opReadUsage({ day }) {
+    if (typeof day !== "string") throw new TypeError("day must be a string");
+    const row = this.rows(
+      "SELECT jobs, bytes FROM tryon_usage_daily WHERE day = ?", day)[0];
+    return { jobs: Number(row?.jobs ?? 0), bytes: Number(row?.bytes ?? 0) };
   }
 
   opClaim({ id, claimId, nowMs, leaseMs }) {
@@ -1315,6 +1338,7 @@ export class DoKvStore {
   async reserveUsage(args) {
     return (await this.rpc("reserveUsage", args)) === true;
   }
+  async readUsage(day) { return this.rpc("readUsage", { day }); }
   async claim(id, claimId, nowMs, leaseMs) {
     return this.rpc("claim", { id, claimId, nowMs, leaseMs });
   }

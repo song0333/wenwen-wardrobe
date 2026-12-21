@@ -38,14 +38,23 @@ class SettingsDetailHostScreenTest {
         composeRule.onNodeWithText("主题外观").assertIsDisplayed()
     }
 
-    private fun openAndBack(entry: String, marker: String, scroll: Boolean = false) {
+    private fun openAndBack(
+        entry: String,
+        marker: String,
+        scroll: Boolean = false,
+        markerScroll: Boolean = false,
+    ) {
         val node = composeRule.onNodeWithText(entry)
         if (scroll) node.performScrollTo()
         // 设置根页带底栏（Issue #291）：列表滚到底部时入口可能在
         // 底栏下方，坐标点击会打到底栏；语义点击验入口接线本身，
         // 最后一行可达性靠底部留白 92 与真机自检。
         node.performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithText(marker).assertIsDisplayed()
+        // 隐私页试穿配置卡增高后「导出我的数据」在首屏下（Issue #402），
+        // 滚到再断言，验入口到达与标记可达，不放宽为仅存在。
+        val markerNode = composeRule.onNodeWithText(marker)
+        if (markerScroll) markerNode.performScrollTo()
+        markerNode.assertIsDisplayed()
         // 二级页无底栏：底栏衣橱 Tab 不在语义树里
         val bottomBarNodes = composeRule.onAllNodesWithContentDescription("衣橱")
             .fetchSemanticsNodes()
@@ -53,7 +62,10 @@ class SettingsDetailHostScreenTest {
             "二级页 $entry 不应有底栏，衣橱节点数 ${bottomBarNodes.size}",
             bottomBarNodes.isEmpty(),
         )
-        composeRule.onNodeWithContentDescription("返回").performClick()
+        // 隐私页滚到标记后坐标点击返回会打偏（Issue #402），
+        // 与入口一致用语义点击验返回接线。
+        composeRule.onNodeWithContentDescription("返回")
+            .performSemanticsAction(SemanticsActions.OnClick)
         // 返回设置页保留滚动位置（Issue #183 页面状态保留），
         // 主题外观可能不在首屏，滚回再断言
         composeRule.onNodeWithText("主题外观").performScrollTo().assertIsDisplayed()
@@ -116,6 +128,6 @@ class SettingsDetailHostScreenTest {
         openAndBack("关于文文衣橱", "设计与规范", scroll = true)
         openAndBack("主题外观", "底栏形态", scroll = true)
         openAndBack("通知", "更新可用", scroll = true)
-        openAndBack("隐私与数据", "导出我的数据", scroll = true)
+        openAndBack("隐私与数据", "导出我的数据", scroll = true, markerScroll = true)
     }
 }

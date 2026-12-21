@@ -93,9 +93,22 @@ object TryOnSemiAuto {
             "队列里的照片会删掉。也可以继续用手动转发的方式发给 Marley。\n\n" +
             "点「同意并发送」表示你看懂了上面这些，照片里的人也知道并同意这样发。"
 
-    /** 队列配置。地址与令牌由用户在设置里填入，源码不写死生产地址和令牌。 */
-    data class Config(val baseUrl: String, val token: String) {
+    /**
+     * 队列配置。地址与令牌由用户在隐私与数据里导入或手填，源码不写死
+     * 生产地址和令牌。导入配置带有效期与签名钥标识（Issue #402）；
+     * 手动填写三项元数据为空，不继承旧导入配置的有效期。
+     */
+    data class Config(
+        val baseUrl: String,
+        val token: String,
+        val expiresAtMillis: Long? = null,
+        val keyId: String? = null,
+        val issuer: String? = null,
+    ) {
         val isConfigured: Boolean get() = validateBaseUrl(baseUrl) == null && token.isNotBlank()
+
+        /** 令牌尾号，界面与日志只许显示这一截。 */
+        val tokenTail: String get() = token.trim().takeLast(4)
     }
 
     /** 只走 HTTPS；返回错误说明，合法返回 null。 */

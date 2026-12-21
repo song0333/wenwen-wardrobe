@@ -34,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
+import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
@@ -42,6 +43,9 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import kotlinx.coroutines.Dispatchers
@@ -642,11 +646,22 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     var notice by remember(semiAuto) { mutableStateOf<String?>(null) }
     var showConfig by remember(semiAuto) { mutableStateOf(false) }
     var refreshKey by remember(semiAuto) { mutableStateOf(0) }
-    var configured by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    var config by remember(semiAuto, refreshKey) {
+        mutableStateOf(TryOnSemiAuto.Config("", ""))
+    }
     var consented by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var hasPerson by remember(semiAuto, refreshKey) { mutableStateOf(false) }
-    var baseUrl by remember(semiAuto, refreshKey) { mutableStateOf("") }
-    var hasToken by remember(semiAuto, refreshKey) { mutableStateOf(false) }
+    // 配置文件导入（Issue #402）：暂存、失败分类、连通性三步与忙碌态。
+    var staged by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.StagedConfig?>(null)
+    }
+    var importFailure by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.Failure?>(null)
+    }
+    var health by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.HealthResult?>(null)
+    }
+    var configBusy by remember(semiAuto) { mutableStateOf(false) }
     var personCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var itemCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var cacheConsentScope by remember(semiAuto) {
@@ -660,9 +675,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 (cache.isConsented(TryOnCacheScope.PERSON) to
                     cache.isConsented(TryOnCacheScope.ITEM))
         }
-        configured = snapshot.first.first.isConfigured
-        baseUrl = snapshot.first.first.baseUrl
-        hasToken = snapshot.first.first.token.isNotBlank()
+        config = snapshot.first.first
         consented = snapshot.first.second
         hasPerson = snapshot.first.third
         personCache = snapshot.second.first
@@ -691,12 +704,99 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             refreshKey++
         }
     }
+    // 配置文件导入（Issue #402）：选本地文件，内容解析加验签为准，
+    // 不只认扩展名；大小上限在解析层封顶，读取也只读上限加一字节。
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        configBusy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(TryOnConfigImport.MAX_FILE_BYTES + 1)
+                    var total = 0
+                    while (total < buffer.size) {
+                        val read = input.read(buffer, total, buffer.size - total)
+                        if (read < 0) break
+                        total += read
+                    }
+                    buffer.copyOf(total)
+                }
+                if (bytes == null) {
+                    TryOnConfigImport.ParseResult.Failed(
+                        TryOnConfigImport.Failure.FILE_DAMAGED,
+                    )
+                } else {
+                    TryOnConfigImport.parse(bytes, System.currentTimeMillis())
+                }
+            }
+            configBusy = false
+            when (result) {
+                is TryOnConfigImport.ParseResult.Ok -> staged = result.staged
+                is TryOnConfigImport.ParseResult.Failed ->
+                    importFailure = result.failure
+            }
+        }
+    }
+    fun launchImport() {
+        importFailure = null
+        importLauncher.launch(
+            arrayOf("application/json", "application/octet-stream", "text/plain"),
+        )
+    }
+    fun confirmImport() {
+        val pending = staged ?: return
+        configBusy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                semiAuto.importStagedConfig(pending)
+            }
+            configBusy = false
+            health = result
+            if (result.allPassed) {
+                staged = null
+                notice = "试穿队列配置导入成功，连接测试三步都通过。" +
+                    "请删除刚才的配置文件原件。同意仍单独处理，未同意前照片不会上传。"
+                refreshKey++
+            } else {
+                importFailure = result.failure
+            }
+        }
+    }
+    fun retest() {
+        configBusy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { semiAuto.testConnection() }
+            configBusy = false
+            health = result
+            notice = if (result.allPassed) {
+                "连接测试三步都通过，队列可用。"
+            } else {
+                null
+            }
+            if (!result.allPassed) importFailure = result.failure
+        }
+    }
     SettingsRowGap()
-    SettingsCardRow(
-        title = "试穿队列",
-        description = if (configured) "已配置，同意后可上传排队" else "未配置，默认关闭",
-        showChevron = true,
-        onClick = { showConfig = true },
+    TryOnQueueConfigCard(
+        config = config,
+        freshness = TryOnConfigImport.freshness(config, System.currentTimeMillis()),
+        health = health,
+        busy = configBusy,
+        onImport = { launchImport() },
+        onManual = { showConfig = true },
+        onRetest = { retest() },
+        onClear = {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    semiAuto.saveConfig(TryOnSemiAuto.Config("", ""))
+                }
+                health = null
+                notice = "试穿队列配置已清空，半自动上传已关闭，手动转发照常可用。"
+                refreshKey++
+            }
+        },
     )
     SettingsRowGap()
     SettingsCardRow(
@@ -850,14 +950,50 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             },
         )
     }
+    staged?.let { pending ->
+        TryOnImportConfirmDialog(
+            staged = pending,
+            oldHostLabel = if (config.isConfigured) {
+                runCatching { java.net.URI(config.baseUrl).host }.getOrNull()
+                    ?: config.baseUrl
+            } else {
+                null
+            },
+            busy = configBusy,
+            onConfirm = { confirmImport() },
+            onDismiss = { staged = null },
+        )
+    }
+    importFailure?.let { failure ->
+        TryOnImportFailureDialog(
+            failure = failure,
+            hadConfig = config.isConfigured,
+            onRetry = {
+                importFailure = null
+                if (staged != null) confirmImport() else launchImport()
+            },
+            onManual = {
+                importFailure = null
+                staged = null
+                showConfig = true
+            },
+            onDismiss = {
+                importFailure = null
+                staged = null
+            },
+        )
+    }
     if (showConfig) {
         TryOnQueueConfigDialog(
-            initialBaseUrl = baseUrl,
-            hasToken = hasToken,
+            initialBaseUrl = config.baseUrl,
+            // 从导入配置切手动填写须重新输入令牌（#402），不无意
+            // 沿用导入令牌；手动配置之间留空不改。
+            hasToken = config.token.isNotBlank() && config.keyId == null,
             onSave = { url, token ->
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         val current = semiAuto.config()
+                        // 手动保存不带导入元数据，不继承旧有效期（#402）。
                         semiAuto.saveConfig(
                             TryOnSemiAuto.Config(
                                 baseUrl = url,
@@ -866,6 +1002,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                         )
                     }
                     showConfig = false
+                    health = null
                     notice = "试穿队列配置已保存到本机。同意后才能上传照片。"
                     refreshKey++
                 }

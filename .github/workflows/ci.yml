@@ -66,7 +66,7 @@ jobs:
           # 其他页面包与 WenwenApp 路由接线变更不要求今日页重截，
           # 也不用刷 manifest；改截图或指纹脚本本身则强制校验。
           # 今日页新增渲染依赖时两处清单同步加路径。
-          if echo "$CHANGED" | grep -qE '^(app/src/main/java/com/wenwen/wardrobe/MainActivity\.kt$|app/src/main/java/com/wenwen/wardrobe/ui/(today|components|theme)/|app/src/main/java/com/wenwen/wardrobe/ui/navigation/(WenwenShell|WenwenRoute|RecommendationHost)\.kt$|app/src/main/java/com/wenwen/wardrobe/domain/rules/RecommendationRules\.kt$|app/src/main/java/com/wenwen/wardrobe/ui/match/MatchModels\.kt$|app/src/main/res/|app/src/main/AndroidManifest\.xml$|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/wrapper/gradle-wrapper\.properties$|gradle/libs\.versions\.toml$|local-screenshots/|scripts/(screenshot-fingerprint|ci-screenshot-compare|make-screenshot-manifest)\.py$)'; then
+          if echo "$CHANGED" | grep -qE '^(app/src/main/java/com/wenwen/wardrobe/MainActivity\.kt$|app/src/main/java/com/wenwen/wardrobe/ui/(today|components|theme)/|app/src/main/java/com/wenwen/wardrobe/ui/navigation/(WenwenShell|WenwenRoute|RecommendationHost)\.kt$|app/src/main/java/com/wenwen/wardrobe/domain/rules/RecommendationRules\.kt$|app/src/main/java/com/wenwen/wardrobe/ui/match/MatchModels\.kt$|app/src/main/res/(drawable|drawable-nodpi|mipmap-anydpi-v26|values|values-night)/|app/src/main/AndroidManifest\.xml$|app/build\.gradle\.kts$|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/wrapper/gradle-wrapper\.properties$|gradle/libs\.versions\.toml$|local-screenshots/|scripts/(screenshot-fingerprint|ci-screenshot-compare|make-screenshot-manifest)\.py$)'; then
             echo "ui=true" >> "$GITHUB_OUTPUT"
           else
             echo "ui=false" >> "$GITHUB_OUTPUT"
@@ -478,7 +478,7 @@ jobs:
               print(f"{label}: diff={len(diff)}")
               for n in diff: print("DIFF", label, n)
               fail = fail or bool(diff)
-          if len(base) != 154 or len(p1) != 154 or len(p2) != 154:
+          if len(base) != 156 or len(p1) != 156 or len(p2) != 156:
               print(f"count mismatch baseline={len(base)} pass1={len(p1)} pass2={len(p2)}")
               fail = True
           sys.exit(1 if fail else 0)
@@ -489,9 +489,9 @@ jobs:
           echo "== untracked (only declared 365-after evidence allowed) =="
           git status --porcelain --untracked-files=all | grep '^??' || true
           unexpected="$(git status --porcelain --untracked-files=all | grep '^??' \
-            | grep -vE 'docs/pr-evidence/365-after-(light|dark)\.png' || true)"
+            | grep -vE 'docs/pr-evidence/(365-after-(light|dark)|tryon-import-(confirm|failure)-(light|dark))\.png' || true)"
           if [ -n "$unexpected" ]; then echo "unexpected untracked: $unexpected" >&2; exit 1; fi
-          echo "Screenshot replay 双跑 154 张逐字节一致，无仓库副作用"
+          echo "Screenshot replay 双跑 156 张逐字节一致，无仓库副作用"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -501,5 +501,6 @@ jobs:
             /tmp/replay-pass2/
             /tmp/replay-diff.txt
             docs/pr-evidence/365-after-*.png
+            docs/pr-evidence/tryon-import-*.png
           retention-days: 14
           if-no-files-found: ignore

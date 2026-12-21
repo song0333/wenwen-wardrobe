@@ -37,6 +37,7 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 | GET | `/v1/operator/requests/:id/inputs/:index` | 旁聊 | 下载输入照片，仅 `claimed`，请求头 `x-claim-id` 必须与本次领取一致 |
 | POST | `/v1/operator/requests/:id/result` | 旁聊 | multipart 回传结果图（字段 `result`、`claimId`，可选 `sha256`） |
 | POST | `/v1/operator/requests/:id/fail` | 旁聊 | JSON `{"reason": "...", "claimId": "..."}` 标记失败，删全部照片 |
+| GET | `/v1/health` | App | 只读连通性测试（#402）：不登记设备、不建单、不写同意；可建单 200 `available`，熔断或每日额度用完 503 `unavailable`，粗粒度不泄露内部信息；按 IP 与令牌哈希限流 30 次/分钟 |
 | POST | `/v1/devices/enroll` | App | 登记本机独立设备凭据（首次胜出，见下） |
 | POST | `/v1/consent` | App | 登记服务端同意（`deviceId`、`scopes`、`version`） |
 | POST | `/v1/consent/revoke` | App | 撤回同意，取消在途请求并删标记缓存 |

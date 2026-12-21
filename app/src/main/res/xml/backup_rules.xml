@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 旧版身高体重偏好已退役（Issue #132）：body-info 不进系统备份 -->
+<!-- 旧版身高体重偏好已退役（Issue #132）：body-info 不进系统备份。
+     试穿半自动目录含加密令牌、同意、设备凭据与人物照（Issue #402）：
+     整个 tryon-semi-auto/ 排除，不只排配置文件，防未来新增凭据漏排。 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="body-info.xml" />
+    <exclude domain="file" path="tryon-semi-auto/" />
 </full-backup-content>

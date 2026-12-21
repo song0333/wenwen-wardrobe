@@ -64,6 +64,13 @@ interface TryOnTransport {
         headers: Map<String, String> = emptyMap(),
     ): TryOnHttpResponse =
         postMultipart(url, token, metaJson, fields.map { it.second }, headers)
+
+    /**
+     * 连通性测试（Issue #402）：只读健康检查，短超时，不带设备头，
+     * 不登记设备、不建单、不写同意。默认委托 get，生产传输覆盖短超时。
+     */
+    fun getHealth(url: String, token: String): TryOnHttpResponse =
+        get(url, token, acceptBytes = false)
 }
 
 /** 生产传输：HttpURLConnection，只走 HTTPS 地址校验后的配置，不跟随重定向到明文。 */
@@ -120,6 +127,13 @@ class HttpTryOnTransport : TryOnTransport {
         val connection = open(url, token, readTimeoutMs = 30_000, headers = headers)
         connection.requestMethod = "GET"
         return readResponse(connection, acceptBytes)
+    }
+
+    override fun getHealth(url: String, token: String): TryOnHttpResponse {
+        val connection = open(url, token, readTimeoutMs = 8_000)
+        connection.connectTimeout = 5_000
+        connection.requestMethod = "GET"
+        return readResponse(connection, acceptBytes = false)
     }
 
     override fun postEmpty(
@@ -369,4 +383,23 @@ class TryOnSemiAutoClient(
             TryOnSemiAuto.markerRevokeJson(deviceId()),
             deviceHeaders(),
         )
+
+    /**
+     * 连通性三步测试（Issue #402）：对给定地址与令牌调只读
+     * GET /v1/health，不登记设备、不带设备凭据、不建单、不写同意、
+     * 不传照片。导入暂存配置与已保存配置都走这里；连不上、超时
+     * 返回 null 状态，由映射停在第一步。
+     */
+    fun healthCheck(baseUrl: String, token: String): TryOnConfigImport.HealthResult {
+        val base = TryOnSemiAuto.normalizedBaseUrl(baseUrl)
+        if (TryOnSemiAuto.validateBaseUrl(base) != null || token.isBlank()) {
+            return TryOnConfigImport.mapHealth(null, "")
+        }
+        return try {
+            val response = transport.getHealth("$base/v1/health", token.trim())
+            TryOnConfigImport.mapHealth(response.status, response.body)
+        } catch (e: Exception) {
+            TryOnConfigImport.mapHealth(null, "")
+        }
+    }
 }
