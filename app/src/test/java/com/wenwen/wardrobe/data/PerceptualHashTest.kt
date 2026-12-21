@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sin
 
 /**
  * pHash 判定（Issue #337 片 1）：同图距离零、亮度与缩放变化
@@ -25,8 +24,8 @@ class PerceptualHashTest {
                 x < width / 2 -> 80
                 else -> 140
             }
-            val wave = (sin(x * 20.0 / width) * 20).toInt()
-            (base + wave + brightness).coerceIn(0, 255)
+            val gradient = x * 40 / width + y * 20 / height
+            (base + gradient + brightness).coerceIn(0, 255)
         }
 
     @Test fun sameImageDistanceZero() {
