@@ -44,3 +44,6 @@ preview-*.html
 # 截图测试差异图，CI 附件留存即可
 **/screenshots/diff/
 *.diff.png
+
+__pycache__/
+*.pyc

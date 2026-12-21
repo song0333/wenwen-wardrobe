@@ -107,7 +107,7 @@ import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
 import com.wenwen.wardrobe.ui.tagparams.paramSpec
-import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -458,9 +458,7 @@ fun WardrobeScreen(
         // 常驻层（Issue #255）：标题、搜索、筛选提出网格，
         // 间距逐段对齐原网格结构项，展开态与原基准零差异。
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp),
-            ) {
+            Column {
                 WardrobeHeader(
                     subtitle = when (uiState) {
                         WardrobeUiState.Loading -> "正在整理衣橱"
@@ -491,10 +489,12 @@ fun WardrobeScreen(
                 )
                 if (pendingCount > 0) {
                     Spacer(Modifier.height(10.dp))
-                    WardrobePendingBanner(
-                        pendingCount = pendingCount,
-                        onClick = { onNavigate(WenwenRoute.PendingConfirm) },
-                    )
+                    Box(Modifier.padding(start = 13.dp, end = 13.dp)) {
+                        WardrobePendingBanner(
+                            pendingCount = pendingCount,
+                            onClick = { onNavigate(WenwenRoute.PendingConfirm) },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -844,6 +844,12 @@ fun WardrobeScreen(
     }
 }
 
+/**
+ * 衣橱顶栏（Issue #401 方案 C）：一级共享 Header，边距 16、标题
+ * 24sp；搜索行与网格内容边距保留 13 登记为有意差异。滚动收起后
+ * 搜索与筛选双圆钮进动作槽（Issue #361），展开态不占宽，
+ * 角标与点搜索原地展开行为不变。
+ */
 @Composable
 private fun WardrobeHeader(
     subtitle: String,
@@ -854,36 +860,12 @@ private fun WardrobeHeader(
     onSearchClick: () -> Unit = {},
     onFilterClick: () -> Unit = {},
 ) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
+    WenwenPrimaryHeader(
+        title = "我的衣橱",
+        subtitle = subtitle,
+        isDemo = isDemo,
+        modifier = Modifier.padding(horizontal = WenwenTokens.Header.sideMargin),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.offset(y = (-3).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "我的衣橱",
-                    style = WenwenTokens.Typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (isDemo) DemoBadge()
-            }
-            Text(
-                subtitle,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         // 双图标各 48x48dp 热区并排，展开态整段不占宽，标题不被压缩热区。
         Box(
             modifier = Modifier.size(

@@ -161,7 +161,8 @@ class WardrobeScreenTest {
                 .fetchSemanticsNode().boundsInRoot
 
         val search = bounds("搜索框")
-        assertTrue("搜索框 y=${search.top}", search.top in 74f..84f)
+        // Issue #401 一级 Header 总高 64，搜索行随内容顺移 +7dp
+        assertTrue("搜索框 y=${search.top}", search.top in 82f..90f)
         assertTrue("搜索框 x=${search.left}", search.left in 12f..14f)
 
         // Issue #291：右上录入圆钮已去重，录入走底栏中间加号

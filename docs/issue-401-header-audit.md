@@ -10,10 +10,10 @@
 
 | 位置 | 手写值 | 去向 |
 |---|---|---|
-| TodayScreen 顶距 6、边 16、行高 56、标题 titleLarge 28、副题 label 11/14、天气胶囊 48/40 | PR 二迁一级共享 Header 与天气令牌 |
-| WardrobeScreen 边 13、顶距 9、offset -3、标题 copy 20/24、副题 copy 11.5/15 | PR 二迁一级共享 Header；搜索行与网格边 13 保留登记 |
-| MatchScreen 顶距 3、边 16、行高 56、标题 titleLarge 28 | PR 二迁一级共享 Header，补副题 |
-| SettingsScreen 边 12、栏高 48、标题 17 居中、栏后距 27 | PR 二迁一级共享 Header，补副题；卡片边 12 保留登记 |
+| TodayScreen 顶距 6、边 16、行高 56、标题 titleLarge 28、副题 label 11/14、天气胶囊 48/40 | PR 二已迁一级共享 Header 与天气令牌 |
+| WardrobeScreen 边 13、顶距 9、offset -3、标题 copy 20/24、副题 copy 11.5/15 | PR 二已迁一级共享 Header；搜索行与网格边 13 保留登记 |
+| MatchScreen 顶距 3、边 16、行高 56、标题 titleLarge 28 | PR 二已迁一级共享 Header，补副题 |
+| SettingsScreen 边 12、栏高 48、标题 17 居中、栏后距 27 | PR 二已迁一级共享 Header，补副题；卡片边 12 保留登记 |
 | FlowImportCommon 标题 copy 19/24、副题 copy 10.5/14、返回图标 22 | PR 三（3a）迁二级共享件 |
 | FlowSelectorCommon 同上 | PR 三（3a）迁二级共享件 |
 | SettingsDetailCommon 顶距 26、标题 copy 19/24、副题 copy 10.5/14、副题后距 18 | PR 三（3a）迁二级共享件，副题后距统一 14 |

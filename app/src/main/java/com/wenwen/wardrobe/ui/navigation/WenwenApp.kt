@@ -3699,10 +3699,6 @@ fun WenwenApp(
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(
-                    onBack = {
-                        requestSystemBack()
-                    },
-                    showBack = false,
                     modifier = Modifier.fillMaxSize(),
                     onNavigate = {
                         navigateRoute(it)

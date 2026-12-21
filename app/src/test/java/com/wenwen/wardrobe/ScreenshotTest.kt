@@ -657,8 +657,6 @@ MyOutfitsShot(
                     pendingCount = 3,
                 ) {
                     SettingsScreen(
-                        onBack = {},
-                        showBack = false,
                         screenshotFixture = SettingsScreenshotFixture.Design09,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -678,8 +676,6 @@ MyOutfitsShot(
                     pendingCount = 3,
                 ) {
                     SettingsScreen(
-                        onBack = {},
-                        showBack = false,
                         screenshotFixture = SettingsScreenshotFixture.Design09,
                         modifier = Modifier.fillMaxSize(),
                     )

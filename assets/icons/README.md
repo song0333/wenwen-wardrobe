@@ -63,3 +63,21 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 ## Muse 导入四图标补齐（2026-12-19，Issue #222）
 
 - import、warning、batch、select-all 按共享集风格（24 网格、线宽 1.8、圆角线端、单一蜜桃粉强调）补齐 SVG 与 drawable，共享集增至 45 个 SVG。用户 2026-12-19 确认设计修正版后入仓，不顶替。
+
+## 天气图标第三组（2026-12-21，Issue #401）
+
+- 天气图标由 Marley 生成资产入仓，不用 SVG 顶替：云朵加右上太阳，
+  太阳中心蜜桃粉实心点，与搜索、筛选、书签、洗牌同线宽圆头风格。
+  源文件 weather-capsule.png（驼棕线，胶囊内亮暗两版同用）与
+  weather-dark.png（奶油线，胶囊外暗色备用），均为 256px 透明底
+  两色位图，粉点固定蜜桃粉不许整图 tint。Android drawable 在
+  app/src/main/res/drawable-nodpi/ic_weather_capsule.png 与
+  ic_weather_dark.png，与源文件逐字节一致。
+- 今日页天气胶囊去文字只放 24dp 图标，胶囊底浅粉 #FCE4E9 亮暗
+  同值（weatherCapsuleBackground 令牌），视觉高 40、热区高 48，
+  TalkBack 播报「查看天气，打开本地天气应用」。定版图线色约
+  #B4855A，对浅粉底对比度约 2.6:1 如实登记，图标为装饰图形，
+  按钮语义由读屏文案承担。
+- 总数口径：共享集 45 个 SVG 加 1 个天气图标的 2 份位图。
+  AGENTS 与 DESIGN-TOKENS 旧计数（41/38）本 PR 同步修正。
+  preview.html 亮暗面板已加天气位图预览。

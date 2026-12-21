@@ -3,7 +3,6 @@ package com.wenwen.wardrobe.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,12 +33,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
@@ -61,12 +58,9 @@ data class SettingsScreenshotFixture(
     }
 }
 
-/** 09 设置页。居中衬线标题、白卡细描边；每项设置只有一个入口，开关本体在二级页（Issue #239 重复入口清理）。设置已升底栏第 4 个 Tab（Issue #291），根页无返回箭头，系统返回回今日；showBack 只留给非根页复用场景。 */
+/** 09 设置页。一级共享 Header 左对齐标题加副标题（Issue #401 方案 C）、白卡细描边；每项设置只有一个入口，开关本体在二级页（Issue #239 重复入口清理）。设置是底栏第 4 个 Tab（Issue #291），根页无返回箭头，系统返回回今日由宿主管；旧 showBack 非根复用形态已删，不留第三种顶栏。 */
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
-    /** 根页（底栏设置 Tab）不显返回箭头；默认保留旧二级页形态给预览。 */
-    showBack: Boolean = true,
     modifier: Modifier = Modifier,
     screenshotFixture: SettingsScreenshotFixture? = null,
     onNavigate: (WenwenRoute) -> Unit = {},
@@ -91,32 +85,15 @@ fun SettingsScreen(
             .padding(horizontal = 12.dp)
             .padding(bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding),
     ) {
-        // 居中衬线标题，标题相对整页居中不受箭头影响；
-        // 根页无返回箭头，底部留白含底栏占用，最后一行滚出底栏上方
-        Box(Modifier.fillMaxWidth().height(48.dp)) {
-            if (showBack) Box(
-                Modifier.align(Alignment.CenterStart)
-                    .size(WenwenTokens.Spacing.minTouchTarget)
-                    .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                "设置",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            )
-        }
+        // 一级共享 Header：边距 16，内容卡片边距保留 12 登记差异，
+        // 故 Header 在 12 内容边距内再补 4。无动作槽不占位。
+        WenwenPrimaryHeader(
+            title = "设置",
+            subtitle = "外观 · 提醒 · 更新",
+            modifier = Modifier.padding(
+                horizontal = WenwenTokens.Header.sideMargin - 12.dp,
+            ),
+        )
         Spacer(Modifier.height(27.dp))
 
         // 外观三档与减少动效开关只在 27 主题外观页，09 不再内嵌第二套（Issue #239）。
