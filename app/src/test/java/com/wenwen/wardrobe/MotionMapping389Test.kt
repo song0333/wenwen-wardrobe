@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -249,9 +250,8 @@ class MotionMapping389Test {
             }
         }
         composeRule.mainClock.advanceTimeBy(16)
-        tab = WenwenRoute.Wardrobe
-        composeRule.mainClock.advanceTimeBy(16)
-        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.onNodeWithText("衣橱").performClick()
+        composeRule.mainClock.advanceTimeBy(80)
         captureEvidence("389-midframe-bottombar-light")
         reduce = true
         composeRule.mainClock.advanceTimeBy(16)
