@@ -109,7 +109,10 @@ class Analytics156Test {
                 durationMs = 1200,
             ),
         )
-        delay(300)
+        repeat(50) {
+            if (db.analyticsDao().count() == 1) return@repeat
+            delay(100)
+        }
         assertEquals(1, db.analyticsDao().count())
         val exported = JSONObject(logger.exportJson())
         assertEquals(1, exported.getInt("count"))
