@@ -27,19 +27,22 @@ fun inspectPhotoQuality(source: ByteArray): PhotoQualityResult {
     val orientedWidth = if (transform.swapsDimensions) bounds.outHeight else bounds.outWidth
     val orientedHeight = if (transform.swapsDimensions) bounds.outWidth else bounds.outHeight
 
+    // 像素采样按未转正的原始宽高缩放：亮度和模糊不随旋转翻转变化，
+    // 若按转正后宽高缩放未旋转像素，90 度照片会被拉变形、模糊分数失真。
+    // 转正后尺寸只用于短边判定。
     val targetLongEdge = QUALITY_SAMPLE_LONG_EDGE
-    val longEdge = max(orientedWidth, orientedHeight)
+    val longEdge = max(bounds.outWidth, bounds.outHeight)
     val scale = if (longEdge <= targetLongEdge) {
         1.0
     } else {
         targetLongEdge.toDouble() / longEdge
     }
-    val targetWidth = max(1, (orientedWidth * scale).roundToInt())
-    val targetHeight = max(1, (orientedHeight * scale).roundToInt())
+    val targetWidth = max(1, (bounds.outWidth * scale).roundToInt())
+    val targetHeight = max(1, (bounds.outHeight * scale).roundToInt())
 
     val options = BitmapFactory.Options().apply {
         inSampleSize = PhotoSizing.sampleSize(
-            orientedWidth, orientedHeight, targetWidth, targetHeight,
+            bounds.outWidth, bounds.outHeight, targetWidth, targetHeight,
         )
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }

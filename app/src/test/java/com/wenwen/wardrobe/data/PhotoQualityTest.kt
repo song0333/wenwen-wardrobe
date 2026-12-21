@@ -149,4 +149,29 @@ class PhotoQualityTest {
         val blur = result.blurScore ?: error("应有模糊分数")
         assertTrue(blur > PhotoQualityChecker.MIN_BLUR_SCORE)
     }
+
+    @Test
+    fun `短边255硬拦截`() {
+        val result = PhotoQualityChecker.check(
+            sample(width = 255, height = 800, gray = checkerboard()),
+        )
+        assertTrue(result.hardFailure)
+        assertEquals(
+            listOf(PhotoQualityIssueKind.TOO_SMALL),
+            result.issues.map { it.kind },
+        )
+    }
+
+    @Test
+    fun `亮度恰在阈值上不报亮度问题`() {
+        // 棋盘格 10/60 均值恰 35，210/260 不存在取 215/255 均值 235。
+        val darkEdge = PhotoQualityChecker.check(
+            sample(gray = checkerboard(dark = 10, light = 60)),
+        )
+        assertTrue(darkEdge.issues.none { it.kind == PhotoQualityIssueKind.BRIGHTNESS })
+        val brightEdge = PhotoQualityChecker.check(
+            sample(gray = checkerboard(dark = 215, light = 255)),
+        )
+        assertTrue(brightEdge.issues.none { it.kind == PhotoQualityIssueKind.BRIGHTNESS })
+    }
 }
