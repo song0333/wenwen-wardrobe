@@ -216,7 +216,9 @@ class TagParamsLayers298ScreenTest {
         composeRule.onNodeWithText("色系 · 建议填入 · 请核对")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("粉").performClick()
-        // 选值回填后胶囊只露值，建议与请核对标记清除。
+        // 草稿态点完成才写回（Issue #365），回填后胶囊只露值，
+        // 建议与请核对标记清除。
+        composeRule.onNodeWithText("完成（1）").performClick()
         composeRule.onNodeWithText("色系 · 建议填入 · 请核对").assertDoesNotExist()
         composeRule.onNodeWithText("粉").assertIsDisplayed()
         val params = queue.single().tagParams!!
