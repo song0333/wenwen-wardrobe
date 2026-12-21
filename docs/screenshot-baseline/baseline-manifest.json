@@ -89,7 +89,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "806236c265910047d81dda225698163e45cadfdd9d6f05b6b5eac5f2a7c7a035",
+      "sha256": "180abdd5515c9fc2c73db6a2e04003fddbf97d44a616f8b49f1f0736a82fe20f",
       "width": 361,
       "height": 800
     },
@@ -100,7 +100,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "66dbe90d9c8957ad4ac8f919dc1cb250fb04020dc13ee3b4f660404f80cbfc6b",
+      "sha256": "e816ffdddddac0480973d922e81863925522fdfad50418ea8bec6d10745d6cba",
       "width": 361,
       "height": 800
     },
@@ -111,7 +111,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "cc147194d1f123310c87205320ff2206675ac580221f41cf818ed546cdb338cc",
+      "sha256": "16fbc837c83b95883d6f249d72f24ce18998f6f29d57c45e34807be83e2349db",
       "width": 361,
       "height": 800
     },
@@ -122,7 +122,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "576a94ab7fa69470e52b58c82c6548ff42f9580e320e395355b76c9e2e7d7b85",
+      "sha256": "276f57e3c1031e937e6803034bb9064c8f84f5c9e6c9323b37d1b26e93f394f0",
       "width": 361,
       "height": 800
     },
@@ -133,7 +133,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "00f677cfc048bfca366936e3b7f13d9209560bf1a6df883f2cee12c6aa2481c1",
+      "sha256": "1089904a79a5dc990872bc8de2e73cb022778a9b2548229be751feb1a55bfe0b",
       "width": 361,
       "height": 800
     },
@@ -144,7 +144,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "27bb92cd2f637a8841c6620fe3538040f9b02a05381818e315c336fbd6c25135",
+      "sha256": "626a7e1da8a90545b3d8d3579c859c053e3240277f0116e31bf90216c60345ee",
       "width": 361,
       "height": 800
     },
@@ -155,7 +155,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "aca3074e7e804f63390aa64c42d64d8cf4eb599823947fe9a135b456a9f2363d",
+      "sha256": "a112e383a60093349f45c4ce5fc9b4718b2399fe7b8650107ff455a785bc9750",
       "width": 361,
       "height": 800
     },
@@ -166,7 +166,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "41ec880399bc7271c1c48ac1bab7ac1b6bd592d640c72c663dc2b637d72d4687",
+      "sha256": "af0ba59fe6d51355436c125cfdcb35cf79c3ac1974d179f5ef11ecebf300c222",
       "width": 361,
       "height": 800
     },
@@ -245,7 +245,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "03fe85c41d86c9caffc2fb21bc4604b911ec890e0334c989fa482216b3e9677c",
+      "sha256": "52ee8e6e32c46f1166fe918b1f19903df4040382a5e361d119e71f3d7b03b40e",
       "width": 361,
       "height": 800
     },
@@ -260,7 +260,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "70a5358fd6c3606950a942d8928d5bd2313e0b44b8168b3b73b420761bd3259e",
+      "sha256": "97a62ac3ba2b9f0b550794bf60d5ae47ab291bdff5a573547f037687cd6f298b",
       "width": 361,
       "height": 800
     },
@@ -275,7 +275,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "1a5f96ac3c7a36c6b8b9a669ccb3f2e32f199d4218143ae6699410de9c1047d9",
+      "sha256": "6f035424b1ea64d82e5224673484162c29f0c2489b107828e253f10ec9e342b3",
       "width": 361,
       "height": 800
     },
@@ -287,7 +287,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "3eecc5349c43e038d9698607a0677de1ca10394d80ae769b1b2f1581c814bced",
+      "sha256": "06bc8d502d1677e714316370e83e737f84729308ff58e57df165f8fbbb8f15f7",
       "width": 361,
       "height": 800
     },
@@ -299,7 +299,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩为透明黑(0,0,0,82)未合成假象，新图合成窗口dim与imageBadgeBackground令牌，暗角点(4,4,3)，codex裁决接受不改令牌",
-      "sha256": "7f2f3afdefbaade0720d09d2e43d40b97f92f287c104b14733b0415dc77c5327",
+      "sha256": "0a1854d95e05035ae703f11250ccc9b1a9dbbeccda525f913980c2ec4d4996e0",
       "width": 361,
       "height": 800
     },
@@ -311,7 +311,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩透明黑(0,0,0,82)，新图合成后亮角点(69,69,69)，接受不改令牌",
-      "sha256": "5ffbef80f9245ff6d9249f350d5aa7d4c4db5a9aa9a4f6f844382dd8e781a83c",
+      "sha256": "5f8355f932ebc302e3dbe5e923a43efe29d54f764e863a14e2de84b1cd735338",
       "width": 361,
       "height": 800
     },
@@ -325,7 +325,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "796c6afd5fc14d9d60a1ce3e41c7aca61a6e8f66808dcdfba86e4844cd72dc6a",
+      "sha256": "0576aac59576096070f11ed30a4f72c15f1fe75af7396de832d9eade42fd5373",
       "width": 361,
       "height": 800
     },
@@ -339,7 +339,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "b4f5a33ee8ec3d9eafa43953677a39edf26a5e10e1c0780be1392da463fee3f1",
+      "sha256": "f256fff7ffccc196ac6897fee20ebded37c16a819e009e5bd2eeea1f478dff3a",
       "width": 361,
       "height": 800
     },
@@ -350,7 +350,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "05a69f5752115c725c83ef82cf01b303f0c3490adc98004d9bfaf93979a024be",
+      "sha256": "c6f7ba822a72065930fced087d247fe28fc4205747bdfbddd0e2868b18d79c9e",
       "width": 361,
       "height": 800
     },
@@ -361,7 +361,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "7b47b8a5df5ef090101f3fed36bbc1c45cff8ed52defcf15300c5a1a408d0c6a",
+      "sha256": "6c73859188a3eb190dd1afcd3640be400c8ad90226d89ad69b15a3e0cc7f0811",
       "width": 361,
       "height": 800
     },
@@ -372,7 +372,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "60048723b39e9aefb33b2eee7c632c84fcf16df927f2097634ee9d70434df44a",
+      "sha256": "5fe691f52fb473542d5d385890459261696062d9dc50df7bbbc8b49325fe14f9",
       "width": 361,
       "height": 800
     },
@@ -383,7 +383,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "1229d83229157c09bbd506fcf4c708a487ae999f7fa7a4b00f160b40d0d27032",
+      "sha256": "d51e976b0ac1ccfa1e4e3db6711e4972a6b3c52120cc05452e37a157c73e999b",
       "width": 361,
       "height": 800
     },
@@ -394,7 +394,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "25c38e120e91c0b142bb191f952dadfd73619bdc6cf087e939ecef1981a6cd74",
+      "sha256": "6e87a15952196b18e7db904a5df02af6e7dfa2dee47805459226e9b23fec17a3",
       "width": 361,
       "height": 800
     },
@@ -405,7 +405,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "29b9816a98321a88fb7c0329a7cf62e0e969541bfc6f5107d10a5333a7ca6a2c",
+      "sha256": "e7b342286e530ef1c5681bd95d5ec088af25ee8c37a13ef5fcfed597eb642a7b",
       "width": 361,
       "height": 800
     },
@@ -416,7 +416,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "121408844d402c439f6f6d856f42a1181e987da36431237d25ed123c78fd7610",
+      "sha256": "17c1e26d5254c5d36ec644df63d31c1a9b1d2be06dbb3480e2e29c53c14cdd5f",
       "width": 361,
       "height": 800
     },
@@ -427,7 +427,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "c1d621da8ab899f178812f42474c3b9267d33ac37e1ed5e06c177013eb803bda",
+      "sha256": "491f4caa9a5d767f32d1f2735914bfdbb28cea7ded63e7d483afd05c31b49d03",
       "width": 361,
       "height": 800
     },
@@ -709,7 +709,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "5aa1fa9d8f7a97e3f5405ba4a4d5ba5614009cd336df889c477d110b455cd552",
+      "sha256": "17bb53e9e9c6da3bef86eb8ca4af35352f9431d0553a13f012074b3f6cc1467a",
       "width": 361,
       "height": 800
     },
@@ -720,7 +720,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "168e5d63652fed59b9fbbd4c2d8abeb724d4d15a16906437955e7f7edc24bd25",
+      "sha256": "73ccbab33af012b6a019c13d338a4eaf8f43b8c82f0e13151f81b2838f38110d",
       "width": 361,
       "height": 800
     },
@@ -731,7 +731,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "9ed01040b2ecf6d6fdb6ecb9470008ba88849cb9d3068675774d18ace8377715",
+      "sha256": "5b993a38b338299ec31353d40d67d12d3141528779cec654bb466b1bdb6b5fb1",
       "width": 361,
       "height": 800
     },
@@ -743,7 +743,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "冻结纠正：差 7824px（2.7%），light 过期",
-      "sha256": "746a605b81a9cabcc272a5b7e4295626be5016c215d4d2542838288a5f6426c6",
+      "sha256": "62976a9cf2782e0d1480661e02c87507a7c6f90a2df045d41f9bcdc898eb5d4d",
       "width": 361,
       "height": 800
     },
@@ -1008,7 +1008,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "eeb9296d898d0138d362bdd2bc93ab6d3fd1330bb7c6611cfca330ec649b1111",
+      "sha256": "6ae346d4b5f7724555866d5c00131df6a877298d7b189fe0db5105c34dd443c5",
       "width": 361,
       "height": 800
     },
@@ -1019,7 +1019,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "80727fa512aa3df9cc466e1055c8a6012835cb9e5c5a7ec6270ac0e16fb7a1a6",
+      "sha256": "bfc0636a738f023308bdef1a5a8038283a5f0d01024561d95a55ae9facd1568d",
       "width": 361,
       "height": 800
     },
@@ -1059,7 +1059,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "c8b19aad0f99fd3f7be7b5a50f2adc3ef53b5b743ae3d2a5d112d1f63d645eb9",
+      "sha256": "a97e7727ad4e246801c5ac67808615a7dc67fc91ed0aa28661d15fbdbafb39cb",
       "width": 361,
       "height": 800
     },
@@ -1071,7 +1071,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "冻结纠正：差 1486px（0.5%），light 过期",
-      "sha256": "59b689a51a9993459616df3d155b439c99972e10b861369f367e65b865f8d262",
+      "sha256": "793ff7d155e51fb3fb8e257bfe053a0e977d8001293f96557a487a1274ea4025",
       "width": 361,
       "height": 800
     },
@@ -1082,7 +1082,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "41bd249cc2a281c62c43516f7f1e9ab70a054e4f70589fc2f817a5f9a7f065c4",
+      "sha256": "85b60a221bc35e050bba2feef5984c1aa9a98912e532755803cfaf1d944c8f61",
       "width": 361,
       "height": 800
     },
@@ -1093,7 +1093,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "08122ec6249b3f627582cdcb79a2aa13cee0b32d47d300cc4e51f7f923dfc3a7",
+      "sha256": "d01afd7a9047e1512b90b2ddde8acd67427d2197bf91fc537e9fb84152a336ad",
       "width": 361,
       "height": 800
     },
@@ -1264,7 +1264,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "5ed0a48fce67a355bae3c373846a00d2b3f71830bea047bdb1b74cfd2eaf40f3",
+      "sha256": "af7965f5c252e00749cc3d6bf4a6deea51a6f2870087587e2df27350cbb319b5",
       "width": 361,
       "height": 800
     },
@@ -1278,7 +1278,7 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "5b4afe452f57d1d558c08754ed83ba44cb705fae6ec7ccd1c0f895960e856578",
+      "sha256": "50615eefcf0db5531c7d66fa84d68a56a42fcbbd20cdd55839b401cccb13a1e6",
       "width": 361,
       "height": 800
     },
@@ -1293,7 +1293,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "91b2e077f23c08897cc0d377cac85d006d23de98aaa7c59f6acc2300dd660278",
+      "sha256": "cc0cf697c33f2ec7fbc60d0faeb2688fc2cd32ff1c351d24ee3a0cc8f9f13e0a",
       "width": 361,
       "height": 800
     },
