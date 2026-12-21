@@ -171,7 +171,8 @@
       "group": "录入",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/flow-import-capture-denied-dark.png",
@@ -182,7 +183,8 @@
         "core-gate",
         "overlay"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/flow-import-capture-denied-light.png",
@@ -193,7 +195,8 @@
         "core-gate",
         "overlay"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/flow-import-capture-light.png",
@@ -201,7 +204,8 @@
       "group": "录入",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/flow-import-pending-batch-season-dark.png",
@@ -209,7 +213,8 @@
       "group": "录入",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩为透明黑(0,0,0,82)未合成假象，新图合成窗口dim与imageBadgeBackground令牌，暗角点(4,4,3)，codex裁决接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/flow-import-pending-batch-season-light.png",
@@ -217,7 +222,8 @@
       "group": "录入",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩透明黑(0,0,0,82)，新图合成后亮角点(69,69,69)，接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/flow-import-pending-batch-undo-dark.png",
@@ -408,7 +414,8 @@
       "group": "录入",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差171341px（59.33%），旧图遮罩透明黑(0,0,0,82)，新图合成暗角点(4,4,3)，接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/import-muse-summary-light.png",
@@ -417,7 +424,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "correction": "冻结纠正：差 1690px（0.6%），light 过期"
+      "correction": "冻结纠正：差 1690px（0.6%），light 过期；升级刷新（#388）：差171341px（59.33%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/item-detail-dark.png",
@@ -931,7 +938,8 @@
         "core-gate",
         "typography"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/theme-font-dark-140.png",
@@ -953,7 +961,8 @@
         "core-gate",
         "typography"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/theme-font-light-140.png",
@@ -1205,7 +1214,8 @@
         "core-gate",
         "async"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/tryon-generating-light.png",
@@ -1216,7 +1226,8 @@
         "core-gate",
         "async"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/update-dialog-dark.png",
@@ -1227,7 +1238,8 @@
         "core-gate",
         "overlay"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成暗角点(4,4,3)，卡片区不变，接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/update-dialog-light.png",
@@ -1239,7 +1251,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新"
+      "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新；升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，卡片区不变，接受不改令牌"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-badge-dark.png",
@@ -1387,7 +1399,8 @@
         "core-gate",
         "async"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-loading-light.png",
@@ -1398,7 +1411,8 @@
         "core-gate",
         "async"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-longpress-preview-dark.png",

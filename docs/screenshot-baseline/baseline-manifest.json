@@ -18,7 +18,7 @@
     "timeZone": "UTC",
     "graphicsMode": "NATIVE",
     "robolectric": "4.13",
-    "roborazzi": "1.32.0",
+    "roborazzi": "1.76.0",
     "jdk": "temurin 17 (CI setup-java); tona openjdk 17.0.13 预检",
     "runner": "ubuntu-24.04 (GitHub hosted; image version 见 CI run 日志留档)",
     "contractSource": "ScreenshotBaselineEnvironment.kt"
@@ -244,7 +244,8 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "b70cf67fdf47fb27005704335071466e36f4d1872c4d263bd946aa77e65808ae",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "03fe85c41d86c9caffc2fb21bc4604b911ec890e0334c989fa482216b3e9677c",
       "width": 361,
       "height": 800
     },
@@ -258,7 +259,8 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "40f2221142d58df56cd1dc26c91e19dc9b3925c748cd5e1687b180842d17dcfb",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "70a5358fd6c3606950a942d8928d5bd2313e0b44b8168b3b73b420761bd3259e",
       "width": 361,
       "height": 800
     },
@@ -272,7 +274,8 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "5a08f6b6601dd4f6743e143eeafe1d7f233afde35036e1b546603ab678d9d492",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "1a5f96ac3c7a36c6b8b9a669ccb3f2e32f199d4218143ae6699410de9c1047d9",
       "width": 361,
       "height": 800
     },
@@ -283,7 +286,8 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "48a76b7993ddf97cc2d05cd188d4bfde5c07188d06f80f8187c3c76114df7243",
+      "correction": "升级刷新（#388）：差72px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "3eecc5349c43e038d9698607a0677de1ca10394d80ae769b1b2f1581c814bced",
       "width": 361,
       "height": 800
     },
@@ -294,7 +298,8 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "8794272a0b57e0af072ea7ebe324f1dd0a666f2cf26eb2cb8256af3e26c3e8c0",
+      "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩为透明黑(0,0,0,82)未合成假象，新图合成窗口dim与imageBadgeBackground令牌，暗角点(4,4,3)，codex裁决接受不改令牌",
+      "sha256": "7f2f3afdefbaade0720d09d2e43d40b97f92f287c104b14733b0415dc77c5327",
       "width": 361,
       "height": 800
     },
@@ -305,7 +310,8 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "d0256dc506e5f9ea2ec2b55f97d86dfdbfb4f94b730be6a894aa50f8c6232928",
+      "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩透明黑(0,0,0,82)，新图合成后亮角点(69,69,69)，接受不改令牌",
+      "sha256": "5ffbef80f9245ff6d9249f350d5aa7d4c4db5a9aa9a4f6f844382dd8e781a83c",
       "width": 361,
       "height": 800
     },
@@ -559,7 +565,8 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "b632607166783b669dc06795216b1b220357c43943718565ea40101959eb7710",
+      "correction": "升级刷新（#388）：差171341px（59.33%），旧图遮罩透明黑(0,0,0,82)，新图合成暗角点(4,4,3)，接受不改令牌",
+      "sha256": "01ebe9b8041da137017438f6ecaeb40e66a71ca72a582a329ed4662b34a7d887",
       "width": 361,
       "height": 800
     },
@@ -570,8 +577,8 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "correction": "冻结纠正：差 1690px（0.6%），light 过期",
-      "sha256": "3f4d0fb3c123ee0d65f795617ac25d59421ee15cf9240cee3f420789a564a8ce",
+      "correction": "冻结纠正：差 1690px（0.6%），light 过期；升级刷新（#388）：差171341px（59.33%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，接受不改令牌",
+      "sha256": "b57920643dab355e99ccd9ecbe132951abc3a3e4b7035adeec32df43c45d48ec",
       "width": 361,
       "height": 800
     },
@@ -1256,7 +1263,8 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "39f0d911a0a5f09aad7908f60b52996cd0b3fe060c4abe7cd1642779a8e659c1",
+      "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "5ed0a48fce67a355bae3c373846a00d2b3f71830bea047bdb1b74cfd2eaf40f3",
       "width": 361,
       "height": 800
     },
@@ -1284,7 +1292,8 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "b6142b0580365af8db7f11b85f34cb5c2f0804558f3c72e6a2c8115bf9f45868",
+      "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "91b2e077f23c08897cc0d377cac85d006d23de98aaa7c59f6acc2300dd660278",
       "width": 361,
       "height": 800
     },
@@ -1608,7 +1617,8 @@
         "async"
       ],
       "origin": "existing",
-      "sha256": "f76a858a48f7f8eef1dedfe915d29f1f3f8d86aa703917e317575b50d17169f0",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "cffeaecb1f45c9ecf5621382a5a3edea7bdfc884d90ee7316a07645b4351ac5b",
       "width": 361,
       "height": 800
     },
@@ -1622,7 +1632,8 @@
         "async"
       ],
       "origin": "existing",
-      "sha256": "954cffc158cb3510937ec910a5ff62676feeed34abc1b523ea0f8bff78091340",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "cb38f1501021a714c4ef6a3672ed630aab20c691d859d22db3f7ec32ffcd1f5c",
       "width": 361,
       "height": 800
     },
@@ -1636,7 +1647,8 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "465f03608d96899b9aaa05c4aec80613a2b3a0e33d7b405cad19cef2f939b5ef",
+      "correction": "升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成暗角点(4,4,3)，卡片区不变，接受不改令牌",
+      "sha256": "c2ccb29a3eeeb7e076d75c05eb359d2da7f6411ca3f8c3eb72765c11e073bffa",
       "width": 361,
       "height": 800
     },
@@ -1650,8 +1662,8 @@
         "overlay"
       ],
       "origin": "existing",
-      "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新",
-      "sha256": "e56486801327214d0b18100c60be1f5d02ed0a61241266d86de3fe5edd28c18b",
+      "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新；升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，卡片区不变，接受不改令牌",
+      "sha256": "de1e9156eeefca1fe4494cfb0815c7e21f26c559bd3e46d0b31d7822d62d3b5d",
       "width": 361,
       "height": 800
     },
@@ -1844,7 +1856,8 @@
         "async"
       ],
       "origin": "existing",
-      "sha256": "cbd5126e9fb199fb53b74cda211171f0826830d29a47c500418cb82e99da0a52",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "285736ade348287561739710c5510cd03684f1076e3a4baee255c65bfd533fca",
       "width": 361,
       "height": 800
     },
@@ -1858,7 +1871,8 @@
         "async"
       ],
       "origin": "existing",
-      "sha256": "011abae632a7a6053a27c05575d476571e9891a14598d7fdede6a69066c0c5b5",
+      "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
+      "sha256": "84508a830547b5ceca7068a1c11bb8a4553484d170fc6ece4e78ae2afc7a11af",
       "width": 361,
       "height": 800
     },

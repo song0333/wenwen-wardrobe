@@ -1,48 +1,51 @@
-# Issue #388 截图漂移三分类判读表（草稿阶段，待冻结线重算）
+# Issue #388 截图漂移判读表（正式收口，冻结线重算）
 
-口径：spike#384 分支 spike/384-upgrade-probe@2ef57b9b，基线 main 0008a56f，recordRoborazziDebug 全量重录 vs main 基准 152 张，23 张变化（15.1%，亮 15 / 暗 8），另 2 张新图 async-photo-states 亮暗属基准缺失归 #387，不计漂移。
-**本表不是最终验收数字**：#386 合入不追变基，#387 基准冻结后统一变基一次、重跑、重算本表（codex 经 AxonHub 裁决 2026-12-21）。差异率只分流，不作接受依据。草稿阶段不刷新任何正式基准。
+口径：冻结 F=d6fac60e246ee31bc38d6f83fd3fed7b7ffadbc7（#387 合入，154 张，core-gate 64），升级候选 U 基于 F 变基。tona 双遍独立复录（recordRoborazziDebug，ScreenshotTest+AsyncPhotoScreenshotTest，361x800，en-US/UTC，JDK17，Gradle 9.3.1，Roborazzi 1.76.0）：pass1 与 F 差 17 张，pass2 与 F 差 16 张，两遍互差 1 张（selector-real-light 确定性抖动，见下）。稳定漂移 16 张全部逐张裁决接受并刷新基准；其余 138 张与 F 逐字节一致。差异率只分流，不作接受依据。裁决人：codex 经 AxonHub 复用 PR #395 独立会话（...99d2）讨论裁决，Marley 出取样证据执行。
 
-判读字段：图片 / 差异率 / 分类 / 疑似根因（未确认）/ 证据要求 / 建议 / 最终裁决 / 裁决人 / 基准刷新状态。旧/新/diff 图链接与环境指纹在冻结线重录时补入本表。
+旧草稿口径（spike 23/152）已作废：scaffold-light、manual-empty-form-light、wardrobe-error-light、favorites-empty-light、selector-empty-light、settings-light、shuffle-finished-light 在 F 冻结纠正过期图后不再漂移，async-photo-states 亮暗已补基准且不漂移。
 
-## 一类：大面积 >40%（7 张，逐张裁决，不批量放行）
+## 一类：大面积 6 张（逐张裁决，接受新基准，不改令牌）
 
-| 图片 | 差异率 | 疑似根因 | 证据要求 | 建议 | 裁决/裁决人 | 刷新 |
-|---|---:|---|---|---|---|---|
-| scaffold-light | 60.9% | material3 1.5 scrim/surface 默认色值（疑似） | 旧/新原图+diff+同坐标取样+组件颜色来源 | 待逐张判读 | 待定 | 未刷新 |
-| import-muse-summary-dark | 59.3% | 同上（疑似） | 同上 | 待逐张判读 | 待定 | 未刷新 |
-| import-muse-summary-light | 55.1% | 同上（疑似） | 同上 | 待逐张判读 | 待定 | 未刷新 |
-| update-dialog-light | 55.6% | 同上，弹窗 scrim 重点（疑似） | 同上+弹窗层取样 | 待逐张判读 | 待定 | 未刷新 |
-| update-dialog-dark | 47.2% | 同上（疑似） | 同上 | 待逐张判读 | 待定 | 未刷新 |
-| flow-import-pending-batch-season-dark | 55.3% | 同上（疑似） | 同上 | 待逐张判读 | 待定 | 未刷新 |
-| flow-import-pending-batch-season-light | 49.5% | 同上（疑似） | 同上 | 待逐张判读 | 待定 | 未刷新 |
+共同根因（取样实证，非疑似）：旧基准弹窗遮罩区像素全为透明黑 (0,0,0,82)，即 captureDialog 截弹窗窗口时未合成底层页面与窗口 dim，alpha 0x52 原样入图，是透明假象，不是设计视觉。新栈（Roborazzi 1.76.0 / Compose BOM 2026.12）合成真实弹窗外观：亮色角点 (69,69,69)，与白底 255 × 窗口 dim 0.4 ×（1-遮罩令牌 imageBadgeBackground 黑 32%）≈69.4 相符；暗色角点 (4,4,3)，与页底 #100E0C 同式 ≈(4.4,3.8,3.3) 相符。令牌定义 DesignTokens.kt imageBadgeBackground=0x52000000（亮暗同值），弹窗使用见 UpdateDialog.kt 与 PendingConfirmScreen.kt。改令牌去保留透明假象不成立，codex 裁决接受新基准。卡片区内容不变（update-dialog 除遮罩区仅约 184px 卡片边缘 alpha 合成）。
 
-裁决规则：接受新默认视觉才在本 PR 刷新对应基准；要求保持旧视觉需改令牌则另开 PR，该差异判阻断时 #388 保持阻塞，不先刷新掩盖。执行者出证据建议，视觉/主题负责人确认设计意图，maintainer 确认验收，刷新者不自行接受。
+| 图片 | 差异像素 | 差异率 | 旧角点 (0,0) | 新角点 (0,0) | 裁决 | 刷新 |
+|---|---:|---:|---|---|---|---|
+| flow-import-pending-batch-season-dark | 159785 | 55.33% | (0,0,0,82) | (4,4,3,255) | 接受新基准 | 已刷新 |
+| flow-import-pending-batch-season-light | 159785 | 55.33% | (0,0,0,82) | (69,69,69,255) | 接受新基准 | 已刷新 |
+| import-muse-summary-dark | 171341 | 59.33% | (0,0,0,82) | (4,4,3,255) | 接受新基准 | 已刷新 |
+| import-muse-summary-light | 171341 | 59.33% | (0,0,0,82) | (69,69,69,255) | 接受新基准 | 已刷新 |
+| update-dialog-dark | 136287 | 47.19% | (0,0,0,82) | (4,4,3,255) | 接受新基准 | 已刷新 |
+| update-dialog-light | 136287 | 47.19% | (0,0,0,82) | (69,69,69,255) | 接受新基准 | 已刷新 |
 
-## 二类：中等 2-3%（2 张，单独检查后可一并签收）
+同因证据图 6 张（captureDialog 写入 docs/pr-evidence，不在 154 张 catalog 内）：default-alert-dialog、detail-delete-confirm、privacy-export-dialog 亮暗，同 PR 刷新，否则 Screenshot replay tracked 副作用检查失败。
 
-| 图片 | 差异率 | 检查点 | 建议 | 裁决/裁决人 | 刷新 |
-|---|---:|---|---|---|---|
-| manual-empty-form-light | 2.71% | 表单文字/边界/间距/颜色，无缺失遮挡布局回归 | 待冻结线复核 | 待定 | 未刷新 |
-| wardrobe-error-light | 2.30% | 错误态文字/边界/间距/颜色 | 待冻结线复核 | 待定 | 未刷新 |
+## 二类：中等 0 张
 
-## 三类：微差 <1%（14 张，同根因分组签收，每张仍须 diff）
+spike 阶段 manual-empty-form-light（2.71%）、wardrobe-error-light（2.30%）经 F 冻结纠正后与新栈逐字节一致，不再列入。
 
-仅允许可解释渲染/抗锯齿差异；文字换行、裁切、位置变化、对比度下降不按 <1% 放行。
+## 三类：微差 10 张（双遍一致，接受刷新）
 
-| 图片 | 差异率 | 备注 |
-|---|---:|---|
-| favorites-empty-light | 0.02%-0.51% 区间（spike 未逐张记，待重算） | |
-| flow-import-capture-light / dark | 同上 | |
-| flow-import-capture-denied-light / dark | 同上 | |
-| selector-empty-light | 0.51% | |
-| settings-light | 区间内待重算 | |
-| shuffle-finished-light | 0.32% | |
-| theme-font-light-100 / theme-font-dark-100 | 各 0.13% | 专项标签：核字体回退/字号缩放/字重/换行；CI Test 字节对比必红，确认后同 PR 刷新；140 档未变 |
-| tryon-generating-light / dark | 区间内待重算 | |
-| wardrobe-loading-light / dark | 区间内待重算 | |
+差异只落在小图标/文字抗锯齿区，无文字换行、裁切、位置或对比度变化。theme-font-100 亮暗专项核过：差异 bbox x123-145、y364-407 为小图标区，字体回退/字号/字重/换行无变化，140 档未漂移。
 
-## 关联项
-- theme-font 140 亮暗、wardrobe-longpress-preview 亮暗未变，长按字节链不受影响。
-- 构建文件变更触发 ui=true，正式收口时刷新 screenshot manifest 与指纹，否则 Screenshot tests 红。
-- Room 2.8.5 schema diff 必须生成审阅，非预期差异单独解释，不当基准刷新。
+| 图片 | 差异像素 | 差异率 | 裁决 | 刷新 |
+|---|---:|---:|---|---|
+| flow-import-capture-dark | 72 | 0.02% | 接受 | 已刷新 |
+| flow-import-capture-denied-dark | 72 | 0.02% | 接受 | 已刷新 |
+| flow-import-capture-denied-light | 72 | 0.02% | 接受 | 已刷新 |
+| flow-import-capture-light | 72 | 0.02% | 接受 | 已刷新 |
+| theme-font-dark-100 | 372 | 0.13% | 接受 | 已刷新 |
+| theme-font-light-100 | 372 | 0.13% | 接受 | 已刷新 |
+| tryon-generating-dark | 57 | 0.02% | 接受 | 已刷新 |
+| tryon-generating-light | 57 | 0.02% | 接受 | 已刷新 |
+| wardrobe-loading-dark | 57 | 0.02% | 接受 | 已刷新 |
+| wardrobe-loading-light | 57 | 0.02% | 接受 | 已刷新 |
+
+## 确定性抖动 1 张：selector-real-light（不刷新基准，修测试等待）
+
+pass1 照片区驼色 (185,138,94) 变浅灰 (245,245,245)，bbox x20-120、y185-314，即异步照片未加载完成就截屏；pass2 与 F 逐字节一致。根因是 setSelectorReal 设置内容后立即 capture，未等 IO 解码。codex 裁决先修测试等待再跑双遍 replay：ScreenshotTest 等共享缓存命中 hash-real-top 的 List600 档位并等组合空闲后截屏，属截图测试基建必要修复，业务代码零改动。selector-real-light 基准保留原图。
+
+## 索引刷新
+
+- catalog.json 只更新确认接受的 16 张 correction，sourceBaseSha 保持冻结起点 S 不变。
+- baseline-manifest.json 由 scripts/screenshot-baseline-manifest.py --write 生成并 --check 通过（154 张，core-gate 64，environment roborazzi 更新为 1.76.0）。
+- local-screenshots/manifest.json：构建文件进今日页输入指纹，今日页整屏图本身不变（today/scaffold 基准未漂移），按脚本重新生成指纹，不手工改哈希。
