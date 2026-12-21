@@ -15,7 +15,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 真 AI 和模拟实现都在批次 4 B4 接入，这里只定领域形状和降级行为，
  * 不出现服务商和模型名。
  */
-enum class RecommendationSourceKind { AI, LOCAL_RULE }
+/**
+ * 推荐来源（Issue #341）：AI、缓存、本地规则可判定，
+ * 界面在理由行末尾带一句来源标签，不展示分数次数。
+ */
+enum class RecommendationSourceKind(val label: String) {
+    AI("AI 推荐"),
+    CACHE("沿用上次推荐"),
+    LOCAL_RULE("按衣橱规则推荐"),
+}
 
 /**
  * 穿了记录的后台信号：由穿着记录汇总，只喂推荐排序，不在界面展示。
@@ -62,6 +70,11 @@ data class RecommendationRequest(
      * 左滑跳过减分，只喂排序不在界面展示。缺省零分。
      */
     val preferenceScores: Map<String, Int> = emptyMap(),
+    /**
+     * 禁推单品（Issue #341）：朋友暂不参与推荐的单品 id，
+     * 预筛先排除。锁定件若在禁推集合里不凑套、不替换锁定件。
+     */
+    val excludedItemIds: Set<String> = emptySet(),
 )
 
 data class RecommendedOutfit(
@@ -71,6 +84,23 @@ data class RecommendedOutfit(
 ) {
     /** 排除和去重用的稳定键，单品顺序不影响。 */
     val key: String get() = itemIds.sorted().joinToString(",")
+
+    /** 页面一句理由带来源标签（Issue #341），总长不超理由上限。 */
+    val reasonWithSource: String
+        get() {
+            val suffix = " · ${source.label}"
+            val base = reason.removeSuffix("。")
+            return if (base.length + suffix.length <=
+                WardrobeValidation.MAX_AI_REASON_LENGTH
+            ) {
+                base + suffix
+            } else {
+                base.take(
+                    (WardrobeValidation.MAX_AI_REASON_LENGTH - suffix.length)
+                        .coerceAtLeast(0),
+                ) + suffix
+            }
+        }
 }
 
 object LocalRuleRecommender {
@@ -89,6 +119,7 @@ object LocalRuleRecommender {
         val eligible = EligibilityRules.eligibleItems(
             request.candidateItems,
             OutfitSurface.RECOMMENDATION,
+            request.excludedItemIds,
         )
         val byId = eligible.associateBy { it.id }
         val locked = request.lockedItemIds.mapNotNull { byId[it] }
@@ -189,14 +220,25 @@ object LocalRuleRecommender {
 class RecommendationService(
     private val remote: suspend (RecommendationRequest) -> List<RecommendedOutfit>,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    /**
+     * 上次推荐缓存（Issue #341）：AI 失败时先用缓存，
+     * 缓存结果过同一校验并标 CACHE 来源，校验不过再回本地规则。
+     * 缺省无缓存，直接本地规则。
+     */
+    private val cached: suspend (RecommendationRequest) -> List<RecommendedOutfit> =
+        { emptyList() },
 ) {
     suspend fun recommend(request: RecommendationRequest): List<RecommendedOutfit> {
         val filtered = request.copy(
             candidateItems = EligibilityRules.eligibleItems(
                 request.candidateItems,
                 OutfitSurface.RECOMMENDATION,
+                request.excludedItemIds,
             ),
         )
+        // 锁定件被删或禁推时不凑套、不替换锁定件（Issue #341）。
+        val candidateIds = filtered.candidateItems.map { it.id }.toSet()
+        if (!candidateIds.containsAll(filtered.lockedItemIds)) return emptyList()
         val remoteResult = try {
             withTimeoutOrNull(timeoutMs) { remote(filtered) }
         } catch (e: CancellationException) {
@@ -204,12 +246,30 @@ class RecommendationService(
         } catch (e: Exception) {
             null
         }
-        val valid = remoteResult.orEmpty().filter { isValid(it, filtered) }
-            .distinctBy { it.key }
-            .filter { it.key !in filtered.excludedOutfitKeys }
-            .take(maxOf(0, filtered.count))
-        return valid.ifEmpty { LocalRuleRecommender.recommend(filtered) }
+        val validRemote = validated(remoteResult, filtered, RecommendationSourceKind.AI)
+        if (validRemote.isNotEmpty()) return validRemote
+        val cachedResult = try {
+            cached(filtered)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val validCached = validated(cachedResult, filtered, RecommendationSourceKind.CACHE)
+        return validCached.ifEmpty { LocalRuleRecommender.recommend(filtered) }
     }
+
+    /** 统一校验并标来源：AI 与缓存结果都过同一关，不天然可信。 */
+    private fun validated(
+        result: List<RecommendedOutfit>?,
+        request: RecommendationRequest,
+        source: RecommendationSourceKind,
+    ): List<RecommendedOutfit> = result.orEmpty()
+        .filter { isValid(it, request) }
+        .distinctBy { it.key }
+        .filter { it.key !in request.excludedOutfitKeys }
+        .take(maxOf(0, request.count))
+        .map { it.copy(source = source) }
 
     /** 输出校验：单品都在候选内、不重复、包含全部锁定单品、理由一句话不超长。 */
     private fun isValid(outfit: RecommendedOutfit, request: RecommendationRequest): Boolean {

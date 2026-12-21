@@ -19,8 +19,17 @@ object EligibilityRules {
     /** 未删除的单品能进推荐和洗牌。 */
     fun isEligible(item: WardrobeItem): Boolean = item.deletedAt == null
 
-    fun eligibleItems(items: List<WardrobeItem>, surface: OutfitSurface): List<WardrobeItem> =
-        items.filter { isEligible(it) }
+    /**
+     * 预筛（Issue #341）：排除已删除与禁推单品。
+     * excludedItemIds 是朋友主动暂不参与推荐的集合（#342 开关喂入），
+     * 推荐与洗牌共用同一口径，不各写一套过滤。
+     */
+    fun eligibleItems(
+        items: List<WardrobeItem>,
+        surface: OutfitSurface,
+        excludedItemIds: Set<String> = emptySet(),
+    ): List<WardrobeItem> =
+        items.filter { isEligible(it) && it.id !in excludedItemIds }
 
     /** 一套搭配是否还能用：每件都在衣橱里且未删除。缺件或有已删除单品都不可用。 */
     fun isOutfitUsable(outfit: Outfit, itemsById: Map<String, WardrobeItem>): Boolean =
