@@ -59,7 +59,7 @@ Screenshot tests 绿加受影响页同配置对比作零漂移证据；动态手
 | TodayScreen 叠卡飞出/回弹/取消回弹（4 处） | 位移 | 物理手势（手势结束后的结算） | 180ms 固定 tween，非速度驱动 | 文件私有 CARD_GESTURE_SETTLE_MS | 保留现状；速度判断归 #386 | 飞出直提交、回弹不动画 |
 | WardrobeScreen 搜索胶囊收放 | 展开进度 | 空间转场 | 180ms，默认缓动 | 文件私有 SEARCH_CAPSULE_TRANSITION_MS | 保留 | snap |
 | TodayScreen 滑动提示淡入 | 透明度 | 快速反馈 | 240ms | Motion.durationFeedback | 五档内 | 0ms |
-| ShuffleScreen 飞出与回弹 | 位移 | 物理手势结算 | 240ms，easingStandard | Motion.durationFeedback | 五档内；取消时 animateTo 无 spec 走默认 spring，登记为框架默认 | 直提交 |
+| ShuffleScreen 飞出与回弹 | 位移 | 物理手势结算 | 180ms，easingStandard（#386 由 240 改与今日统一） | CARD_SETTLE_DURATION_MS | 组件特定时长已登记；取消同 180ms tween 回弹 | 直提交 |
 | WenwenApp 二级页进入淡入 | 透明度 | 空间转场 | 280ms，easingStandard | WenwenTransitions.ENTER_FADE_MS | 与五档 durationStandard 同值，单一来源清理另议，不强行绕令牌 | 0ms 静态切换 |
 | 换一套等待（Today/Match/TryOn 各 1 处 delay 320） | 无 | 非动画等待 | 320ms | Motion.durationSwap | 等待不是动画时长，不计入动效收敛 | 同 |
 | Pager  animateScrollToPage（详情/编辑/长按预览） | 页滚动 | 空间转场 | 框架默认 spec | Compose Pager | 登记默认，不替换 | 跟随系统 |

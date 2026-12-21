@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.today
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.ui.gesture.cardSwipeDirection
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 
@@ -498,6 +499,32 @@ fun todaySwipeDecision(totalDragPx: Float, thresholdPx: Float): TodaySwipe {
         totalDragPx >= thresholdPx -> TodaySwipe.LIKE
         else -> TodaySwipe.NONE
     }
+}
+
+/**
+ * 带速度的滑动判定（Issue #386）：位移阈值 72dp 口径不变，
+ * 轻扫（同向速度达到阈值且位移达到最小距离）也提交，
+ * 强反向松手回弹不提交、绝不反向提交。判定规则与洗牌共用
+ * cardSwipeDirection，阈值由界面按 dp 换算成 px 与 px/s 传入。
+ */
+fun todaySwipeDecision(
+    totalDragPx: Float,
+    thresholdPx: Float,
+    velocityPxPerSec: Float,
+    flickVelocityThresholdPxPerSec: Float,
+    flickMinDistancePx: Float,
+): TodaySwipe = when (
+    cardSwipeDirection(
+        offsetPx = totalDragPx,
+        velocityPxPerSec = velocityPxPerSec,
+        commitThresholdPx = thresholdPx,
+        flickVelocityThresholdPxPerSec = flickVelocityThresholdPxPerSec,
+        flickMinDistancePx = flickMinDistancePx,
+    )
+) {
+    -1 -> TodaySwipe.SKIP
+    1 -> TodaySwipe.LIKE
+    else -> TodaySwipe.NONE
 }
 
 /**

@@ -132,20 +132,29 @@ class ShuffleControllerTest {
         assertEquals(0, controller.skippedCount)
     }
 
-    @Test fun swipeThresholdIsThirtyPercentOfWidth() {
-        assertEquals(SwipeDecision.NONE, swipeDecision(0f, 300f))
-        assertEquals(SwipeDecision.NONE, swipeDecision(89f, 300f))
-        assertEquals(SwipeDecision.LIKE, swipeDecision(90f, 300f))
-        assertEquals(SwipeDecision.NONE, swipeDecision(-89f, 300f))
-        assertEquals(SwipeDecision.SKIP, swipeDecision(-90f, 300f))
-        assertEquals(SwipeDecision.NONE, swipeDecision(200f, 0f))
+    @Test fun swipeThresholdIsFixedDistanceWithFlick() {
+        // Issue #386：与今日统一 72dp 位移阈值（不再卡宽三成），
+        // 轻扫 1000dp/s 加 24dp 同向触发，强反向回弹。
+        fun decide(offset: Float, velocity: Float) =
+            swipeDecision(offset, velocity, 72f, 1000f, 24f)
+        assertEquals(SwipeDecision.NONE, decide(0f, 0f))
+        assertEquals(SwipeDecision.NONE, decide(71f, 0f))
+        assertEquals(SwipeDecision.LIKE, decide(72f, 0f))
+        assertEquals(SwipeDecision.NONE, decide(-71f, 0f))
+        assertEquals(SwipeDecision.SKIP, decide(-72f, 0f))
+        assertEquals(SwipeDecision.LIKE, decide(24f, 1000f))
+        assertEquals(SwipeDecision.NONE, decide(80f, -1000f))
+        assertEquals(
+            SwipeDecision.NONE,
+            swipeDecision(200f, 0f, 0f, 1000f, 24f),
+        )
     }
 
-    @Test fun swipeRotationCapsAtEightDegrees() {
+    @Test fun swipeRotationCapsAtFiveDegrees() {
         assertEquals(0f, swipeRotationDegrees(0f, 300f), 0.001f)
         assertEquals(4f, swipeRotationDegrees(150f, 300f), 0.001f)
-        assertEquals(8f, swipeRotationDegrees(600f, 300f), 0.001f)
-        assertEquals(-8f, swipeRotationDegrees(-600f, 300f), 0.001f)
+        assertEquals(5f, swipeRotationDegrees(600f, 300f), 0.001f)
+        assertEquals(-5f, swipeRotationDegrees(-600f, 300f), 0.001f)
         assertEquals(0f, swipeRotationDegrees(100f, 0f), 0.001f)
     }
 

@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe.ui.shuffle
 
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.ui.gesture.cardRotationDegrees
+import com.wenwen.wardrobe.ui.gesture.cardSwipeDirection
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
@@ -28,25 +30,35 @@ sealed interface ShuffleUiState {
 enum class SwipeDecision { SKIP, LIKE, NONE }
 
 /**
- * 滑动阈值判定，纯逻辑方便单元测试。
- * 规则（UI-SPECS 动效清单）：滑过屏幕宽度三成算确认，未过阈值弹回；
- * 跟手旋转不超过 8 度。
+ * 滑动判定，纯逻辑方便单元测试（Issue #386）。
+ * 与今日共用同一套提交手感：位移阈值固定 72dp（不再按卡宽
+ * 三成，约 99dp 太重），轻扫同向速度加最小位移也提交，
+ * 强反向松手回弹不提交、绝不反向提交。阈值由界面按 dp
+ * 换算成 px 与 px/s 传入，卡宽只决定飞出距离与旋转比例。
  */
-fun swipeDecision(offsetPx: Float, widthPx: Float): SwipeDecision {
-    if (widthPx <= 0f) return SwipeDecision.NONE
-    val ratio = offsetPx / widthPx
-    return when {
-        ratio <= -0.3f -> SwipeDecision.SKIP
-        ratio >= 0.3f -> SwipeDecision.LIKE
-        else -> SwipeDecision.NONE
-    }
+fun swipeDecision(
+    offsetPx: Float,
+    velocityPxPerSec: Float,
+    commitThresholdPx: Float,
+    flickVelocityThresholdPxPerSec: Float,
+    flickMinDistancePx: Float,
+): SwipeDecision = when (
+    cardSwipeDirection(
+        offsetPx = offsetPx,
+        velocityPxPerSec = velocityPxPerSec,
+        commitThresholdPx = commitThresholdPx,
+        flickVelocityThresholdPxPerSec = flickVelocityThresholdPxPerSec,
+        flickMinDistancePx = flickMinDistancePx,
+    )
+) {
+    -1 -> SwipeDecision.SKIP
+    1 -> SwipeDecision.LIKE
+    else -> SwipeDecision.NONE
 }
 
-/** 跟手旋转角度，滑满一屏宽时到 8 度上限，超出不再转。 */
-fun swipeRotationDegrees(offsetPx: Float, widthPx: Float): Float {
-    if (widthPx <= 0f) return 0f
-    return (offsetPx / widthPx * 8f).coerceIn(-8f, 8f)
-}
+/** 跟手旋转角度，与今日同式：按卡宽比例，钳制正负 5 度。 */
+fun swipeRotationDegrees(offsetPx: Float, widthPx: Float): Float =
+    cardRotationDegrees(offsetPx, widthPx)
 
 /**
  * 洗牌页交互状态。纯逻辑不依赖界面，方便单元测试。
