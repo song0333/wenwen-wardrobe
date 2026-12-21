@@ -329,7 +329,14 @@ class FlowSelectorScreenTest {
             }
         }
         composeRule.onNodeWithContentDescription("抽屉把手，下滑关闭")
-            .performTouchInput { swipeDown() }
+            .performTouchInput {
+                // 把手热区只有 44dp，须滑出节点边界才过 72dp 阈值
+                swipeDown(
+                    startY = centerY,
+                    endY = centerY + 300f,
+                    durationMillis = 300,
+                )
+            }
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
     }
