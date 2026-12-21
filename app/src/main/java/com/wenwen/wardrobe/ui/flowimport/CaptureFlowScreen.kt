@@ -54,6 +54,7 @@ import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 16 录入过程。最近一张大图预览可删除重拍，连拍计数，已拍缩略图可移除，
@@ -160,8 +161,7 @@ fun CaptureFlowScreen(
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             .padding(bottom = navigationBarBottom + 16.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
-        FlowHeader(
+        WenwenSecondaryHeader(
             title = "连拍录入",
             subtitle = "拍一件，点快门；可连拍多件",
             onBack = {
@@ -172,7 +172,6 @@ fun CaptureFlowScreen(
                 onBack()
             },
         )
-        Spacer(Modifier.height(14.dp))
 
         when {
             initialState is CaptureUiState.Loading -> {

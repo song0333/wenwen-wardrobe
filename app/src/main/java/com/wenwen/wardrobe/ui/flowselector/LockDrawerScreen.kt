@@ -65,6 +65,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -292,9 +293,7 @@ fun LockDrawerScreen(
             )
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
-            Spacer(Modifier.height(20.dp))
-            SelectorHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
-            Spacer(Modifier.height(14.dp))
+            WenwenSecondaryHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
             Box(
                 Modifier.fillMaxWidth().height(378.dp)
                     .clip(RoundedCornerShape(14.dp))

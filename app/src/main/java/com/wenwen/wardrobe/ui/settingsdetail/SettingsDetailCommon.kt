@@ -54,6 +54,7 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 23–29 共用件。几何按 docs/FLOW-DESIGN-SPEC.md 元素契约与设计图实测：
@@ -122,48 +123,11 @@ internal fun SettingsDetailScaffold(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(
-                    top = 26.dp,
+                    top = 0.dp,
                     bottom = if (primaryButtonText != null) 140.dp else 32.dp,
                 ),
         ) {
-            // 标题栏：返回热区 44，标题相对整页居中
-            Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
-                Box(
-                    Modifier.align(Alignment.CenterStart)
-                        .size(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack)
-                        .semantics { contentDescription = "返回" },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_left),
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Text(
-                    title,
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontSize = 19.sp,
-                        lineHeight = 24.sp,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.Center).semantics { heading() },
-                )
-            }
-            Text(
-                subtitle,
-                style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(18.dp))
+            WenwenSecondaryHeader(title = title, subtitle = subtitle, onBack = onBack)
             content()
         }
         if (primaryButtonText != null) {

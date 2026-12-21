@@ -63,6 +63,7 @@ import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 18 单品选择器（Issue #86/#166）。由搭配页部位行进入（导航 ItemSelector）：
@@ -182,14 +183,12 @@ fun ItemSelectorScreen(
             // 键盘避让统一走共享 Modifier：收起为导航栏+48，与原底部 Spacer 一致
             .wenwenScrollableContent(bottomOccupied = 48.dp),
     ) {
-        Spacer(Modifier.height(20.dp))
-        SelectorHeader(
+        WenwenSecondaryHeader(
             title = "换一件$targetSlotLabel",
             subtitle = "已锁定部位不动",
             onBack = onBack,
             isDemo = isDemo,
         )
-        Spacer(Modifier.height(14.dp))
         SearchField(
             query = controller.query,
             onQueryChange = { controller.updateQuery(it); bump() },

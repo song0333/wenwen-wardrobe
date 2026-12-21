@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-21 二级 Header 三套合并（Issue #401 方案 C，第三片 3a）
+
+- 改了什么：FlowHeader、SelectorHeader、SettingsDetailScaffold 内嵌栏三套合并为 WenwenSecondaryHeader 一套，顶距 8、边距 16、标题 headerSecondaryTitle 17/22sp 衬线 SemiBold 相对整页居中、标题行 44、顶栏总高 52、副题 headerSecondarySubtitle 10.5/14sp 居中不计入 52、副题到内容统一 14、返回热区 44 图标 22、TalkBack 顺序返回标题副题右侧动作、右侧动作与演示徽标槽缺省不占位、140% 最小高长高。迁入连拍、待确认、编辑脚手架、换一件选择器、洗牌锁定抽屉、设置二级七页；内容边距保留 20 登记有意差异，返回箭头与内容左缘差 4。内容顺移：流程与选择器页 -12、待确认 0、设置二级 -22dp。删除无生产调用的 WenwenTitleBar，共享组件展示页换二级组件。体验走查清单新增 8.4 跨页一致性检查并实跑附证据。截图基准逐张确认刷新，清单附 PR。
+- 为什么改：二级三套重复实现且顶距边距字号不一致，用户 2026-12-21 选方案 C 分层混合，令牌与一级片已先行。
+- 影响页面：连拍、待确认、编辑三页、换一件、洗牌锁定、设置二级七页、共享组件展示。合入不发版。未验证：荣耀与一加真机二级抽样、140% 真机字号、TalkBack 实机播报。
+- 谁确认：用户 2026-12-21 选方案 C；codex 协调裁决副题后距 14、内容边保留登记、第三片拆 3a/3b。
+- 关联 PR：本 PR（Refs #401，第三片 3a）。
+
 ## 2026-12-21 一级共享 Header 与天气图标第三组（Issue #401 方案 C，第二片）
 
 - 改了什么：四根页迁入一级共享 Header 组件 WenwenPrimaryHeader，顶距 8、边距 16、标题 headerPrimaryTitle 24/30sp 衬线 SemiBold 左对齐、副标题 headerPrimarySubtitle 11.5/15sp 一行、右侧动作槽、总高 64，几何字号只引用令牌。副标题口径：今日真实日期带粉点、衣橱动态件数文案不变、搭配新增「锁定部位，随机补齐」、设置新增「外观 · 提醒 · 更新」。衣橱滚动收起双圆钮、搭配书签加洗牌、演示徽标行为不变；设置删 showBack 与 onBack 非根复用形态，根页系统返回由宿主管。内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12）登记为有意差异；Header 以下间距不变，首屏内容位移今日 +2、衣橱 +7、搭配 +5、设置 +16dp 逐项量测附 PR。140% 系统字号 Header 最小高随内容长高推内容不遮挡。天气入口换第三组定版生成位图资产（assets/icons/weather-capsule.png 驼棕线胶囊内亮暗同用、weather-dark.png 奶油线备用，drawable-nodpi 同步，不用 SVG、不 tint 粉点），胶囊去文字只放 24dp 图标，视觉高 40、热区高 48、底浅粉 weatherCapsuleBackground 亮暗同值，点按跳本地天气与找不到明说不变，TalkBack 播报「查看天气，打开本地天气应用」。图标总数口径修正为 45 个 SVG 加天气 2 份位图，AGENTS、DESIGN-TOKENS、assets/icons/README 与 preview.html 同步。元素契约 Header 行更新。截图基准逐张确认刷新，清单附 PR，不整体重录。

@@ -12,10 +12,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertTrue
@@ -96,5 +98,34 @@ class HeaderScreenTest {
             content.top >= subtitle.bottom - 1.dp,
         )
         assertTrue("140% 字号 Header 应长高超过 64dp", content.top > 64.dp)
+    }
+
+    @Test
+    fun secondaryHeaderGeometry361() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = WenwenTokens.Spacing.pageMargin),
+                ) {
+                    WenwenSecondaryHeader(
+                        title = "待确认",
+                        subtitle = "拿不准才要确认",
+                        onBack = {},
+                    )
+                    Text("内容区")
+                }
+            }
+        }
+        val back = composeRule.onNodeWithContentDescription("返回").getBoundsInRoot()
+        val title = composeRule.onNodeWithText("待确认").getBoundsInRoot()
+        val content = composeRule.onNodeWithText("内容区").getBoundsInRoot()
+        assertTrue("返回左距 ${back.left} 应约 16dp", back.left in 15.dp..17.dp)
+        val titleCenter = (title.left + title.right) / 2
+        assertTrue("标题居中 $titleCenter 应约 180.5dp", titleCenter in 178.dp..183.dp)
+        assertTrue(
+            "内容顶 ${content.top} 应约 80dp（顶距8+标题行44+副题14+后距14）",
+            content.top in 79.dp..81.dp,
+        )
     }
 }

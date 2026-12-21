@@ -73,6 +73,7 @@ import com.wenwen.wardrobe.ui.tagparams.categoryLabel
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 17 待确认表单。拿不准才确认，必填最多三项：品类拉框、名称填框、季节胶囊
@@ -263,8 +264,7 @@ fun PendingConfirmScreen(
             // 键盘避让统一走共享 Modifier：收起为导航栏+12，与迁移前一致
             .wenwenScrollableContent(bottomOccupied = 12.dp),
     ) {
-        Spacer(Modifier.height(8.dp))
-        FlowHeader(
+        WenwenSecondaryHeader(
             title = "待确认",
             subtitle = when {
                 finished -> "都处理完了"
@@ -281,7 +281,6 @@ fun PendingConfirmScreen(
                 }
             },
         )
-        Spacer(Modifier.height(14.dp))
 
         when {
             initialState is PendingUiState.Loading -> {

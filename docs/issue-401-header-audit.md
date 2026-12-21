@@ -14,15 +14,15 @@
 | WardrobeScreen 边 13、顶距 9、offset -3、标题 copy 20/24、副题 copy 11.5/15 | PR 二已迁一级共享 Header；搜索行与网格边 13 保留登记 |
 | MatchScreen 顶距 3、边 16、行高 56、标题 titleLarge 28 | PR 二已迁一级共享 Header，补副题 |
 | SettingsScreen 边 12、栏高 48、标题 17 居中、栏后距 27 | PR 二已迁一级共享 Header，补副题；卡片边 12 保留登记 |
-| FlowImportCommon 标题 copy 19/24、副题 copy 10.5/14、返回图标 22 | PR 三（3a）迁二级共享件 |
-| FlowSelectorCommon 同上 | PR 三（3a）迁二级共享件 |
-| SettingsDetailCommon 顶距 26、标题 copy 19/24、副题 copy 10.5/14、副题后距 18 | PR 三（3a）迁二级共享件，副题后距统一 14 |
+| FlowImportCommon 标题 copy 19/24、副题 copy 10.5/14、返回图标 22 | PR 三（3a）已迁 WenwenSecondaryHeader |
+| FlowSelectorCommon 同上 | PR 三（3a）已迁 WenwenSecondaryHeader |
+| SettingsDetailCommon 顶距 26、标题 copy 19/24、副题 copy 10.5/14、副题后距 18 | PR 三（3a）已迁 WenwenSecondaryHeader，副题后距统一 14 |
 | ShuffleHeader 标题 17 衬线、副题 11/14、返回 48/18 | PR 四（3b）迁二级共享件 |
 | StyleHeader 标题 copy 20/24、栏高 52、返回 44/18 | PR 四（3b）迁二级共享件 |
 | TryOnHeader 标题 17 衬线、栏高 52、返回 44/18 | PR 四（3b）迁二级共享件 |
 | ImportScreen 顶距 26、边 10、栏高 36、标题 copy 20/26、副题 13/16 | PR 四（3b）迁二级共享件 |
 | MyOutfits 标题 copy 28、边 pageMargin 20 | 保留：收藏/喜欢分段页特例，登记理由 |
 | ItemDetail 商品名 copy 26/32 | 保留：内容标题非导航顶栏；导航栏 PR 四（3b）迁入 |
-| WenwenTitleBar titleLarge 28、返回圆钮 48 | 无生产调用，PR 三（3a）删除，展示页换二级共享件 |
+| WenwenTitleBar titleLarge 28、返回圆钮 48 | 无生产调用，PR 三（3a）已删除，展示页换 WenwenSecondaryHeader |
 
 每片合入后在本台账更新对应行状态；全部迁完后 Header 相关手写值清零，白名单只剩上表保留项并写明理由。

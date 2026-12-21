@@ -43,61 +43,6 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 
-/** 页面标题栏。二级页传 onBack 显示返回；Tab 页不传。右侧放图标按钮等操作。 */
-@Composable
-fun WenwenTitleBar(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    onBack: (() -> Unit)? = null,
-    actions: @Composable () -> Unit = {},
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-    ) {
-        if (onBack != null) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.iconBackground)
-                    .clickable { onBack() }
-                    .semantics { contentDescription = "返回" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron_left), // D3 已补齐 chevron-left，返回用细线尖角
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(WenwenTokens.Size.iconGrid),
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = WenwenTokens.Typography.titleLarge,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        actions()
-    }
-}
-
 /**
  * 主按钮。每屏一个，默认高 56，执行中显示加载并禁用重复点击。
  * Issue #124 第一批：内部换 Material 3 Button，几何与语义保持原契约；
@@ -340,7 +285,7 @@ fun SharedComponentsShowcase() {
             .padding(WenwenTokens.Spacing.pageMargin),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        WenwenTitleBar(title = "共享组件", subtitle = "标题栏、胶囊、卡片、按钮", onBack = {})
+        WenwenSecondaryHeader(title = "共享组件", subtitle = "标题栏、胶囊、卡片、按钮", onBack = {})
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WenwenChip(label = "全部", selected = true, onClick = {})
             WenwenChip(label = "上衣", selected = false, onClick = {})
