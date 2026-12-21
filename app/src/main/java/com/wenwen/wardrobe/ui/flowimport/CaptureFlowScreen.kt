@@ -65,8 +65,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  * 本实现按契约 56dp，冲突在 PR 里登记待裁决。
  * 缺素材登记：设计图衣架/上衣线稿不在 assets/icons 共享集，
  * 衣物占位用共享集 dress 语义图标，形状差待补齐，不冒充。
- * 预览区亮暗都保持深色、照片卡亮暗都保持浅米底（照片不随暗色变暗），
- * 因此固定引用 darkColors 的 surface/productCardBackground 令牌，不写死色值。
+ * 预览区亮暗都保持深色，照片卡容器跟随主题令牌（Issue #369 暗色暖黑），照片不随暗色变暗，不写死色值。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
 @Composable
