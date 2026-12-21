@@ -1385,10 +1385,10 @@ fun WenwenApp(
                     logAnalytics(
                         AnalyticsEventName.INTAKE_COMPLETED,
                         mapOf(
-                            "source" to if (source == CaptureSource.BURST) {
-                                "camera"
-                            } else {
-                                "album"
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
                             },
                             "saved_count" to 1,
                             "needs_confirm_count" to 1,
@@ -1420,6 +1420,18 @@ fun WenwenApp(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: PhotoImportException.QualityRejected) {
+                    logAnalytics(
+                        AnalyticsEventName.INTAKE_FAILED,
+                        mapOf(
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
+                            },
+                            "failure_code" to "too_small",
+                            "stage" to "import",
+                        ),
+                    )
                     // 质检硬拦截（Issue #336）：识别前挡下，不落盘不识别。
                     // 重试同一张必然再失败，只明示原因，移除后换一张。
                     val current = intakeShots.firstOrNull { it.id == shotId }
@@ -1436,10 +1448,10 @@ fun WenwenApp(
                     logAnalytics(
                         AnalyticsEventName.INTAKE_FAILED,
                         mapOf(
-                            "source" to if (source == CaptureSource.BURST) {
-                                "camera"
-                            } else {
-                                "album"
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
                             },
                             "failure_code" to "unknown",
                             "stage" to "import",
@@ -1482,10 +1494,10 @@ fun WenwenApp(
         logAnalytics(
             AnalyticsEventName.INTAKE_STARTED,
             mapOf(
-                "source" to if (source == CaptureSource.BURST) {
-                    "camera"
-                } else {
-                    "album"
+                "source" to when (source) {
+                    CaptureSource.BURST -> "camera"
+                    CaptureSource.ALBUM -> "album"
+                    CaptureSource.WORN_SINGLE -> "worn_single"
                 },
                 "selected_count" to 1,
             ),
@@ -5469,7 +5481,18 @@ fun WenwenApp(
                     },
                     onConfirmed = {
                         val ok = recorder?.confirm(slots) ?: false
-                        if (ok) demoVersion++
+                        if (ok) {
+                            demoVersion++
+                            if (!isDemoFinalize) {
+                                logAnalytics(
+                                    AnalyticsEventName.WEAR_CONFIRMED,
+                                    mapOf(
+                                        "source" to "finalize",
+                                        "item_count" to slots.size,
+                                    ),
+                                )
+                            }
+                        }
                         ok
                     },
                     onConfirmationCorrected = {
