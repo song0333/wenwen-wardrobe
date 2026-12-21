@@ -58,9 +58,9 @@ Screenshot tests 绿加受影响页同配置对比作零漂移证据；动态手
 | TodayScreen 收藏书签脉冲 | 缩放 1.25 后复原 | 快速反馈 | 两段各 80ms，名义总时长 160ms | 文件私有 BOOKMARK_PULSE_LEG_MS | 保留，不改五档 | 不缩放 |
 | TodayScreen 叠卡飞出/回弹/取消回弹（4 处） | 位移 | 物理手势（手势结束后的结算） | 180ms 固定 tween，非速度驱动 | 文件私有 CARD_GESTURE_SETTLE_MS | 保留现状；速度判断归 #386 | 飞出直提交、回弹不动画 |
 | WardrobeScreen 搜索胶囊收放 | 展开进度 | 空间转场 | 180ms，默认缓动 | 文件私有 SEARCH_CAPSULE_TRANSITION_MS | 保留 | snap |
-| TodayScreen 滑动提示淡入 | 透明度 | 快速反馈 | 240ms | Motion.durationFeedback | 五档内 | 0ms |
+| TodayScreen 滑动提示淡入 | 透明度 | 快速反馈 | 240ms | Motion.durationFeedback | 五档内；#389 试点经 WenwenMotion.noticeFadeSpec 取用，数值曲线不变 | 静态切换 |
 | ShuffleScreen 飞出与回弹 | 位移 | 物理手势结算 | 180ms，easingStandard（#386 由 240 改与今日统一） | CARD_SETTLE_DURATION_MS | 组件特定时长已登记；取消同 180ms tween 回弹 | 直提交 |
-| WenwenApp 二级页进入淡入 | 透明度 | 空间转场 | 280ms，easingStandard | WenwenTransitions.ENTER_FADE_MS | 与五档 durationStandard 同值，单一来源清理另议，不强行绕令牌 | 0ms 静态切换 |
+| WenwenApp 二级页进入淡入 | 透明度 | 空间转场 | 280ms，easingStandard | Motion.durationStandard | #389 已收敛双入口，spec 经 WenwenMotion.pageEnterSpec 取用 | 静态切换 |
 | 换一套等待（Today/Match/TryOn 各 1 处 delay 320） | 无 | 非动画等待 | 320ms | Motion.durationSwap | 等待不是动画时长，不计入动效收敛 | 同 |
 | Pager  animateScrollToPage（详情/编辑/长按预览） | 页滚动 | 空间转场 | 框架默认 spec | Compose Pager | 登记默认，不替换 | 跟随系统 |
 | ModalBottomSheet/AlertDialog/DropdownMenu | 容器进出 | 空间转场 | Material 默认 | Material3 | 登记默认；升级后组件价值判定在 #391 | 跟随系统 |
@@ -74,6 +74,13 @@ splashLoop 3000、sparkleLoop 2400、easingSine、springFeedback），
 按令牌扫描基线裁决不直接删，保留并在令牌注释标注，升级后对接
 MotionScheme（#389）时统一判定去留；不为制造引用强行改链路。
 手势弹簧模型归 #386。本项不改任何生产动效数值、曲线、目标值与顺序。
+
+#389 处置更新（2026-12-21）：durationFast、durationStandard、
+durationProgress 保留映射 standard 档位，cardStagger 保留为语义
+延迟，springFeedback 保留为 expressive 预设默认不用；splashLoop、
+sparkleLoop、easingSine 已从运行时令牌删除并登记 SPEC-CHANGELOG。
+页面淡入与今日提示淡入两个试点走 WenwenMotion 映射函数，数值
+曲线不变；160/80/180 已登记组件特定时长不改接。
 
 ## 三、验收对照
 
@@ -96,6 +103,8 @@ MotionScheme（#389）时统一判定去留；不为制造引用强行改链路�
   durationStandard 280、durationProgress 480、cardStagger 40、
   splashLoop 3000、sparkleLoop 2400、easingSine、springFeedback；
   MotionScheme 对接裁决不直接删，升级后 #389 统一判定。
+  #389 已处置：删 splashLoop、sparkleLoop、easingSine，其余保留
+  映射或预设，见上文处置更新。
 - 表外时长定位（基线 main 0008a56f）：tween 裸值 7 处，180ms 5 处
   在 TodayScreen:1024/1091/1098/1113 与 WardrobeScreen:239，
   80ms 2 处在 TodayScreen:896-897；本项已逐处命名登记。

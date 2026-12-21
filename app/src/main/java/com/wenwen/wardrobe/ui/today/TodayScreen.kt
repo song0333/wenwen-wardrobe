@@ -89,6 +89,7 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import androidx.compose.animation.core.Animatable
@@ -786,10 +787,13 @@ private fun TodayOutfitSection(
                 "已标记不喜欢，会少推类似的。"
             else -> null
         }
+        // Issue #389 第二试点：提示淡入走令牌层映射函数，
+        // 240ms 与原默认曲线不变，减少动效静态切换。
         val hintAlpha by animateFloatAsState(
             targetValue = if (notice == null && showSwipeHint) 1f else 0f,
-            animationSpec = tween(
-                if (reduceMotion) 0 else WenwenTokens.Motion.durationFeedback,
+            animationSpec = WenwenMotion.noticeFadeSpec(
+                WenwenMotion.currentScheme(),
+                reduceMotion,
             ),
             label = "todaySwipeHintAlpha",
         )

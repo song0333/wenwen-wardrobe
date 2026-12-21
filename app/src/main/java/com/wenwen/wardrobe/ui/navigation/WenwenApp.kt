@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -47,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
 import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.ParamSource
@@ -3586,6 +3586,9 @@ fun WenwenApp(
     // 单页淡入：不用 AnimatedContent 双页同场，避免退出页与进入页
     // 同时组合导致状态与节点重复（Issue #194 测试证据）。
     val frame = WenwenTransitionTarget(navState.activeTab, navState.currentEntry)
+    // Issue #389 试点：页面淡入 spec 只走令牌层映射函数，
+    // 页面不散用主题动效方案。
+    val motionScheme = WenwenMotion.currentScheme()
     val enterAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     var prevFrame by remember { mutableStateOf<WenwenTransitionTarget?>(null) }
     LaunchedEffect(frame.stateKey, reduceMotion) {
@@ -3599,7 +3602,7 @@ fun WenwenApp(
         prevFrame = frame
         if (WenwenTransitions.shouldFade(kind, reduceMotion, predictiveCommit)) {
             enterAlpha.snapTo(0f)
-            enterAlpha.animateTo(1f, tween(WenwenTransitions.ENTER_FADE_MS, easing = WenwenTokens.Motion.easingStandard))
+            enterAlpha.animateTo(1f, WenwenMotion.pageEnterSpec(motionScheme, reduceMotion))
         } else {
             enterAlpha.snapTo(1f)
         }

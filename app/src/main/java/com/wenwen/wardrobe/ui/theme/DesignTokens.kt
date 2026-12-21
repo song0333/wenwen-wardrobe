@@ -246,22 +246,26 @@ object WenwenTokens {
         // （底栏 160、书签 80x2、叠卡结算 180、搜索收放 180）保留
         // 既有数值并在组件内命名，不为凑五档改观感。不同语义不得
         // 仅因数值相同共用同一常量。框架默认动效单独登记不强替换。
-        const val durationFast: Int = 200       // 公共预设，当前生产引用 0
+        // MotionScheme 对接裁决（Issue #389）：五档映射 standard 档位，
+        // 页面只走 WenwenMotion 映射函数，不散用 MaterialTheme.motionScheme。
+        // durationFast/durationProgress 保留为公共预设，当前生产引用 0，
+        // 进度档仅真实进度调用时映射，不为制造引用强改链路。
+        const val durationFast: Int = 200       // standard 快速档公共预设
         const val durationFeedback: Int = 240   // 喜欢反馈、今日提示淡入（洗牌结算归 #386 手势常量 180）
-        const val durationStandard: Int = 280   // 公共预设；页面淡入走 WenwenTransitions.ENTER_FADE_MS
+        const val durationStandard: Int = 280   // standard 档；页面淡入单一入口（原 ENTER_FADE_MS 已收敛）
         const val durationSwap: Int = 320       // 换一套等待与过渡
-        const val durationProgress: Int = 480   // 公共预设，当前生产引用 0
-        const val cardStagger: Int = 40         // 未引用，待 MotionScheme 对接裁决
-        const val splashLoop: Int = 3000        // 未引用，启动动图由 GIF 资源控制
-        const val sparkleLoop: Int = 2400       // 未引用，待 MotionScheme 对接裁决
+        const val durationProgress: Int = 480   // standard 进度档公共预设
+        // 语义延迟令牌：MotionScheme 不管卡片入场错开延迟，保留登记，
+        // 当前生产引用 0，魔法时刻编排归 #348。
+        const val cardStagger: Int = 40         // 卡片入场错开延迟
 
-        // 生产曲线只用标准缓出一条，页面不许自创。未引用动效令牌
-        // 共 8 个（durationFast/durationStandard/durationProgress/
-        // cardStagger/splashLoop/sparkleLoop/easingSine/springFeedback），
-        // 按令牌扫描基线裁决不直接删，升级后对接 MotionScheme（#389）
-        // 时统一判定去留；手势弹簧模型归 #386。
+        // 生产曲线只用标准缓出一条，页面不许自创。原 8 个未引用令牌
+        // 已按 #389 裁决处置：splashLoop（启动动图由资源自身控制）、
+        // sparkleLoop（无星光调用点）、easingSine（生产只用标准缓出）
+        // 已从运行时令牌删除，登记见 SPEC-CHANGELOG；手势弹簧归 #386。
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-        val easingSine: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+        // expressive 反馈预设：只给锁定/喜欢/确认轻弹，默认不用，
+        // 当前生产引用 0，经 WenwenMotion.expressiveFeedbackSpec 取用。
         val springFeedback: SpringSpec<Float> = SpringSpec(
             dampingRatio = 0.7f,
             stiffness = 400f,
