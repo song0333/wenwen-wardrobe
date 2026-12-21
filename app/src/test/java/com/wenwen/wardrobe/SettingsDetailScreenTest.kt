@@ -23,6 +23,7 @@ import com.wenwen.wardrobe.ui.settingsdetail.ReminderSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.demoSettingsDetailState
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
@@ -101,12 +102,14 @@ class SettingsDetailScreenTest {
     @Test
     fun updateDesignContentCheckAndChangelog() {
         var checks = 0
+        var openedChangelog = 0
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 UpdateSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
                     onCheckUpdate = { checks++ },
+                    onOpenChangelog = { openedChangelog++ },
                 )
             }
         }
@@ -116,16 +119,52 @@ class SettingsDetailScreenTest {
         // Issue #230：上面检查更新行已移除，只保留底部按钮
         composeRule.onNodeWithContentDescription("检查更新，上次检查 今天 06:40")
             .assertDoesNotExist()
+        // Issue #400 方案 A：更新页不展开日志全文，点入口进二级页，
+        // 悬浮主按钮不再压住日志文字（遮挡回归的自动化断言）。
+        composeRule.onNodeWithText("多了什么：", substring = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("更新日志，查看本版变化 · 缓存于 今天 06:40")
             .performClick()
-        // Issue #230：展开显示所属版本全文末尾，不只 72 字摘要
-        composeRule.onNodeWithText("vtest.14 更新日志").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "多了什么：\n- 本版变化摘要。\n\n改好了什么：\n- 更新日志可以看全文了。",
-        ).assertIsDisplayed()
+        assertEquals(1, openedChangelog)
+        composeRule.onNodeWithText("多了什么：", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("检查更新").performClick()
         assertEquals(1, checks)
         composeRule.onNodeWithText("检查中…").assertIsDisplayed()
+    }
+
+    @Test
+    fun updateChangelogScreenShowsFullTextAndBack() {
+        var backs = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateChangelogScreen(
+                    onBack = { backs++ },
+                    initialState = demoSettingsDetailState,
+                )
+            }
+        }
+        composeRule.onNodeWithText("更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("vtest.14 更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("多了什么：\n- 本版变化摘要。").assertIsDisplayed()
+        composeRule.onNodeWithText("改好了什么：\n- 更新日志可以看全文了。")
+            .assertIsDisplayed()
+        // 二级页无悬浮主按钮，长文不被遮挡
+        composeRule.onNodeWithContentDescription("检查更新").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun updateChangelogScreenFallsBackToSummary() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                UpdateChangelogScreen(
+                    onBack = {},
+                    initialState = demoSettingsDetailState.copy(changelogFull = null),
+                )
+            }
+        }
+        composeRule.onNodeWithText("vtest.14 更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("本版变化摘要").assertIsDisplayed()
     }
 
     @Test
@@ -147,17 +186,38 @@ class SettingsDetailScreenTest {
 
     @Test
     fun updateNoCacheChangelogPlaceholder() {
+        var openedChangelog = 0
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                UpdateSettingsScreen(onBack = {}, initialState = SettingsDetailState())
+                UpdateSettingsScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(),
+                    onOpenChangelog = { openedChangelog++ },
+                )
             }
         }
         // 生产默认不造假：无版本、无缓存日志如实显示
         composeRule.onNodeWithContentDescription("当前版本，暂无版本信息 · 尚未检查")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("更新日志，暂无缓存日志").performClick()
+        assertEquals(1, openedChangelog)
+        // 空占位只在二级页出现，更新页内不展开（Issue #400）
+        composeRule.onNodeWithText("还没有缓存的更新日志，检查更新后这里显示本版变化。")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun updateChangelogScreenNoCachePlaceholder() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateChangelogScreen(onBack = {}, initialState = SettingsDetailState())
+            }
+        }
+        composeRule.onNodeWithText("更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("暂无缓存日志").assertIsDisplayed()
         composeRule.onNodeWithText("还没有缓存的更新日志，检查更新后这里显示本版变化。")
             .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("检查更新").assertDoesNotExist()
     }
 
     @Test

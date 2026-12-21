@@ -101,6 +101,8 @@ import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
@@ -2498,6 +2500,72 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) { UpdateDialogScreenshotContent() }
         }
         captureDialog("src/test/screenshots/update-dialog-dark.png")
+    }
+
+    // 更新日志二级页（Issue #400 方案 A）：长日志独立滚动，
+    // 无底栏无悬浮按钮，361x800 亮暗。固定长文夹具不依赖真实缓存。
+    private fun setUpdateChangelog(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                UpdateChangelogScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(
+                        versionName = "0.1.0-test.34",
+                        channelLabel = "测试版 · 点按切换",
+                        updatePhase = UpdatePhase.UpToDate("刚刚"),
+                        changelogVersion = "0.1.0-test.34",
+                        changelogCachedLabel = "刚刚",
+                        changelogFull = "多了什么：\n" +
+                            "- 更新日志改到独立页面查看，长文自己滚动，底部按钮不再压住文字。\n" +
+                            "- 界面顶栏统一，四个主页和二级页的标题位置一致。\n" +
+                            "- 天气入口换新图标，点按还是打开本地天气。\n\n" +
+                            "改好了什么：\n" +
+                            "- 试穿配置可以导入文件，不用再手填长令牌。\n" +
+                            "- 字体大小滑杆在设置里调整后，各页面同步生效。\n" +
+                            "- 滑动换一套的手感更跟手，锁定抽屉不再跳动。\n\n" +
+                            "使用说明：\n" +
+                            "在应用更新页点更新日志就能看这一版的全部变化，返回后渠道、更新源和检查状态都保留。\n" +
+                            "下载校验失败会保留旧版，可以重新下载；安装需要系统确认。\n\n" +
+                            "这一版还调整了这些地方：\n" +
+                            "- 今日页天气入口只留图标，点按打开本地天气，找不到时明说。\n" +
+                            "- 衣橱搜索和筛选收成一行，列表能多看一排衣服。\n" +
+                            "- 搭配页预览占满宽度，锁定和替换的操作行更紧凑。\n" +
+                            "- 录入时先看待确认总览，不确定的再逐件确认。\n" +
+                            "- 单品详情可以左右滑看多张照片，封面单独标记。\n" +
+                            "- 设置页更新日志入口显示缓存时间，没有缓存时如实说明。\n" +
+                            "- 主题外观支持跟随系统、亮色、暗色三选，照片不随暗色变暗。\n" +
+                            "- 字体大小从百分之八十到百分之一百四十可调，只影响内容区。\n\n" +
+                            "- 备份提醒只在站内提示，不发推送打扰。\n" +
+                            "- 通知权限被关时明示原因，可去系统设置开启。\n" +
+                            "- 隐私页导出不含凭据，清空全部二次确认。\n" +
+                            "- 关于页版本渠道明示，反馈记录在本机。\n" +
+                            "- 提醒时间用步进选择，取消不改值。\n" +
+                            "- 更新源三选弹窗保存前校验，旧配置不提前写入。\n\n" +
+                            "- 收藏和喜欢分开列，引用已删单品时本页提示可移除。\n" +
+                            "- 洗牌和启动动画保留，换一套只换不记态度。\n" +
+                            "- 喜欢、收藏、就穿这套三意图分开，滑动可撤销。\n" +
+                            "- 每日推荐十套，真实组合不足时如实显示实际套数。\n" +
+                            "- 照片录入复制压缩进应用目录，相册原图删除不影响。\n\n" +
+                            "- 录入必填标签不超过三个，必填项明示。\n" +
+                            "- 真人试穿只在定版时生成，不提前消耗。\n" +
+                            "- 推送每天最多一条，不用愧疚话术。\n" +
+                            "- 搭配保留锁定和替换，保存允许不满五件。\n" +
+                            "- 数据默认只存本机，无账号无登录。\n\n" +
+                            "最后一行：长日志滚到这里完整可见，没有按钮压住文字。",
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test fun updateChangelogLight() {
+        setUpdateChangelog(darkTheme = false)
+        capture("src/test/screenshots/update-changelog-light.png")
+    }
+
+    @Test fun updateChangelogDark() {
+        setUpdateChangelog(darkTheme = true)
+        capture("src/test/screenshots/update-changelog-dark.png")
     }
 
     // 半自动队列同意弹窗（Issue #264）：361x800 亮暗，文案 v1 全文。

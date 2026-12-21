@@ -135,6 +135,7 @@ import com.wenwen.wardrobe.ui.settingsdetail.SettingsOperationResult
 import com.wenwen.wardrobe.ui.settingsdetail.StorageBreakdown
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
 import com.wenwen.wardrobe.update.CachedUpdateNotes
 import com.wenwen.wardrobe.update.UpdateChannel
@@ -2676,13 +2677,15 @@ fun WenwenApp(
                         },
                     )
                 }
-                // 已在应用更新页或下载安装进行中不弹窗打断，只更新页面状态。
+                // 已在应用更新页或其日志二级页、或下载安装进行中
+                // 不弹窗打断，只更新页面状态（Issue #400）。
                 val busy = currentPhase is UpdatePhase.Downloading ||
                     currentPhase is UpdatePhase.Verifying ||
                     currentPhase is UpdatePhase.InstallPendingAuth ||
                     currentPhase is UpdatePhase.InstallSystemConfirm
                 if (auto && !busy &&
                     navigator.current != WenwenRoute.UpdateSettings &&
+                    navigator.current != WenwenRoute.UpdateChangelog &&
                     UpdatePromptPolicy.shouldPrompt(
                         manifestVersionCode = manifest.versionCode,
                         currentVersionCode = currentVersionCode,
@@ -5355,6 +5358,19 @@ fun WenwenApp(
                     },
                     onChannelChange = ::toggleUpdateChannel,
                     onUpdateSourceChange = ::changeUpdateSource,
+                    onOpenChangelog = {
+                        navigator.navigate(WenwenRoute.UpdateChangelog)
+                    },
+                )
+            } else if (route == WenwenRoute.UpdateChangelog) {
+                // 日志二级页只读宿主状态（Issue #400）：返回回应用
+                // 更新页，渠道/源/检查阶段/缓存标签由宿主持保留；
+                // 进程恢复后数据由启动缓存回填，无缓存显示空占位。
+                UpdateChangelogScreen(
+                    onBack = {
+                        requestSystemBack()
+                    },
+                    initialState = settingsDetailState,
                 )
             } else if (route == WenwenRoute.AboutSettings) {
                 AboutSettingsScreen(

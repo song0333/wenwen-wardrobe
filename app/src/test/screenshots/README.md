@@ -10,4 +10,4 @@
 
 ## 冻结口径（Issue #387）
 
-154 张基准已冻结：环境契约见 ScreenshotBaselineEnvironment.kt 与 docs/SCREENSHOT-BASELINE-FREEZE.md，逐张清单见 docs/screenshot-baseline/catalog.json，哈希 manifest 见同目录 baseline-manifest.json。CI Screenshot replay job 两遍独立复录逐字节校验；差异先按三分类归因，不许先重录。新增或纠正基准须同步 catalog 并重新生成 manifest，CI 只校验不自动刷新。
+158 张基准已冻结（#402 新增 2 张、#400 新增更新日志二级页亮暗 2 张）：环境契约见 ScreenshotBaselineEnvironment.kt 与 docs/SCREENSHOT-BASELINE-FREEZE.md，逐张清单见 docs/screenshot-baseline/catalog.json，哈希 manifest 见同目录 baseline-manifest.json。CI Screenshot replay job 两遍独立复录逐字节校验；差异先按三分类归因，不许先重录。新增或纠正基准须同步 catalog 并重新生成 manifest，CI 只校验不自动刷新。
