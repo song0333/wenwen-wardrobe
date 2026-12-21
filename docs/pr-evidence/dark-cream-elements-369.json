@@ -1,0 +1,10 @@
+{
+  "coordinate_system": {"design": "361x800", "impl": "361x800", "source_px_width": 361},
+  "elements": [
+    {"name": "今日主卡暗色容器", "design": {"x": 16, "y": 92, "w": 329, "h": 268}, "impl": {"x": 16, "y": 92, "w": 329, "h": 268}, "basis": "设计值: Issue #369容器暖黑2A241E几何不变; 实现值: today-content-dark.png主卡量测, 照片不压暗"},
+    {"name": "衣橱网格格暗色", "design": {"x": 16, "y": 128, "w": 104, "h": 128}, "impl": {"x": 16, "y": 128, "w": 104, "h": 128}, "basis": "设计值: 三列网格格容器暖黑; 实现值: wardrobe-content-dark.png首格量测, 演示图自带米底不算容器"},
+    {"name": "搭配五行图框暗色", "design": {"x": 28, "y": 300, "w": 56, "h": 56}, "impl": {"x": 28, "y": 300, "w": 56, "h": 56}, "basis": "设计值: 五行图框暖黑容器; 实现值: match-content-dark.png上衣图框量测"},
+    {"name": "小图衬底56dp", "design": {"x": 28, "y": 300, "w": 56, "h": 56}, "impl": {"x": 28, "y": 300, "w": 56, "h": 56}, "basis": "设计值: photoBackdrop宽高不超过72暗色奶油EFE7DA; 实现值: 待确认56dp缩略图与试穿导入72dp槽位引用photoBackdrop代码核对"},
+    {"name": "暗色主文字对比度", "design": {"x": 16, "y": 16, "w": 200, "h": 28}, "impl": {"x": 16, "y": 16, "w": 200, "h": 28}, "basis": "设计值: 普通文字至少4.5比1; 实现值: F3EDE4对2A241E实测13.18比1, 次文字5.70比1"}
+  ]
+}
