@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.wenwen.wardrobe.data.photo.PhotoQualityIssueKind
 import com.wenwen.wardrobe.data.photo.inspectPhotoQuality
+import android.media.ExifInterface
 import java.io.ByteArrayOutputStream
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,5 +90,43 @@ class AndroidPhotoQualityTest {
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         val result = inspectPhotoQuality(pngBytes(bitmap))
         assertTrue("issues=${result.issues}", result.passed)
+    }
+
+    @Test
+    fun `EXIF旋转照片按转正尺寸判定且采样不变形`() {
+        // 存的是 800x600 横图，EXIF 方向 6 表示转正后是 600x800 竖图，
+        // 短边 600 不拦截；纹理棋盘格采样不变形，模糊分应明显高于阈值。
+        val width = 800
+        val height = 600
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height) { i ->
+            val x = i % width
+            val y = i / width
+            if (((x / 8) + (y / 8)) % 2 == 0) {
+                Color.rgb(70, 70, 70)
+            } else {
+                Color.rgb(190, 190, 190)
+            }
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        val file = File.createTempFile("quality-exif", ".jpg")
+        try {
+            file.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            bitmap.recycle()
+            val exif = ExifInterface(file.absolutePath)
+            exif.setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_ROTATE_90.toString(),
+            )
+            exif.saveAttributes()
+            val result = inspectPhotoQuality(file.readBytes())
+            assertTrue("issues=${result.issues}", result.passed)
+            val blur = result.blurScore ?: error("应有模糊分数")
+            assertTrue(blur > 12.0)
+        } finally {
+            file.delete()
+        }
     }
 }
