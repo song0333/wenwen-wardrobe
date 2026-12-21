@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -76,6 +77,12 @@ import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
+import com.wenwen.wardrobe.ui.gesture.CARD_COMMIT_DISTANCE_DP
+import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_MIN_DISTANCE_DP
+import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_VELOCITY_DP_PER_SEC
+import com.wenwen.wardrobe.ui.gesture.CARD_SETTLE_DURATION_MS
+import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
+import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -92,7 +99,9 @@ import kotlinx.coroutines.launch
  * 05 洗牌页。对齐 visual-baseline/v0.1.0 洗牌页亮暗基准图：
  * 居中标题、真人卡含卡内下方单品条、跳过喜欢锁定三个圆形按钮。设计图无底栏，
  * 三圆、标签和滑动提示首屏全露，不被底栏遮挡。
- * 左滑跳过、右滑喜欢，跟手旋转不超 8 度，滑过三成确认，下一张在下方预加载露出。
+ * 左滑跳过、右滑喜欢，跟手旋转不超 5 度，位移 72dp 或轻扫
+ * （1000dp/s 加最小位移 24dp）确认，与今日同手感（Issue #386），
+ * 强反向松手回弹，下一张在下方预加载露出。
  * 锁定单品在后续洗牌里保留，其余继续换。生产牌组只含 Room 真实单品
  * 与真实照片，成套门槛与今日页一致（上装加下装或连衣裙，Issue #307），
  * 少于 5 件照常洗，hero 按实际件数拼真实照片；凑不齐一套诚实空状态
@@ -100,7 +109,8 @@ import kotlinx.coroutines.launch
  * 喜欢经宿主落库成功才报已存到喜欢，失败停在当前卡可重试。
  * 演示牌组只在显式演示会话、Preview、截图和测试注入并带演示徽标，
  * 第一套演示搭配的生成素材只在演示模式显示。
- * 减少动效时关掉拖动位移，改按钮切换。所有滑动都有按钮替代。
+ * 减少动效时保留滑动入口与跟手，不旋转、不播自动结算动画，
+ * 喜欢仍落库成功才切卡。所有滑动都有按钮替代。
  */
 @Composable
 fun ShuffleScreen(
@@ -125,7 +135,7 @@ fun ShuffleScreen(
      * 为空只用于显式演示会话的内存喜欢，不报落库成功。
      */
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
-    /** 应用内减少动效开关（Issue #239），与系统动画缩放任一开启即关拖动位移。 */
+    /** 应用内减少动效开关（Issue #239），与系统动画缩放任一开启即关自动结算动画，滑动入口保留。 */
     reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
@@ -270,6 +280,16 @@ private fun ShuffleDeck(
     var animating by remember(initialFinished) { mutableStateOf(false) }
     var cardWidthPx by remember { mutableIntStateOf(0) }
     val offsetX = remember(initialFinished) { Animatable(0f) }
+    val density = LocalDensity.current
+    val commitThresholdPx = with(density) { CARD_COMMIT_DISTANCE_DP.dp.toPx() }
+    val flickVelocityPxPerSec =
+        with(density) { CARD_FLICK_VELOCITY_DP_PER_SEC.dp.toPx() }
+    val flickMinDistancePx =
+        with(density) { CARD_FLICK_MIN_DISTANCE_DP.dp.toPx() }
+    // 速度只读观察与手势资格锁存（Issue #386）：down 时忙碌
+    // 开始的手势整次无提交资格，中途忙碌结束也不补交。
+    val velocityState = remember(initialFinished) { PointerVelocityState() }
+    var gestureEligible by remember(initialFinished) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val reducedMotion = reduceMotion || remember(context) {
@@ -354,7 +374,7 @@ private fun ShuffleDeck(
             offsetX.animateTo(
                 targetValue = target,
                 animationSpec = tween(
-                    durationMillis = WenwenTokens.Motion.durationFeedback,
+                    durationMillis = CARD_SETTLE_DURATION_MS,
                     easing = WenwenTokens.Motion.easingStandard,
                 ),
             )
@@ -406,43 +426,95 @@ private fun ShuffleDeck(
                     .fillMaxWidth()
                     .onSizeChanged { cardWidthPx = it.width }
                     .graphicsLayer {
-                        translationX = if (reducedMotion) 0f else offsetX.value
+                        // 减少动效保留跟手位移，只关旋转与自动
+                        // 结算动画（Issue #386，与今日入口对齐）。
+                        translationX = offsetX.value
                         rotationZ = if (reducedMotion) {
                             0f
                         } else {
                             swipeRotationDegrees(offsetX.value, cardWidthPx.toFloat())
                         }
                     }
-                    .pointerInput(reducedMotion, controller.currentIndex) {
-                        if (!reducedMotion) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
+                    // 速度只读观察在拖拽识别外层；down 时锁存
+                    // 本次手势资格，忙碌开始整次不提交。
+                    .observePointerVelocity(velocityState) {
+                        gestureEligible =
+                            !animating && !likeBusy && !controller.finished
+                    }
+                    .pointerInput(
+                        reducedMotion,
+                        controller.currentIndex,
+                        commitThresholdPx,
+                    ) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (gestureEligible) {
                                     val decision = swipeDecision(
                                         offsetX.value,
-                                        cardWidthPx.toFloat(),
+                                        velocityState.velocity.x,
+                                        commitThresholdPx,
+                                        flickVelocityPxPerSec,
+                                        flickMinDistancePx,
                                     )
-                                    if (decision == SwipeDecision.NONE) {
-                                        scope.launch {
+                                    when {
+                                        // 中途失效（忙碌/动画中）撤销
+                                        // 提交资格，回弹不补交。
+                                        decision == SwipeDecision.NONE ||
+                                            animating || likeBusy ->
+                                            scope.launch {
+                                                if (reducedMotion) {
+                                                    offsetX.snapTo(0f)
+                                                } else {
+                                                    offsetX.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = tween(
+                                                            durationMillis =
+                                                                CARD_SETTLE_DURATION_MS,
+                                                            easing = WenwenTokens
+                                                                .Motion.easingStandard,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        reducedMotion -> scope.launch {
+                                            // 无飞出动画：先归位再进
+                                            // 业务流程，喜欢仍落库
+                                            // 成功才切卡。
+                                            offsetX.snapTo(0f)
+                                            advance(decision)
+                                        }
+                                        else -> advance(decision)
+                                    }
+                                }
+                                gestureEligible = false
+                            },
+                            onDragCancel = {
+                                // 取消永不提交，只回弹或直接归位；
+                                // 无资格手势不打断业务动画。
+                                if (gestureEligible) {
+                                    scope.launch {
+                                        if (reducedMotion) {
+                                            offsetX.snapTo(0f)
+                                        } else {
                                             offsetX.animateTo(
                                                 targetValue = 0f,
                                                 animationSpec = tween(
                                                     durationMillis =
-                                                        WenwenTokens.Motion.durationFeedback,
-                                                    easing = WenwenTokens.Motion.easingStandard,
+                                                        CARD_SETTLE_DURATION_MS,
+                                                    easing = WenwenTokens
+                                                        .Motion.easingStandard,
                                                 ),
                                             )
                                         }
-                                    } else {
-                                        advance(decision)
                                     }
-                                },
-                                onDragCancel = {
-                                    scope.launch { offsetX.animateTo(0f) }
-                                },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                if (!animating && !likeBusy) {
-                                    scope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
+                                }
+                                gestureEligible = false
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            if (gestureEligible) {
+                                scope.launch {
+                                    offsetX.snapTo(offsetX.value + dragAmount)
                                 }
                             }
                         }

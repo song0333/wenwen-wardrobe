@@ -5075,6 +5075,7 @@ fun WenwenApp(
                         isDemo = demoSession,
                         onRetry = { retryRoomItems() },
                         photoFileFor = photoFileFor,
+                        reduceMotion = reduceMotion,
                     )
                 } else {
                     // 抽屉条目是当前真实搭配单品 id 与照片（Issue #166）；
@@ -5136,6 +5137,7 @@ fun WenwenApp(
                         isDemo = demoSession,
                         onRetry = { retryRoomItems() },
                         photoFileFor = photoFileFor,
+                        reduceMotion = reduceMotion,
                     )
                 }
             } else if (route == WenwenRoute.EditItem) {

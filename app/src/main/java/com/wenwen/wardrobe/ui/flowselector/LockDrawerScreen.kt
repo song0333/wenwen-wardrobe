@@ -1,12 +1,14 @@
 package com.wenwen.wardrobe.ui.flowselector
 
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,10 +61,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
+import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
+import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -72,7 +81,12 @@ import kotlinx.coroutines.launch
  * 几何（361x800 设计图实测）：预览卡 y92 高 378，抽屉 y530 高 270 顶圆角 24，
  * 行高 50，主按钮 y716 高 48。设计图第三行与主按钮重叠，
  * 实现改为行列表在抽屉内纵向滚动、主按钮固定，偏差在 PR 登记待裁决。
- * 拖拽只挂抽屉把手，行列表自己滚动，手势不冲突。
+ * 拖拽只挂抽屉把手，行列表自己滚动，手势不冲突。把手下拉
+ * 抽屉跟手位移（Issue #386）：位移达到 72dp 或向下轻扫
+ * （800dp/s 加最小位移 12dp）松手关闭并播 160ms 移出动画，
+ * 未达到 spring 回弹，取消只回弹不关闭，向上钳制原位；
+ * 静止位移精确为零，截图基准不漂移。减少动效保留跟手，
+ * 结算无动画直接归位或关闭。
  */
 @Composable
 fun LockDrawerScreen(
@@ -103,9 +117,72 @@ fun LockDrawerScreen(
     onRetry: () -> Unit = {},
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
     photoFileFor: (String) -> java.io.File? = { null },
+    /** 减少动效：保留跟手，松手结算不播动画（Issue #386）。 */
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val scope = rememberCoroutineScope()
+    // 抽屉跟手位移与结算（Issue #386）：offset 只作用绘制变换，
+    // 不改布局几何；关闭动画视为已提交，防重复拖动与重复退出。
+    val density = LocalDensity.current
+    val drawerHeightPx = with(density) { 270.dp.toPx() }
+    val dismissThresholdPx =
+        with(density) { DRAWER_DISMISS_DISTANCE_DP.dp.toPx() }
+    val dismissVelocityPxPerSec =
+        with(density) { DRAWER_DISMISS_VELOCITY_DP_PER_SEC.dp.toPx() }
+    val flingMinDistancePx =
+        with(density) { DRAWER_FLING_MIN_DISTANCE_DP.dp.toPx() }
+    var drawerOffsetPx by remember { mutableFloatStateOf(0f) }
+    var drawerClosing by remember { mutableStateOf(false) }
+    var drawerJob by remember { mutableStateOf<Job?>(null) }
+    val velocityState = remember { PointerVelocityState() }
+    fun settleDrawer(dismiss: Boolean, velocityYPxPerSec: Float) {
+        if (drawerClosing) return
+        drawerJob?.cancel()
+        if (reduceMotion) {
+            if (dismiss) {
+                drawerClosing = true
+                onDismiss()
+            } else {
+                drawerOffsetPx = 0f
+            }
+            return
+        }
+        if (dismiss) {
+            drawerClosing = true
+            drawerJob = scope.launch {
+                animate(
+                    drawerOffsetPx,
+                    drawerHeightPx,
+                    animationSpec = tween(
+                        DRAWER_DISMISS_DURATION_MS,
+                        easing = FastOutLinearInEasing,
+                    ),
+                ) { v, _ -> drawerOffsetPx = v }
+                // 移出完成才退出，offset 保持终点不复位，
+                // 避免关闭前闪回；取消动画不走这里。
+                onDismiss()
+            }
+        } else {
+            drawerJob = scope.launch {
+                animate(
+                    drawerOffsetPx,
+                    0f,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
+                    initialVelocity = velocityYPxPerSec,
+                ) { v, _ ->
+                    drawerOffsetPx = v.coerceIn(0f, drawerHeightPx)
+                }
+                drawerOffsetPx = 0f
+            }
+        }
+    }
+    fun dismissDrawerOnce() {
+        if (drawerClosing) return
+        drawerClosing = true
+        drawerJob?.cancel()
+        onDismiss()
+    }
     val state = initialState
     val contentItems = (state as? LockUiState.Content)?.items
     // 控制器只建一次：单品列表变化走 updateItems 保留勾选，
@@ -345,9 +422,11 @@ fun LockDrawerScreen(
             )
         }
 
-        // 底部抽屉：y530 起高 270，贴底，顶圆角 24
+        // 底部抽屉：y530 起高 270，贴底，顶圆角 24；
+        // 跟手位移只走绘制变换，静止为零不改几何。
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)
+                .graphicsLayer { translationY = drawerOffsetPx }
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(colors.pageBackground)
                 .border(
@@ -357,22 +436,54 @@ fun LockDrawerScreen(
                 )
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
-            var dragTotal by remember { mutableStateOf(0f) }
             // 视觉把手 4dp 在 20dp 区内居中；拖拽/关闭热区扩到 44dp 覆盖标题上方空白，
             // 几何不变。TalkBack 可直接执行关闭，不只靠拖拽。
+            // 用 detectVerticalDragGestures 而非 draggable：取消与
+            // 正常松手可确定性区分（draggable 无 onDragCancel，
+            // 靠交互流区分有竞态），速度由只读观察器采样。
             Box(
                 Modifier.fillMaxWidth().height(44.dp)
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta -> dragTotal += delta },
-                        onDragStopped = {
-                            if (dragTotal > 60f) onDismiss()
-                            dragTotal = 0f
-                        },
-                    )
+                    .observePointerVelocity(velocityState)
+                    .pointerInput(dismissThresholdPx, reduceMotion) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                // 回弹中接住抽屉：先取消回弹动画，
+                                // 基于当前 offset 继续跟手。
+                                if (!drawerClosing) drawerJob?.cancel()
+                            },
+                            onDragEnd = {
+                                if (!drawerClosing) {
+                                    settleDrawer(
+                                        dismiss = lockDrawerDismissDecision(
+                                            offsetPx = drawerOffsetPx,
+                                            velocityPxPerSec =
+                                                velocityState.velocity.y,
+                                            thresholdPx = dismissThresholdPx,
+                                            flingVelocityThresholdPxPerSec =
+                                                dismissVelocityPxPerSec,
+                                            minFlingDistancePx =
+                                                flingMinDistancePx,
+                                        ),
+                                        velocityYPxPerSec =
+                                            velocityState.velocity.y,
+                                    )
+                                }
+                            },
+                            onDragCancel = {
+                                // 取消永不关闭，只回弹。
+                                if (!drawerClosing) settleDrawer(false, 0f)
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            if (!drawerClosing) {
+                                drawerOffsetPx = (drawerOffsetPx + dragAmount)
+                                    .coerceIn(0f, drawerHeightPx)
+                            }
+                        }
+                    }
                     .semantics {
                         contentDescription = "抽屉把手，下滑关闭"
-                        onClick(label = "关闭抽屉") { onDismiss(); true }
+                        onClick(label = "关闭抽屉") { dismissDrawerOnce(); true }
                     },
                 contentAlignment = Alignment.TopCenter,
             ) {

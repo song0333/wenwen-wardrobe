@@ -560,6 +560,46 @@ sealed interface LockUiState {
 }
 
 /**
+ * 锁定抽屉关闭手感常量（Issue #386，codex 讨论定版）。
+ * 位移阈值与卡片同为 72dp 但语义独立，不共用卡片常量名；
+ * 向下轻扫 800dp/s 加最小位移 12dp。原实现阈值写死 60 像素
+ * （高密度屏约 17dp）且拖动不作用位移，本轮改为跟手加 dp 口径。
+ */
+const val DRAWER_DISMISS_DISTANCE_DP: Float = 72f
+const val DRAWER_DISMISS_VELOCITY_DP_PER_SEC: Float = 800f
+const val DRAWER_FLING_MIN_DISTANCE_DP: Float = 12f
+const val DRAWER_DISMISS_DURATION_MS: Int = 160
+
+/**
+ * 抽屉松手是否关闭，纯逻辑方便单元测试。只对正常松手调用，
+ * 取消不进此函数、永不关闭。位移达到阈值即关闭（松手强向上
+ * 也不否决，想撤回须在释放前把位移拉回阈值以下，与卡片
+ * 强反向否决语义不同）；或位移达到最小距离且向下速度达到
+ * 轻扫阈值。速度带符号，向下为正。阈值由界面按密度换算。
+ */
+fun lockDrawerDismissDecision(
+    offsetPx: Float,
+    velocityPxPerSec: Float,
+    thresholdPx: Float,
+    flingVelocityThresholdPxPerSec: Float,
+    minFlingDistancePx: Float,
+): Boolean {
+    if (!offsetPx.isFinite() || !thresholdPx.isFinite() || thresholdPx <= 0f) {
+        return false
+    }
+    if (offsetPx >= thresholdPx) return true
+    if (!velocityPxPerSec.isFinite() ||
+        !flingVelocityThresholdPxPerSec.isFinite() ||
+        flingVelocityThresholdPxPerSec <= 0f ||
+        !minFlingDistancePx.isFinite() || minFlingDistancePx <= 0f
+    ) {
+        return false
+    }
+    return offsetPx >= minFlingDistancePx &&
+        velocityPxPerSec >= flingVelocityThresholdPxPerSec
+}
+
+/**
  * 19 锁定抽屉纯逻辑。
  * 多件可锁定，解除即时生效并立刻重算可组合；
  * 应用按整组一次提交，失败保留全部勾选、不部分保存；

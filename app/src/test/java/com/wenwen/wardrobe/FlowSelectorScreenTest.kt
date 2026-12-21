@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.wenwen.wardrobe.ui.flowselector.DemoSelectorFilters
@@ -308,6 +310,64 @@ class FlowSelectorScreenTest {
         composeRule.onNodeWithText("去录入衣服").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
+    }
+
+    @Test fun lockDrawerHandleDragDownDismisses() {
+        // Issue #386：把手下拉跟手，位移过阈值松手关闭一次。
+        var dismissCount = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onDismiss = { dismissCount++ },
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("抽屉把手，下滑关闭")
+            .performTouchInput {
+                // 把手热区只有 44dp，须滑出节点边界才过 72dp 阈值
+                swipeDown(
+                    startY = centerY,
+                    endY = centerY + 300f,
+                    durationMillis = 300,
+                )
+            }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test fun lockDrawerHandleSmallDragReboundsWithoutDismiss() {
+        // 小位移慢拖松手回弹，不关闭，抽屉内容仍在。
+        var dismissCount = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                LockDrawerScreen(
+                    onBack = {},
+                    initialState = LockUiState.Content(demoLockItems()),
+                    initialLockedIds = DemoLockedIds,
+                    canCombine = { true },
+                    applyLocks = { true },
+                    onDismiss = { dismissCount++ },
+                    isDemo = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("抽屉把手，下滑关闭")
+            .performTouchInput {
+                swipeDown(
+                    startY = centerY,
+                    endY = centerY + 30f,
+                    durationMillis = 1000,
+                )
+            }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("锁定喜欢的单品").assertIsDisplayed()
     }
 
     @Test fun lockDrawerProductionDefaultIsEmptyNotDemo() {

@@ -247,7 +247,7 @@ object WenwenTokens {
         // 既有数值并在组件内命名，不为凑五档改观感。不同语义不得
         // 仅因数值相同共用同一常量。框架默认动效单独登记不强替换。
         const val durationFast: Int = 200       // 公共预设，当前生产引用 0
-        const val durationFeedback: Int = 240   // 喜欢反馈、洗牌飞出、今日提示淡入
+        const val durationFeedback: Int = 240   // 喜欢反馈、今日提示淡入（洗牌结算归 #386 手势常量 180）
         const val durationStandard: Int = 280   // 公共预设；页面淡入走 WenwenTransitions.ENTER_FADE_MS
         const val durationSwap: Int = 320       // 换一套等待与过渡
         const val durationProgress: Int = 480   // 公共预设，当前生产引用 0

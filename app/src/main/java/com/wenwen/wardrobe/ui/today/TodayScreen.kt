@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.BiasAlignment
@@ -77,6 +78,13 @@ import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.gesture.CARD_COMMIT_DISTANCE_DP
+import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_MIN_DISTANCE_DP
+import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_VELOCITY_DP_PER_SEC
+import com.wenwen.wardrobe.ui.gesture.CARD_SETTLE_DURATION_MS
+import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
+import com.wenwen.wardrobe.ui.gesture.cardRotationDegrees
+import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -880,10 +888,10 @@ private fun TodayOutfitSection(
 private const val BOOKMARK_PULSE_LEG_MS: Int = 80
 
 /**
- * 叠卡手势结束后的结算时长：当前是固定时长 tween，不是速度驱动的
- * 弹簧或惯性模型；速度判断与手感调整归 Issue #386，本项不改数值。
+ * 叠卡手势结算时长已收敛到 ui/gesture 共享常量
+ * CARD_SETTLE_DURATION_MS（Issue #386，与洗牌同为 180ms
+ * 固定 tween；速度只参与提交判定，不驱动结算动画）。
  */
-private const val CARD_GESTURE_SETTLE_MS: Int = 180
 
 /**
  * 收藏书签按钮（Issue #363）：仓内共享集书签图标（亮暗同尺寸，
@@ -994,7 +1002,10 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
  * 松手未过阈值回弹，过阈值飞出并收集喜好。静止时标记不挡图。
  * 演示素材照片不随暗色变暗，亮暗共用同一张。
  * 外框高 280，前面卡片高 268（Issue #363 主卡预算 264-280dp），
- * 背层在底部露边；滑动阈值水平 72dp 防与纵滚冲突。
+ * 背层在底部露边；滑动阈值水平 72dp 防与纵滚冲突（历史 56dp
+ * 已被 #363 取代，Issue #386 统一登记）。轻扫同向速度达到
+ * 1000dp/s 且位移达到 24dp 也提交，强反向松手回弹不提交；
+ * 旋转按卡宽比例钳制正负 5 度，不再在阈值处饱和。
  */
 @Composable
 private fun TryOnHero(
@@ -1009,9 +1020,17 @@ private fun TryOnHero(
     val colors = LocalWenwenColors.current
     val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 72.dp.toPx() }
+    val swipeThresholdPx = with(density) { CARD_COMMIT_DISTANCE_DP.dp.toPx() }
+    val flickVelocityPxPerSec =
+        with(density) { CARD_FLICK_VELOCITY_DP_PER_SEC.dp.toPx() }
+    val flickMinDistancePx =
+        with(density) { CARD_FLICK_MIN_DISTANCE_DP.dp.toPx() }
     val flyOutPx = with(density) { 420.dp.toPx() }
     val scope = rememberCoroutineScope()
+    var cardWidthPx by remember(outfit.id) { mutableIntStateOf(0) }
+    // 速度采样只读观察（Issue #386）：Initial pass 记录
+    // down/move/up，结束判定读 up 快照，停顿松手不误触发。
+    val velocityState = remember(outfit.id) { PointerVelocityState() }
     var dragOffsetPx by remember(outfit.id) { mutableFloatStateOf(0f) }
     var flying by remember(outfit.id) { mutableStateOf(false) }
     // 回弹/飞出动画任务：新手势开始先取消，避免旧动画覆盖新拖动位移（评审 P2）
@@ -1032,7 +1051,7 @@ private fun TryOnHero(
             animate(
                 dragOffsetPx,
                 if (liked) flyOutPx else -flyOutPx,
-                animationSpec = tween(CARD_GESTURE_SETTLE_MS),
+                animationSpec = tween(CARD_SETTLE_DURATION_MS),
             ) { v, _ -> dragOffsetPx = v }
             onSwipe(if (liked) TodaySwipe.LIKE else TodaySwipe.SKIP)
             dragOffsetPx = 0f
@@ -1066,12 +1085,19 @@ private fun TryOnHero(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(268.dp)
+                .onSizeChanged { cardWidthPx = it.width }
                 .graphicsLayer {
                     translationX = dragOffsetPx
-                    rotationZ = (progress * 5f).coerceIn(-8f, 8f)
+                    rotationZ = cardRotationDegrees(
+                        dragOffsetPx,
+                        cardWidthPx.toFloat(),
+                    )
                 }
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.productCardBackground)
+                // 速度只读观察在拖拽识别外层，不消费事件，
+                // 不与纵向滚动竞争（Issue #386）。
+                .observePointerVelocity(velocityState)
                 // 跟手水平拖拽，竖滑仍归页面滚动；判定纯逻辑在
                 // todaySwipeDecision，单测覆盖。松手回弹或飞出。
                 .pointerInput(swipeThresholdPx, outfit.id, reduceMotion) {
@@ -1089,24 +1115,34 @@ private fun TryOnHero(
                             },
                         onDragEnd = {
                             if (reduceMotion) {
-                                val decision =
-                                    todaySwipeDecision(reduceDragPx, swipeThresholdPx)
+                                val decision = todaySwipeDecision(
+                                    reduceDragPx,
+                                    swipeThresholdPx,
+                                    velocityState.velocity.x,
+                                    flickVelocityPxPerSec,
+                                    flickMinDistancePx,
+                                )
                                 if (decision != TodaySwipe.NONE) onSwipe(decision)
                                 reduceDragPx = 0f
                             } else if (!flying) {
-                                val decision =
-                                    todaySwipeDecision(dragOffsetPx, swipeThresholdPx)
+                                val decision = todaySwipeDecision(
+                                    dragOffsetPx,
+                                    swipeThresholdPx,
+                                    velocityState.velocity.x,
+                                    flickVelocityPxPerSec,
+                                    flickMinDistancePx,
+                                )
                                 val from = dragOffsetPx
                                 offsetJob = scope.launch {
                                     if (decision == TodaySwipe.NONE) {
-                                        animate(from, 0f, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
+                                        animate(from, 0f, animationSpec = tween(CARD_SETTLE_DURATION_MS)) { v, _ ->
                                             dragOffsetPx = v
                                         }
                                     } else {
                                         flying = true
                                         val target =
                                             if (decision == TodaySwipe.LIKE) flyOutPx else -flyOutPx
-                                        animate(from, target, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
+                                        animate(from, target, animationSpec = tween(CARD_SETTLE_DURATION_MS)) { v, _ ->
                                             dragOffsetPx = v
                                         }
                                         onSwipe(decision)
@@ -1121,7 +1157,7 @@ private fun TryOnHero(
                             if (!reduceMotion && !flying) {
                                 val from = dragOffsetPx
                                 offsetJob = scope.launch {
-                                    animate(from, 0f, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
+                                    animate(from, 0f, animationSpec = tween(CARD_SETTLE_DURATION_MS)) { v, _ ->
                                         dragOffsetPx = v
                                     }
                                 }
