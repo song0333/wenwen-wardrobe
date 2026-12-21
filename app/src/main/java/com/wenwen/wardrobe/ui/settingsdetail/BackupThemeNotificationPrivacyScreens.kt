@@ -1141,9 +1141,15 @@ private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        withContext(Dispatchers.IO) { logger.clear() }
-                        count = 0
-                        status = "体验日志已清除"
+                        val cleared = withContext(Dispatchers.IO) {
+                            logger.clear()
+                        }
+                        if (cleared) {
+                            count = 0
+                            status = "体验日志已清除"
+                        } else {
+                            status = "清除没成功，日志还在，可以再试一次"
+                        }
                     }
                 }) { Text("清除") }
             },

@@ -202,19 +202,18 @@ open class AnalyticsLogger(
             .toString(2)
     }
 
-    /** 清除全部事件，开关状态不变。从未开启过不建库。 */
-    suspend fun clear() {
-        runCatching {
-            mutex.withLock {
-                if (database != null ||
-                    context.getDatabasePath(AnalyticsDatabase.NAME).exists()
-                ) {
-                    db().analyticsDao().clear()
-                }
-                sessionId = null
+    /** 清除全部事件，开关状态不变。从未开启过不建库。成功返回 true。 */
+    suspend fun clear(): Boolean = runCatching {
+        mutex.withLock {
+            if (database != null ||
+                context.getDatabasePath(AnalyticsDatabase.NAME).exists()
+            ) {
+                db().analyticsDao().clear()
             }
+            sessionId = null
         }
-    }
+        true
+    }.getOrDefault(false)
 
     companion object {
         const val SCHEMA_VERSION = 1

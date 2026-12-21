@@ -2687,6 +2687,10 @@ MyOutfitsShot(
     }
 
     private fun setPrivacyAnalytics(darkTheme: Boolean) {
+        com.wenwen.wardrobe.data.analytics.AnalyticsPrefs.setEnabled(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+            false,
+        )
         val logger = com.wenwen.wardrobe.data.analytics.AnalyticsLogger(
             context = androidx.test.core.app.ApplicationProvider
                 .getApplicationContext(),
