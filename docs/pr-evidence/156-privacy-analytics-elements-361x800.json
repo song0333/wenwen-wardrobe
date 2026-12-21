@@ -1,0 +1,16 @@
+{
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 361
+  },
+  "elements": [
+    {
+      "name": "156 体验日志行",
+      "design": { "x": 20, "y": 262, "w": 321, "h": 64 },
+      "impl": { "x": 20, "y": 262, "w": 321, "h": 64 },
+      "check_fields": ["x", "y", "w", "h"],
+      "basis": "隐私页导出行与清空行之间新增体验日志行，361x800 基准图量测，亮暗同位"
+    }
+  ]
+}
