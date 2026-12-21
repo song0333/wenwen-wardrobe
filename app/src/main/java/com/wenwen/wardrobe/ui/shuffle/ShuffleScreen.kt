@@ -678,7 +678,7 @@ private fun ShuffleHeroPhoto(
                     colors = listOf(
                         colors.productCardBackground,
                         colors.productCardBackground,
-                        WenwenTokens.lightColors.iconBackground,
+                        colors.iconBackground,
                     ),
                 ),
             )
@@ -888,7 +888,7 @@ private fun ShuffleCollageCell(
                 Brush.verticalGradient(
                     colors = listOf(
                         colors.productCardBackground,
-                        WenwenTokens.lightColors.iconBackground,
+                        colors.iconBackground,
                     ),
                 ),
             ),
@@ -972,7 +972,7 @@ private fun ShuffleItemStrip(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     colors.productCardBackground,
-                                    WenwenTokens.lightColors.iconBackground,
+                                    colors.iconBackground,
                                 ),
                             ),
                         )

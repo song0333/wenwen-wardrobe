@@ -79,7 +79,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色保留浅米商品图卡底。 */
+/** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色用暖黑产品卡容器（Issue #369）。 */
 @Composable
 private fun garmentBoxColor() =
     if (LocalWenwenColors.current.surface == WenwenTokens.darkColors.surface) {

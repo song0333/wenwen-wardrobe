@@ -550,7 +550,7 @@ private fun ThumbnailRow(
             Box(
                 Modifier.weight(1f).height(80.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(WenwenTokens.darkColors.productCardBackground),
+                    .background(colors.productCardBackground),
             ) {
                 Column(
                     Modifier.fillMaxSize().padding(top = 10.dp, bottom = 6.dp),
@@ -565,7 +565,7 @@ private fun ThumbnailRow(
                             "失败",
                             style = WenwenTokens.Typography.caption
                                 .copy(fontWeight = FontWeight.SemiBold),
-                            color = WenwenTokens.lightColors.textPrimary,
+                            color = colors.textPrimary,
                         )
                         ShotStatus.READY -> {
                             val bitmap = rememberAsyncPhotoByFile(
@@ -595,7 +595,7 @@ private fun ThumbnailRow(
                     Text(
                         if (shot.status == ShotStatus.RECOGNIZING) "识别中" else shot.label,
                         style = WenwenTokens.Typography.micro,
-                        color = WenwenTokens.lightColors.textSecondary,
+                        color = colors.textSecondary,
                     )
                 }
                 // 移除热区 44，视觉只占右上角小字。
@@ -609,7 +609,7 @@ private fun ThumbnailRow(
                     Text(
                         "×",
                         style = WenwenTokens.Typography.body,
-                        color = WenwenTokens.lightColors.textPrimary,
+                        color = colors.textPrimary,
                         modifier = Modifier.padding(end = 6.dp, top = 2.dp),
                     )
                 }

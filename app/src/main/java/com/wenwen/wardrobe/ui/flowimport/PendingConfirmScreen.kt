@@ -82,7 +82,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
  *
  * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
  * 主按钮 y700。裁剪旋转空入口已移除（Issue #234）；衣物占位用共享集 dress 语义图标。
- * 照片卡亮暗都保持浅米底，固定引用 darkColors.productCardBackground 令牌。
+ * 照片大卡底跟随主题容器令牌（Issue #369），56dp 小图衬底保留奶油。
  * 品类行点按开底部拉框，先大品类再子品类，可搜索。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
  */
@@ -1099,7 +1099,7 @@ private fun PendingOverviewRow(
         Box(
             Modifier.size(56.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(WenwenTokens.darkColors.productCardBackground)
+                .background(colors.photoBackdrop)
                 .clickable(role = Role.Button) { onPhotoZoom() }
                 .semantics { contentDescription = "${item.name}的照片，点按放大" },
             contentAlignment = Alignment.Center,
@@ -1213,7 +1213,7 @@ private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
             Box(
                 Modifier.fillMaxWidth().height(400.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(WenwenTokens.darkColors.productCardBackground),
+                    .background(colors.productCardBackground),
                 contentAlignment = Alignment.Center,
             ) {
                 val bitmap = rememberAsyncPhotoByFile(
@@ -1277,7 +1277,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                 Box(
                     Modifier.size(56.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(WenwenTokens.darkColors.productCardBackground)
+                        .background(colors.photoBackdrop)
                         .border(
                             width = if (photo.isCover) 2.dp else 1.dp,
                             color = if (photo.isCover) {
@@ -1366,7 +1366,7 @@ private fun PendingForm(
         Box(
             Modifier.width(84.dp).height(100.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(WenwenTokens.darkColors.productCardBackground)
+                .background(colors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
                 .semantics { contentDescription = "${item.name}的照片，点按放大" },
             contentAlignment = Alignment.Center,
@@ -1395,7 +1395,7 @@ private fun PendingForm(
                     Text(
                         item.name,
                         style = WenwenTokens.Typography.micro,
-                        color = WenwenTokens.lightColors.textSecondary,
+                        color = colors.textSecondary,
                     )
                 }
             }
