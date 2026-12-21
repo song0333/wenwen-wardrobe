@@ -278,7 +278,7 @@
 | 08 单品详情 | 大图卡 | 20 | 52 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
 | 08 单品详情 | 常搭组合 | 20 | 443 | 321 | 124 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 154.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y441-548、标签在其下 |
 | 08 单品详情 | 主按钮 | 20 | 581 | 321 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
-| 08 单品详情 | 次级动作 | 20 | 635 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
+| 08 单品详情 | 次级动作 | 20 | 637 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
 | 08 单品详情 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏 |
 
 ### 09 设置页
