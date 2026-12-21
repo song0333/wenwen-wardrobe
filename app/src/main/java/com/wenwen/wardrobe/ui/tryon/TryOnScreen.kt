@@ -79,6 +79,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
@@ -197,6 +198,16 @@ fun TryOnScreen(
     LaunchedEffect(semiAuto) {
         if (semiAuto != null) {
             semiRecords = withContext(Dispatchers.IO) { semiAuto.records() }
+            // 到期前 7 天提醒（Issue #402）：只提示不阻断使用。
+            val freshness = withContext(Dispatchers.IO) {
+                semiAuto.configFreshness(System.currentTimeMillis())
+            }
+            if (freshness == TryOnConfigImport.ConfigFreshness.EXPIRING_SOON &&
+                queueNotice == null
+            ) {
+                queueNotice = "试穿配置将在 7 天内过期，请尽快到隐私与数据" +
+                    "导入新配置文件。提醒期间仍可正常使用。"
+            }
         }
     }
     fun reloadSemi() {
@@ -358,17 +369,29 @@ fun TryOnScreen(
     fun requestSemiUpload() {
         val semi = semiAuto ?: return
         queueScope.launch {
-            val (consented, configured, hasPerson) = withContext(Dispatchers.IO) {
+            val (consented, freshness, hasPerson) = withContext(Dispatchers.IO) {
                 Triple(
                     semi.consent().isConsented,
-                    semi.config().isConfigured,
+                    semi.configFreshness(System.currentTimeMillis()),
                     semi.hasPersonPhoto(),
                 )
             }
             when {
-                !configured -> queueNotice =
-                    "试穿队列还没配置好，照片没有发出去。" +
-                        "到隐私与数据里填队列地址和令牌，也可以改走手动转发。"
+                // 未配置或已过期只直达隐私与数据配置区（Issue #402），
+                // 试穿页不内嵌第二套导入或填写表单。
+                freshness == TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED ||
+                    freshness == TryOnConfigImport.ConfigFreshness.EXPIRED -> {
+                    queueNotice = if (
+                        freshness == TryOnConfigImport.ConfigFreshness.EXPIRED
+                    ) {
+                        "试穿配置已过期，照片没有发出去。去隐私与数据导入新配置文件，" +
+                            "或改走手动转发。"
+                    } else {
+                        "试穿队列还没配置好，照片没有发出去。去隐私与数据导入配置文件，" +
+                            "或改走手动转发。"
+                    }
+                    onNavigate(WenwenRoute.PrivacySettings)
+                }
                 !consented -> showConsent = true
                 !hasPerson -> {
                     pendingSemiUpload = true

@@ -107,9 +107,20 @@ class TryOnSemiAutoStore(
     fun loadConfig(): TryOnSemiAuto.Config {
         val props = readProps(configFile)
         val token = props["tokenEnc"]?.let { cipher.decrypt(it) } ?: ""
-        return TryOnSemiAuto.Config(baseUrl = props["baseUrl"] ?: "", token = token)
+        return TryOnSemiAuto.Config(
+            baseUrl = props["baseUrl"] ?: "",
+            token = token,
+            expiresAtMillis = props["expiresAtMillis"]?.toLongOrNull(),
+            keyId = props["keyId"]?.takeIf { it.isNotBlank() },
+            issuer = props["issuer"]?.takeIf { it.isNotBlank() },
+        )
     }
 
+    /**
+     * 一次写全再原子 rename：导入三步全绿后调用即原子替换旧配置，
+     * 中途失败旧文件原样。元数据为空就不写，手动保存不继承旧导入
+     * 配置的有效期与钥标识（Issue #402）。令牌只存密文，不存明文副本。
+     */
     @Synchronized
     fun saveConfig(config: TryOnSemiAuto.Config) {
         dir.mkdirs()
@@ -117,6 +128,15 @@ class TryOnSemiAutoStore(
             append("baseUrl=").append(TryOnSemiAuto.normalizedBaseUrl(config.baseUrl)).append('\n')
             if (config.token.isNotBlank()) {
                 append("tokenEnc=").append(cipher.encrypt(config.token.trim())).append('\n')
+            }
+            config.expiresAtMillis?.let {
+                append("expiresAtMillis=").append(it).append('\n')
+            }
+            config.keyId?.takeIf { it.isNotBlank() }?.let {
+                append("keyId=").append(it).append('\n')
+            }
+            config.issuer?.takeIf { it.isNotBlank() }?.let {
+                append("issuer=").append(it).append('\n')
             }
         }
         writeAtomic(configFile, text)
@@ -346,12 +366,31 @@ class TryOnSemiAutoStore(
         }
     }
 
+    /**
+     * 同目录临时文件写全、刷盘后原子移动替换（Issue #402）：替换失败
+     * 旧文件原样保留，绝不先删旧文件再改名。导入三步全绿后的单次
+     * saveConfig 靠这里保证不出现半替换状态。
+     */
     private fun writeAtomic(file: File, text: String) {
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            check(tmp.renameTo(file)) { "保存失败" }
+        java.io.FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.flush()
+            out.fd.sync()
+        }
+        try {
+            java.nio.file.Files.move(
+                tmp.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+            // 同目录移动在 Android 上即 rename；不支持原子标记时退回
+            // 普通移动，仍是单次 rename，不先删旧文件。
+            java.nio.file.Files.move(
+                tmp.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
         }
     }
 

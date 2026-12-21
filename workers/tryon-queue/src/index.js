@@ -662,21 +662,26 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     const windowStart = Math.floor(nowMs / 60000);
     // Global per-role bucket plus a per-route-class/per-device
     // bucket: either one tripping returns 429 + Retry-After.
-    const keys = [
-      `${role}:all::${windowStart}`,
-      `${role}:${routeClass}:${deviceKey}:${windowStart}`,
+    // Health probing is capped tighter (30/min, #402). Buckets are
+    // per-isolate memory, a soft abuse brake, not a hard quota.
+    const buckets = [
+      [`${role}:all::${windowStart}`, cfg.rateLimitPerMinute],
+      [`${role}:${routeClass}:${deviceKey}:${windowStart}`,
+        routeClass === "health"
+          ? Math.min(30, cfg.rateLimitPerMinute)
+          : cfg.rateLimitPerMinute],
     ];
-    let count = 0;
-    for (const key of keys) {
+    let limited = false;
+    for (const [key, limit] of buckets) {
       const next = (rateBuckets.get(key) ?? 0) + 1;
       rateBuckets.set(key, next);
-      count = Math.max(count, next);
+      if (next > limit) limited = true;
     }
     if (rateBuckets.size > 5000) {
       for (const k of rateBuckets.keys())
         if (!k.endsWith(`:${windowStart}`)) rateBuckets.delete(k);
     }
-    if (count > cfg.rateLimitPerMinute) throw err.rateLimited();
+    if (limited) throw err.rateLimited();
   }
 
   async function authenticate(request, requiredRole, action = "general") {
@@ -715,7 +720,10 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (role !== requiredRole) throw err.forbidden();
     if (role === "operator" && scope !== "all" && scope !== action)
       throw err.forbidden();
-    return role;
+    // Token hash only, for rate-limit bucketing (#402 health). The
+    // raw token never leaves this function and is never logged.
+    const tokenHash = await sha256Hex(encoder.encode(presented));
+    return { role, tokenHash };
   }
 
   async function audit(action, jobId, actorRole, nowMs) {
@@ -1754,6 +1762,32 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   // operator action class. Anything else is the same 404 shape, so
   // the API surface cannot grow by accident and ids are not probed.
   const ROUTES = [
+    // Read-only connectivity check (#402): APP role only, no device
+    // credential, no enrollment, no job, no consent write, no photo.
+    // Coarse answer only: available, or unavailable while the kill
+    // switch pauses new uploads or the daily quota is exhausted.
+    // Never leaks switch state, remaining quota, or queue internals.
+    { method: "GET", seg: ["v1", "health"], role: "app", cls: "health",
+      run: async (_req, _p, nowMs) => {
+        if (cfg.killSwitch)
+          return jsonResponse(503, { status: "unavailable" });
+        // Daily quota exhausted means new jobs cannot be created.
+        // Read-only probe; a store that cannot answer fails closed
+        // instead of reporting available.
+        if (!store.supportsUsage || typeof store.readUsage !== "function")
+          return jsonResponse(503, { status: "unavailable" });
+        let usage;
+        try {
+          usage = await store.readUsage(
+            new Date(nowMs).toISOString().slice(0, 10));
+        } catch {
+          return jsonResponse(503, { status: "unavailable" });
+        }
+        if (!usage || usage.jobs >= cfg.maxJobsPerDay ||
+            usage.bytes >= cfg.maxBytesPerDay)
+          return jsonResponse(503, { status: "unavailable" });
+        return jsonResponse(200, { status: "available" });
+      } },
     { method: "POST", seg: ["v1", "devices", "enroll"], role: "app", cls: "device",
       run: (req, _p, nowMs) => enrollDevice(req, nowMs) },
     { method: "POST", seg: ["v1", "requests"], role: "app", cls: "create",
@@ -1833,11 +1867,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // Authenticate against the matched route's role; unmatched
       // paths still require a valid app token before the 404, so
       // route probing without credentials reveals nothing.
-      const role = await authenticate(
+      const { role, tokenHash } = await authenticate(
         request, matched?.route.role ?? "app", matched?.route.action ?? "general");
       const deviceKey = request.headers.get("x-device-id") ?? "";
-      checkRateLimit(role, nowMs, matched?.route.cls ?? "unknown",
-        DEVICE_ID_PATTERN.test(deviceKey) ? deviceKey : "");
+      // Health has no device credential by design (#402): its bucket
+      // is keyed by client IP plus the authenticated token's hash, so
+      // one source cannot probe unboundedly. Neither is stored/logged.
+      let rateKey = DEVICE_ID_PATTERN.test(deviceKey) ? deviceKey : "";
+      if (matched?.route.cls === "health") {
+        const ip = request.headers.get("cf-connecting-ip") ?? "";
+        rateKey = await sha256Hex(encoder.encode(`${ip}|${tokenHash}`));
+      }
+      checkRateLimit(role, nowMs, matched?.route.cls ?? "unknown", rateKey);
       if (!matched) throw err.notFound();
       return await matched.route.run(request, matched.params, nowMs);
     } catch (e) {

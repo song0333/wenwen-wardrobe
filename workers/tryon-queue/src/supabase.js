@@ -22,7 +22,7 @@ export const SUPABASE_BUCKET = "tryon-private";
 
 // The complete whitelist of PostgREST tables this adapter may read.
 // Writes go through RPC functions only, except audit inserts.
-const READABLE_TABLES = new Set(["tryon_jobs", "pending_deletes", "photo_markers", "tryon_consents"]);
+const READABLE_TABLES = new Set(["tryon_jobs", "pending_deletes", "photo_markers", "tryon_consents", "tryon_usage_daily"]);
 // tryon_devices is deliberately NOT readable: credential hashes are
 // only ever compared inside SQL RPCs, never returned to the Worker.
 const RPC_FUNCTIONS = new Set([
@@ -387,6 +387,16 @@ export class SupabaseStore {
       p_max_jobs: maxJobs, p_max_bytes: maxBytes,
     });
     return out === true;
+  }
+
+  /** Read-only daily usage for the health check (#402); never writes. */
+  async readUsage(day) {
+    const rows = await this.select(
+      "tryon_usage_daily",
+      `select=jobs,bytes&day=eq.${encodeURIComponent(day)}&limit=1`,
+    );
+    const row = rows?.[0] ?? null;
+    return { jobs: Number(row?.jobs ?? 0), bytes: Number(row?.bytes ?? 0) };
   }
 
   // ----------------------------------------------------------- markers

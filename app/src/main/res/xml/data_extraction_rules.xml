@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 旧版身高体重偏好已退役（Issue #132）：云备份与设备迁移都排除 body-info -->
+<!-- 旧版身高体重偏好已退役（Issue #132）：云备份与设备迁移都排除 body-info。
+     试穿半自动目录（加密令牌、同意、设备凭据、人物照，Issue #402）
+     两段都整目录排除。 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="body-info.xml" />
+        <exclude domain="file" path="tryon-semi-auto/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="body-info.xml" />
+        <exclude domain="file" path="tryon-semi-auto/" />
     </device-transfer>
 </data-extraction-rules>

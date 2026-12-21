@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.tryon
 
 import com.wenwen.wardrobe.data.tryon.TryOnCacheConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
+import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnMarkerState
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarker
@@ -68,6 +69,33 @@ class TryOnSemiAutoController(
 
     fun config(): TryOnSemiAuto.Config = store.loadConfig()
     fun saveConfig(config: TryOnSemiAuto.Config) = store.saveConfig(config)
+
+    /** 已保存配置的过期状态（Issue #402）：7 天内提醒、到期暂停新建。 */
+    fun configFreshness(nowMillis: Long): TryOnConfigImport.ConfigFreshness =
+        TryOnConfigImport.freshness(config(), nowMillis)
+
+    /**
+     * 导入暂存配置（Issue #402）：先对暂存地址与令牌自动跑连通性
+     * 三步，全绿才一次写入原子替换旧配置；任一步失败丢弃暂存，
+     * 旧配置原样保留。导入不触碰同意记录与设备凭据。
+     * 返回三步结果，界面据此展示步骤与失败分类。
+     */
+    fun importStagedConfig(
+        staged: TryOnConfigImport.StagedConfig,
+    ): TryOnConfigImport.HealthResult = synchronized(lock) {
+        val health = client.healthCheck(staged.queueUrl, staged.token)
+        if (health.allPassed) {
+            store.saveConfig(staged.toConfig())
+        }
+        health
+    }
+
+    /** 对已保存配置重新测试连通性三步，只读，不改配置与同意。 */
+    fun testConnection(): TryOnConfigImport.HealthResult {
+        val current = config()
+        if (!current.isConfigured) return TryOnConfigImport.mapHealth(null, "")
+        return client.healthCheck(current.baseUrl, current.token)
+    }
     fun consent(): TryOnConsentRecord = store.loadConsent()
     fun recordConsent(nowMillis: Long): TryOnConsentRecord = store.recordConsent(nowMillis)
     fun hasPersonPhoto(): Boolean = store.hasPersonPhoto()
@@ -410,8 +438,18 @@ class TryOnSemiAutoController(
         }
         if (!config().isConfigured) {
             return Outcome.Failed(
-                "试穿队列还没配置好，照片没有发出去。到隐私与数据里填队列地址和令牌，" +
+                "试穿队列还没配置好，照片没有发出去。到隐私与数据里导入配置文件或手动填写，" +
                     "也可以改走手动转发",
+            )
+        }
+        // 导入配置到期只暂停新建上传（Issue #402）：已建单的轮询、
+        // 取消、ack 不走这里，不被过期阻断；同意与设备凭据不级联。
+        if (configFreshness(nowMillis) ==
+            TryOnConfigImport.ConfigFreshness.EXPIRED
+        ) {
+            return Outcome.Failed(
+                "试穿配置已过期，照片没有发出去。请到隐私与数据里导入新配置文件，" +
+                    "或用手动转发",
             )
         }
         val existing = store.recordFor(request.id)
