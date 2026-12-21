@@ -170,6 +170,9 @@ import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.data.photo.importFromUri
 import com.wenwen.wardrobe.data.photo.importFromUriWithQuality
+import com.wenwen.wardrobe.data.analytics.AnalyticsEvent
+import com.wenwen.wardrobe.data.analytics.AnalyticsEventName
+import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
 import com.wenwen.wardrobe.data.photo.nearDuplicateWarningFor
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CameraAccess
@@ -253,6 +256,8 @@ fun WenwenApp(
     wearRecordRepository: WearRecordRepository? = null,
     /** 06/16/17 录入照片仓库。生产由 MainActivity 注入；为空保持演示接线。 */
     photoStore: PhotoStore? = null,
+    /** 本地埋点（Issue #156）：生产注入，演示与截图为空不记录。 */
+    analyticsLogger: AnalyticsLogger? = null,
     /** 识别适配层。当前模拟识别带演示标签，真 AI 后续换实现。 */
     recognizer: ClothingRecognizer = MockClothingRecognizer(),
     /** 待确认队列存储注入点，测试用；生产默认 app 私有文件。 */
@@ -283,6 +288,16 @@ fun WenwenApp(
     dateLine: String? = null,
 ) {
     val context = LocalContext.current
+    // 本地埋点（Issue #156 A2）：演示会话不记录，业务成功后才发，
+    // 写失败由日志器静默丢弃不影响业务。
+    fun logAnalytics(
+        name: AnalyticsEventName,
+        props: Map<String, Any?> = emptyMap(),
+        durationMs: Long? = null,
+    ) {
+        if (demoSession) return
+        analyticsLogger?.log(AnalyticsEvent(name, props, durationMs))
+    }
     // 导航状态可保存（Issue #183、#291）：四 Tab 独立栈，进程被杀恢复上次
     // Tab 与二级页；恢复数据损坏回今日根页。initialEntry 只在没有
     // 恢复数据时作初值，测试与预览传二级页仍直达该页。
@@ -580,6 +595,14 @@ fun WenwenApp(
                         if (updated == null) {
                             "这套已经不在衣橱搭配里了，没存上。"
                         } else {
+                            logAnalytics(
+                                if (favorite != null) {
+                                    AnalyticsEventName.FAVORITE_TOGGLED
+                                } else {
+                                    AnalyticsEventName.LIKE_TOGGLED
+                                },
+                                mapOf("target" to "outfit", "on" to target),
+                            )
                             null
                         }
                     }
@@ -595,6 +618,14 @@ fun WenwenApp(
                                 isFavorite = favorite ?: outfit.isFavorite,
                                 isLiked = liked ?: outfit.isLiked,
                             ),
+                        )
+                        logAnalytics(
+                            if (favorite != null) {
+                                AnalyticsEventName.FAVORITE_TOGGLED
+                            } else {
+                                AnalyticsEventName.LIKE_TOGGLED
+                            },
+                            mapOf("target" to "outfit", "on" to target),
                         )
                         null
                     }
@@ -983,6 +1014,15 @@ fun WenwenApp(
     // 备份/恢复/导出/清空走 BackupService 真执行；database 为空（预览/测试）
     // 时 executionWired=false，页面明示未接线，不报成功。
     val scope = rememberCoroutineScope()
+    LaunchedEffect(analyticsLogger) {
+        if (!demoSession && analyticsLogger != null) {
+            analyticsLogger.pruneOnColdStart()
+            logAnalytics(
+                AnalyticsEventName.SESSION_STARTED,
+                mapOf("entry" to "launcher"),
+            )
+        }
+    }
     // 今日/洗牌右滑喜欢整套落库（Issue #168）：已有同组单品的搭配只改
     // 喜欢标记，收藏标记不动；没有才新建确定性 id 的喜欢搭配。
     // liked=false 只来自洗牌心形/抽屉的明确取消喜欢；今日左滑只是
@@ -1237,6 +1277,7 @@ fun WenwenApp(
         val store = photoStore ?: return
         scope.launch {
             intakeMutex.withLock {
+                var intakeStage = "import"
                 try {
                     // 复制之前先把带来源 Uri 的草稿落盘，并按实际
                     // 落盘的最新快照确认这一件仍带这个来源引用：
@@ -1324,6 +1365,7 @@ fun WenwenApp(
                         }
                         persistDraftAwait(intakeShots)
                     }
+                    intakeStage = "recognize"
                     val outcome = recognizer.recognize(imported, source)
                     val recognition = outcome.pending.copy(id = "pending-$shotId")
                     val readyShot = CapturedShot(
@@ -1365,9 +1407,38 @@ fun WenwenApp(
                         }
                         persistDraftAwait(intakeShots)
                     }
+                    logAnalytics(
+                        AnalyticsEventName.INTAKE_COMPLETED,
+                        mapOf(
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
+                            },
+                            "saved_count" to 1,
+                            "needs_confirm_count" to 1,
+                        ),
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: PhotoImportException.QualityRejected) {
+                    logAnalytics(
+                        AnalyticsEventName.INTAKE_FAILED,
+                        mapOf(
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
+                            },
+                            "failure_code" to when (e.kind) {
+                                com.wenwen.wardrobe.data.photo
+                                    .PhotoQualityIssueKind.UNDECODABLE ->
+                                    "undecodable"
+                                else -> "too_small"
+                            },
+                            "stage" to "import",
+                        ),
+                    )
                     // 质检硬拦截（Issue #336）：识别前挡下，不落盘不识别。
                     // 重试同一张必然再失败，只明示原因，移除后换一张。
                     val current = intakeShots.firstOrNull { it.id == shotId }
@@ -1381,6 +1452,18 @@ fun WenwenApp(
                         ),
                     )
                 } catch (e: Exception) {
+                    logAnalytics(
+                        AnalyticsEventName.INTAKE_FAILED,
+                        mapOf(
+                            "source" to when (source) {
+                                CaptureSource.BURST -> "camera"
+                                CaptureSource.ALBUM -> "album"
+                                CaptureSource.WORN_SINGLE -> "worn_single"
+                            },
+                            "failure_code" to "unknown",
+                            "stage" to intakeStage,
+                        ),
+                    )
                     // 失败不丢照片：来源 Uri 留在草稿里落盘，只重试这一件，
                     // 进程重启后仍能重试同一张相机原图。
                     val current = intakeShots.firstOrNull { it.id == shotId }
@@ -1415,6 +1498,17 @@ fun WenwenApp(
             return
         }
         val shotId = IntakeService.newShotId()
+        logAnalytics(
+            AnalyticsEventName.INTAKE_STARTED,
+            mapOf(
+                "source" to when (source) {
+                    CaptureSource.BURST -> "camera"
+                    CaptureSource.ALBUM -> "album"
+                    CaptureSource.WORN_SINGLE -> "worn_single"
+                },
+                "selected_count" to 1,
+            ),
+        )
         val label = "第${intakeShots.size + 1}件"
         intakeShots = intakeShots + CapturedShot(
             id = shotId,
@@ -3412,6 +3506,12 @@ fun WenwenApp(
                         )
                     }
                 }
+                if (result.isSuccess) {
+                    logAnalytics(
+                        AnalyticsEventName.WEAR_CONFIRMED,
+                        mapOf("source" to "finalize", "item_count" to 1),
+                    )
+                }
                 detailExternalMessage = result.exceptionOrNull()?.let {
                     "记录穿着失败，可重试"
                 }
@@ -5388,7 +5488,18 @@ fun WenwenApp(
                     },
                     onConfirmed = {
                         val ok = recorder?.confirm(slots) ?: false
-                        if (ok) demoVersion++
+                        if (ok) {
+                            demoVersion++
+                            if (!isDemoFinalize) {
+                                logAnalytics(
+                                    AnalyticsEventName.WEAR_CONFIRMED,
+                                    mapOf(
+                                        "source" to "finalize",
+                                        "item_count" to slots.size,
+                                    ),
+                                )
+                            }
+                        }
                         ok
                     },
                     onConfirmationCorrected = {

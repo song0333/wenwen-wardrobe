@@ -98,7 +98,7 @@ object AnalyticsPrefs {
  * 埋点日志器：开关关直接返回不建库；开启后异步串行写入，
  * 写失败静默丢弃永不阻塞业务。导出与清除同锁串行。
  */
-class AnalyticsLogger(
+open class AnalyticsLogger(
     private val context: Context,
     private val appVersionCode: Int,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -119,7 +119,7 @@ class AnalyticsLogger(
         database ?: databaseProvider().also { database = it }
 
     /** 记录一条事件。关闭、白名单不过、写失败都静默丢弃。 */
-    fun log(event: AnalyticsEvent) {
+    open fun log(event: AnalyticsEvent) {
         if (!AnalyticsPrefs.isEnabled(context)) return
         val propsJson = AnalyticsProps.encode(event.name, event.props) ?: return
         val duration = event.durationMs?.takeIf { it in 0..MAX_DURATION_MS }

@@ -64,7 +64,7 @@ object AnalyticsProps {
     private val enumValues: Map<String, Set<String>> = mapOf(
         "entry" to setOf("launcher", "notification", "unknown"),
         "source" to setOf(
-            "camera", "album", "batch", "burst", "muse_package",
+            "camera", "album", "batch", "burst", "muse_package", "worn_single",
             "today", "finalize", "tryon",
         ),
         "failure_code" to setOf(
