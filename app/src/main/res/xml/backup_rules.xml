@@ -5,4 +5,9 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="body-info.xml" />
     <exclude domain="file" path="tryon-semi-auto/" />
+    <!-- 本地埋点只存本机（Issue #156）：库与开关偏好都不进系统备份。 -->
+    <exclude domain="database" path="wenwen-analytics.db" />
+    <exclude domain="database" path="wenwen-analytics.db-wal" />
+    <exclude domain="database" path="wenwen-analytics.db-shm" />
+    <exclude domain="sharedpref" path="wenwen-analytics.xml" />
 </full-backup-content>
