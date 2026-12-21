@@ -33,6 +33,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
+import com.wenwen.wardrobe.data.analytics.AnalyticsPrefs
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
@@ -489,6 +492,8 @@ fun PrivacySettingsScreen(
      * 与人物照入口；不注入时页面与基准图不变，默认关闭不影响手动队列。
      */
     semiAuto: TryOnSemiAutoController? = null,
+    /** 本地埋点（Issue #156 B）：宿主注入才显示体验日志区。 */
+    analyticsLogger: AnalyticsLogger? = null,
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
     val controller = binding.controller
@@ -550,6 +555,10 @@ fun PrivacySettingsScreen(
                 SettingsStatusText("导出入口未接线，尚未导出。")
             SettingsOperationResult.IDLE -> Unit
         }
+        if (analyticsLogger != null) {
+            SettingsRowGap()
+            AnalyticsPrivacySection(analyticsLogger)
+        }
         SettingsRowGap()
         SettingsCardRow(
             title = "清空全部数据",
@@ -592,7 +601,7 @@ fun PrivacySettingsScreen(
             text = {
                 Text(
                     "将清空衣橱单品、搭配、穿着记录、照片、回收站、" +
-                        "喜欢和备份快照，不可恢复。" +
+                        "喜欢、体验日志和备份快照，不可恢复。" +
                         "外观与提醒设置保留。清空前建议先备份。",
                 )
             },
@@ -1018,6 +1027,131 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 }
             },
             onDismiss = { showConfig = false },
+        )
+    }
+}
+
+/**
+ * 体验日志区（Issue #156 B）：默认关，首次开启先看说明确认；
+ * 只记闭环动作枚举计数，不记照片名称搜索词；只存本机，
+ * 导出经系统分享由本人决定去向，清除只删日志不改开关。
+ */
+@Composable
+private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(false) }
+    var enabled by remember { mutableStateOf(AnalyticsPrefs.isEnabled(context)) }
+    var count by remember { mutableStateOf(0) }
+    var confirmEnable by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expanded, enabled) {
+        if (expanded) count = logger.count()
+    }
+    SettingsCardRow(
+        title = "体验日志",
+        description = if (enabled) "已开启，只存本机" else "默认关，只存本机",
+        showChevron = true,
+        onClick = { expanded = !expanded },
+    )
+    if (expanded) {
+        SettingsStatusText(
+            "只记录入、穿了、收藏这类动作，不记照片、衣服名称和搜索词。" +
+                "日志只存本机不上传，导出时由你自己分享。共 $count 条。",
+        )
+        SettingsCardRow(
+            title = if (enabled) "关闭体验日志" else "开启体验日志",
+            description = if (enabled) {
+                "关闭后立即停止记录，已有日志保留"
+            } else {
+                "开启前先看说明"
+            },
+            showChevron = true,
+            onClick = {
+                if (enabled) {
+                    AnalyticsPrefs.setEnabled(context, false)
+                    enabled = false
+                    status = "已关闭，已有日志保留，可单独清除"
+                } else {
+                    confirmEnable = true
+                }
+            },
+        )
+        SettingsCardRow(
+            title = "导出体验日志",
+            description = "JSON 文件，分享给谁由你决定",
+            showChevron = true,
+            onClick = {
+                scope.launch {
+                    val json = withContext(Dispatchers.IO) {
+                        logger.exportJson()
+                    }
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TEXT, json)
+                        putExtra(Intent.EXTRA_SUBJECT, "文文衣橱体验日志")
+                    }
+                    context.startActivity(
+                        Intent.createChooser(intent, "导出体验日志"),
+                    )
+                }
+            },
+        )
+        SettingsCardRow(
+            title = "清除体验日志",
+            description = "只删日志，开关状态不变",
+            showChevron = true,
+            onClick = { confirmClear = true },
+        )
+        status?.let { SettingsStatusText(it) }
+    }
+    if (confirmEnable) {
+        AlertDialog(
+            onDismissRequest = { confirmEnable = false },
+            title = { Text("开启体验日志？") },
+            text = {
+                Text(
+                    "只记录录入、穿了、收藏这类动作的次数和结果，" +
+                        "不记录照片、衣服名称和搜索词。日志只存本机，" +
+                        "不上传；导出时由你自己分享，随时可以关闭和清除。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEnable = false
+                    AnalyticsPrefs.setEnabled(context, true)
+                    enabled = true
+                    status = "已开启，只存本机"
+                }) { Text("开启") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEnable = false }) {
+                    Text("先不开")
+                }
+            },
+        )
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清除体验日志？") },
+            text = { Text("将删除全部体验日志，开关状态不变。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { logger.clear() }
+                        count = 0
+                        status = "体验日志已清除"
+                    }
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text("取消")
+                }
+            },
         )
     }
 }
