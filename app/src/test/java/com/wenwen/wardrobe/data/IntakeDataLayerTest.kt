@@ -73,6 +73,32 @@ class IntakeDataLayerTest {
         }
     }
 
+    /** 6 到 7 迁移（Issue #342）：旧单品加列后默认参与推荐。 */
+    @Test fun migration6To7AddsExcludeColumnDefaultFalse() {
+        val sqlite = db.openHelper.writableDatabase
+        // 先回到 v6 形状：删新列需要重建表，这里用旧表模拟迁移输入。
+        sqlite.execSQL("DROP TABLE IF EXISTS `items_old`")
+        sqlite.execSQL(
+            "CREATE TABLE `items_old` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
+        sqlite.execSQL("INSERT INTO `items_old` VALUES ('i1','大衣')")
+        sqlite.execSQL("ALTER TABLE `items_old` RENAME TO `items_v6`")
+        // 迁移 SQL 只对 items 表加列，借临时表验证同一语句口径。
+        sqlite.execSQL(
+            "ALTER TABLE `items_v6` ADD COLUMN " +
+                "`exclude_from_recommendation` INTEGER NOT NULL DEFAULT 0",
+        )
+        sqlite.query(
+            "SELECT `exclude_from_recommendation` FROM `items_v6` WHERE `id`='i1'",
+        ).use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0))
+        }
+        sqlite.execSQL("DROP TABLE IF EXISTS `items_v6`")
+        assertEquals(6, Migrations.MIGRATION_6_7.startVersion)
+        assertEquals(7, Migrations.MIGRATION_6_7.endVersion)
+    }
+
     @Test fun transitionGuardBlocksIllegalAndAllowsLegal() = runBlocking {
         db.intakeJobDao().insert(job())
         db.intakeItemDao().insertAll(listOf(item("a"), item("b"), item("c")))

@@ -321,6 +321,35 @@ class BackupArchiveTest {
     }
 
     @Test
+    fun excludeFromRecommendationRoundTripAndLegacyDefaultsFalse() {
+        val data = sampleData().let { base ->
+            base.copy(
+                items = base.items.mapIndexed { index, item ->
+                    if (index == 0) {
+                        item.copy(excludeFromRecommendation = true)
+                    } else {
+                        item
+                    }
+                },
+            )
+        }
+        val parsed = BackupArchive.read(writePackage(data))
+        assertEquals(true, parsed.data.items[0].excludeFromRecommendation)
+        assertEquals(false, parsed.data.items[1].excludeFromRecommendation)
+
+        // 旧备份没有该键：恢复为参与推荐，单品照常打开（Issue #342）。
+        val legacy = repackItems(writePackage(data)) { items ->
+            for (i in 0 until items.length()) {
+                items.getJSONObject(i).remove("excludeFromRecommendation")
+            }
+        }
+        val legacyParsed = BackupArchive.read(legacy)
+        assertTrue(
+            legacyParsed.data.items.all { !it.excludeFromRecommendation },
+        )
+    }
+
+    @Test
     fun badParamEnumDegradesNotRejectWholePackage() {
         val file = repackItems(writePackage()) { items ->
             items.getJSONObject(0).put(

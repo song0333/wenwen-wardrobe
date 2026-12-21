@@ -91,6 +91,28 @@ class ExcludeRecommendation342Test {
         assertTrue("bottom" in result.itemIds)
     }
 
+    /** 禁推件在洗牌里无替代时移出，不保留（Issue #342 终审 P1）。 */
+    @Test fun reshuffleDropsBannedWithoutReplacement() {
+        val outfit = Outfit(
+            id = "o1",
+            name = "一套",
+            itemIds = listOf("top-banned", "bottom"),
+            lockedItemIds = listOf("bottom"),
+        )
+        val items = listOf(
+            item("top-banned", Category.TOP, excluded = true),
+            item("bottom", Category.BOTTOM),
+        )
+        val result = LockRules.reshuffle(
+            outfit = outfit,
+            itemsById = items.associateBy { it.id },
+            candidatePool = items,
+            random = Random(42),
+            excludedItemIds = setOf("top-banned"),
+        )
+        assertEquals(listOf("bottom"), result.itemIds)
+    }
+
     @Test fun detailSwitchToggles() {
         val controller = ItemDetailController(ItemDetailData())
         assertFalse(controller.data.excludeFromRecommendation)
