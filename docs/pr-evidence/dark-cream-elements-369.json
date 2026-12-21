@@ -229,5 +229,6 @@
       },
       "basis": "设计值: Issue #369容器暖黑几何不变; 实现值: tryon-content-dark.png横条量测"
     }
-  ]
+  ],
+  "note": "9张暗色对比图369-compare-*-dark.png覆盖今日衣橱搭配详情洗牌待确认锁定编辑长按; EditFinalizeWiringTest在CI run 50726277799失败, tona同head单跑PASS, 与令牌无关的flake, 新提交新鲜CI验证"
 }
