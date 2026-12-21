@@ -173,6 +173,29 @@ class TodayScreenTest {
         assertEquals(listOf(true), preferences)
     }
 
+    @Test fun undoCountdownPausesWhileUndoHasSemanticsFocus() {
+        // 终审 P1：TalkBack 焦点停在撤回上时 5 秒倒计时暂停，
+        // 用语义 RequestFocus 模拟无障碍焦点落到撤回。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayScreen(
+                    onNavigate = {},
+                    initialState = TodayUiState.Content(demoDailyOutfits),
+                    isDemo = true,
+                    reduceMotion = true,
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("演示素材，试穿效果，共 5 件单品")
+            .performTouchInput { swipeRight() }
+        composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("撤回刚才的滑动")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.mainClock.advanceTimeBy(6_000)
+        composeRule.onNodeWithContentDescription("撤回刚才的滑动").assertIsDisplayed()
+    }
+
     @Test fun todayLayout363MeasurementsAndFavoriteBookmark() {
         // Issue #363 量测：天气热区 48、双按钮平分高 48 间距 12、
         // 书签热区 48 距右 16、昨日卡首屏露出、收藏提示进反馈槽。

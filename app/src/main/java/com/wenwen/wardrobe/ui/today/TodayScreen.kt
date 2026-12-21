@@ -822,6 +822,13 @@ private fun TodayOutfitSection(
                         .semantics {
                             role = Role.Button
                             contentDescription = "撤回刚才的滑动"
+                            // TalkBack 无障碍焦点停在撤回上同样暂停
+                            // 倒计时（终审 P1）：onFocused 是语义焦点
+                            // 动作，不只靠 Compose 输入焦点。
+                            onFocused {
+                                undoFocused = true
+                                true
+                            }
                         }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
