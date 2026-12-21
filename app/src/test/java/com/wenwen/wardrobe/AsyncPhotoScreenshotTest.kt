@@ -76,21 +76,21 @@ class AsyncPhotoScreenshotTest {
                 photoHash = LOADED_HASH,
                 variant = PhotoVariant.List600,
                 contentDescription = "缓存命中的衣服照片",
-                modifier = Modifier.fillMaxWidth().height(300.dp),
+                modifier = Modifier.fillMaxWidth().height(260.dp),
                 resolver = missingResolver,
             ) { Fallback() }
             AsyncPhoto(
                 photoHash = MISSING_HASH,
                 variant = PhotoVariant.List600,
                 contentDescription = "缺失的衣服照片",
-                modifier = Modifier.fillMaxWidth().height(180.dp),
+                modifier = Modifier.fillMaxWidth().height(160.dp),
                 resolver = missingResolver,
             ) { Fallback() }
             AsyncPhoto(
                 photoHash = null,
                 variant = PhotoVariant.Thumbnail200,
                 contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(120.dp),
+                modifier = Modifier.fillMaxWidth().height(110.dp),
                 resolver = missingResolver,
             ) { Fallback() }
         }
