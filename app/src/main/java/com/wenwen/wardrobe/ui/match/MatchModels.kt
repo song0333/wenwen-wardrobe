@@ -61,6 +61,8 @@ data class MatchItem(
     val photoHash: String? = null,
     /** 真实分类。演示条目缺省取部位分类，裙装和包的推荐语义不被部位吞掉。 */
     val category: Category = slot.category,
+    /** 真实保暖度 1..5（Issue #368），无数据为空。 */
+    val warmth: Int? = null,
 )
 
 /** Room 单品到搭配候选的唯一映射（Issue #165）。不补演示图，照片只带哈希。 */
@@ -72,6 +74,7 @@ fun WardrobeItem.toMatchItem(): MatchItem = MatchItem(
     kind = category.toGarmentKind(),
     photoHash = photoHash.takeIf { it.isNotBlank() },
     category = category,
+    warmth = tagParams?.warmth,
 )
 
 /**
@@ -392,6 +395,8 @@ class MatchController(
                     colorTier = item.colorTier,
                     id = item.id,
                     photoHash = item.photoHash,
+                    category = item.category,
+                    warmth = item.warmth,
                 )
             },
         )

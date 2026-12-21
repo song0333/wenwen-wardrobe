@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.today
 
+import com.wenwen.wardrobe.domain.model.Category
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 
@@ -17,6 +18,10 @@ data class TodayItem(
     val id: String = "",
     /** 真实照片哈希（Issue #169）；演示单品为空，真实单品缺图也为空走占位。 */
     val photoHash: String? = null,
+    /** 真实品类（Issue #368）：试穿分解层名只按它推导，缺失隐藏层名不按位置猜。 */
+    val category: Category? = null,
+    /** 真实保暖度 1..5（Issue #368）：只读单品正式字段，无数据为空整行隐藏，不编造。 */
+    val warmth: Int? = null,
 )
 
 /** 一套今日搭配。理由只给一句话，天气一句带穿衣提示。 */
@@ -519,11 +524,11 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
         weatherLine = "",
         reason = "羊绒大衣配直筒西裤，保暖又利落。",
         items = listOf(
-            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat"),
-            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, id = "top-knit"),
-            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers"),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers"),
-            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote"),
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat", category = Category.OUTERWEAR),
+            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, id = "top-knit", category = Category.TOP),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers", category = Category.BOTTOM),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers", category = Category.SHOES),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -531,11 +536,11 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
         weatherLine = "",
         reason = "米色风衣配牛仔裤，轻便又精神。",
         items = listOf(
-            TodayItem("米色风衣", "米色", GarmentKind.COAT, colorTier = 1, id = "demo2-coat"),
-            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe"),
-            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, id = "bottom-jeans"),
-            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white"),
-            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas"),
+            TodayItem("米色风衣", "米色", GarmentKind.COAT, colorTier = 1, id = "demo2-coat", category = Category.OUTERWEAR),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe", category = Category.TOP),
+            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, id = "bottom-jeans", category = Category.BOTTOM),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white", category = Category.SHOES),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -543,11 +548,11 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
         weatherLine = "",
         reason = "深灰大衣配针织裙，温柔里带一点利落。",
         items = listOf(
-            TodayItem("深灰大衣", "深灰", GarmentKind.COAT, colorTier = 3, id = "demo3-coat"),
-            TodayItem("高领针织", "燕麦", GarmentKind.TOP, colorTier = 0, id = "demo3-top"),
-            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
-            TodayItem("短靴", "黑色", GarmentKind.SHOES, colorTier = 3, id = "demo3-shoes"),
-            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm"),
+            TodayItem("深灰大衣", "深灰", GarmentKind.COAT, colorTier = 3, id = "demo3-coat", category = Category.OUTERWEAR),
+            TodayItem("高领针织", "燕麦", GarmentKind.TOP, colorTier = 0, id = "demo3-top", category = Category.TOP),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt", category = Category.DRESS),
+            TodayItem("短靴", "黑色", GarmentKind.SHOES, colorTier = 3, id = "demo3-shoes", category = Category.SHOES),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -555,11 +560,11 @@ val demoTodayOutfits: List<TodayOutfit> = listOf(
         weatherLine = "",
         reason = "蜜桃针织配浅色西裤，气色看起来更好。",
         items = listOf(
-            TodayItem("短款外套", "奶白", GarmentKind.COAT, colorTier = 1, id = "demo4-coat"),
-            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, id = "top-peach"),
-            TodayItem("浅色西裤", "米白", GarmentKind.BOTTOM, colorTier = 1, id = "demo4-bottom"),
-            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane"),
-            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0, id = "demo4-bag"),
+            TodayItem("短款外套", "奶白", GarmentKind.COAT, colorTier = 1, id = "demo4-coat", category = Category.OUTERWEAR),
+            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, id = "top-peach", category = Category.TOP),
+            TodayItem("浅色西裤", "米白", GarmentKind.BOTTOM, colorTier = 1, id = "demo4-bottom", category = Category.BOTTOM),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane", category = Category.SHOES),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0, id = "demo4-bag", category = Category.BAG),
         ),
     ),
 )
@@ -576,11 +581,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "深灰西装配条纹衬衫，通勤利落不出错。",
         items = listOf(
-            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer"),
-            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe"),
-            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers"),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers"),
-            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote"),
+            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer", category = Category.OUTERWEAR),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe", category = Category.TOP),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers", category = Category.BOTTOM),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers", category = Category.SHOES),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -588,11 +593,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "奶白开衫配针织半裙，温柔又轻便。",
         items = listOf(
-            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan"),
-            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing"),
-            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
-            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane"),
-            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas"),
+            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan", category = Category.OUTERWEAR),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing", category = Category.TOP),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt", category = Category.DRESS),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane", category = Category.SHOES),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -600,11 +605,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "羊绒大衣配牛仔裤，保暖里带休闲。",
         items = listOf(
-            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat"),
-            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, id = "top-peach"),
-            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, id = "bottom-jeans"),
-            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white"),
-            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas"),
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat", category = Category.OUTERWEAR),
+            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, id = "top-peach", category = Category.TOP),
+            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, id = "bottom-jeans", category = Category.BOTTOM),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white", category = Category.SHOES),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, id = "bag-canvas", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -612,11 +617,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "深灰西装配针织半裙，柔和又有型。",
         items = listOf(
-            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer"),
-            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, id = "top-knit"),
-            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers"),
-            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm"),
+            TodayItem("深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, id = "outer-blazer", category = Category.OUTERWEAR),
+            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, id = "top-knit", category = Category.TOP),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt", category = Category.DRESS),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, id = "shoes-loafers", category = Category.SHOES),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -624,11 +629,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "奶白开衫配西裤，干净清爽。",
         items = listOf(
-            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan"),
-            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe"),
-            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers"),
-            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white"),
-            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote"),
+            TodayItem("针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, id = "outer-cardigan", category = Category.OUTERWEAR),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, id = "top-stripe", category = Category.TOP),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, id = "bottom-trousers", category = Category.BOTTOM),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, id = "shoes-white", category = Category.SHOES),
+            TodayItem("小号托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, id = "bag-tote", category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -636,11 +641,11 @@ val demoDailyOutfits: List<TodayOutfit> = demoTodayOutfits + listOf(
         weatherLine = "",
         reason = "羊绒大衣配针织半裙，暖和又显气质。",
         items = listOf(
-            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat"),
-            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing"),
-            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt"),
-            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane"),
-            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm"),
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, id = "outer-coat", category = Category.OUTERWEAR),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, id = "top-washing", category = Category.TOP),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, id = "bottom-skirt", category = Category.DRESS),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, id = "shoes-maryjane", category = Category.SHOES),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, id = "bag-underarm", category = Category.BAG),
         ),
     ),
 )

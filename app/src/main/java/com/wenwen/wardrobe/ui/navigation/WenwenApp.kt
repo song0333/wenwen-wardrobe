@@ -679,6 +679,9 @@ fun WenwenApp(
                                         MatchSlot.ACCESSORY -> GarmentKind.BAG
                                     },
                                     id = item.id,
+                                    photoHash = item.photoHash.takeIf { it.isNotBlank() },
+                                    category = item.category,
+                                    warmth = item.tagParams?.warmth,
                                 )
                             },
                         )
@@ -882,6 +885,8 @@ fun WenwenApp(
                     },
                     id = item.id,
                     photoHash = item.photoHash.takeIf { it.isNotBlank() },
+                    category = item.category,
+                    warmth = item.tagParams?.warmth,
                 )
             },
             tryOnPhotoHash = outfit.tryOnPhotoHash?.takeIf { it.isNotBlank() },

@@ -246,6 +246,8 @@ private fun RecommendedOutfit.toTodayOutfit(
                 kind = demoItem.kind,
                 colorTier = demoItem.colorTier,
                 id = demoItem.id,
+                category = item.category,
+                warmth = item.tagParams?.warmth,
             )
         } else {
             TodayItem(
@@ -255,6 +257,8 @@ private fun RecommendedOutfit.toTodayOutfit(
                 id = item.id,
                 // 真实照片哈希原样传递，缺图为空走占位不冒充演示（Issue #169）
                 photoHash = item.photoHash.takeIf { it.isNotBlank() },
+                category = item.category,
+                warmth = item.tagParams?.warmth,
             )
         }
     }
