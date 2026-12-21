@@ -13,6 +13,7 @@ import com.wenwen.wardrobe.ui.today.captureTodayPreferenceUndo
 import com.wenwen.wardrobe.ui.today.pickWeatherPackage
 import com.wenwen.wardrobe.ui.today.todayDateLine
 import com.wenwen.wardrobe.ui.today.undoTodayPreference
+import com.wenwen.wardrobe.ui.today.todayShortItemName
 import com.wenwen.wardrobe.ui.today.todaySwipeDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,14 +66,24 @@ class TodayControllerTest {
     }
 
     @Test fun swipeDecisionLeftSkipRightLikeBelowThresholdNone() {
-        // 左滑（负位移）跳过、右滑喜欢，阈值 56dp 换算后的像素口径
-        assertEquals(TodaySwipe.SKIP, todaySwipeDecision(-56f, 56f))
-        assertEquals(TodaySwipe.SKIP, todaySwipeDecision(-200f, 56f))
-        assertEquals(TodaySwipe.LIKE, todaySwipeDecision(56f, 56f))
-        assertEquals(TodaySwipe.LIKE, todaySwipeDecision(200f, 56f))
-        assertEquals(TodaySwipe.NONE, todaySwipeDecision(-55f, 56f))
+        // 左滑（负位移）不喜欢、右滑喜欢，阈值 72dp（Issue #363）
+        // 换算后的像素口径：71 不提交，72 才提交
+        assertEquals(TodaySwipe.SKIP, todaySwipeDecision(-72f, 72f))
+        assertEquals(TodaySwipe.SKIP, todaySwipeDecision(-200f, 72f))
+        assertEquals(TodaySwipe.LIKE, todaySwipeDecision(72f, 72f))
+        assertEquals(TodaySwipe.LIKE, todaySwipeDecision(200f, 72f))
+        assertEquals(TodaySwipe.NONE, todaySwipeDecision(-71f, 72f))
+        assertEquals(TodaySwipe.NONE, todaySwipeDecision(71f, 72f))
         assertEquals(TodaySwipe.NONE, todaySwipeDecision(0f, 56f))
         assertEquals(TodaySwipe.NONE, todaySwipeDecision(-200f, 0f))
+    }
+
+    @Test fun shortItemNameTruncatesOverSixChars() {
+        // Issue #363 单品短名一行 4-6 字，超长省略不改卡高
+        assertEquals("羊绒大衣", todayShortItemName("羊绒大衣"))
+        assertEquals("小号托特包", todayShortItemName("小号托特包"))
+        assertEquals("浅灰色长款…", todayShortItemName("浅灰色长款针织开衫"))
+        assertEquals("白衬衫", todayShortItemName("  白衬衫  "))
     }
 
     @Test fun singleOutfitStillCollectsPreferenceAndFinishes() {

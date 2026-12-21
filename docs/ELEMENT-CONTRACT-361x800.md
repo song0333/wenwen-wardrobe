@@ -129,14 +129,18 @@
 
 ### 01 今日页
 
-来源：PR #16 已合入。PR #16 描述没有逐元素数值清单，只有 361dp 宽和四状态亮暗截图记录，所以本页元素行全部待量测。补量时按共同窗口量 x、y、w、h、字号行高、图标本体、颜色令牌，填入下表并归位状态。
+来源：Issue #363 定版数值（2026-12-21，评论后定版优先于正文；收藏位置按派工定版放本套单品标题行右侧，与评论顺序行「主卡收藏右上」冲突处在 PR 说明）。x 按 361dp 宽、左右边距 16dp、内容宽 329dp 推导并经屏测 bounds 断言，y 为流式顺序累计参考值，截图量测见 PR 数值清单。
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01 今日 | 标题区 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 1dp | 否 | 待量测 | PR #16 无数值清单 |
-| 01 今日 | 主搭配卡 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 1dp | 否 | 待量测 | PR #16 无数值清单 |
-| 01 今日 | 单品行 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 1dp | 否 | 待量测 | PR #16 无数值清单 |
-| 01 今日 | 主按钮 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 待量测 | 1dp | 否 | 待量测 | PR #16 无数值清单 |
+| 01 今日 | 顶栏（标题加日期） | 16 | 6 | 329 | 56 | 标题 titleLarge/32sp，日期 label/14sp | 不适用 | textPrimary、textSecondary、accentPink | 1dp | 否 | Issue #363 | 顶栏 56dp 定版 |
+| 01 今日 | 查看天气胶囊热区 | 右对齐 | 顶栏内居中 | 约 96 | 48 | caption SemiBold 单行 | chevron 14 | accentPink 38%（亮）/iconBackground（暗）、textPrimary | 1dp | 否 | Issue #363 | 热区 48、距右 16、视觉胶囊高 40 |
+| 01 今日 | 主搭配卡 | 16 | 64 | 329 | 280（卡面 268） | 角标 label | 不适用 | productCardBackground、imageBadgeBackground | 1dp | 否 | Issue #363 | 主卡预算 264-280，滑动阈值 72 |
+| 01 今日 | 本套单品标题行 | 16 | 346 | 329 | 48 | caption SemiBold | 书签 24、热区 48x48 | textPrimary、accentPink（已收藏） | 1dp | 否 | Issue #363 | 书签本体距右 16，TalkBack 收藏本套搭配 |
+| 01 今日 | 单品行 | 16 | 394 | 329 | 77 | 短名 label/13sp 一行 4-6 字 | 缩略图高 60 | productCardBackground、textPrimary | 1dp | 否 | Issue #363 | 短名超长省略，热区不小于 44 |
+| 01 今日 | 双按钮行（换一套加就穿这套） | 16 | 479 | 329 | 48 | body SemiBold 单行 | replace/arrow 18 | surface、iconBackground、primaryButton、onPrimaryButton | 1dp | 否 | Issue #363 | 间距 12，各 158.5（约 158+159） |
+| 01 今日 | 固定反馈槽位 | 16 | 527 | 329 | 44 | caption 单行省略，页码 label | 不适用 | textSecondary、textPrimary（撤回） | 1dp | 否 | Issue #363 | 提示前 3 次淡出，页码常留，撤回 5 秒 |
+| 01 今日 | 昨日紧凑卡 | 16 | 575 | 329 | 88 | caption SemiBold 加 label | check 18 | pageBackground、iconBackground | 1dp | 否 | Issue #363 | 紧凑 80-96，内容底部留白 92 |
 | 01 今日 | 底栏 | 16 | 724 | 329 | 64 | 标签待量测 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 已定版 | DesignTokens.kt BottomBar 令牌锚底重算 |
 
 ### 02 衣橱页

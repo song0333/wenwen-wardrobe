@@ -157,6 +157,7 @@ object TodayPreferenceStore {
     private const val KEY_LIKED_KEYS = "liked-outfit-keys"
     private const val KEY_SKIPPED_KEYS = "skipped-outfit-keys"
     private const val KEY_ITEM_SCORES = "item-scores"
+    private const val KEY_SWIPE_HINT_SHOWN = "swipe-hint-shown-count"
 
     fun load(context: Context): TodayPreferenceState {
         val prefs = context.applicationContext
@@ -184,6 +185,21 @@ object TodayPreferenceStore {
         val next = undoTodayPreference(load(context), undo)
         save(context, next)
         return next
+    }
+
+    /** 滑动提示已曝光次数（Issue #363）：前 3 次显示，之后淡出。 */
+    fun loadSwipeHintShownCount(context: Context): Int =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_SWIPE_HINT_SHOWN, 0)
+            .coerceAtLeast(0)
+
+    /** 记录一次滑动提示曝光，只增不减，上限钳到 3 防无限增长。 */
+    fun recordSwipeHintShown(context: Context) {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val next = (prefs.getInt(KEY_SWIPE_HINT_SHOWN, 0) + 1).coerceAtMost(3)
+        prefs.edit().putInt(KEY_SWIPE_HINT_SHOWN, next).apply()
     }
 
     private fun save(context: Context, state: TodayPreferenceState) {
