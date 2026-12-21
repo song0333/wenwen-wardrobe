@@ -63,11 +63,8 @@ fun WenwenSecondaryHeader(
                 }
             }
             .fillMaxWidth()
-            .padding(
-                top = WenwenTokens.Header.topInset,
-                start = WenwenTokens.Header.sideMargin,
-                end = WenwenTokens.Header.sideMargin,
-            ),
+            // 扩宽后左缘即 Header 边距 16，不再叠加水平内边距
+            .padding(top = WenwenTokens.Header.topInset),
     ) {
         Box(
             Modifier.fillMaxWidth()
