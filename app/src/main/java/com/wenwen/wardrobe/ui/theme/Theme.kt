@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -26,6 +27,7 @@ val LocalWenwenDarkTheme = staticCompositionLocalOf { false }
 /** 当前内容字体缩放倍率，内容文字据此 scaledContent，界面小字不读它。 */
 val LocalContentFontScale = staticCompositionLocalOf { 1f }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WenwenWardrobeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -109,7 +111,15 @@ fun WenwenWardrobeTheme(
         LocalWenwenDarkTheme provides darkTheme,
         LocalContentFontScale provides contentFontScale,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+        // Issue #389：显式注入 MotionScheme.standard()，框架组件走
+        // standard 档位；expressive 只经 WenwenMotion 预设给轻弹反馈，
+        // 不作主题默认。页面动效只走 WenwenMotion 映射函数。
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = typography,
+            motionScheme = WenwenMotion.standardScheme(),
+            content = content,
+        )
     }
 }
 

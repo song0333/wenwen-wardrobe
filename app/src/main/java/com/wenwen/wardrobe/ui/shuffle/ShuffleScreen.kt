@@ -2,7 +2,6 @@ package com.wenwen.wardrobe.ui.shuffle
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,13 +79,13 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.gesture.CARD_COMMIT_DISTANCE_DP
 import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_MIN_DISTANCE_DP
 import com.wenwen.wardrobe.ui.gesture.CARD_FLICK_VELOCITY_DP_PER_SEC
-import com.wenwen.wardrobe.ui.gesture.CARD_SETTLE_DURATION_MS
 import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
 import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayItem
@@ -373,10 +372,7 @@ private fun ShuffleDeck(
             }
             offsetX.animateTo(
                 targetValue = target,
-                animationSpec = tween(
-                    durationMillis = CARD_SETTLE_DURATION_MS,
-                    easing = WenwenTokens.Motion.easingStandard,
-                ),
+                animationSpec = WenwenMotion.shuffleCardSettleSpec(),
             )
             applyDecision(decision)
             offsetX.snapTo(0f)
@@ -467,12 +463,8 @@ private fun ShuffleDeck(
                                                 } else {
                                                     offsetX.animateTo(
                                                         targetValue = 0f,
-                                                        animationSpec = tween(
-                                                            durationMillis =
-                                                                CARD_SETTLE_DURATION_MS,
-                                                            easing = WenwenTokens
-                                                                .Motion.easingStandard,
-                                                        ),
+                                                        animationSpec = WenwenMotion
+                                                            .shuffleCardSettleSpec(),
                                                     )
                                                 }
                                             }
@@ -498,12 +490,8 @@ private fun ShuffleDeck(
                                         } else {
                                             offsetX.animateTo(
                                                 targetValue = 0f,
-                                                animationSpec = tween(
-                                                    durationMillis =
-                                                        CARD_SETTLE_DURATION_MS,
-                                                    easing = WenwenTokens
-                                                        .Motion.easingStandard,
-                                                ),
+                                                animationSpec = WenwenMotion
+                                                    .shuffleCardSettleSpec(),
                                             )
                                         }
                                     }

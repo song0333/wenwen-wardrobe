@@ -20,7 +20,7 @@ import kotlin.math.abs
 const val CARD_COMMIT_DISTANCE_DP: Float = 72f
 const val CARD_FLICK_VELOCITY_DP_PER_SEC: Float = 1000f
 const val CARD_FLICK_MIN_DISTANCE_DP: Float = 24f
-const val CARD_SETTLE_DURATION_MS: Int = 180
+// 结算时长已迁入令牌层 Motion.cardSettleMs（Issue #389）。
 
 /** 旋转线性系数：滑满一卡宽对应 8 度，实际钳制正负 5 度。 */
 const val CARD_ROTATION_DEGREES_PER_WIDTH: Float = 8f

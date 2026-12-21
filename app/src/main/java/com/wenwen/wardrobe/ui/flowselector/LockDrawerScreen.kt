@@ -1,9 +1,6 @@
 package com.wenwen.wardrobe.ui.flowselector
 
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +62,7 @@ import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
 import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import kotlinx.coroutines.Job
@@ -154,10 +152,7 @@ fun LockDrawerScreen(
                 animate(
                     drawerOffsetPx,
                     drawerHeightPx,
-                    animationSpec = tween(
-                        DRAWER_DISMISS_DURATION_MS,
-                        easing = FastOutLinearInEasing,
-                    ),
+                    animationSpec = WenwenMotion.drawerDismissSpec(),
                 ) { v, _ -> drawerOffsetPx = v }
                 // 移出完成才退出，offset 保持终点不复位，
                 // 避免关闭前闪回；取消动画不走这里。
@@ -168,7 +163,7 @@ fun LockDrawerScreen(
                 animate(
                     drawerOffsetPx,
                     0f,
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
+                    animationSpec = WenwenMotion.drawerReboundSpec(),
                     initialVelocity = velocityYPxPerSec,
                 ) { v, _ ->
                     drawerOffsetPx = v.coerceIn(0f, drawerHeightPx)

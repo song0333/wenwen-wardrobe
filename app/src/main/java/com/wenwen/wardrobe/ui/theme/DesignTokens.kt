@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -219,13 +220,8 @@ object WenwenTokens {
         val pillWidth: Dp = 56.dp       // 滑动药丸宽，罩住图标文字
         val pillHeight: Dp = 52.dp      // 滑动药丸高
         val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
-        // 已验证的底栏组件时长，不属于全局五档（Issue #385 语义裁决，
-        // 见 docs/SPEC-CHANGELOG.md 与 docs/issue-385-audit.md）。
-        // 药丸短距离空间滑动，沿用 test.33 真机基线 160ms。
-        const val pillSlideMs: Int = 160
-        // 加号与 Tab 按压/选中缩放的快速反馈；与药丸滑动数值相同
-        // 不代表共享调整策略，改一处不许顺带改另一处。
-        const val pressFeedbackMs: Int = 160
+        // 底栏组件时长已迁入 Motion 语义令牌（Issue #389），
+        // 见 bottomBarPillMs 与 bottomBarPressMs，数值不变。
         const val pressScale: Float = 0.95f    // 按下缩放
         val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
@@ -243,25 +239,48 @@ object WenwenTokens {
     object Motion {
         // 五档是全局首选时长，不是合法数值全集（Issue #385 裁决）：
         // 新增普通动效优先选档；经语义审计登记的组件特定时长
-        // （底栏 160、书签 80x2、叠卡结算 180、搜索收放 180）保留
-        // 既有数值并在组件内命名，不为凑五档改观感。不同语义不得
-        // 仅因数值相同共用同一常量。框架默认动效单独登记不强替换。
-        const val durationFast: Int = 200       // 公共预设，当前生产引用 0
+        // （底栏 160、书签 80x2、叠卡结算 180、搜索收放 180、
+        // 锁定抽屉移出 160）保留既有数值并在令牌层语义命名，
+        // 不为凑五档改观感。不同语义不得仅因数值相同共用同一
+        // 常量。框架默认动效单独登记不强替换。全部动画 spec 只经
+        // WenwenMotion 映射函数取用，页面不散写时长与曲线。
+        // MotionScheme 对接裁决（Issue #389）：五档映射 standard 档位，
+        // 页面只走 WenwenMotion 映射函数，不散用 MaterialTheme.motionScheme。
+        // durationFast/durationProgress 保留为公共预设，当前生产引用 0，
+        // 进度档仅真实进度调用时映射，不为制造引用强改链路。
+        const val durationFast: Int = 200       // standard 快速档公共预设
         const val durationFeedback: Int = 240   // 喜欢反馈、今日提示淡入（洗牌结算归 #386 手势常量 180）
-        const val durationStandard: Int = 280   // 公共预设；页面淡入走 WenwenTransitions.ENTER_FADE_MS
+        const val durationStandard: Int = 280   // standard 档；页面淡入单一入口（原 ENTER_FADE_MS 已收敛）
         const val durationSwap: Int = 320       // 换一套等待与过渡
-        const val durationProgress: Int = 480   // 公共预设，当前生产引用 0
-        const val cardStagger: Int = 40         // 未引用，待 MotionScheme 对接裁决
-        const val splashLoop: Int = 3000        // 未引用，启动动图由 GIF 资源控制
-        const val sparkleLoop: Int = 2400       // 未引用，待 MotionScheme 对接裁决
+        const val durationProgress: Int = 480   // standard 进度档公共预设
+        // 语义延迟令牌：MotionScheme 不管卡片入场错开延迟，保留登记，
+        // 当前生产引用 0，魔法时刻编排归 #348。
+        const val cardStagger: Int = 40         // 卡片入场错开延迟
 
-        // 生产曲线只用标准缓出一条，页面不许自创。未引用动效令牌
-        // 共 8 个（durationFast/durationStandard/durationProgress/
-        // cardStagger/splashLoop/sparkleLoop/easingSine/springFeedback），
-        // 按令牌扫描基线裁决不直接删，升级后对接 MotionScheme（#389）
-        // 时统一判定去留；手势弹簧模型归 #386。
+        // 组件特定时长（Issue #385 语义裁决，#389 迁入令牌层）：
+        // 数值与曲线沿用已验基线，不映射五档、不改手感。
+        const val bottomBarPillMs: Int = 160    // 底栏药丸短距离空间滑动，test.33 基线
+        const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
+        const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
+        const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
+        const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
+        const val drawerDismissMs: Int = 160    // 锁定抽屉移出
+
+        // 普通转场曲线用标准缓出，组件特定曲线逐项登记在本层，
+        // 页面不许自创。原 8 个未引用令牌
+        // 已按 #389 裁决处置：splashLoop（启动动图由资源自身控制）、
+        // sparkleLoop（无星光调用点）、easingSine（生产只用标准缓出）
+        // 已从运行时令牌删除，登记见 SPEC-CHANGELOG；手势弹簧归 #386。
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-        val easingSine: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+        // 锁定抽屉移出专用曲线，沿用既有 FastOutLinearIn，不扩散。
+        val easingDrawerDismiss: Easing = FastOutLinearInEasing
+        // 锁定抽屉未达阈值回弹弹簧，沿用既有阻尼 1、刚度 600。
+        val springDrawerRebound: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 1f,
+            stiffness = 600f,
+        )
+        // expressive 反馈预设：只给锁定/喜欢/确认轻弹，默认不用，
+        // 当前生产引用 0，经 WenwenMotion.expressiveFeedbackSpec 取用。
         val springFeedback: SpringSpec<Float> = SpringSpec(
             dampingRatio = 0.7f,
             stiffness = 400f,

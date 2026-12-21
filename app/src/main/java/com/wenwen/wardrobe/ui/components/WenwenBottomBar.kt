@@ -2,8 +2,6 @@ package com.wenwen.wardrobe.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import kotlin.math.abs
 
@@ -148,11 +147,7 @@ fun WenwenBottomBar(
     val addPressed by addInteraction.collectIsPressedAsState()
     val addScale by animateFloatAsState(
         targetValue = if (addPressed) WenwenTokens.BottomBar.pressScale else 1f,
-        animationSpec = if (reduceMotion) {
-            snap()
-        } else {
-            tween(WenwenTokens.BottomBar.pressFeedbackMs)
-        },
+        animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
         label = "bottomBarAddScale",
     )
     // 透明定位外层：导航栏 inset 只在这里避让，不进带背景的胶囊本体。
@@ -202,11 +197,7 @@ fun WenwenBottomBar(
             ) {
                 val pillX by animateDpAsState(
                     targetValue = bottomBarPillX(barWidth, selectedTab),
-                    animationSpec = if (reduceMotion) {
-                        snap()
-                    } else {
-                        tween(WenwenTokens.BottomBar.pillSlideMs)
-                    },
+                    animationSpec = WenwenMotion.bottomBarPillSpec(reduceMotion),
                     label = "bottomBarPillX",
                 )
                 val pressedStates = tabs.map { tab ->
@@ -258,11 +249,7 @@ fun WenwenBottomBar(
                                     WenwenTokens.BottomBar.selectedScale
                                 else -> 1f
                             },
-                            animationSpec = if (reduceMotion) {
-                                snap()
-                            } else {
-                                tween(WenwenTokens.BottomBar.pressFeedbackMs)
-                            },
+                            animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
                             label = "bottomBarTabScale",
                         )
                         Column(
