@@ -1008,6 +1008,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
+      "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
       "sha256": "56a8bf4ab2585ccab1b8694c3e694682d3fa0c6b6cde609cf494d676d91ff2a1",
       "width": 361,
       "height": 800
@@ -1019,6 +1020,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
+      "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
       "sha256": "970227413ec1624c71123703db212b9b89a4cb0da3e9ac3a46dcbd24634df34a",
       "width": 361,
       "height": 800
@@ -1029,7 +1031,8 @@
       "group": "设置",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing",
+      "origin": "newly-added",
+      "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致",
       "sha256": "352994ac50ba17bb347106a3aa6069e5b207fc47222ca4b2f7b8476b7c8dba88",
       "width": 361,
       "height": 800
@@ -1040,7 +1043,8 @@
       "group": "设置",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing",
+      "origin": "newly-added",
+      "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致",
       "sha256": "61f0d20468cc36762080c64103b9f02df78070d738cecdc9649131e998b97aa9",
       "width": 361,
       "height": 800

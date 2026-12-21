@@ -749,7 +749,8 @@
       "group": "设置",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异"
     },
     {
       "path": "app/src/test/screenshots/privacy-semi-auto-light.png",
@@ -757,7 +758,8 @@
       "group": "设置",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异"
     },
     {
       "path": "app/src/test/screenshots/privacy-tryon-configured-dark.png",
@@ -765,7 +767,8 @@
       "group": "设置",
       "theme": "dark",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "newly-added",
+      "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致"
     },
     {
       "path": "app/src/test/screenshots/privacy-tryon-configured-light.png",
@@ -773,7 +776,8 @@
       "group": "设置",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "newly-added",
+      "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致"
     },
     {
       "path": "app/src/test/screenshots/scaffold-dark.png",
