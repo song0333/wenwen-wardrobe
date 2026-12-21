@@ -304,6 +304,48 @@ fun CaptureFlowScreen(
                     Spacer(Modifier.height(10.dp))
                     QualityNoticeCard("${shot.label}：${shot.qualityWarning}")
                 }
+                // 近似图提示（Issue #337）：可能和已有照片同一件，
+                // 不自动合并覆盖，朋友选继续录入或移除这张。
+                var dismissedNearDuplicate by remember {
+                    mutableStateOf<Set<String>>(emptySet())
+                }
+                shots.filter {
+                    it.nearDuplicateWarning != null &&
+                        it.id !in dismissedNearDuplicate
+                }.forEach { shot ->
+                    Spacer(Modifier.height(10.dp))
+                    QualityNoticeCard(
+                        "${shot.label}：${shot.nearDuplicateWarning}",
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            FlowSecondaryButton(
+                                text = "继续录入",
+                                onClick = {
+                                    dismissedNearDuplicate =
+                                        dismissedNearDuplicate + shot.id
+                                },
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            FlowSecondaryButton(
+                                text = "移除这张",
+                                onClick = {
+                                    if (!committing) {
+                                        onRemoveShot?.invoke(shot)
+                                        if (controller.removeShot(shot.id)) {
+                                            refresh("已移除${shot.label}")
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
                 // 质检硬拦截：识别前挡下，原因明示，只能移除换图，不给重试。
                 shots.filter { it.qualityHardFailure }.forEach { shot ->
                     Spacer(Modifier.height(10.dp))

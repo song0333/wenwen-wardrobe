@@ -71,6 +71,8 @@ data class CapturedShot(
     val qualityWarning: String? = null,
     /** 质检硬拦截失败（Issue #336）：重试同一张必然再失败，只给移除换图，不进重试集合。 */
     val qualityHardFailure: Boolean = false,
+    /** 近似图提示（Issue #337）：可能和已有照片同一件，可继续录入或移除这张，不自动合并。 */
+    val nearDuplicateWarning: String? = null,
 ) {
     /** 还没拿到哈希时可凭来源引用重试复制；哈希已有就只凭哈希恢复。 */
     val retrySourceUri: String?
@@ -816,6 +818,19 @@ val demoCaptureQualityWarningState = CaptureUiState.Content(
         CapturedShot(
             id = "shot-2", label = "第2件", status = ShotStatus.READY, confidence = 0.82f,
             qualityWarning = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+        ),
+        CapturedShot(id = "shot-3", label = "第3件", status = ShotStatus.RECOGNIZING),
+    ),
+)
+
+/** 近似图提示演示数据（Issue #337）：第2件可能和已有同一件，可继续或移除。 */
+val demoCaptureNearDuplicateState = CaptureUiState.Content(
+    shots = listOf(
+        CapturedShot(id = "shot-1", label = "第1件", status = ShotStatus.READY, confidence = 0.96f),
+        CapturedShot(
+            id = "shot-2", label = "第2件", status = ShotStatus.READY, confidence = 0.82f,
+            nearDuplicateWarning =
+                "可能和衣橱里的「羊绒大衣」是同一件，继续录入会新建一件，不会覆盖它",
         ),
         CapturedShot(id = "shot-3", label = "第3件", status = ShotStatus.RECOGNIZING),
     ),
