@@ -135,7 +135,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01 今日 | 一级 Header（标题加日期） | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 headerPrimarySubtitle 11.5/15sp 带粉点 | 不适用 | textPrimary、textSecondary、accentPink | 1dp | 否 | Issue #401 | 方案 C 一级共享 Header，内容顺移 +2dp |
 | 01 今日 | 天气图标胶囊热区 | 右对齐 | Header 内居中 | 44 | 48 | 无文字，TalkBack 查看天气 | 生成位图图标 24 | weatherCapsuleBackground 浅粉亮暗同值、驼棕线、蜜桃粉点 | 1dp | 否 | Issue #401 | 第三组定版，视觉胶囊高 40、距右 16 |
-| 01 今日 | 主搭配卡 | 16 | 64 | 329 | 280（卡面 268） | 角标 label | 不适用 | productCardBackground、imageBadgeBackground | 1dp | 否 | Issue #363 | 主卡预算 264-280，滑动阈值 72 |
+| 01 今日 | 主搭配卡 | 16 | 66 | 329 | 280（卡面 268） | 角标 label | 不适用 | productCardBackground、imageBadgeBackground | 1dp | 否 | Issue #363 | 主卡预算 264-280，滑动阈值 72 |
 | 01 今日 | 本套单品标题行 | 16 | 348 | 329 | 48 | caption SemiBold | 书签 24、热区 48x48 | textPrimary、accentPink（已收藏） | 1dp | 否 | Issue #363 | 书签本体距右 16，TalkBack 收藏本套搭配 |
 | 01 今日 | 单品行 | 16 | 396 | 329 | 77 | 短名 label/13sp 一行 4-6 字 | 缩略图高 60 | productCardBackground、textPrimary | 1dp | 否 | Issue #363 | 短名超长省略，热区不小于 44 |
 | 01 今日 | 双按钮行（换一套加就穿这套） | 16 | 481 | 329 | 48 | body SemiBold 单行 | replace/arrow 18 | surface、iconBackground、primaryButton、onPrimaryButton | 1dp | 否 | Issue #363 | 间距 12，各 158.5（约 158+159） |
