@@ -1033,7 +1033,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
-      "sha256": "a6d87e6ba1ddaa8dda3b58feb15e9f501e658dfee87e95ea01fba0b73d912fb2",
+      "sha256": "091f282f817309421ceea888f74f56bb6b7a8fa483e802b349a5611e135c6f71",
       "width": 361,
       "height": 800
     },
@@ -1048,7 +1048,7 @@
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
       "correction": "冻结纠正：差 175819px（60.9%），旧图为更早版式加 12月20日，与现行版式及 scaffold-dark 不一致",
-      "sha256": "8f7a101f3a1bdb592ef1564d3fca8d93ec1999522de853d242d83e2e04207b21",
+      "sha256": "c725bf9201808c313d3d002081feb091aad78d891c2d3d2dfd6648211b5c5136",
       "width": 361,
       "height": 800
     },
@@ -1322,7 +1322,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "d072a7af337f4f8b199f7c41aa0eb2c0006b44628bf73fdec162a3dfe0bf1e2f",
+      "sha256": "ed66e41967d4c81472d5546ed138a5741d85058991f0a8a1bed78fb476196c56",
       "width": 361,
       "height": 800
     },
@@ -1337,7 +1337,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "b6504cf1b1b5000036765fd1dcc8efa6ad6a289cbb95661f44d03074d876a027",
+      "sha256": "b75d5592be4b8e43ced2abcf8703ad28f5b4cf7e0c34a345910fcdbd3e73c19c",
       "width": 361,
       "height": 800
     },
@@ -1351,7 +1351,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "93371ac4f8db456f8589fe6dd7839d71f5dc2e2f4eb2345c4326958da09c0e48",
+      "sha256": "4a645155303583ddc2ec811a445c4b2089dd6d0a68ff6b9be28a4c66db45eeeb",
       "width": 361,
       "height": 800
     },
@@ -1365,7 +1365,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "ec3d5304563f4e733cba483d8145c46e62059e46b3063bea496cc54e46796c89",
+      "sha256": "fd9e09dc57a6b96c69e44401d090953cae39011e4b2e7167dfc36fc0ce79d6b0",
       "width": 361,
       "height": 800
     },
@@ -1379,7 +1379,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "4cad7d3257409afb29ad7e616c0c48ba1d65ad0470a1e759b202cd053a876f9c",
+      "sha256": "add5ab02b283c2dde8587f7f802c26db69be9ef21f212bad20dea9ff0e78129d",
       "width": 361,
       "height": 800
     },
@@ -1393,7 +1393,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "0f15ddc461ede1c5acadaeddeeeb0c167416e169be067f377665d97a718560f2",
+      "sha256": "b7cae2e6a00c11cb5405394a1f0a1ecd64b4db61d63628f2a15804fdee37c554",
       "width": 361,
       "height": 800
     },
@@ -1409,7 +1409,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "c28d6a72ab635ed9d1f9180176b43097e51c8b56e4b5132ddb8d67098e38201e",
+      "sha256": "797c6d3609e51c9fa65017e75fc8a6695c5663382ee5da2e5e1ad7d9a4ae0546",
       "width": 361,
       "height": 800
     },
@@ -1425,7 +1425,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "c5155fa91a484d26f950f1abc6befd7b1160c4e01a57b2b778607f6785428135",
+      "sha256": "bd496afc4fa5a4c73a0fb28247ff81a1578a73d84949f3f61e9dd7fc38faafe8",
       "width": 361,
       "height": 800
     },
@@ -1439,7 +1439,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "ae99ba58c25267d1ea756617825070a67c9ccd92ebe9c71bb22e33de8b881609",
+      "sha256": "6cfb409c14f4c98d8084f99ad823b8d64bfa57a0ace0707334babb23d2d27e5a",
       "width": 361,
       "height": 800
     },
@@ -1453,7 +1453,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "e19c9078685b17c8207ecd56a815f5e85b9ba7a6fae2330087d52acec781ccad",
+      "sha256": "809a2abed8fd8683beca911136ca85b870568676bfb6f866a7412fc1676dd724",
       "width": 361,
       "height": 800
     },
