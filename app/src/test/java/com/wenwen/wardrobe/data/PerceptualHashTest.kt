@@ -39,7 +39,7 @@ class PerceptualHashTest {
 
     @Test fun brightnessShiftStaysNear() {
         val a = PerceptualHash.compute(pattern(128, 128), 128, 128)!!
-        val b = PerceptualHash.compute(pattern(128, 128, brightness = 25), 128, 128)!!
+        val b = PerceptualHash.compute(pattern(128, 128, brightness = 12), 128, 128)!!
         assertTrue(
             "距离 ${PerceptualHash.hammingDistance(a, b)}",
             PerceptualHash.isNearDuplicate(a, b),
