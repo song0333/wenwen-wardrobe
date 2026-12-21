@@ -33,7 +33,13 @@ PATTERNS = [
     "app/src/main/java/com/wenwen/wardrobe/ui/match/MatchModels.kt",
     # 路由枚举决定底栏显隐、Tab 集合与起始路由，直接影响今日页整屏图
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenRoute.kt",
-    "app/src/main/res",
+    # res 只含渲染子目录；xml 下是备份规则与文件路径，不参与渲染，
+    # 改它们不触发今日页重截（Issue #402 备份排除触发的误报，同 #110 口径）。
+    "app/src/main/res/drawable",
+    "app/src/main/res/drawable-nodpi",
+    "app/src/main/res/mipmap-anydpi-v26",
+    "app/src/main/res/values",
+    "app/src/main/res/values-night",
     "app/src/main/AndroidManifest.xml",
     "app/build.gradle.kts",
     "build.gradle.kts",
