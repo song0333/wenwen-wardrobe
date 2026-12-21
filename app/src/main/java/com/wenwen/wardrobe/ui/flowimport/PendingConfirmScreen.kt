@@ -154,7 +154,7 @@ fun PendingConfirmScreen(
     // 重拍失败反馈在逐件表单里，带反馈进来直接进详情，不让总览挡住恢复操作。
     var inDetail by remember(initialDetailItemId) {
         mutableStateOf(
-            retakeNotice != null ||
+            retakeNotice != null || qualityNotice != null ||
                 (initialDetailItemId != null &&
                     controller.queue.any { it.id == initialDetailItemId }),
         )
