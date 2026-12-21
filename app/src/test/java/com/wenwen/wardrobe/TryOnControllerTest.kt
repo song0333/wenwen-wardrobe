@@ -16,8 +16,6 @@ class TryOnControllerTest {
         assertEquals(TryOnViewMode.ON_BODY, controller.mode)
         controller.selectMode(TryOnViewMode.EXPLODED)
         assertEquals(TryOnViewMode.EXPLODED, controller.mode)
-        controller.selectMode(TryOnViewMode.LAYERS)
-        assertEquals(TryOnViewMode.LAYERS, controller.mode)
         controller.selectMode(TryOnViewMode.ON_BODY)
         // 分段切换只换大图区，不重新生成，单品不变
         assertEquals(0, controller.generationCount)

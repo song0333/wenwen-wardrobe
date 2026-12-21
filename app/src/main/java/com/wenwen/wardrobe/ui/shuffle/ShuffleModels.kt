@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.shuffle
 
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
@@ -412,11 +413,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "奶油开衫配百褶长裙，温柔又利落。",
         items = listOf(
-            TodayItem("奶油开衫", "米白", GarmentKind.COAT, colorTier = 0),
-            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1),
-            TodayItem("百褶长裙", "黑色", GarmentKind.DRESS, colorTier = 3),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
+            TodayItem("奶油开衫", "米白", GarmentKind.COAT, colorTier = 0, category = Category.OUTERWEAR),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, category = Category.TOP),
+            TodayItem("百褶长裙", "黑色", GarmentKind.DRESS, colorTier = 3, category = Category.DRESS),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, category = Category.SHOES),
+            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -424,11 +425,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "驼色大衣压住浅色内搭，气场刚好。",
         items = listOf(
-            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0),
-            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1),
-            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2),
-            TodayItem("短靴", "黑色", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3),
+            TodayItem("羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, category = Category.OUTERWEAR),
+            TodayItem("针织打底", "奶白", GarmentKind.TOP, colorTier = 1, category = Category.TOP),
+            TodayItem("直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, category = Category.BOTTOM),
+            TodayItem("短靴", "黑色", GarmentKind.SHOES, colorTier = 3, category = Category.SHOES),
+            TodayItem("腋下包", "黑色", GarmentKind.BAG, colorTier = 3, category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -436,11 +437,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "这件蜜桃针织很久没穿了，配浅色裤正好。",
         items = listOf(
-            TodayItem("短款外套", "奶白", GarmentKind.COAT, colorTier = 1),
-            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4),
-            TodayItem("浅色西裤", "米白", GarmentKind.BOTTOM, colorTier = 1),
-            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0),
-            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
+            TodayItem("短款外套", "奶白", GarmentKind.COAT, colorTier = 1, category = Category.OUTERWEAR),
+            TodayItem("蜜桃针织", "蜜桃粉", GarmentKind.TOP, colorTier = 4, category = Category.TOP),
+            TodayItem("浅色西裤", "米白", GarmentKind.BOTTOM, colorTier = 1, category = Category.BOTTOM),
+            TodayItem("玛丽珍鞋", "驼色", GarmentKind.SHOES, colorTier = 0, category = Category.SHOES),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0, category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -448,11 +449,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "米色风衣配牛仔裤，轻便又精神。",
         items = listOf(
-            TodayItem("米色风衣", "米色", GarmentKind.COAT, colorTier = 1),
-            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2),
-            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3),
-            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1),
-            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1),
+            TodayItem("米色风衣", "米色", GarmentKind.COAT, colorTier = 1, category = Category.OUTERWEAR),
+            TodayItem("条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, category = Category.TOP),
+            TodayItem("直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, category = Category.BOTTOM),
+            TodayItem("小白鞋", "白色", GarmentKind.SHOES, colorTier = 1, category = Category.SHOES),
+            TodayItem("帆布包", "米白", GarmentKind.BAG, colorTier = 1, category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -460,11 +461,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "深灰大衣配针织裙，温柔里带一点利落。",
         items = listOf(
-            TodayItem("深灰大衣", "深灰", GarmentKind.COAT, colorTier = 3),
-            TodayItem("高领针织", "燕麦", GarmentKind.TOP, colorTier = 0),
-            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0),
+            TodayItem("深灰大衣", "深灰", GarmentKind.COAT, colorTier = 3, category = Category.OUTERWEAR),
+            TodayItem("高领针织", "燕麦", GarmentKind.TOP, colorTier = 0, category = Category.TOP),
+            TodayItem("针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, category = Category.DRESS),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, category = Category.SHOES),
+            TodayItem("托特包", "燕麦棕", GarmentKind.BAG, colorTier = 0, category = Category.BAG),
         ),
     ),
     TodayOutfit(
@@ -472,11 +473,11 @@ val demoShuffleOutfits: List<TodayOutfit> = listOf(
         weatherLine = "滑动发现新组合",
         reason = "灰色西装配白衬衫，通勤不出错。",
         items = listOf(
-            TodayItem("灰色西装", "浅灰", GarmentKind.COAT, colorTier = 2),
-            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1),
-            TodayItem("黑色西裤", "黑色", GarmentKind.BOTTOM, colorTier = 3),
-            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3),
-            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0),
+            TodayItem("灰色西装", "浅灰", GarmentKind.COAT, colorTier = 2, category = Category.OUTERWEAR),
+            TodayItem("白衬衫", "白色", GarmentKind.TOP, colorTier = 1, category = Category.TOP),
+            TodayItem("黑色西裤", "黑色", GarmentKind.BOTTOM, colorTier = 3, category = Category.BOTTOM),
+            TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, colorTier = 3, category = Category.SHOES),
+            TodayItem("小方包", "驼色", GarmentKind.BAG, colorTier = 0, category = Category.BAG),
         ),
     ),
 )

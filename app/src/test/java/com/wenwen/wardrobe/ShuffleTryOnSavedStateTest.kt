@@ -128,7 +128,7 @@ class ShuffleTryOnSavedStateTest {
 
     @Test fun tryOnGeneratingRestoresAsRetryableFailure() {
         val controller = TryOnController(deck)
-        controller.selectMode(TryOnViewMode.LAYERS)
+        controller.selectMode(TryOnViewMode.EXPLODED)
         controller.startGeneration()
         val saved = controller.snapshot()
         assertEquals(TryOnSavedState.KIND_GENERATING, saved.generationKind)
@@ -144,13 +144,14 @@ class ShuffleTryOnSavedStateTest {
 
     @Test fun tryOnSegmentRestoresAndMismatchedOutfitKeepsGeneration() {
         val saved = TryOnSavedState(
-            segment = TryOnViewMode.LAYERS.name,
+            segment = "LAYERS",
             outfitId = "other-outfit",
             generationKind = TryOnSavedState.KIND_GENERATING,
         )
         val restored = TryOnController(deck)
         restored.restoreSavedState(saved)
-        assertEquals(TryOnViewMode.LAYERS, restored.mode)
+        // 旧保存态图层段映射到分解（Issue #368），不丢搭配
+        assertEquals(TryOnViewMode.EXPLODED, restored.mode)
         assertTrue(restored.generation is TryOnGenerationState.Ready)
     }
 

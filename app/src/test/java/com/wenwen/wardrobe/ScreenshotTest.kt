@@ -1258,22 +1258,64 @@ MyOutfitsShot(
         capture("src/test/screenshots/tryon-exploded-dark.png")
     }
 
-    @Test fun tryOnLayersLight() {
+    // Issue #368 用户截图同套回归：4 件乱序进分解，层名按品类、2x2 铺满无空位。
+    private fun tryOnExploded4Outfits() = listOf(
+        com.wenwen.wardrobe.ui.today.TodayOutfit(
+            id = "regression-368",
+            weatherLine = "",
+            reason = "",
+            items = listOf(
+                com.wenwen.wardrobe.ui.today.TodayItem(
+                    "浅蓝条纹长袖衬衫", "浅蓝",
+                    com.wenwen.wardrobe.ui.today.GarmentKind.TOP,
+                    id = "shirt", category = com.wenwen.wardrobe.domain.model.Category.TOP,
+                ),
+                com.wenwen.wardrobe.ui.today.TodayItem(
+                    "深蓝阔腿牛仔长裤", "深蓝",
+                    com.wenwen.wardrobe.ui.today.GarmentKind.BOTTOM,
+                    id = "jeans", category = com.wenwen.wardrobe.domain.model.Category.BOTTOM,
+                ),
+                com.wenwen.wardrobe.ui.today.TodayItem(
+                    "蓝灰长款连帽羽绒服", "蓝灰",
+                    com.wenwen.wardrobe.ui.today.GarmentKind.COAT,
+                    id = "down", category = com.wenwen.wardrobe.domain.model.Category.OUTERWEAR,
+                    warmth = 5,
+                ),
+                com.wenwen.wardrobe.ui.today.TodayItem(
+                    "黑色乐福鞋", "黑色",
+                    com.wenwen.wardrobe.ui.today.GarmentKind.SHOES,
+                    id = "loafers", category = com.wenwen.wardrobe.domain.model.Category.SHOES,
+                ),
+            ),
+        ),
+    )
+
+    @Test fun tryOnExploded4Light() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.LAYERS))
+                TryOn(
+                    TryOnUiState.Content(
+                        tryOnExploded4Outfits(),
+                        initialMode = TryOnViewMode.EXPLODED,
+                    ),
+                )
             }
         }
-        capture("src/test/screenshots/tryon-layers-light.png")
+        capture("src/test/screenshots/tryon-exploded4-light.png")
     }
 
-    @Test fun tryOnLayersDark() {
+    @Test fun tryOnExploded4Dark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.LAYERS))
+                TryOn(
+                    TryOnUiState.Content(
+                        tryOnExploded4Outfits(),
+                        initialMode = TryOnViewMode.EXPLODED,
+                    ),
+                )
             }
         }
-        capture("src/test/screenshots/tryon-layers-dark.png")
+        capture("src/test/screenshots/tryon-exploded4-dark.png")
     }
 
     @Test fun tryOnGeneratingLight() {

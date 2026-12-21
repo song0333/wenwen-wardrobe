@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -114,7 +117,7 @@ import kotlinx.coroutines.withTimeout
 
 /**
  * 04 试穿页，全 App 的风格锚点。对齐 visual-baseline/v0.1.0 试穿页亮暗基准图：
- * 居中标题、分段控件上身分解图层、真人大图、5 件单品横条、
+ * 居中标题、分段控件上身分解、真人大图、5 件单品横条、
  * 就穿这套和换一套双按钮、收藏次级入口。无底部导航。
  * 分段切换只换大图区，单品横条不变；真人试穿只在定版时生成，
  * 生成中保留旧图和进度文案，失败保留分解视图加重试。演示数据带演示标签。
@@ -849,6 +852,7 @@ private fun TryOnContent(
             photoFileFor = photoFileFor,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             importedResultFile = importedResult?.second,
+            onItemClick = { item -> onOpenItem(item.id) },
             onFullscreenClick = { immersive = !immersive },
             onLikeClick = {
                 // 喜欢落库成功才翻状态（Issue #233），失败明示可重试。
@@ -1116,7 +1120,7 @@ private fun TryOnContent(
 private fun TryOnController.currentIndexIsLast(): Boolean =
     pageLabel.substringBefore(" /").toInt() >= outfitCount
 
-/** 分段控件三段：上身、分解、图层。外框高 32dp、选中胶囊 26dp；
+/** 分段控件两段：上身、分解（Issue #368 图层整合进分解）。外框高 32dp、选中胶囊 26dp；
  * 选中亮色蜜桃粉胶囊、暗色奶油胶囊，触摸区 44dp 不裁切。 */
 @Composable
 private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Unit) {
@@ -1193,7 +1197,7 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
     }
 }
 
-/** 大图区。三段共用同一块区域，切换只换这里，单品横条不变。 */
+/** 大图区。两段共用同一块区域，切换只换这里，单品横条不变。 */
 @Composable
 private fun TryOnHero(
     outfit: TodayOutfit,
@@ -1208,6 +1212,7 @@ private fun TryOnHero(
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     importedResultFile: File? = null,
+    onItemClick: (TodayItem) -> Unit = {},
     onFullscreenClick: () -> Unit,
     onLikeClick: () -> Unit,
     onCancelGeneration: () -> Unit,
@@ -1227,7 +1232,6 @@ private fun TryOnHero(
         TryOnViewMode.ON_BODY ->
             if (hasTryOnImage) "试穿效果" else "本套单品，还没有上身图"
         TryOnViewMode.EXPLODED -> "单品分解平铺"
-        TryOnViewMode.LAYERS -> "穿搭图层"
     }
     val photo = WenwenTokens.lightColors
     Box(
@@ -1248,9 +1252,9 @@ private fun TryOnHero(
                 spotColor = photo.accentCamel.copy(alpha = 0.35f),
             )
             .clip(WenwenTokens.Radius.cardLarge)
-            // 占位素材用柔和渐变托底，不冒充真人照片；照片区不随暗色变暗。
+            // 大卡底跟随主题（Issue #368）：暗色暖黑不留奶油大块，照片本身不压暗。
             // 先铺不透明底色再叠渐变，暗色下半透明色不会透出页面深底
-            .background(photo.productCardBackground)
+            .background(colors.surface)
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -1315,17 +1319,14 @@ private fun TryOnHero(
                     items = outfit.items,
                     useDemoPhoto = false,
                     photoFileFor = photoFileFor,
+                    onItemClick = onItemClick,
                 )
             }
             TryOnViewMode.EXPLODED -> ExplodedView(
                 items = outfit.items,
                 useDemoPhoto = useDemoPhoto,
                 photoFileFor = photoFileFor,
-            )
-            TryOnViewMode.LAYERS -> LayersView(
-                items = outfit.items,
-                useDemoPhoto = useDemoPhoto,
-                photoFileFor = photoFileFor,
+                onItemClick = onItemClick,
             )
         }
         Column(
@@ -1355,7 +1356,6 @@ private fun TryOnHero(
                         TryOnViewMode.ON_BODY ->
                             if (hasTryOnImage) "试穿效果" else "本套单品"
                         TryOnViewMode.EXPLODED -> "单品分解"
-                        TryOnViewMode.LAYERS -> "穿搭图层"
                     },
                     style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
                     color = colors.textPrimary,
@@ -1438,54 +1438,106 @@ private fun TryOnHero(
     }
 }
 
-/** 分解视图：单品平铺，大衣占左大格，其余分格，带单品名。少于 5 件留空位不崩。 */
+/**
+ * 分解视图（Issue #368）：单品平铺带层名标签与真实保暖，件数决定版式不留空位。
+ * 排列按外到内，层名按品类推导；点格子进单品详情，与单品横条一致。
+ */
 @Composable
 private fun ExplodedView(
     items: List<TodayItem>,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
+    onItemClick: (TodayItem) -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 52.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.weight(1.6f),
+    val sorted = sortedTryOnItems(items)
+    // 演示图按原搭配顺序对应单品，排序后仍按 id 回找原下标，不串图。
+    fun demoIndex(item: TodayItem): Int =
+        items.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
+            .takeIf { it >= 0 } ?: items.indexOf(item)
+    @Composable
+    fun Cell(item: TodayItem, modifier: Modifier) {
+        ExplodedCell(
+            item = item,
+            index = demoIndex(item),
+            useDemoPhoto = useDemoPhoto,
+            photoFileFor = photoFileFor,
+            onClick = { onItemClick(item) },
+            modifier = modifier,
+        )
+    }
+    val contentModifier = Modifier
+        .fillMaxSize()
+        .padding(top = 52.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
+    when (explodedLayout(sorted)) {
+        ExplodedLayout.SINGLE -> Box(contentModifier) {
+            sorted.firstOrNull()?.let { Cell(it, Modifier.fillMaxSize()) }
+        }
+        ExplodedLayout.PAIR -> Row(
+            modifier = contentModifier,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val first = items.getOrNull(0)
-            if (first != null) {
-                ExplodedCell(item = first, index = 0, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1.1f).fillMaxHeight())
-            } else {
-                Spacer(Modifier.weight(1.1f).fillMaxHeight())
-            }
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            sorted.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
+        }
+        ExplodedLayout.OUTER_TOP -> Column(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Cell(sorted[0], Modifier.weight(1.2f).fillMaxWidth())
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                listOf(1, 2).forEach { index ->
-                    val item = items.getOrNull(index)
-                    if (item != null) {
-                        ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1f).fillMaxWidth())
-                    } else {
-                        Spacer(Modifier.weight(1f).fillMaxWidth())
+                sorted.drop(1).forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
+            }
+        }
+        ExplodedLayout.FIVE_OUTER -> Column(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1.6f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Cell(sorted[0], Modifier.weight(1.1f).fillMaxHeight())
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    sorted.subList(1, 3).forEach {
+                        Cell(it, Modifier.weight(1f).fillMaxWidth())
                     }
                 }
             }
-        }
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            listOf(3, 4).forEach { index ->
-                val item = items.getOrNull(index)
-                if (item != null) {
-                    ExplodedCell(item = item, index = index, useDemoPhoto = useDemoPhoto, photoFileFor = photoFileFor, modifier = Modifier.weight(1f).fillMaxHeight())
-                } else {
-                    Spacer(Modifier.weight(1f).fillMaxHeight())
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                sorted.subList(3, 5).forEach {
+                    Cell(it, Modifier.weight(1f).fillMaxHeight())
                 }
+            }
+        }
+        ExplodedLayout.GRID -> Column(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            sorted.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowItems.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+        }
+        ExplodedLayout.GRID_SCROLL -> LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = contentModifier,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(sorted, key = { index, item -> item.id.ifBlank { "cell-$index" } }) { _, item ->
+                Cell(item, Modifier.fillMaxWidth().aspectRatio(0.85f))
             }
         }
     }
@@ -1497,179 +1549,98 @@ private fun ExplodedCell(
     index: Int,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    val layerLabel = tryOnLayerLabel(item.category)
+    val warmth = item.warmth?.takeIf { it in 1..5 }
+    val description = listOfNotNull(
+        layerLabel,
+        item.name,
+        warmth?.let { "保暖 $it/5" },
+    ).joinToString("，")
     Box(
         modifier = modifier
             .shadow(2.dp, WenwenTokens.Radius.cardSmall)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        WenwenTokens.lightColors.pageBackground.copy(alpha = 0.92f),
-                        WenwenTokens.lightColors.productCardBackground.copy(alpha = 0.85f),
-                    ),
+                    listOf(colors.surface, colors.iconBackground),
                 ),
             )
-            .semantics { contentDescription = "${item.name}，${item.detail}" },
+            .clickable { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
     ) {
         val photoBitmap = if (useDemoPhoto) {
             null
         } else {
             rememberItemPhoto(item.photoHash, photoFileFor)
         }
+        val bottomPad = if (warmth != null) 38.dp else 22.dp
         if (useDemoPhoto) {
             Image(
                 painter = painterResource(demoItemRes(index)),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(bottom = 22.dp),
+                modifier = Modifier.fillMaxSize().padding(bottom = bottomPad),
             )
         } else if (photoBitmap != null) {
             Image(
                 bitmap = photoBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().padding(bottom = 22.dp),
+                modifier = Modifier.fillMaxSize().padding(bottom = bottomPad),
             )
         } else {
-            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 22.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = bottomPad)) {
                 drawGarment(item.kind, garmentColor(item.colorTier))
             }
         }
-        Text(
-            item.name,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
-            color = WenwenTokens.lightColors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+        if (layerLabel != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryButton)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    layerLabel,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = colors.onPrimaryButton,
+                    maxLines = 1,
+                )
+            }
+        }
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(bottom = 5.dp),
-        )
-    }
-}
-
-/** 图层视图：从外到内逐层排开，层名加单品名，看清穿搭层次。 */
-@Composable
-private fun LayersView(
-    items: List<TodayItem>,
-    useDemoPhoto: Boolean,
-    photoFileFor: (String) -> File? = { null },
-) {
-    val layerNames = listOf("外层", "内搭", "下装", "鞋履", "配饰")
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 52.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEachIndexed { index, item ->
-            LayerRow(
-                layerName = layerNames.getOrElse(index) { "单品" },
-                item = item,
-                index = index,
-                useDemoPhoto = useDemoPhoto,
-                photoFileFor = photoFileFor,
-                offsetDp = if (index % 2 == 0) 0 else 18,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LayerRow(
-    layerName: String,
-    item: TodayItem,
-    index: Int,
-    useDemoPhoto: Boolean,
-    photoFileFor: (String) -> File? = { null },
-    offsetDp: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .offset(x = offsetDp.dp)
-            .padding(end = offsetDp.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.primaryButton)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(bottom = 5.dp, start = 6.dp, end = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                layerName,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                color = colors.onPrimaryButton,
+                item.name,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                    .scaledContent(LocalContentFontScale.current),
+                color = colors.textPrimary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
-        }
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .shadow(2.dp, WenwenTokens.Radius.cardSmall)
-                .clip(WenwenTokens.Radius.cardSmall)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            WenwenTokens.lightColors.pageBackground.copy(alpha = 0.92f),
-                            WenwenTokens.lightColors.productCardBackground.copy(alpha = 0.85f),
-                        ),
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .semantics { contentDescription = "$layerName，${item.name}，${item.detail}" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val photoBitmap = if (useDemoPhoto) {
-                null
-            } else {
-                rememberItemPhoto(item.photoHash, photoFileFor, PhotoVariant.Thumbnail200)
-            }
-            if (useDemoPhoto) {
-                Image(
-                    painter = painterResource(demoItemRes(index)),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(WenwenTokens.Radius.cardSmall),
-                )
-            } else if (photoBitmap != null) {
-                Image(
-                    bitmap = photoBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(WenwenTokens.Radius.cardSmall),
-                )
-            } else {
-                Canvas(modifier = Modifier.size(44.dp)) {
-                    drawGarment(item.kind, garmentColor(item.colorTier))
-                }
-            }
-            Column {
+            if (warmth != null) {
                 Text(
-                    item.name,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold).scaledContent(LocalContentFontScale.current),
-                    color = WenwenTokens.lightColors.textPrimary,
+                    "保暖 $warmth/5",
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                        .scaledContent(LocalContentFontScale.current),
+                    color = colors.textSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
-                    color = WenwenTokens.lightColors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -2175,14 +2146,14 @@ private fun TryOnExplodedPreview() {
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
-private fun TryOnLayersPreview() {
+private fun TryOnExplodedDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {
         TryOnScreen(
             onBack = {},
             onNavigate = {},
             initialState = TryOnUiState.Content(
                 demoTodayOutfits,
-                initialMode = TryOnViewMode.LAYERS,
+                initialMode = TryOnViewMode.EXPLODED,
             ),
             isDemo = true,
         )

@@ -1,15 +1,62 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.TodayController
+import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 
-/** 试穿页三段：上身看真人效果，分解看单品平铺，图层看穿搭层次。 */
+/** 试穿页两段（Issue #368）：上身看真人效果，分解看单品平铺并带层名。图层段已整合进分解。 */
 enum class TryOnViewMode(val label: String) {
     ON_BODY("上身"),
     EXPLODED("分解"),
-    LAYERS("图层"),
+}
+
+/** 旧保存态图层段名（Issue #368）：恢复时映射到分解，不崩不丢搭配。 */
+const val LEGACY_LAYERS_SEGMENT: String = "LAYERS"
+
+/**
+ * 分解格层名只按真实品类推导（Issue #368），禁止按列表位置硬套。
+ * 连衣裙显示独立品类名，品类缺失或其他类隐藏层名。
+ */
+fun tryOnLayerLabel(category: Category?): String? = when (category) {
+    Category.OUTERWEAR -> "外层"
+    Category.TOP -> "内搭"
+    Category.BOTTOM -> "下装"
+    Category.SHOES -> "鞋履"
+    Category.BAG, Category.ACCESSORY -> "配饰"
+    Category.DRESS -> "连衣裙"
+    Category.OTHER, null -> null
+}
+
+/** 外到内排序档位：外层、内搭与连衣裙、下装、鞋履、配饰，缺失品类排最后。 */
+fun tryOnLayerOrder(category: Category?): Int = when (category) {
+    Category.OUTERWEAR -> 0
+    Category.TOP, Category.DRESS -> 1
+    Category.BOTTOM -> 2
+    Category.SHOES -> 3
+    Category.BAG, Category.ACCESSORY -> 4
+    Category.OTHER, null -> 5
+}
+
+/** 分解排列按外到内，同层保持搭配原序（稳定排序）。 */
+fun sortedTryOnItems(items: List<TodayItem>): List<TodayItem> =
+    items.sortedBy { tryOnLayerOrder(it.category) }
+
+/** 分解版式按件数决定，不留空位格（Issue #368）。 */
+enum class ExplodedLayout { SINGLE, PAIR, OUTER_TOP, FIVE_OUTER, GRID, GRID_SCROLL }
+
+fun explodedLayout(items: List<TodayItem>): ExplodedLayout {
+    val hasOuter = items.any { it.category == Category.OUTERWEAR }
+    return when {
+        items.size <= 1 -> ExplodedLayout.SINGLE
+        items.size == 2 -> ExplodedLayout.PAIR
+        items.size == 3 && hasOuter -> ExplodedLayout.OUTER_TOP
+        items.size == 5 && hasOuter -> ExplodedLayout.FIVE_OUTER
+        items.size > 5 -> ExplodedLayout.GRID_SCROLL
+        else -> ExplodedLayout.GRID
+    }
 }
 
 /**
@@ -52,7 +99,7 @@ sealed interface TryOnUiState {
  * 试穿页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 就穿这套和换一套的规则与今日页一致，复用 TodayController。
  * 真人试穿只在定版时生成：分段切换只换大图区，不重新生成；
- * 换一套不自动生成新试穿图，先看分解和图层，点就穿这套定版后才生成。
+ * 换一套不自动生成新试穿图，先看分解，点就穿这套定版后才生成。
  */
 class TryOnController(
     outfits: List<TodayOutfit>,
@@ -87,7 +134,7 @@ class TryOnController(
     val canSwap: Boolean get() = today.canSwap
     val isGenerating: Boolean get() = generation is TryOnGenerationState.Generating
 
-    /** 切换上身、分解、图层。只换大图区，单品横条不变，也不重新生成。 */
+    /** 切换上身、分解。只换大图区，单品横条不变，也不重新生成。 */
     fun selectMode(mode: TryOnViewMode) {
         this.mode = mode
     }
@@ -192,7 +239,10 @@ class TryOnController(
      */
     fun restoreSavedState(saved: TryOnSavedState) {
         val valid = saved.validated() ?: return
-        mode = TryOnViewMode.entries.firstOrNull { it.name == valid.segment } ?: mode
+        mode = when (valid.segment) {
+            LEGACY_LAYERS_SEGMENT -> TryOnViewMode.EXPLODED
+            else -> TryOnViewMode.entries.firstOrNull { it.name == valid.segment } ?: mode
+        }
         if (valid.outfitId != null && valid.outfitId != current.id) return
         if (valid.outfitId == null && valid.outfitItemIds.isNotEmpty() &&
             valid.outfitItemIds != current.items.map { it.id }.toSet()
@@ -246,8 +296,11 @@ data class TryOnSavedState(
 fun TryOnSavedState.validated(): TryOnSavedState? {
     if (schemaVersion != 1) return null
     return copy(
-        segment = TryOnViewMode.entries.firstOrNull { it.name == segment }?.name
-            ?: TryOnViewMode.ON_BODY.name,
+        segment = when (segment) {
+            LEGACY_LAYERS_SEGMENT -> TryOnViewMode.EXPLODED.name
+            else -> TryOnViewMode.entries.firstOrNull { it.name == segment }?.name
+                ?: TryOnViewMode.ON_BODY.name
+        },
         outfitId = outfitId?.takeIf { it.isNotBlank() },
         outfitItemIds = outfitItemIds.filter { it.isNotBlank() }.toSet(),
         generationKind = generationKind.takeIf {
