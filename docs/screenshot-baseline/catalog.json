@@ -138,7 +138,8 @@
       "group": "搭配",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：旧图与现行渲染差 465px（0.2%），light 过期未随暗色批次更新"
     },
     {
       "path": "app/src/test/screenshots/favorites-light.png",
@@ -415,7 +416,8 @@
       "group": "录入",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 1690px（0.6%），light 过期"
     },
     {
       "path": "app/src/test/screenshots/item-detail-dark.png",
@@ -537,7 +539,8 @@
       "group": "录入",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 7824px（2.7%），light 过期"
     },
     {
       "path": "app/src/test/screenshots/match-content-dark.png",
@@ -769,7 +772,8 @@
         "date-sensitive"
       ],
       "origin": "existing",
-      "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一"
+      "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
+      "correction": "冻结纠正：差 175819px（60.9%），旧图为更早版式加 12月20日，与现行版式及 scaffold-dark 不一致"
     },
     {
       "path": "app/src/test/screenshots/selector-empty-dark.png",
@@ -785,7 +789,8 @@
       "group": "搭配",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 1486px（0.5%），light 过期"
     },
     {
       "path": "app/src/test/screenshots/selector-real-dark.png",
@@ -817,7 +822,8 @@
       "group": "设置",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 66px，light 过期"
     },
     {
       "path": "app/src/test/screenshots/shuffle-content-dark.png",
@@ -865,7 +871,8 @@
       "group": "搭配",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 927px（0.3%），light 过期"
     },
     {
       "path": "app/src/test/screenshots/shuffle-real-dark.png",
@@ -1231,7 +1238,8 @@
         "core-gate",
         "overlay"
       ],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-badge-dark.png",
@@ -1323,7 +1331,8 @@
       "group": "衣橱",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
+      "origin": "existing",
+      "correction": "冻结纠正：差 6630px（2.3%），light 过期"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-filter-dark.png",

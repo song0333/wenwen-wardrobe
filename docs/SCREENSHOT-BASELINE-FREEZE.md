@@ -1,0 +1,51 @@
+# 截图基准冻结（Issue #387）
+
+154 张 Roborazzi 基准图是依赖升级（#388）的回归标尺。本文件登记冻结环境、分组、判定流程与冻结 SHA 口径。基准不可信，漂移就无法归因；冻结后任何差异先分类，不许先重录。
+
+## 冻结口径 S、F、U
+
+- S（起点）：`e80087a88cdb86c719593c9e7d1f8ed04b294b01`，#385/#386 合入后的 main。catalog 的 origin 与 correction 都相对 S。
+- F（冻结）：本 PR squash 合入后的 main SHA。F 是 #388 升级对比锚点。F 包含 manifest 本身，不写进 manifest，合入后在 Issue #387 评论登记 S、F、manifest SHA-256、CI run 与被测 head。不打 tag。
+- U（升级候选）：#388 基于 F 变基，在 F 与 U 两份不可变代码上分别跑复录对比，不拿当天 main 当旧版。吸收 F 后业务改动须重新对齐共同基线并显式更新锚点，禁止混入业务变化又全归因升级。
+
+## 环境矩阵（显式固定，同值不换设备）
+
+数值来自 2026-12-21 tona 实测原生效值，本次只把隐含默认值写显式。契约源代码是 `ScreenshotBaselineEnvironment.kt`，两个截图类与环境探针共用；渲染前固定并断言，漂移先红并报实际值。
+
+| 项 | 冻结值 | 固定方式 |
+|---|---|---|
+| 视口 | 361x800dp，361x800px | qualifiers `w361dp-h800dp` |
+| SDK/渲染 | sdk 34、GraphicsMode.NATIVE、Robolectric 4.13、Roborazzi 1.32.0 | @Config 与依赖版本 |
+| 密度 | densityDpi 160、density 1.0、mdpi | qualifiers 补 `mdpi`，探针断言 |
+| 方向 | portrait | qualifiers 补 `port`，探针断言 |
+| 字体 | 系统 fontScale 1.0；应用 contentFontScalePercent 默认 100，theme-font 100/140 是测试变量不抹平 | @Config fontScale=1.0f，探针断言 |
+| locale | 资源与 JVM 均为 en-US | qualifiers `en-rUS`；replay worker 传 user.language/user.country；渲染前 Locale.setDefault(US) 并断言 |
+| 时区 | UTC | replay worker 传 user.timezone=UTC 与 TZ=UTC；渲染前 TimeZone.setDefault(UTC) 并断言 |
+| 日期 | today 固定 12月20日 星期日，scaffold 固定 12月21日 星期一（各自与旧基准图一致） | WenwenApp dateLine 注入，生产不传走真实日期 |
+| 数据 | demo 夹具写死，createdAt 等固定 | 既有夹具，不引入随机 |
+| 构建/CI | ubuntu-24.04、Temurin JDK17 | runner image version 见 CI run 日志；镜像升级视为环境变更须复核 |
+| 判定 | PNG 逐字节一致 | changeThreshold=0.01f 保留现状，但不参与冻结判定 |
+
+延后登记：多 SDK/density/locale/JDK 扩展矩阵、容器化渲染平台、Finalize 定版确认与设置二级五页欠基准（优先级见 Issue #387 准备评论）、长期截图治理归 #358。真机整屏不在本基准范围，按 EMULATOR-SCREENSHOT-SPEC 本地手动口径。
+
+## 分组与高风险
+
+catalog 在 `docs/screenshot-baseline/catalog.json`：154 张逐张登记 path、producer、group、theme、riskTags、origin、fixture、correction。分组计数：今日 12、衣橱 30、搭配 34、试穿 14、录入 46、设置 10、风格 4、组件 4。core-gate 高风险 64 张（准备评论圈选的现有 61 加补欠 3），其余 90 张同等参加全量复录，不删除、不伪称已证明。manifest 在 `docs/screenshot-baseline/baseline-manifest.json`，由 `scripts/screenshot-baseline-manifest.py --write` 确定性生成，CI 只 `--check` 不自动刷新。
+
+补欠 3 张：async-photo-states 亮暗（用例已引用无文件；三态同屏修正后生成）、import-empty-dark（新增用例）。标 newly-added，只证明冻结时点起的变化，不声称历史上一直正确。
+
+冻结纠正 9 张过期 light：favorites-empty、import-muse-summary、manual-empty-form、scaffold、selector-empty、settings、shuffle-finished、update-dialog、wardrobe-error（均为 light）。全量复录实测其余 142 张旧图逐字节一致，证明环境显式化无损；9 张差异逐张登记在 catalog correction 字段（像素数与原因），scaffold-light 为更早版式。证据图 detail-lock-match-dark 同步纠正（差 513px）。
+
+## 可复现证明
+
+CI 独立 job `Screenshot replay`（与对比-only 的 Screenshot tests 分开）：保存已提交基准，删图后两遍独立 Gradle/Test worker 进程全量 record 154 张，每遍与已提交基准逐字节比较，第二遍再与第一遍比较；路径集合精确 154；tracked 文件副作用必须为空，untracked 只允许声明的 docs/pr-evidence/365-after 亮暗证据图。失败上传候选图与差异清单。不设通过性豁免，不 continue-on-error，不降阈值，不重试到绿。tona 只做预检，权威证据在 CI。
+
+合入判据：六项必需检查全绿，且 Screenshot replay 在终审绑定的最终 head 上实际执行并成功；skipped、cancelled、旧提交成功不算通过。replay 未进分支保护必需名单，提升须用户确认，当前是人工门禁残余风险。
+
+## 差异三分类
+
+每个差异先保留旧图、新图、差异清单、SHA 与环境指纹再分类，不得先重录。
+
+1. 字节一致：直接通过。
+2. 两遍复录一致但不同于基准（稳定漂移）：环境噪声与预期变化在此区分。随环境因素变化或未定位的标待归因，修环境后重跑，不更新基准；可关联明确依赖或产品变更并逐组确认的，在 #388 登记原因与审阅结论后有意更新。
+3. 两遍复录不一致或产物不完整（确定性失败）：回归或用例不确定，阻断合入，修确定性后复测，不靠扩阈值、删样本、重录掩盖。截止仍无法解释的按回归处理。
