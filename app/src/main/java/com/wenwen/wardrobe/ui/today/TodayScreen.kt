@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -822,6 +823,12 @@ private fun TodayOutfitSection(
                         .semantics {
                             role = Role.Button
                             contentDescription = "撤回刚才的滑动"
+                            // 无障碍焦点请求落到撤回时暂停倒计时
+                            // （终审 P1），不只靠 Compose 输入焦点。
+                            requestFocus {
+                                undoFocused = true
+                                true
+                            }
                         }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
