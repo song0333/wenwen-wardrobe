@@ -1284,18 +1284,26 @@ fun WenwenApp(
                     // 近似图提示（Issue #337）：新图与已有单品缩略图
                     // 现算 pHash 比对，近似只提示不自动合并覆盖，
                     // 继续录入生成新单品，移除只删这一件待录入。
-                    val nearDuplicateWarning = withContext(Dispatchers.IO) {
-                        // 衣橱流还没加载完时直接读仓储首帧，不静默跳过。
-                        val existingItems = roomItems
-                            ?: itemRepository?.observeItems()?.first()
-                            ?: emptyList()
-                        nearDuplicateWarningFor(
-                            newThumb = imported.files[PhotoTier.THUMB],
-                            existingItems = existingItems,
-                            thumbFileFor = { hash ->
-                                store.resolve(hash, PhotoTier.THUMB)
-                            },
-                        )
+                    // 近似提示是非阻塞提醒：仓储读取或比对失败只跳过
+                    // 提示，不阻断照片落盘和识别。
+                    val nearDuplicateWarning = try {
+                        withContext(Dispatchers.IO) {
+                            // 衣橱流还没加载完时直接读仓储首帧，不静默跳过。
+                            val existingItems = roomItems
+                                ?: itemRepository?.observeItems()?.first()
+                                ?: emptyList()
+                            nearDuplicateWarningFor(
+                                newThumb = imported.files[PhotoTier.THUMB],
+                                existingItems = existingItems,
+                                thumbFileFor = { hash ->
+                                    store.resolve(hash, PhotoTier.THUMB)
+                                },
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
                     }
                     // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
                     // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
