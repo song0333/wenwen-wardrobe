@@ -29,6 +29,8 @@ import com.wenwen.wardrobe.ui.components.SharedPhotoLoader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,9 +44,18 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+@Config(
+    sdk = [ScreenshotBaselineEnvironment.SDK],
+    qualifiers = ScreenshotBaselineEnvironment.QUALIFIERS,
+    fontScale = ScreenshotBaselineEnvironment.FONT_SCALE,
+)
 class AsyncPhotoScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+
+    // Issue #387：渲染前固定并断言冻结环境，漂移先红不静默改图。
+    @Before fun pinScreenshotEnvironment() = ScreenshotBaselineEnvironment.pinAndAssert()
+
+    @After fun restoreScreenshotEnvironment() = ScreenshotBaselineEnvironment.restore()
 
     private val missingResolver = object : PhotoResolver {
         override suspend fun resolve(hash: String, variant: PhotoVariant): File? = null

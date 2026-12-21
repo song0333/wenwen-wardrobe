@@ -124,6 +124,8 @@ fun TodayRouteContent(
     onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
     reduceMotion: Boolean = false,
     pendingCount: Int? = null,
+    /** 今日页日期行覆盖（Issue #387）：截图固定，生产为空走真实日期。 */
+    dateLine: String? = null,
     onAddEntry: (AddEntry) -> Unit = {},
     contentAlpha: Float = 1f,
 ) {
@@ -152,6 +154,7 @@ fun TodayRouteContent(
             onToggleLike = onToggleLike,
             onOpenTryOn = onOpenTryOn,
             reduceMotion = reduceMotion,
+            dateLine = dateLine,
         )
     }
 }
