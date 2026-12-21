@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -88,7 +89,10 @@ class ContentFontScaleChainTest {
         }
         val slider = composeRule.onNodeWithContentDescription("内容字体大小")
         slider.performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("100%").assertIsDisplayed()
+        // 100%/80%/140% 同时是刻度文案，当前值以滑杆 stateDescription 断言。
+        fun sliderState() =
+            slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("100%", sliderState())
 
         // 113 按 5% 步进取整到 115，回调与界面百分比同步。
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(113f) }
@@ -106,12 +110,12 @@ class ContentFontScaleChainTest {
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(200f) }
         composeRule.waitForIdle()
         assertEquals(140, saved?.contentFontScalePercent)
-        composeRule.onNodeWithText("140%").assertIsDisplayed()
+        assertEquals("140%", sliderState())
 
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(10f) }
         composeRule.waitForIdle()
         assertEquals(80, saved?.contentFontScalePercent)
-        composeRule.onNodeWithText("80%").assertIsDisplayed()
+        assertEquals("80%", sliderState())
     }
 
     // ---- 持久化：写入后新实例读回（重启恢复口径） ----
