@@ -125,6 +125,7 @@ import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.ui.settings.SettingsScreenshotFixture
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.demoCaptureNearDuplicateState
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureQualityWarningState
 import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
@@ -1940,6 +1941,25 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/flow-import-capture-quality-warning-dark.png")
+    }
+
+    // 近似图提示（Issue #337）：第2件可能同一件，继续录入或移除这张。
+    @Test fun flowImportCaptureNearDuplicateLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                CaptureFlowScreen(onBack = {}, initialState = demoCaptureNearDuplicateState)
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-near-duplicate-light.png")
+    }
+
+    @Test fun flowImportCaptureNearDuplicateDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                CaptureFlowScreen(onBack = {}, initialState = demoCaptureNearDuplicateState)
+            }
+        }
+        capture("src/test/screenshots/flow-import-capture-near-duplicate-dark.png")
     }
 
     // 手动添加质检软提示（Issue #336）：入队后待确认页 notice 明示，可继续填或换图。

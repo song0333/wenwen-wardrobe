@@ -169,7 +169,9 @@ import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
 import com.wenwen.wardrobe.data.photo.importFromUri
+import com.wenwen.wardrobe.data.photo.PerceptualHash
 import com.wenwen.wardrobe.data.photo.importFromUriWithQuality
+import com.wenwen.wardrobe.data.photo.perceptualHashOfFile
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CameraAccess
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
@@ -1280,6 +1282,41 @@ fun WenwenApp(
                         }
                     } ?: return@withLock
                     val imported = qualityImport.imported
+                    // 近似图提示（Issue #337）：新图与已有单品缩略图
+                    // 现算 pHash 比对，近似只提示不自动合并覆盖，
+                    // 继续录入生成新单品，移除只删这一件待录入。
+                    val nearDuplicateWarning = withContext(Dispatchers.IO) {
+                        val newHash = imported.files[PhotoTier.THUMB]
+                            ?.let { perceptualHashOfFile(it) }
+                        if (newHash == null) {
+                            null
+                        } else {
+                            val existing = roomItems.orEmpty()
+                                .filter { it.deletedAt == null }
+                                .mapNotNull { item ->
+                                    perceptualHashOfFile(
+                                        store.resolve(
+                                            item.photoHash, PhotoTier.THUMB,
+                                        ),
+                                    )?.let { item.name to it }
+                                }
+                            existing
+                                .map {
+                                    it.first to PerceptualHash
+                                        .hammingDistance(newHash, it.second)
+                                }
+                                .filter {
+                                    it.second <=
+                                        PerceptualHash
+                                            .NEAR_DUPLICATE_MAX_DISTANCE
+                                }
+                                .minByOrNull { it.second }
+                                ?.let {
+                                    "可能和衣橱里的「${it.first}」是同一件，" +
+                                        "继续录入会新建一件，不会覆盖它"
+                                }
+                        }
+                    }
                     // 照片三档一落盘先把带哈希的草稿等确认落盘，进程
                     // 回收后可凭哈希恢复识别；此时来源引用还在草稿里。
                     val currentShot = intakeShots.firstOrNull { it.id == shotId }
@@ -1291,6 +1328,7 @@ fun WenwenApp(
                                     thumbPath = imported.files[PhotoTier.THUMB]
                                         ?.absolutePath,
                                     qualityWarning = qualityImport.warning,
+                                    nearDuplicateWarning = nearDuplicateWarning,
                                 )
                             } else {
                                 it
@@ -1311,6 +1349,7 @@ fun WenwenApp(
                         // 哈希已落盘，来源引用清理，凭哈希恢复。
                         sourceUri = null,
                         qualityWarning = qualityImport.warning,
+                        nearDuplicateWarning = nearDuplicateWarning,
                     )
                     intakeShots = intakeShots.map {
                         if (it.id == shotId) readyShot else it

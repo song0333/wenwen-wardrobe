@@ -1155,8 +1155,8 @@ class IntakePipelineTest {
         )
         assertEquals(cameraUri, withSource.retrySourceUri)
         val encoded = IntakeCodec.encodeShot(withSource)
-        // 12 字段：原 10 字段加质检警告与硬拦截标记（Issue #336）。
-        assertEquals(12, encoded.split(".").size)
+        // 13 字段：原 10 字段加质检警告、硬拦截标记与近似提示（#336/#337）。
+        assertEquals(13, encoded.split(".").size)
         val decoded = IntakeCodec.decodeShot(encoded)
         assertEquals(cameraUri, decoded.sourceUri)
         assertEquals(cameraUri, decoded.retrySourceUri)
