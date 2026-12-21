@@ -174,11 +174,11 @@ class MotionMapping389Test {
             "easingSine",
         )
         val specConstruction = Regex(
-            "(?<![A-Za-z0-9_.])(tween|spring|snap|keyframes)\s*(<[^>]*>)?\s*\(",
+            """(?<![A-Za-z0-9_.])(tween|spring|snap|keyframes)\s*(<[^>]*>)?\s*\(""",
         )
         val specImport = Regex(
-            "import\s+androidx\.compose\.animation\.core\." +
-                "(tween|spring|snap|keyframes)(\s+as\s+\w+)?",
+            """import\s+androidx\.compose\.animation\.core\.""" +
+                """(tween|spring|snap|keyframes)(\s+as\s+\w+)?""",
         )
         val offenders = mutableListOf<String>()
         root.walkTopDown()
