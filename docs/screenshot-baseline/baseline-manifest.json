@@ -441,7 +441,7 @@
       "riskTags": [],
       "origin": "new-336",
       "fixture": "demoPendingState+retakeNotice",
-      "sha256": "60c3ed9ff5dff05d8ac996c4f18d7180e577be47033694969ecac2e6ab1de749",
+      "sha256": "c6f7ba822a72065930fced087d247fe28fc4205747bdfbddd0e2868b18d79c9e",
       "width": 361,
       "height": 800
     },
@@ -453,7 +453,7 @@
       "riskTags": [],
       "origin": "new-336",
       "fixture": "demoPendingState+retakeNotice",
-      "sha256": "85d89ac457a9c548565b21ee5bfb4d4de092e520ac06d8a69c48ecbe766bcd38",
+      "sha256": "d51e976b0ac1ccfa1e4e3db6711e4972a6b3c52120cc05452e37a157c73e999b",
       "width": 361,
       "height": 800
     },
