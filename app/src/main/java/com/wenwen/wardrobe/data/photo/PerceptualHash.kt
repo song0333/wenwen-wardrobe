@@ -5,7 +5,7 @@ import kotlin.math.cos
 
 /**
  * 近似图感知哈希（Issue #337 片 1）：32x32 灰度做 DCT，取低频
- * 8x8 系数与中位数比较得 64 位 pHash。只用于疑似相近提示，
+ * 8x8 系数与均值比较得 64 位 pHash。只用于疑似相近提示，
  * 不自动去重、不自动合并、不覆盖旧单品。完全相同仍以源字节
  * SHA-256 判定并复用三档图。
  *
@@ -38,12 +38,12 @@ object PerceptualHash {
                 low[y * LOW_FREQ_SIZE + x] = dct[y * SAMPLE_SIZE + x]
             }
         }
-        // 中位数不含直流分量，避免整体亮度主导。
-        val sorted = low.copyOfRange(1, low.size).sortedArray()
-        val median = sorted[sorted.size / 2]
+        // 低频均值不含直流分量，避免整体亮度主导；
+        // 中位数在近零系数多时不稳定，实测亮度偏移距离过大。
+        val mean = low.copyOfRange(1, low.size).average()
         var hash = 0L
         for (i in low.indices) {
-            if (low[i] > median) hash = hash or (1L shl i)
+            if (low[i] > mean) hash = hash or (1L shl i)
         }
         return hash
     }
