@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.SharedComponentsShowcase
 import com.wenwen.wardrobe.ui.components.AddEntryDrawerContent
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.components.PhotoCacheKey
+import com.wenwen.wardrobe.ui.components.PhotoVariant
+import com.wenwen.wardrobe.ui.components.SharedPhotoLoader
 import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
@@ -1532,6 +1535,14 @@ MyOutfitsShot(
                 )
             }
         }
+        // 真实照片 IO 解码完成再截（Issue #388 双遍复录实测 pass1 占位竞态）：
+        // 等共享缓存命中 List600 档位，再等组合空闲，基准不随解码时机抖动。
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            SharedPhotoLoader.loader.peek(
+                PhotoCacheKey("hash-real-top", PhotoVariant.List600),
+            ) != null
+        }
+        composeRule.waitForIdle()
     }
 
     @Test fun selectorRealLight() {
