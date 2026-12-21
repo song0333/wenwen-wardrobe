@@ -122,8 +122,9 @@ class BackupServiceTest {
         seed(item("1", name = "开衫"))
         val backup = exportBytes()
         val corrupted = backup.copyOf().also { bytes ->
-            // 翻转中段字节，校验或解压必失败
-            for (i in bytes.size / 2 until bytes.size / 2 + 16) {
+            // 每 64 字节翻转一处，必伤条目内容或校验，解压或校验必失败；
+            // 只翻中段 16 字节会随包大小变化落进填充区（Issue #342 实测）。
+            for (i in bytes.indices step 64) {
                 bytes[i] = (bytes[i] + 1).toByte()
             }
         }

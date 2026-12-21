@@ -35,7 +35,7 @@ abstract class WardrobeDatabase : RoomDatabase() {
     abstract fun intakeItemDao(): IntakeItemDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         const val NAME = "wenwen-wardrobe.db"
 
         fun create(context: Context): WardrobeDatabase =
@@ -208,6 +208,18 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> =
-        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /** 暂不参与推荐开关列（Issue #342）：旧单品默认参与推荐。 */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `items` ADD COLUMN " +
+                    "`exclude_from_recommendation` INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(
+        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+        MIGRATION_5_6, MIGRATION_6_7,
+    )
 }

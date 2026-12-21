@@ -75,10 +75,14 @@ object LockRules {
         itemsById: Map<String, WardrobeItem>,
         candidatePool: List<WardrobeItem>,
         random: Random = Random.Default,
+        /** 暂不参与推荐集合（Issue #342）：洗牌候选池同样排除。 */
+        excludedItemIds: Set<String> = emptySet(),
     ): Outfit {
-        val pool = candidatePool.filter { EligibilityRules.isEligible(it) }
+        val pool = candidatePool.filter {
+            EligibilityRules.isEligible(it) && it.id !in excludedItemIds
+        }
         val used = outfit.lockedItemIds.toMutableSet()
-        val newIds = outfit.itemIds.map { id ->
+        val newIds = outfit.itemIds.mapNotNull { id ->
             if (id in outfit.lockedItemIds) {
                 id
             } else {
@@ -89,8 +93,14 @@ object LockRules {
                 }
                 val picked = if (options.isEmpty()) null else options[random.nextInt(options.size)]
                 if (picked == null) {
-                    used += id
-                    id
+                    // 禁推件无替代时直接移出，不保留（Issue #342）；
+                    // 普通件候选不够时保留原单品。
+                    if (id in excludedItemIds) {
+                        null
+                    } else {
+                        used += id
+                        id
+                    }
                 } else {
                     used += picked.id
                     picked.id

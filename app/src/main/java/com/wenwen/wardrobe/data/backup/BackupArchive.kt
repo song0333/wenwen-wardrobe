@@ -419,7 +419,12 @@ object BackupArchive {
                     .put("createdAt", item.createdAt)
                     .put("updatedAt", item.updatedAt)
                     .put("deletedAt", item.deletedAt ?: JSONObject.NULL)
-                    .put("syncState", item.syncState.name),
+                    .put("syncState", item.syncState.name)
+                    // 暂不参与推荐（Issue #342）：可选键，旧备份缺省参与。
+                    .put(
+                        "excludeFromRecommendation",
+                        item.excludeFromRecommendation,
+                    ),
             )
         }
         return array
@@ -536,6 +541,8 @@ object BackupArchive {
                     updatedAt = json.getLong("updatedAt"),
                     deletedAt = json.optNullableLong("deletedAt"),
                     syncState = enumValue<SyncState>(json.optString("syncState", "SYNCED")),
+                    excludeFromRecommendation =
+                        json.optBoolean("excludeFromRecommendation", false),
                     tagParams = parseTagParams(json),
                     photos = parseItemPhotos(json).ifEmpty {
                         // v2 显式空照片组是坏包，留空交校验整包拒绝；

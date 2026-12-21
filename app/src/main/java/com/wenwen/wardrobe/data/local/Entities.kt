@@ -47,6 +47,9 @@ data class ItemEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     @ColumnInfo(name = "sync_state") val syncState: SyncState,
+    /** 暂不参与推荐（Issue #342）。旧行迁移后为 0，照常参与推荐。 */
+    @ColumnInfo(name = "exclude_from_recommendation", defaultValue = "0")
+    val excludeFromRecommendation: Boolean = false,
 )
 
 /**
@@ -151,6 +154,7 @@ class Converters {
 fun WardrobeItem.toEntity() = ItemEntity(
     id, name, category, colorName, colorHex, seasons, photoHash, cutoutHash,
     tags, note, tagParams, createdAt, updatedAt, deletedAt, syncState,
+    excludeFromRecommendation,
 )
 
 fun ItemEntity.toDomain() = WardrobeItem(
@@ -159,6 +163,7 @@ fun ItemEntity.toDomain() = WardrobeItem(
     cutoutHash = cutoutHash, tags = tags, note = note, tagParams = tagParams,
     createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt,
     syncState = syncState,
+    excludeFromRecommendation = excludeFromRecommendation,
 )
 
 fun ItemPhoto.toEntity() = ItemPhotoEntity(

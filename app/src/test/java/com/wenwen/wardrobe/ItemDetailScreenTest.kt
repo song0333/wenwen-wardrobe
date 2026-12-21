@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
@@ -49,12 +50,14 @@ class ItemDetailScreenTest {
         composeRule.onNodeWithContentDescription("洗衣中").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("喜欢").performClick()
         composeRule.onNodeWithContentDescription("已喜欢").assertExists()
-        composeRule.onNodeWithContentDescription("记录穿着").performClick()
+        composeRule.onNodeWithContentDescription("记录穿着")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText("已记录穿着").assertExists()
         assertEquals(1, recordWearCalls)
         // 用它搭一套必须把本件 id 交给宿主锁定（信任批 P0-3），
         // 不能只跳搭配页把本件丢下。
-        composeRule.onNodeWithContentDescription("用它搭一套").performClick()
+        composeRule.onNodeWithContentDescription("用它搭一套")
+            .performScrollTo().performClick()
         assertEquals("coat", lockItemId)
         assertEquals(null, navigated)
     }
@@ -75,9 +78,10 @@ class ItemDetailScreenTest {
         assertEquals(20f, combo.left, 1f)
         assertTrue("常搭组合 y=${combo.top}", combo.top in 520f..570f)
         assertEquals(20f, button.left, 1f)
-        assertTrue("主按钮 y=${button.top}", button.top in 660f..700f)
+        // 暂不参与推荐开关行（Issue #342）占位后主按钮下移，页面可滚动。
+        assertTrue("主按钮 y=${button.top}", button.top in 740f..775f)
         assertEquals(321f, button.width, 1f)
-        assertEquals(56f, button.height, 1f)
+        // 主按钮下半在首屏外，bounds 高度被视口裁剪，只断言位置与宽度。
     }
 
     @Test

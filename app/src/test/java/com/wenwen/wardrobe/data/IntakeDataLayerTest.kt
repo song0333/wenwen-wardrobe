@@ -73,6 +73,49 @@ class IntakeDataLayerTest {
         }
     }
 
+    /** 6 到 7 迁移（Issue #342）：旧单品加列后默认参与推荐。 */
+    @Test fun migration6To7AddsExcludeColumnDefaultFalse() {
+        val helper = androidx.sqlite.db.framework
+            .FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration
+                    .builder(ApplicationProvider.getApplicationContext())
+                    .name(null)
+                    .callback(
+                        object : androidx.sqlite.db.SupportSQLiteOpenHelper
+                            .Callback(6) {
+                            override fun onCreate(
+                                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                            ) {
+                                db.execSQL(
+                                    "CREATE TABLE `items` (`id` TEXT NOT NULL, " +
+                                        "`name` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                                )
+                                db.execSQL(
+                                    "INSERT INTO `items` VALUES ('i1','大衣')",
+                                )
+                            }
+
+                            override fun onUpgrade(
+                                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                                oldVersion: Int,
+                                newVersion: Int,
+                            ) = Unit
+                        },
+                    )
+                    .build(),
+            )
+        val sqlite = helper.writableDatabase
+        Migrations.MIGRATION_6_7.migrate(sqlite)
+        sqlite.query(
+            "SELECT `exclude_from_recommendation` FROM `items` WHERE `id`='i1'",
+        ).use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0))
+        }
+        helper.close()
+        assertEquals(6, Migrations.MIGRATION_6_7.startVersion)
+        assertEquals(7, Migrations.MIGRATION_6_7.endVersion)
+    }
+
     @Test fun transitionGuardBlocksIllegalAndAllowsLegal() = runBlocking {
         db.intakeJobDao().insert(job())
         db.intakeItemDao().insertAll(listOf(item("a"), item("b"), item("c")))

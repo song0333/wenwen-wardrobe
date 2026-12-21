@@ -439,6 +439,7 @@ fun WardrobeItem.toDetailData(): ItemDetailData {
         imageRes = null,
         photoHash = photoHash.takeIf { it.isNotBlank() },
         photos = photos,
+        excludeFromRecommendation = excludeFromRecommendation,
         combos = emptyList(),
     )
 }
