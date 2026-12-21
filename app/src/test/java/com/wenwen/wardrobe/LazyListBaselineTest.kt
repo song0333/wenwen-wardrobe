@@ -110,10 +110,30 @@ class LazyListBaselineTest {
     @Test fun alreadyLazyScreensKeepStableKeys() {
         val root = uiSourceRoot()
         val expectations = mapOf(
-            "wardrobe/WardrobeScreen.kt" to listOf("LazyVerticalGrid", "key = { it.id }"),
-            "flowselector/ItemSelectorScreen.kt" to listOf("LazyVerticalGrid", "key = { it.id }"),
-            "flowselector/LockDrawerScreen.kt" to listOf("LazyColumn", "key = { it.id }"),
-            "tagparams/TagParamsComponents.kt" to listOf("LazyColumn", "key = { it.key }", "key = { it.name }"),
+            "wardrobe/WardrobeScreen.kt" to listOf(
+                "LazyVerticalGrid", "\"wardrobe:item:${'$'}{it.id}\"",
+                "WenwenLazyContentType.ITEM_CARD", "\"wardrobe:loading\"",
+                "\"wardrobe:skeleton:${'$'}index\"",
+            ),
+            "flowselector/ItemSelectorScreen.kt" to listOf(
+                "LazyVerticalGrid", "\"item-selector:item:${'$'}{it.id}\"",
+                "WenwenLazyContentType.ITEM_CARD", "\"item-selector:footer\"",
+            ),
+            "flowselector/LockDrawerScreen.kt" to listOf(
+                "LazyColumn", "key = { it.id }", "\"lock-drawer:item-row\"",
+            ),
+            "tagparams/TagParamsComponents.kt" to listOf(
+                "LazyColumn", "\"tag-params:option:${'$'}{it.key}\"",
+                "\"tag-params:sub:${'$'}{it.name}\"", "\"tag-params:unset\"",
+                "WenwenLazyContentType.HEADER",
+            ),
+            "detail/ItemDetailScreen.kt" to listOf("WenwenLazyContentType.PHOTO_CELL"),
+            "flowedit/EditItemScreen.kt" to listOf(
+                "WenwenLazyContentType.PHOTO_CELL", "\"edit-item:add-photo-cell\"",
+            ),
+            "tryon/TryOnScreen.kt" to listOf(
+                "tryOnItemKeys(items)", "WenwenLazyContentType.ITEM_CARD",
+            ),
         )
         for ((rel, needles) in expectations) {
             val source = File(root, rel).readText()
@@ -140,6 +160,37 @@ class LazyListBaselineTest {
                 assertTrue("$rel 不应再 verticalScroll 全量组合", "verticalScroll" !in source)
             }
         }
+    }
+
+    @Test fun everyLazyEmissionDeclaresKeyAndContentType() {
+        // Issue #385 全仓盘点门禁：每个 Lazy 发射点（items/itemsIndexed/item）
+        // 的参数块里必须同时出现 key 与 contentType；封装 WenwenLazyColumn
+        // 的透传行同样满足。新增发射点漏写任一项，这里先红，
+        // 同步更新 docs/issue-385-audit.md 清单后才许过。
+        val root = uiSourceRoot()
+        val emission = Regex("""(?m)^\s*(items|itemsIndexed|item)\s*\(""")
+        val offenders = mutableListOf<String>()
+        root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
+            val source = file.readText()
+            emission.findAll(source).forEach { match ->
+                // 参数块取发射点后 400 字符，足够覆盖多行命名参数。
+                val block = source.substring(
+                    match.range.first,
+                    minOf(source.length, match.range.first + 400),
+                )
+                if ("key" !in block || "contentType" !in block) {
+                    val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                    offenders += "${file.name}:$line ${match.value.trim()}"
+                }
+            }
+            // 业务列表不许用排序后下标兜底身份（骨架固定槽位除外，
+            // 其 key 带 wardrobe:skeleton 前缀加槽位号并在审计表登记）。
+            assertTrue(
+                "${file.name} 不许下标回退式 key",
+                "cell-" !in source,
+            )
+        }
+        assertTrue("Lazy 发射点缺 key/contentType：$offenders", offenders.isEmpty())
     }
 
     @Test fun shortFormScreensEvaluatedNotForcedLazy() {

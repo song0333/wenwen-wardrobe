@@ -81,6 +81,7 @@ import com.wenwen.wardrobe.domain.model.Waistline
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -850,7 +851,10 @@ internal fun ParamOptionSheetContent(
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
             if (!multi) {
-                item {
+                item(
+                    key = "tag-params:unset",
+                    contentType = "tag-params:option-row",
+                ) {
                     OptionRow(
                         label = "未设置",
                         selected = picked.isEmpty(),
@@ -861,7 +865,11 @@ internal fun ParamOptionSheetContent(
                     )
                 }
             }
-            items(visible, key = { it.key }) { option ->
+            items(
+                visible,
+                key = { "tag-params:option:${it.key}" },
+                contentType = { "tag-params:option-row" },
+            ) { option ->
                 OptionRow(
                     label = option.label,
                     selected = option.key in picked,
@@ -1095,7 +1103,10 @@ internal fun CategorySubcategorySheetContent(
                         categoryLabel(category).contains(query.trim())
                 }
                 if (subs.isNotEmpty() || query.isBlank()) {
-                    item(key = "cat-${category.name}") {
+                    item(
+                        key = "cat-${category.name}",
+                        contentType = WenwenLazyContentType.HEADER,
+                    ) {
                         Text(
                             categoryLabel(category),
                             style = WenwenTokens.Typography.caption
@@ -1104,7 +1115,10 @@ internal fun CategorySubcategorySheetContent(
                             modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                         )
                     }
-                    item(key = "cat-only-${category.name}") {
+                    item(
+                        key = "cat-only-${category.name}",
+                        contentType = "tag-params:option-row",
+                    ) {
                         OptionRow(
                             label = "${categoryLabel(category)}（不选子品类）",
                             selected = pickedCategory == category &&
@@ -1115,7 +1129,11 @@ internal fun CategorySubcategorySheetContent(
                             },
                         )
                     }
-                    items(subs, key = { it.name }) { sub ->
+                    items(
+                        subs,
+                        key = { "tag-params:sub:${it.name}" },
+                        contentType = { "tag-params:option-row" },
+                    ) { sub ->
                         OptionRow(
                             label = sub.label,
                             selected = pickedCategory == category &&

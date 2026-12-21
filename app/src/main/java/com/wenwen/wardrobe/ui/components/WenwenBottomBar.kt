@@ -151,7 +151,7 @@ fun WenwenBottomBar(
         animationSpec = if (reduceMotion) {
             snap()
         } else {
-            tween(WenwenTokens.BottomBar.pillSlideMs)
+            tween(WenwenTokens.BottomBar.pressFeedbackMs)
         },
         label = "bottomBarAddScale",
     )
@@ -261,7 +261,7 @@ fun WenwenBottomBar(
                             animationSpec = if (reduceMotion) {
                                 snap()
                             } else {
-                                tween(WenwenTokens.BottomBar.pillSlideMs)
+                                tween(WenwenTokens.BottomBar.pressFeedbackMs)
                             },
                             label = "bottomBarTabScale",
                         )

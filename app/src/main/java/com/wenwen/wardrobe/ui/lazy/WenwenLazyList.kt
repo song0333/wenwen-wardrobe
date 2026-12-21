@@ -21,6 +21,7 @@ object WenwenLazyContentType {
     const val OUTFIT_CARD = "outfit-card"
     const val ITEM_CARD = "item-card"
     const val PENDING_ROW = "pending-row"
+    const val PHOTO_CELL = "photo-cell"
     const val SECTION = "section"
 }
 

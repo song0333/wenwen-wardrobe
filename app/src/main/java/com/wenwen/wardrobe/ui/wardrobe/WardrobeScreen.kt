@@ -85,6 +85,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenBottomContentPadding
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -120,6 +121,11 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
 import kotlinx.coroutines.launch
+
+// 组件特定时长（Issue #385 语义裁决）：搜索胶囊收放是空间转场，
+// 不属于全局五档，保留既有 180ms 不改观感；登记见
+// docs/issue-385-audit.md 与 SPEC-CHANGELOG。
+private const val SEARCH_CAPSULE_TRANSITION_MS: Int = 180
 
 /**
  * 02 衣橱页。标题和件数、搜索框加筛选钮一行（Issue #361 方案 A）：
@@ -236,7 +242,7 @@ fun WardrobeScreen(
     }
     val collapseProgress by animateFloatAsState(
         targetValue = if (searchCollapsed) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(180),
+        animationSpec = if (reduceMotion) snap() else tween(SEARCH_CAPSULE_TRANSITION_MS),
         label = "wardrobeSearchCollapse",
     )
     // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。
@@ -553,7 +559,11 @@ fun WardrobeScreen(
             ) {
             when (val state = uiState) {
                 WardrobeUiState.Loading -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(
+                        key = "wardrobe:loading",
+                        contentType = "wardrobe:loading-row",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
@@ -571,10 +581,18 @@ fun WardrobeScreen(
                             )
                         }
                     }
-                    items(6) { WardrobeSkeletonCell() }
+                    items(
+                        count = 6,
+                        key = { index -> "wardrobe:skeleton:$index" },
+                        contentType = { "wardrobe:skeleton-cell" },
+                    ) { WardrobeSkeletonCell() }
                 }
                 WardrobeUiState.Empty -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(
+                        key = "wardrobe:empty",
+                        contentType = "wardrobe:empty-row",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
                         WardrobeGuideCard(
                             title = "衣橱还是空的",
                             message = "先录常穿的衣服，有上装和下装，或一件连衣裙，就能开始出搭配，不用一次录完。",
@@ -584,7 +602,11 @@ fun WardrobeScreen(
                     }
                 }
                 is WardrobeUiState.Error -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(
+                        key = "wardrobe:error",
+                        contentType = "wardrobe:error-row",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
                         WardrobeGuideCard(
                             title = "没能读出衣橱",
                             message = state.message,
@@ -595,7 +617,11 @@ fun WardrobeScreen(
                 }
                 is WardrobeUiState.Content -> {
                     state.warning?.let { warning ->
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "wardrobe:warning",
+                            contentType = "wardrobe:warning-row",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
                             WardrobeWarningBar(
                                 warning = warning,
                                 canRetry = state.canRetryWarning,
@@ -606,7 +632,11 @@ fun WardrobeScreen(
                     // 已选胶囊行（Issue #361）：有已应用筛选或非默认排序才出现，
                     // 在网格内随内容滚动，收起态靠筛选角标持续提示。
                     if (hasAppliedChips) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "wardrobe:selected-capsules",
+                            contentType = "wardrobe:selected-capsules-row",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
                             WardrobeAppliedChipsRow(
                                 category = activeFilter,
                                 paramFilter = controller.paramFilter,
@@ -639,7 +669,11 @@ fun WardrobeScreen(
                         }
                     }
                     if (visibleEntries.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "wardrobe:no-results",
+                            contentType = "wardrobe:no-results-row",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
                             WardrobeNoResult(
                                 reason = emptyReason
                                     ?: WardrobeEmptyReason.CATEGORY_EMPTY,
@@ -667,7 +701,11 @@ fun WardrobeScreen(
                     } else {
                         // 网格连续排单品（我的风格移设置页，Issue #236），
                         // 不再在首屏六件后插口行和留白。
-                        items(visibleEntries, key = { it.id }) { entry ->
+                        items(
+                            visibleEntries,
+                            key = { "wardrobe:item:${it.id}" },
+                            contentType = { WenwenLazyContentType.ITEM_CARD },
+                        ) { entry ->
                             WardrobeItemCell(
                                 entry = entry,
                                 isDemo = isDemo,

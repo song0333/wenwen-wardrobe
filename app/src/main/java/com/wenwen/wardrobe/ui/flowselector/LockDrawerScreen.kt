@@ -429,7 +429,11 @@ fun LockDrawerScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            items(s.items, key = { it.id }) { item ->
+                            items(
+                                s.items,
+                                key = { it.id },
+                                contentType = { "lock-drawer:item-row" },
+                            ) { item ->
                                 LockRow(
                                     item = item,
                                     locked = item.id in lockedSnapshot,

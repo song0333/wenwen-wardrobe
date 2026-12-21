@@ -44,6 +44,27 @@ fun tryOnLayerOrder(category: Category?): Int = when (category) {
 fun sortedTryOnItems(items: List<TodayItem>): List<TodayItem> =
     items.sortedBy { tryOnLayerOrder(it.category) }
 
+/**
+ * 分解格稳定 key（Issue #385）：有业务 id 用 id；演示单品 id 可为空，
+ * 用内容身份（名称/细节/种类/品类/照片哈希）兜底，不用排序后下标，
+ * 重排后同一件仍是同一个 key。内容完全相同的多件按原序出现次序区分，
+ * 它们彼此不可分辨，次序只保证 key 唯一。返回值与入参同序同长。
+ */
+fun tryOnItemKeys(items: List<TodayItem>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return items.map { item ->
+        val base = if (item.id.isNotBlank()) {
+            "tryon:item:${item.id}"
+        } else {
+            "tryon:anon:${item.name}|${item.detail}|${item.kind}|" +
+                "${item.category}|${item.photoHash}"
+        }
+        val occurrence = seen.getOrDefault(base, 0)
+        seen[base] = occurrence + 1
+        if (occurrence == 0) base else "$base#$occurrence"
+    }
+}
+
 /** 分解版式按件数决定，不留空位格（Issue #368）。 */
 enum class ExplodedLayout { SINGLE, PAIR, OUTER_TOP, FIVE_OUTER, GRID, GRID_SCROLL }
 

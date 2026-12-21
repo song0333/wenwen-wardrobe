@@ -59,6 +59,7 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -298,7 +299,11 @@ fun ItemSelectorScreen(
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        items(visible, key = { it.id }) { item ->
+                        items(
+                            visible,
+                            key = { "item-selector:item:${it.id}" },
+                            contentType = { WenwenLazyContentType.ITEM_CARD },
+                        ) { item ->
                             SelectorCard(
                                 item = item,
                                 selected = controller.selectedId == item.id,
@@ -307,7 +312,11 @@ fun ItemSelectorScreen(
                                 onClick = { controller.select(item.id); bump() },
                             )
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "item-selector:footer",
+                            contentType = "item-selector:footer-row",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
                             Box(
                                 Modifier.fillMaxWidth()
                                     .height(WenwenTokens.Spacing.minTouchTarget)

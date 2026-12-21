@@ -76,6 +76,7 @@ import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -1027,7 +1028,11 @@ private fun DetailMultiPhoto(
     }
     Spacer(Modifier.height(8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+        itemsIndexed(
+            photos,
+            key = { _, photo -> "photo:${photo.id}" },
+            contentType = { _, _ -> WenwenLazyContentType.PHOTO_CELL },
+        ) { index, photo ->
             var menuOpen by remember(photo.id) { mutableStateOf(false) }
             val isCurrent = index == currentIndex
             Box(

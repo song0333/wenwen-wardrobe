@@ -36,7 +36,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -1450,6 +1451,9 @@ private fun ExplodedView(
     onItemClick: (TodayItem) -> Unit = {},
 ) {
     val sorted = sortedTryOnItems(items)
+    // key 在排序前与单品绑定（Issue #385），空 id 不用排序后下标兜底。
+    val keyedSorted = items.zip(tryOnItemKeys(items))
+        .sortedBy { (item, _) -> tryOnLayerOrder(item.category) }
     // 演示图按原搭配顺序对应单品，排序后仍按 id 回找原下标，不串图。
     fun demoIndex(item: TodayItem): Int =
         items.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
@@ -1536,7 +1540,11 @@ private fun ExplodedView(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            itemsIndexed(sorted, key = { index, item -> item.id.ifBlank { "cell-$index" } }) { _, item ->
+            items(
+                keyedSorted,
+                key = { (_, key) -> key },
+                contentType = { WenwenLazyContentType.ITEM_CARD },
+            ) { (item, _) ->
                 Cell(item, Modifier.fillMaxWidth().aspectRatio(0.85f))
             }
         }

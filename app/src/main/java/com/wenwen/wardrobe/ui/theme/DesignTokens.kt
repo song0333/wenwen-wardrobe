@@ -2,7 +2,6 @@ package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -219,7 +218,13 @@ object WenwenTokens {
         val pillWidth: Dp = 56.dp       // 滑动药丸宽，罩住图标文字
         val pillHeight: Dp = 52.dp      // 滑动药丸高
         val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
-        const val pillSlideMs: Int = 160 // 药丸滑动时长，140-180 档内
+        // 已验证的底栏组件时长，不属于全局五档（Issue #385 语义裁决，
+        // 见 docs/SPEC-CHANGELOG.md 与 docs/issue-385-audit.md）。
+        // 药丸短距离空间滑动，沿用 test.33 真机基线 160ms。
+        const val pillSlideMs: Int = 160
+        // 加号与 Tab 按压/选中缩放的快速反馈；与药丸滑动数值相同
+        // 不代表共享调整策略，改一处不许顺带改另一处。
+        const val pressFeedbackMs: Int = 160
         const val pressScale: Float = 0.95f    // 按下缩放
         val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
@@ -235,22 +240,20 @@ object WenwenTokens {
     // ---------- 动效 ----------
 
     object Motion {
-        // 时长只用五档，循环动效单独定。新动效先选档位，不许写表外时长。
-        const val durationFast: Int = 200       // 锁定反馈
-        const val durationFeedback: Int = 240   // 喜欢反馈、洗牌飞出
-        const val durationStandard: Int = 280   // 页面切换、卡片入场单张
-        const val durationSwap: Int = 320       // 换一套过渡
-        const val durationProgress: Int = 480   // 进度条填充
-        const val cardStagger: Int = 40         // 卡片入场每张错开
-        const val splashLoop: Int = 3000        // 启动动图循环
-        const val sparkleLoop: Int = 2400       // 星光呼吸循环
+        // 五档是全局首选时长，不是合法数值全集（Issue #385 裁决）：
+        // 新增普通动效优先选档；经语义审计登记的组件特定时长
+        // （底栏 160、书签 80x2、叠卡结算 180、搜索收放 180）保留
+        // 既有数值并在组件内命名，不为凑五档改观感。不同语义不得
+        // 仅因数值相同共用同一常量。框架默认动效单独登记不强替换。
+        const val durationFast: Int = 200       // 公共预设，当前生产引用 0
+        const val durationFeedback: Int = 240   // 喜欢反馈、洗牌飞出、今日提示淡入
+        const val durationStandard: Int = 280   // 公共预设；页面淡入走 WenwenTransitions.ENTER_FADE_MS
+        const val durationSwap: Int = 320       // 换一套等待与过渡
+        const val durationProgress: Int = 480   // 公共预设，当前生产引用 0
 
-        // 曲线只用三条，页面不许自创。
+        // 曲线只用标准缓出一条，页面不许自创。零引用的正弦曲线与
+        // 弹簧预设已按 Issue #385 审计删除，不保留虚假能力；手势
+        // 弹簧模型归 #386 手感项，升级后对接 MotionScheme 再定。
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-        val easingSine: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
-        val springFeedback: SpringSpec<Float> = SpringSpec(
-            dampingRatio = 0.7f,
-            stiffness = 400f,
-        )
     }
 }

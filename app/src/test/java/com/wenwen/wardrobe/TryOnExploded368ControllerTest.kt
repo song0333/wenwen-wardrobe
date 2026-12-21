@@ -7,6 +7,7 @@ import com.wenwen.wardrobe.ui.tryon.ExplodedLayout
 import com.wenwen.wardrobe.ui.tryon.TryOnSavedState
 import com.wenwen.wardrobe.ui.tryon.explodedLayout
 import com.wenwen.wardrobe.ui.tryon.sortedTryOnItems
+import com.wenwen.wardrobe.ui.tryon.tryOnItemKeys
 import com.wenwen.wardrobe.ui.tryon.tryOnLayerLabel
 import com.wenwen.wardrobe.ui.tryon.validated
 import org.junit.Assert.assertEquals
@@ -43,6 +44,30 @@ class TryOnExploded368ControllerTest {
             sorted.map { tryOnLayerLabel(it.category) },
         )
         assertEquals(ExplodedLayout.GRID, explodedLayout(sorted))
+    }
+
+    @Test fun stableKeysSurviveReorderAndBlankIds() {
+        // Issue #385：空 id 演示单品不用排序后下标兜底，
+        // 重排后同一件仍是同一个 key，内容相同多件 key 不重复。
+        val coat = TodayItem("奶油开衫", "米白", GarmentKind.COAT, category = Category.OUTERWEAR)
+        val shoes = TodayItem("乐福鞋", "黑色", GarmentKind.SHOES, category = Category.SHOES)
+        val bag = TodayItem("托特包", "燕麦棕", GarmentKind.BAG, category = Category.BAG)
+        val withId = item("衬衫", Category.TOP)
+        val items = listOf(shoes, coat, withId, bag, shoes.copy())
+        val keys = tryOnItemKeys(items)
+        assertEquals(items.size, keys.toSet().size)
+        assertEquals("tryon:item:衬衫", keys[2])
+        // 排序（外到内）后 key 跟随单品，不跟随位置。
+        val keyedSorted = items.zip(keys)
+            .sortedBy { (it, _) -> com.wenwen.wardrobe.ui.tryon.tryOnLayerOrder(it.category) }
+        assertEquals(keys[1], keyedSorted.first { it.first == coat }.second)
+        assertEquals(keys[3], keyedSorted.first { it.first == bag }.second)
+        // 入参重排后，内容可分辨的单品 key 不变。
+        val reordered = listOf(bag, withId, coat)
+        assertEquals(
+            listOf(keys[3], keys[2], keys[1]),
+            tryOnItemKeys(reordered),
+        )
     }
 
     @Test fun dressAndMissingCategoryLabels() {
