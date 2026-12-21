@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.wenwen.wardrobe.R
@@ -74,7 +75,7 @@ fun WenwenSecondaryHeader(
                 Modifier.align(Alignment.CenterStart)
                     .size(WenwenTokens.Header.backTouchSize)
                     .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack)
-                    .semantics { contentDescription = "返回" },
+                    .semantics { contentDescription = "返回"; traversalIndex = 0f },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Icon(
@@ -93,9 +94,9 @@ fun WenwenSecondaryHeader(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center)
                     .padding(horizontal = WenwenTokens.Header.backTouchSize)
-                    .semantics { heading() },
+                    .semantics { heading(); traversalIndex = 1f },
             )
-            Box(Modifier.align(Alignment.CenterEnd)) {
+            Box(Modifier.align(Alignment.CenterEnd).semantics { traversalIndex = 3f }) {
                 if (isDemo) DemoBadge() else actions()
             }
         }
@@ -106,7 +107,7 @@ fun WenwenSecondaryHeader(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { traversalIndex = 2f },
         )
         Spacer(Modifier.height(WenwenTokens.Header.secondarySubtitleGap))
     }
