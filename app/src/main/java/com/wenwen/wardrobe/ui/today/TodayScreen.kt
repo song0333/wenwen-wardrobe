@@ -820,7 +820,6 @@ private fun TodayOutfitSection(
                     modifier = Modifier
                         .height(44.dp)
                         .onFocusChanged { undoFocused = it.isFocused }
-                        .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
                         .semantics {
                             role = Role.Button
                             contentDescription = "撤回刚才的滑动"
@@ -831,6 +830,7 @@ private fun TodayOutfitSection(
                                 true
                             }
                         }
+                        .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
