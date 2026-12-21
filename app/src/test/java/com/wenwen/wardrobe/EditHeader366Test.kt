@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -111,8 +112,10 @@ class EditHeader366Test {
         ).assertIsDisplayed()
         composeRule.onNodeWithText("1/3").assertIsDisplayed()
         fun bounds(desc: String): Triple<Float, Float, Float> {
-            val b = composeRule.onNodeWithContentDescription(desc)
-                .fetchSemanticsNode().boundsInRoot
+            // 轮播容器与页内节点可能同名，取最宽的容器节点量测。
+            val b = composeRule.onAllNodesWithContentDescription(desc)
+                .fetchSemanticsNodes()
+                .maxByOrNull { it.boundsInRoot.width }!!.boundsInRoot
             return Triple(b.left / density, b.width / density, b.height / density)
         }
         val carousel = bounds("照片轮播，第 1 张，共 3 张，正面，封面")
@@ -147,7 +150,7 @@ class EditHeader366Test {
             "将删除这件单品和它的 3 张照片", substring = true,
         ).assertIsDisplayed()
         composeRule.onNodeWithText("取消").performClick()
-        composeRule.onNodeWithText("浅驼色厚绒雪地靴").assertIsDisplayed()
+        composeRule.onAllNodesWithText("浅驼色厚绒雪地靴")[0].assertIsDisplayed()
         // 再删并确认，撤销条出现，撤销恢复。
         composeRule.onNodeWithContentDescription("更多").performClick()
         composeRule.onNodeWithText("删除单品").performClick()

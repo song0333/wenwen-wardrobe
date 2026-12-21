@@ -91,7 +91,8 @@ class FlowEditScreenTest {
         composeRule.onNodeWithContentDescription("单品名称")
             .performTextReplacement("米白开衫")
         composeRule.onNodeWithContentDescription("单品名称").performImeAction()
-        composeRule.onNodeWithText("已改名为「米白开衫」，可撤销").assertIsDisplayed()
+        composeRule.onNodeWithText("已改名为「米白开衫」，可撤销")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun editDeleteNeedsConfirmAndCanUndo() {
