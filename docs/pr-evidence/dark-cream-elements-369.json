@@ -67,7 +67,7 @@
         "w": 56,
         "h": 56
       },
-      "basis": "设计值: photoBackdrop宽高不超过72暗色奶油EFE7DA; 实现值: 待确认56dp缩略图与试穿导入72dp槽位引用photoBackdrop代码核对"
+      "basis": "设计值: photoBackdrop宽高不超过72暗色奶油EFE7DA; 实现值: 56dp缩略图框与72dp导入槽位引用photoBackdrop, flow-import-pending-dark与tryon-content-dark量测"
     },
     {
       "name": "暗色主文字对比度",
@@ -230,5 +230,5 @@
       "basis": "设计值: Issue #369容器暖黑几何不变; 实现值: tryon-content-dark.png横条量测"
     }
   ],
-  "note": "9张暗色对比图369-compare-*-dark.png覆盖今日衣橱搭配详情洗牌待确认锁定编辑长按; EditFinalizeWiringTest在CI run 50726277799失败, tona同head单跑PASS, 与令牌无关的flake, 新提交新鲜CI验证"
+  "note": "12张暗色对比图+2张亮色对比图369-compare-*.png; 亮色令牌不变, 今日衣橱亮色左右一致"
 }
