@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,10 +37,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.BagShape
@@ -74,6 +79,8 @@ import com.wenwen.wardrobe.domain.model.TemperatureTone
 import com.wenwen.wardrobe.domain.model.Texture
 import com.wenwen.wardrobe.domain.model.Thickness
 import com.wenwen.wardrobe.domain.model.Waistline
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -742,9 +749,15 @@ private fun ParamRow(
 }
 
 /**
- * 底部拉框：标题、搜索（选项多时）、选项列表、当前选中标记、取消。
- * 单选点选即回填关闭，多选点完成回填并显示已选数量和上限。
- * 单选含「未设置」行，朋友主动清空记来源不被重新识别填回。
+ * 参数选择抽屉（Issue #365 定版）：标题左参数名、右计数胶囊「已选 N/上限」，
+ * 副文案说明点完成才保存；选项整行可点（行高 56dp），已选行高亮加右侧
+ * 勾选圆标（仓内统一勾选 ic_check，与生成图标组同体系亮暗同尺寸），
+ * 不再用「已选」文字；底部取消/完成平分等宽高 48dp 固定在安全区上方，
+ * 列表滚动时不动。草稿态：打开展示已保存值，修改只存草稿，点完成才
+ * 写回；取消、Android 返回、下滑关闭统一放弃本次修改。选满再点未选项
+ * 给轻提示不静默，取消已选后恢复可选。单选同样走草稿加完成提交，
+ * 「未设置」行点选后点完成清空，朋友主动清空记来源不被重新识别填回。
+ * 计数三处同步：标题胶囊、勾选状态、完成按钮「完成（N）」。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -758,86 +771,187 @@ fun ParamOptionSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    var query by remember { mutableStateOf("") }
-    var picked by remember(selectedKeys) { mutableStateOf(selectedKeys) }
-    val visible = if (query.isBlank()) {
-        options
-    } else {
-        options.filter { it.label.contains(query.trim(), ignoreCase = true) }
-    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.pageBackground,
     ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                title,
-                style = WenwenTokens.Typography.titleSmall
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textPrimary,
-            )
-            if (multi) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "已选 ${picked.size} / $maxSelect",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                )
+        ParamOptionSheetContent(
+            title = title,
+            options = options,
+            selectedKeys = selectedKeys,
+            multi = multi,
+            maxSelect = maxSelect,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * 抽屉内容本体，生产走上面的 ModalBottomSheet 包同一份内容；
+ * 截图测试直接截内容贴底，与筛选抽屉同一口径。
+ */
+@Composable
+internal fun ParamOptionSheetContent(
+    title: String,
+    options: List<ParamOption>,
+    selectedKeys: Set<String>,
+    multi: Boolean,
+    maxSelect: Int,
+    onConfirm: (Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val limit = if (multi) maxSelect else 1
+    var query by remember { mutableStateOf("") }
+    var picked by remember(selectedKeys) { mutableStateOf(selectedKeys) }
+    var limitHint by remember { mutableStateOf(false) }
+    val visible = if (query.isBlank()) {
+        options
+    } else {
+        options.filter { it.label.contains(query.trim(), ignoreCase = true) }
+    }
+    fun toggle(key: String) {
+        val selected = key in picked
+        when {
+            selected -> {
+                picked = picked - key
+                limitHint = false
             }
-            if (options.size > 12) {
-                Spacer(Modifier.height(10.dp))
-                SheetSearchField(query = query, onQueryChange = { query = it })
+            multi && picked.size >= maxSelect -> limitHint = true
+            multi -> {
+                picked = picked + key
+                limitHint = false
             }
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                if (!multi) {
-                    item {
-                        OptionRow(
-                            label = "未设置",
-                            selected = picked.isEmpty(),
-                            onClick = { onConfirm(emptySet()) },
-                        )
-                    }
-                }
-                items(visible, key = { it.key }) { option ->
-                    val selected = option.key in picked
+            else -> {
+                picked = setOf(key)
+                limitHint = false
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
+    ) {
+        SheetHeader(
+            title = title,
+            countText = "已选 ${picked.size}/$limit",
+            subtitle = if (multi) {
+                "最多选 $maxSelect 个，点完成才保存"
+            } else {
+                "选一个，点完成才保存"
+            },
+        )
+        if (options.size > 12) {
+            Spacer(Modifier.height(10.dp))
+            SheetSearchField(query = query, onQueryChange = { query = it })
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            if (!multi) {
+                item {
                     OptionRow(
-                        label = option.label,
-                        selected = selected,
+                        label = "未设置",
+                        selected = picked.isEmpty(),
                         onClick = {
-                            if (multi) {
-                                picked = when {
-                                    selected -> picked - option.key
-                                    picked.size >= maxSelect -> picked
-                                    else -> picked + option.key
-                                }
-                            } else {
-                                onConfirm(setOf(option.key))
-                            }
+                            picked = emptySet()
+                            limitHint = false
                         },
                     )
                 }
             }
-            if (multi) {
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowChip(label = "取消", selected = false, onClick = onDismiss)
-                    FlowChip(
-                        label = "完成（已选 ${picked.size}）",
-                        selected = true,
-                        onClick = { onConfirm(picked) },
-                    )
-                }
-            } else {
-                Spacer(Modifier.height(8.dp))
-                FlowChip(label = "取消", selected = false, onClick = onDismiss)
+            items(visible, key = { it.key }) { option ->
+                OptionRow(
+                    label = option.label,
+                    selected = option.key in picked,
+                    onClick = { toggle(option.key) },
+                )
             }
         }
+        if (limitHint) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "最多选择 $maxSelect 个${title.removePrefix("适合")}",
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accentCamel,
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SheetActionBar(
+            confirmText = "完成（${picked.size}）",
+            onCancel = onDismiss,
+            onConfirm = { onConfirm(picked) },
+        )
+    }
+}
+
+/** 抽屉标题行：左参数名，右计数胶囊；副文案说明草稿提交语义。 */
+@Composable
+private fun SheetHeader(title: String, countText: String, subtitle: String) {
+    val colors = LocalWenwenColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title,
+            style = WenwenTokens.Typography.titleSmall
+                .copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(colors.surface)
+                .border(1.dp, colors.iconBackground, RoundedCornerShape(50))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .semantics { contentDescription = countText },
+        ) {
+            Text(
+                countText,
+                style = WenwenTokens.Typography.caption
+                    .copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        subtitle,
+        style = WenwenTokens.Typography.caption,
+        color = colors.textSecondary,
+    )
+}
+
+/**
+ * 底部操作栏：取消/完成平分等宽（361dp 外边距各 16、间距 12、
+ * 各约 158.5dp），高 48dp，取消描边次要、完成实心主按钮。
+ */
+@Composable
+private fun SheetActionBar(
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        WenwenSecondaryButton(
+            text = "取消",
+            onClick = onCancel,
+            modifier = Modifier.weight(1f),
+        )
+        WenwenPrimaryButton(
+            text = confirmText,
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f),
+            height = 48.dp,
+        )
     }
 }
 
@@ -846,13 +960,15 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth()
-            .height(48.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.surface else colors.pageBackground)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = if (selected) "$label，已选中" else label
+                contentDescription = if (selected) "$label，已选" else label
             }
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -861,15 +977,24 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = if (selected) colors.accentCamel else colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (selected) {
-            Text(
-                "已选",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accentCamel,
-            )
+            Box(
+                Modifier.size(24.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentCamel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    tint = colors.onBottomBarAdd,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -909,7 +1034,9 @@ private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
 
 /**
  * 品类拉框：先大品类分组，再子品类，可搜索子品类。
- * 每组第一行是只选大品类，找不到子品类时选其他并改名称。
+ * 与参数抽屉同一语言（Issue #365）：草稿态点完成才写回，
+ * 取消/返回/下滑统一放弃；每组第一行是只选大品类，
+ * 找不到子品类时选其他并改名称。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -920,62 +1047,98 @@ fun CategorySubcategorySheet(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    var query by remember { mutableStateOf("") }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.pageBackground,
     ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                "品类",
-                style = WenwenTokens.Typography.titleSmall
-                    .copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textPrimary,
-            )
-            Spacer(Modifier.height(10.dp))
-            SheetSearchField(query = query, onQueryChange = { query = it })
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                Category.entries.forEach { category ->
-                    val subs = Subcategory.ofCategory(category).filter {
-                        query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) ||
-                            categoryLabel(category).contains(query.trim())
+        CategorySubcategorySheetContent(
+            currentCategory = currentCategory,
+            currentSubcategory = currentSubcategory,
+            onPick = onPick,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+internal fun CategorySubcategorySheetContent(
+    currentCategory: Category?,
+    currentSubcategory: Subcategory?,
+    onPick: (Category, Subcategory?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var query by remember { mutableStateOf("") }
+    var pickedCategory by remember(currentCategory) {
+        mutableStateOf(currentCategory)
+    }
+    var pickedSubcategory by remember(currentSubcategory) {
+        mutableStateOf(currentSubcategory)
+    }
+    val pickedCount = if (pickedCategory == null) 0 else 1
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
+    ) {
+        SheetHeader(
+            title = "品类",
+            countText = "已选 $pickedCount/1",
+            subtitle = "选一个，点完成才保存",
+        )
+        Spacer(Modifier.height(10.dp))
+        SheetSearchField(query = query, onQueryChange = { query = it })
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.heightIn(max = 460.dp)) {
+            Category.entries.forEach { category ->
+                val subs = Subcategory.ofCategory(category).filter {
+                    query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) ||
+                        categoryLabel(category).contains(query.trim())
+                }
+                if (subs.isNotEmpty() || query.isBlank()) {
+                    item(key = "cat-${category.name}") {
+                        Text(
+                            categoryLabel(category),
+                            style = WenwenTokens.Typography.caption
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.accentCamel,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                        )
                     }
-                    if (subs.isNotEmpty() || query.isBlank()) {
-                        item(key = "cat-${category.name}") {
-                            Text(
-                                categoryLabel(category),
-                                style = WenwenTokens.Typography.caption
-                                    .copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.accentCamel,
-                                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
-                            )
-                        }
-                        item(key = "cat-only-${category.name}") {
-                            OptionRow(
-                                label = "${categoryLabel(category)}（不选子品类）",
-                                selected = currentCategory == category &&
-                                    currentSubcategory == null,
-                                onClick = { onPick(category, null) },
-                            )
-                        }
-                        items(subs, key = { it.name }) { sub ->
-                            OptionRow(
-                                label = sub.label,
-                                selected = currentSubcategory == sub,
-                                onClick = { onPick(category, sub) },
-                            )
-                        }
+                    item(key = "cat-only-${category.name}") {
+                        OptionRow(
+                            label = "${categoryLabel(category)}（不选子品类）",
+                            selected = pickedCategory == category &&
+                                pickedSubcategory == null,
+                            onClick = {
+                                pickedCategory = category
+                                pickedSubcategory = null
+                            },
+                        )
+                    }
+                    items(subs, key = { it.name }) { sub ->
+                        OptionRow(
+                            label = sub.label,
+                            selected = pickedCategory == category &&
+                                pickedSubcategory == sub,
+                            onClick = {
+                                pickedCategory = category
+                                pickedSubcategory = sub
+                            },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            FlowChip(label = "取消", selected = false, onClick = onDismiss)
         }
+        Spacer(Modifier.height(12.dp))
+        SheetActionBar(
+            confirmText = "完成（$pickedCount）",
+            onCancel = onDismiss,
+            onConfirm = {
+                pickedCategory?.let { onPick(it, pickedSubcategory) } ?: onDismiss()
+            },
+        )
     }
 }
