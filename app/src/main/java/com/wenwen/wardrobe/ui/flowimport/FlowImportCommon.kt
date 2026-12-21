@@ -55,6 +55,8 @@ internal fun FlowHeader(
     subtitle: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 右上角操作（如编辑单品更多菜单 Issue #366），缺省不占位。 */
+    actions: @Composable () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -86,6 +88,7 @@ internal fun FlowHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.Center).semantics { heading() },
             )
+            Box(Modifier.align(Alignment.CenterEnd)) { actions() }
         }
         Text(
             subtitle,

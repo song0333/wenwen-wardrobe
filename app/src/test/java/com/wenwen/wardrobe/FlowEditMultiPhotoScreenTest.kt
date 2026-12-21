@@ -83,11 +83,11 @@ class FlowEditMultiPhotoScreenTest {
         composeRule.onNodeWithText("设为封面").performClick()
         assertEquals("hash-side", latest?.photoHash)
         assertTrue(latest!!.photosDirty)
-        longPressSecond()
-        composeRule.onNodeWithText("左移").performClick()
+        // Issue #366 第一张即封面：设封面后侧面移到第一张。
         assertEquals(
             listOf("p2", "p1", "p3"), latest!!.photos.map { it.id },
         )
+        assertTrue(latest!!.photos.first().isCover)
     }
 
     @Test fun tapThumbPreviewsAndDeleteRemoves() {
@@ -99,6 +99,9 @@ class FlowEditMultiPhotoScreenTest {
         composeRule.onNodeWithText("细节图").assertExists()
         composeRule.onNodeWithText("关闭").performClick()
         longPressSecond()
+        composeRule.onNodeWithText("删除这张照片").performClick()
+        composeRule.onNodeWithText("只删这张照片，不删单品，可撤销。")
+            .assertExists()
         composeRule.onNodeWithText("删除这张").performClick()
         assertEquals(listOf("p1", "p3"), latest!!.photos.map { it.id })
     }
