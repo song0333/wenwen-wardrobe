@@ -446,6 +446,7 @@ private fun TodayOutfitSection(
     // 撤回 5 秒单步（Issue #363）：只保留最后一次已提交滑动，
     // 再次滑动替换凭据并重新计时；TalkBack 焦点在撤回上时暂停。
     var undoFocused by remember { mutableStateOf(false) }
+    var undoAccessibilityFocused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -542,7 +543,7 @@ private fun TodayOutfitSection(
         var remainingMs = 5_000L
         while (remainingMs > 0) {
             delay(100)
-            if (!undoFocused && !toggleBusy) remainingMs -= 100
+            if (!undoFocused && !undoAccessibilityFocused && !toggleBusy) remainingMs -= 100
         }
         if (pendingUndo == pending && !toggleBusy) {
             // 到期只清撤回入口，不回滚已提交的喜欢/不喜欢信号。
@@ -826,7 +827,7 @@ private fun TodayOutfitSection(
                             // 无障碍焦点请求落到撤回时暂停倒计时
                             // （终审 P1），不只靠 Compose 输入焦点。
                             requestFocus {
-                                undoFocused = true
+                                undoAccessibilityFocused = true
                                 true
                             }
                         }
