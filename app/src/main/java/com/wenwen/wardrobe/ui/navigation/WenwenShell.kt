@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.components.AddEntryDrawer
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
@@ -40,6 +41,8 @@ fun WenwenShell(
     pendingCount: Int? = null,
     /** 抽屉入口接线，宿主进现有录入流程；预览与截图可不接。 */
     onAddEntry: (AddEntry) -> Unit = {},
+    /** 内容区不透明度（Issue #370）：只作用内容，底色与底栏不参与淡入。 */
+    contentAlpha: Float = 1f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -69,7 +72,9 @@ fun WenwenShell(
             .fillMaxSize()
             .background(colors.pageBackground),
     ) {
-        content()
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
+            content()
+        }
         if (showsBottomBar) {
             WenwenBottomBar(
                 selectedTab = selectedTab,
@@ -120,6 +125,7 @@ fun TodayRouteContent(
     reduceMotion: Boolean = false,
     pendingCount: Int? = null,
     onAddEntry: (AddEntry) -> Unit = {},
+    contentAlpha: Float = 1f,
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -130,6 +136,7 @@ fun TodayRouteContent(
         reduceMotion = reduceMotion,
         pendingCount = pendingCount,
         onAddEntry = onAddEntry,
+        contentAlpha = contentAlpha,
     ) {
         TodayScreen(
             onNavigate = onNavigate,

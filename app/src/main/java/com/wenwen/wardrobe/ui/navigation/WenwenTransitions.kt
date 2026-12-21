@@ -41,6 +41,36 @@ object WenwenTransitions {
         return 1f - (1f - PREDICTIVE_MIN_SCALE) * p
     }
 
+    /** 导航转换类型（Issue #370）：按语义决定是否淡入，不只看 stateKey。 */
+    enum class TransitionKind { FIRST, TAB_SWITCH, STACK, SAME }
+
+    /**
+     * 判定转换类型：首帧与恢复不淡入，切 Tab 直切不淡入，
+     * 同 Tab 栈内 push/pop（条目身份变化，含同路由不同实例）才淡入。
+     */
+    fun transitionKind(
+        prevTab: WenwenRoute?,
+        prevStateKey: String?,
+        tab: WenwenRoute,
+        stateKey: String,
+    ): TransitionKind = when {
+        prevTab == null || prevStateKey == null -> TransitionKind.FIRST
+        prevStateKey == stateKey -> TransitionKind.SAME
+        prevTab != tab -> TransitionKind.TAB_SWITCH
+        else -> TransitionKind.STACK
+    }
+
+    /** 是否执行进入淡入：仅栈内转换且未减少动效且非预测返回提交。 */
+    fun shouldFade(kind: TransitionKind, reduceMotion: Boolean, predictiveCommit: Boolean): Boolean =
+        kind == TransitionKind.STACK && !reduceMotion && !predictiveCommit
+
+    /**
+     * 内容最终不透明度单一控制源：预测返回手势阶段只由进度驱动，
+     * 不与进入淡入叠乘；其余阶段用进入淡入值。
+     */
+    fun contentAlpha(enterAlpha: Float, backProgress: Float, reduceMotion: Boolean): Float =
+        if (backProgress > 0f) predictiveAlpha(backProgress, reduceMotion) else enterAlpha
+
     /** 预测返回进度（0..1，越界钳制）映射到当前页不透明度。 */
     fun predictiveAlpha(progress: Float, reduceMotion: Boolean): Float {
         if (reduceMotion) return 1f
