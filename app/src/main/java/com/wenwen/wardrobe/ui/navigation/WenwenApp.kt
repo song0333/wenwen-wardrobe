@@ -1099,6 +1099,7 @@ fun WenwenApp(
     // 明示并给相册替换/重新申请权限，不只改 16 页的拒绝状态。
     var intakeRetakeNotice by remember { mutableStateOf<String?>(null) }
     var intakeQualityNotice by remember { mutableStateOf<String?>(null) }
+    var intakeQualityNoticeItemId by remember { mutableStateOf<String?>(null) }
 
     fun deleteCameraCache(uri: Uri) {
         // 只删应用自己的相机缓存文件，相册原图永远不动。
@@ -1725,6 +1726,7 @@ fun WenwenApp(
                     pendingState = PendingUiState.Content(queue)
                     pendingSessionSeq++
                     intakeQualityNotice = qualityImport.warning
+                    intakeQualityNoticeItemId = retakeId
                     deleteCameraCache(uri)
                 } catch (e: CancellationException) {
                     throw e
@@ -1801,6 +1803,7 @@ fun WenwenApp(
                         // 质检软提示随待确认页 notice 显示（Issue #336），
                         // 不写 importNotice，避免入队成功清掉后看不到。
                         intakeQualityNotice = qualityWarning
+                        intakeQualityNoticeItemId = result.item.id
                         openPendingQueue(focusItemId = result.item.id)
                     }
                     is ManualEnqueueResult.AlreadyPending -> {
@@ -1814,6 +1817,7 @@ fun WenwenApp(
                         }
                         importNotice = "这张照片已经在待确认里，打开那件继续填"
                         intakeQualityNotice = qualityWarning
+                        intakeQualityNoticeItemId = result.existing.id
                         openPendingQueue(focusItemId = result.existing.id)
                     }
                     ManualEnqueueResult.AlreadyInWardrobe -> {
@@ -4843,6 +4847,11 @@ fun WenwenApp(
                         },
                         retakeNotice = if (intakeReal) intakeRetakeNotice else null,
                         qualityNotice = if (intakeReal) intakeQualityNotice else null,
+                        qualityNoticeItemId = if (intakeReal) {
+                            intakeQualityNoticeItemId
+                        } else {
+                            null
+                        },
                         onRetakeAlbum = if (intakeReal) {
                             { item -> launchRetakeAlbum(item.id) }
                         } else {

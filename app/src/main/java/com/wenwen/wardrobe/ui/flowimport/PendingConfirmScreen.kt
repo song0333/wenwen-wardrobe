@@ -119,6 +119,8 @@ fun PendingConfirmScreen(
      * 本页明示可继续填或从相册换图，不带相机权限按钮。为空不显示。
      */
     qualityNotice: String? = null,
+    /** 质检提示绑定的待确认件 id，只在这一件详情显示，不跟随到下一件。 */
+    qualityNoticeItemId: String? = null,
     /** 相册替代重拍：选一张替换当前件的照片，不另录一件。 */
     onRetakeAlbum: ((PendingItem) -> Unit)? = null,
     /**
@@ -154,7 +156,8 @@ fun PendingConfirmScreen(
     // 重拍失败反馈在逐件表单里，带反馈进来直接进详情，不让总览挡住恢复操作。
     var inDetail by remember(initialDetailItemId) {
         mutableStateOf(
-            retakeNotice != null || qualityNotice != null ||
+            retakeNotice != null ||
+                (qualityNotice != null && qualityNoticeItemId != null) ||
                 (initialDetailItemId != null &&
                     controller.queue.any { it.id == initialDetailItemId }),
         )
@@ -488,7 +491,7 @@ fun PendingConfirmScreen(
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 ) {
-                    if (qualityNotice != null) {
+                    if (qualityNotice != null && qualityNoticeItemId == item.id) {
                         FlowMessageCard(
                             qualityNotice,
                             if (onRetakeAlbum != null) "从相册选一张替换" else null,

@@ -1950,6 +1950,7 @@ MyOutfitsShot(
                     onBack = {},
                     initialState = demoPendingState,
                     qualityNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                    qualityNoticeItemId = "pending-1",
                 )
             }
         }
@@ -1963,6 +1964,7 @@ MyOutfitsShot(
                     onBack = {},
                     initialState = demoPendingState,
                     qualityNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                    qualityNoticeItemId = "pending-1",
                 )
             }
         }
