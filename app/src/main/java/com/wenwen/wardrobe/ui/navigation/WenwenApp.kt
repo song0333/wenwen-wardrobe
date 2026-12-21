@@ -3547,7 +3547,9 @@ fun WenwenApp(
     val reduceMotion = settingsDetailState.reduceMotionEffective
     var backProgress by remember { mutableStateOf(0f) }
     val backGuard = remember { BackGestureGuard() }
+    var suppressNextFade by remember { mutableStateOf(false) }
     val requestSystemBack: () -> Unit = {
+        if (backProgress > 0f) suppressNextFade = true
         if (backGuard.tryAccept(System.currentTimeMillis(), wenwenSaveableStateKey(navState.activeTab, navState.currentEntry))) {
             if (route == WenwenRoute.ItemSelector) selectorSlotName = null
             navigator.goBack()
@@ -3580,21 +3582,29 @@ fun WenwenApp(
     // 同时组合导致状态与节点重复（Issue #194 测试证据）。
     val frame = WenwenTransitionTarget(navState.activeTab, navState.currentEntry)
     val enterAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    var prevFrame by remember { mutableStateOf<WenwenTransitionTarget?>(null) }
     LaunchedEffect(frame.stateKey, reduceMotion) {
-        if (reduceMotion) {
-            enterAlpha.snapTo(1f)
-        } else {
+        // Issue #370：按导航语义判定，切 Tab 与首帧直切不淡入，
+        // 仅同 Tab 栈内 push/pop 内容区淡入；旧动画随 Effect 取消归一。
+        val kind = WenwenTransitions.transitionKind(
+            prevFrame?.tab, prevFrame?.stateKey, frame.tab, frame.stateKey,
+        )
+        val predictiveCommit = suppressNextFade
+        suppressNextFade = false
+        prevFrame = frame
+        if (WenwenTransitions.shouldFade(kind, reduceMotion, predictiveCommit)) {
             enterAlpha.snapTo(0f)
             enterAlpha.animateTo(1f, tween(WenwenTransitions.ENTER_FADE_MS, easing = WenwenTokens.Motion.easingStandard))
+        } else {
+            enterAlpha.snapTo(1f)
         }
     }
+    val contentAlpha = WenwenTransitions.contentAlpha(enterAlpha.value, backProgress, reduceMotion)
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             val scale = WenwenTransitions.predictiveScale(backProgress, reduceMotion)
             scaleX = scale
             scaleY = scale
-            alpha = enterAlpha.value *
-                WenwenTransitions.predictiveAlpha(backProgress, reduceMotion)
         },
     ) {
     val route = frame.entry.route
@@ -3644,6 +3654,7 @@ fun WenwenApp(
             reduceMotion = reduceMotion,
             pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
             onAddEntry = { entry -> handleAddEntry(entry) },
+            contentAlpha = contentAlpha,
         )
         // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
         // 不能只把失败提示留在喜欢页冒充已记下喜欢。
@@ -3675,6 +3686,7 @@ fun WenwenApp(
             reduceMotion = reduceMotion,
             pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
             onAddEntry = { entry -> handleAddEntry(entry) },
+            contentAlpha = contentAlpha,
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(

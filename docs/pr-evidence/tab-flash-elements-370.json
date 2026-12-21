@@ -1,0 +1,10 @@
+{
+  "coordinate_system": {"design": "361x800", "impl": "361x800", "source_px_width": 361},
+  "note": "动画修复几何不变; 中间帧由TabFlash370ControllerTest纯逻辑断言覆盖: Tab切换alpha恒1, 栈内淡入280ms, 预测返回单源",
+  "elements": [
+    {"name": "内容区淡入范围", "design": {"x": 0, "y": 0, "w": 361, "h": 800}, "impl": {"x": 0, "y": 0, "w": 361, "h": 800}, "basis": "设计值: Issue #370仅内容容器淡入底色底栏外层; 实现值: WenwenShell contentAlpha只包content, today-content-dark量测几何不变"},
+    {"name": "底栏不参与淡入", "design": {"x": 16, "y": 716, "w": 329, "h": 64}, "impl": {"x": 16, "y": 716, "w": 329, "h": 64}, "basis": "设计值: 底栏药丸动画照旧alpha恒1; 实现值: WenwenBottomBar在contentAlpha盒外, 截图量测"},
+    {"name": "切Tab内容alpha", "design": {"x": 0, "y": 0, "w": 361, "h": 800}, "impl": {"x": 0, "y": 0, "w": 361, "h": 800}, "basis": "设计值: Tab直切alpha恒1; 实现值: transitionKind TAB_SWITCH shouldFade为false单测断言"},
+    {"name": "二级页淡入时长", "design": {"x": 0, "y": 0, "w": 361, "h": 800}, "impl": {"x": 0, "y": 0, "w": 361, "h": 800}, "basis": "设计值: 280ms标准缓出; 实现值: ENTER_FADE_MS 280 STACK才触发单测断言"}
+  ]
+}
