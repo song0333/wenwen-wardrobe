@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-21 工具链窄升级正式收口（Issue #388）
+
+- 改了什么：锁定升级组合 AGP 9.1.1/Gradle 9.3.1/Kotlin 2.2.10（AGP 9 内置，删 org.jetbrains.kotlin.android 插件）/KSP 2.3.15/Compose BOM 2026.12.00/compileSdk 37.1，targetSdk 34 与 minSdk 33 不变，JDK 17 不变；被迫升 Roborazzi 1.76.0、Room 2.8.5、Kover 0.9.9。业务代码零改动。基于 #387 冻结 F=d6fac60e 变基，154 张基准双遍复录重算漂移，逐张裁决后只刷新确认接受的新基准并同步 baseline-manifest/catalog，判读表 docs/issue-388-upgrade-drift.md。废弃警告 35 条只登记另 PR 治理；material-icons-extended 全仓零引用已核，删除另开 PR。
+- 为什么改：spike #384 结论直跳单 PR 不拆中间站；#386 手感、#387 基准冻结已合入，串行队首正式收口，为动效与主题升级打底。
+- 影响页面：无业务行为改动目标；material3 1.5 默认色值漂移逐张取样裁决，接受新基准或改令牌另开 PR 阻塞，不批量放行。合入不发版，test 候选发版须用户批准；真机未验不以 CI 绿替代。
+- 谁确认：用户 2026-12-21 两天计划派工，先 codex 讨论再实现；codex 经 AxonHub（Wangmin 禁用）复用 PR 独立会话裁决。
+- 关联 PR：本 PR（Closes #388）。
+
 ## 2026-12-21 截图基准冻结：环境显式化、全量复录与 manifest（Issue #387）
 
 - 改了什么：154 张 Roborazzi 基准冻结为升级回归标尺。环境隐含默认值写显式且同值不换设备（qualifiers en-rUS-w361dp-h800dp-port-mdpi、fontScale 1.0、densityDpi 160、locale en-US、时区 UTC），契约源 ScreenshotBaselineEnvironment.kt，两个截图类与环境探针共用，渲染前固定并断言实际值，探针进 CI Test 名单。今日页日期行经 WenwenApp dateLine 注入固定（today 12月20日、scaffold 12月21日，各与旧基准一致），生产不传走真实日期。补欠基准 3 张（async-photo-states 亮暗三态同屏、import-empty-dark），纠正 9 张过期 light 与 1 张证据图，逐张登记 catalog correction。catalog 与 baseline-manifest 入仓 docs/screenshot-baseline/，脚本确定性生成、CI 只校验。新增 CI Screenshot replay job 两遍独立复录 154 张逐字节比较，差异三分类见 docs/SCREENSHOT-BASELINE-FREEZE.md。WenwenShell 透传 dateLine 触发今日整屏 manifest 指纹刷新，整屏图哈希不变。
