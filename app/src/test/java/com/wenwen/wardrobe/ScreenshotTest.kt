@@ -137,6 +137,8 @@ import com.wenwen.wardrobe.ui.style.demoStyleProfile
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.update.UpdateDialog
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -153,9 +155,18 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+@Config(
+    sdk = [ScreenshotBaselineEnvironment.SDK],
+    qualifiers = ScreenshotBaselineEnvironment.QUALIFIERS,
+    fontScale = ScreenshotBaselineEnvironment.FONT_SCALE,
+)
 class ScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+
+    // Issue #387：渲染前固定并断言冻结环境，漂移先红不静默改图。
+    @Before fun pinScreenshotEnvironment() = ScreenshotBaselineEnvironment.pinAndAssert()
+
+    @After fun restoreScreenshotEnvironment() = ScreenshotBaselineEnvironment.restore()
 
     private fun capture(filePath: String) {
         composeRule.onRoot().captureRoboImage(
@@ -167,12 +178,12 @@ class ScreenshotTest {
     }
 
     @Test fun scaffoldLight() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp() } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-light.png")
     }
 
     @Test fun scaffoldDark() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp() } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-dark.png")
     }
 
@@ -1079,7 +1090,7 @@ MyOutfitsShot(
         Scaffold(
             bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {}) },
         ) { padding ->
-            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, dateLine = "12月20日 星期日", modifier = Modifier.padding(padding))
+            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE, modifier = Modifier.padding(padding))
         }
     }
 
@@ -1208,7 +1219,7 @@ MyOutfitsShot(
                         onNavigate = {},
                         initialState = TodayUiState.Content(listOf(outfit)),
                         isDemo = false,
-                        dateLine = "12月20日 星期日",
+                        dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
                         photoFileFor = { photoFile },
                         modifier = Modifier.padding(padding),
                     )
@@ -2153,6 +2164,16 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/import-empty-light.png")
+    }
+
+    // Issue #387 补欠基准：import-empty 此前只有 light，补 dark 双份齐全。
+    @Test fun importEmptyDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                ImportScreen(onBack = {}, initialState = ImportUiState.Empty)
+            }
+        }
+        capture("src/test/screenshots/import-empty-dark.png")
     }
 
     @Test fun importCameraDeniedLight() {

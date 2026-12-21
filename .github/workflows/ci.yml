@@ -200,7 +200,7 @@ jobs:
         # 录入分流与测量单测不在命名约定内，逐个点名进名单（Issue #300），
         # 不点名 CI 绿也不代表跑过。
         # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.LazyListBaselineTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.EntryMeasure300Test" --tests "com.wenwen.wardrobe.IntakePipelineTest" --tests "com.wenwen.wardrobe.IntakeRoomTest" --tests "com.wenwen.wardrobe.ManualEntry299Test" --tests "com.wenwen.wardrobe.CameraAccessTest" --tests "com.wenwen.wardrobe.PendingOverviewControllerTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.ScreenshotEnvironmentTest" --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.LazyListBaselineTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.EntryMeasure300Test" --tests "com.wenwen.wardrobe.IntakePipelineTest" --tests "com.wenwen.wardrobe.IntakeRoomTest" --tests "com.wenwen.wardrobe.ManualEntry299Test" --tests "com.wenwen.wardrobe.CameraAccessTest" --tests "com.wenwen.wardrobe.PendingOverviewControllerTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
       - name: Verify long-press preview screenshot baselines
         # 长按预览基准像素对比链（Issue #292）：CI 渲染候选图覆盖工作区
         # 基准路径，再与提交基准逐字节比对，任一变化判失败并上传候选图。
@@ -302,6 +302,10 @@ jobs:
         run: pip install --quiet 'pillow>=11,<13'
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
+      - name: Check screenshot baseline manifest
+        # 冻结 manifest 只校验不自动刷新（Issue #387）：catalog 集合、
+        # 磁盘 PNG、测试 capture 引用、哈希与尺寸任一不一致判失败。
+        run: python3 scripts/screenshot-baseline-manifest.py --check
       - name: Test screenshot fingerprint scope
         run: python3 scripts/test-screenshot-fingerprint.py
       - name: Measure page elements
@@ -369,5 +373,130 @@ jobs:
         with:
           name: ci-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: ignore
+  screenshot-replay:
+    name: Screenshot replay
+    needs: changes
+    if: needs.changes.outputs.screenshot == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TZ: UTC
+      LANG: en_US.UTF-8
+      JAVA_TOOL_OPTIONS: -Duser.language=en -Duser.country=US -Duser.timezone=UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-
+      - name: Restore Robolectric android-all cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-14-robolectric-10818077-i6-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            robolectric-android-all-14-robolectric-10818077-i6-
+            robolectric-android-all-14-robolectric-10818077-i6
+      # 独立复录双跑（Issue #387）：与对比-only 的 Screenshot tests 分开。
+      # 两遍独立 Gradle/Test worker 进程，共享只读源码与依赖缓存，
+      # 不共享截图输出与测试执行结果。每遍与已提交基准逐字节比较，
+      # 第二遍再与第一遍比较；任一不一致失败，不设豁免、不降阈值。
+      - name: Verify manifest and save committed baselines
+        run: |
+          set -euo pipefail
+          echo "runner_image=${ImageOS:-unknown} image_version=${ImageVersion:-unknown}"
+          java -version
+          python3 scripts/screenshot-baseline-manifest.py --check
+          mkdir -p /tmp/replay-baseline /tmp/replay-pass1 /tmp/replay-pass2
+          cp app/src/test/screenshots/*.png /tmp/replay-baseline/
+          ls /tmp/replay-baseline/*.png | wc -l
+      - name: Replay pass 1 record all baselines
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          rm app/src/test/screenshots/*.png
+          time ./gradlew :app:recordRoborazziDebug \
+            --tests "com.wenwen.wardrobe.ScreenshotTest" \
+            --tests "com.wenwen.wardrobe.AsyncPhotoScreenshotTest" \
+            --no-daemon --no-build-cache --rerun-tasks
+          cp app/src/test/screenshots/*.png /tmp/replay-pass1/
+          ls /tmp/replay-pass1/*.png | wc -l
+      - name: Compare pass 1 with committed baselines
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, sys
+          def hashes(d):
+              return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in pathlib.Path(d).glob("*.png")}
+          base, p1 = hashes("/tmp/replay-baseline"), hashes("/tmp/replay-pass1")
+          diff = sorted(n for n in set(base) | set(p1) if base.get(n) != p1.get(n))
+          pathlib.Path("/tmp/replay-diff.txt").write_text(
+              "".join(f"pass1-vs-baseline {n}\n" for n in diff))
+          print(f"pass1: baseline={len(base)} recorded={len(p1)} diff={len(diff)}")
+          for n in diff: print("DIFF", n)
+          # 第一遍只要完整生成就继续第二遍，区分稳定漂移与非确定性；
+          # 差异在此登记，最终判定步统一失败。
+          PY
+      - name: Replay pass 2 record all baselines
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          rm app/src/test/screenshots/*.png
+          time ./gradlew :app:recordRoborazziDebug \
+            --tests "com.wenwen.wardrobe.ScreenshotTest" \
+            --tests "com.wenwen.wardrobe.AsyncPhotoScreenshotTest" \
+            --no-daemon --no-build-cache --rerun-tasks
+          cp app/src/test/screenshots/*.png /tmp/replay-pass2/
+          ls /tmp/replay-pass2/*.png | wc -l
+      - name: Compare pass 2 and verify no side effects
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, sys
+          def hashes(d):
+              return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in pathlib.Path(d).glob("*.png")}
+          base = hashes("/tmp/replay-baseline")
+          p1, p2 = hashes("/tmp/replay-pass1"), hashes("/tmp/replay-pass2")
+          fail = False
+          for label, a, b in [("pass1-vs-baseline", base, p1),
+                              ("pass2-vs-baseline", base, p2),
+                              ("pass2-vs-pass1", p1, p2)]:
+              diff = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+              print(f"{label}: diff={len(diff)}")
+              for n in diff: print("DIFF", label, n)
+              fail = fail or bool(diff)
+          if len(base) != 154 or len(p1) != 154 or len(p2) != 154:
+              print(f"count mismatch baseline={len(base)} pass1={len(p1)} pass2={len(p2)}")
+              fail = True
+          sys.exit(1 if fail else 0)
+          PY
+          echo "== tracked side effects (must be empty) =="
+          git status --porcelain --untracked-files=no
+          test -z "$(git status --porcelain --untracked-files=no)"
+          echo "== untracked (only declared 365-after evidence allowed) =="
+          git status --porcelain --untracked-files=all | grep '^??' || true
+          unexpected="$(git status --porcelain --untracked-files=all | grep '^??' \
+            | grep -vE 'docs/pr-evidence/365-after-(light|dark)\.png' || true)"
+          if [ -n "$unexpected" ]; then echo "unexpected untracked: $unexpected" >&2; exit 1; fi
+          echo "Screenshot replay 双跑 154 张逐字节一致，无仓库副作用"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshot-replay-candidates
+          path: |
+            /tmp/replay-pass1/
+            /tmp/replay-pass2/
+            /tmp/replay-diff.txt
+            docs/pr-evidence/365-after-*.png
           retention-days: 14
           if-no-files-found: ignore

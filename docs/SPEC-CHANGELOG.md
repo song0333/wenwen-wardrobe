@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-21 截图基准冻结：环境显式化、全量复录与 manifest（Issue #387）
+
+- 改了什么：154 张 Roborazzi 基准冻结为升级回归标尺。环境隐含默认值写显式且同值不换设备（qualifiers en-rUS-w361dp-h800dp-port-mdpi、fontScale 1.0、densityDpi 160、locale en-US、时区 UTC），契约源 ScreenshotBaselineEnvironment.kt，两个截图类与环境探针共用，渲染前固定并断言实际值，探针进 CI Test 名单。今日页日期行经 WenwenApp dateLine 注入固定（today 12月20日、scaffold 12月21日，各与旧基准一致），生产不传走真实日期。补欠基准 3 张（async-photo-states 亮暗三态同屏、import-empty-dark），纠正 9 张过期 light 与 1 张证据图，逐张登记 catalog correction。catalog 与 baseline-manifest 入仓 docs/screenshot-baseline/，脚本确定性生成、CI 只校验。新增 CI Screenshot replay job 两遍独立复录 154 张逐字节比较，差异三分类见 docs/SCREENSHOT-BASELINE-FREEZE.md。WenwenShell 透传 dateLine 触发今日整屏 manifest 指纹刷新，整屏图哈希不变。
+- 为什么改：升级前基准不可信则漂移无法归因。实测 CI 此前只证明 6 张可复现，density/locale/时区/fontScale 未显式固定，scaffold 亮暗日期与版式不一致，9 张 light 已过期。全量复录证明其余 142 张旧图在显式环境下逐字节一致。
+- 影响页面：无生产界面变化（dateLine 默认空走真实日期）；截图测试、CI 与基准图。合入不发版。真机整屏不在本基准范围；replay 未进分支保护必需名单，合入判据人工要求最终 head 实际执行成功。
+- 谁确认：用户 2026-12-21 定 24h 全量不砍；codex 经 AxonHub 讨论裁决（日期确定性必须修、双跑每遍对基准、manifest 入 docs、不稳定不设豁免），其中 @Config fontScale 存在性以 Robolectric 4.13 jar 实测为准。
+- 关联 PR：本 PR（Closes #387）。
+
 ## 2026-12-21 交互手感修复：滑动速度判断与锁定抽屉跟手（Issue #386）
 
 - 改了什么：今日与洗牌共用同一套卡片提交手感，共享判定与常量在 ui/gesture/CardGesture.kt。位移阈值统一 72dp（延续 #363 现行口径，历史 56dp 条目已被取代，本次登记统一；洗牌由卡宽三成约 99dp 改固定 72dp），新增轻扫判定同向速度 1000dp/s 加最小位移 24dp，强反向松手回弹不提交、绝不反向提交，方向只由位移符号决定。速度由 Initial pass 只读观察器采样 VelocityTracker（down/move/up，停顿松手不误触发），不消费事件不与纵滚竞争。旋转改按卡宽比例（滑满卡宽对应 8 度、钳制正负 5 度、支点居中），今日不再在 72dp 阈值处饱和，洗牌上限由 8 度降 5 度。结算动画今日保留 tween 180ms，洗牌飞出与回弹由 240ms 改 180ms 与今日统一，取消同口径回弹永不提交。洗牌手势资格在 down 时锁存，忙碌开始整次不提交。减少动效洗牌补齐滑动入口（跟手、不旋转、无自动结算动画，喜欢仍落库成功才切卡），今日沿用不位移不飞出只累计判定。锁定抽屉把手下拉跟手位移（原只累计不作用位移、阈值写死 60 像素），位移达到 72dp 或向下轻扫 800dp/s 加最小位移 12dp 松手关闭并播 160ms 移出动画后退出，未达到 spring（阻尼比 1、刚度 600）回弹，取消只回弹不关闭，向上钳制原位，关闭防重复退出；把手用 detectVerticalDragGestures 而非 draggable，取消与正常松手确定性区分。抽屉常量文件私有与卡片分开命名，不改 DesignTokens 数值（durationFeedback 注释去掉洗牌飞出）。docs/design-spec.md、docs/UI-SPECS.md、docs/DESIGN-TOKENS.md、docs/issue-385-audit.md 同步。静止帧位移精确为零，今日整屏截图重截刷新 manifest，像素零差异。

@@ -273,6 +273,11 @@ fun WenwenApp(
      * 普通启动为空，不重置当前页面。
      */
     externalOpenRouteRequest: Pair<Long, String>? = null,
+    /**
+     * 今日页日期行覆盖（Issue #387 截图基准冻结）：截图传固定日期行，
+     * 生产不传走真实日期。不传时行为与此前一致。
+     */
+    dateLine: String? = null,
 ) {
     val context = LocalContext.current
     // 导航状态可保存（Issue #183、#291）：四 Tab 独立栈，进程被杀恢复上次
@@ -3652,6 +3657,7 @@ fun WenwenApp(
             },
             onOpenTryOn = { outfit -> openTryOn(outfit) },
             reduceMotion = reduceMotion,
+            dateLine = dateLine,
             pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,

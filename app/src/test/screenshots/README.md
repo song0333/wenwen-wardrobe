@@ -7,3 +7,7 @@
 - 命名：`页面-亮暗.png`，例如 `scaffold-light.png`、`components-dark.png`。
 - 空、加载、失败状态分开截，不和正常态混一张。
 - 差异图在 CI 的 screenshots 产物里，失败先看差异图再改代码，不许靠重跑变绿。
+
+## 冻结口径（Issue #387）
+
+154 张基准已冻结：环境契约见 ScreenshotBaselineEnvironment.kt 与 docs/SCREENSHOT-BASELINE-FREEZE.md，逐张清单见 docs/screenshot-baseline/catalog.json，哈希 manifest 见同目录 baseline-manifest.json。CI Screenshot replay job 两遍独立复录逐字节校验；差异先按三分类归因，不许先重录。新增或纠正基准须同步 catalog 并重新生成 manifest，CI 只校验不自动刷新。
