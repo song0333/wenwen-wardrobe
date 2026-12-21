@@ -169,6 +169,18 @@ class AnalyticsLogger(
 
     /** 导出 JSON：元信息加事件数组，手动分享才离开设备。 */
     suspend fun exportJson(): String {
+        // 从未开启过不建库，导出空清单。
+        if (database == null &&
+            !context.getDatabasePath(AnalyticsDatabase.NAME).exists()
+        ) {
+            return JSONObject()
+                .put("exported_at_ms", clock())
+                .put("app_version_code", appVersionCode)
+                .put("schema_version", SCHEMA_VERSION)
+                .put("count", 0)
+                .put("events", JSONArray())
+                .toString(2)
+        }
         val events = runCatching {
             mutex.withLock { db().analyticsDao().all() }
         }.getOrDefault(emptyList())
@@ -192,12 +204,19 @@ class AnalyticsLogger(
             .toString(2)
     }
 
-    /** 清除全部事件，开关状态不变。 */
+    /** 清除全部事件，开关状态不变。从未开启过不建库。 */
     suspend fun clear() {
-        runCatching {
-            mutex.withLock { db().analyticsDao().clear() }
+        if (database == null &&
+            !context.getDatabasePath(AnalyticsDatabase.NAME).exists()
+        ) {
+            return
         }
-        sessionId = null
+        runCatching {
+            mutex.withLock {
+                db().analyticsDao().clear()
+                sessionId = null
+            }
+        }
     }
 
     companion object {
