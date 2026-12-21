@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-21 一级共享 Header 与天气图标第三组（Issue #401 方案 C，第二片）
+
+- 改了什么：四根页迁入一级共享 Header 组件 WenwenPrimaryHeader，顶距 8、边距 16、标题 headerPrimaryTitle 24/30sp 衬线 SemiBold 左对齐、副标题 headerPrimarySubtitle 11.5/15sp 一行、右侧动作槽、总高 64，几何字号只引用令牌。副标题口径：今日真实日期带粉点、衣橱动态件数文案不变、搭配新增「锁定部位，随机补齐」、设置新增「外观 · 提醒 · 更新」。衣橱滚动收起双圆钮、搭配书签加洗牌、演示徽标行为不变；设置删 showBack 与 onBack 非根复用形态，根页系统返回由宿主管。内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12）登记为有意差异；Header 以下间距不变，首屏内容位移今日 +2、衣橱 +16、搭配 +5、设置 +16dp 逐项量测附 PR。140% 系统字号 Header 最小高随内容长高推内容不遮挡。天气入口换第三组定版生成位图资产（assets/icons/weather-capsule.png 驼棕线胶囊内亮暗同用、weather-dark.png 奶油线备用，drawable-nodpi 同步，不用 SVG、不 tint 粉点），胶囊去文字只放 24dp 图标，视觉高 40、热区高 48、底浅粉 weatherCapsuleBackground 亮暗同值，点按跳本地天气与找不到明说不变，TalkBack 播报「查看天气，打开本地天气应用」。图标总数口径修正为 45 个 SVG 加天气 2 份位图，AGENTS、DESIGN-TOKENS、assets/icons/README 与 preview.html 同步。元素契约 Header 行更新。截图基准逐张确认刷新，清单附 PR，不整体重录。
+- 为什么改：四一级页 Header 字号顶距边距对齐全不一致，用户真机发现；用户 2026-12-21 选方案 C 分层混合并定天气图标第三组，令牌片已先行。
+- 影响页面：01 今日、02 衣橱、03 搭配、09 设置四根页 Header 与今日天气入口。合入不发版，三项都解决再发版。未验证：荣耀与一加真机四页与天气入口、140% 真机字号。
+- 谁确认：用户 2026-12-21 选方案 C 并定天气第三组与串行顺序；codex 协调裁决内容边保留登记、设置删 showBack、140% 最小高长高，登记在 Issue #401 评论。
+- 关联 PR：本 PR（Refs #401，第二片）。
+
 ## 2026-12-21 Header 令牌档位新增（Issue #401 方案 C，令牌单独 PR）
 
 - 改了什么：新增 Header 令牌档位，页面本 PR 零视觉变化。Typography 新增 headerPrimaryTitle 24/30sp 衬线 SemiBold（一级四根页标题左对齐）、headerPrimarySubtitle 11.5/15sp（一级副标题一行，沿衣橱现值）、headerSecondaryTitle 17/22sp 衬线 SemiBold（二级标题居中）、headerSecondarySubtitle 10.5/14sp（二级副题，沿三套现值）；新增 WenwenTokens.Header 几何对象：topInset 8、sideMargin 16、primaryContentHeight 56（一级总高 64）、secondaryTitleRowHeight 44（二级顶栏 52，副题不计入）、secondarySubtitleGap 14、backIconSize 22、backTouchSize 44、weatherIconSize 24、weatherCapsuleHeight 40、weatherTouchHeight 48；新增颜色 weatherCapsuleBackground #FCE4E9 亮暗同浅粉（天气第三组定版，胶囊内驼棕线两版一致）。DesignTokens.kt 与 docs/DesignTokens.kt 镜像、docs/DESIGN-TOKENS.md 同步；令牌审计 Header 档位缺口登记关闭与手写值复扫见 docs/issue-401-header-audit.md。titleLarge 保持 28sp 不全局改值，内容标题继续用。Header 边距统一 16，内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12、二级内容 20）登记为有意差异；140% 系统字号 Header 用最小高随内容长高推内容不遮挡，后续页面 PR 落地。

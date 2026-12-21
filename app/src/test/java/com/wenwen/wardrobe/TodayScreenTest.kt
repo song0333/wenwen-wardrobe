@@ -322,7 +322,10 @@ class TodayScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("查看天气").assertIsDisplayed()
+        // Issue #401：天气胶囊去文字只放图标，TalkBack 播报查看天气
+        composeRule.onNodeWithText("查看天气").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("查看天气，打开本地天气应用")
+            .assertIsDisplayed()
         // Issue #363：天气胶囊右上角，热区真 48 高、距右 16dp
         val weatherBounds = composeRule
             .onNodeWithContentDescription("查看天气，打开本地天气应用")

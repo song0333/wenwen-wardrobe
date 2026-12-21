@@ -62,7 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
@@ -227,8 +227,7 @@ fun MatchScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
-            .padding(horizontal = 16.dp)
-            .padding(top = 3.dp),
+            .padding(horizontal = WenwenTokens.Header.sideMargin),
     ) {
         MatchHeader(
             isDemo = isDemo,
@@ -323,11 +322,10 @@ fun MatchScreen(
 }
 
 /**
- * 根页顶栏（Issue #364）：标题左置与今日、衣橱一致，无返回箭头；
- * 右上收藏书签在前、洗牌在后，图标视觉 24dp 与搜索图标一致、
- * 热区 48x48dp、间距 8dp、无角标，收藏填充表示已收藏。
- * 图标复用仓内共享集 bookmark、bookmark-filled、replace，
- * 与用户认可的生成图标组同体系、亮暗同尺寸，未用随机 SVG 顶替。
+ * 搭配顶栏（Issue #401 方案 C）：一级共享 Header，标题 24sp、
+ * 副标题「锁定部位，随机补齐」；右上收藏书签在前、洗牌在后，
+ * 图标视觉 24dp、热区 48x48dp、间距 8dp，收藏填充表示已收藏
+ * （Issue #364 口径不变）。
  */
 @Composable
 private fun MatchHeader(
@@ -337,21 +335,11 @@ private fun MatchHeader(
     onShuffleClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    WenwenPrimaryHeader(
+        title = "搭配",
+        subtitle = "锁定部位，随机补齐",
+        isDemo = isDemo,
     ) {
-        Text(
-            "搭配",
-            style = WenwenTokens.Typography.titleLarge.copy(lineHeight = 32.sp),
-            color = colors.textPrimary,
-            maxLines = 1,
-        )
-        if (isDemo) {
-            Spacer(Modifier.width(8.dp))
-            DemoBadge()
-        }
-        Spacer(Modifier.weight(1f))
         HeaderIconButton(
             iconRes = if (favorited) {
                 R.drawable.ic_bookmark_filled

@@ -35,7 +35,6 @@ class SettingsScreenTest {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 SettingsScreen(
-                    onBack = {},
                     onNavigate = { navigated.add(it) },
                 )
             }

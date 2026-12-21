@@ -74,6 +74,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
@@ -191,9 +192,8 @@ fun TodayScreen(
             .verticalScroll(scrollState)
             // Issue #363：今日页左右边距 16dp，内容宽 361-32=329dp，
             // 双按钮平分与天气/书签距边都按此口径量测。
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = WenwenTokens.Header.sideMargin)
             .padding(
-                top = 6.dp,
                 bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
             ),
     ) {
@@ -275,10 +275,11 @@ fun TodayScreen(
 }
 
 /**
- * 顶栏 56dp（Issue #363 定版）：左侧今日穿搭标题加真实日期，
- * 日期行只留日期；查看天气胶囊移到右上角原换一套位置，
- * 热区高 48dp、距右 16dp（页边距），视觉胶囊高 40dp。
- * 不显示假温度（Issue #232）；没找到天气应用时在顶栏下明说。
+ * 今日顶栏（Issue #401 方案 C）：一级共享 Header，标题 24sp 左对齐，
+ * 副标题真实日期带粉点；天气入口第三组定版图标胶囊，去文字只放
+ * 24dp 生成图标，胶囊视觉高 40、热区高 48，底浅粉亮暗同值、
+ * 驼棕线两版一致，粉点不 tint。不显示假温度（Issue #232）；
+ * 没找到天气应用时在顶栏下明说。TalkBack 播报查看天气。
  */
 @Composable
 private fun TodayHeader(
@@ -287,42 +288,15 @@ private fun TodayHeader(
     weatherNotice: String? = null,
 ) {
     val colors = LocalWenwenColors.current
-    val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        WenwenPrimaryHeader(
+            title = "今日穿搭",
+            subtitle = subtitle,
+            subtitleLeadingDot = true,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "今日穿搭",
-                    style = WenwenTokens.Typography.titleLarge.copy(lineHeight = 32.sp),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(5.dp)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .background(colors.accentPink),
-                    )
-                    Text(
-                        subtitle,
-                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            // 查看天气胶囊：热区 48dp 高，内胶囊 40dp，文字单行不撑高顶栏。
             Box(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(WenwenTokens.Header.weatherTouchHeight)
                     .clickable { onWeatherClick() }
                     .semantics {
                         role = Role.Button
@@ -330,31 +304,18 @@ private fun TodayHeader(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .height(40.dp)
+                        .height(WenwenTokens.Header.weatherCapsuleHeight)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(
-                            if (dark) colors.iconBackground
-                            else colors.accentPink.copy(alpha = 0.38f),
-                        )
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .background(colors.weatherCapsuleBackground)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        "查看天气",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        painterResource(R.drawable.ic_chevron_right),
+                    Image(
+                        painter = painterResource(R.drawable.ic_weather_capsule),
                         contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(WenwenTokens.Header.weatherIconSize),
                     )
                 }
             }
