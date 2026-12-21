@@ -60,10 +60,10 @@ class MapperConverterTest {
     }
 
     @Test fun databaseVersionAndMigrations() {
-        // Issue #160：版本 6，5 到 6 加 intake 两表
-        assertEquals(6, WardrobeDatabase.VERSION)
+        // Issue #160 版本 6 加 intake 两表；#342 版本 7 加暂不参与推荐列
+        assertEquals(7, WardrobeDatabase.VERSION)
         assertEquals("wenwen-wardrobe.db", WardrobeDatabase.NAME)
-        assertEquals(5, Migrations.ALL.size)
+        assertEquals(6, Migrations.ALL.size)
         assertEquals(1, Migrations.ALL[0].startVersion)
         assertEquals(2, Migrations.ALL[0].endVersion)
         assertEquals(2, Migrations.ALL[1].startVersion)
@@ -74,5 +74,7 @@ class MapperConverterTest {
         assertEquals(5, Migrations.ALL[3].endVersion)
         assertEquals(5, Migrations.ALL[4].startVersion)
         assertEquals(6, Migrations.ALL[4].endVersion)
+        assertEquals(6, Migrations.ALL[5].startVersion)
+        assertEquals(7, Migrations.ALL[5].endVersion)
     }
 }

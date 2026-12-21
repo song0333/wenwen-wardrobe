@@ -37,6 +37,11 @@ data class WardrobeItem(
     val syncState: SyncState = SyncState.SYNCED,
     /** 全部角度图按 sortOrder 排序（Issue #269）。日常页只读 photoHash 封面缓存。 */
     val photos: List<ItemPhoto> = emptyList(),
+    /**
+     * 暂不参与推荐（Issue #342）：朋友主动打开后，今日推荐与洗牌
+     * 都不选它，衣橱里仍保留。不是单品状态，不复活状态四态。
+     */
+    val excludeFromRecommendation: Boolean = false,
 ) {
     val coverPhoto: ItemPhoto? get() = photos.firstOrNull { it.isCover }
 }

@@ -433,6 +433,75 @@ fun ItemDetailScreen(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
+                        // 暂不参与推荐开关（Issue #342）：打开后今日推荐
+                        // 与洗牌都不选它，衣橱里仍保留；切换即回写持久化。
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.surface)
+                                .toggleable(
+                                    value = data.excludeFromRecommendation,
+                                    role = Role.Switch,
+                                ) {
+                                    val on =
+                                        controller.toggleExcludeFromRecommendation()
+                                    version++
+                                    onDataChanged(controller.data)
+                                    statusText = if (on) {
+                                        "已设为暂不参与推荐"
+                                    } else {
+                                        "已恢复参与推荐"
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .semantics {
+                                    contentDescription = "暂不参与推荐"
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "暂不参与推荐",
+                                    style = WenwenTokens.Typography.body.copy(
+                                        lineHeight = 20.sp,
+                                    ),
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    "打开后今日推荐和洗牌都不会选它",
+                                    style = WenwenTokens.Typography.caption.copy(
+                                        lineHeight = 16.sp,
+                                    ),
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            Box(
+                                Modifier.size(width = 44.dp, height = 26.dp)
+                                    .clip(WenwenTokens.Radius.capsule)
+                                    .background(
+                                        if (data.excludeFromRecommendation) {
+                                            colors.accentCamel
+                                        } else {
+                                            colors.bottomBarBorder
+                                        },
+                                    )
+                                    .padding(3.dp),
+                                contentAlignment = if (
+                                    data.excludeFromRecommendation
+                                ) {
+                                    Alignment.CenterEnd
+                                } else {
+                                    Alignment.CenterStart
+                                },
+                            ) {
+                                Box(
+                                    Modifier.size(20.dp)
+                                        .clip(WenwenTokens.Radius.capsule)
+                                        .background(colors.pageBackground),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         PrimaryButton("用它搭一套") {
                             // 默认锁定本件：传本件 id 给宿主，
                             // 已删除不给 id、不假装跳转成功（P0-3）。

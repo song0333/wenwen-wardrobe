@@ -139,6 +139,12 @@ fun buildHostRecommendation(
         season = season,
         wearSignals = wearSignalsOf(records),
         preferenceScores = preferenceScores,
+        // 暂不参与推荐（Issue #342）：开关打开的单品预筛排除，
+        // 今日推荐与洗牌牌组同源，一并排除。
+        excludedItemIds = candidateItems
+            .filter { it.excludeFromRecommendation }
+            .map { it.id }
+            .toSet(),
     )
     val outfits = LocalRuleRecommender.recommend(request)
     val byId = candidateItems.associateBy { it.id }
@@ -146,8 +152,12 @@ fun buildHostRecommendation(
         request = request,
         outfits = outfits,
         todayOutfits = outfits.mapNotNull { it.toTodayOutfit(byId, isDemo, savedOutfits) },
-        candidateCount = candidateItems.count { it.deletedAt == null },
-        missingLabels = missingOutfitLabels(candidateItems),
+        candidateCount = candidateItems.count {
+            it.deletedAt == null && !it.excludeFromRecommendation
+        },
+        missingLabels = missingOutfitLabels(
+            candidateItems.filter { !it.excludeFromRecommendation },
+        ),
     )
 }
 

@@ -49,6 +49,8 @@ data class ItemDetailData(
      */
     val photos: List<ItemPhoto> = emptyList(),
     val liked: Boolean = false,
+    /** 暂不参与推荐（Issue #342）：详情开关，切换即回写持久化。 */
+    val excludeFromRecommendation: Boolean = false,
     val combos: List<ComboSuggestion> = listOf(
         ComboSuggestion("配直筒西裤", R.drawable.demo_item_coat, R.drawable.demo_item_trousers),
         ComboSuggestion("配半身长裙", R.drawable.demo_item_coat, R.drawable.demo_item_skirt),
@@ -64,6 +66,14 @@ class ItemDetailController(initial: ItemDetailData = ItemDetailData()) {
     fun toggleLiked(): Boolean {
         data = data.copy(liked = !data.liked)
         return data.liked
+    }
+
+    /** 暂不参与推荐开关（Issue #342）。 */
+    fun toggleExcludeFromRecommendation(): Boolean {
+        data = data.copy(
+            excludeFromRecommendation = !data.excludeFromRecommendation,
+        )
+        return data.excludeFromRecommendation
     }
 
     /** 记录穿着：只写后台信号，不展示次数。 */

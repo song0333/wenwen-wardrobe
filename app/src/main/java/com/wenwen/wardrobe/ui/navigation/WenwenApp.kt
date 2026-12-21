@@ -3352,7 +3352,11 @@ fun WenwenApp(
                             )
                         } else {
                             itemRepository.upsertItem(
-                                persisted.copy(name = data.name),
+                                persisted.copy(
+                                    name = data.name,
+                                    excludeFromRecommendation =
+                                        data.excludeFromRecommendation,
+                                ),
                             )
                         }
                     }

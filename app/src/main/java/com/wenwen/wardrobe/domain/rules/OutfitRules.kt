@@ -75,8 +75,12 @@ object LockRules {
         itemsById: Map<String, WardrobeItem>,
         candidatePool: List<WardrobeItem>,
         random: Random = Random.Default,
+        /** 暂不参与推荐集合（Issue #342）：洗牌候选池同样排除。 */
+        excludedItemIds: Set<String> = emptySet(),
     ): Outfit {
-        val pool = candidatePool.filter { EligibilityRules.isEligible(it) }
+        val pool = candidatePool.filter {
+            EligibilityRules.isEligible(it) && it.id !in excludedItemIds
+        }
         val used = outfit.lockedItemIds.toMutableSet()
         val newIds = outfit.itemIds.map { id ->
             if (id in outfit.lockedItemIds) {
