@@ -1428,7 +1428,12 @@ fun WenwenApp(
                                 CaptureSource.ALBUM -> "album"
                                 CaptureSource.WORN_SINGLE -> "worn_single"
                             },
-                            "failure_code" to "too_small",
+                            "failure_code" to when (e.kind) {
+                                com.wenwen.wardrobe.data.photo
+                                    .PhotoQualityIssueKind.UNDECODABLE ->
+                                    "undecodable"
+                                else -> "too_small"
+                            },
                             "stage" to "import",
                         ),
                     )

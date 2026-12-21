@@ -122,7 +122,7 @@ fun PhotoStore.importFromUriWithQuality(
     }
     val quality = inspectPhotoQuality(bytes)
     quality.issues.firstOrNull { it.hard }?.let {
-        throw PhotoImportException.QualityRejected(it.message)
+        throw PhotoImportException.QualityRejected(it.message, it.kind)
     }
     QualityCheckedImport(
         imported = importPhoto(bytes),

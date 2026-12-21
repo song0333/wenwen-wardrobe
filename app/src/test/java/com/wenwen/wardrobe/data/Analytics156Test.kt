@@ -160,4 +160,36 @@ class Analytics156Test {
         schemaVersion = AnalyticsLogger.SCHEMA_VERSION,
         appVersionCode = 100350,
     )
+
+    /** A2 接线事件白名单（Issue #156）：录入与收藏喜欢字段可编码。 */
+    @Test fun wiringEventsEncode() {
+        assertNotNull(
+            AnalyticsProps.encode(
+                AnalyticsEventName.INTAKE_STARTED,
+                mapOf("source" to "worn_single", "selected_count" to 1),
+            ),
+        )
+        assertNotNull(
+            AnalyticsProps.encode(
+                AnalyticsEventName.INTAKE_FAILED,
+                mapOf(
+                    "source" to "camera",
+                    "failure_code" to "undecodable",
+                    "stage" to "import",
+                ),
+            ),
+        )
+        assertNotNull(
+            AnalyticsProps.encode(
+                AnalyticsEventName.FAVORITE_TOGGLED,
+                mapOf("target" to "outfit", "on" to true),
+            ),
+        )
+        assertNotNull(
+            AnalyticsProps.encode(
+                AnalyticsEventName.SESSION_STARTED,
+                mapOf("entry" to "launcher"),
+            ),
+        )
+    }
 }
