@@ -1,0 +1,16 @@
+{
+  "issue": 336,
+  "viewport": "361x800",
+  "baseline": "flow-import-capture-light/dark at main 47e5a97",
+  "after": "flow-import-capture-quality-warning-light/dark",
+  "elements": [
+    {"name": "质检提示卡圆角", "baseline": "无", "after": "14dp", "diff": "新增", "conclusion": "与缩略图卡同圆角"},
+    {"name": "质检提示卡内距", "baseline": "无", "after": "横 pageMargin 纵 10dp", "diff": "新增", "conclusion": "紧凑卡"},
+    {"name": "质检提示卡字号", "baseline": "无", "after": "caption", "diff": "新增", "conclusion": "与计数行同档"},
+    {"name": "提示卡与缩略图行间距", "baseline": "无", "after": "10dp", "diff": "新增", "conclusion": "与失败卡间距一致"},
+    {"name": "提示卡高度", "baseline": "无", "after": "约 62dp（两行 caption）", "diff": "新增", "conclusion": "361x800 截图量测"},
+    {"name": "快门行位置", "baseline": "y 约 614", "after": "y 约 676", "diff": "+62dp", "conclusion": "提示卡占位，仍在首屏"},
+    {"name": "拍完了主按钮", "baseline": "首屏可见 y 约 668", "after": "首屏可见 y 约 730", "diff": "+62dp", "conclusion": "继续路径不被推离首屏"},
+    {"name": "手动添加软提示", "baseline": "无", "after": "待确认页 retakeNotice 显示", "diff": "新增", "conclusion": "随入队传递，不被 importNotice 清掉；无独立截图基准，靠接线代码与单测覆盖"}
+  ]
+}

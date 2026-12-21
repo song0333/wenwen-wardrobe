@@ -1773,7 +1773,11 @@ fun WenwenApp(
             listOf(item.photoHash) + item.photos.map { it.photoHash }
         }.toSet()
 
-    fun enqueueManualItem(item: PendingItem, failedShot: CapturedShot?) {
+    fun enqueueManualItem(
+        item: PendingItem,
+        failedShot: CapturedShot?,
+        qualityWarning: String? = null,
+    ) {
         val service = intakeService ?: return
         scope.launch {
             try {
@@ -1793,6 +1797,9 @@ fun WenwenApp(
                             deleteShotSource(failedShot)
                         }
                         importNotice = null
+                        // 质检软提示随待确认页 notice 显示（Issue #336），
+                        // 不写 importNotice，避免入队成功清掉后看不到。
+                        intakeRetakeNotice = qualityWarning
                         openPendingQueue(focusItemId = result.item.id)
                     }
                     is ManualEnqueueResult.AlreadyPending -> {
@@ -1805,6 +1812,7 @@ fun WenwenApp(
                             deleteShotSource(failedShot)
                         }
                         importNotice = "这张照片已经在待确认里，打开那件继续填"
+                        intakeRetakeNotice = qualityWarning
                         openPendingQueue(focusItemId = result.existing.id)
                     }
                     ManualEnqueueResult.AlreadyInWardrobe -> {
@@ -1846,11 +1854,8 @@ fun WenwenApp(
                     // 识别失败件的相机原图等入队成功再删，入队失败
                     // 草稿来源还在可重试；新拍手动件照片已落盘可删缓存。
                     if (failedShot == null) deleteCameraCache(uri)
-                    enqueueManualItem(item, failedShot)
-                    // 质检软提示不阻塞手动填，入队后明示可继续或换图。
-                    if (qualityImport.warning != null && importNotice == null) {
-                        importNotice = qualityImport.warning
-                    }
+                    // 质检软提示不阻塞手动填，随入队传到待确认页明示。
+                    enqueueManualItem(item, failedShot, qualityImport.warning)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
