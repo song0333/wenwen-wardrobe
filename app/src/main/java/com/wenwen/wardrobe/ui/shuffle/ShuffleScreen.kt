@@ -92,6 +92,7 @@ import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.drawGarment
 import com.wenwen.wardrobe.ui.today.garmentColor
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 import kotlinx.coroutines.launch
 
 /**
@@ -155,10 +156,10 @@ fun ShuffleScreen(
             .padding(horizontal = 16.dp)
             // 纵向预算 361x800：顶2+顶栏52+间距8+主卡约582+间距14+三圆67
             // +间距14+滑动提示14+底留白12 约765，三圆标签提示全露
-            .padding(top = 2.dp, bottom = navigationBarBottom + 12.dp),
+            .padding(bottom = navigationBarBottom + 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShuffleHeader(onBack = onBack, isDemo = isDemo)
+        WenwenSecondaryHeader(title = "洗牌搭配", subtitle = "滑动发现新组合", onBack = onBack, isDemo = isDemo, parentMargin = 16.dp)
         when (val state = initialState) {
             ShuffleUiState.Loading -> ShuffleLoadingCard()
             is ShuffleUiState.Empty -> ShuffleEmptyCard(
@@ -184,60 +185,6 @@ fun ShuffleScreen(
                 onToggleLikeOutfit = onToggleLikeOutfit,
                 reduceMotion = reduceMotion,
             )
-        }
-    }
-}
-
-@Composable
-private fun ShuffleHeader(onBack: () -> Unit, isDemo: Boolean = false) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(y = (-3).dp)
-                .size(48.dp)
-                .clickable { onBack() }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "返回"
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_chevron_left),
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "洗牌搭配",
-                // 设计图标题衬线大字，字号五档取 17sp 档
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 21.sp,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            Text(
-                "滑动发现新组合",
-                // 设计图副题字形高约 8，五档里取最小的 11 档，行高 14
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-            )
-        }
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.CenterEnd) {
-            if (isDemo) DemoBadge()
         }
     }
 }

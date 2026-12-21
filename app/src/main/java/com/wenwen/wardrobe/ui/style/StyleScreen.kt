@@ -48,6 +48,7 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 13 我的风格页。版式按设计包 v20261217：居中衬线标题、风格标签胶囊、
@@ -77,9 +78,9 @@ fun StyleScreen(
             )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 13.dp)
-            .padding(top = 6.dp, bottom = navigationBarBottom + 16.dp),
+            .padding(bottom = navigationBarBottom + 16.dp),
     ) {
-        StyleHeader(onBack = onBack)
+        WenwenSecondaryHeader(title = "我的风格", subtitle = "根据你衣橱里的衣服", onBack = onBack, parentMargin = 13.dp)
         when (val state = initialState) {
             StyleUiState.Loading -> StyleLoading()
             StyleUiState.Insufficient -> WenwenEmptyState(
@@ -93,50 +94,6 @@ fun StyleScreen(
                 WenwenSecondaryButton(text = "重新读取", onClick = onRetry)
             }
             is StyleUiState.Content -> StyleContent(state.profile)
-        }
-    }
-}
-
-@Composable
-private fun StyleHeader(onBack: () -> Unit) {
-    val colors = LocalWenwenColors.current
-    Box(Modifier.fillMaxWidth().height(52.dp)) {
-        Box(
-            Modifier.align(Alignment.TopStart)
-                .size(WenwenTokens.Spacing.minTouchTarget)
-                .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack)
-                .semantics { contentDescription = "返回" },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_left),
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(
-            Modifier.align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "我的风格",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                "根据你衣橱里的衣服",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-            )
         }
     }
 }

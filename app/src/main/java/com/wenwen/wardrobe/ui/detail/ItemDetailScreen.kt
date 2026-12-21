@@ -83,6 +83,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 08 单品详情页。无底栏。顶栏、大图卡（真实照片按哈希显示，Issue #239）、
@@ -173,23 +174,12 @@ fun ItemDetailScreen(
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(bottom = navigationBarBottom + 8.dp),
         ) {
-            Spacer(Modifier.height(6.dp))
-            // 顶栏
-            Box(Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)) {
-                IconButton(R.drawable.ic_chevron_left, "返回", Modifier.align(Alignment.CenterStart)) {
-                    onBack()
-                }
-                Text(
-                    "单品详情",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    modifier = Modifier.align(Alignment.Center).semantics { heading() },
-                )
-                Row(Modifier.align(Alignment.CenterEnd)) {
-                    IconButton(R.drawable.ic_more, "更多") { showMore = !showMore }
-                }
+            WenwenSecondaryHeader(
+                title = "单品详情",
+                subtitle = null,
+                onBack = onBack,
+            ) {
+                IconButton(R.drawable.ic_more, "更多") { showMore = !showMore }
             }
             when (val state = initialState) {
                 ItemDetailUiState.Loading -> MessageCard("正在读取单品…")
