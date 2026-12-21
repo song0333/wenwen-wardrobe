@@ -19,7 +19,7 @@
         "w": 335,
         "h": 32
       },
-      "basis": "设计值: TryOnSegmented外框高32dp页边距13dp两段均分; 实现值: tryon-exploded4-light.png像素扫描外框y58..89 x13..347"
+      "basis": "设计值: Issue #368定版加design-spec 04节触摸44外框32胶囊26页边距13两段均分; 实现值: tryon-exploded4-light.png像素扫描外框y58..89 x13..347"
     },
     {
       "name": "试穿大卡",
@@ -35,7 +35,7 @@
         "w": 335,
         "h": 430
       },
-      "basis": "设计值: TryOnHero固定高430dp; 实现值: 截图像素扫描大卡y102..531 x13..347, 暗色surface暖黑"
+      "basis": "设计值: design-spec 04节真人大图高430定版; 实现值: 截图像素扫描大卡y102..531 x13..347, 暗色surface暖黑"
     },
     {
       "name": "分解4件单格",
