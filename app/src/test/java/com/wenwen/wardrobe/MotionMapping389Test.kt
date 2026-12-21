@@ -1,6 +1,8 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -47,7 +49,39 @@ class MotionMapping389Test {
     @Test fun noticeFadeKeepsBaselineSpec() {
         val spec = WenwenMotion.noticeFadeSpec(WenwenMotion.standardScheme(), false)
         assertTrue(spec is TweenSpec<*>)
-        assertEquals(240, (spec as TweenSpec<Float>).durationMillis)
+        spec as TweenSpec<Float>
+        assertEquals(240, spec.durationMillis)
+        // 原调用点用 tween 默认曲线，映射后保持同一曲线对象。
+        assertEquals(FastOutSlowInEasing, spec.easing)
+    }
+
+    @Test fun componentSpecsKeepBaselineValuesAndCurves() {
+        fun tweenOf(spec: Any): TweenSpec<*> {
+            assertTrue(spec is TweenSpec<*>)
+            return spec as TweenSpec<*>
+        }
+        assertEquals(160, tweenOf(WenwenMotion.bottomBarPressSpec<Float>(false)).durationMillis)
+        assertEquals(160, tweenOf(WenwenMotion.bottomBarPillSpec<Float>(false)).durationMillis)
+        assertEquals(FastOutSlowInEasing, tweenOf(WenwenMotion.bottomBarPillSpec<Float>(false)).easing)
+        assertTrue(WenwenMotion.bottomBarPressSpec<Float>(true) is SnapSpec<*>)
+        assertTrue(WenwenMotion.bottomBarPillSpec<Float>(true) is SnapSpec<*>)
+        assertEquals(80, tweenOf(WenwenMotion.bookmarkPulseSpec()).durationMillis)
+        assertEquals(180, tweenOf(WenwenMotion.todayCardSettleSpec()).durationMillis)
+        assertEquals(FastOutSlowInEasing, tweenOf(WenwenMotion.todayCardSettleSpec()).easing)
+        assertEquals(180, tweenOf(WenwenMotion.shuffleCardSettleSpec()).durationMillis)
+        assertEquals(
+            WenwenTokens.Motion.easingStandard,
+            tweenOf(WenwenMotion.shuffleCardSettleSpec()).easing,
+        )
+        assertEquals(180, tweenOf(WenwenMotion.searchCapsuleSpec(false)).durationMillis)
+        assertTrue(WenwenMotion.searchCapsuleSpec(true) is SnapSpec<*>)
+        assertEquals(160, tweenOf(WenwenMotion.drawerDismissSpec()).durationMillis)
+        assertEquals(FastOutLinearInEasing, tweenOf(WenwenMotion.drawerDismissSpec()).easing)
+        val rebound = WenwenMotion.drawerReboundSpec()
+        assertTrue(rebound is SpringSpec<*>)
+        rebound as SpringSpec<Float>
+        assertEquals(1f, rebound.dampingRatio, 0.001f)
+        assertEquals(600f, rebound.stiffness, 0.001f)
     }
 
     @Test fun expressivePresetKeepsSpringToken() {
@@ -125,15 +159,26 @@ class MotionMapping389Test {
     }
 
     @Test fun pagesDoNotReadMotionSchemeDirectly() {
-        // 唯一边界门禁：ui/theme 之外生产代码不许散用
-        // MaterialTheme.motionScheme，不许残留双入口与已删令牌。
+        // 唯一边界门禁（散写时长清零）：ui/theme 之外生产代码
+        // 不许散用主题动效方案、不许构造动画 spec（tween/spring/
+        // snap/keyframes，含全限定名与别名导入）、不许残留双入口
+        // 与已删令牌。snapTo 是状态落位不是 spec 构造，放行；
+        // 非动画等待 delay 与框架默认动效登记保留，不在本门禁内。
         val root = sourceRoot()
         val banned = listOf(
             "MaterialTheme.motionScheme",
+            "MotionScheme",
             "ENTER_FADE_MS",
             "splashLoop",
             "sparkleLoop",
             "easingSine",
+        )
+        val specConstruction = Regex(
+            "(?<![A-Za-z0-9_.])(tween|spring|snap|keyframes)\s*(<[^>]*>)?\s*\(",
+        )
+        val specImport = Regex(
+            "import\s+androidx\.compose\.animation\.core\." +
+                "(tween|spring|snap|keyframes)(\s+as\s+\w+)?",
         )
         val offenders = mutableListOf<String>()
         root.walkTopDown()
@@ -145,8 +190,21 @@ class MotionMapping389Test {
                 banned.forEach { token ->
                     if (text.contains(token)) offenders += "$rel: $token"
                 }
+                specConstruction.findAll(text).forEach {
+                    offenders += "$rel: spec 构造 ${it.value}"
+                }
+                specImport.findAll(text).forEach {
+                    offenders += "$rel: spec 导入 ${it.value}"
+                }
             }
         assertTrue("边界外残留：$offenders", offenders.isEmpty())
+        // 门禁正反例自检：构造写法必须命中，snapTo 必须放行。
+        assertTrue(specConstruction.containsMatchIn("tween(160)"))
+        assertTrue(specConstruction.containsMatchIn("spring(dampingRatio = 1f)"))
+        assertTrue(specImport.containsMatchIn(
+            "import androidx.compose.animation.core.tween as tw",
+        ))
+        assertTrue(!specConstruction.containsMatchIn("offsetX.snapTo(0f)"))
     }
 
     private fun sourceRoot(): File {

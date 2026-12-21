@@ -568,7 +568,7 @@ sealed interface LockUiState {
 const val DRAWER_DISMISS_DISTANCE_DP: Float = 72f
 const val DRAWER_DISMISS_VELOCITY_DP_PER_SEC: Float = 800f
 const val DRAWER_FLING_MIN_DISTANCE_DP: Float = 12f
-const val DRAWER_DISMISS_DURATION_MS: Int = 160
+// 移出时长已迁入令牌层 Motion.drawerDismissMs（Issue #389）。
 
 /**
  * 抽屉松手是否关闭，纯逻辑方便单元测试。只对正常松手调用，

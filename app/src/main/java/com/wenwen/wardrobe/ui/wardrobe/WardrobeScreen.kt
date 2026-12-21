@@ -1,8 +1,6 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -117,15 +115,15 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
 import kotlinx.coroutines.launch
 
-// 组件特定时长（Issue #385 语义裁决）：搜索胶囊收放是空间转场，
-// 不属于全局五档，保留既有 180ms 不改观感；登记见
-// docs/issue-385-audit.md 与 SPEC-CHANGELOG。
-private const val SEARCH_CAPSULE_TRANSITION_MS: Int = 180
+// 搜索胶囊收放时长已迁入令牌层 Motion.searchCapsuleMs
+// （Issue #389），spec 经 WenwenMotion.searchCapsuleSpec 取用，
+// 180ms 数值不变；登记见 docs/issue-385-audit.md 与 SPEC-CHANGELOG。
 
 /**
  * 02 衣橱页。标题和件数、搜索框加筛选钮一行（Issue #361 方案 A）：
@@ -242,7 +240,7 @@ fun WardrobeScreen(
     }
     val collapseProgress by animateFloatAsState(
         targetValue = if (searchCollapsed) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(SEARCH_CAPSULE_TRANSITION_MS),
+        animationSpec = WenwenMotion.searchCapsuleSpec(reduceMotion),
         label = "wardrobeSearchCollapse",
     )
     // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。

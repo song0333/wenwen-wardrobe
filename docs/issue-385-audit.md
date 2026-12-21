@@ -53,13 +53,13 @@ Screenshot tests 绿加受影响页同配置对比作零漂移证据；动态手
 
 | 调用位置 | 属性 | 语义分类 | 时长与曲线 | 来源 | 裁决 | 减少动效 |
 | --- | --- | --- | --- | --- | --- | --- |
-| WenwenBottomBar 药丸滑动 | 位移 | 空间转场 | 160ms，默认缓动 | BottomBar.pillSlideMs | 保留 test.33 基线，登记组件特定时长 | snap 直接落位 |
-| WenwenBottomBar 加号按压缩放、Tab 按压/选中缩放 | 缩放 | 快速反馈 | 160ms，默认缓动 | BottomBar.pressFeedbackMs（本次与药丸分名） | 数值不变，分开命名防顺带改手感 | snap |
-| TodayScreen 收藏书签脉冲 | 缩放 1.25 后复原 | 快速反馈 | 两段各 80ms，名义总时长 160ms | 文件私有 BOOKMARK_PULSE_LEG_MS | 保留，不改五档 | 不缩放 |
-| TodayScreen 叠卡飞出/回弹/取消回弹（4 处） | 位移 | 物理手势（手势结束后的结算） | 180ms 固定 tween，非速度驱动 | 文件私有 CARD_GESTURE_SETTLE_MS | 保留现状；速度判断归 #386 | 飞出直提交、回弹不动画 |
-| WardrobeScreen 搜索胶囊收放 | 展开进度 | 空间转场 | 180ms，默认缓动 | 文件私有 SEARCH_CAPSULE_TRANSITION_MS | 保留 | snap |
+| WenwenBottomBar 药丸滑动 | 位移 | 空间转场 | 160ms，默认缓动 | Motion.bottomBarPillMs | 保留 test.33 基线；#389 经 WenwenMotion.bottomBarPillSpec 取用 | snap 直接落位 |
+| WenwenBottomBar 加号按压缩放、Tab 按压/选中缩放 | 缩放 | 快速反馈 | 160ms，默认缓动 | Motion.bottomBarPressMs（与药丸分名） | 数值不变；#389 经 WenwenMotion.bottomBarPressSpec 取用 | snap |
+| TodayScreen 收藏书签脉冲 | 缩放 1.25 后复原 | 快速反馈 | 两段各 80ms，名义总时长 160ms | Motion.bookmarkPulseLegMs | 保留，不改五档；#389 经 WenwenMotion.bookmarkPulseSpec 取用 | 不缩放 |
+| TodayScreen 叠卡飞出/回弹/取消回弹（4 处） | 位移 | 物理手势（手势结束后的结算） | 180ms 固定 tween 默认曲线，非速度驱动 | Motion.cardSettleMs | 保留现状；#389 经 WenwenMotion.todayCardSettleSpec 取用 | 飞出直提交、回弹不动画 |
+| WardrobeScreen 搜索胶囊收放 | 展开进度 | 空间转场 | 180ms，默认缓动 | Motion.searchCapsuleMs | 保留；#389 经 WenwenMotion.searchCapsuleSpec 取用 | snap |
 | TodayScreen 滑动提示淡入 | 透明度 | 快速反馈 | 240ms | Motion.durationFeedback | 五档内；#389 试点经 WenwenMotion.noticeFadeSpec 取用，数值曲线不变 | 静态切换 |
-| ShuffleScreen 飞出与回弹 | 位移 | 物理手势结算 | 180ms，easingStandard（#386 由 240 改与今日统一） | CARD_SETTLE_DURATION_MS | 组件特定时长已登记；取消同 180ms tween 回弹 | 直提交 |
+| ShuffleScreen 飞出与回弹 | 位移 | 物理手势结算 | 180ms，easingStandard（#386 由 240 改与今日统一） | Motion.cardSettleMs | 组件特定时长已登记；#389 经 WenwenMotion.shuffleCardSettleSpec 取用，取消同 180ms 回弹 | 直提交 |
 | WenwenApp 二级页进入淡入 | 透明度 | 空间转场 | 280ms，easingStandard | Motion.durationStandard | #389 已收敛双入口，spec 经 WenwenMotion.pageEnterSpec 取用 | 静态切换 |
 | 换一套等待（Today/Match/TryOn 各 1 处 delay 320） | 无 | 非动画等待 | 320ms | Motion.durationSwap | 等待不是动画时长，不计入动效收敛 | 同 |
 | Pager  animateScrollToPage（详情/编辑/长按预览） | 页滚动 | 空间转场 | 框架默认 spec | Compose Pager | 登记默认，不替换 | 跟随系统 |
@@ -79,8 +79,11 @@ MotionScheme（#389）时统一判定去留；不为制造引用强行改链路�
 durationProgress 保留映射 standard 档位，cardStagger 保留为语义
 延迟，springFeedback 保留为 expressive 预设默认不用；splashLoop、
 sparkleLoop、easingSine 已从运行时令牌删除并登记 SPEC-CHANGELOG。
-页面淡入与今日提示淡入两个试点走 WenwenMotion 映射函数，数值
-曲线不变；160/80/180 已登记组件特定时长不改接。
+逐页散写动画时长已清零：页面淡入、今日提示淡入、底栏
+160x3、书签 80x2、今日与洗牌结算 180、搜索收放 180、锁定
+抽屉移出 160 与回弹弹簧全部经 WenwenMotion 语义 spec 取用，
+数值、曲线与减少动效行为不变，常量迁入 Motion 语义令牌。
+非动画等待与框架默认动效登记保留。
 
 ## 三、验收对照
 

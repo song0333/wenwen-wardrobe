@@ -43,7 +43,7 @@ class TokenTest {
     @Test fun bottomBarComponentDurationsKeepBaseline() {
         // Issue #385 语义裁决：药丸滑动与按压反馈同为 160ms 但分开命名，
         // 沿用 test.33 真机基线，不为凑五档改 200。
-        assertEquals(160, WenwenTokens.BottomBar.pillSlideMs)
-        assertEquals(160, WenwenTokens.BottomBar.pressFeedbackMs)
+        assertEquals(160, WenwenTokens.Motion.bottomBarPillMs)
+        assertEquals(160, WenwenTokens.Motion.bottomBarPressMs)
     }
 }

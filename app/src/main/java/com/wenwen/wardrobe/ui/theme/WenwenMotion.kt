@@ -9,7 +9,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 
 /**
- * MotionScheme 对接的令牌层映射（Issue #389 试点）。
+ * MotionScheme 对接的令牌层映射（Issue #389 逐页清零）。
  *
  * 唯一调用边界：页面只调本文件的映射函数，不散用
  * MaterialTheme.motionScheme；主题层显式注入 MotionScheme.standard()，
@@ -25,17 +25,21 @@ import androidx.compose.runtime.Composable
  * - cardStagger 40 是语义延迟，MotionScheme 不管错开延迟
  * - springFeedback 对 expressive defaultSpatial，默认不用
  *
- * 试点期映射保留现有数值与曲线作 fallback，静态帧零漂移、中间帧
+ * 映射保留现有数值与曲线作 fallback，静态帧零漂移、中间帧
  * 不变；切到 MotionScheme 预设数值须真机手感对比后另 PR。回退只切
  * 本文件 USE_SCHEME_SPECS，不改页面行为、不重录截图基准掩盖问题。
  * 已登记组件特定时长（底栏 160、书签 80x2、叠卡结算与搜索收放
- * 180）暂不改接，不为凑档改手感。
+ * 180、锁定抽屉移出 160 与回弹弹簧）全部经本层语义 spec 取用，
+ * 数值曲线与减少动效行为不变，不为凑档改手感。非动画等待
+ * （提示停留、撤销节拍、焦点等待、换一套 320ms 等待）与框架
+ * 默认动效（抽屉、对话框、菜单、Pager、进度指示）登记保留，
+ * 不属散写动画时长。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 object WenwenMotion {
 
     /**
-     * 是否直接用 MotionScheme 预设 spec。试点期为 false，走令牌
+     * 是否直接用 MotionScheme 预设 spec。当前为 false，走令牌
      * fallback；回退与切换都只改这一处。
      */
     const val USE_SCHEME_SPECS: Boolean = false
@@ -79,6 +83,46 @@ object WenwenMotion {
         USE_SCHEME_SPECS -> scheme.fastEffectsSpec()
         else -> tween(durationMillis = WenwenTokens.Motion.durationFeedback)
     }
+
+    // ---------- 组件特定时长（#385 语义裁决，数值曲线零变化） ----------
+    // 以下 spec 不映射 MotionScheme 预设数值，保留已验基线；
+    // 统一经本层取用是为了清零页面散写时长与曲线。
+
+    /** 底栏按压反馈 160ms 默认曲线，减少动效静态落位。 */
+    fun <T> bottomBarPressSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else tween(WenwenTokens.Motion.bottomBarPressMs)
+
+    /** 底栏药丸滑动 160ms 默认曲线，减少动效静态落位。 */
+    fun <T> bottomBarPillSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else tween(WenwenTokens.Motion.bottomBarPillMs)
+
+    /** 今日收藏书签脉冲单段 80ms 默认曲线；减少动效由调用方不缩放。 */
+    fun bookmarkPulseSpec(): FiniteAnimationSpec<Float> =
+        tween(WenwenTokens.Motion.bookmarkPulseLegMs)
+
+    /** 今日叠卡结算 180ms 默认曲线；减少动效由调用方不飞出。 */
+    fun todayCardSettleSpec(): FiniteAnimationSpec<Float> =
+        tween(WenwenTokens.Motion.cardSettleMs)
+
+    /** 洗牌叠卡结算 180ms 标准缓出；减少动效由调用方不自动结算。 */
+    fun shuffleCardSettleSpec(): FiniteAnimationSpec<Float> = tween(
+        durationMillis = WenwenTokens.Motion.cardSettleMs,
+        easing = WenwenTokens.Motion.easingStandard,
+    )
+
+    /** 衣橱搜索胶囊收放 180ms 默认曲线，减少动效静态切换。 */
+    fun searchCapsuleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) snap() else tween(WenwenTokens.Motion.searchCapsuleMs)
+
+    /** 锁定抽屉移出 160ms 专用曲线；减少动效由调用方直切。 */
+    fun drawerDismissSpec(): FiniteAnimationSpec<Float> = tween(
+        durationMillis = WenwenTokens.Motion.drawerDismissMs,
+        easing = WenwenTokens.Motion.easingDrawerDismiss,
+    )
+
+    /** 锁定抽屉回弹弹簧，阻尼 1、刚度 600 沿用基线。 */
+    fun drawerReboundSpec(): FiniteAnimationSpec<Float> =
+        WenwenTokens.Motion.springDrawerRebound
 
     /**
      * expressive 轻弹反馈预设（expressive defaultSpatial 档）：

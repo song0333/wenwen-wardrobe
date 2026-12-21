@@ -1,12 +1,12 @@
 # 文文衣橱规范变更记录
 
-## 2026-12-21 MotionScheme 对接试点与动效令牌处置（Issue #389）
+## 2026-12-21 MotionScheme 对接与散写动画时长逐页清零（Issue #389）
 
-- 改了什么：令牌层新增映射函数 WenwenMotion 作唯一调用边界，页面不散用主题动效方案；主题显式注入 MotionScheme.standard()，框架组件走 standard 档位，expressive 只给锁定、喜欢、确认轻弹预设且默认不用。试点两个既有调用点：页面进入淡入收敛原转场常量与 durationStandard 双入口为单一入口，经 pageEnterSpec 取用，280ms 标准缓出不变；今日提示淡入经 noticeFadeSpec 取用，240ms 与原默认曲线不变。映射试点期保留令牌数值与曲线作 fallback，切 MotionScheme 预设数值须真机手感对比后另 PR，回退只切令牌层映射开关，不改页面行为、不重录基准。原 8 个未引用动效令牌按裁决处置：durationFast、durationStandard、durationProgress 保留映射 standard，cardStagger 保留为语义延迟，springFeedback 保留为 expressive 预设；splashLoop、sparkleLoop、easingSine 从运行时令牌删除。已登记组件特定时长 160/80/180 不改接。docs/DESIGN-TOKENS.md 动效节、docs/DesignTokens.kt 镜像、docs/issue-385-audit.md 处置同步。material3 1.5 编译探针已核：MotionScheme.standard/expressive、六档 spec、主题动效方案读取与注入均可用，需 ExperimentalMaterial3ExpressiveApi 标注，探针文件已删除不入仓。
-- 为什么改：升级后 material3 1.5 提供 MotionScheme 官方预设，自建令牌与框架档位需要单一映射边界，先证明收益再扩面；双入口同值易漂移，未引用令牌长期挂账易误用。只读准备线与 codex 经 AxonHub 裁决小 PR 试点，#390 共享转场主体排后，本 PR 不与之双改同一调用点。
-- 影响页面：全部页面进入淡入与今日提示淡入的取用路径，静止布局与数值曲线不变，静态帧零漂移以截图 CI 不更新基准为证；中间帧固定时钟采样与减少动效分支由 MotionMapping389Test 覆盖。合入不发版。未验证：荣耀与一加真机淡入与提示手感、切 MotionScheme 预设数值后的节奏、expressive 轻弹真实调用点手感，逐页替换散写时长另行推进。
-- 谁确认：用户 2026-12-21 串行派工放行本试点，codex 裁决口径见 Issue #389 评论；令牌删除与映射边界按该裁决执行，终审绑最终 head。
-- 关联 PR：本 PR（Refs #389，只推进试点，不关闭 Issue）。
+- 改了什么：令牌层新增映射函数 WenwenMotion 作唯一调用边界，页面不散用主题动效方案、不散写动画时长与曲线；主题显式注入 MotionScheme.standard()，框架组件走 standard 档位，expressive 只给锁定、喜欢、确认轻弹预设且默认不用。逐页清零散写动画时长：页面进入淡入收敛原转场常量与 durationStandard 双入口为单一入口，经 pageEnterSpec 取用，280ms 标准缓出不变；今日提示淡入 240ms 原默认曲线、底栏药丸与按压 160ms、今日收藏书签脉冲两段各 80ms、今日叠卡结算 180ms 默认曲线、洗牌结算 180ms 标准缓出、衣橱搜索胶囊收放 180ms、锁定抽屉移出 160ms 专用曲线与回弹弹簧阻尼 1 刚度 600，全部经 WenwenMotion 语义 spec 取用，数值、曲线与减少动效行为零变化。组件特定时长常量迁入 Motion 语义令牌（bottomBarPillMs、bottomBarPressMs、bookmarkPulseLegMs、cardSettleMs、searchCapsuleMs、drawerDismissMs），原底栏、手势、抽屉与页面私有常量定义删除。映射保留令牌数值与曲线作 fallback，切 MotionScheme 预设数值须真机手感对比后另 PR，回退只切令牌层映射开关，不改页面行为、不重录基准。原 8 个未引用动效令牌按裁决处置：durationFast、durationStandard、durationProgress 保留映射 standard，cardStagger 保留为语义延迟，springFeedback 保留为 expressive 预设；splashLoop、sparkleLoop、easingSine 从运行时令牌删除。非动画等待（提示停留、撤销节拍、焦点等待、换一套 320ms 等待）与框架默认动效（抽屉、对话框、菜单、Pager、进度指示）登记保留，不属散写动画时长。门禁扫描禁止主题层外构造动画 spec 防回潮。docs/DESIGN-TOKENS.md 动效节、docs/DesignTokens.kt 镜像、docs/issue-385-audit.md 处置同步。material3 1.5 编译探针已核：MotionScheme.standard/expressive、六档 spec、主题动效方案读取与注入均可用，需 ExperimentalMaterial3ExpressiveApi 标注，探针文件已删除不入仓。
+- 为什么改：升级后 material3 1.5 提供 MotionScheme 官方预设，自建令牌与框架档位需要单一映射边界；用户 2026-12-21 确认阶段五按现有试点推进且本项逐页替换散写时长至清零，不只做一两个试点。双入口同值易漂移，未引用令牌长期挂账易误用。#390 只做衣橱到详情一条链且排后，本 PR 不与之双改同一调用点。
+- 影响页面：全部页面进入淡入、今日、洗牌、底栏、衣橱搜索、锁定抽屉的动画取用路径，静止布局与数值曲线不变，静态帧零漂移以截图 CI 不更新基准为证；中间帧固定时钟采样、语义 spec 数值曲线与减少动效分支由 MotionMapping389Test 覆盖。合入不发版。未验证：荣耀与一加真机各动画手感、切 MotionScheme 预设数值后的节奏、expressive 轻弹真实调用点手感；真机确认前 Issue 不关闭。
+- 谁确认：用户 2026-12-21 确认更新范围，codex 经 AxonHub 裁决全部经语义 spec 取用、常量集中令牌层、非动画等待与框架默认登记保留，记录在 PR #399 评审会话；终审绑最终 head。
+- 关联 PR：本 PR（Refs #389，清零已落码，真机手感确认前不关闭 Issue）。
 
 ## 2026-12-21 标签适用表权威引用与产包提示词版本化（Issue #349 D1 文档片）
 
