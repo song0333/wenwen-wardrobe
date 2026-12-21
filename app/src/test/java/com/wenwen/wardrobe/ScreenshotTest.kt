@@ -1949,7 +1949,7 @@ MyOutfitsShot(
                 PendingConfirmScreen(
                     onBack = {},
                     initialState = demoPendingState,
-                    retakeNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                    qualityNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
                 )
             }
         }
@@ -1962,7 +1962,7 @@ MyOutfitsShot(
                 PendingConfirmScreen(
                     onBack = {},
                     initialState = demoPendingState,
-                    retakeNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
+                    qualityNotice = "这张照片有点暗，可能看不清颜色和细节，可以继续，也可以换一张亮一点的",
                 )
             }
         }
