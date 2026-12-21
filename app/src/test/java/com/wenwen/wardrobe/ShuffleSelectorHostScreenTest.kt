@@ -265,10 +265,10 @@ class ShuffleSelectorHostScreenTest {
         )
         // 只有一件上衣凑不齐五部位，搭配页不自动选件，等部位行出现
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("下装未选择，点按去挑选")
+            composeRule.onAllNodesWithContentDescription("下装，未选择，点按去挑选")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("下装未选择，点按去挑选")
+        composeRule.onNodeWithContentDescription("下装，未选择，点按去挑选")
             .performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithText("还没有下装，录入一件或去衣橱看看")

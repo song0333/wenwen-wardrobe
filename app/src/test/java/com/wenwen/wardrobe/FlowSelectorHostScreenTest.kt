@@ -39,7 +39,7 @@ class FlowSelectorHostScreenTest {
     @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
         launchToMatch()
         // 下装未锁定，点行进 18
-        composeRule.onNodeWithContentDescription("下装 直筒西裤，浅灰，点按替换")
+        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，点按替换")
             .performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
@@ -54,7 +54,7 @@ class FlowSelectorHostScreenTest {
     @Test fun lockedSlotRefusesSelector() {
         launchToMatch()
         // 上衣已锁定，点行不进 18
-        composeRule.onNodeWithContentDescription("上衣 针织打底，奶白，已锁定")
+        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定")
             .performClick()
         composeRule.onNodeWithText("选择单品").assertIsDisplayed()
         assertTrue(
@@ -64,8 +64,9 @@ class FlowSelectorHostScreenTest {
 
     @Test fun shuffleLockDrawerAppliesAndReturns() {
         launchToMatch()
-        composeRule.onNodeWithContentDescription("更多操作").performClick()
-        composeRule.onNodeWithContentDescription("洗牌搭配，滑动发现新组合").performClick()
+        composeRule
+            .onNodeWithContentDescription("洗牌并刷新搭配，重搭整套，锁定的单品不动")
+            .performClick()
         composeRule.onNodeWithContentDescription("锁定这件单品：奶油开衫").performClick()
         composeRule.onNodeWithText("锁定喜欢的单品").assertIsDisplayed()
         composeRule.onNodeWithText("按锁定继续洗牌").performClick()
