@@ -74,6 +74,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
 import com.wenwen.wardrobe.ui.tagparams.categoryLabel
@@ -940,7 +941,11 @@ private fun EditPhotoStrip(
     }
     Spacer(Modifier.height(8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+        itemsIndexed(
+            photos,
+            key = { _, photo -> "photo:${photo.id}" },
+            contentType = { _, _ -> WenwenLazyContentType.PHOTO_CELL },
+        ) { index, photo ->
             var menuOpen by remember(photo.id) { mutableStateOf(false) }
             Box(
                 Modifier.size(64.dp)
@@ -1056,7 +1061,7 @@ private fun EditPhotoStrip(
                 }
             }
         }
-        item(key = "add-photo") {
+        item(key = "add-photo", contentType = "edit-item:add-photo-cell") {
             Box(
                 Modifier.size(64.dp)
                     .clip(RoundedCornerShape(16.dp))

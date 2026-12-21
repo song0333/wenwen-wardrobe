@@ -874,10 +874,21 @@ private fun TodayOutfitSection(
     }
 }
 
+// 组件特定时长（Issue #385 语义裁决）：不属于全局五档，保留既有
+// 数值不改观感；登记见 docs/issue-385-audit.md 与 SPEC-CHANGELOG。
+/** 收藏确认脉冲单段时长：放大与复原两段各 80ms，名义总时长 160ms。 */
+private const val BOOKMARK_PULSE_LEG_MS: Int = 80
+
+/**
+ * 叠卡手势结束后的结算时长：当前是固定时长 tween，不是速度驱动的
+ * 弹簧或惯性模型；速度判断与手感调整归 Issue #386，本项不改数值。
+ */
+private const val CARD_GESTURE_SETTLE_MS: Int = 180
+
 /**
  * 收藏书签按钮（Issue #363）：仓内共享集书签图标（亮暗同尺寸，
  * assets/icons/bookmark.svg 与 bookmark-filled.svg），不用爱心。
- * 热区 48x48dp、图标 24dp；状态落库成功后 160ms 轻缩放动画，
+ * 热区 48x48dp、图标 24dp；状态落库成功后两段各 80ms 轻缩放动画（名义总时长 160ms），
  * 减少动效时不缩放；TalkBack 读收藏/取消收藏本套搭配。
  */
 @Composable
@@ -893,8 +904,8 @@ private fun FavoriteBookmarkButton(
         if (firstComposition) {
             firstComposition = false
         } else if (!reduceMotion) {
-            scale.animateTo(1.25f, animationSpec = tween(80))
-            scale.animateTo(1f, animationSpec = tween(80))
+            scale.animateTo(1.25f, animationSpec = tween(BOOKMARK_PULSE_LEG_MS))
+            scale.animateTo(1f, animationSpec = tween(BOOKMARK_PULSE_LEG_MS))
         }
     }
     Box(
@@ -1021,7 +1032,7 @@ private fun TryOnHero(
             animate(
                 dragOffsetPx,
                 if (liked) flyOutPx else -flyOutPx,
-                animationSpec = tween(180),
+                animationSpec = tween(CARD_GESTURE_SETTLE_MS),
             ) { v, _ -> dragOffsetPx = v }
             onSwipe(if (liked) TodaySwipe.LIKE else TodaySwipe.SKIP)
             dragOffsetPx = 0f
@@ -1088,14 +1099,14 @@ private fun TryOnHero(
                                 val from = dragOffsetPx
                                 offsetJob = scope.launch {
                                     if (decision == TodaySwipe.NONE) {
-                                        animate(from, 0f, animationSpec = tween(180)) { v, _ ->
+                                        animate(from, 0f, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
                                             dragOffsetPx = v
                                         }
                                     } else {
                                         flying = true
                                         val target =
                                             if (decision == TodaySwipe.LIKE) flyOutPx else -flyOutPx
-                                        animate(from, target, animationSpec = tween(180)) { v, _ ->
+                                        animate(from, target, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
                                             dragOffsetPx = v
                                         }
                                         onSwipe(decision)
@@ -1110,7 +1121,7 @@ private fun TryOnHero(
                             if (!reduceMotion && !flying) {
                                 val from = dragOffsetPx
                                 offsetJob = scope.launch {
-                                    animate(from, 0f, animationSpec = tween(180)) { v, _ ->
+                                    animate(from, 0f, animationSpec = tween(CARD_GESTURE_SETTLE_MS)) { v, _ ->
                                         dragOffsetPx = v
                                     }
                                 }
