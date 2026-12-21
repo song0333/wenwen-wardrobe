@@ -26,8 +26,10 @@ import androidx.compose.runtime.Composable
  * - springFeedback 对 expressive defaultSpatial，默认不用
  *
  * 映射保留现有数值与曲线作 fallback，静态帧零漂移、中间帧
- * 不变；切到 MotionScheme 预设数值须真机手感对比后另 PR。回退只切
- * 本文件 USE_SCHEME_SPECS，不改页面行为、不重录截图基准掩盖问题。
+ * 不变；切到 MotionScheme 预设数值须真机手感对比后另 PR。回退分两层：
+ * 应用动效切回本文件 USE_SCHEME_SPECS=false 的令牌 fallback；若框架
+ * 组件因主题显式注入 standard 出现回归，移除 Theme 的 motionScheme
+ * 注入恢复框架默认。两层都不改页面行为、不重录截图基准掩盖问题。
  * 已登记组件特定时长（底栏 160、书签 80x2、叠卡结算与搜索收放
  * 180、锁定抽屉移出 160 与回弹弹簧）全部经本层语义 spec 取用，
  * 数值曲线与减少动效行为不变，不为凑档改手感。非动画等待
