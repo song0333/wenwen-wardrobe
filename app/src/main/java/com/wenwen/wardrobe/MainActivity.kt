@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.photo.PhotoStores
@@ -81,6 +82,16 @@ class MainActivity : ComponentActivity() {
             val wearRecordRepository = remember { RoomWearRecordRepository(database) }
             // 06/16/17 录入照片仓库：三档 WebP 复制进应用目录。
             val photoStore = remember { PhotoStores.create(this) }
+            // 本地埋点（Issue #156）：默认关，开关在隐私页，纯本地不上报。
+            val analyticsLogger = remember {
+                AnalyticsLogger(
+                    context = applicationContext,
+                    appVersionCode = runCatching {
+                        packageManager.getPackageInfo(packageName, 0)
+                            .longVersionCode.toInt()
+                    }.getOrDefault(0),
+                )
+            }
             WenwenWardrobeTheme(
                 darkTheme = appearance.isDark(isSystemInDarkTheme()),
                 contentFontScalePercent = contentFontScalePercent,
@@ -103,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     outfitRepository = outfitRepository,
                     wearRecordRepository = wearRecordRepository,
                     photoStore = photoStore,
+                    analyticsLogger = analyticsLogger,
                     // 启动自动检查升级，有新版弹窗（Issue #157）；
                     // 测试入口传 false 关闭，单元测试不访问网络。
                     externalOpenRouteRequest = openRouteRequest,
