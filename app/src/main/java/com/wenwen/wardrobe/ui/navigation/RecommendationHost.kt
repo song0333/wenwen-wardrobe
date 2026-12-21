@@ -283,7 +283,7 @@ private fun RecommendedOutfit.toTodayOutfit(
     return TodayOutfit(
         id = demoOutfit?.id ?: saved?.id ?: recommendedOutfitId(itemIds),
         weatherLine = "",
-        reason = demoOutfit?.reason ?: reason,
+        reason = demoOutfit?.reason ?: reasonWithSource,
         items = todayItems,
         tryOnPhotoHash = saved?.tryOnPhotoHash?.takeIf { it.isNotBlank() },
         isFavorite = saved?.isFavorite ?: false,

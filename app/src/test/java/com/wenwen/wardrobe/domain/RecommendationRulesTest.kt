@@ -318,4 +318,83 @@ class RecommendationRulesTest {
         }
         Unit
     }
+
+    /** 预筛排除禁推（Issue #341）：禁推件不进本地推荐。 */
+    @Test fun localRuleExcludesBannedItems() {
+        val result = LocalRuleRecommender.recommend(
+            request().copy(excludedItemIds = setOf("top-idle", "shoes")),
+        ).single()
+        assertEquals(listOf("top-worn", "bottom", "bag"), result.itemIds)
+    }
+
+    /** 锁定件被禁推时不凑套、不替换锁定件（Issue #341）。 */
+    @Test fun lockedBannedItemReturnsEmpty() {
+        val result = LocalRuleRecommender.recommend(
+            request(locked = listOf("top-idle"))
+                .copy(excludedItemIds = setOf("top-idle")),
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    /** 降级链（Issue #341）：AI 失败先用缓存并标 CACHE 来源。 */
+    @Test fun aiFailureFallsBackToCacheWithSource() = runBlocking {
+        val service = RecommendationService(
+            remote = { throw IllegalStateException("AI 不可用") },
+            cached = {
+                listOf(
+                    RecommendedOutfit(
+                        itemIds = listOf("top-idle", "bottom"),
+                        reason = "上次凑的一套",
+                        source = RecommendationSourceKind.AI,
+                    ),
+                )
+            },
+        )
+        val result = service.recommend(request()).single()
+        assertEquals(RecommendationSourceKind.CACHE, result.source)
+        assertEquals(listOf("top-idle", "bottom"), result.itemIds)
+        assertTrue(result.reasonWithSource.contains("沿用上次推荐"))
+        assertTrue(result.reasonWithSource.length <= 30)
+    }
+
+    /** 缓存含禁推件时校验不过，回本地规则（Issue #341）。 */
+    @Test fun invalidCacheFallsBackToLocalRule() = runBlocking {
+        val service = RecommendationService(
+            remote = { emptyList() },
+            cached = {
+                listOf(
+                    RecommendedOutfit(
+                        itemIds = listOf("top-idle", "bottom"),
+                        reason = "上次凑的一套",
+                        source = RecommendationSourceKind.CACHE,
+                    ),
+                )
+            },
+        )
+        val result = service.recommend(
+            request().copy(excludedItemIds = setOf("top-idle")),
+        ).single()
+        assertEquals(RecommendationSourceKind.LOCAL_RULE, result.source)
+        assertTrue("top-idle" !in result.itemIds)
+        assertTrue(result.reasonWithSource.contains("按衣橱规则推荐"))
+    }
+
+    /** AI 结果标 AI 来源，理由带来源标签不超长（Issue #341）。 */
+    @Test fun aiResultCarriesSourceLabel() = runBlocking {
+        val service = RecommendationService(
+            remote = {
+                listOf(
+                    RecommendedOutfit(
+                        itemIds = listOf("top-idle", "bottom"),
+                        reason = "清爽利落的一套",
+                        source = RecommendationSourceKind.LOCAL_RULE,
+                    ),
+                )
+            },
+        )
+        val result = service.recommend(request()).single()
+        assertEquals(RecommendationSourceKind.AI, result.source)
+        assertTrue(result.reasonWithSource.contains("AI 推荐"))
+        assertTrue(result.reasonWithSource.length <= 30)
+    }
 }
