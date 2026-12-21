@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -354,21 +355,23 @@ class EditFinalizeWiringTest {
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("编辑单品").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("删除").performScrollTo().performClick()
+            composeRule.onNodeWithContentDescription("更多").performClick()
+            composeRule.onNodeWithText("删除单品").performClick()
             // 弹窗确认钮是最后一个「删除」。
             composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().last()
             composeRule.onAllNodesWithText("删除")[
                 composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().lastIndex
             ].performClick()
             composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("撤销删除").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithContentDescription("撤销删除")
+                    .fetchSemanticsNodes().isNotEmpty()
             }
             // 等 Room 观察流把已删单品移出列表，再撤销。
             composeRule.waitUntil(5_000) {
                 runBlocking { items.getItem("coat") } == null
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("撤销删除").performClick()
+            composeRule.onNodeWithContentDescription("撤销删除").performClick()
             composeRule.waitUntil(5_000) {
                 runBlocking { items.getItem("coat") }?.name == "真实大衣"
             }

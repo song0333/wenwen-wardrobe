@@ -65,6 +65,27 @@ data class EditableItem(
     val photosBaseSignature: String? = null,
 )
 
+/**
+ * 季节摘要（Issue #366）：四季全选或 ALL_SEASON 显示「四季皆宜」，
+ * 未选显示「未设置」，其余按春夏秋冬固定顺序。数据仍是四选项集合，
+ * 不存独立摘要值；编辑态仍是春夏秋冬四勾选项。
+ */
+fun seasonSummaryLabel(seasons: Set<Season>): String {
+    val four = listOf(Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER)
+    if (Season.ALL_SEASON in seasons || seasons.containsAll(four)) return "四季皆宜"
+    val picked = four.filter { it in seasons }
+    if (picked.isEmpty()) return "未设置"
+    return picked.joinToString("、") {
+        when (it) {
+            Season.SPRING -> "春季"
+            Season.SUMMER -> "夏季"
+            Season.AUTUMN -> "秋季"
+            Season.WINTER -> "冬季"
+            Season.ALL_SEASON -> "四季皆宜"
+        }
+    }
+}
+
 /** 照片组签名：顺序、哈希、封面、说明与种类任一变化都不同。 */
 fun photoGroupSignature(photos: List<ItemPhoto>): String =
     photos.sortedBy { it.sortOrder }.joinToString("|") {
@@ -187,7 +208,8 @@ class EditItemController(
         item = item.copy(
             seasons = next,
             hasSeasons = true,
-            seasonLabel = seasonLabel,
+            // 摘要由集合统一生成（Issue #366），不信任调用方拼的顺序。
+            seasonLabel = seasonSummaryLabel(next),
             tagParams = item.tagParams.markIdentityEdited(
                 TagParamField.SEASONS, System.currentTimeMillis(),
             ),
@@ -255,13 +277,19 @@ class EditItemController(
         )
     }
 
-    /** 照片组改动统一落点：重排 sortOrder、同步封面哈希、记撤销快照。 */
+    /**
+     * 照片组改动统一落点：重排 sortOrder、同步封面哈希、记撤销快照。
+     * Issue #366 定版第一张即封面：封面归一到第一张，isCover 只标
+     * 第一张，编辑轮播、详情与列表共用同一组顺序与封面哈希。
+     * 存量封面不在第一张时，下一次照片组改动一并归一落库。
+     */
     private fun applyPhotos(next: List<ItemPhoto>, label: String, doneMessage: String) {
         snapshot(label)
-        val normalized = next.mapIndexed { index, photo ->
-            photo.copy(sortOrder = (index + 1) * 1000)
+        val coverFirst = next.sortedByDescending { it.isCover }
+        val normalized = coverFirst.mapIndexed { index, photo ->
+            photo.copy(sortOrder = (index + 1) * 1000, isCover = index == 0)
         }
-        val cover = normalized.firstOrNull { it.isCover } ?: normalized.first()
+        val cover = normalized.first()
         item = item.copy(
             photos = normalized,
             hasPhotos = true,
@@ -356,7 +384,7 @@ class EditItemController(
         }
         applyPhotos(
             photos.map { it.copy(isCover = it.id == photoId) },
-            "设封面", "已设为封面，衣橱和搭配里都显示这张，可撤销",
+            "设封面", "已设为封面并移到第一张，衣橱和搭配里都显示这张，可撤销",
         )
         return true
     }
@@ -374,7 +402,21 @@ class EditItemController(
         }
         val moved = photos.removeAt(index)
         photos.add(target, moved)
-        applyPhotos(photos, "排序", "照片顺序已更新，可撤销")
+        // 第一张即封面（Issue #366）：排序后新第一张成为封面，
+        // 封面变化时明说，不让用户以为只是换了顺序。
+        val coverChanged = photos.first().id !=
+            currentPhotos().firstOrNull { it.isCover }?.id
+        val reordered = photos.mapIndexed { i, photo ->
+            photo.copy(isCover = i == 0)
+        }
+        applyPhotos(
+            reordered, "排序",
+            if (coverChanged) {
+                "照片顺序已更新，第一张已成为封面，可撤销"
+            } else {
+                "照片顺序已更新，可撤销"
+            },
+        )
         return true
     }
 

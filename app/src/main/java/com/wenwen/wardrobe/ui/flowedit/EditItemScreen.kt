@@ -9,6 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,9 +32,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +49,17 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +72,7 @@ import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.wenwen.wardrobe.ui.tagparams.CategorySubcategorySheet
 import com.wenwen.wardrobe.ui.tagparams.TagParamsSection
@@ -77,7 +87,9 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 /**
  * 20 编辑单品（Issue #87）。状态胶囊与身体信息已随减法删除（Issue #132），
  * 维护名称、品类拉框、季节胶囊与结构化标签参数（Issue #144，与 17 共用组件）。
- * 编辑即时生效可撤销，无保存钮，底部完成返回；删除先确认。
+ * 编辑即时生效可撤销，无保存钮，底部完成返回。头部 Issue #366：
+ * 全宽照片轮播、名称季节在轮播下方、换/加照片双按钮平分，
+ * 删除收进右上角更多菜单，确认后六秒撤销条加已删除态恢复。
  * 导航宿主接线见 WenwenApp。
  */
 @Composable
@@ -139,7 +151,7 @@ fun EditItemScreen(
         }
         if (isDemo) {
             DemoBadge(
-                Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 20.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 20.dp),
             )
         }
     }
@@ -168,6 +180,16 @@ private fun EditItemContent(
 
     var nameDraft by remember(state.item.id) { mutableStateOf(state.item.name) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showDeleteUndoBar by remember { mutableStateOf(false) }
+    // 删除撤销条六秒窗口（Issue #366，5-8 秒定版取 6 秒）；
+    // 到期收撤销条并关闭恢复入口，不真删照片文件。
+    LaunchedEffect(controller.deleted, showDeleteUndoBar) {
+        if (controller.deleted && showDeleteUndoBar) {
+            delay(6_000)
+            showDeleteUndoBar = false
+        }
+    }
     var showCategorySheet by remember { mutableStateOf(false) }
     // 换照片（Issue #239）：相册单选，选中后宿主落盘才换哈希；
     // 取消不动数据，失败明示原因，原照片保留。导入中不重复拉起选图。
@@ -285,10 +307,50 @@ private fun EditItemContent(
         }
     }
 
+    Box(Modifier.fillMaxWidth()) {
     FlowEditScaffold(
         title = "编辑单品",
         subtitle = "改动即时生效，可撤销",
         onBack = { submitNameDraft(); onBack() },
+        headerActions = {
+            if (!controller.deleted) {
+                Box {
+                    Box(
+                        Modifier.size(WenwenTokens.Spacing.minTouchTarget)
+                            .clickable(role = Role.Button) { showMoreMenu = true }
+                            .semantics { contentDescription = "更多" },
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_more),
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "删除单品",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                confirmDelete = true
+                            },
+                            modifier = Modifier.semantics {
+                                contentDescription = "删除单品"
+                            },
+                        )
+                    }
+                }
+            }
+        },
         bottom = {
             // 完成钮 y700 h52 与设计图一致；状态与撤销在内容区末尾。
             FlowPrimaryButton(
@@ -299,103 +361,70 @@ private fun EditItemContent(
         },
     ) {
         if (controller.deleted) {
+            // 六秒撤销窗口内可恢复；到期只留返回，恢复走回收站，
+            // 不保留常驻恢复入口（Issue #366 终审 P1）。
             FlowMessageCard(
                 message = "「${controller.item.name}」已删除。已保存的搭配不会被删，" +
                     "收藏里会提示移除。",
-                actionText = "撤销删除",
+                actionText = if (showDeleteUndoBar) "恢复这件" else "返回",
                 onAction = {
-                    controller.undo()
-                    refresh()
+                    if (showDeleteUndoBar) {
+                        showDeleteUndoBar = false
+                        controller.undo()
+                        refresh()
+                    } else {
+                        onBack()
+                    }
                 },
             )
             return@FlowEditScaffold
         }
 
-        // 照片 + 名称/分类/换图删除，照片 y92 h130 与设计图一致。
-        // 真实单品显真照片（Issue #239），没照片才显占位；点照片换图。
+        // 头部（Issue #366）：全宽轮播固定 240dp，名称季节在轮播
+        // 下方，换照片/加照片双按钮平分；删除在右上角更多菜单。
+        EditPhotoCarousel(
+            item = controller.item,
+            photoFileFor = photoFileFor,
+            onTapEmpty = { launchPhotoPicker() },
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            controller.item.name,
+            style = WenwenTokens.Typography.titleSmall.copy(
+                fontSize = 19.sp, lineHeight = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${controller.item.categoryLabel} · ${headerSeasonLabel(controller.item)}",
+            style = WenwenTokens.Typography.caption.copy(
+                fontSize = 13.sp, lineHeight = 18.sp,
+            ),
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth()
-                .height(if (controller.item.hasPhotos) 174.dp else 130.dp),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val photoBitmap = rememberItemPhoto(controller.item.photoHash, photoFileFor)
-            Box(
-                Modifier.width(100.dp).height(130.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.productCardBackground)
-                    .clickable(role = Role.Button) { launchPhotoPicker() }
-                    .semantics { contentDescription = "单品照片，点开换照片" },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (photoBitmap != null) {
-                    Image(
-                        bitmap = photoBitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(130.dp),
-                    )
-                } else {
-                    FlowPhotoPlaceholder(
-                        label = controller.item.photoLabel.ifBlank { "换图" },
-                        modifier = Modifier.fillMaxWidth().height(130.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    controller.item.name,
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "${controller.item.categoryLabel} · ${controller.item.seasonLabel}",
-                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(14.dp))
-                // 三个胶囊一行放不下会截字（361dp 实测），有照片组时
-                // 删除落第二行，头部相应加高，单图无照片组版式不变。
-                if (controller.item.hasPhotos) {
-                    Row {
-                        FlowChip(
-                            label = if (importingPhoto) "保存中…" else "换照片",
-                            selected = false,
-                            onClick = { launchPhotoPicker() },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        FlowChip(
-                            label = "加照片",
-                            selected = false,
-                            onClick = { launchMultiPhotoPicker() },
-                        )
-                    }
-                    FlowChip(
-                        label = "删除",
-                        selected = false,
-                        onClick = { confirmDelete = true },
-                    )
-                } else {
-                    Row {
-                        FlowChip(
-                            label = if (importingPhoto) "保存中…" else "换照片",
-                            selected = false,
-                            onClick = { launchPhotoPicker() },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        FlowChip(
-                            label = "删除",
-                            selected = false,
-                            onClick = { confirmDelete = true },
-                        )
-                    }
-                }
-            }
+            EditHeaderAction(
+                label = if (importingPhoto) "保存中…" else "换照片",
+                description = "换照片",
+                filled = false,
+                modifier = Modifier.weight(1f),
+            ) { launchPhotoPicker() }
+            EditHeaderAction(
+                label = "加照片",
+                description = "加照片",
+                filled = true,
+                modifier = Modifier.weight(1f),
+            ) { launchMultiPhotoPicker() }
         }
 
         // 多图照片条（Issue #270）：单图不占位，版式与改前一致；
@@ -512,17 +541,7 @@ private fun EditItemContent(
                         } else {
                             controller.item.seasons + season
                         }
-                        val seasonLabel = next.sortedBy { it.ordinal }
-                            .joinToString("、") {
-                                when (it) {
-                                    Season.SPRING -> "春季"
-                                    Season.SUMMER -> "夏季"
-                                    Season.AUTUMN -> "秋季"
-                                    Season.WINTER -> "冬季"
-                                    Season.ALL_SEASON -> "四季"
-                                }
-                            }
-                        controller.toggleSeason(season, seasonLabel)
+                        controller.toggleSeason(season, seasonSummaryLabel(next))
                         refresh()
                     },
                 )
@@ -562,6 +581,49 @@ private fun EditItemContent(
             }
         }
     }
+    // 删除撤销条（Issue #366）：软删除后六秒可撤销，恢复参数、
+    // 照片与顺序（控制器快照）；到期收条，恢复入口一并关闭。
+    if (controller.deleted && showDeleteUndoBar) {
+        Row(
+            Modifier.align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 104.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.chipSelected)
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "已删除「${controller.item.name}」",
+                style = WenwenTokens.Typography.caption.copy(
+                    fontSize = 13.sp, lineHeight = 18.sp,
+                ),
+                color = colors.onChipSelected,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "撤销",
+                style = WenwenTokens.Typography.body.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.onChipSelected,
+                modifier = Modifier
+                    .clip(WenwenTokens.Radius.capsule)
+                    .clickable(role = Role.Button) {
+                        showDeleteUndoBar = false
+                        controller.undo()
+                        nameDraft = controller.item.name
+                        refresh()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics { contentDescription = "撤销删除" },
+            )
+        }
+    }
+    }
 
     if (showCategorySheet) {
         CategorySubcategorySheet(
@@ -586,19 +648,264 @@ private fun EditItemContent(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除「${controller.item.name}」？") },
             text = {
-                Text("删除后可撤销。已保存的搭配不会被删，收藏里会提示移除。")
+                val photoCount = controller.item.photos.size.takeIf { it > 0 }
+                    ?: if (controller.item.photoHash.isNullOrBlank()) 0 else 1
+                Text(
+                    "将删除这件单品" +
+                        (if (photoCount > 0) "和它的 $photoCount 张照片" else "") +
+                        "。已保存的搭配不会被删，收藏里会提示移除。" +
+                        "删除后六秒内可撤销，撤销会恢复参数、照片和顺序。",
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     controller.confirmDelete()
+                    showDeleteUndoBar = true
                     refresh()
-                }) { Text("删除") }
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text("取消") }
             },
         )
+    }
+}
+
+/** 头部季节摘要：有季节集合按集合生成，存量只有标签时兼容旧标签。 */
+private fun headerSeasonLabel(item: EditableItem): String = when {
+    item.seasons.isNotEmpty() -> seasonSummaryLabel(item.seasons)
+    item.seasonLabel.isBlank() || item.seasonLabel == "未标注" -> "未设置"
+    item.seasonLabel == "四季" -> "四季皆宜"
+    else -> item.seasonLabel
+}
+
+/** 换照片/加照片双按钮（Issue #366）：平分等宽，高 48dp。 */
+@Composable
+private fun EditHeaderAction(
+    label: String,
+    description: String,
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier.height(48.dp)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(if (filled) colors.primaryButton else colors.surface)
+            .border(
+                1.dp,
+                if (filled) colors.primaryButton else colors.iconBackground,
+                WenwenTokens.Radius.capsule,
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = WenwenTokens.Typography.body.copy(
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = if (filled) colors.onPrimaryButton else colors.textPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 编辑头部全宽轮播（Issue #366）：容器固定 240dp（定版 220-260，
+ * 上限 280），单图、多图、无图同高不跳；contain 不裁主体，
+ * 与详情共用照片列表顺序，封面第一页，页码与指示点在底部，
+ * 裁切占位与失败态复用详情口径。横滑只在轮播内消费。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EditPhotoCarousel(
+    item: EditableItem,
+    photoFileFor: (String) -> File?,
+    onTapEmpty: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val photos = remember(item.photos, item.photoHash) {
+        val group = item.photos.sortedBy { it.sortOrder }
+            .sortedByDescending { it.isCover }
+        group.ifEmpty {
+            item.photoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+                listOf(
+                    ItemPhoto(
+                        id = "edit-cover", itemId = item.id,
+                        photoHash = hash, sortOrder = 1000, isCover = true,
+                    ),
+                )
+            } ?: emptyList()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { photos.size.coerceAtLeast(1) })
+    val currentIndex = if (photos.isEmpty()) {
+        0
+    } else {
+        pagerState.currentPage.coerceIn(0, photos.lastIndex)
+    }
+    val current = photos.getOrNull(currentIndex)
+    Box(
+        Modifier.fillMaxWidth().height(240.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.productCardBackground)
+            .semantics {
+                contentDescription = when {
+                    photos.isEmpty() -> "还没有照片，点换照片添加"
+                    photos.size == 1 -> "单品照片，封面"
+                    else -> "照片轮播，第 ${currentIndex + 1} 张，共 ${photos.size} 张" +
+                        (current?.caption?.takeIf { it.isNotBlank() }
+                            ?.let { "，$it" } ?: "") +
+                        if (current?.isCover == true) "，封面" else ""
+                }
+                if (photos.size > 1) {
+                    customActions = buildList {
+                        if (currentIndex > 0) {
+                            add(CustomAccessibilityAction("上一张") {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(currentIndex - 1)
+                                }
+                                true
+                            })
+                        }
+                        if (currentIndex < photos.lastIndex) {
+                            add(CustomAccessibilityAction("下一张") {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(currentIndex + 1)
+                                }
+                                true
+                            })
+                        }
+                    }
+                }
+            },
+    ) {
+        if (photos.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().height(240.dp)
+                    .clickable(role = Role.Button, onClick = onTapEmpty)
+                    .semantics { contentDescription = "还没有照片，点开换照片" },
+                contentAlignment = Alignment.Center,
+            ) {
+                FlowPhotoPlaceholder(
+                    label = "还没有照片",
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    iconSize = 64,
+                )
+            }
+        } else {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().height(240.dp),
+            ) { page ->
+                val photo = photos[page.coerceIn(0, photos.lastIndex)]
+                val bitmap = rememberItemPhoto(
+                    photo.photoHash, photoFileFor, PhotoVariant.Main1600,
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(240.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().height(240.dp),
+                        )
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_dress),
+                                contentDescription = null,
+                                tint = colors.accentCamel,
+                                modifier = Modifier.size(48.dp),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "这张照片暂不可用",
+                                style = WenwenTokens.Typography.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (photos.size > 1 && current?.isCover == true) {
+                Text(
+                    "封面",
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 11.sp, lineHeight = 14.sp,
+                    ),
+                    color = colors.onImageBadge,
+                    modifier = Modifier.align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.imageBadgeBackground)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            if (photos.size > 1) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val caption = current?.caption?.takeIf { it.isNotBlank() }
+                    if (caption != null) {
+                        Text(
+                            caption,
+                            style = WenwenTokens.Typography.caption.copy(
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                            ),
+                            color = colors.onImageBadge,
+                            maxLines = 1,
+                            modifier = Modifier.clip(WenwenTokens.Radius.capsule)
+                                .background(colors.imageBadgeBackground)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        photos.forEachIndexed { index, _ ->
+                            Box(
+                                Modifier.size(if (index == currentIndex) 8.dp else 6.dp)
+                                    .clip(WenwenTokens.Radius.capsule)
+                                    .background(
+                                        if (index == currentIndex) {
+                                            colors.accentPink
+                                        } else {
+                                            colors.onImageBadge.copy(alpha = 0.55f)
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "${currentIndex + 1}/${photos.size}",
+                        style = WenwenTokens.Typography.caption.copy(
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                        ),
+                        color = colors.onImageBadge,
+                        modifier = Modifier.clip(WenwenTokens.Radius.capsule)
+                            .background(colors.imageBadgeBackground)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .semantics {
+                                contentDescription =
+                                    "第 ${currentIndex + 1} 张，共 ${photos.size} 张"
+                            },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -621,6 +928,7 @@ private fun EditPhotoStrip(
     val colors = LocalWenwenColors.current
     var preview by remember { mutableStateOf<ItemPhoto?>(null) }
     var captionTarget by remember { mutableStateOf<ItemPhoto?>(null) }
+    var removeTarget by remember { mutableStateOf<ItemPhoto?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         FlowFieldLabel("角度图")
         Spacer(Modifier.width(8.dp))
@@ -734,10 +1042,15 @@ private fun EditPhotoStrip(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("删除这张") },
+                        text = {
+                            Text(
+                                "删除这张照片",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
                         onClick = {
                             menuOpen = false
-                            onRemove(photo)
+                            removeTarget = photo
                         },
                     )
                 }
@@ -827,6 +1140,34 @@ private fun EditPhotoStrip(
             },
             dismissButton = {
                 TextButton(onClick = { preview = null }) { Text("关闭") }
+            },
+        )
+    }
+    // 删单张照片与删单品区分（Issue #366）：先确认只删这张，
+    // 封面被删时下一张自动成为封面并由状态文案轻提示。
+    removeTarget?.let { photo ->
+        AlertDialog(
+            onDismissRequest = { removeTarget = null },
+            title = { Text("删除这张照片？") },
+            text = {
+                Text(
+                    if (photo.isCover) {
+                        "只删这张照片，不删单品。这是封面，删后下一张会自动成为封面，可撤销。"
+                    } else {
+                        "只删这张照片，不删单品，可撤销。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removeTarget = null
+                    onRemove(photo)
+                }) {
+                    Text("删除这张", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeTarget = null }) { Text("取消") }
             },
         )
     }

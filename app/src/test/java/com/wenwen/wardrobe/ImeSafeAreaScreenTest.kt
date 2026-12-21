@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -109,7 +110,8 @@ class ImeSafeAreaScreenTest {
         captureEvidence("ime-edit-closed-light")
         dispatchInsets(imeBottomPx = 300)
         assertAboveKeyboard("完成")
-        composeRule.onNodeWithContentDescription("单品名称").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("单品名称")
+            .performScrollTo().assertIsDisplayed()
         captureEvidence("ime-edit-open-light")
         // 收起后回到迁移前几何：按钮底边 800-导航栏24-占用16-按钮下留白32=728
         dispatchInsets(imeBottomPx = 0)

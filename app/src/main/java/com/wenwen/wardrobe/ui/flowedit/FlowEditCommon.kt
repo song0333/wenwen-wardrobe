@@ -58,6 +58,8 @@ internal fun FlowEditScaffold(
     subtitle: String,
     onBack: () -> Unit,
     bottom: @Composable () -> Unit,
+    /** 标题栏右上角操作（Issue #366 更多菜单），缺省不占位。 */
+    headerActions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -74,7 +76,10 @@ internal fun FlowEditScaffold(
             .wenwenScrollableContent(bottomOccupied = 16.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        FlowHeader(title = title, subtitle = subtitle, onBack = onBack)
+        FlowHeader(
+            title = title, subtitle = subtitle, onBack = onBack,
+            actions = headerActions,
+        )
         Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()

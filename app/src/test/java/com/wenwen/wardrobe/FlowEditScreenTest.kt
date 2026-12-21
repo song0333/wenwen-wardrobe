@@ -91,7 +91,8 @@ class FlowEditScreenTest {
         composeRule.onNodeWithContentDescription("单品名称")
             .performTextReplacement("米白开衫")
         composeRule.onNodeWithContentDescription("单品名称").performImeAction()
-        composeRule.onNodeWithText("已改名为「米白开衫」，可撤销").assertIsDisplayed()
+        composeRule.onNodeWithText("已改名为「米白开衫」，可撤销")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun editDeleteNeedsConfirmAndCanUndo() {
@@ -100,12 +101,14 @@ class FlowEditScreenTest {
                 EditItemScreen(onBack = {}, initialState = editState())
             }
         }
-        composeRule.onNodeWithContentDescription("删除").performClick()
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithText("删除单品").performClick()
         composeRule.onNodeWithText("删除「米白针织开衫」？").assertIsDisplayed()
         composeRule.onAllNodesWithText("删除").fetchSemanticsNodes().let {
             composeRule.onAllNodesWithText("删除")[it.lastIndex].performClick()
         }
-        composeRule.onNodeWithText("撤销删除").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("撤销删除")
+            .assertIsDisplayed().performClick()
         composeRule.onNodeWithText("上衣 · 春秋").assertIsDisplayed()
     }
 
