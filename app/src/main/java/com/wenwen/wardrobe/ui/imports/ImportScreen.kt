@@ -67,6 +67,7 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 06 录入页。无底栏。居中衬线标题、品类分布卡、标签包高亮行、四宫格入口、开始连拍主按钮。
@@ -138,40 +139,18 @@ fun ImportScreen(
             .padding(horizontal = 10.dp)
             .padding(bottom = navigationBarBottom + 16.dp),
     ) {
-        Spacer(Modifier.height(26.dp))
-        // 顶部栏：返回、居中标题、更多
-        Box(Modifier.fillMaxWidth().height(36.dp)) {
+        WenwenSecondaryHeader(
+            title = "录入衣服",
+            subtitle = "添加更多单品 · 建立你的衣橱",
+            onBack = onBack,
+            parentMargin = 10.dp,
+        ) {
             Box(
-                Modifier.align(Alignment.CenterStart)
-                    .size(WenwenTokens.Spacing.minTouchTarget)
-                    .semantics { contentDescription = "返回" }
-                    .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                "录入衣服",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            )
-            Box(
-                Modifier.align(Alignment.CenterEnd)
-                    .size(WenwenTokens.Spacing.minTouchTarget)
+                Modifier.size(WenwenTokens.Spacing.minTouchTarget)
                     .clickable(role = Role.Button, onClickLabel = "更多") {
                         statusText = "更多操作稍后补齐"
-                    },
+                    }
+                    .semantics { contentDescription = "更多" },
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
@@ -182,14 +161,7 @@ fun ImportScreen(
                 )
             }
         }
-        Text(
-            "添加更多单品 · 建立你的衣橱",
-            style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().height(16.dp),
-        )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(6.dp))
 
         when (val state = initialState) {
             ImportUiState.Loading -> MessageCard("正在读取衣橱…", null) {}

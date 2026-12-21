@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -40,15 +41,17 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 @Composable
 fun WenwenSecondaryHeader(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     isDemo: Boolean = false,
+    /** 调用方外层水平边距，组件据此扩缩使 Header 边距恒为 16。 */
+    parentMargin: Dp = WenwenTokens.Spacing.pageMargin,
     /** 右上角操作（如编辑单品更多菜单 Issue #366），缺省不占位。 */
     actions: @Composable () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
-    val expand = WenwenTokens.Spacing.pageMargin - WenwenTokens.Header.sideMargin
+    val expand = parentMargin - WenwenTokens.Header.sideMargin
     Column(
         modifier = modifier
             .layout { measurable, constraints ->
@@ -100,7 +103,7 @@ fun WenwenSecondaryHeader(
                 if (isDemo) DemoBadge() else actions()
             }
         }
-        Text(
+        if (subtitle != null) Text(
             subtitle,
             style = WenwenTokens.Typography.headerSecondarySubtitle,
             color = colors.textSecondary,
@@ -109,6 +112,6 @@ fun WenwenSecondaryHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().semantics { traversalIndex = 2f },
         )
-        Spacer(Modifier.height(WenwenTokens.Header.secondarySubtitleGap))
+        if (subtitle != null) Spacer(Modifier.height(WenwenTokens.Header.secondarySubtitleGap))
     }
 }

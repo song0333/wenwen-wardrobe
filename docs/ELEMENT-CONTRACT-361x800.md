@@ -248,7 +248,7 @@
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 06 录入 | 标题区 | 10 | 26 | 341 | 52 | 标题 20sp/26 衬线 SemiBold，副标题 caption 13sp/16 | 返回/更多 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 设计图 06 像素扫描，标题字形 y36.5-52.5 |
+| 06 录入 | 二级 Header | 16 | 8 | 329 | 44（顶栏 52） | 标题 17sp/22 衬线 SemiBold，副题 10.5sp/14 | 返回/更多 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 设计图 06 像素扫描，标题字形 y36.5-52.5 |
 | 06 录入 | 进度卡 | 10 | 98 | 341 | 134 | 件数 titleSmall 17sp/22 衬线，说明 caption 13sp | 衣架 24，托底 40 圆 | surface、iconBackground、accentCamel、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计 x6 左偏 4dp、边距与令牌 pageMargin 20 差 -10，标注版已登记 |
 | 06 录入 | 四宫格入口 | 10 | 254 | 164.5 | 199 | 标题 19sp/24 衬线 SemiBold，说明 caption 13sp/19 | 本体 30，托底 58 圆，箭头 16 | settingsCardSurface、iconBackground、accentCamel、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计卡宽 156.5 差 +8、圆角设计约 12/令牌 20/实现 16；扫描框/人像相机/剪贴板图标缺素材，暂用共享集 camera/dress/check 待确认补齐 |
 | 06 录入 | 主按钮 | 10 | 690 | 341 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 高按令牌 56，图面 50.5，标注版口径 56 |
@@ -270,15 +270,15 @@
 
 ### 08 单品详情页
 
-已实现（Issue #71，严格跟进）。设计图 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测。数值清单 `docs/pr-evidence/item-detail-elements-361x800.json`，减法后 Roborazzi 361x800 实测：大图卡 y50、常搭组合卡 y441、主按钮 y579、次级动作 y635；四格和状态胶囊已删除，上移差值登记为裁决保留差异。大图完整显示、边距 20 不变。无底栏。
+已实现（Issue #71，严格跟进）。设计图 722x1600 为 361x800 的 2 倍图，dp = px / 2 像素扫描量测。数值清单 `docs/pr-evidence/item-detail-elements-361x800.json`，减法后 Roborazzi 361x800 实测：大图卡 y52、常搭组合卡 y443、主按钮 y581、次级动作 y637；四格和状态胶囊已删除，上移差值登记为裁决保留差异。大图完整显示、边距 20 不变。无底栏。
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 08 单品详情 | 顶栏 | 20 | 6 | 321 | 44 | 标题 17sp/22 SemiBold | 返回/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
-| 08 单品详情 | 大图卡 | 20 | 50 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
-| 08 单品详情 | 常搭组合 | 20 | 441 | 321 | 124 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 154.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y441-548、标签在其下 |
-| 08 单品详情 | 主按钮 | 20 | 579 | 321 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
-| 08 单品详情 | 次级动作 | 20 | 635 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
+| 08 单品详情 | 二级 Header | 16 | 8 | 329 | 44（顶栏 52） | 标题 17sp/22 SemiBold | 返回/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
+| 08 单品详情 | 大图卡 | 20 | 52 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
+| 08 单品详情 | 常搭组合 | 20 | 443 | 321 | 124 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 154.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y441-548、标签在其下 |
+| 08 单品详情 | 主按钮 | 20 | 581 | 321 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
+| 08 单品详情 | 次级动作 | 20 | 637 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
 | 08 单品详情 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏 |
 
 ### 09 设置页

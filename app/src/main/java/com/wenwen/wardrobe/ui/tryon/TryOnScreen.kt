@@ -105,6 +105,7 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.today.drawGarment
 import com.wenwen.wardrobe.ui.today.garmentColor
+import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -638,49 +639,14 @@ private fun TryOnHeader(
     onSemiRefresh: () -> Unit = {},
     onSemiCancel: () -> Unit = {},
 ) {
-    val colors = LocalWenwenColors.current
     var menuOpen by remember { mutableStateOf(false) }
-    Box(
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+    WenwenSecondaryHeader(
+        title = "虚拟试穿",
+        subtitle = "AI 生成示意 · 上身效果仅供参考",
+        onBack = onBack,
+        parentMargin = 13.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(horizontal = 88.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "虚拟试穿",
-                // 设计图标题衬线大字，字号五档取 17sp 档
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    lineHeight = 21.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "AI 生成示意 · 上身效果仅供参考",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        HeaderIconButton(
-            iconRes = R.drawable.ic_chevron_left,
-            description = "返回",
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.CenterStart),
-        )
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box {
+        Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
                     description = "更多操作",
@@ -751,7 +717,6 @@ private fun TryOnHeader(
                         }
                     }
                 }
-            }
         }
     }
 }
