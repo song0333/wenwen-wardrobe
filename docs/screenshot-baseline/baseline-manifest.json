@@ -1671,7 +1671,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#400）：更新日志二级页长日志亮暗，tona record 与 CI replay 双跑一致",
-      "sha256": "ea7f31fc9e5e6edd1116060938dee388f0c2514228559c31169963ac80efec64",
+      "sha256": "8f68ec7f3d4f3ed5f87bdd5cd2658ad9b4a8f8c3c0414311ed44389b51e0834c",
       "width": 361,
       "height": 800
     },
@@ -1683,7 +1683,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#400）：更新日志二级页长日志亮暗，tona record 与 CI replay 双跑一致",
-      "sha256": "a863bb5adb6eafb0566f98005f970a26b6233798a99752fea3aaf2aa00eaaccd",
+      "sha256": "ab8657e698541d0a70eb4555a4b75b67a380bec3be1e700a48f6cce080ec4d1a",
       "width": 361,
       "height": 800
     },
