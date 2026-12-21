@@ -357,6 +357,16 @@ class MatchController(
     /** 至少选一件就能保存（Issue #235），不满五件、配饰留空都可。 */
     val canSave: Boolean get() = selectedCount > 0
 
+    /** 下装已选连衣裙时上衣不适用（Issue #364）：不算空位、不补上衣。 */
+    val dressSelected: Boolean
+        get() = selections[MatchSlot.BOTTOM]?.category == Category.DRESS
+
+    /** 随机换一件是否有可换件：已选、未锁定且同部位有备选（Issue #364 置灰判定）。 */
+    val canRandomReplace: Boolean
+        get() = !isSaving && MatchSlot.entries.any {
+            it !in locked && selections[it] != null && optionsOf(it).size >= 2
+        }
+
     /** 当前已选单品，按部位顺序。 */
     /**
      * 当前已选套转试穿套（Issue #233）：搭配预览进试穿必须带当前套，
@@ -543,10 +553,8 @@ class MatchController(
      * 补不上也不该报缺口的空位：下装已选连衣裙时上衣本就该空着，
      * 不算缺口、不往裙子上再套一件上衣。
      */
-    private fun missingSlots(): List<MatchSlot> {
-        val dressSelected = selections[MatchSlot.BOTTOM]?.category == Category.DRESS
-        return emptySlots.filterNot { it == MatchSlot.TOP && dressSelected }
-    }
+    private fun missingSlots(): List<MatchSlot> =
+        emptySlots.filterNot { it == MatchSlot.TOP && dressSelected }
 
     private fun aiCompleteInternal(
         fail: Boolean,
@@ -639,6 +647,34 @@ class MatchController(
         val alternatives = optionsOf(slot).filter { it.id != selections[slot]?.id }
         if (alternatives.isEmpty()) return false
         return replace(slot, alternatives.random(random))
+    }
+
+    /**
+     * 取消收藏成功回执（Issue #364 顶栏书签）：只认当前已保存的那套，
+     * 回未保存态，之后再收藏新建一套，不复用已取消的 id。
+     */
+    /**
+     * 进程重建后恢复收藏状态（Issue #364 终审 P1）：当前选择与某套
+     * 已收藏搭配的单品集合一致时回已保存态，顶栏书签填充，
+     * 再点走取消收藏而不是新建一套。只在未保存态恢复，
+     * 保存中与已保存不覆盖。
+     */
+    fun restoreFavorite(outfitId: String, itemIds: List<String>): Boolean {
+        if (saveState !is MatchSaveState.Idle) return false
+        if (selectedCount == 0) return false
+        if (selectedItemIds().toSet() != itemIds.toSet()) return false
+        saveState = MatchSaveState.Saved(outfitId)
+        revision++
+        return true
+    }
+
+    fun clearSavedAfterUnfavorite(outfitId: String): Boolean {
+        val saved = saveState as? MatchSaveState.Saved ?: return false
+        if (saved.outfitId != outfitId) return false
+        saveState = MatchSaveState.Idle
+        pendingAttemptId = null
+        revision++
+        return true
     }
 
     /**

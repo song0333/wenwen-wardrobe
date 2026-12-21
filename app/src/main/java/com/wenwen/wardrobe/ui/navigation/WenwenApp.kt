@@ -793,6 +793,16 @@ fun WenwenApp(
             }
         }
     }
+    // 搭配页收藏状态恢复（Issue #364 终审 P1）：进程重建后当前选择
+    // 与某套已收藏搭配单品集合一致时，顶栏书签回填充态，
+    // 再点走取消收藏而不是新建一套。
+    LaunchedEffect(roomOutfits, matchController.revision, demoSession) {
+        if (!demoSession) {
+            roomOutfits?.filter { it.isFavorite }?.forEach {
+                matchController.restoreFavorite(it.id, it.itemIds)
+            }
+        }
+    }
     // 喜欢页只读 observeLikedOutfits 的 isLiked 真实搭配，与收藏
     // 双列表不合并（Issue #168）；失败保留上一份并明示，重试真重订。
     LaunchedEffect(outfitRepository, likedReloadKey) {
@@ -4104,10 +4114,14 @@ fun WenwenApp(
                         }
                     },
                     photoFileFor = photoFileFor,
-                    menuExpanded = if (demoSession) null else matchSavedState.menuExpanded,
-                    onMenuExpandedChange = { expanded ->
-                        if (!demoSession) {
-                            matchSavedState = matchSavedState.copy(menuExpanded = expanded)
+                    onUnfavoriteOutfit = { outfitId ->
+                        // 顶栏书签取消收藏（Issue #364）：清收藏标记，
+                        // 搭配行保留，成功才回未收藏态。
+                        val repository = outfitRepository
+                        if (demoSession || repository == null) {
+                            false
+                        } else {
+                            repository.updateFavorite(outfitId, false) != null
                         }
                     },
                     onOpenSelector = { slot ->
@@ -4115,10 +4129,6 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.ItemSelector)
                     },
                     onOpenTryOn = { outfit -> openTryOn(outfit) },
-                    onBack = {
-                        // 搭配根页 goBack 回今日，与系统手势同一口径（Issue #145）
-                        requestSystemBack()
-                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ItemDetail) {

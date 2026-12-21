@@ -190,7 +190,7 @@ class MatchHostScreenTest {
         assertEquals(false, saved.isLiked)
         assertEquals(5, saved.itemIds.size)
         assertTrue(saved.itemIds.all { it.startsWith("r-") })
-        waitForText("已保存，可在收藏里查看。")
+        waitForText("已收藏，可在收藏里查看。")
         composeRule.onNodeWithContentDescription("搭配已保存").assertExists()
     }
 
@@ -220,7 +220,7 @@ class MatchHostScreenTest {
         // 重试复用同一次尝试，只建一套收藏
         assertEquals(2, outfits.upsertCount)
         assertEquals(1, outfits.outfits.value.size)
-        waitForText("已保存，可在收藏里查看。")
+        waitForText("已收藏，可在收藏里查看。")
     }
 
     @Test
@@ -228,8 +228,8 @@ class MatchHostScreenTest {
         setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
         // 锁定上衣，再进下装选择器换真实牛仔裤
-        composeRule.onNodeWithContentDescription("锁定上衣").performClick()
-        composeRule.onNodeWithContentDescription("下装 我的直筒裤，浅灰，点按替换")
+        composeRule.onNodeWithContentDescription("上衣未锁定，双击锁定").performClick()
+        composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，点按替换")
             .performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
@@ -239,7 +239,7 @@ class MatchHostScreenTest {
         waitForText("选择单品")
         composeRule.onNodeWithText("我的牛仔裤").assertExists()
         composeRule.onNodeWithText("我的针织衫").assertExists()
-        composeRule.onNodeWithContentDescription("上衣 我的针织衫，奶白，已锁定")
+        composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定")
             .assertExists()
     }
 

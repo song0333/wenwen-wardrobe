@@ -633,4 +633,58 @@ class MatchControllerTest {
         assertEquals(MatchSaveCompletion.MATCHED, controller.completeSave(retry))
         assertTrue(controller.isSaved)
     }
+
+    /** Issue #364：选连衣裙后上衣不适用，补全不补上衣、不报上衣缺口。 */
+    @Test
+    fun dressSelectedTopNotApplicableAndCompleteSkipsTop() {
+        val dress = WardrobeItem(
+            id = "dress-1", name = "碎花连衣裙", category = Category.DRESS,
+            colorName = "米白", photoHash = "hash-dress",
+        ).toMatchItem()
+        val top = WardrobeItem(
+            id = "top-1", name = "白衬衫", category = Category.TOP,
+            colorName = "白色", photoHash = "hash-top",
+        ).toMatchItem()
+        val controller = MatchController(
+            pool = listOf(dress, top),
+            initialSelections = mapOf(MatchSlot.BOTTOM to dress),
+        )
+        assertTrue(controller.dressSelected)
+        val outcome = controller.aiComplete()
+        assertNull(controller.itemOf(MatchSlot.TOP))
+        assertFalse(outcome.missingSlots.contains(MatchSlot.TOP))
+    }
+
+    /** Issue #364：全锁定随机换一件不可用；取消收藏只认已保存那套。 */
+    @Test
+    fun canRandomReplaceAndUnfavorite() {
+        val controller = demoMatchController()
+        assertTrue(controller.canRandomReplace)
+        MatchSlot.entries.forEach { slot ->
+            if (!controller.isLocked(slot)) controller.toggleLock(slot)
+        }
+        assertFalse(controller.canRandomReplace)
+        assertFalse(controller.randomReplaceOne(Random(1)))
+        assertTrue(controller.saveSuccessfully())
+        val savedId = (controller.saveState as MatchSaveState.Saved).outfitId
+        assertFalse(controller.clearSavedAfterUnfavorite("other-id"))
+        assertTrue(controller.isSaved)
+        assertTrue(controller.clearSavedAfterUnfavorite(savedId))
+        assertFalse(controller.isSaved)
+    }
+
+    /** Issue #364 终审 P1：重建后按已收藏搭配恢复书签填充态。 */
+    @Test
+    fun restoreFavoriteMatchesSelectionSet() {
+        val controller = demoMatchController()
+        assertFalse(controller.restoreFavorite("fav-1", listOf("top-knit")))
+        assertTrue(
+            controller.restoreFavorite(
+                "fav-1",
+                controller.selectedItemIds().reversed(),
+            ),
+        )
+        assertTrue(controller.isSaved)
+        assertFalse(controller.restoreFavorite("fav-2", controller.selectedItemIds()))
+    }
 }
