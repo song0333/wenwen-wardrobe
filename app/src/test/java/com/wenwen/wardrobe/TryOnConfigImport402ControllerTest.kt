@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class TryOnConfigImport402Test {
+class TryOnConfigImport402ControllerTest {
 
     @get:Rule val temp = TemporaryFolder()
 
