@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 
 /**
@@ -90,12 +91,12 @@ class PointerVelocityState {
     private val tracker = VelocityTracker()
 
     /** 最近一次手势结束时的速度快照，px/s。 */
-    var velocity: Offset = Offset.Zero
+    var velocity: Velocity = Velocity.Zero
         private set
 
     internal fun begin(timeMillis: Long, position: Offset) {
         tracker.resetTracking()
-        velocity = Offset.Zero
+        velocity = Velocity.Zero
         tracker.addPosition(timeMillis, position)
     }
 
