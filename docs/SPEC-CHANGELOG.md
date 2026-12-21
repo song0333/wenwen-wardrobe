@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-21 Header 令牌档位新增（Issue #401 方案 C，令牌单独 PR）
+
+- 改了什么：新增 Header 令牌档位，页面本 PR 零视觉变化。Typography 新增 headerPrimaryTitle 24/30sp 衬线 SemiBold（一级四根页标题左对齐）、headerPrimarySubtitle 11.5/15sp（一级副标题一行，沿衣橱现值）、headerSecondaryTitle 17/22sp 衬线 SemiBold（二级标题居中）、headerSecondarySubtitle 10.5/14sp（二级副题，沿三套现值）；新增 WenwenTokens.Header 几何对象：topInset 8、sideMargin 16、primaryContentHeight 56（一级总高 64）、secondaryTitleRowHeight 44（二级顶栏 52，副题不计入）、secondarySubtitleGap 14、backIconSize 22、backTouchSize 44、weatherIconSize 24、weatherCapsuleHeight 40、weatherTouchHeight 48；新增颜色 weatherCapsuleBackground #FCE4E9 亮暗同浅粉（天气第三组定版，胶囊内驼棕线两版一致）。DesignTokens.kt 与 docs/DesignTokens.kt 镜像、docs/DESIGN-TOKENS.md 同步；令牌审计 Header 档位缺口登记关闭与手写值复扫见 docs/issue-401-header-audit.md。titleLarge 保持 28sp 不全局改值，内容标题继续用。Header 边距统一 16，内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12、二级内容 20）登记为有意差异；140% 系统字号 Header 用最小高随内容长高推内容不遮挡，后续页面 PR 落地。
+- 为什么改：四一级页标题字号、顶距、边距、对齐全不一致（今日与搭配 28sp、衣橱 20sp、设置 17sp 居中），二级三套重复实现，根因是令牌表没有 Header 档位、各页手写数值。用户 2026-12-21 选方案 C 分层混合并定天气图标第三组，三项都解决再发版，顺序 #401 先定 Header 基线、#402 第二、#400 最后。改令牌按硬约束单独 PR 先行。
+- 影响页面：本 PR 只加令牌与文档，不改页面，截图基准零差异为证；后续串行 PR 依次迁一级四页加天气、二级三套合并加整改清单、私有顶栏迁入。合入不发版。未验证：真机四页与天气入口，待三项齐后发版复验。
+- 谁确认：用户 2026-12-21 选方案 C 并定天气图标第三组与串行顺序；codex 协调会话裁决副题 11.5/15、标题行高 30/22、副题后距 14、内容边保留登记、第三片拆 3a/3b，登记在 Issue #401 评论。
+- 关联 PR：本 PR（Refs #401，令牌片）。
+
 ## 2026-12-21 MotionScheme 对接与散写动画时长逐页清零（Issue #389）
 
 - 改了什么：令牌层新增映射函数 WenwenMotion 作唯一调用边界，页面不散用主题动效方案、不散写动画时长与曲线；主题显式注入 MotionScheme.standard()，框架组件走 standard 档位，expressive 只给锁定、喜欢、确认轻弹预设且默认不用。逐页清零散写动画时长：页面进入淡入收敛原转场常量与 durationStandard 双入口为单一入口，经 pageEnterSpec 取用，280ms 标准缓出不变；今日提示淡入 240ms 原默认曲线、底栏药丸与按压 160ms、今日收藏书签脉冲两段各 80ms、今日叠卡结算 180ms 默认曲线、洗牌结算 180ms 标准缓出、衣橱搜索胶囊收放 180ms、锁定抽屉移出 160ms 专用曲线与回弹弹簧阻尼 1 刚度 600，全部经 WenwenMotion 语义 spec 取用，数值、曲线与减少动效行为零变化。组件特定时长常量迁入 Motion 语义令牌（bottomBarPillMs、bottomBarPressMs、bookmarkPulseLegMs、cardSettleMs、searchCapsuleMs、drawerDismissMs），原底栏、手势、抽屉与页面私有常量定义删除。映射保留令牌数值与曲线作 fallback，切 MotionScheme 预设数值须真机手感对比后另 PR，回退只切令牌层映射开关，不改页面行为、不重录基准。原 8 个未引用动效令牌按裁决处置：durationFast、durationStandard、durationProgress 保留映射 standard，cardStagger 保留为语义延迟，springFeedback 保留为 expressive 预设；splashLoop、sparkleLoop、easingSine 从运行时令牌删除。非动画等待（提示停留、撤销节拍、焦点等待、换一套 320ms 等待）与框架默认动效（抽屉、对话框、菜单、Pager、进度指示）登记保留，不属散写动画时长。门禁扫描禁止主题层外构造动画 spec 防回潮。docs/DESIGN-TOKENS.md 动效节、docs/DesignTokens.kt 镜像、docs/issue-385-audit.md 处置同步。material3 1.5 编译探针已核：MotionScheme.standard/expressive、六档 spec、主题动效方案读取与注入均可用，需 ExperimentalMaterial3ExpressiveApi 标注，探针文件已删除不入仓。

@@ -63,6 +63,7 @@ object WenwenTokens {
         val settingsSwitchThumb: Color, // 设置页开关钮，亮白暗奶油
         val imageBadgeBackground: Color, // 图片上页码/提示胶囊底，亮暗同值
         val onImageBadge: Color,        // 图片上页码/提示胶囊文字，亮暗同值
+        val weatherCapsuleBackground: Color, // 今日天气胶囊底，亮暗同浅粉（Issue #401 第三组定版）
     )
 
     val lightColors = ColorTokens(
@@ -97,6 +98,7 @@ object WenwenTokens {
         settingsSwitchThumb = Color(0xFFFFFFFF),
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
+        weatherCapsuleBackground = Color(0xFFFCE4E9), // 蜜桃粉 38% 叠白，亮暗同值
     )
 
     val darkColors = ColorTokens(
@@ -131,6 +133,7 @@ object WenwenTokens {
         settingsSwitchThumb = Color(0xFFF0E6D6),
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
+        weatherCapsuleBackground = Color(0xFFFCE4E9), // 暗色胶囊底仍浅粉，驼棕线两版一致
     )
 
     // ---------- 字号 ----------
@@ -172,6 +175,49 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // Header 档位（Issue #401 方案 C 分层混合，用户 2026-12-21 定版）：
+        // 一级四根页 24sp 左对齐、二级居中 17sp，页面不许再手写 copy 字号。
+        val headerPrimaryTitle = TextStyle(   // 一级标题，今日/衣橱/搭配/设置
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val headerPrimarySubtitle = TextStyle( // 一级副标题一行，沿衣橱现值 11.5/15
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val headerSecondaryTitle = TextStyle(  // 二级标题居中，衬线 17sp
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val headerSecondarySubtitle = TextStyle( // 二级副题居中，沿三套现值 10.5/14
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    // Header 几何（Issue #401 方案 C）：一级总高 64=顶距 8+内容 56，
+    // 二级顶栏 52=顶距 8+标题行 44，副题在标题行下方不计入 52。
+    // 内容区边距保留各页契约（衣橱 13、设置卡 12、二级内容 20），
+    // Header 边距统一 16，差异在 SPEC-CHANGELOG 登记为有意差异。
+    object Header {
+        val topInset: Dp = 8.dp              // 安全区下沿起算顶距，一级二级同值
+        val sideMargin: Dp = 16.dp           // Header 左右边距，一级二级同值
+        val primaryContentHeight: Dp = 56.dp // 一级内容区高，总高 64
+        val secondaryTitleRowHeight: Dp = 44.dp // 二级标题行高，顶栏总高 52
+        val secondarySubtitleGap: Dp = 14.dp // 二级副题到内容区统一间距
+        val backIconSize: Dp = 22.dp         // 二级返回图标本体
+        val backTouchSize: Dp = Spacing.minTouchTarget // 返回热区 44
+        val weatherIconSize: Dp = 24.dp      // 天气图标视觉尺寸，与搜索图标同大小
+        val weatherCapsuleHeight: Dp = 40.dp // 天气胶囊视觉高，沿现行口径
+        val weatherTouchHeight: Dp = 48.dp   // 天气胶囊热区高，沿现行口径
     }
 
     // ---------- 间距 ----------

@@ -40,6 +40,38 @@ class TokenTest {
         assertEquals(setOf(200, 240, 280, 320, 480), tiers)
     }
 
+    @Test fun headerTokensSchemeC() {
+        // Issue #401 方案 C： 一级 24sp 左对齐总高 64（8+56），
+        // 二级 17sp 居中顶栏 52（8+44），边距 16，返回 22/44，
+        // 天气图标 24、胶囊视觉 40 热区 48，胶囊底亮暗同浅粉。
+        assertEquals(24f, WenwenTokens.Typography.headerPrimaryTitle.fontSize.value)
+        assertEquals(30f, WenwenTokens.Typography.headerPrimaryTitle.lineHeight.value)
+        assertEquals(11.5f, WenwenTokens.Typography.headerPrimarySubtitle.fontSize.value)
+        assertEquals(15f, WenwenTokens.Typography.headerPrimarySubtitle.lineHeight.value)
+        assertEquals(17f, WenwenTokens.Typography.headerSecondaryTitle.fontSize.value)
+        assertEquals(22f, WenwenTokens.Typography.headerSecondaryTitle.lineHeight.value)
+        assertEquals(10.5f, WenwenTokens.Typography.headerSecondarySubtitle.fontSize.value)
+        assertEquals(14f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
+        assertEquals(8f, WenwenTokens.Header.topInset.value)
+        assertEquals(16f, WenwenTokens.Header.sideMargin.value)
+        assertEquals(64f, (WenwenTokens.Header.topInset +
+            WenwenTokens.Header.primaryContentHeight).value)
+        assertEquals(52f, (WenwenTokens.Header.topInset +
+            WenwenTokens.Header.secondaryTitleRowHeight).value)
+        assertEquals(14f, WenwenTokens.Header.secondarySubtitleGap.value)
+        assertEquals(22f, WenwenTokens.Header.backIconSize.value)
+        assertTrue(WenwenTokens.Header.backTouchSize.value >= 44f)
+        assertEquals(24f, WenwenTokens.Header.weatherIconSize.value)
+        assertEquals(40f, WenwenTokens.Header.weatherCapsuleHeight.value)
+        assertEquals(48f, WenwenTokens.Header.weatherTouchHeight.value)
+        assertEquals(
+            WenwenTokens.lightColors.weatherCapsuleBackground,
+            WenwenTokens.darkColors.weatherCapsuleBackground,
+        )
+        // titleLarge 不全局改值冒充统一，内容标题继续 28sp
+        assertEquals(28f, WenwenTokens.Typography.titleLarge.fontSize.value)
+    }
+
     @Test fun bottomBarComponentDurationsKeepBaseline() {
         // Issue #385 语义裁决：药丸滑动与按压反馈同为 160ms 但分开命名，
         // 沿用 test.33 真机基线，不为凑五档改 200。
