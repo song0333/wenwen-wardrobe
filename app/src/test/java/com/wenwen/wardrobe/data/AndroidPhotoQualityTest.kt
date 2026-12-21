@@ -120,11 +120,16 @@ class AndroidPhotoQualityTest {
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_ROTATE_90.toString(),
             )
+            val plain = inspectPhotoQuality(file.readBytes())
             exif.saveAttributes()
             val result = inspectPhotoQuality(file.readBytes())
             assertTrue("issues=${result.issues}", result.passed)
             val blur = result.blurScore ?: error("应有模糊分数")
             assertTrue(blur > 12.0)
+            // 同一张图带不带方向标记，采样像素应完全一致：
+            // 亮度和模糊分相等，锁住采样不按转正宽高拉变形。
+            assertEquals(plain.meanLuminance, result.meanLuminance)
+            assertEquals(plain.blurScore, result.blurScore)
         } finally {
             file.delete()
         }
