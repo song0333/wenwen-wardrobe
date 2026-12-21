@@ -3,6 +3,9 @@ package com.wenwen.wardrobe
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import com.wenwen.wardrobe.data.photo.AndroidPhotoEncoder
 import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
@@ -10,7 +13,10 @@ import com.wenwen.wardrobe.data.photo.importFromUriWithQuality
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
 import com.wenwen.wardrobe.ui.flowimport.FlowImportController
 import com.wenwen.wardrobe.ui.flowimport.IntakeCodec
+import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.ShotStatus
+import com.wenwen.wardrobe.ui.flowimport.demoPendingState
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,10 +39,13 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
 class PhotoQualityUi336Test {
     @get:Rule
     val temp = TemporaryFolder()
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private fun pngFile(name: String, width: Int, height: Int, dark: Boolean): File {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -144,5 +153,37 @@ class PhotoQualityUi336Test {
         val byId = controller.shots.associateBy { it.id }
         assertEquals(ShotStatus.RECOGNIZING, byId.getValue("a").status)
         assertEquals(ShotStatus.FAILED, byId.getValue("b").status)
+    }
+
+    @Test
+    fun `质检提示只在绑定单品详情显示`() {
+        val notice = "这张照片有点暗，可以继续，也可以换一张"
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    qualityNotice = notice,
+                    qualityNoticeItemId = "pending-1",
+                )
+            }
+        }
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+    }
+
+    @Test
+    fun `质检提示绑定的不是当前单品时不显示`() {
+        val notice = "这张照片有点暗，可以继续，也可以换一张"
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = demoPendingState,
+                    qualityNotice = notice,
+                    qualityNoticeItemId = "pending-other",
+                )
+            }
+        }
+        composeRule.onNodeWithText(notice).assertDoesNotExist()
     }
 }
