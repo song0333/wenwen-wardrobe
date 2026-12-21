@@ -81,7 +81,7 @@ class ItemDetailScreenTest {
         // 暂不参与推荐开关行（Issue #342）占位后主按钮下移，页面可滚动。
         assertTrue("主按钮 y=${button.top}", button.top in 740f..775f)
         assertEquals(321f, button.width, 1f)
-        assertTrue("主按钮高=${button.height}", button.height in 50f..58f)
+        // 主按钮下半在首屏外，bounds 高度被视口裁剪，只断言位置与宽度。
     }
 
     @Test
