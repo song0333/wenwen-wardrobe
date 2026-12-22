@@ -104,6 +104,11 @@ jobs:
           d=json.load(open('docs/screenshot-baseline/catalog.json'))['images']
           print(' '.join('--tests com.wenwen.wardrobe.'+i['producer'] for i in d if i['group']==__import__('os').environ['PAGE']))")
             if [ -z "$TESTS" ]; then echo "::error::unknown page group $PAGE"; exit 1; fi
+            # 单页先删目标分组旧图，漏生成会被报告标 missing，不复用旧图冒充复录
+            python3 -c "
+          import json, os, pathlib
+          d=json.load(open('docs/screenshot-baseline/catalog.json'))['images']
+          [pathlib.Path(i['path']).unlink(missing_ok=True) for i in d if i['group']==os.environ['PAGE']]" 
             # shellcheck disable=SC2086
             ./gradlew :app:recordRoborazziDebug $TESTS --no-daemon --no-build-cache --rerun-tasks
           else
