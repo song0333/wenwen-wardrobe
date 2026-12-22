@@ -172,9 +172,9 @@ internal fun SelectorMessageCard(
     val colors = LocalWenwenColors.current
     Column(
         modifier = modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .padding(WenwenTokens.Spacing.pageMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

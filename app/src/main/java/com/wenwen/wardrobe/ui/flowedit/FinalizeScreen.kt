@@ -253,7 +253,7 @@ private fun FinalizeContent(
                 if (hasAnyPhoto) {
                     Column(
                         modifier = Modifier.width(251.dp).height(408.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .clip(WenwenTokens.Radius.cardSmall)
                             .semantics {
                                 contentDescription = "本套单品照片，共 ${slots.size} 件"
                             },
@@ -366,7 +366,6 @@ private fun FinalizeContent(
         Text(
             controller.aiReason.ifBlank { "就是这一套，逐件核对一下" },
             style = WenwenTokens.Typography.body.copy(
-                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = colors.textPrimary,
@@ -416,7 +415,6 @@ private fun FinalizeContent(
                 Text(
                     slot.itemName,
                     style = WenwenTokens.Typography.body.copy(
-                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.textPrimary,

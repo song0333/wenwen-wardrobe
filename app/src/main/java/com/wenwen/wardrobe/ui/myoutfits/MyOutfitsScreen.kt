@@ -284,7 +284,7 @@ fun MyOutfitsScreen(
                     }
                 },
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         }
     }
 }
@@ -341,8 +341,8 @@ private fun SegmentHeader(
     undoNotice?.let { notice ->
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                .clip(RoundedCornerShape(14.dp)).background(colors.surface)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .clip(WenwenTokens.Radius.smallSurface).background(colors.surface)
+                .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -510,9 +510,9 @@ private fun SavedOutfitCard(
             photoFileFor = photoFileFor,
             contentDescription = card.name,
             modifier = Modifier.size(width = 104.dp, height = 168.dp)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(WenwenTokens.Radius.smallSurface),
         )
-        Column(Modifier.padding(start = 14.dp, top = 4.dp).weight(1f)) {
+        Column(Modifier.padding(start = WenwenTokens.Spacing.cardGap, top = 4.dp).weight(1f)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,

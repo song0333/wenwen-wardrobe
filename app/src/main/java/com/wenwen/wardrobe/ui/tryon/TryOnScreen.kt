@@ -1041,7 +1041,7 @@ private fun TryOnContent(
         if (notice != null) {
             Text(
                 notice,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textSecondary,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -1049,7 +1049,7 @@ private fun TryOnContent(
         if (toggleError != null) {
             Text(
                 toggleError.orEmpty(),
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textSecondary,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -1155,7 +1155,7 @@ private fun TryOnContent(
         ) {
             Text(
                 "手动发给 Marley（队列不可用时）",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                style = WenwenTokens.Typography.labelLine
                     .scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -1165,7 +1165,7 @@ private fun TryOnContent(
         if (queueNotice != null) {
             Text(
                 queueNotice,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textSecondary,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -1339,7 +1339,7 @@ private fun TryOnDisplay(
                     ) {
                         Text(
                             "演示",
-                            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                            style = WenwenTokens.Typography.labelLine,
                             color = photo.textSecondary,
                             maxLines = 1,
                         )
@@ -1494,7 +1494,7 @@ private fun TryOnItemCell(
         }
         Text(
             item.name,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+            style = WenwenTokens.Typography.labelLine
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,
@@ -1555,7 +1555,7 @@ private fun TryOnProgress(step: Int) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     label,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    style = WenwenTokens.Typography.labelLine,
                     color = if (index <= step) colors.textPrimary else colors.textSecondary,
                     maxLines = 1,
                 )
@@ -1615,7 +1615,7 @@ private fun TryOnPrimaryButton(
             )
             Text(
                 action.subtitle,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                style = WenwenTokens.Typography.labelLine
                     .scaledContent(LocalContentFontScale.current),
                 color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = 0.85f),
                 maxLines = 1,
@@ -1657,7 +1657,7 @@ private fun SecondaryEntry(
         )
         Text(
             " $label",
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+            style = WenwenTokens.Typography.labelLine
                 .scaledContent(LocalContentFontScale.current),
             color = if (enabled || selected) colors.textPrimary else colors.textSecondary,
             maxLines = 1,
@@ -1724,7 +1724,7 @@ private fun ImportedResultRow(request: TryOnRequest, file: File) {
             )
             Text(
                 "${request.id} · ${request.status.label}",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textSecondary,
             )
         }
