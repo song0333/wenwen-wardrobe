@@ -104,6 +104,8 @@ function freshState(nowMs) {
     pollCountDay: 0,
     budgetWarnedDay: null,
     patrolTriggers: 0,
+    pollSeq: 0,
+    committedPollSeq: 0,
     updatedAt: nowMs,
   };
 }
@@ -227,6 +229,10 @@ export function createWatcher({
     }
     // Daily budget guard, persisted so restarts keep counting.
     const day = new Date(now()).toISOString().slice(0, 10);
+    // Poll sequence fencing: watch and patrol may fetch concurrently,
+    // but only the newest sequence may commit. A slow older response
+    // must never overwrite newer state (duplicate wake / wrong count).
+    let seq = 0;
     const budgetHit = await withLock(async () => {
       const s = readStateLocked();
       if (s.pollDay !== day) { s.pollDay = day; s.pollCountDay = 0; }
@@ -239,6 +245,8 @@ export function createWatcher({
         return true;
       }
       s.pollCountDay += 1;
+      s.pollSeq = (s.pollSeq ?? 0) + 1;
+      seq = s.pollSeq;
       s.lastPollAt = now();
       writeStateLocked(s);
       return false;
@@ -253,10 +261,16 @@ export function createWatcher({
       const auth = status === 401 || status === 403;
       const failures = await withLock(async () => {
         const s = readStateLocked();
+        if (seq <= (s.committedPollSeq ?? 0)) return -1; // stale, discard
+        s.committedPollSeq = seq;
         s.consecutiveFailures += 1;
         writeStateLocked(s);
         return s.consecutiveFailures;
       });
+      if (failures < 0) {
+        emit("poll_stale_discarded", { seq, patrol });
+        return { ok: true, stale: true, delayMs: intervalMs };
+      }
       const delayMs = nextDelayMs({
         intervalMs, failures, auth, rng,
         retryAfterMs: e?.retryAfterMs ?? 0,
@@ -268,6 +282,15 @@ export function createWatcher({
 
     return withLock(async () => {
       const s = readStateLocked();
+      if (seq <= (s.committedPollSeq ?? 0)) {
+        emit("poll_stale_discarded", { seq, patrol });
+        return {
+          ok: true, stale: true, pendingCount: s.pendingCount,
+          newCount: 0, generation: s.generation, discoveryMs: null,
+          delayMs: intervalMs,
+        };
+      }
+      s.committedPollSeq = seq;
       const hashes = items.map((i) => hashId(i.id));
       const seen = new Set(s.seenHashes);
       const fresh = items.filter((i) => !seen.has(hashId(i.id)));
@@ -441,7 +464,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     fetchQueue: ["watch", "once", "patrol"].includes(command)
       ? makeFetchQueue(env)
       : async () => { throw new Error("not used"); },
-    log: (line) => console.log(JSON.stringify(line)),
+    log: (line) => console.error(JSON.stringify(line)),
     intervalMs: intEnv(env, "TRYON_WATCH_INTERVAL_MS", DEFAULT_INTERVAL_MS, 1000),
     dailyBudget: intEnv(env, "TRYON_WATCH_DAILY_BUDGET", DEFAULT_DAILY_BUDGET, 1),
     rearmMs: intEnv(env, "TRYON_WATCH_REARM_MS", DEFAULT_REARM_MS, 1000),

@@ -255,3 +255,39 @@ test("state dir inside git worktree refused", () => {
     () => createWatcher({ stateDir: process.cwd(), fetchQueue: async () => ({}) }),
     /git/);
 });
+
+test("concurrent watch+patrol interleaving: stale response cannot overwrite or re-wake", async () => {
+  const h = harness();
+  try {
+    // Two watcher instances on one state dir simulate watch + patrol
+    // processes fetching concurrently; newer response commits first.
+    const resolvers = [];
+    const mk = () => createWatcher({
+      stateDir: h.dir,
+      fetchQueue: () => new Promise((res) => resolvers.push(res)),
+      now: h.now, log: (l) => h.logs.push(l), rng: () => 0.5,
+    });
+    const watch = mk(); const patrol = mk();
+    const p1 = watch.pollOnce();
+    await new Promise((r) => setImmediate(r));
+    const p2 = patrol.patrolOnce();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(resolvers.length, 2);
+    resolvers[1]({ requests: [item(1, h.now())] }); // newer: order present
+    await new Promise((r) => setImmediate(r));
+    resolvers[0]({ requests: [] }); // older stale: empty, must be discarded
+    const [r1] = await Promise.all([p1, p2]);
+    assert.equal(r1.stale, true);
+    const st = await watch.status();
+    assert.equal(st.pendingCount, 1, "stale empty response did not overwrite");
+    assert.equal(st.generation, 1);
+    assert.equal((await watch.hookCheck()).wake, true);
+    // Next poll sees same order: no fresh generation, no duplicate wake.
+    h.setQueue([item(1, h.now())]);
+    const w3 = h.make();
+    const r3 = await w3.pollOnce();
+    assert.equal(r3.newCount, 0);
+    assert.equal((await w3.hookCheck()).wake, false);
+    assert.ok(h.logs.some((l) => l.event === "poll_stale_discarded"));
+  } finally { h.cleanup(); }
+});
