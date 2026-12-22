@@ -250,7 +250,7 @@ fun CaptureFlowScreen(
                             })
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 }
                 if ((initialState as? CaptureUiState.Content)?.draftRestored == true) {
                     FlowStatusText("草稿已恢复，接着上次的拍")
@@ -599,9 +599,9 @@ private fun QualityNoticeCard(message: String) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -628,7 +628,7 @@ private fun ThumbnailRow(
         shots.takeLast(3).forEach { shot ->
             Box(
                 Modifier.weight(1f).height(80.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(WenwenTokens.Radius.smallSurface)
                     .background(colors.productCardBackground),
             ) {
                 Column(
@@ -696,9 +696,9 @@ private fun ThumbnailRow(
         }
         Box(
             Modifier.weight(1f).height(80.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface)
                 .clickable(role = Role.Button, onClick = onAdd)
                 .semantics { contentDescription = "从相册添加" },
             contentAlignment = Alignment.Center,

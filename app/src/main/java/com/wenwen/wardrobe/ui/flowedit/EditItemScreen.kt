@@ -388,7 +388,7 @@ private fun EditItemContent(
             photoFileFor = photoFileFor,
             onTapEmpty = { launchPhotoPicker() },
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         Text(
             controller.item.name,
             style = WenwenTokens.Typography.titleSmall.copy(
@@ -431,7 +431,7 @@ private fun EditItemContent(
         // 多图照片条（Issue #270）：单图不占位，版式与改前一致；
         // 多图显角度图条，长按设封面/改角度/排序/删除，点图看大图。
         if (controller.item.photos.size > 1) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             EditPhotoStrip(
                 photos = controller.item.photos,
                 photoFileFor = photoFileFor,
@@ -455,15 +455,15 @@ private fun EditItemContent(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("名称")
         Spacer(Modifier.height(6.dp))
         // 名称字段行内编辑，失焦或键盘完成即时生效，空名保留原名。
         Box(
             Modifier.fillMaxWidth().height(52.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -494,14 +494,14 @@ private fun EditItemContent(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("品类")
         Spacer(Modifier.height(6.dp))
         Row(
             Modifier.fillMaxWidth().height(52.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
                 .clickable(role = Role.Button) { showCategorySheet = true }
                 .semantics {
                     contentDescription = "品类，${controller.item.categoryLabel}，点开拉框更换"
@@ -523,7 +523,7 @@ private fun EditItemContent(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("季节")
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -619,7 +619,7 @@ private fun EditItemContent(
                         nameDraft = controller.item.name
                         refresh()
                     }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 10.dp)
                     .semantics { contentDescription = "撤销删除" },
             )
         }
@@ -842,9 +842,7 @@ private fun EditPhotoCarousel(
             if (photos.size > 1 && current?.isCover == true) {
                 Text(
                     "封面",
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 11.sp, lineHeight = 14.sp,
-                    ),
+                    style = WenwenTokens.Typography.labelLine,
                     color = colors.onImageBadge,
                     modifier = Modifier.align(Alignment.TopStart)
                         .padding(12.dp)
@@ -965,7 +963,7 @@ private fun EditPhotoStrip(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.productCardBackground)
                         .border(
                             width = 2.dp,
@@ -974,7 +972,7 @@ private fun EditPhotoStrip(
                             } else {
                                 colors.productCardBackground
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = WenwenTokens.Radius.smallSurface,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1070,8 +1068,8 @@ private fun EditPhotoStrip(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
-                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp)),
+                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
+                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1083,9 +1081,7 @@ private fun EditPhotoStrip(
                     )
                     Text(
                         "加照片",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 11.sp, lineHeight = 14.sp,
-                        ),
+                        style = WenwenTokens.Typography.labelLine,
                         color = colors.textSecondary,
                     )
                 }
@@ -1206,9 +1202,9 @@ internal fun EditCaptionDialog(
             Column {
                 Box(
                     Modifier.fillMaxWidth().height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {

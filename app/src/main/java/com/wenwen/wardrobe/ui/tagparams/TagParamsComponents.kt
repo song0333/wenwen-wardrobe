@@ -1100,7 +1100,7 @@ private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {

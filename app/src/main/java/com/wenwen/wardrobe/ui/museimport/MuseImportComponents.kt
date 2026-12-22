@@ -58,7 +58,7 @@ fun MuseImportFilterBar(
                         this.selected = isSelected
                         contentDescription = "${filter.label}，共 $count 件"
                     }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

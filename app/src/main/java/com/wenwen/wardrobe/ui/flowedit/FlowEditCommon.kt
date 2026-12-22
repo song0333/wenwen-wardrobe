@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -115,9 +114,9 @@ internal fun FlowFieldRow(
     val colors = LocalWenwenColors.current
     Box(
         modifier = modifier.fillMaxWidth().height(52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
             .padding(horizontal = 16.dp),
@@ -152,7 +151,7 @@ internal fun FlowPhotoPlaceholder(
     val colors = LocalWenwenColors.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.productCardBackground)
             .semantics { contentDescription = label ?: "单品照片" },
         contentAlignment = Alignment.Center,
