@@ -221,9 +221,10 @@ private fun ShuffleDeck(
             }
         }
     }
-    var version by remember(initialFinished) { mutableIntStateOf(0) }
-    var notice by remember(initialFinished) { mutableStateOf<String?>(null) }
-    var animating by remember(initialFinished) { mutableStateOf(false) }
+    // 牌组页面状态迁 ShuffleViewModel（Issue #344）：仍以
+    // initialFinished 为 key 持有，整组重置时机与拆分前一致；
+    // 卡宽测量仍留组合函数。
+    val viewModel = remember(initialFinished) { ShuffleViewModel() }
     var cardWidthPx by remember { mutableIntStateOf(0) }
     val offsetX = remember(initialFinished) { Animatable(0f) }
     val density = LocalDensity.current
@@ -235,7 +236,7 @@ private fun ShuffleDeck(
     // 速度只读观察与手势资格锁存（Issue #386）：down 时忙碌
     // 开始的手势整次无提交资格，中途忙碌结束也不补交。
     val velocityState = remember(initialFinished) { PointerVelocityState() }
-    var gestureEligible by remember(initialFinished) { mutableStateOf(false) }
+    // 手势资格锁存随 viewModel 以 initialFinished 为 key 重置。
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val reducedMotion = reduceMotion || remember(context) {
@@ -246,36 +247,30 @@ private fun ShuffleDeck(
         ) == 0f
     }
     @Suppress("UNUSED_EXPRESSION")
-    version
+    viewModel.version
     // 每次会话变更后回写快照；进抽屉回来外部改动也同步一次。
-    LaunchedEffect(version, controller) {
+    LaunchedEffect(viewModel.version, controller) {
         savedState = controller.snapshot()
     }
-
-    var likeBusy by remember(initialFinished) { mutableStateOf(false) }
 
     fun applyDecision(decision: SwipeDecision) {
         when (decision) {
             SwipeDecision.SKIP -> {
                 controller.skip()
-                notice = if (controller.showLockHint) {
-                    "跳过好几套了，可以锁定一件喜欢的再洗。"
-                } else {
-                    null
-                }
-                version++
+                viewModel.notice = shuffleSkipNotice(controller.showLockHint)
+                viewModel.bumpVersion()
             }
             SwipeDecision.LIKE -> {
                 val persist = onToggleLikeOutfit
                 if (persist == null) {
                     // 显式演示会话内存喜欢，不报落库成功
                     controller.like()
-                    notice = "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
-                    version++
-                } else if (!likeBusy) {
+                    viewModel.notice = "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
+                    viewModel.bumpVersion()
+                } else if (!viewModel.likeBusy) {
                     // 落库成功才进下一套并报已存到喜欢；
                     // 失败停在当前卡，当前选择保留可重试。
-                    likeBusy = true
+                    viewModel.likeBusy = true
                     val outfitToLike = controller.current
                     scope.launch {
                         val ok = try {
@@ -285,14 +280,14 @@ private fun ShuffleDeck(
                         } catch (error: Exception) {
                             false
                         }
-                        likeBusy = false
+                        viewModel.likeBusy = false
                         if (ok) {
                             controller.likeOutfit(outfitToLike)
-                            notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                            viewModel.notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
                         } else {
-                            notice = "喜欢没存上，这套还在，可以再试一次。"
+                            viewModel.notice = "喜欢没存上，这套还在，可以再试一次。"
                         }
-                        version++
+                        viewModel.bumpVersion()
                     }
                 }
             }
@@ -303,14 +298,14 @@ private fun ShuffleDeck(
     fun advance(decision: SwipeDecision) {
         // 喜欢落库期间不切卡：跳过/再喜欢都等写入结果，
         // 避免回调作用到错误的搭配。
-        if (likeBusy || animating || controller.finished ||
+        if (viewModel.likeBusy || viewModel.animating || controller.finished ||
             decision == SwipeDecision.NONE
         ) return
         if (reducedMotion || cardWidthPx <= 0) {
             applyDecision(decision)
             return
         }
-        animating = true
+        viewModel.animating = true
         scope.launch {
             val target = if (decision == SwipeDecision.LIKE) {
                 cardWidthPx * 1.2f
@@ -323,7 +318,7 @@ private fun ShuffleDeck(
             )
             applyDecision(decision)
             offsetX.snapTo(0f)
-            animating = false
+            viewModel.animating = false
         }
     }
 
@@ -333,8 +328,8 @@ private fun ShuffleDeck(
             skippedCount = controller.skippedCount,
             onRestart = {
                 controller.restart()
-                notice = null
-                version++
+                viewModel.notice = null
+                viewModel.bumpVersion()
             },
             onLikesClick = { onNavigate(WenwenRoute.Likes) },
         )
@@ -381,8 +376,8 @@ private fun ShuffleDeck(
                     // 速度只读观察在拖拽识别外层；down 时锁存
                     // 本次手势资格，忙碌开始整次不提交。
                     .observePointerVelocity(velocityState) {
-                        gestureEligible =
-                            !animating && !likeBusy && !controller.finished
+                        viewModel.gestureEligible =
+                            !viewModel.animating && !viewModel.likeBusy && !controller.finished
                     }
                     .pointerInput(
                         reducedMotion,
@@ -391,7 +386,7 @@ private fun ShuffleDeck(
                     ) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
-                                if (gestureEligible) {
+                                if (viewModel.gestureEligible) {
                                     val decision = swipeDecision(
                                         offsetX.value,
                                         velocityState.velocity.x,
@@ -403,7 +398,7 @@ private fun ShuffleDeck(
                                         // 中途失效（忙碌/动画中）撤销
                                         // 提交资格，回弹不补交。
                                         decision == SwipeDecision.NONE ||
-                                            animating || likeBusy ->
+                                            viewModel.animating || viewModel.likeBusy ->
                                             scope.launch {
                                                 if (reducedMotion) {
                                                     offsetX.snapTo(0f)
@@ -425,12 +420,12 @@ private fun ShuffleDeck(
                                         else -> advance(decision)
                                     }
                                 }
-                                gestureEligible = false
+                                viewModel.gestureEligible = false
                             },
                             onDragCancel = {
                                 // 取消永不提交，只回弹或直接归位；
                                 // 无资格手势不打断业务动画。
-                                if (gestureEligible) {
+                                if (viewModel.gestureEligible) {
                                     scope.launch {
                                         if (reducedMotion) {
                                             offsetX.snapTo(0f)
@@ -443,11 +438,11 @@ private fun ShuffleDeck(
                                         }
                                     }
                                 }
-                                gestureEligible = false
+                                viewModel.gestureEligible = false
                             },
                         ) { change, dragAmount ->
                             change.consume()
-                            if (gestureEligible) {
+                            if (viewModel.gestureEligible) {
                                 scope.launch {
                                     offsetX.snapTo(offsetX.value + dragAmount)
                                 }
@@ -464,7 +459,7 @@ private fun ShuffleDeck(
                     lockedSlots = controller.lockedSlots,
                     onItemClick = { slot ->
                         controller.selectSlot(slot)
-                        version++
+                        viewModel.bumpVersion()
                     },
                     liked = controller.currentLiked,
                     onLikeClick = {
@@ -472,14 +467,14 @@ private fun ShuffleDeck(
                         val target = !controller.currentLiked
                         if (persist == null) {
                             val saved = controller.toggleSaveCurrent()
-                            notice = if (saved) {
+                            viewModel.notice = if (saved) {
                                 "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
                             } else {
                                 "已从演示喜欢里拿掉这一套。"
                             }
-                            version++
-                        } else if (!likeBusy) {
-                            likeBusy = true
+                            viewModel.bumpVersion()
+                        } else if (!viewModel.likeBusy) {
+                            viewModel.likeBusy = true
                             val outfitToToggle = controller.current
                             scope.launch {
                                 val ok = try {
@@ -489,22 +484,22 @@ private fun ShuffleDeck(
                                 } catch (error: Exception) {
                                     false
                                 }
-                                likeBusy = false
+                                viewModel.likeBusy = false
                                 if (ok) {
                                     val saved = controller.setLiked(outfitToToggle, target)
-                                    notice = if (saved) {
+                                    viewModel.notice = if (saved) {
                                         "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
                                     } else {
                                         "已从喜欢里拿掉这一套。"
                                     }
                                 } else {
-                                    notice = if (target) {
+                                    viewModel.notice = if (target) {
                                         "喜欢没存上，这套还在，可以再试一次。"
                                     } else {
                                         "撤销没成功，这套还喜欢着，可以再试一次。"
                                     }
                                 }
-                                version++
+                                viewModel.bumpVersion()
                             }
                         }
                     },
@@ -565,24 +560,21 @@ private fun ShuffleDeck(
                 bordered = !selectedLocked,
                 selected = selectedLocked,
                 onClick = {
-                    if (likeBusy) {
+                    if (viewModel.likeBusy) {
                         // 落库期间不进抽屉不改锁定，等写入结果
                     } else if (onOpenLockDrawer != null) {
                         onOpenLockDrawer()
                     } else {
                         val locked = controller.toggleLockSelected()
-                        notice = if (locked) {
-                            "已锁定${selectedItem.name}，洗牌时保留它，其余继续换。"
-                        } else {
-                            "已取消锁定${selectedItem.name}。"
-                        }
-                        version++
+                        viewModel.notice =
+                            shuffleLockNotice(locked, selectedItem.name)
+                        viewModel.bumpVersion()
                     }
                 },
             )
         }
         Text(
-            notice ?: "左滑跳过 · 右滑喜欢",
+            viewModel.notice ?: "左滑跳过 · 右滑喜欢",
             style = WenwenTokens.Typography.labelLine,
             color = colors.textSecondary,
             maxLines = 1,
