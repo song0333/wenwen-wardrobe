@@ -179,6 +179,8 @@ class TryOnSemiAutoControllerTest {
         assertTrue(meta.contains("\"role\":\"item\""))
         assertTrue(meta.contains("\"deviceId\":\"dev_"))
         assertTrue(meta.contains("\"consentVersion\":1"))
+        // 未传 label 的旧调用保留单品名清单 note，不被人物照挤掉。
+        assertTrue(meta.contains("\"note\":\"单品：羊绒大衣、针织打底\""))
         assertFalse(meta.contains("markerId"))
         assertEquals("secret-token", transport.lastToken)
         // 重复上传不重复建单

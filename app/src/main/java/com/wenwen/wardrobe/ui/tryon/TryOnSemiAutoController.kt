@@ -547,8 +547,13 @@ class TryOnSemiAutoController(
                     "或改走手动转发",
             )
         }
+        // 没传单品 label 的旧调用保持旧 note 口径（单品名清单），
+        // 不因人物照单 label 把单品说明挤掉。
         val photos = listOf(
-            TryOnSemiAuto.UploadPhoto("person", personJpeg, label = "人物照"),
+            TryOnSemiAuto.UploadPhoto(
+                "person", personJpeg,
+                label = if (itemLabels.isEmpty()) "" else "人物照",
+            ),
         ) + keptItems.mapIndexed { index, bytes ->
             TryOnSemiAuto.UploadPhoto(
                 "item", bytes,
