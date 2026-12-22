@@ -25,7 +25,7 @@
 | ReminderUpdateAboutScreens.kt:578 | 间距-内边距 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
 | SettingsDetailCommon.kt:205 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
 | SettingsDetailCommon.kt:207 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
-| SettingsDetailCommon.kt:240 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| SettingsDetailCommon.kt:240 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | SettingsDetailCommon.kt:329 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
 | TryOnConfigImportUi.kt:91 | 间距-纵向间隔 | 收敛改值 | 12dp Spacing.cardGap |
 | TryOnConfigImportUi.kt:125 | 间距-纵向间隔 | 收敛改值 | 12dp Spacing.cardGap |

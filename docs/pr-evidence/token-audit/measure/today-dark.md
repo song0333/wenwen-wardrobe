@@ -18,11 +18,11 @@
 | 文件:行号 | 语义 | 类别 | 目标值 |
 |---|---|---|---|
 | ShuffleScreen.kt:345 | 间距-排列间隔 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
-| ShuffleScreen.kt:586 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
-| ShuffleScreen.kt:736 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
-| ShuffleScreen.kt:1043 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
-| ShuffleScreen.kt:1131 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
-| TodayScreen.kt:326 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| ShuffleScreen.kt:586 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
+| ShuffleScreen.kt:736 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
+| ShuffleScreen.kt:1043 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
+| ShuffleScreen.kt:1131 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
+| TodayScreen.kt:326 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | TodayScreen.kt:611 | 尺寸-图标本体 | 收敛改值 | 16dp（图标小档） |
 | TodayScreen.kt:1188 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
 | TodayScreen.kt:1198 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |

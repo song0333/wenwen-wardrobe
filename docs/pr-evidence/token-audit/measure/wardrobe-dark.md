@@ -20,7 +20,7 @@
 | WardrobeScreen.kt:500 | 间距-纵向间隔 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
 | WardrobeScreen.kt:556 | 间距-排列间隔 | 收敛改值 | 12dp Spacing.cardGap |
 | WardrobeScreen.kt:1493 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
-| WardrobeScreen.kt:1598 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| WardrobeScreen.kt:1598 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | WardrobeScreen.kt:1679 | 间距-纵向间隔 | 收敛改值 | 12dp Spacing.cardGap |
 | WardrobeScreen.kt:1809 | 间距-内边距 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
 

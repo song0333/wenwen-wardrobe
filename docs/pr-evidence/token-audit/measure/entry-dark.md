@@ -27,12 +27,12 @@
 | EditItemScreen.kt:504 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
 | EditItemScreen.kt:526 | 间距-纵向间隔 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
 | EditItemScreen.kt:622 | 间距-内边距 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
-| EditItemScreen.kt:846 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| EditItemScreen.kt:846 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | EditItemScreen.kt:968 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | EditItemScreen.kt:977 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | EditItemScreen.kt:1073 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | EditItemScreen.kt:1074 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
-| EditItemScreen.kt:1087 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| EditItemScreen.kt:1087 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | EditItemScreen.kt:1209 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
 | EditItemScreen.kt:1211 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
 | CaptureFlowScreen.kt:253 | 间距-纵向间隔 | 收敛改值 | 12dp Spacing.cardGap |
@@ -42,9 +42,9 @@
 | CaptureFlowScreen.kt:699 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | CaptureFlowScreen.kt:701 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | ImportScreen.kt:339 | 尺寸-图标本体 | 收敛改值 | 16dp（图标小档） |
-| ImportScreen.kt:597 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| ImportScreen.kt:597 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | ImportScreen.kt:607（end） | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
 | ImportScreen.kt:607（bottom） | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
-| ImportScreen.kt:736 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| ImportScreen.kt:736 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 
 未验证：渲染坐标实测、历史超差复核、触摸热区、亮暗对比均未量测；第三步逐片 diff 与走查时闭合。

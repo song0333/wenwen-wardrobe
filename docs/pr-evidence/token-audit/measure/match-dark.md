@@ -22,7 +22,7 @@
 | ItemSelectorScreen.kt:443 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | LockDrawerScreen.kt:299 | 圆角 | 收敛改值 | 16dp Radius.cardSmall |
 | LockDrawerScreen.kt:405 | 间距-纵向间隔 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
-| LockDrawerScreen.kt:504 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
+| LockDrawerScreen.kt:504 | 行高 | 同值取档 | 14sp 定版行高入新增语义档 Typography.labelLine（11/14），删裸 copy |
 | MatchScreen.kt:241 | 字号 | 收敛改值 | 13sp Typography.caption（Normal） |
 | MatchScreen.kt:509 | 间距-内边距 | 收敛改值 | 16dp（Spacing 内容间隔档，见命名登记） |
 | MatchScreen.kt:516 | 字号 | 收敛改值 | 15sp Typography.body copy SemiBold |
