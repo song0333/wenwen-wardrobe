@@ -50,4 +50,4 @@
 
 ## 第二步回填（Issue #425，基线 main 13a5234a）
 
-完整测量梳理产出已入本目录：step2-overview-20261222.md 总览、mapping-14-20261222.md 逐处映射 124 处（收敛改值 102、同值取档 22）、16 份逐页量测表（today/wardrobe/match/settings/detail/entry/pending/merge 亮暗）、registers-20261222.md 登记册、scan-step2-20261222.txt 复跑输出。渲染实测仍未量测、判定未判定，16 份表是代码侧登记与量测对象锁定，不支撑 Closes #329；第三步逐片 diff 与走查闭合超差判定后另行关闭。
+完整测量梳理代码侧登记已入本目录（16 份逐页表是代码侧登记表，渲染量测表仍未产出，前文口径不变）：step2-overview-20261222.md 总览、mapping-14-20261222.md 逐处映射 124 处（收敛改值 102、同值取档 22）、16 份逐页量测表（today/wardrobe/match/settings/detail/entry/pending/merge 亮暗）、registers-20261222.md 登记册、scan-step2-20261222.txt 复跑输出。渲染实测仍未量测、判定未判定，16 份表是代码侧登记与量测对象锁定，不支撑 Closes #329；第三步逐片 diff 与走查闭合超差判定后另行关闭。
