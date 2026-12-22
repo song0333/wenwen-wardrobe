@@ -68,7 +68,14 @@ export const DEFAULTS = {
   // multipart framing and meta.
   maxCreateBodyBytes: 16 * 1024 * 1024,
   maxResultBodyBytes: 9 * 1024 * 1024,
-  leaseMs: 2 * 60 * 60 * 1000, // claim lease: 2h, then back to queued
+  // Claim lease (#444 slice A): 10 minutes by default, renewable via
+  // POST /v1/operator/requests/:id/renew (generation takes ~1 minute;
+  // renew at ~1/3 of the lease). LEASE_MS overrides per deployment:
+  // the rollout keeps 7200000 (2h) until the generation side renews,
+  // then drops to the default. Expired lease -> back to queued, or
+  // failed once attempts reaches maxAttempts.
+  leaseMs: 10 * 60 * 1000,
+  maxAttempts: 3, // claims per request before system fail (MAX_ATTEMPTS)
   queuedTtlMs: 7 * 24 * 60 * 60 * 1000, // queued 7d -> expired
   resultTtlMs: 3 * 24 * 60 * 60 * 1000, // result_ready 3d -> expired
   rateLimitPerMinute: 120,
@@ -213,6 +220,7 @@ function publicView(record, { operator = false, includeClaimId = false } = {}) {
     // is never listed in the queue or shown to the App, so a stale
     // claimer cannot learn the current generation from a listing.
     if (includeClaimId) view.claimId = record.claimId ?? null;
+    view.attempts = record.attempts ?? 0;
     view.outfitId = record.meta?.outfitId ?? null;
     view.note = record.meta?.note ?? null;
     // markerId is a locator, not shown to the operator; only that
@@ -490,6 +498,23 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     if (scrubbed) current = scrubbed;
   }
 
+  // Generation guard for claimed-record recovery: the transition
+  // only lands if the record still belongs to the claim generation
+  // AND lease generation this snapshot saw. claimId alone is not
+  // enough: renewal keeps the claimId and moves leaseExpiresAt, so
+  // a stale snapshot held across a renew would otherwise recover a
+  // live claim (codex终审 P1, PR #464). leaseEqualsAt pins the exact
+  // snapshot lease; leaseValidAt (snapshot minus 1ms) satisfies the
+  // guard's still-valid check for exactly that lease value.
+  const claimGuard = current.status === "claimed" && current.claimId &&
+      current.leaseExpiresAt != null
+    ? {
+        claimId: current.claimId,
+        leaseValidAt: current.leaseExpiresAt - 1,
+        leaseEqualsAt: current.leaseExpiresAt,
+      }
+    : null;
+
   const queuedExpired = current.createdAt + cfg.queuedTtlMs <= nowMs;
   if (
     (current.status === "queued" && queuedExpired) ||
@@ -498,9 +523,40 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
   ) {
     const keys = allKeys(current);
     const updated = await store.transition(
-      current.id, [current.status], terminalPatch(current, "expired", nowMs));
+      current.id, [current.status], terminalPatch(current, "expired", nowMs),
+      claimGuard);
     if (updated) {
       log("expired", updated, nowMs);
+      await deleteKeys(store, keys, updated, nowMs);
+      return (await store.get(current.id)) ?? updated;
+    }
+    return (await store.get(current.id)) ?? current;
+  }
+
+  // Attempts cap (#444 slice A): a claimed record whose lease
+  // expired after its last allowed claim, or a queued record already
+  // at the cap (cap lowered, or legacy), fails terminally instead of
+  // re-queueing forever. Input photos are deleted like any terminal
+  // transition; the App shows the existing failed state and the user
+  // retries with a new request. The reason is user-readable and
+  // carries no internal detail.
+  const maxAttempts = cfg.maxAttempts ?? DEFAULTS.maxAttempts;
+  if (
+    (current.attempts ?? 0) >= maxAttempts &&
+    ((current.status === "claimed" &&
+      current.leaseExpiresAt != null &&
+      current.leaseExpiresAt <= nowMs) ||
+     current.status === "queued")
+  ) {
+    const keys = allKeys(current);
+    const updated = await store.transition(
+      current.id, [current.status],
+      terminalPatch(current, "failed", nowMs, {
+        failReason: "生成多次未完成，请重试",
+      }),
+      claimGuard);
+    if (updated) {
+      log("attempts_exhausted", updated, nowMs);
       await deleteKeys(store, keys, updated, nowMs);
       return (await store.get(current.id)) ?? updated;
     }
@@ -515,7 +571,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     const updated = await store.transition(current.id, ["claimed"], {
       status: "queued", claimedAt: null, leaseExpiresAt: null,
       claimId: null, updatedAt: nowMs,
-    });
+    }, claimGuard);
     if (updated) {
       log("lease_expired_requeued", updated, nowMs);
       return updated;
@@ -544,7 +600,8 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
 
 export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
   const summary = {
-    scanned: 0, expired: 0, requeued: 0, pendingDeleted: 0, pendingRemaining: 0,
+    scanned: 0, expired: 0, requeued: 0, attemptsExhausted: 0,
+    pendingDeleted: 0, pendingRemaining: 0,
     markersExpired: 0, auditPurged: 0,
   };
   // Independent pending deletes first (orphan cleanup failures etc.).
@@ -607,8 +664,27 @@ export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
     const after = await applyTimeRules(store, candidate, nowMs, cfg, log);
     if (after.status === "expired" && candidate.status !== "expired") summary.expired++;
     if (after.status === "queued" && candidate.status === "claimed") summary.requeued++;
+    if (after.status === "failed" && candidate.status !== "failed")
+      summary.attemptsExhausted++;
   }
   return summary;
+}
+
+/** LEASE_MS / MAX_ATTEMPTS deployment overrides (#444 slice A).
+ *  Out-of-range values are ignored (defaults stand) rather than
+ *  bricking the queue: lease 1 minute..24 hours, attempts 1..100. */
+export function applyLeaseEnvConfig(cfg, env) {
+  if (env?.LEASE_MS) {
+    const v = Number(env.LEASE_MS);
+    if (Number.isFinite(v) && v >= 60 * 1000 && v <= 24 * 60 * 60 * 1000)
+      cfg.leaseMs = Math.floor(v);
+  }
+  if (env?.MAX_ATTEMPTS) {
+    const v = Number(env.MAX_ATTEMPTS);
+    if (Number.isInteger(v) && v >= 1 && v <= 100)
+      cfg.maxAttempts = v;
+  }
+  return cfg;
 }
 
 function defaultLog(event, record, nowMs) {
@@ -622,7 +698,7 @@ function defaultLog(event, record, nowMs) {
 // ------------------------------------------------------------------ handler
 
 export function createHandler({ store, env = {}, now = () => Date.now(), log = defaultLog, config = {} }) {
-  const cfg = { ...DEFAULTS, ...config };
+  const cfg = applyLeaseEnvConfig({ ...DEFAULTS, ...config }, env);
   if (env.RATE_LIMIT_PER_MINUTE) {
     const parsed = Number(env.RATE_LIMIT_PER_MINUTE);
     if (Number.isFinite(parsed) && parsed > 0) cfg.rateLimitPerMinute = parsed;
@@ -1214,15 +1290,56 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     // stops matching from this moment, even though the operator token is
     // the same: isolation is per claim, not per token holder.
     const claimId = crypto.randomUUID();
-    const updated = typeof store.claim === "function"
-      ? await store.claim(id, claimId, nowMs, cfg.leaseMs)
-      : await store.transition(id, ["queued"], {
-          status: "claimed", claimedAt: nowMs, claimId,
-          leaseExpiresAt: nowMs + cfg.leaseMs, updatedAt: nowMs,
-        });
+    const updated = await store.claim(
+      id, claimId, nowMs, cfg.leaseMs, cfg.maxAttempts);
     if (!updated) throw err.stateConflict("请求不在排队状态，领取失败");
     log("claimed", updated, nowMs);
     return jsonResponse(200, publicView(updated, { operator: true, includeClaimId: true }));
+  }
+
+  /** Atomic claim-next (#444 slice A): sweep first so expired leases
+   *  re-queue (or fail at the attempts cap) and stale queued records
+   *  expire, then take the oldest claimable record in one atomic
+   *  store operation. Empty queue is 204, not an error: the watcher
+   *  wakes on work_available and an empty answer just means another
+   *  claimer won or the event was a duplicate. */
+  async function claimNext(nowMs) {
+    requireQueueOpen();
+    await sweep(store, nowMs, cfg, log);
+    const claimId = crypto.randomUUID();
+    const updated = await store.claimNext(
+      claimId, now(), cfg.leaseMs, cfg.maxAttempts);
+    if (!updated)
+      return new Response(null, {
+        status: 204, headers: { "cache-control": "no-store" },
+      });
+    log("claimed", updated, now());
+    return jsonResponse(200, publicView(updated, { operator: true, includeClaimId: true }));
+  }
+
+  /** Lease renewal (#444 slice A): the current claimer extends its
+   *  lease by cfg.leaseMs from now. Judged against a fresh clock
+   *  after the body transfer, and the store re-checks status +
+   *  claimId + unexpired lease in the same atomic update, so an
+   *  expired or superseded claim gets 409 and is never revived. */
+  async function renewLease(id, request, nowMs) {
+    // No kill-switch check: pausing new work must not strand a claim
+    // already being generated. Renewal only extends an existing
+    // valid claim; create/claim/result stay blocked while paused.
+    const body = await readJsonBody(request);
+    rejectUnknownKeys(body, new Set(["claimId"]));
+    const claimId = presentedClaimId(body?.claimId);
+    const record = await getFresh(id, nowMs);
+    requireCurrentClaim(record, claimId, now());
+    const updated = await store.renewLease(id, claimId, now(), cfg.leaseMs);
+    if (!updated) throw staleClaim();
+    log("lease_renewed", updated, now());
+    return jsonResponse(200, {
+      id: updated.id,
+      status: updated.status,
+      leaseExpiresAt: new Date(updated.leaseExpiresAt).toISOString(),
+      attempts: updated.attempts ?? 0,
+    });
   }
 
   /** The record must currently be claimed by exactly this claimId with an
@@ -1832,8 +1949,12 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       run: (req, p, nowMs) => revokeMarkerRoute(p.markerId, req, nowMs) },
     { method: "GET", seg: ["v1", "operator", "queue"], role: "operator", action: "read", cls: "operator",
       run: (_req, _p, nowMs) => listQueue(nowMs) },
+    { method: "POST", seg: ["v1", "operator", "claim-next"], role: "operator", action: "claim", cls: "operator",
+      run: (_req, _p, nowMs) => claimNext(nowMs) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "claim"], role: "operator", action: "claim", cls: "operator",
       run: (_req, p, nowMs) => claim(p.id, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "requests", ":id", "renew"], role: "operator", action: "claim", cls: "operator",
+      run: (req, p, nowMs) => renewLease(p.id, req, nowMs) },
     { method: "GET", seg: ["v1", "operator", "requests", ":id", "inputs", ":index"], role: "operator", action: "read", cls: "operator",
       run: (req, p, nowMs) => downloadInput(p.id, p.index, req, nowMs) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "result"], role: "operator", action: "result", cls: "operator",
@@ -1947,7 +2068,7 @@ function productionHandler(env) {
 }
 
 function sweepConfigFromEnv(env) {
-  const cfg = { ...DEFAULTS };
+  const cfg = applyLeaseEnvConfig({ ...DEFAULTS }, env);
   if (env?.MARKER_CACHE_ENABLED === "1") cfg.markerCacheEnabled = true;
   return cfg;
 }

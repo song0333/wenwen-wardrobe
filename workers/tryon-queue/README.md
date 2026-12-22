@@ -33,7 +33,9 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 | POST | `/v1/requests/:id/ack` | App | 确认下载，删结果转 `done`，幂等 |
 | POST | `/v1/requests/:id/cancel` | App | 取消，删全部照片转 `cancelled`，幂等 |
 | GET | `/v1/operator/queue` | 旁聊 | 列排队中的请求（最旧在前，最多 50） |
-| POST | `/v1/operator/requests/:id/claim` | 旁聊 | 原子领取，租约 2 小时，响应带本次 `claimId` |
+| POST | `/v1/operator/claim-next` | 旁聊 | 原子领取最旧的排队请求（#444），队列为空 204，响应带本次 `claimId` 与 `attempts` |
+| POST | `/v1/operator/requests/:id/claim` | 旁聊 | 原子领取指定请求，租约默认 10 分钟，响应带本次 `claimId` |
+| POST | `/v1/operator/requests/:id/renew` | 旁聊 | JSON `{"claimId": "..."}` 续租（#444），过期或代次不符 409，不复活已回收的单 |
 | GET | `/v1/operator/requests/:id/inputs/:index` | 旁聊 | 下载输入照片，仅 `claimed`，请求头 `x-claim-id` 必须与本次领取一致 |
 | POST | `/v1/operator/requests/:id/result` | 旁聊 | multipart 回传结果图（字段 `result`、`claimId`，可选 `sha256`） |
 | POST | `/v1/operator/requests/:id/fail` | 旁聊 | JSON `{"reason": "...", "claimId": "..."}` 标记失败，删全部照片 |
@@ -123,7 +125,14 @@ App 侧查不存在的 id 和格式错误的 id 都返回同样的 404，
   不看 `Content-Length`（缺失、写小、写大都不影响判定）。
 - 只接受 webp/jpeg/png，按文件头校验，声明类型与文件头
   不一致也拒绝。拒绝的上传不落任何存储。
-- 领取租约 2 小时，超时未回传回到 `queued`，照片不删。
+- 领取租约默认 10 分钟（#444，`LEASE_MS` 可调，部署过渡期可保持
+  `7200000` 即 2 小时，等生成侧续租就绪再调小），生成慢时用
+  `renew` 续租（建议约每 3 分钟一次）。超时未回传回到 `queued`，
+  照片不删；领取次数达到上限（默认 3 次，`MAX_ATTEMPTS` 可调）
+  后再超时或仍在排队，直接转 `failed` 并删输入照片，App 显示
+  「生成多次未完成，请重试」，朋友重试建新单。同时满足排队
+  满 7 天与达到上限时以 7 天过期优先转 `expired`，照片同样
+  删除。
 - `queued` 超过 7 天转 `expired` 并删照片；
   `result_ready` 超过 3 天转 `expired` 并删结果。
 - 结果回传成功立即删输入照片；`ack` 删结果；
@@ -263,7 +272,8 @@ Cloudflare 限流规则，部署时按 #262 口径决定。
   取消、ack、失败、领取、登记、同意不计用量。超额返回 503
   退手动队列，不自动转付费。`QUEUE_KILL_SWITCH=1`
   一键暂停新建、领取和回传，取消、ack、下载仍可用，照片
-  随时能撤回。限流按角色加路由类加设备三桶，429 带
+  随时能撤回；已领取请求的续租也放行，暂停不把正在生成的
+  单晾到租约过期回队或失败（#444）。限流按角色加路由类加设备三桶，429 带
   `Retry-After`；设备可按哈希吊销（`REVOKED_DEVICE_HASHES`）。
 - 照片标记缓存默认关（`MARKER_CACHE_ENABLED=1` 才开），细则
   见下节与 `docs/TRYON-SUPABASE-MARKER.md`。

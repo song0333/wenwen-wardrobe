@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 试穿 claim 租约硬化（Issue #444 切片 A）
+
+- 改了什么：领取租约默认 2 小时改 10 分钟可续租（`LEASE_MS` 配置，部署过渡可保持 7200000）；新增 `POST /v1/operator/claim-next` 原子领取最旧排队请求（空队列 204）与 `POST /v1/operator/requests/:id/renew` 续租端点；领取次数上限默认 3 次（`MAX_ATTEMPTS` 配置），达上限后租约到期或仍在排队转 `failed` 删输入照片，App 显示「生成多次未完成，请重试」。三套 store 与 Supabase RPC 同语义，operator CLI 加 `claim-next` / `renew` 命令。App 零改动，Worker 未部署，部署需另行批准并先应用 Supabase schema 新 RPC。
+- 为什么改：正式推送（#444）前先硬化领取：生成约 1 分钟，2 小时租约让领取者崩溃后单卡 2 小时；无续租、无领取上限、无原子 claim-next，推送再快也救不回。提前生成已取消，事件只推 work_available（后续切片）。
+- 影响页面：无界面变化，合入不发版。
+- 谁确认：用户 2026-12-22 批准 #444 正式推送按切片串行实现。
+- 关联 PR：本 PR（Refs #444、Refs #435，后续切片 B/C/D 完成才关 #444）。
+
 ## 2026-12-22 试穿本地守望止血（Issue #443）
 
 - 改了什么：新增 tryon-watch 守望脚本、hook 模板、systemd 单元与运行手册；5 秒查既有 operator 队列、原子标记去重、启动补查、1 分钟巡检兜底；CI 接守望自测。不改 App/Worker、不新增公开端点。

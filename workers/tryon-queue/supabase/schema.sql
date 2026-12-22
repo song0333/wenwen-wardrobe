@@ -392,10 +392,15 @@ $$;
 
 
 -- Atomic claim: exactly one caller moves queued -> claimed, and only
--- while the 7-day queue expiry has not passed. attempts increments
--- in the same statement.
+-- while the 7-day queue expiry has not passed and attempts is below
+-- the cap (#444 slice A). attempts increments in the same statement.
+-- A queued job at the cap is never claimed again; sweep / lazy
+-- recovery turns it failed. The 4-arg form below is kept as a
+-- compatibility wrapper (default cap 3) so a Worker deployed before
+-- this schema still claims correctly during the rollout window.
 create or replace function public.tryon_claim(
-  p_public_id text, p_claim_id text, p_now_ms bigint, p_lease_ms bigint)
+  p_public_id text, p_claim_id text, p_now_ms bigint, p_lease_ms bigint,
+  p_max_attempts int)
 returns jsonb
 language plpgsql
 security definer
@@ -404,6 +409,10 @@ as $$
 declare
   v_job public.tryon_jobs;
 begin
+  if p_lease_ms is null or p_lease_ms <= 0
+     or p_max_attempts is null or p_max_attempts <= 0 then
+    return null;
+  end if;
   update public.tryon_jobs
      set status = 'claimed',
          claim_id = p_claim_id,
@@ -414,6 +423,86 @@ begin
    where public_id = p_public_id
      and status = 'queued'
      and created_at_ms + 7 * 24 * 60 * 60 * 1000 > p_now_ms
+     and attempts < p_max_attempts
+  returning * into v_job;
+  if not found then return null; end if;
+  return to_jsonb(v_job);
+end;
+$$;
+
+create or replace function public.tryon_claim(
+  p_public_id text, p_claim_id text, p_now_ms bigint, p_lease_ms bigint)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select public.tryon_claim(p_public_id, p_claim_id, p_now_ms, p_lease_ms, 3);
+$$;
+
+-- Atomic claim-next (#444 slice A): oldest claimable queued job
+-- (FIFO by created_at_ms, public_id tiebreak) in one statement.
+-- SKIP LOCKED keeps concurrent claim-next callers from queueing on
+-- the same row; each takes the next claimable job instead.
+create or replace function public.tryon_claim_next(
+  p_claim_id text, p_now_ms bigint, p_lease_ms bigint, p_max_attempts int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_job public.tryon_jobs;
+begin
+  if p_lease_ms is null or p_lease_ms <= 0
+     or p_max_attempts is null or p_max_attempts <= 0 then
+    return null;
+  end if;
+  update public.tryon_jobs
+     set status = 'claimed',
+         claim_id = p_claim_id,
+         claimed_at_ms = p_now_ms,
+         lease_until_ms = p_now_ms + p_lease_ms,
+         attempts = attempts + 1,
+         updated_at_ms = p_now_ms
+   where public_id in (
+           select public_id from public.tryon_jobs
+            where status = 'queued'
+              and created_at_ms + 7 * 24 * 60 * 60 * 1000 > p_now_ms
+              and attempts < p_max_attempts
+            order by created_at_ms asc, public_id asc
+            limit 1
+            for update skip locked)
+     and status = 'queued'
+  returning * into v_job;
+  if not found then return null; end if;
+  return to_jsonb(v_job);
+end;
+$$;
+
+-- Atomic lease renewal (#444 slice A): only the current claim
+-- generation with a still-valid lease may extend it. An expired
+-- lease is never revived here; recovery owns it. attempts unchanged.
+create or replace function public.tryon_renew_lease(
+  p_public_id text, p_claim_id text, p_now_ms bigint, p_lease_ms bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_job public.tryon_jobs;
+begin
+  if p_lease_ms is null or p_lease_ms <= 0 then
+    return null;
+  end if;
+  update public.tryon_jobs
+     set lease_until_ms = p_now_ms + p_lease_ms,
+         updated_at_ms = p_now_ms
+   where public_id = p_public_id
+     and status = 'claimed'
+     and claim_id = p_claim_id
+     and lease_until_ms > p_now_ms
   returning * into v_job;
   if not found then return null; end if;
   return to_jsonb(v_job);
@@ -428,9 +517,14 @@ $$;
 -- and updated_at rotation during sweeps. queued -> claimed is NOT a
 -- generic transition: only tryon_claim may claim, so attempts and
 -- the lease are always set atomically with the claim.
+-- No parameter defaults on this 6-arg form: with defaults, a
+-- 5-named-arg PostgREST call would match both overloads below and
+-- Postgres would reject it as ambiguous. The adapter always sends
+-- all six named arguments.
 create or replace function public.tryon_transition(
   p_public_id text, p_from text[], p_patch jsonb,
-  p_claim_id text default null, p_lease_valid_at_ms bigint default null)
+  p_claim_id text, p_lease_valid_at_ms bigint,
+  p_lease_equals_at_ms bigint)
 returns jsonb
 language plpgsql
 security definer
@@ -471,7 +565,8 @@ begin
     end if;
   else
     v_allowed := case
-      when v_current = 'queued'  and v_target in ('cancelled','expired') then true
+      -- queued -> failed: attempts-cap system fail (#444 slice A).
+      when v_current = 'queued'  and v_target in ('cancelled','expired','failed') then true
       when v_current = 'claimed' and v_target in ('queued','result_ready','failed','cancelled','expired') then true
       when v_current = 'result_ready' and v_target in ('done','cancelled','expired') then true
       else false
@@ -552,10 +647,27 @@ begin
      and status = v_current
      and (p_claim_id is null or claim_id = p_claim_id)
      and (p_lease_valid_at_ms is null or lease_until_ms > p_lease_valid_at_ms)
+     -- Lease-generation pin (#444): a stale sweep snapshot must not
+     -- recover a claim that renewed (same claim_id, later lease).
+     and (p_lease_equals_at_ms is null or lease_until_ms = p_lease_equals_at_ms)
   returning * into v_job;
   if not found then return null; end if;
   return to_jsonb(v_job);
 end;
+$$;
+
+-- Compatibility wrapper: a Worker deployed before the lease-
+-- generation pin still calls the 5-arg form during rollout.
+create or replace function public.tryon_transition(
+  p_public_id text, p_from text[], p_patch jsonb,
+  p_claim_id text, p_lease_valid_at_ms bigint)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select public.tryon_transition(
+    p_public_id, p_from, p_patch, p_claim_id, p_lease_valid_at_ms, null);
 $$;
 
 
@@ -1018,7 +1130,11 @@ $$;
 
 revoke execute on function public.tryon_create_job(jsonb) from public, anon, authenticated;
 revoke execute on function public.tryon_claim(text, text, bigint, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_claim(text, text, bigint, bigint, int) from public, anon, authenticated;
+revoke execute on function public.tryon_claim_next(text, bigint, bigint, int) from public, anon, authenticated;
+revoke execute on function public.tryon_renew_lease(text, text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_transition(text, text[], jsonb, text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_transition(text, text[], jsonb, text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) from public, anon, authenticated;
 revoke execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_enroll_device(text, text, bigint) from public, anon, authenticated;
@@ -1035,7 +1151,11 @@ revoke execute on function public.tryon_remove_marker_record(text) from public, 
 revoke execute on function public.tryon_purge_audit(bigint) from public, anon, authenticated;
 grant execute on function public.tryon_create_job(jsonb) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint) to service_role;
+grant execute on function public.tryon_claim(text, text, bigint, bigint, int) to service_role;
+grant execute on function public.tryon_claim_next(text, bigint, bigint, int) to service_role;
+grant execute on function public.tryon_renew_lease(text, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_transition(text, text[], jsonb, text, bigint) to service_role;
+grant execute on function public.tryon_transition(text, text[], jsonb, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) to service_role;
 grant execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) to service_role;
 grant execute on function public.tryon_enroll_device(text, text, bigint) to service_role;

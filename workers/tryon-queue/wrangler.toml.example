@@ -30,6 +30,12 @@ RATE_LIMIT_PER_MINUTE = "120"
 # re-checking it at deployment time. Over the cap: 503, manual queue.
 # MAX_JOBS_PER_DAY = "20"
 # MAX_BYTES_PER_DAY = "209715200"
+# Claim lease (#444 slice A): default 600000 (10 minutes, renewable
+# via /v1/operator/requests/:id/renew). Rollout keeps 7200000 (2h)
+# until the generation side renews, then drops to the default.
+# LEASE_MS = "7200000"
+# Claims per request before system fail (default 3).
+# MAX_ATTEMPTS = "3"
 # One-key kill switch: blocks create/claim/result, keeps cancel/ack.
 # QUEUE_KILL_SWITCH = "1"
 # Server-checkable consent: required by default on the Supabase
@@ -57,7 +63,7 @@ binding = "PHOTOS"
 id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
 # Scheduled sweep: expire queued (7d) / result_ready (3d), recover
-# claim leases (2h), retry pending object deletes.
+# claim leases (LEASE_MS), fail attempts-exhausted, retry deletes.
 [triggers]
 crons = ["*/15 * * * *"]
 

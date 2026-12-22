@@ -63,13 +63,15 @@ test("supabase claim/transition/create go through whitelisted RPCs only", async 
         pending_delete_keys: [], marker_refs: [], attempts: 0 } });
     throw new Error(`unexpected ${url}`);
   });
-  const claimed = await store.claim("tryon-00000001", "claim-1", 100, 7200000);
+  const claimed = await store.claim("tryon-00000001", "claim-1", 100, 600000, 3);
   assert.equal(claimed.status, "claimed");
   assert.match(calls[0].url, /\/rest\/v1\/rpc\/tryon_claim$/);
+  assert.equal(JSON.parse(calls[0].init.body).p_max_attempts, 3);
   const lost = await store.transition("tryon-00000001", ["claimed"],
     { status: "result_ready", evilField: "drop-me" },
     { claimId: "claim-1", leaseValidAt: 200 });
   assert.equal(lost, null);
+  assert.equal(JSON.parse(calls[1].init.body).p_lease_equals_at_ms, null);
   const patch = JSON.parse(calls[1].init.body).p_patch;
   assert.deepEqual(patch, { status: "result_ready" }, "non-whitelisted patch fields dropped");
   const created = await store.create({
@@ -179,7 +181,8 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   assert.ok(!/^\s*create policy/im.test(sql), "no anon/authenticated policies");
   assert.match(sql, /insert into storage\.buckets[\s\S]*'tryon-private', 'tryon-private', false/);
   for (const fn of ["tryon_enroll_device", "tryon_verify_device",
-    "tryon_create_job", "tryon_claim", "tryon_transition",
+    "tryon_create_job", "tryon_claim", "tryon_claim_next",
+    "tryon_renew_lease", "tryon_transition",
     "tryon_upsert_pending_deletes", "tryon_claim_pending_deletes",
     "tryon_complete_pending_deletes", "tryon_grant_consent", "tryon_revoke_consent",
     "tryon_check_consent", "tryon_reserve_usage", "tryon_create_marker",
@@ -191,7 +194,7 @@ test("schema.sql: RLS locked on every table, no policies, RPC state table, TTL c
   }
   // Transition table + terminal states have no outgoing edge.
   // queued -> claimed only via tryon_claim, never the generic transition.
-  assert.match(sql, /v_current = 'queued'\s+and v_target in \('cancelled','expired'\)/);
+  assert.match(sql, /v_current = 'queued'\s+and v_target in \('cancelled','expired','failed'\)/);
   assert.ok(!/v_current = 'queued'[^\n]*'claimed'/.test(sql));
   assert.match(sql, /v_current = 'claimed' and v_target in \('queued','result_ready','failed','cancelled','expired'\)/);
   assert.match(sql, /v_current = 'result_ready' and v_target in \('done','cancelled','expired'\)/);
@@ -289,4 +292,36 @@ test("supabase adapter maps consent flags, stale scopes, marker removal, scrub p
   await store.listExpiredMarkers(1000);
   assert.match(decodeURIComponent(calls.at(-1).url),
     /status\.in\.\(revoked,expired\)/);
+});
+
+test("supabase claimNext/renewLease go through whitelisted RPCs (#444)", async () => {
+  const { store, calls } = makeStore((url) => {
+    if (url.endsWith("tryon_claim_next")) return jsonRes({
+      public_id: "tryon-00000001", status: "claimed", created_at_ms: 1,
+      updated_at_ms: 2, meta: {}, inputs: [], content_hash: "x",
+      pending_delete_keys: [], marker_refs: [], attempts: 1,
+      lease_until_ms: 603000, claim_id: "claim-a",
+    });
+    if (url.endsWith("tryon_renew_lease")) return jsonRes(null);
+    if (url.includes("/tryon_jobs?")) return jsonRes([]);
+    throw new Error(`unexpected ${url}`);
+  });
+  const claimed = await store.claimNext("claim-a", 3000, 600_000, 3);
+  assert.equal(claimed.id, "tryon-00000001");
+  assert.equal(claimed.leaseExpiresAt, 603_000);
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    p_claim_id: "claim-a", p_now_ms: 3000, p_lease_ms: 600_000,
+    p_max_attempts: 3,
+  });
+  assert.equal(
+    await store.renewLease("tryon-00000001", "claim-a", 4000, 600_000), null);
+  assert.deepEqual(JSON.parse(calls[1].init.body), {
+    p_public_id: "tryon-00000001", p_claim_id: "claim-a",
+    p_now_ms: 4000, p_lease_ms: 600_000,
+  });
+  await store.listSweepCandidates(
+    5000, { queuedTtlMs: 100, resultTtlMs: 200, maxAttempts: 3 });
+  assert.ok(decodeURIComponent(calls[2].url)
+    .includes("and(status.eq.queued,attempts.gte.3)"),
+    "queued at-cap records are sweep candidates on Supabase too");
 });

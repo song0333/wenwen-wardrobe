@@ -5,7 +5,8 @@
 // loopback HTTP server, then drives the real CLI as a subprocess through
 // the full circle: create -> list -> claim -> download -> result ->
 // download result -> ack -> deletion audit. Also covers the fail path,
-// the cancel race, and HTTPS enforcement negatives.
+// claim-next + renew (#444 slice A), the cancel race, and HTTPS
+// enforcement negatives.
 //
 // This is local verification only: no Cloudflare, no deployment, no real
 // photos (synthetic magic-byte payloads), no friend upload. Tokens are
@@ -226,6 +227,36 @@ async function main() {
     assert.ok(!existsSync(join(stateDir, failId)));
     assert.ok(!existsSync(join(stateDir, `${failId}.json`)));
     pass("fail 路径：状态 failed，队列与本地照片全删");
+
+    // -------------------------------------- claim-next + renew (#444)
+    const emptyNext = await cliOk(["claim-next"]);
+    assert.ok(emptyNext.stdout.includes("队列为空"));
+    pass("claim-next 空队列正常返回，不报错");
+
+    const nextId = "tryon-0000e2ec";
+    await createRequest(nextId, "person-d", "item-d");
+    const nextOut = await cliOk(["claim-next"]);
+    assert.ok(nextOut.stdout.includes(nextId));
+    const nextStateFile = join(stateDir, `${nextId}.json`);
+    const nextState = JSON.parse(readFileSync(nextStateFile, "utf8"));
+    assert.ok(nextState.claimId);
+    assert.equal(await appStatus(nextId), "claimed");
+    pass("claim-next 原子领取最旧排队请求，claimId 保管在状态文件");
+
+    await new Promise((r) => setTimeout(r, 20));
+    const renewOut = await cliOk(["renew", nextId]);
+    assert.ok(renewOut.stdout.includes("已续租"));
+    const renewedState = JSON.parse(readFileSync(nextStateFile, "utf8"));
+    assert.ok(Date.parse(renewedState.leaseExpiresAt) >
+      Date.parse(nextState.leaseExpiresAt), "lease extended in state file");
+    assert.equal(renewedState.claimId, nextState.claimId,
+      "renewal keeps the same claim generation");
+    pass("renew 续租成功，新租约写回状态文件，claimId 不变");
+
+    await cliOk(["fail", nextId, "--reason", "本地验证收尾，标记失败清照片"]);
+    assert.equal(await appStatus(nextId), "failed");
+    assert.equal(store.objects.size, 0);
+    pass("claim-next 领取的请求可正常 fail 清理");
 
     // ------------------------------------------------ cancel race
     const cancelId = "tryon-0000e2e3";

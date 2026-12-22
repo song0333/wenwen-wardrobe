@@ -6,7 +6,8 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CliError, detectImageType, isInsideGitWorktree, parseArgs, validateBaseUrl,
+  CliError, detectImageType, isInsideGitWorktree, parseArgs,
+  salvageDownloadedPaths, validateBaseUrl,
 } from "./tryon-operator.mjs";
 
 test("https base accepted and normalized", () => {
@@ -89,4 +90,17 @@ test("git worktree detection", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("corrupt state salvage keeps custom-dir photo paths deletable", () => {
+  const raw = '{"id":"tryon-00000001","claimId":"x","downloaded":[' +
+    '{"file":"/tmp/custom/input-0-person.png"},' +
+    '{"file":"/tmp/custom/input-1-item.jpg"}]}garbage{';
+  assert.deepEqual(salvageDownloadedPaths(raw), [
+    { file: "/tmp/custom/input-0-person.png" },
+    { file: "/tmp/custom/input-1-item.jpg" },
+  ]);
+  assert.deepEqual(salvageDownloadedPaths("not json at all"), []);
+  assert.deepEqual(salvageDownloadedPaths('{"file":"/tmp/a\\"b.png"}'),
+    [{ file: '/tmp/a"b.png' }], "escaped quotes survive salvage");
 });
