@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
+import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
@@ -364,9 +365,10 @@ private fun ShuffleDeck(
                     .fillMaxWidth()
                     .onSizeChanged { cardWidthPx = it.width }
                     .graphicsLayer {
-                        // 减少动效保留跟手位移，只关旋转与自动
-                        // 结算动画（Issue #386，与今日入口对齐）。
-                        translationX = offsetX.value
+                        // 减少动效无位移无旋转（Issue #348，与今日
+                        // 入口对齐）：位移只累计判定不画出来，
+                        // 滑动入口与按钮替代都保留。
+                        translationX = if (reducedMotion) 0f else offsetX.value
                         rotationZ = if (reducedMotion) {
                             0f
                         } else {
@@ -462,6 +464,7 @@ private fun ShuffleDeck(
                         viewModel.bumpVersion()
                     },
                     liked = controller.currentLiked,
+                    reduceMotion = reducedMotion,
                     onLikeClick = {
                         val persist = onToggleLikeOutfit
                         val target = !controller.currentLiked
@@ -602,6 +605,7 @@ private fun ShuffleCard(
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
     liked: Boolean,
+    reduceMotion: Boolean = false,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -637,6 +641,7 @@ private fun ShuffleCard(
             photoFileFor = photoFileFor,
             photoHashForItem = photoHashForItem,
             liked = liked,
+            reduceMotion = reduceMotion,
             onLikeClick = onLikeClick,
         )
         ShuffleItemStrip(
@@ -658,6 +663,7 @@ private fun ShuffleHeroPhoto(
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
     liked: Boolean,
+    reduceMotion: Boolean = false,
     onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -748,9 +754,19 @@ private fun ShuffleHeroPhoto(
             contentAlignment = Alignment.Center,
         ) {
             // 收藏圆形托底对齐设计图，亮色白托、暗色深托
+            val likeScale = rememberExpressivePulseScale(
+                active = liked,
+                peak = WenwenTokens.Motion.expressivePeakIcon,
+                reduceMotion = reduceMotion,
+                pulseOnActivateOnly = true,
+            )
             Box(
                 modifier = Modifier
                     .size(28.dp)
+                    .graphicsLayer {
+                        scaleX = likeScale
+                        scaleY = likeScale
+                    }
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = 0.92f))
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),

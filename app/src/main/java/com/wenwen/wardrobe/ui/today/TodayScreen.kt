@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
+import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
@@ -686,10 +687,20 @@ private fun TodayOutfitSection(
                     )
                 }
             }
+            val confirmScale = rememberExpressivePulseScale(
+                active = controller.confirmed,
+                peak = WenwenTokens.Motion.expressivePeakButton,
+                reduceMotion = reduceMotion,
+                pulseOnActivateOnly = true,
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
+                    .graphicsLayer {
+                        scaleX = confirmScale
+                        scaleY = confirmScale
+                    }
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
                         colors.primaryButton.copy(

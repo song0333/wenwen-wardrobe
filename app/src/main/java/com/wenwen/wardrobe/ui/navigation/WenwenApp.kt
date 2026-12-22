@@ -4361,6 +4361,7 @@ fun WenwenApp(
                     state = matchState,
                     controller = matchController,
                     isDemo = demoSession,
+                    reduceMotion = reduceMotion,
                     onRetry = { retryRoomItems() },
                     onSaveOutfit = { request ->
                         // 保存即收藏（Issue #165）：落库成功才报已保存，
