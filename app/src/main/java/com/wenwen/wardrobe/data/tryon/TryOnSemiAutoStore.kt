@@ -300,11 +300,19 @@ class TryOnSemiAutoStore(
     fun savePersonPhoto(jpegBytes: ByteArray) {
         dir.mkdirs()
         val tmp = File(dir, "person-photo.jpg.tmp")
+        val backup = File(dir, "person-photo.jpg.bak")
         tmp.writeBytes(jpegBytes)
+        // 先把旧照挪到备份再换新照（Issue #437 终审 P1）：换入失败
+        // 恢复旧照，绝不先删旧照再赌改名成功。
+        backup.delete()
+        val hadOld = personPhotoFile.exists() &&
+            personPhotoFile.renameTo(backup)
         if (!tmp.renameTo(personPhotoFile)) {
-            personPhotoFile.delete()
-            check(tmp.renameTo(personPhotoFile)) { "人物照保存失败" }
+            tmp.delete()
+            if (hadOld) backup.renameTo(personPhotoFile)
+            check(false) { "人物照保存失败" }
         }
+        backup.delete()
     }
 
     @Synchronized

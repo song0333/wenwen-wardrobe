@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import android.content.ContentResolver
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +44,26 @@ import java.io.File
 fun isSuspectedScreenshotName(name: String?): Boolean {
     val lower = name?.lowercase().orEmpty()
     return "screenshot" in lower || "截图" in lower || "截屏" in lower
+}
+
+/**
+ * 内容 URI 的真实显示名（Issue #437 终审 P2）：lastPathSegment 对
+ * 相册/文件提供器常是数字 id，疑似截图判断先查 DISPLAY_NAME，
+ * 查不到回退 lastPathSegment。只在本机判断，不记录文件名。
+ */
+fun displayNameOf(resolver: ContentResolver, uri: Uri): String? {
+    val fromProvider = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else {
+                    null
+                }
+            }
+    }.getOrNull()
+    return fromProvider ?: uri.lastPathSegment
 }
 
 /** 人物照缩略图（Issue #437）：读不到显示占位，不空白不崩。 */

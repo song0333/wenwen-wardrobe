@@ -47,6 +47,7 @@ import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.tryon.PersonPhotoPreviewDialog
 import com.wenwen.wardrobe.ui.tryon.PersonPhotoThumbnail
+import com.wenwen.wardrobe.ui.tryon.displayNameOf
 import com.wenwen.wardrobe.ui.tryon.isSuspectedScreenshotName
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
@@ -712,8 +713,9 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             } else {
                 // 先预览确认再落槽（Issue #437），取消保留旧照。
                 pendingPersonBytes = bytes
-                pendingPersonSuspect =
-                    isSuspectedScreenshotName(uri.lastPathSegment)
+                pendingPersonSuspect = isSuspectedScreenshotName(
+                    displayNameOf(context.contentResolver, uri),
+                )
                 showPersonPreview = true
             }
         }

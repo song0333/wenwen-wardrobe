@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe
 
+import com.wenwen.wardrobe.data.tryon.SecretCipher
+import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.tryon.isSuspectedScreenshotName
@@ -7,6 +9,8 @@ import com.wenwen.wardrobe.ui.tryon.tryOnEntryState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.io.File
+import java.nio.file.Files
 import org.junit.Test
 
 /** Issue #437：入口三态 label 与落地 tab 一致，截图疑似提示。 */
@@ -43,5 +47,33 @@ class TryOnEntry437Test {
         assertTrue(isSuspectedScreenshotName("截屏2026.png"))
         assertFalse(isSuspectedScreenshotName("IMG_20261222.jpg"))
         assertFalse(isSuspectedScreenshotName(null))
+    }
+
+    @Test fun personPhotoReplaceAndFailureKeepsOld() {
+        // 终审 P1：换照成功新照落槽；保存失败旧照保留不被先删。
+        val root = Files.createTempDirectory("person-photo-437").toFile()
+        val cipher = object : SecretCipher {
+            override fun encrypt(plain: String): String = plain
+            override fun decrypt(cipherText: String): String = cipherText
+        }
+        val store = TryOnSemiAutoStore(root, cipher)
+        store.savePersonPhoto(byteArrayOf(1, 2, 3))
+        store.savePersonPhoto(byteArrayOf(4, 5, 6, 7))
+        assertTrue(
+            store.personPhotoFile.readBytes()
+                .contentEquals(byteArrayOf(4, 5, 6, 7)),
+        )
+        val dir = store.personPhotoFile.parentFile!!
+        dir.setWritable(false)
+        try {
+            runCatching { store.savePersonPhoto(byteArrayOf(9)) }
+        } finally {
+            dir.setWritable(true)
+        }
+        assertTrue(
+            store.personPhotoFile.readBytes()
+                .contentEquals(byteArrayOf(4, 5, 6, 7)),
+        )
+        root.deleteRecursively()
     }
 }

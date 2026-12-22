@@ -128,7 +128,14 @@ class TryOnSemiAutoController(
         }
         val changed = hasStaleMarker && currentMarker == null
         photoEpoch++
-        store.savePersonPhoto(jpegBytes)
+        try {
+            store.savePersonPhoto(jpegBytes)
+        } catch (e: Exception) {
+            // 保存失败旧照保留（Issue #437 终审 P1），如实报失败不崩。
+            return@synchronized Outcome.Failed(
+                "人物照没存上，原来的还在，再试一次。",
+            )
+        }
         if (!changed) {
             Outcome.Ok("人物照已存到本机。")
         } else {

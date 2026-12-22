@@ -420,8 +420,9 @@ fun TryOnScreen(
             }
             // 先预览确认再落槽（Issue #437），取消保留旧照。
             pendingPersonBytes = bytes
-            pendingPersonSuspect =
-                isSuspectedScreenshotName(uri.lastPathSegment)
+            pendingPersonSuspect = isSuspectedScreenshotName(
+                queryDisplayName(context, uri) ?: uri.lastPathSegment,
+            )
             showPersonPreview = true
         }
     }
