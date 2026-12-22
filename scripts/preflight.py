@@ -138,6 +138,9 @@ def main():
             blocked.append(("ARTIFACT_SET", "四件套不一致：catalog/磁盘PNG/capture引用/manifest "
                             "任一对不上。修复：python3 scripts/screenshot-baseline-manifest.py --write "
                             "后逐张核对差异再提交"))
+        if not run_check("test-screenshot-baseline-manifest", "ARTIFACT_SET",
+                         ["python3", "scripts/test-screenshot-baseline-manifest.py"], results):
+            blocked.append(("ARTIFACT_SET", "截图治理守卫自测失败（版本漂移/阈值/零清单口径），见上方输出"))
         if not run_check("check-screenshot-size", "ARTIFACT_SET",
                          ["python3", "scripts/check-screenshot-size.py"], results):
             blocked.append(("ARTIFACT_SET", "截图尺寸不合规，见上方输出"))

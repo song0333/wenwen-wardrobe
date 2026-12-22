@@ -191,7 +191,7 @@ class ScreenshotTest {
         composeRule.onRoot().captureRoboImage(
             filePath = filePath,
             roborazziOptions = RoborazziOptions(
-                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
             ),
         )
     }
@@ -3196,7 +3196,7 @@ MyOutfitsShot(
         roots[roots.fetchSemanticsNodes().lastIndex].captureRoboImage(
             filePath = filePath,
             roborazziOptions = RoborazziOptions(
-                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
             ),
         )
     }

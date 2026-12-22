@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 性能截图治理收口：版本漂移守卫与阈值零差异统一（Issue #358）
+
+- 改了什么：FREEZE 文档 Roborazzi 登记版本 1.32.0 修正为实际依赖 1.76.0（#388 升级后未同步）；截图判定阈值统一零差异，ScreenshotTest 与 AsyncPhotoScreenshotTest 三处 changeThreshold 0.01f 改 0f，与 replay 双遍逐字节口径一致，ci-spec 通用 0.1%/0.5% 分屏阈值与 TEST-PLAN verify 表述同步收敛，今日整屏图本地通道差口径是整屏范围不混用；scripts/screenshot-baseline-manifest.py --check 新增治理守卫：Roborazzi 根插件/应用依赖/FREEZE 登记版本一致、FREEZE 张数与 expectedImageCount 一致、changeThreshold 全 0f、catalog 与 capture 引用非空，解析不到明确失败，自测 scripts/test-screenshot-baseline-manifest.py 接 CI Screenshot tests 与 preflight。基准图零重录（184 张不变）。执行缓存不建冷热台账、异常时按 run 日志归因；真机预算实测随 1.0 前双机全量自检，不冒充已测；欠基准随对应页面 PR 补。
+- 为什么改：#358 四条子验收中清单完整性与环境证据已基本闭合，剩余版本漂移与阈值双口径只登记未统一；靠人工记版本还会再漂，须机器守卫。
+- 影响页面：无界面变化，截图测试与 CI 判定口径收紧（不放宽）。合入不发版。
+- 谁确认：用户 2026-12-23 批准自有仓库开发第二波 #358。
+- 关联 PR：本 PR（Closes #358）。
+
 ## 2026-12-23 字体对齐收口：三档基准、漏接修复与 TalkBack 去重（Issue #122）
 
 - 改了什么：补主题页 80% 亮暗与今日/衣橱/搭配/详情 140% 内容页亮暗共 10 张截图基准（174 到 184，四件套同步，theme-font 专项校验扩到 80/100/140 六张）；修复长按预览与选择器单品名/详情/状态行 scaledContent 真漏接，内容/界面分类清单登记 docs/pr-evidence/122-font-scale-evidence.md；滑杆视觉标签、当前百分比与刻度文案退出语义树，TalkBack 只由滑杆播报名称、当前值与量程一次；系统 fontScale 叠加口径定版为不设应用内上限、不钳制系统倍率，系统 1.3 叠加应用 140% 测试钉住滑杆与预览可达。未改 DesignTokens 字号、未新增档位。
