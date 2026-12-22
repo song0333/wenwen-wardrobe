@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 终审前自查清单与两段终审（Issue #454）
+
+- 改了什么：新增 docs/SELF-CHECK-CHECKLIST.md 并入 docs/INDEX.md 协作流程段，沉淀四类自查与两段终审；bootstrap 定义为维护者本地工具建会话（不入仓）。
+- 为什么改：用户批准新增提效项，终审 P1 多为可自查类型。
+- 影响页面：无，合入不发版。
+- 谁确认：用户 2026-12-22 批准。
+- 关联 PR：本 PR（Refs #454）。
+
 ## 2026-12-22 统一录截图工作流（Issue #451）
 
 - 改了什么：新增 record-screenshots.yml（仅 main workflow_dispatch、固定目标 SHA、只读权限、并发互斥、artifact 14 天、逐图差异报告）、scripts/record-report.py、pr-link-check workflow-hygiene 步拦截临时工作流。
