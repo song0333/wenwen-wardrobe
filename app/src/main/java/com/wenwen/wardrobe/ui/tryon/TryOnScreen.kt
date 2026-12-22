@@ -197,9 +197,19 @@ fun TryOnScreen(
     var pageState by remember(semiAuto) { mutableStateOf<TryOnPageState?>(null) }
     var showConsent by remember(semiAuto) { mutableStateOf(false) }
     var pendingSemiUpload by remember(semiAuto) { mutableStateOf(false) }
+    // 人物照预览确认（Issue #437）：待确认新照只在内存，确认才落槽。
+    var hasPersonPhoto by remember(semiAuto) { mutableStateOf(false) }
+    var showPersonPreview by remember(semiAuto) { mutableStateOf(false) }
+    var pendingPersonBytes by remember(semiAuto) {
+        mutableStateOf<ByteArray?>(null)
+    }
+    var pendingPersonSuspect by remember(semiAuto) { mutableStateOf(false) }
     LaunchedEffect(semiAuto) {
         if (semiAuto != null) {
             semiRecords = withContext(Dispatchers.IO) { semiAuto.records() }
+            hasPersonPhoto = withContext(Dispatchers.IO) {
+                semiAuto.hasPersonPhoto()
+            }
             // 到期前 7 天提醒（Issue #402）：只提示不阻断使用。
             val freshness = withContext(Dispatchers.IO) {
                 semiAuto.configFreshness(System.currentTimeMillis())
@@ -398,28 +408,47 @@ fun TryOnScreen(
             return@rememberLauncherForActivityResult
         }
         queueScope.launch {
-            val savedMessage = withContext(Dispatchers.IO) {
-                val bytes = context.contentResolver.openInputStream(uri)?.use {
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use {
                     TryOnPhotoPreparer.prepareStream(it)
                 }
-                if (bytes != null) {
-                    when (val outcome = semi.savePersonPhoto(bytes)) {
-                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
-                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
-                    }
-                } else {
-                    null
-                }
             }
-            if (savedMessage == null) {
+            if (bytes == null) {
                 queueNotice = "这张人物照读不出来，换一张再试。"
                 pendingSemiUpload = false
                 return@launch
             }
-            queueNotice = savedMessage + "可以在隐私与数据里更换或删除。"
-            if (pendingSemiUpload) {
-                pendingSemiUpload = false
-                startSemiUpload()
+            // 先预览确认再落槽（Issue #437），取消保留旧照。
+            pendingPersonBytes = bytes
+            pendingPersonSuspect =
+                isSuspectedScreenshotName(uri.lastPathSegment)
+            showPersonPreview = true
+        }
+    }
+    fun confirmPendingPersonPhoto() {
+        val semi = semiAuto ?: return
+        val bytes = pendingPersonBytes ?: return
+        queueScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                semi.savePersonPhoto(bytes)
+            }
+            pendingPersonBytes = null
+            pendingPersonSuspect = false
+            showPersonPreview = false
+            when (outcome) {
+                is TryOnSemiAutoController.Outcome.Ok -> {
+                    hasPersonPhoto = true
+                    queueNotice = outcome.message +
+                        "可以在隐私与数据里更换或删除。"
+                    if (pendingSemiUpload) {
+                        pendingSemiUpload = false
+                        startSemiUpload()
+                    }
+                }
+                is TryOnSemiAutoController.Outcome.Failed -> {
+                    queueNotice = outcome.message
+                    pendingSemiUpload = false
+                }
             }
         }
     }
@@ -502,6 +531,26 @@ fun TryOnScreen(
             }
             reloadSemi()
         }
+    }
+    if (showPersonPreview && semiAuto != null) {
+        PersonPhotoPreviewDialog(
+            currentFile = semiAuto.personPhotoFile(),
+            pendingBytes = pendingPersonBytes,
+            suspectedScreenshot = pendingPersonSuspect,
+            onReselect = {
+                pendingPersonBytes = null
+                pendingPersonSuspect = false
+                showPersonPreview = false
+                personPhotoLauncher.launch("image/*")
+            },
+            onConfirm = { confirmPendingPersonPhoto() },
+            onDismiss = {
+                pendingPersonBytes = null
+                pendingPersonSuspect = false
+                showPersonPreview = false
+                pendingSemiUpload = false
+            },
+        )
     }
     if (showConsent) {
         TryOnConsentDialog(
@@ -725,6 +774,20 @@ fun TryOnScreen(
                 } else {
                     null
                 },
+                personPhotoFile = semiAuto?.personPhotoFile(),
+                hasPersonPhoto = hasPersonPhoto,
+                onPersonPhotoClick = if (semiAuto != null) {
+                    {
+                        if (hasPersonPhoto) {
+                            pendingPersonBytes = null
+                            showPersonPreview = true
+                        } else {
+                            personPhotoLauncher.launch("image/*")
+                        }
+                    }
+                } else {
+                    null
+                },
                 importedResult = manualQueue?.let { queue ->
                     queueRequests
                         .filter {
@@ -821,6 +884,9 @@ private fun TryOnContent(
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     generationAvailable: Boolean = false,
     onShareManualQueue: (() -> Unit)? = null,
+    personPhotoFile: File? = null,
+    hasPersonPhoto: Boolean = false,
+    onPersonPhotoClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -954,6 +1020,13 @@ private fun TryOnContent(
             onItemClick = { item -> onOpenItem(item.id) },
             modifier = Modifier.weight(1f),
         )
+        if (onPersonPhotoClick != null) {
+            PersonPhotoRow(
+                file = personPhotoFile,
+                hasPhoto = hasPersonPhoto,
+                onClick = onPersonPhotoClick,
+            )
+        }
         // 次级行：就穿这套、换一套、收藏压缩一行，触摸目标 44dp。
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -107,7 +107,9 @@ import com.wenwen.wardrobe.ui.tryon.TryOnResultWriteback
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
+import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
 import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
+import com.wenwen.wardrobe.ui.tryon.tryOnEntryState
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
 import com.wenwen.wardrobe.data.backup.BackupConflictChoice
@@ -452,6 +454,7 @@ fun WenwenApp(
     // 点收藏/喜欢卡进试穿时所选的那一套（Issue #167/#168）：试穿页
     // 展示所选搭配，不拿今日搭配顶替；离开收藏/喜欢/试穿流程后清掉。
     var tryOnSelectedOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
+    var tryOnLandingMode by remember { mutableStateOf<TryOnViewMode?>(null) }
     var tryOnFinalizeError by remember { mutableStateOf<String?>(null) }
     // 喜欢页真数据（Issue #168）：单独观察喜欢流只认 isLiked，与收藏
     // 双列表不合并；失败单独记保留上一份，重新读取真重订喜欢流与单品流。
@@ -3690,7 +3693,18 @@ fun WenwenApp(
     }
     // 进试穿统一带当前套（Issue #233）：今日滑到的套、搭配当前套、
     // 收藏/喜欢所选套都走这里，已保存同套的收藏/喜欢/试穿图标记补齐。
-    fun openTryOn(outfit: TodayOutfit) {
+    // 搭配页入口状态真实来源（Issue #437）：进搭配页时读一次
+    // 半自动请求记录，label 只认真实活动单与已保存结果图。
+    var tryOnEntryRecords by remember {
+        mutableStateOf<List<com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord>>(
+            emptyList(),
+        )
+    }
+    fun openTryOn(
+        outfit: TodayOutfit,
+        landing: TryOnViewMode? = null,
+    ) {
+        tryOnLandingMode = landing
         val itemIds = outfit.items.map { it.id }
         val saved = roomOutfits?.firstOrNull {
             it.deletedAt == null &&
@@ -3710,6 +3724,13 @@ fun WenwenApp(
         navigator.navigate(WenwenRoute.TryOn)
     }
     val route = navState.currentEntry.route
+    LaunchedEffect(route, tryOnSemiAuto) {
+        if (route == WenwenRoute.Match) {
+            tryOnEntryRecords = withContext(Dispatchers.IO) {
+                tryOnSemiAuto.records()
+            }
+        }
+    }
     LaunchedEffect(route) {
         // 定版/单品详情是试穿的下级页，回来仍是同一套（Issue #233）。
         if (route != WenwenRoute.TryOn && route != WenwenRoute.MyOutfits &&
@@ -3983,7 +4004,7 @@ fun WenwenApp(
                     } else {
                         TryOnUiState.Content(
                             outfits = tryOnOutfits,
-                            initialMode = if (hasTryOnPhoto) {
+                            initialMode = tryOnLandingMode ?: if (hasTryOnPhoto) {
                                 TryOnViewMode.ON_BODY
                             } else {
                                 TryOnViewMode.EXPLODED
@@ -4322,6 +4343,21 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.ItemSelector)
                     },
                     onOpenTryOn = { outfit -> openTryOn(outfit) },
+                    tryOnEntryFor = { outfitId, itemIds ->
+                        val hasResult = roomOutfits?.any {
+                            it.deletedAt == null &&
+                                it.itemIds.toSet() == itemIds.toSet() &&
+                                !it.tryOnPhotoHash.isNullOrBlank()
+                        } == true
+                        val hasActive = outfitId != null &&
+                            tryOnEntryRecords.any {
+                                it.outfitId == outfitId && it.state.isActive
+                            }
+                        tryOnEntryState(hasResult, hasActive)
+                    },
+                    onOpenTryOnEntry = { outfit, entry ->
+                        openTryOn(outfit, entry.landing)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ItemDetail) {

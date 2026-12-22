@@ -45,6 +45,9 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.tryon.PersonPhotoPreviewDialog
+import com.wenwen.wardrobe.ui.tryon.PersonPhotoThumbnail
+import com.wenwen.wardrobe.ui.tryon.isSuspectedScreenshotName
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
@@ -689,27 +692,30 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         personCache = snapshot.second.first
         itemCache = snapshot.second.second
     }
+    var showPersonPreview by remember(semiAuto) { mutableStateOf(false) }
+    var pendingPersonBytes by remember(semiAuto) {
+        mutableStateOf<ByteArray?>(null)
+    }
+    var pendingPersonSuspect by remember(semiAuto) { mutableStateOf(false) }
     val personLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val savedMessage = withContext(Dispatchers.IO) {
-                val bytes = context.contentResolver.openInputStream(uri)?.use {
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use {
                     TryOnPhotoPreparer.prepareStream(it)
                 }
-                if (bytes != null) {
-                    when (val outcome = semiAuto.savePersonPhoto(bytes)) {
-                        is TryOnSemiAutoController.Outcome.Ok -> outcome.message
-                        is TryOnSemiAutoController.Outcome.Failed -> outcome.message
-                    }
-                } else {
-                    null
-                }
             }
-            notice = savedMessage?.plus("上传前会再压缩并去掉位置信息。")
-                ?: "这张人物照读不出来，换一张再试。"
-            refreshKey++
+            if (bytes == null) {
+                notice = "这张人物照读不出来，换一张再试。"
+            } else {
+                // 先预览确认再落槽（Issue #437），取消保留旧照。
+                pendingPersonBytes = bytes
+                pendingPersonSuspect =
+                    isSuspectedScreenshotName(uri.lastPathSegment)
+                showPersonPreview = true
+            }
         }
     }
     // 配置文件导入（Issue #402）：选本地文件，内容解析加验签为准，
@@ -889,10 +895,60 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     SettingsRowGap()
     SettingsCardRow(
         title = "人物照",
-        description = if (hasPerson) "已存本机，点按更换" else "还没选，点按选择",
+        description = if (hasPerson) "已存本机，点按预览或更换" else "还没选，点按选择",
         showChevron = true,
-        onClick = { personLauncher.launch("image/*") },
+        onClick = {
+            if (hasPerson) {
+                pendingPersonBytes = null
+                showPersonPreview = true
+            } else {
+                personLauncher.launch("image/*")
+            }
+        },
+        leadingContent = {
+            PersonPhotoThumbnail(
+                file = if (hasPerson) semiAuto.personPhotoFile() else null,
+            )
+        },
     )
+    if (showPersonPreview) {
+        PersonPhotoPreviewDialog(
+            currentFile = semiAuto.personPhotoFile(),
+            pendingBytes = pendingPersonBytes,
+            suspectedScreenshot = pendingPersonSuspect,
+            onReselect = {
+                pendingPersonBytes = null
+                pendingPersonSuspect = false
+                showPersonPreview = false
+                personLauncher.launch("image/*")
+            },
+            onConfirm = {
+                val bytes = pendingPersonBytes
+                pendingPersonBytes = null
+                pendingPersonSuspect = false
+                showPersonPreview = false
+                if (bytes != null) {
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            semiAuto.savePersonPhoto(bytes)
+                        }
+                        notice = when (outcome) {
+                            is TryOnSemiAutoController.Outcome.Ok ->
+                                outcome.message + "上传前会再压缩并去掉位置信息。"
+                            is TryOnSemiAutoController.Outcome.Failed ->
+                                outcome.message
+                        }
+                        refreshKey++
+                    }
+                }
+            },
+            onDismiss = {
+                pendingPersonBytes = null
+                pendingPersonSuspect = false
+                showPersonPreview = false
+            },
+        )
+    }
     if (hasPerson) {
         SettingsRowGap()
         SettingsCardRow(

@@ -177,6 +177,7 @@ internal fun SettingsCardRow(
     onSwitchChange: ((Boolean) -> Unit)? = null,
     selected: Boolean? = null,
     onClick: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val interaction = when {
@@ -214,6 +215,10 @@ internal fun SettingsCardRow(
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
