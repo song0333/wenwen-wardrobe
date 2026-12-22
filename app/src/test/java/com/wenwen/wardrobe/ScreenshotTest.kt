@@ -1537,6 +1537,14 @@ MyOutfitsShot(
                     photoFileFor = { hash ->
                         if (hash == "hash-real-top") photoFile else null
                     },
+                    // 搭配上下文特殊格（Issue #441）进基准：留空/AI 挑第一行
+                    onLeaveEmpty = { true },
+                    onAiPick = {
+                        com.wenwen.wardrobe.ui.flowselector.SelectorAiPickResult(
+                            itemId = "real-top",
+                            reason = "按这套的风格，AI 挑了「我的针织衫」。",
+                        )
+                    },
                 )
             }
         }

@@ -51,15 +51,14 @@ class FlowSelectorHostScreenTest {
         )
     }
 
-    @Test fun lockedSlotRefusesSelector() {
+    @Test fun lockedSlotManualSelectorAllowed() {
         launchToMatch()
-        // 上衣已锁定，点行不进 18
+        // Issue #441：锁定只防自动改，亲手点锁定行进选择页换/留空/AI 挑
         composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定")
             .performClick()
-        composeRule.onNodeWithText("选择单品").assertIsDisplayed()
-        assertTrue(
-            composeRule.onAllNodesWithText("换一件上衣").fetchSemanticsNodes().isEmpty(),
-        )
+        composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
+        composeRule.onNodeWithText("不穿这一件").assertIsDisplayed()
+        composeRule.onNodeWithText("让 AI 挑一件").assertIsDisplayed()
     }
 
     @Test fun shuffleLockDrawerAppliesAndReturns() {

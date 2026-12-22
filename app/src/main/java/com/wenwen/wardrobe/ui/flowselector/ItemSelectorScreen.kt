@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -111,6 +113,17 @@ fun ItemSelectorScreen(
      */
     savedDraft: SelectorSavedState? = null,
     onDraftChange: (SelectorSavedState) -> Unit = {},
+    /**
+     * 亲手留空（Issue #441）：返回是否回写成功，成功宿主返回搭配页。
+     * 缺省不显示特殊格（非搭配上下文）。
+     */
+    onLeaveEmpty: (() -> Boolean)? = null,
+    /**
+     * 让 AI 挑一件（Issue #441）：宿主按当前这套挑本部位，成功返回
+     * 填入单品与一句话理由（选中态同步到挑中件），返回空表示没挑成。
+     * 缺省不显示特殊格。
+     */
+    onAiPick: (() -> SelectorAiPickResult?)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val state = initialState
@@ -169,6 +182,7 @@ fun ItemSelectorScreen(
     }
     @Suppress("UNUSED_EXPRESSION") snapshot
     var submitError by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
+    var aiPickReason by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
@@ -184,7 +198,7 @@ fun ItemSelectorScreen(
     ) {
         WenwenSecondaryHeader(
             title = "换一件$targetSlotLabel",
-            subtitle = "已锁定部位不动",
+            subtitle = if (targetLocked) "已锁定只防自动改，亲手换也行" else "亲手换、留空、AI 挑都行",
             onBack = onBack,
             isDemo = isDemo,
         )
@@ -229,6 +243,67 @@ fun ItemSelectorScreen(
                 Spacer(Modifier.weight(1f))
             }
             is SelectorUiState.Content -> {
+                if (onLeaveEmpty != null || onAiPick != null) {
+                    // 第一行两个特殊格（Issue #441）：留空与 AI 挑，
+                    // 搭配条不加叉号，入口只在这里。
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        if (onLeaveEmpty != null) {
+                            SelectorSpecialCell(
+                                title = "不穿这一件",
+                                subtitle = "留空",
+                                contentDescription = "不穿这一件，$targetSlotLabel 留空",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    submitError = if (onLeaveEmpty()) {
+                                        null
+                                    } else {
+                                        "没留成，搭配没变，再试一次"
+                                    }
+                                },
+                            )
+                        }
+                        if (onAiPick != null) {
+                            SelectorSpecialCell(
+                                title = "让 AI 挑一件",
+                                subtitle = "按这套推荐",
+                                contentDescription = "让 AI 挑一件$targetSlotLabel，按这套推荐",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val pick = onAiPick()
+                                    if (pick != null) {
+                                        // 同步失败（挑中件不在本页池）清旧选择，
+                                        // 就换这件禁用，AI 结果不被旧选择覆盖。
+                                        if (!controller.forceSelect(pick.itemId)) {
+                                            controller.clearSelection()
+                                        }
+                                        bump()
+                                        aiPickReason = pick.reason
+                                        submitError = null
+                                    } else {
+                                        // 失败清掉上一轮成功理由（终审 P1），
+                                        // 失败态不与旧成功态同屏。
+                                        aiPickReason = null
+                                        submitError = "这个部位暂时没有合适的，搭配没变，再试一次"
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (aiPickReason != null) {
+                    Text(
+                        aiPickReason.orEmpty(),
+                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        color = colors.textSecondary,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                    SelectorSecondaryButton(text = "回搭配看看", onClick = onBack)
+                    Spacer(Modifier.height(12.dp))
+                }
                 if (s.warning != null) {
                     Text(
                         s.warning,
@@ -346,6 +421,46 @@ fun ItemSelectorScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * 选择页特殊格（Issue #441）：留空 / AI 挑，与单品卡同宽同圆角，
+ * 文字两行完整显示，140% 字体不截断，热区不小于最小触摸目标。
+ */
+@Composable
+private fun SelectorSpecialCell(
+    title: String,
+    subtitle: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = modifier
+            .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                title,
+                style = WenwenTokens.Typography.body,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                subtitle,
+                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
