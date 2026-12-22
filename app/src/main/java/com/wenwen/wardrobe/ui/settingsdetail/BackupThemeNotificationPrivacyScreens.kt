@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -379,17 +380,21 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // 视觉标签与百分比只给眼睛看：滑杆 contentDescription/stateDescription
+            // 已播报名称与当前值，重复节点会让 TalkBack 连读三遍（Issue #122b）。
             Text(
                 "内容字体大小",
                 style = WenwenTokens.Typography.caption.copy(
                     fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                 ),
                 color = colors.textPrimary,
+                modifier = Modifier.clearAndSetSemantics {},
             )
             Text(
                 "$normalized%",
                 style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.accentCamel,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
         Slider(
@@ -410,7 +415,8 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
                 },
         )
         // 100% 在量程三分之一处（中点是 110%），按数值位置对齐，不居中。
-        Row(Modifier.fillMaxWidth()) {
+        // 刻度文案同理退出语义树，量程由滑杆 range 语义播报（Issue #122b）。
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             Text("80%", style = WenwenTokens.Typography.label, color = colors.textSecondary)
             Spacer(Modifier.weight(1f))
             Text("100%", style = WenwenTokens.Typography.label, color = colors.textSecondary)

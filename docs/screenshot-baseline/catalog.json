@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 174,
+  "expectedImageCount": 184,
   "coreGateCount": 64,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
@@ -507,6 +507,28 @@
       "origin": "existing"
     },
     {
+      "path": "app/src/test/screenshots/item-detail-font140-dark.png",
+      "producer": "ScreenshotTest.itemDetailFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-font140-light.png",
+      "producer": "ScreenshotTest.itemDetailFont140Light",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
+    },
+    {
       "path": "app/src/test/screenshots/item-detail-light.png",
       "producer": "ScreenshotTest.itemDetailLight",
       "group": "衣橱",
@@ -688,6 +710,28 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/match-font140-dark.png",
+      "producer": "ScreenshotTest.matchFont140Dark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
+    },
+    {
+      "path": "app/src/test/screenshots/match-font140-light.png",
+      "producer": "ScreenshotTest.matchFont140Light",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
     },
     {
       "path": "app/src/test/screenshots/match-loading-dark.png",
@@ -1063,6 +1107,17 @@
       "origin": "existing"
     },
     {
+      "path": "app/src/test/screenshots/theme-font-dark-80.png",
+      "producer": "ScreenshotTest.themeFontDark80",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=80"
+    },
+    {
       "path": "app/src/test/screenshots/theme-font-light-100.png",
       "producer": "ScreenshotTest.themeFontLight100",
       "group": "设置",
@@ -1084,6 +1139,17 @@
         "typography"
       ],
       "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-light-80.png",
+      "producer": "ScreenshotTest.themeFontLight80",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=80"
     },
     {
       "path": "app/src/test/screenshots/today-content-dark.png",
@@ -1152,6 +1218,28 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
+    },
+    {
+      "path": "app/src/test/screenshots/today-font140-dark.png",
+      "producer": "ScreenshotTest.todayFont140Dark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
+    },
+    {
+      "path": "app/src/test/screenshots/today-font140-light.png",
+      "producer": "ScreenshotTest.todayFont140Light",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
     },
     {
       "path": "app/src/test/screenshots/today-loading-dark.png",
@@ -1571,6 +1659,28 @@
         "overlay"
       ],
       "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-font140-dark.png",
+      "producer": "ScreenshotTest.wardrobeFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-font140-light.png",
+      "producer": "ScreenshotTest.wardrobeFont140Light",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-loading-dark.png",

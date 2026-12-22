@@ -250,19 +250,19 @@ jobs:
         # 同口径，CI 渲染 27 页亮暗 100/140 四张候选图覆盖工作区基准
         # 今日 scaffold 依赖真实日期不进逐字节门禁，整屏证据走同环境
         # base/head 成对 AVD 录图（PR 描述记录 run 与差异数）。
-        # 路径，再与提交基准逐字节比对，任一变化判失败并上传候选图。
+        # 路径，再与提交基准逐字节比对，任一变化判失败并上传候选图（#122a 扩到 80/100/140 六张）。
         # 先删原路径基准：渲染没写出候选图时 cmp 直接失败，证明候选图
         # 确由本步生成，不是拿原基准自比。
         run: |
-          for f in theme-font-light-100 theme-font-dark-100 theme-font-light-140 theme-font-dark-140; do
+          for f in theme-font-light-80 theme-font-dark-80 theme-font-light-100 theme-font-dark-100 theme-font-light-140 theme-font-dark-140; do
             cp "app/src/test/screenshots/$f.png" "/tmp/$f-baseline.png"
             rm "app/src/test/screenshots/$f.png"
           done
-          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight140" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark140" --no-daemon --no-build-cache --rerun-tasks
-          for f in theme-font-light-100 theme-font-dark-100 theme-font-light-140 theme-font-dark-140; do
+          ./gradlew :app:recordRoborazziDebug --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight80" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark80" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark100" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontLight140" --tests "com.wenwen.wardrobe.ScreenshotTest.themeFontDark140" --no-daemon --no-build-cache --rerun-tasks
+          for f in theme-font-light-80 theme-font-dark-80 theme-font-light-100 theme-font-dark-100 theme-font-light-140 theme-font-dark-140; do
             cmp "/tmp/$f-baseline.png" "app/src/test/screenshots/$f.png"
           done
-          echo "主题字体亮暗 100/140 候选图与提交基准逐字节一致"
+          echo "主题字体亮暗 80/100/140 候选图与提交基准逐字节一致"
           cp /tmp/theme-font-light-140-baseline.png /tmp/theme-font-mutated.png
           printf '\x00' | dd of=/tmp/theme-font-mutated.png bs=1 seek=100 conv=notrunc status=none
           if cmp -s /tmp/theme-font-light-140-baseline.png /tmp/theme-font-mutated.png; then
@@ -505,7 +505,7 @@ jobs:
               print(f"{label}: diff={len(diff)}")
               for n in diff: print("DIFF", label, n)
               fail = fail or bool(diff)
-          if len(base) != 174 or len(p1) != 174 or len(p2) != 174:
+          if len(base) != 184 or len(p1) != 184 or len(p2) != 184:
               print(f"count mismatch baseline={len(base)} pass1={len(p1)} pass2={len(p2)}")
               fail = True
           sys.exit(1 if fail else 0)
@@ -518,7 +518,7 @@ jobs:
           unexpected="$(git status --porcelain --untracked-files=all | grep '^??' \
             | grep -vE 'docs/pr-evidence/(365-after-(light|dark)|tryon-import-(confirm|failure)-(light|dark))\.png' || true)"
           if [ -n "$unexpected" ]; then echo "unexpected untracked: $unexpected" >&2; exit 1; fi
-          echo "Screenshot replay 双跑 174 张逐字节一致，无仓库副作用"
+          echo "Screenshot replay 双跑 184 张逐字节一致，无仓库副作用"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

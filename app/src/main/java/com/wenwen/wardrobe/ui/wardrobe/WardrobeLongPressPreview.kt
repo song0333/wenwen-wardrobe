@@ -52,7 +52,9 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import java.io.File
 import kotlinx.coroutines.launch
@@ -147,14 +149,16 @@ internal fun WardrobeLongPressPreview(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         entry.name,
-                        style = WenwenTokens.Typography.titleSmall,
+                        style = WenwenTokens.Typography.titleSmall
+                            .scaledContent(LocalContentFontScale.current),
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         entry.detail,
-                        style = WenwenTokens.Typography.caption,
+                        style = WenwenTokens.Typography.caption
+                            .scaledContent(LocalContentFontScale.current),
                         color = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
