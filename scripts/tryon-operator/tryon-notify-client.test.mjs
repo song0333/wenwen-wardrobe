@@ -185,7 +185,7 @@ test("pong timeout drops and reconnects; stale socket cannot revive", () => {
   const first = h.socket();
   first.open();
   pong(h);
-  h.advance(76_000); // > 75s without pong
+  h.advance(75_000); // exactly the 75s pong deadline
   h.timers.fireIntervals();
   assert.equal(h.client.status().state, "backoff");
   assert.ok(h.logs.some((l) => l.event === "notify_pong_timeout"));

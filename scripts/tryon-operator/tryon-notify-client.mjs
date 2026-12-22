@@ -183,7 +183,7 @@ export function createNotifyClient({
       sendPing(socket);
       pingTimer = setIntervalFn(() => {
         if (ws !== socket) return;
-        if (now() - lastPongAt > pongTimeoutMs) {
+        if (now() - lastPongAt >= pongTimeoutMs) {
           emit("notify_pong_timeout", { sincePongMs: now() - lastPongAt });
           handleDrop("pong_timeout");
           return;
