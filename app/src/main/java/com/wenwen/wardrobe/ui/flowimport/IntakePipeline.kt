@@ -1537,6 +1537,10 @@ class IntakeService(
                 photoHash = queued.photoHash,
                 coverSource = ParamSource.USER,
                 coverEditedAt = queued.coverEditedAt,
+                // 队列里换封面时已清空抠图（Issue #339），确认合并
+                // 较新封面时一并带上，不让页面旧对象的旧抠图入库。
+                cutoutHash = queued.cutoutHash,
+                photoPath = queued.photoPath,
             )
         } else {
             rawItem

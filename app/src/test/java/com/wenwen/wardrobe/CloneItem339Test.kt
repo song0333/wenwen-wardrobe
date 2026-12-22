@@ -259,6 +259,32 @@ class CloneItem339Test {
             assertEquals("米色针织开衫", repo.getItem("item-source")!!.name)
         }
 
+    @Test fun confirmWithStalePageSnapshotDoesNotRestoreOldCutout() =
+        runBlocking {
+            val repo = FakeItemRepository(listOf(source()))
+            val store = FileIntakeQueueStore(temp.newFolder("clone-stale"))
+            val service = IntakeService(repo, store)
+            val draft = clonePendingItem(source(), "pending-clone-stale")
+            service.enqueueClone(draft)
+            // 队列里已换封面并清空抠图，页面确认时仍持有旧对象：
+            // 合并较新封面时旧抠图不许跟着回来（终审 P1）。
+            store.savePending(
+                listOf(
+                    draft.copy(
+                        photoHash = hash("d"),
+                        cutoutHash = null,
+                        coverEditedAt = 999L,
+                        photos = draft.photos.map {
+                            if (it.isCover) it.copy(hash = hash("d")) else it
+                        },
+                    ),
+                ),
+            )
+            val saved = service.confirmPending(draft)
+            assertEquals(hash("d"), saved.photoHash)
+            assertNull(saved.cutoutHash)
+        }
+
     @Test fun enqueueCloneRejectsMissingSourceOrTarget() { runBlocking {
         val repo = FakeItemRepository(emptyList())
         val service = IntakeService(

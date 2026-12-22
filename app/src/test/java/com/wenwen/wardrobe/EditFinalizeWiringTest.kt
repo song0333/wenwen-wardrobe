@@ -267,7 +267,12 @@ class EditFinalizeWiringTest {
             }
         }
         composeRule.onNodeWithContentDescription("就穿这套").performClick()
-        // 21 定版看到完整搭配清单五件。
+        // 21 定版看到完整搭配清单五件。跳转含状态区刷新，
+        // 全量套件并行时等页面到达再断言，不靠时序碰运气。
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("定版确认")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("定版确认").assertExists()
         listOf(
             "外套 羊绒大衣，未核对",
