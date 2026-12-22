@@ -115,11 +115,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * 04 试穿页（Issue #420 片 2 改版）：分段控件上身分解、
- * 单品自适应网格减法展示、状态一行加三步进度细线、
- * 全宽主按钮上身试穿、手动退路底部小字。无底部导航。
- * 状态与主按钮只认片 1 状态契约，生成中保留旧结果，
- * 失败给人话原因加再试一次。演示数据带演示标签。
+ * 04 试穿页（Issue #438 单一动态状态区）：分段控件上身分解、
+ * 单品自适应网格展示、一个动态状态与动作区。无底部导航。
+ * 点生成立即乐观反馈正在发送，完成落库后自动切上身；
+ * 状态文案不暴露后端，手动发送收进菜单与失败次动作。
+ * 演示数据带演示标签。
  */
 @Composable
 fun TryOnScreen(
@@ -171,6 +171,12 @@ fun TryOnScreen(
     },
     /** 自动生成真接通才给重试（Issue #233）；未接通只给发给 Marley 主入口。 */
     generationAvailable: Boolean = false,
+    /**
+     * 仅预览与截图摆拍用的状态注入（Issue #438 五态基准）：
+     * 生产宿主不传，真实状态只认半自动控制器记录。
+     */
+    previewPageState: TryOnPageState? = null,
+    previewOptimistic: TryOnOptimisticState? = null,
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -195,6 +201,34 @@ fun TryOnScreen(
     // 本套页面状态契约（Issue #420 片 1）：状态行与主按钮的唯一来源，
     // 记录或当前套变化时重算，等待时长只在刷新时更新不做假进度。
     var pageState by remember(semiAuto) { mutableStateOf<TryOnPageState?>(null) }
+    // 乐观瞬时态（Issue #438）：点击同步置位，真实记录交接后清除；
+    // 发送中取消先记标记，落盘后走墓碑取消，不假装没发过。
+    var optimistic by remember(semiAuto) {
+        mutableStateOf<TryOnOptimisticState?>(null)
+    }
+    // 取消标记绑定原发送搭配 id（Issue #438）：换套不串扰新单。
+    var cancelRequestedOutfitId by remember(semiAuto) {
+        mutableStateOf<String?>(null)
+    }
+    var sendSeq by remember(semiAuto) { mutableStateOf(0L) }
+    fun clearCancelRequestFor(outfitId: String?) {
+        if (cancelRequestedOutfitId == outfitId) {
+            cancelRequestedOutfitId = null
+        }
+    }
+    var optimisticOutfitId by remember(semiAuto) {
+        mutableStateOf<String?>(null)
+    }
+    // 发送中换套：乐观态只属于原套，清掉不串套；取消标记保留，
+    // 原套落盘后仍走墓碑取消（Issue #438）。
+    LaunchedEffect(currentOutfit?.id) {
+        if (optimisticOutfitId != null &&
+            optimisticOutfitId != currentOutfit?.id
+        ) {
+            optimistic = null
+            optimisticOutfitId = null
+        }
+    }
     var showConsent by remember(semiAuto) { mutableStateOf(false) }
     var pendingSemiUpload by remember(semiAuto) { mutableStateOf(false) }
     // 人物照预览确认（Issue #437）：待确认新照只在内存，确认才落槽。
@@ -233,6 +267,45 @@ fun TryOnScreen(
             null
         }
     }
+    // 乐观态交接（Issue #438）：真实记录进入排队/生成/取回后
+    // 清发送中，取消收敛到终态后清取消中，不双源打架。
+    LaunchedEffect(
+        pageState?.phase,
+        pageState?.record?.state,
+        pageState?.record?.cancelUnconfirmed,
+    ) {
+        when (optimistic) {
+            TryOnOptimisticState.SENDING -> if (
+                pageState?.phase == TryOnPagePhase.GENERATING ||
+                pageState?.phase == TryOnPagePhase.RESULT_READY ||
+                (pageState?.phase == TryOnPagePhase.QUEUED &&
+                    pageState?.record?.state !=
+                    TryOnRemoteState.LOCAL_PENDING)
+            ) {
+                optimistic = null
+            }
+            TryOnOptimisticState.CANCELLING -> if (
+                pageState?.phase == TryOnPagePhase.CANCELLED ||
+                pageState?.phase == TryOnPagePhase.FAILED ||
+                pageState?.phase == TryOnPagePhase.RESULT_READY
+            ) {
+                optimistic = null
+                clearCancelRequestFor(optimisticOutfitId ?: currentOutfit?.id)
+            }
+            null -> Unit
+        }
+    }
+    // 临时提示被新状态覆盖（Issue #438）：状态区已表达的不重复说。
+    var previousPhase by remember(semiAuto) {
+        mutableStateOf<TryOnPagePhase?>(null)
+    }
+    LaunchedEffect(pageState?.phase) {
+        val phase = pageState?.phase
+        if (previousPhase != null && phase != null && phase != previousPhase) {
+            queueNotice = null
+        }
+        if (phase != null) previousPhase = phase
+    }
     fun reloadSemi() {
         val semi = semiAuto ?: return
         queueScope.launch {
@@ -246,16 +319,19 @@ fun TryOnScreen(
             val outcomes = withContext(Dispatchers.IO) {
                 semi.refreshAll(System.currentTimeMillis(), manual = manual)
             }
-            if (manual) {
-                queueNotice = outcomes.lastOrNull()?.let {
-                    when (it) {
-                        is TryOnSemiAutoController.Outcome.Ok -> it.message
-                        is TryOnSemiAutoController.Outcome.Failed -> it.message
+            // 结果原文只进诊断（Issue #438）：状态区表达状态本身，
+            // 这里只留状态区说不了的临时提示，如图未挂上搭配。
+            queueNotice = when {
+                outcomes.any { "没挂到" in it.message } ->
+                    "试穿图好了，还没挂到这套搭配上。"
+                manual && outcomes.isEmpty() -> "现在没有正在生成的试穿。"
+                manual -> outcomes.filterIsInstance<
+                    TryOnSemiAutoController.Outcome.Failed>()
+                    .lastOrNull()?.let {
+                        com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                            .humanFailureReason(it.message)
                     }
-                } ?: "现在没有排队中的半自动请求。"
-            } else {
-                outcomes.filterIsInstance<TryOnSemiAutoController.Outcome.Ok>()
-                    .lastOrNull()?.let { queueNotice = it.message }
+                else -> queueNotice
             }
             reloadSemi()
         }
@@ -278,13 +354,43 @@ fun TryOnScreen(
             refreshSemiNow(manual = false)
         }
     }
+    /** 发送中取消落盘后的墓碑取消（Issue #438）。 */
+    suspend fun cancelRecordAfterSend(
+        semi: TryOnSemiAutoController,
+        recordId: String,
+        outfitId: String,
+    ) {
+        val outcome = withContext(Dispatchers.IO) {
+            val result = semi.cancel(recordId, System.currentTimeMillis())
+            // 取消成功才清落盘意图；失败保留，刷新路径再执行，
+            // 不误杀之后的新单靠过期与新发送清除兜底。
+            if (result !is TryOnSemiAutoController.Outcome.Failed) {
+                semi.clearCancelIntent(outfitId, System.currentTimeMillis())
+            }
+            result
+        }
+        if (outcome is TryOnSemiAutoController.Outcome.Failed) {
+            optimistic = null
+            clearCancelRequestFor(outfitId)
+            queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                .humanFailureReason(outcome.message)
+        } else {
+            queueNotice = null
+        }
+    }
     fun startSemiUpload() {
         val semi = semiAuto ?: return
         val queue = manualQueue
         val outfit = currentOutfit
         if (queue == null || outfit == null) {
-            queueNotice = "先选一套搭配，再发给 Marley 生成。"
+            optimistic = null
+            queueNotice = "先选一套搭配，再生成试穿图。"
             return
+        }
+        // 同意/人物照续发路径也立即给发送反馈（Issue #438）。
+        if (optimistic == null) {
+            optimistic = TryOnOptimisticState.SENDING
+            optimisticOutfitId = outfit.id
         }
         val expectedPhotoEpoch = semi.photoEpoch()
         queueScope.launch {
@@ -298,13 +404,11 @@ fun TryOnScreen(
             if (active != null &&
                 active.state != TryOnRemoteState.LOCAL_PENDING
             ) {
-                val state = withContext(Dispatchers.IO) {
-                    semi.pageStateForOutfit(
-                        outfit.id, System.currentTimeMillis(),
-                    )
+                if (cancelRequestedOutfitId == outfit.id) {
+                    cancelRecordAfterSend(semi, active.id, outfit.id)
+                } else {
+                    queueNotice = "这套已经在生成了，没有重复发送。"
                 }
-                queueNotice = "这套已经在队列里了：${state.statusLabel}，" +
-                    "没有重复发送。"
                 reloadSemi()
                 return@launch
             }
@@ -320,8 +424,13 @@ fun TryOnScreen(
             if (active?.state == TryOnRemoteState.LOCAL_PENDING &&
                 reuseRequest == null
             ) {
-                queueNotice = "这套有一条还没发出去的请求 ${active.id}，" +
-                    "先点状态行刷新看状态，或取消它再重新发。"
+                if (cancelRequestedOutfitId == outfit.id) {
+                    cancelRecordAfterSend(semi, active.id, outfit.id)
+                } else {
+                    optimistic = null
+                    queueNotice = "这次还没发出去，先刷新看状态，" +
+                        "或取消它再重新发。"
+                }
                 reloadSemi()
                 return@launch
             }
@@ -346,8 +455,11 @@ fun TryOnScreen(
                 photoFileFor(pick.photoHash)?.takeIf { it.isFile }?.let { pick to it }
             }
             if (itemPairs.isEmpty()) {
-                queueNotice = "这套搭配还没有真实单品照片，没法上传排队。" +
-                    "先录入真实照片，或改走手动转发。"
+                optimistic = null
+                clearCancelRequestFor(outfit.id)
+                semi.clearCancelIntent(outfit.id, System.currentTimeMillis())
+                queueNotice = "这套还没有真实单品照片，" +
+                    "先录入真实照片，或手动发送。"
                 return@launch
             }
             val outcome = withContext(Dispatchers.IO) {
@@ -381,20 +493,50 @@ fun TryOnScreen(
                     itemSourceKeys = prepared.map { it.second },
                     expectedPhotoEpoch = expectedPhotoEpoch,
                     itemLabels = prepared.map { it.third },
+                    clearCancelIntentBeforeSeq = sendSeq,
                 )
             }
             val dropped = selection.droppedDetailCount + selection.droppedCoverCount
             val dropNote = if (dropped > 0) {
-                "这次带了 ${itemPairs.size} 张单品图（封面优先），" +
-                    "有 $dropped 张角度图因张数上限没带上。"
+                "有几张角度图没带上，封面图都带了。"
             } else {
-                ""
+                null
+            }
+            if (cancelRequestedOutfitId == outfit.id) {
+                // 发送中取消（Issue #438）：记录已落盘就走墓碑取消，
+                // 没落盘才回可重试态，不假装没发过。
+                val recordId = outcome.record?.id ?: withContext(Dispatchers.IO) {
+                    semi.activeRecordForOutfit(outfit.id)?.id
+                }
+                if (recordId != null) {
+                    cancelRecordAfterSend(semi, recordId, outfit.id)
+                } else {
+                    optimistic = null
+                    clearCancelRequestFor(outfit.id)
+                    withContext(Dispatchers.IO) {
+                        semi.clearCancelIntent(
+                            outfit.id, System.currentTimeMillis(),
+                        )
+                    }
+                    queueNotice = "已取消发送，照片没有发出去。"
+                }
+                reloadSemi()
+                return@launch
             }
             queueNotice = when (outcome) {
-                is TryOnSemiAutoController.Outcome.Ok -> outcome.message + dropNote
-                is TryOnSemiAutoController.Outcome.Failed ->
-                    outcome.message + dropNote +
-                        "也可以点底部手动发给 Marley。"
+                is TryOnSemiAutoController.Outcome.Ok -> dropNote
+                is TryOnSemiAutoController.Outcome.Failed -> {
+                    optimistic = null
+                    if (outcome.record?.state ==
+                        TryOnRemoteState.LOCAL_PENDING
+                    ) {
+                        dropNote
+                    } else {
+                        com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                            .humanFailureReason(outcome.message) +
+                            (dropNote?.let { " $it" } ?: "")
+                    }
+                }
             }
             reloadSemi()
         }
@@ -439,7 +581,7 @@ fun TryOnScreen(
             when (outcome) {
                 is TryOnSemiAutoController.Outcome.Ok -> {
                     hasPersonPhoto = true
-                    queueNotice = outcome.message +
+                    queueNotice = "人物照已保存。" +
                         "可以在隐私与数据里更换或删除。"
                     if (pendingSemiUpload) {
                         pendingSemiUpload = false
@@ -447,7 +589,8 @@ fun TryOnScreen(
                     }
                 }
                 is TryOnSemiAutoController.Outcome.Failed -> {
-                    queueNotice = outcome.message
+                    queueNotice = com.wenwen.wardrobe.data.tryon
+                        .TryOnPageStates.humanFailureReason(outcome.message)
                     pendingSemiUpload = false
                 }
             }
@@ -466,13 +609,11 @@ fun TryOnScreen(
                 if (active != null &&
                     active.state != TryOnRemoteState.LOCAL_PENDING
                 ) {
-                    val state = withContext(Dispatchers.IO) {
-                        semi.pageStateForOutfit(
-                            outfit.id, System.currentTimeMillis(),
-                        )
+                    if (cancelRequestedOutfitId == outfit.id) {
+                        cancelRecordAfterSend(semi, active.id, outfit.id)
+                    } else {
+                        queueNotice = "这套已经在生成了，没有重复发送。"
                     }
-                    queueNotice = "这套已经在队列里了：${state.statusLabel}，" +
-                        "没有重复发送。"
                     reloadSemi()
                     return@launch
                 }
@@ -489,21 +630,44 @@ fun TryOnScreen(
                 // 试穿页不内嵌第二套导入或填写表单。
                 freshness == TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED ||
                     freshness == TryOnConfigImport.ConfigFreshness.EXPIRED -> {
+                    optimistic = null
+                    clearCancelRequestFor(currentOutfit?.id)
+                    currentOutfit?.id?.let { outfitId ->
+                        semi.clearCancelIntent(
+                            outfitId, System.currentTimeMillis(),
+                        )
+                    }
                     queueNotice = if (
                         freshness == TryOnConfigImport.ConfigFreshness.EXPIRED
                     ) {
-                        "试穿配置已过期，照片没有发出去。去隐私与数据导入新配置文件，" +
-                            "或改走手动转发。"
+                        "配置已过期，照片没有发出去。" +
+                            "去隐私与数据导入新配置文件，或手动发送。"
                     } else {
-                        "试穿队列还没配置好，照片没有发出去。去隐私与数据导入配置文件，" +
-                            "或改走手动转发。"
+                        "还没配置好，照片没有发出去。" +
+                            "去隐私与数据导入配置文件，或手动发送。"
                     }
                     onNavigate(WenwenRoute.PrivacySettings)
                 }
-                !consented -> showConsent = true
+                !consented -> {
+                    optimistic = null
+                    clearCancelRequestFor(currentOutfit?.id)
+                    currentOutfit?.id?.let { outfitId ->
+                        semi.clearCancelIntent(
+                            outfitId, System.currentTimeMillis(),
+                        )
+                    }
+                    showConsent = true
+                }
                 !hasPerson -> {
+                    optimistic = null
+                    clearCancelRequestFor(currentOutfit?.id)
+                    currentOutfit?.id?.let { outfitId ->
+                        semi.clearCancelIntent(
+                            outfitId, System.currentTimeMillis(),
+                        )
+                    }
                     pendingSemiUpload = true
-                    queueNotice = "先选一张人物照，选好就发到队列排队。"
+                    queueNotice = "先选一张人物照，选好就开始生成。"
                     personPhotoLauncher.launch("image/*")
                 }
                 else -> startSemiUpload()
@@ -512,26 +676,66 @@ fun TryOnScreen(
     }
     fun cancelSemi() {
         val semi = semiAuto ?: return
-        val active = pageState?.record?.takeIf {
-            it.state.isActive || it.cancelUnconfirmed
-        } ?: semiRecords.lastOrNull {
-            it.outfitId == currentOutfit?.id &&
-                (it.state.isActive || it.cancelUnconfirmed)
-        }
-        if (active == null) {
-            queueNotice = "现在没有可以取消的排队请求。"
+        // 发送中取消（Issue #438）：同步反馈，落盘后墓碑取消。
+        if (optimistic == TryOnOptimisticState.SENDING) {
+            optimistic = TryOnOptimisticState.CANCELLING
+            // 意图同步落盘（Issue #438）：小文件直写，离页取消
+            // 页面协程也丢不了，刷新仍墓碑取消。
+            val outfitId = optimisticOutfitId ?: currentOutfit?.id
+            cancelRequestedOutfitId = outfitId
+            if (outfitId != null) {
+                semi.markCancelIntent(
+                    outfitId, System.currentTimeMillis(), sendSeq,
+                )
+            }
             return
         }
+        if (optimistic == TryOnOptimisticState.CANCELLING) return
+        val active = pageState?.record?.takeIf { it.state.isActive }
+            ?: semiRecords.lastOrNull {
+                it.outfitId == currentOutfit?.id && it.state.isActive
+            }
+        if (active == null) {
+            queueNotice = "现在没有可以取消的生成。"
+            return
+        }
+        optimistic = TryOnOptimisticState.CANCELLING
         queueScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 semi.cancel(active.id, System.currentTimeMillis())
             }
-            queueNotice = when (outcome) {
-                is TryOnSemiAutoController.Outcome.Ok -> outcome.message
-                is TryOnSemiAutoController.Outcome.Failed -> outcome.message
+            if (outcome is TryOnSemiAutoController.Outcome.Failed) {
+                optimistic = null
+                queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                    .humanFailureReason(outcome.message)
+            } else {
+                queueNotice = null
             }
             reloadSemi()
         }
+    }
+    /** 主按钮点击同步乐观反馈（Issue #438，≤200ms 首帧）。 */
+    fun onPrimaryClicked() {
+        if (optimistic != null) return
+        // 记点击时刻（Issue #438）：上传入口在控制器锁内只清
+        // 点击之前的旧取消意图，不误杀新单也不丢本次取消。
+        // 序号以毫秒时刻为底单调递增（Issue #438）：页面重建
+        // 后新序号必大于旧意图，同毫秒连点靠 +1 区分。
+        sendSeq = maxOf(System.currentTimeMillis(), sendSeq + 1)
+        val state = pageState
+        val canOptimistic = when (state?.phase) {
+            TryOnPagePhase.READY, TryOnPagePhase.FAILED -> true
+            TryOnPagePhase.CANCELLED, TryOnPagePhase.RESULT_READY ->
+                state.canSubmitNew
+            TryOnPagePhase.QUEUED ->
+                state.record?.state == TryOnRemoteState.LOCAL_PENDING
+            else -> false
+        }
+        if (canOptimistic) {
+            optimistic = TryOnOptimisticState.SENDING
+            optimisticOutfitId = currentOutfit?.id
+        }
+        requestSemiUpload()
     }
     if (showPersonPreview && semiAuto != null) {
         PersonPhotoPreviewDialog(
@@ -568,7 +772,7 @@ fun TryOnScreen(
                             startSemiUpload()
                         } else {
                             pendingSemiUpload = true
-                            queueNotice = "已同意。先选一张人物照，选好就发到队列排队。"
+                            queueNotice = "已同意。先选一张人物照，选好就开始生成。"
                             personPhotoLauncher.launch("image/*")
                         }
                     }
@@ -576,7 +780,7 @@ fun TryOnScreen(
             },
             onDismiss = {
                 showConsent = false
-                queueNotice = "没有同意上传，照片没有发出去。可以点底部手动发给 Marley。"
+                queueNotice = "没有同意上传，照片没有发出去。"
             },
         )
     }
@@ -586,32 +790,34 @@ fun TryOnScreen(
         val queue = manualQueue
         if (uri == null || queue == null) return@rememberLauncherForActivityResult
         queueScope.launch {
-            val (outcome, frequency) = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 val displayName = queryDisplayName(context, uri)
                 val extension = context.contentResolver.getType(uri)
                     ?.substringAfterLast('/')
                     ?.replace("jpeg", "jpg")
-                val result = queue.importResult(displayName, extension) {
+                queue.importResult(displayName, extension) {
                     context.contentResolver.openInputStream(uri)
                 }
-                result to queue.frequency(System.currentTimeMillis())
             }
             queueNotice = when (outcome) {
                 is TryOnManualQueueController.ImportOutcome.Done -> {
-                    val how = if (outcome.viaFileNameId) {
-                        "已按文件名编号对上号"
-                    } else {
-                        "文件名没有请求编号，已挂到最近一条排队请求"
-                    }
                     val writebackNote = when (val writeback = outcome.writeback) {
                         is TryOnWritebackResult.Linked -> "已挂到这套搭配上。"
-                        is TryOnWritebackResult.SavedNotLinked -> writeback.message
-                        is TryOnWritebackResult.Failed -> writeback.message
+                        is TryOnWritebackResult.SavedNotLinked ->
+                            "还没挂到这套搭配上。"
+                        is TryOnWritebackResult.Failed ->
+                            com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                                .humanFailureReason(writeback.message)
                     }
-                    "已导入试穿结果 ${outcome.request.id}，$how，状态已完成。" +
-                        writebackNote + frequency.summaryText()
+                    "试穿图已导入。$writebackNote"
                 }
-                is TryOnManualQueueController.ImportOutcome.Rejected -> outcome.message
+                is TryOnManualQueueController.ImportOutcome.Rejected -> when {
+                    "读不出" in outcome.message ->
+                        "这张图读不出来，没有导入，选结果图再试。"
+                    "没有重复导入" in outcome.message ->
+                        "这张图已经导入过了，没有重复导入。"
+                    else -> "这张图没有导入，先生成一次再导入结果图。"
+                }
             }
             reloadQueue()
         }
@@ -620,18 +826,17 @@ fun TryOnScreen(
         val queue = manualQueue ?: return
         val outfit = currentOutfit
         if (outfit == null) {
-            queueNotice = "先选一套搭配，再发给 Marley 生成。"
+            queueNotice = "先选一套搭配，再手动发送。"
             return
         }
         queueScope.launch {
-            val (request, frequency) = withContext(Dispatchers.IO) {
-                val created = queue.createRequest(
+            val request = withContext(Dispatchers.IO) {
+                queue.createRequest(
                     outfitId = outfit.id,
                     itemNames = outfit.items.map { it.name },
                     nowMillis = System.currentTimeMillis(),
                     itemIds = outfit.items.map { it.id },
                 )
-                created to queue.frequency(System.currentTimeMillis())
             }
             // 分享带本套真实单品照片（Issue #233），照片目录已登记
             // res/xml/file_paths.xml；缺图单品不带，文本里仍请附人物照。
@@ -692,13 +897,10 @@ fun TryOnScreen(
             }
             try {
                 context.startActivity(Intent.createChooser(send, "手动发给 Marley"))
-                queueNotice = "已建试穿请求 ${request.id}，状态排队中。" +
-                    "请在分享面板把指令发出去，再转发进 Marley 旁聊；" +
-                    "Marley 不在线时请求停在排队中。" +
-                    frequency.summaryText()
+                queueNotice = "请在分享面板把指令发出去。" +
+                    "生成好后从右上角菜单导入结果图。"
             } catch (e: Exception) {
-                queueNotice = "已建试穿请求 ${request.id}，状态排队中，但没有可用的分享应用。" +
-                    "换个应用再试，或稍后再发。"
+                queueNotice = "没有可用的分享应用，换个应用再试。"
             }
             reloadQueue()
         }
@@ -721,9 +923,13 @@ fun TryOnScreen(
     ) {
         TryOnHeader(
             onBack = onBack,
-            // 更多菜单只留导入试穿结果（Issue #420 片 2）：收藏、
-            // 手动分享、队列上传、刷新、取消、状态频率灰字全部移出，
-            // 分别由次级行、底部手动退路、主按钮与状态行承担。
+            // 手动发送收进菜单（Issue #438），失败与未配置时
+            // 状态区另给次动作兜底，不藏到找不到。
+            onShareManualQueue = if (manualQueue != null) {
+                { shareManualQueueRequest() }
+            } else {
+                null
+            },
             onImportManualQueue = if (manualQueue != null) {
                 { importLauncher.launch("image/*") }
             } else {
@@ -750,16 +956,29 @@ fun TryOnScreen(
                 onOpenItem = onOpenItem,
                 onOutfitChanged = { currentOutfit = it },
                 queueNotice = queueNotice,
-                pageState = pageState,
+                pageState = previewPageState ?: pageState,
+                optimistic = previewOptimistic ?: optimistic,
+                elapsedTickEnabled = semiAuto != null,
+                onResultSeen = { recordId ->
+                    val semi = semiAuto
+                    if (semi != null) {
+                        queueScope.launch {
+                            withContext(Dispatchers.IO) {
+                                semi.markDoneSeen(recordId)
+                            }
+                        }
+                    }
+                },
                 onPrimaryTryOn = if (semiAuto != null) {
-                    { requestSemiUpload() }
+                    { onPrimaryClicked() }
                 } else {
                     null
                 },
-                onRefreshQueue = if (semiAuto != null) {
-                    { refreshSemi(manual = true) }
-                } else {
-                    null
+                // 摆拍态给空回调，刷新次动作与生产同几何（Issue #438）。
+                onRefreshQueue = when {
+                    semiAuto != null -> ({ refreshSemi(manual = true) })
+                    previewPageState != null -> ({})
+                    else -> null
                 },
                 onCancelQueue = if (semiAuto != null) {
                     { cancelSemi() }
@@ -770,10 +989,10 @@ fun TryOnScreen(
                 tryOnPhotoFileFor = tryOnPhotoFileFor,
                 onToggleFavorite = onToggleFavorite,
                 generationAvailable = generationAvailable,
-                onShareManualQueue = if (manualQueue != null) {
-                    { shareManualQueueRequest() }
-                } else {
-                    null
+                onShareManualQueue = when {
+                    manualQueue != null -> ({ shareManualQueueRequest() })
+                    previewPageState != null -> ({})
+                    else -> null
                 },
                 personPhotoFile = semiAuto?.personPhotoFile(),
                 hasPersonPhoto = hasPersonPhoto,
@@ -807,16 +1026,18 @@ fun TryOnScreen(
 @Composable
 private fun TryOnHeader(
     onBack: () -> Unit,
+    onShareManualQueue: (() -> Unit)? = null,
     onImportManualQueue: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     WenwenSecondaryHeader(
         title = "虚拟试穿",
-        subtitle = "AI 生成示意 · 上身效果仅供参考",
+        // 副标题删除（Issue #438）：与状态区重复且暴露后端说法。
+        subtitle = null,
         onBack = onBack,
         parentMargin = 13.dp,
     ) {
-        if (onImportManualQueue != null) {
+        if (onShareManualQueue != null || onImportManualQueue != null) {
             Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
@@ -824,13 +1045,24 @@ private fun TryOnHeader(
                     onClick = { menuOpen = true },
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("导入试穿结果") },
-                        onClick = {
-                            menuOpen = false
-                            onImportManualQueue()
-                        },
-                    )
+                    if (onShareManualQueue != null) {
+                        DropdownMenuItem(
+                            text = { Text("手动发给 Marley") },
+                            onClick = {
+                                menuOpen = false
+                                onShareManualQueue()
+                            },
+                        )
+                    }
+                    if (onImportManualQueue != null) {
+                        DropdownMenuItem(
+                            text = { Text("导入试穿结果") },
+                            onClick = {
+                                menuOpen = false
+                                onImportManualQueue()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -876,6 +1108,9 @@ private fun TryOnContent(
     onOutfitChanged: (TodayOutfit) -> Unit = {},
     queueNotice: String? = null,
     pageState: TryOnPageState? = null,
+    optimistic: TryOnOptimisticState? = null,
+    elapsedTickEnabled: Boolean = false,
+    onResultSeen: (String) -> Unit = {},
     onPrimaryTryOn: (() -> Unit)? = null,
     onRefreshQueue: (() -> Unit)? = null,
     onCancelQueue: (() -> Unit)? = null,
@@ -915,40 +1150,71 @@ private fun TryOnContent(
     val generation = controller.generation
     SideEffect { onOutfitChanged(outfit) }
 
-    // 状态行与主按钮只认片 1 状态契约（Issue #420 片 2）；
-    // 旧自动生成通道的生成中与失败只在队列没有活动单时叠加展示，
-    // 不再有静态文案冒充真实状态。
+    // 单一状态区只认映射表（Issue #438）；旧自动生成通道的
+    // 生成中与失败只在没有活动单时叠加，不另拼状态文案。
     val queueActive = pageState?.phase == TryOnPagePhase.QUEUED ||
-        pageState?.phase == TryOnPagePhase.GENERATING
-    val legacyGenerating = generation is TryOnGenerationState.Generating && !queueActive
-    val legacyFailed = generation as? TryOnGenerationState.Failed
-    val statusText = when {
-        legacyGenerating -> if ((generation as TryOnGenerationState.Generating).showSlowHint) {
-            "还在生成，稍等一下…"
-        } else {
-            "生成中"
+        pageState?.phase == TryOnPagePhase.GENERATING ||
+        pageState?.phase == TryOnPagePhase.RESULT_READY
+    val legacyGenerating = generation is TryOnGenerationState.Generating &&
+        !queueActive && optimistic == null
+    val legacyFailed = (generation as? TryOnGenerationState.Failed)
+        ?.takeIf {
+            !queueActive && optimistic == null &&
+                pageState?.phase != TryOnPagePhase.FAILED
         }
-        legacyFailed != null && !queueActive &&
-            pageState?.phase != TryOnPagePhase.FAILED -> legacyFailed.message
-        else -> pageState?.statusLabel ?: "可以发给 Marley 生成"
+    val statusModel = tryOnStatusZoneModel(
+        state = pageState,
+        optimistic = optimistic,
+        legacyGenerating = legacyGenerating,
+        legacySlowHint = (generation as? TryOnGenerationState.Generating)
+            ?.showSlowHint == true,
+        legacyFailedMessage = legacyFailed?.message,
+    )
+
+    // 完成自动切上身（Issue #438）：只在结果落库且本套能显示图后
+    // 边沿触发一次；进页已完成不拽人，手动切回分解不反复拽回。
+    val doneRecordId = pageState?.record?.takeIf {
+        it.state == TryOnRemoteState.DONE &&
+            (it.outfitId == null || it.outfitId == outfit.id)
+    }?.id
+    val doneKey = doneRecordId?.takeIf {
+        importedResult?.first?.id == it || !outfit.tryOnPhotoHash.isNullOrBlank()
+    } ?: importedResult?.first?.id
+    var autoSwitchInitialized by remember(state) { mutableStateOf(false) }
+    var lastAutoSwitchedKey by rememberSaveable(state) {
+        mutableStateOf<String?>(null)
     }
-    val primary = when {
-        legacyGenerating -> TryOnPrimaryAction(
-            label = "生成中…",
-            subtitle = "走队列生成，约几分钟",
-            enabled = false,
-        )
-        legacyFailed != null && !queueActive &&
-            pageState?.phase != TryOnPagePhase.FAILED -> TryOnPrimaryAction(
-            label = "再试一次",
-            subtitle = "重新发到队列生成",
-            enabled = true,
-        )
-        else -> tryOnPrimaryAction(pageState)
+    var previousAutoSwitchOutfitId by remember(state) {
+        mutableStateOf<String?>(null)
     }
-    val progressStep = if (legacyGenerating) 1 else tryOnProgressStep(pageState)
-    val showCancel = tryOnCanCancel(pageState) || legacyGenerating
-    val showRefresh = onRefreshQueue != null || queueActive || legacyGenerating
+    LaunchedEffect(doneKey, outfit.id) {
+        val outfitChanged = previousAutoSwitchOutfitId != null &&
+            previousAutoSwitchOutfitId != outfit.id
+        previousAutoSwitchOutfitId = outfit.id
+        if (!autoSwitchInitialized) {
+            autoSwitchInitialized = true
+            if (doneKey != null) {
+                lastAutoSwitchedKey = doneKey
+                if (controller.mode == TryOnViewMode.ON_BODY) {
+                    onResultSeen(doneKey)
+                }
+            }
+            return@LaunchedEffect
+        }
+        // 换到已有旧结果的套不拽人，只认同套完成边沿。
+        if (outfitChanged) {
+            if (doneKey != null) lastAutoSwitchedKey = doneKey
+            return@LaunchedEffect
+        }
+        if (doneKey != null && doneKey != lastAutoSwitchedKey) {
+            lastAutoSwitchedKey = doneKey
+            if (controller.mode == TryOnViewMode.EXPLODED) {
+                controller.selectMode(TryOnViewMode.ON_BODY)
+                version++
+            }
+            onResultSeen(doneKey)
+        }
+    }
 
     fun retryLegacyGeneration() {
         // 重试重新调用生成接口（Issue #170）：接口失败就保持失败，
@@ -1004,6 +1270,10 @@ private fun TryOnContent(
             onSelect = {
                 controller.selectMode(it)
                 version++
+                // 手动切到上身看到图，清红点（Issue #438）。
+                if (it == TryOnViewMode.ON_BODY && doneKey != null) {
+                    onResultSeen(doneKey)
+                }
             },
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -1119,142 +1389,34 @@ private fun TryOnContent(
             controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
             else -> null
         }
-        if (notice != null) {
-            Text(
-                notice,
-                style = WenwenTokens.Typography.labelLine,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        if (toggleError != null) {
-            Text(
-                toggleError.orEmpty(),
-                style = WenwenTokens.Typography.labelLine,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        // 状态一行：真实状态加等待时长，刷新图标与取消并排右端。
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = WenwenTokens.Spacing.minTouchTarget),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(
-                        if (queueActive || legacyGenerating) {
-                            colors.accentCamel
-                        } else {
-                            colors.accentPink
-                        },
-                    ),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                statusText,
-                style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp)
-                    .scaledContent(LocalContentFontScale.current),
-                color = colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            if (showRefresh) {
-                HeaderIconButton(
-                    iconRes = R.drawable.ic_update,
-                    description = "刷新试穿队列",
-                    onClick = { onRefreshQueue?.invoke() },
-                )
-            }
-            if (showCancel) {
-                Box(
-                    modifier = Modifier
-                        .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .clickable {
-                            if (tryOnCanCancel(pageState)) {
-                                onCancelQueue?.invoke()
-                            } else {
-                                generationJob?.cancel()
-                                generationJob = null
-                                controller.cancelGeneration()
-                                version++
-                            }
-                        }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "取消排队请求"
-                        }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "取消",
-                        style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        if (progressStep != null) {
-            TryOnProgress(step = progressStep)
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        TryOnPrimaryButton(
-            action = primary,
-            onClick = {
+        // 单一动态状态区（Issue #438）：状态、主动作、次动作与
+        // 临时提示一处承接，不再有三步细线、底部日志与结果行。
+        TryOnStatusZone(
+            model = statusModel,
+            transientNotice = queueNotice ?: toggleError ?: notice,
+            onPrimary = {
                 when {
-                    legacyFailed != null && !queueActive &&
-                        pageState?.phase != TryOnPagePhase.FAILED &&
-                        generationAvailable -> retryLegacyGeneration()
+                    legacyFailed != null && generationAvailable ->
+                        retryLegacyGeneration()
                     onPrimaryTryOn != null -> onPrimaryTryOn()
                     onShareManualQueue != null -> onShareManualQueue()
                     else -> Unit
                 }
             },
-        )
-        // 手动退路降为底部小字（Issue #420 片 2），触摸目标 44dp。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WenwenTokens.Spacing.minTouchTarget)
-                .clip(WenwenTokens.Radius.capsule)
-                .clickable(enabled = onShareManualQueue != null) {
-                    onShareManualQueue?.invoke()
+            onCancel = {
+                if (legacyGenerating) {
+                    generationJob?.cancel()
+                    generationJob = null
+                    controller.cancelGeneration()
+                    version++
+                } else {
+                    onCancelQueue?.invoke()
                 }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "手动发给 Marley，队列不可用时"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "手动发给 Marley（队列不可用时）",
-                style = WenwenTokens.Typography.labelLine
-                    .scaledContent(LocalContentFontScale.current),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (queueNotice != null) {
-            Text(
-                queueNotice,
-                style = WenwenTokens.Typography.labelLine,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        if (importedResult != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            ImportedResultRow(request = importedResult.first, file = importedResult.second)
-        }
+            },
+            onRefresh = onRefreshQueue,
+            onManualSend = onShareManualQueue,
+            elapsedTickEnabled = elapsedTickEnabled,
+        )
     }
 }
 
@@ -1586,126 +1748,6 @@ private fun TryOnItemCell(
     }
 }
 
-/** 三步进度细线：已发送、生成中、结果就绪，不编百分比。 */
-@Composable
-private fun TryOnProgress(step: Int) {
-    val colors = LocalWenwenColors.current
-    val labels = listOf("已发送", "生成中", "结果就绪")
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        labels.forEachIndexed { index, label ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(56.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .then(
-                            when {
-                                index < step -> Modifier.background(colors.accentCamel)
-                                index == step -> Modifier
-                                    .background(colors.surface)
-                                    .border(2.dp, colors.accentCamel, WenwenTokens.Radius.capsule)
-                                else -> Modifier
-                                    .background(colors.surface)
-                                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        index < step -> Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = WenwenTokens.lightColors.onPrimaryButton,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        index == step -> Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.accentCamel),
-                        )
-                        else -> Unit
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    label,
-                    style = WenwenTokens.Typography.labelLine,
-                    color = if (index <= step) colors.textPrimary else colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-            if (index < labels.lastIndex) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 9.dp)
-                        .height(2.dp)
-                        .background(
-                            if (index < step) colors.accentCamel else colors.iconBackground,
-                        ),
-                )
-            }
-        }
-    }
-}
-
-/** 全宽主按钮：标题加副文案，禁用态同几何占位不跳布局。 */
-@Composable
-private fun TryOnPrimaryButton(
-    action: TryOnPrimaryAction,
-    onClick: () -> Unit,
-) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(WenwenTokens.Size.primaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(
-                if (action.enabled) {
-                    colors.accentCamel
-                } else {
-                    colors.accentCamel.copy(alpha = 0.45f)
-                },
-            )
-            .clickable(enabled = action.enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = action.label
-                if (!action.enabled) selected = false
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                action.label,
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
-                color = WenwenTokens.lightColors.onPrimaryButton,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                action.subtitle,
-                style = WenwenTokens.Typography.labelLine
-                    .scaledContent(LocalContentFontScale.current),
-                color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 @Composable
 private fun SecondaryEntry(
     @DrawableRes iconRes: Int,
@@ -1754,62 +1796,6 @@ private fun demoItemRes(index: Int): Int = when (index) {
     2 -> R.drawable.demo_item_bottom
     3 -> R.drawable.demo_item_shoes
     else -> R.drawable.demo_item_bag
-}
-
-/** 已导入结果图一行：缩略图加请求编号和状态，只在导入完成后出现。 */
-@Composable
-private fun ImportedResultRow(request: TryOnRequest, file: File) {
-    val colors = LocalWenwenColors.current
-    val bitmap = rememberAsyncPhotoByFile(
-        photoHash = null,
-        file = file,
-        variant = PhotoVariant.List600,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // 固定 72dp 图片槽位：加载中、失败与成功同几何，不跳行（Issue #190）。
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.photoBackdrop),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = "已导入的试穿结果图",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_dress),
-                    contentDescription = "试穿结果图加载中",
-                    tint = colors.accentCamel,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-        }
-        Column {
-            Text(
-                "已导入试穿结果",
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-            )
-            Text(
-                "${request.id} · ${request.status.label}",
-                style = WenwenTokens.Typography.labelLine,
-                color = colors.textSecondary,
-            )
-        }
-    }
 }
 
 /** 选图后取显示文件名，导入匹配靠文件名里的请求编号对号。 */

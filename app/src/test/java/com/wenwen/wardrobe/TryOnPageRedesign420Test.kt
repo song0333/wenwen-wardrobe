@@ -4,16 +4,14 @@ import com.wenwen.wardrobe.data.tryon.TryOnPagePhase
 import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.ui.tryon.tryOnCanCancel
 import com.wenwen.wardrobe.ui.tryon.tryOnPrimaryAction
-import com.wenwen.wardrobe.ui.tryon.tryOnProgressStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Issue #420 片 2：主按钮文案只认片 1 状态契约，
- * 三步进度不编百分比，取消只在已发送与生成中。
+ * 状态区映射见 #438，取消只在已发送与生成中。
  */
 class TryOnPageRedesign420Test {
 
@@ -21,12 +19,12 @@ class TryOnPageRedesign420Test {
 
     @Test fun primaryLabelsByPhase() {
         assertEquals("上身试穿", tryOnPrimaryAction(null).label)
-        assertEquals("走队列生成，约几分钟", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle)
-        assertEquals("去隐私与数据配置", tryOnPrimaryAction(state(TryOnPagePhase.NOT_CONFIGURED)).label)
+        assertEquals("好了会切到上身图给你看", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle)
+        assertEquals("去配置", tryOnPrimaryAction(state(TryOnPagePhase.NOT_CONFIGURED)).label)
         assertEquals("更新配置", tryOnPrimaryAction(state(TryOnPagePhase.CONFIG_EXPIRED)).label)
         assertEquals("添加人物照", tryOnPrimaryAction(state(TryOnPagePhase.NO_PERSON_PHOTO)).label)
         assertEquals(
-            "发送前先确认上传同意",
+            "先看清照片会发到哪里",
             tryOnPrimaryAction(state(TryOnPagePhase.NOT_CONSENTED)).subtitle,
         )
         assertEquals("再试一次", tryOnPrimaryAction(state(TryOnPagePhase.FAILED)).label)
@@ -44,12 +42,7 @@ class TryOnPageRedesign420Test {
         assertTrue(tryOnPrimaryAction(state(TryOnPagePhase.NO_PERSON_PHOTO)).enabled)
     }
 
-    @Test fun progressStepsAndCancelVisibility() {
-        assertEquals(0, tryOnProgressStep(state(TryOnPagePhase.QUEUED)))
-        assertEquals(1, tryOnProgressStep(state(TryOnPagePhase.GENERATING)))
-        assertEquals(2, tryOnProgressStep(state(TryOnPagePhase.RESULT_READY)))
-        assertNull(tryOnProgressStep(state(TryOnPagePhase.READY)))
-        assertNull(tryOnProgressStep(null))
+    @Test fun cancelVisibility() {
         assertTrue(tryOnCanCancel(state(TryOnPagePhase.QUEUED)))
         assertTrue(tryOnCanCancel(state(TryOnPagePhase.GENERATING)))
         assertFalse(tryOnCanCancel(state(TryOnPagePhase.RESULT_READY)))

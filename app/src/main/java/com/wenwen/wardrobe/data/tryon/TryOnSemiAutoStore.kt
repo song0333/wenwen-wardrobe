@@ -117,6 +117,8 @@ class TryOnSemiAutoStore(
     private val deviceIdFile: File get() = File(dir, "device-id.properties")
     private val pendingRevokeFile: File get() = File(dir, "pending-consent-revokes.properties")
     private val recordsFile: File get() = File(dir, "remote-records.jsonl")
+    private val unseenDoneFile: File get() = File(dir, "unseen-done.properties")
+    private val cancelIntentFile: File get() = File(dir, "cancel-intent.properties")
     val personPhotoFile: File get() = File(dir, "person-photo.jpg")
 
     @Synchronized
@@ -369,6 +371,104 @@ class TryOnSemiAutoStore(
 
     fun recordFor(id: String): TryOnRemoteRecord? = loadRecords().firstOrNull { it.id == id }
 
+    /**
+     * 未查看的已完成结果（Issue #438 红点）：只存请求 id，
+     * 旧版忽略此文件不崩；查看上身图后清除，与完成通知共用一份。
+     */
+    fun loadUnseenDoneIds(): Set<String> =
+        readProps(unseenDoneFile).keys.filter { it.isNotBlank() }.toSet()
+
+    @Synchronized
+    fun markDoneUnseen(requestId: String) {
+        if (requestId.isBlank()) return
+        val next = loadUnseenDoneIds() + requestId
+        dir.mkdirs()
+        writeAtomic(
+            unseenDoneFile,
+            next.sorted().joinToString("\n") { "$it=1" } + "\n",
+        )
+    }
+
+    @Synchronized
+    fun markDoneSeen(requestId: String) {
+        val current = loadUnseenDoneIds()
+        if (requestId !in current) return
+        val next = current - requestId
+        dir.mkdirs()
+        writeAtomic(
+            unseenDoneFile,
+            if (next.isEmpty()) {
+                ""
+            } else {
+                next.sorted().joinToString("\n") { "$it=1" } + "\n"
+            },
+        )
+    }
+
+    /**
+     * 发送中取消意图（Issue #438）：按搭配 id 落盘带时刻，离开页面
+     * 或杀进程后刷新仍执行墓碑取消；过期意图自动失效，不误杀
+     * 之后的新发送。旧版忽略此文件不崩。
+     */
+    fun loadCancelIntents(nowMillis: Long): Map<String, Long> =
+        readProps(cancelIntentFile).entries.mapNotNull { (id, value) ->
+            val at = value.substringBefore(':').toLongOrNull()
+                ?: return@mapNotNull null
+            if (id.isBlank() || nowMillis - at > CANCEL_INTENT_TTL_MILLIS) {
+                null
+            } else {
+                id to at
+            }
+        }.toMap()
+
+    @Synchronized
+    fun markCancelIntent(outfitId: String, nowMillis: Long, sendSeq: Long = 0L) {
+        if (outfitId.isBlank()) return
+        val current = readProps(cancelIntentFile)
+            .filterKeys { it in loadCancelIntents(nowMillis) }
+        val next = current + (outfitId to "$nowMillis:$sendSeq")
+        dir.mkdirs()
+        writeAtomic(
+            cancelIntentFile,
+            next.entries.sortedBy { it.key }
+                .joinToString("\n") { "${it.key}=${it.value}" } + "\n",
+        )
+    }
+
+    @Synchronized
+    fun clearCancelIntent(outfitId: String, nowMillis: Long) {
+        val current = readProps(cancelIntentFile)
+            .filterKeys { it in loadCancelIntents(nowMillis) }
+        if (outfitId !in current) return
+        val next = current - outfitId
+        dir.mkdirs()
+        writeAtomic(
+            cancelIntentFile,
+            if (next.isEmpty()) {
+                ""
+            } else {
+                next.entries.sortedBy { it.key }
+                    .joinToString("\n") { "${it.key}=${it.value}" } + "\n"
+            },
+        )
+    }
+
+    /**
+     * 只清序号更早的旧意图（Issue #438）：同毫秒点击与取消也
+     * 靠发送序号区分，本次发送中取消的意图保留。
+     */
+    @Synchronized
+    fun clearCancelIntentIfBeforeSeq(
+        outfitId: String,
+        beforeSeq: Long,
+        nowMillis: Long,
+    ) {
+        if (outfitId !in loadCancelIntents(nowMillis)) return
+        val seq = readProps(cancelIntentFile)[outfitId]
+            ?.substringAfter(':', "0")?.toLongOrNull() ?: 0L
+        if (seq < beforeSeq) clearCancelIntent(outfitId, nowMillis)
+    }
+
     private fun encodeRecord(record: TryOnRemoteRecord): String = buildString {
         append("{\"id\":").append(TryOnSemiAuto.jsonQuote(record.id))
         append(",\"state\":").append(TryOnSemiAuto.jsonQuote(record.state.wireName))
@@ -456,6 +556,7 @@ class TryOnSemiAutoStore(
     }
 
     companion object {
+        const val CANCEL_INTENT_TTL_MILLIS = 10 * 60 * 1000L
         const val DIR: String = "tryon-semi-auto"
     }
 }

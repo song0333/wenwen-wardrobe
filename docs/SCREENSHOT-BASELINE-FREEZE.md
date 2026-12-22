@@ -1,6 +1,6 @@
 # 截图基准冻结（Issue #387）
 
-166 张 Roborazzi 基准图是依赖升级（#388）的回归标尺（#402 新增试穿已配置亮暗 2 张、#400 新增更新日志二级页亮暗 2 张、#336 新增录入质检软提示与待确认质检提示亮暗 4 张、#337 新增录入近似图提示亮暗 2 张、#156 新增隐私体验日志亮暗 2 张）。本文件登记冻结环境、分组、判定流程与冻结 SHA 口径。基准不可信，漂移就无法归因；冻结后任何差异先分类，不许先重录。
+172 张 Roborazzi 基准图是依赖升级（#388）的回归标尺（#438 新增试穿状态区发送/排队/完成亮暗 6 张、#402 新增试穿已配置亮暗 2 张、#400 新增更新日志二级页亮暗 2 张、#336 新增录入质检软提示与待确认质检提示亮暗 4 张、#337 新增录入近似图提示亮暗 2 张、#156 新增隐私体验日志亮暗 2 张）。本文件登记冻结环境、分组、判定流程与冻结 SHA 口径。基准不可信，漂移就无法归因；冻结后任何差异先分类，不许先重录。
 
 ## 冻结口径 S、F、U
 
@@ -30,7 +30,7 @@
 
 ## 分组与高风险
 
-catalog 在 `docs/screenshot-baseline/catalog.json`：166 张逐张登记 path、producer、group、theme、riskTags、origin、fixture、correction。分组计数：今日 12、衣橱 30、搭配 34、试穿 14、录入 52、设置 16、风格 4、组件 4。core-gate 高风险 64 张（准备评论圈选的现有 61 加补欠 3），其余 102 张同等参加全量复录，不删除、不伪称已证明。manifest 在 `docs/screenshot-baseline/baseline-manifest.json`，由 `scripts/screenshot-baseline-manifest.py --write` 确定性生成，CI 只 `--check` 不自动刷新。
+catalog 在 `docs/screenshot-baseline/catalog.json`：172 张逐张登记 path、producer、group、theme、riskTags、origin、fixture、correction。分组计数：今日 12、衣橱 30、搭配 34、试穿 20、录入 52、设置 16、风格 4、组件 4。core-gate 高风险 64 张（准备评论圈选的现有 61 加补欠 3），其余 108 张同等参加全量复录，不删除、不伪称已证明。manifest 在 `docs/screenshot-baseline/baseline-manifest.json`，由 `scripts/screenshot-baseline-manifest.py --write` 确定性生成，CI 只 `--check` 不自动刷新。
 
 补欠 3 张：async-photo-states 亮暗（用例已引用无文件；三态同屏修正后生成）、import-empty-dark（新增用例）。标 newly-added，只证明冻结时点起的变化，不声称历史上一直正确。
 
@@ -38,7 +38,7 @@ catalog 在 `docs/screenshot-baseline/catalog.json`：166 张逐张登记 path�
 
 ## 可复现证明
 
-CI 独立 job `Screenshot replay`（与对比-only 的 Screenshot tests 分开）：保存已提交基准，删图后两遍独立 Gradle/Test worker 进程全量 record 166 张，每遍与已提交基准逐字节比较，第二遍再与第一遍比较；路径集合精确 166；tracked 文件副作用必须为空，untracked 只允许声明的 docs/pr-evidence/365-after 与 tryon-import 弹窗亮暗证据图。失败上传候选图与差异清单。不设通过性豁免，不 continue-on-error，不降阈值，不重试到绿。tona 只做预检，权威证据在 CI。
+CI 独立 job `Screenshot replay`（与对比-only 的 Screenshot tests 分开）：保存已提交基准，删图后两遍独立 Gradle/Test worker 进程全量 record 172 张，每遍与已提交基准逐字节比较，第二遍再与第一遍比较；路径集合精确 172；tracked 文件副作用必须为空，untracked 只允许声明的 docs/pr-evidence/365-after 与 tryon-import 弹窗亮暗证据图。失败上传候选图与差异清单。不设通过性豁免，不 continue-on-error，不降阈值，不重试到绿。tona 只做预检，权威证据在 CI。
 
 合入判据：六项必需检查全绿，且 Screenshot replay 在终审绑定的最终 head 上实际执行并成功；skipped、cancelled、旧提交成功不算通过。replay 未进分支保护必需名单，提升须用户确认，当前是人工门禁残余风险。
 

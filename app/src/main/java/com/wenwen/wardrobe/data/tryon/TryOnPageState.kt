@@ -75,31 +75,42 @@ data class TryOnPageState(
 
     /** 「已等待约 X 分钟」，不到一分钟如实说不到一分钟，不编百分比。 */
     val waitingLabel: String?
-        get() = waitingMinutes?.let { minutes ->
-            if (minutes < 1L) "已等待不到 1 分钟" else "已等待约 $minutes 分钟"
-        }
+        get() = waitingMinutes?.let { TryOnPageStates.waitingLabel(it) }
 
-    /** 状态行人话，片 2 可直接用，也可按 phase 自己排版。 */
+    /**
+     * 状态区人话（Issue #438）：只说用户能懂的状态，不出现领取、
+     * 请求编号、队列等后端词；远程状态 label 只留诊断与日志。
+     */
     val statusLabel: String
         get() = when (phase) {
-            TryOnPagePhase.NOT_CONFIGURED -> "试穿队列还没配置好"
-            TryOnPagePhase.CONFIG_EXPIRED -> "试穿配置已过期"
-            TryOnPagePhase.NOT_CONSENTED -> "还没同意上传照片"
+            TryOnPagePhase.NOT_CONFIGURED -> "还没配置好，配好就能生成试穿图"
+            TryOnPagePhase.CONFIG_EXPIRED -> "配置已过期，照片不会发出去"
+            TryOnPagePhase.NOT_CONSENTED -> "发送前先确认上传同意"
             TryOnPagePhase.NO_PERSON_PHOTO -> "先添加一张人物照"
-            TryOnPagePhase.READY -> "可以发给 Marley 生成"
-            TryOnPagePhase.QUEUED,
-            TryOnPagePhase.GENERATING,
-            -> listOfNotNull(record?.state?.label, waitingLabel)
-                .joinToString(" · ")
-            TryOnPagePhase.FAILED -> failureReason
-                ?: TryOnRemoteState.FAILED.label
+            TryOnPagePhase.READY -> "可以生成这套的上身效果"
+            TryOnPagePhase.QUEUED -> if (
+                record?.state == TryOnRemoteState.LOCAL_PENDING
+            ) {
+                "还没发出去，联网后可以重试"
+            } else {
+                listOfNotNull("已发送，排队中", waitingLabel)
+                    .joinToString(" · ")
+            }
+            TryOnPagePhase.GENERATING ->
+                listOfNotNull("生成中", waitingLabel).joinToString(" · ")
+            TryOnPagePhase.FAILED ->
+                TryOnPageStates.humanFailureReason(failureReason)
             TryOnPagePhase.RESULT_READY ->
                 if (record?.state == TryOnRemoteState.RESULT_READY) {
-                    TryOnRemoteState.RESULT_READY.label
+                    "试穿图好了，正在取回来"
                 } else {
                     "试穿图好了"
                 }
-            TryOnPagePhase.CANCELLED -> TryOnRemoteState.CANCELLED.label
+            TryOnPagePhase.CANCELLED -> if (record?.cancelUnconfirmed == true) {
+                "已取消，照片删除确认中"
+            } else {
+                "已取消"
+            }
         }
 }
 
@@ -112,6 +123,45 @@ object TryOnPageStates {
         if (enqueuedAtMillis <= 0L || nowMillis <= enqueuedAtMillis) return 0L
         return (nowMillis - enqueuedAtMillis) / 60_000L
     }
+
+    /** 已等待文案（Issue #438）：总时长不是预计剩余，不画百分比。 */
+    fun waitingLabel(minutes: Long): String = when {
+        minutes < 1L -> "已等待不到 1 分钟"
+        minutes < 60L -> "已等待约 $minutes 分钟"
+        minutes % 60L == 0L -> "已等待约 ${minutes / 60L} 小时"
+        else -> "已等待约 ${minutes / 60L} 小时 ${minutes % 60L} 分钟"
+    }
+
+    /** 按受理时刻算已等待文案，时钟回拨钳零。 */
+    fun elapsedLabel(startMillis: Long, nowMillis: Long): String =
+        waitingLabel(waitingMinutes(startMillis, nowMillis))
+
+    /**
+     * 失败原因人话化（Issue #438）：服务端与控制器原文可能带请求
+     * 编号、令牌、队列等后端词，上屏前先按类别映射；已经是人话的
+     * 原文保留，命中禁词又分不清类别时换通用句，不原样上屏。
+     */
+    fun humanFailureReason(raw: String?): String {
+        val text = raw?.trim().orEmpty()
+        return when {
+            text.isEmpty() -> "这次没生成成功，再试一次"
+            "等太久" in text -> "等太久了，这次没生成，重新发一次"
+            "没连上" in text || "联网" in text || "网络" in text ->
+                "没连上网，照片还没发出去，联网后再试"
+            "配置" in text || "令牌" in text ->
+                "配置需要更新，照片没有发出去"
+            "读不出来" in text || "读不出" in text ->
+                "有张照片读不出来，换一张再试"
+            BANNED_WORDS.any { it in text } -> "这次没生成成功，再试一次"
+            else -> text
+        }
+    }
+
+    /** 主界面禁词（Issue #438）：手动发送动作名与同意全文不在此列。 */
+    val BANNED_WORDS: List<String> = listOf(
+        "领取", "请求编号", "队列", "令牌", "Marley", "Worker",
+        "result_ready", "claimed", "AI 生成示意", "排队服务",
+    )
 
     /** 活动单判定：非终态，或取消删除、ack 还没确认，都不许再建新单。 */
     fun isBlocking(record: TryOnRemoteRecord): Boolean =

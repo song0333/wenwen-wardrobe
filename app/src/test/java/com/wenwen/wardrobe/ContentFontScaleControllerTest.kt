@@ -91,8 +91,10 @@ class ContentFontScaleControllerTest {
         val expected = mapOf(
             // 槽位名、槽位说明、选择器单品名
             "match/MatchScreen.kt" to 3,
-            // 横条名/说明、分解名/保暖（Issue #368 图层整合后）
-            "tryon/TryOnScreen.kt" to 4,
+            // 横条名/说明（Issue #368 图层整合后；状态文案迁状态区 #438）
+            "tryon/TryOnScreen.kt" to 2,
+            // 状态/主按钮/次动作/通知（Issue #438 单一状态区）
+            "tryon/TryOnStatusZone.kt" to 6,
             // 单品名、说明
             "shuffle/ShuffleScreen.kt" to 2,
             // 合并页卡片名、日期、明细（301 删旧收藏/喜欢页后迁移）
