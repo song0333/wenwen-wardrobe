@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 令牌收敛第三步末片删档收官（Issue #425，Refs #329 #328）
+
+- 改了什么：删除 Radius.cardMedium=14dp 与 Typography.bodySmall=14sp 两档（片 A-D 已把 124 处调用全部收敛/取档，无调用处残留），TokenTest 同步删断言，DesignTokens.kt 与 docs 副本、docs/DESIGN-TOKENS.md 同步。复跑 scan330 与裸值扫描：主题目录外 14dp/fontSize=14/lineHeight=14 裸值归零；主题内仅保留语义令牌 labelLine 行高 14sp、headerSecondarySubtitle 行高 14sp、Header.secondarySubtitleGap 14dp（第二步保留登记，不删）。166 张截图基准全量重录逐张差异核对（预期零变化，删档无调用），四件套 166 一致；local-screenshots 指纹单字段刷新。
+- 为什么改：用户 2026-12-22 裁决三步 1.0 前做完，末片删档收官，用户确认后才关 #425。
+- 影响页面：无界面变化预期（删未调用令牌），亮暗一级页与 140% 字体截图走查。合入不发版。未验证：荣耀真机整圈（录入→推荐→试穿→记录）留用户确认，确认前不关 #425。
+- 谁确认：用户 2026-12-22 裁决三步走与映射锁定切分。
+- 关联 PR：本 PR（Refs #425，不关闭）。
+
 ## 2026-12-22 令牌收敛第三步片 D 设置（Issue #425，Refs #329 #328）
 
 - 改了什么：按第二步锁定映射片 D 逐处替换 15 处：设置二级/共享/试穿配置 4 文件内圆角 14dp 收敛到 Radius.cardSmall 16dp 或 Radius.smallSurface 12dp、间距 14dp 收敛到 Spacing.contentGap 16dp 或 Spacing.cardGap 12dp、fontSize=14 收敛到 15sp body SemiBold、lineHeight=14 同值取 Typography.labelLine。截图基准只重录预期变化张，四件套 166 一致，证据清单入 docs/pr-evidence/425-slice-d-evidence.md。
