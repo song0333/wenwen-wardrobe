@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -55,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.data.photo.PhotoEditSpec
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.components.PhotoVariant
@@ -82,7 +84,8 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
  * 确认前不参与推荐和洗牌。高置信件也在总览一键批量确认，不直入库（Issue #300）。
  *
  * 几何按 FLOW 元素契约（361x800）：照片 x20–150 y92–262、字段 y282 起、
- * 主按钮 y700。裁剪旋转空入口已移除（Issue #234）；衣物占位用共享集 dress 语义图标。
+ * 主按钮 y700。裁剪旋转真入口在逐件表单照片旁（Issue #338，抠图延后 #471）；
+ * 衣物占位用共享集 dress 语义图标。
  * 照片大卡底跟随主题容器令牌（Issue #369），56dp 小图衬底保留奶油。
  * 品类行点按开底部拉框，先大品类再子品类，可搜索。
  * 导航接线见 WenwenApp（Issue #85 串行补齐）。
@@ -93,7 +96,12 @@ fun PendingConfirmScreen(
     modifier: Modifier = Modifier,
     initialState: PendingUiState = PendingUiState.Loading,
     onRetake: (PendingItem) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onCropRotate: (PendingItem) -> Unit = {},
+    /**
+     * 裁剪旋转（Issue #338）：宿主变换封面照片生成新三档，成功回调
+     * 新哈希、失败回调 null。本页只更新草稿，确认后才入库；失败
+     * 留在编辑器保原图。为空或件无照片时不显示入口，不假装可用。
+     */
+    onCropRotateRequest: ((PendingItem, PhotoEditSpec, (CropRotateResult?) -> Unit) -> Unit)? = null,
     onConfirmed: (PendingItem) -> Unit = {},
     onRetryLoad: () -> Unit = {},
     /**
@@ -166,6 +174,12 @@ fun PendingConfirmScreen(
     var lastDeleted by remember { mutableStateOf<DeletedPending?>(null) }
     var deletedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var zoomItem by remember { mutableStateOf<PendingItem?>(null) }
+    // 裁剪旋转编辑器（Issue #338）：绑定打开时的件与源图哈希，
+    // 请求序号防旧回调覆盖新一轮编辑或已换掉的封面。
+    var cropItem by remember { mutableStateOf<PendingItem?>(null) }
+    var cropProcessing by remember { mutableStateOf(false) }
+    var cropError by remember { mutableStateOf<String?>(null) }
+    var cropRequestSeq by remember { mutableStateOf(0) }
     // 批量处理（Issue #239）：多选只在总览，默认关；批量删除可整组撤销。
     var batchMode by remember { mutableStateOf(false) }
     var batchSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -523,6 +537,19 @@ fun PendingConfirmScreen(
                             statusText = "重拍${item.name}，原来的选择保留"
                         },
                         onPhotoZoom = { zoomItem = item },
+                        onCropRotate = if (onCropRotateRequest != null &&
+                            item.photoHash != null
+                        ) {
+                            {
+                                if (!confirming) {
+                                    cropItem = item
+                                    cropError = null
+                                    cropProcessing = false
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onCategoryPick = { category, subcategory ->
                             if (!confirming) {
                                 val label = if (subcategory != null) {
@@ -812,6 +839,65 @@ fun PendingConfirmScreen(
     }
     zoomItem?.let { item ->
         PendingPhotoZoom(item = item, onDismiss = { zoomItem = null })
+    }
+    cropItem?.let { item ->
+        val sourceHash = item.photoHash
+        if (sourceHash != null && onCropRotateRequest != null) {
+            val bitmap = rememberAsyncPhotoByFile(
+                photoHash = sourceHash,
+                file = item.photoPath?.let { java.io.File(it) },
+                variant = PhotoVariant.Main1600,
+            )
+            PhotoCropRotateDialog(
+                itemName = item.name.ifBlank { "未命名" },
+                editorKey = "${item.id}:$sourceHash",
+                bitmap = bitmap,
+                processing = cropProcessing,
+                errorText = cropError,
+                onCancel = {
+                    // 取消使在途请求失效，不改草稿任何字段。
+                    cropRequestSeq++
+                    cropProcessing = false
+                    cropError = null
+                    cropItem = null
+                },
+                onConfirm = { spec ->
+                    if (!cropProcessing && !confirming) {
+                        val seq = ++cropRequestSeq
+                        cropProcessing = true
+                        cropError = null
+                        onCropRotateRequest(item, spec) { result ->
+                            if (seq != cropRequestSeq) return@onCropRotateRequest
+                            cropProcessing = false
+                            when {
+                                result == null -> cropError =
+                                    "这张照片没处理成，原来的照片和已填的都保留，" +
+                                        "可以再试一次，或取消后重拍。"
+                                result.unchanged -> {
+                                    cropItem = null
+                                    refresh("照片没变，还是原来这张")
+                                }
+                                controller.replaceCoverPhoto(
+                                    itemId = item.id,
+                                    expectedSourceHash = sourceHash,
+                                    newHash = result.newHash,
+                                    newPhotoPath = result.photoPath,
+                                ) -> {
+                                    cropItem = null
+                                    queueChanged()
+                                    refresh("照片已更新到草稿，确认入库后衣橱里就显示这张")
+                                }
+                                else -> {
+                                    // 件已出队或封面已被重拍换掉，旧结果不写回。
+                                    cropItem = null
+                                    refresh("这件的照片已经换过了，刚才的裁剪没有保存")
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
     }
     if (showBatchSeason) {
         val preview = if (batchSeasonTarget.isEmpty()) {
@@ -1369,6 +1455,7 @@ private fun PendingForm(
     item: PendingItem,
     onRetake: () -> Unit,
     onPhotoZoom: () -> Unit,
+    onCropRotate: (() -> Unit)? = null,
     onCategoryPick: (Category, com.wenwen.wardrobe.domain.model.Subcategory?) -> Unit,
     onNameChange: (String) -> Unit,
     onTagParamsChange: (com.wenwen.wardrobe.domain.model.ItemTagParams) -> Unit,
@@ -1448,9 +1535,16 @@ private fun PendingForm(
                     color = colors.accentCamel,
                 )
             }
-            // 裁剪旋转是空入口（宿主未接真实现），移除不假装可用（Issue #234）。
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 裁剪旋转真入口（Issue #338）：宿主接了变换且本件有照片才显示，
+            // 四个 chip 在 361dp 下换行，不挤压照片与字段。
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
+                if (onCropRotate != null) {
+                    FlowChip(label = "裁剪旋转", selected = false, onClick = onCropRotate)
+                }
                 FlowChip(label = "放大", selected = false, onClick = onPhotoZoom)
                 FlowChip(label = "跳过这件", selected = false, onClick = onSkip)
             }
