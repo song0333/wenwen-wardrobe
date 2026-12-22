@@ -5,6 +5,8 @@ import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnMarkerState
+import com.wenwen.wardrobe.data.tryon.TryOnPageState
+import com.wenwen.wardrobe.data.tryon.TryOnPageStates
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarker
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkerStore
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
@@ -378,7 +380,59 @@ class TryOnSemiAutoController(
     fun records(): List<TryOnRemoteRecord> = store.loadRecords()
     fun recordFor(id: String): TryOnRemoteRecord? = store.recordFor(id)
     fun activeRecords(): List<TryOnRemoteRecord> =
-        store.loadRecords().filter { it.state.isActive || it.ackPending || it.cancelUnconfirmed }
+        store.loadRecords().filter { TryOnPageStates.isBlocking(it) }
+
+    /**
+     * 记录属于哪套搭配：新记录自带 outfitId，旧记录回退手动队列
+     * 同 id 记录对号（Issue #420 片 1）。两边都对不上返回空，
+     * 不猜归属，这类旧单不参与同套幂等拦截。
+     */
+    private fun outfitIdOf(
+        record: TryOnRemoteRecord,
+        manualById: Map<String, TryOnRequest>,
+    ): String? = record.outfitId ?: manualById[record.id]?.outfitId
+
+    private fun recordsForOutfitLocked(outfitId: String): List<TryOnRemoteRecord> {
+        val manualById = queueStore.load().associateBy { it.id }
+        return store.loadRecords().filter { outfitIdOf(it, manualById) == outfitId }
+    }
+
+    /**
+     * 本套搭配的活动请求（排队、生成中、结果取回中，或取消删除、
+     * ack 未确认）。有活动单时再点只展示该单状态，不建新单；
+     * 这是请求级幂等，按钮禁用只是视觉层（Issue #420 片 1，
+     * 真机连发两单靠服务端哈希兜底的教训）。
+     */
+    fun activeRecordForOutfit(outfitId: String): TryOnRemoteRecord? =
+        synchronized(lock) {
+            recordsForOutfitLocked(outfitId)
+                .filter { TryOnPageStates.isBlocking(it) }
+                .maxByOrNull { it.updatedAtMillis }
+        }
+
+    /**
+     * 本套搭配的页面状态契约（Issue #420 片 1），片 2 按 phase
+     * 排主按钮与状态行。最新记录取活动单优先，其次最近终态；
+     * 旧结果有无看手动队列已完成记录，重新生成期间保留展示。
+     */
+    fun pageStateForOutfit(outfitId: String, nowMillis: Long): TryOnPageState =
+        synchronized(lock) {
+            val records = recordsForOutfitLocked(outfitId)
+            val latest = records.filter { TryOnPageStates.isBlocking(it) }
+                .maxByOrNull { it.updatedAtMillis }
+                ?: records.maxByOrNull { it.updatedAtMillis }
+            val hasPreviousResult = queueStore.load().any {
+                it.outfitId == outfitId && it.status == TryOnRequestStatus.DONE
+            } || records.any { it.state == TryOnRemoteState.DONE }
+            TryOnPageStates.derive(
+                freshness = configFreshness(nowMillis),
+                isConsented = consent().isConsented,
+                hasPersonPhoto = hasPersonPhoto(),
+                latestRecord = latest,
+                hasPreviousResult = hasPreviousResult,
+                nowMillis = nowMillis,
+            )
+        }
 
     sealed interface Outcome {
         data class Ok(val message: String, val record: TryOnRemoteRecord? = null) : Outcome
@@ -416,6 +470,22 @@ class TryOnSemiAutoController(
         itemSourceKeys: List<String>,
         expectedPhotoEpoch: Long?,
     ): Outcome {
+        // 同套幂等（Issue #420 片 1）：本套已有别的活动请求时，
+        // 这次点击只展示该单状态，不建新单、不发照片。放在配置与
+        // 同意门禁之前，因为已建单不被配置过期阻断，重复点击
+        // 看到该单状态才是对的。连点竞态下页面可能已建了重复的
+        // 手动记录，把它如实标失败合并掉，不留假排队单。
+        val blocking = recordsForOutfitLocked(request.outfitId)
+            .filter { it.id != request.id && TryOnPageStates.isBlocking(it) }
+            .maxByOrNull { it.updatedAtMillis }
+        if (blocking != null) {
+            markManualFailed(request.id, "同一套已有排队请求，重复单已合并")
+            return Outcome.Ok(
+                "这套已经在队列里了，请求 ${blocking.id}：${blocking.state.label}，" +
+                    "没有重复发送。",
+                blocking,
+            )
+        }
         // 快照复核：准备照片期间换图/删图/撤回过，旧快照作废，
         // 不上传、不重新登记标记，请用户按当前照片重新发送。
         if (expectedPhotoEpoch != null && expectedPhotoEpoch != photoEpoch) {
@@ -475,10 +545,19 @@ class TryOnSemiAutoController(
             )
         }
         // 先落本地远程记录再上传，上传中断、App 被杀都不丢请求。
+        // 新单带搭配归属与尝试号（Issue #420 片 1）：失败重试、
+        // 重新生成都是新尝试号，旧记录保留；同 id 待发送重试
+        // 沿用原尝试号，不算新尝试。
+        val attempt = existing?.attempt ?: (
+            (recordsForOutfitLocked(request.outfitId)
+                .maxOfOrNull { it.attempt } ?: 0) + 1
+            )
         val local = (existing ?: TryOnRemoteRecord(request.id)).copy(
             state = TryOnRemoteState.LOCAL_PENDING,
             updatedAtMillis = nowMillis,
             contentHash = contentHash,
+            outfitId = request.outfitId,
+            attempt = attempt,
         )
         store.upsertRecord(local)
         // 待删的旧缓存与待确认的同意撤回先重试；没确认不挡新请求，
@@ -558,6 +637,17 @@ class TryOnSemiAutoController(
         val next = local.copy(
             state = TryOnSemiAuto.converge(local.state, state),
             updatedAtMillis = nowMillis,
+            // 入队时间以服务端受理成功为准（Issue #420 片 1）；
+            // 同 id 待发送重试成功时重新起算，不把本地卡住的
+            // 时间算进已等待。已入队单的重复确认不刷新它。
+            enqueuedAtMillis = if (
+                local.enqueuedAtMillis <= 0L ||
+                existing?.state == TryOnRemoteState.LOCAL_PENDING
+            ) {
+                nowMillis
+            } else {
+                local.enqueuedAtMillis
+            },
         )
         store.upsertRecord(next)
         val cacheNote = when {
@@ -903,6 +993,15 @@ class TryOnSemiAutoController(
             failureReason = TryOnSemiAuto.jsonStringField(response.body, "failReason")
                 ?: local.failureReason,
             updatedAtMillis = nowMillis,
+            // 旧记录没有入队时间：首次刷新到活动态时用上次更新
+            // 时间回填一次，之后不再动，已等待不从零重算。
+            enqueuedAtMillis = if (
+                local.enqueuedAtMillis <= 0L && converged.isActive
+            ) {
+                local.updatedAtMillis.takeIf { it > 0L } ?: nowMillis
+            } else {
+                local.enqueuedAtMillis
+            },
         )
         store.upsertRecord(next)
         when (converged) {

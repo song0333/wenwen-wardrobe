@@ -85,6 +85,7 @@ import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
+import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
@@ -265,6 +266,43 @@ fun TryOnScreen(
         }
         val expectedPhotoEpoch = semi.photoEpoch()
         queueScope.launch {
+            // 同套幂等（Issue #420 片 1）：已有活动请求时只展示
+            // 该单状态，不建新单；还没发出去的待发送单复用原请求
+            // 重试，沿用原尝试号。控制器上传层还有同一道拦截，
+            // 连点竞态也建不出第二单。
+            val active = withContext(Dispatchers.IO) {
+                semi.activeRecordForOutfit(outfit.id)
+            }
+            if (active != null &&
+                active.state != TryOnRemoteState.LOCAL_PENDING
+            ) {
+                val state = withContext(Dispatchers.IO) {
+                    semi.pageStateForOutfit(
+                        outfit.id, System.currentTimeMillis(),
+                    )
+                }
+                queueNotice = "这套已经在队列里了：${state.statusLabel}，" +
+                    "没有重复发送。"
+                reloadSemi()
+                return@launch
+            }
+            val reuseRequest = if (
+                active?.state == TryOnRemoteState.LOCAL_PENDING
+            ) {
+                withContext(Dispatchers.IO) {
+                    queue.requests().firstOrNull { it.id == active.id }
+                }
+            } else {
+                null
+            }
+            if (active?.state == TryOnRemoteState.LOCAL_PENDING &&
+                reuseRequest == null
+            ) {
+                queueNotice = "这套有一条还没发出去的请求 ${active.id}，" +
+                    "先点刷新试穿队列看状态，或取消它再重新发。"
+                reloadSemi()
+                return@launch
+            }
             // 试穿选图（Issue #272）：封面必带，细节/上身图补位，
             // 单品图至多 MAX_PHOTOS-1 张，截断在结果提示里明示。
             val selection = withContext(Dispatchers.IO) {
@@ -291,7 +329,7 @@ fun TryOnScreen(
                 return@launch
             }
             val outcome = withContext(Dispatchers.IO) {
-                val request = queue.createRequest(
+                val request = reuseRequest ?: queue.createRequest(
                     outfitId = outfit.id,
                     itemNames = outfit.items.map { it.name },
                     nowMillis = System.currentTimeMillis(),
@@ -369,6 +407,27 @@ fun TryOnScreen(
     fun requestSemiUpload() {
         val semi = semiAuto ?: return
         queueScope.launch {
+            // 有活动单先展示该单状态（Issue #420 片 1）：已建单
+            // 不被配置过期等门禁带去配置页，重复点击不建新单。
+            val outfit = currentOutfit
+            if (outfit != null) {
+                val active = withContext(Dispatchers.IO) {
+                    semi.activeRecordForOutfit(outfit.id)
+                }
+                if (active != null &&
+                    active.state != TryOnRemoteState.LOCAL_PENDING
+                ) {
+                    val state = withContext(Dispatchers.IO) {
+                        semi.pageStateForOutfit(
+                            outfit.id, System.currentTimeMillis(),
+                        )
+                    }
+                    queueNotice = "这套已经在队列里了：${state.statusLabel}，" +
+                        "没有重复发送。"
+                    reloadSemi()
+                    return@launch
+                }
+            }
             val (consented, freshness, hasPerson) = withContext(Dispatchers.IO) {
                 Triple(
                     semi.consent().isConsented,
