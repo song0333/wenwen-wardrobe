@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -136,6 +137,7 @@ import com.wenwen.wardrobe.ui.flowimport.demoCaptureState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingMultiState
 import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
+import com.wenwen.wardrobe.ui.flowimport.PhotoCropRotateContent
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
@@ -2164,6 +2166,54 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/flow-import-pending-quality-warning-dark.png")
+    }
+
+    // 裁剪旋转编辑器（Issue #338）：合成位图 fixture，亮暗双份。
+    @Test fun flowImportCropRotateLight() {
+        setCropRotate(darkTheme = false)
+        capture("src/test/screenshots/flow-import-crop-rotate-light.png")
+    }
+
+    @Test fun flowImportCropRotateDark() {
+        setCropRotate(darkTheme = true)
+        capture("src/test/screenshots/flow-import-crop-rotate-dark.png")
+    }
+
+    private fun setCropRotate(darkTheme: Boolean) {
+        // 横图进 3:4 竖框，裁剪效果在基线图上看得见。
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            800, 600, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint()
+        paint.color = android.graphics.Color.rgb(232, 216, 200)
+        canvas.drawRect(0f, 0f, 800f, 600f, paint)
+        paint.color = android.graphics.Color.rgb(214, 150, 160)
+        canvas.drawRect(250f, 80f, 550f, 520f, paint)
+        paint.color = android.graphics.Color.rgb(120, 90, 70)
+        canvas.drawCircle(400f, 240f, 90f, paint)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PhotoCropRotateContent(
+                        itemName = "米白针织开衫",
+                        editorKey = "screenshot-crop",
+                        bitmap = bitmap.asImageBitmap(),
+                        processing = false,
+                        errorText = null,
+                        onCancel = {},
+                        onConfirm = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("裁剪旋转").assertIsDisplayed()
+        composeRule.onNodeWithText("用这张").assertIsDisplayed()
     }
 
     @Test fun flowImportPendingLight() {

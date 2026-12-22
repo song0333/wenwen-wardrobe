@@ -49,7 +49,6 @@ import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.domain.model.Outfit
-import com.wenwen.wardrobe.domain.model.ParamSource
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.domain.model.WearRecord
 import com.wenwen.wardrobe.domain.model.WearSource
@@ -166,7 +165,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
+import com.wenwen.wardrobe.data.photo.AndroidPhotoTransform
 import com.wenwen.wardrobe.data.photo.ImportedPhoto
+import com.wenwen.wardrobe.data.photo.PhotoEditSpec
 import com.wenwen.wardrobe.data.photo.PhotoImportException
 import com.wenwen.wardrobe.data.photo.PhotoStore
 import com.wenwen.wardrobe.data.photo.PhotoTier
@@ -179,6 +180,7 @@ import com.wenwen.wardrobe.data.photo.nearDuplicateWarningFor
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CameraAccess
 import com.wenwen.wardrobe.ui.flowimport.CaptureFlowScreen
+import com.wenwen.wardrobe.ui.flowimport.CropRotateResult
 import com.wenwen.wardrobe.ui.flowimport.CaptureSource
 import com.wenwen.wardrobe.ui.flowimport.CaptureUiState
 import com.wenwen.wardrobe.ui.flowimport.CapturedShot
@@ -201,6 +203,7 @@ import com.wenwen.wardrobe.ui.flowimport.drainAfterPersist
 import com.wenwen.wardrobe.ui.flowimport.importAfterSourcePersisted
 import com.wenwen.wardrobe.ui.flowimport.mergeDraftShots
 import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
+import com.wenwen.wardrobe.ui.flowimport.withCoverPhoto
 import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingField
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
@@ -1821,29 +1824,12 @@ fun WenwenApp(
                                 .filterNot { it.id in intakeConfirmedIds }
                             val merged = latest.map { item ->
                                 if (item.id == retakeId) {
-                                    item.copy(
-                                        photoHash = imported.photoHash,
-                                        photoPath = imported.files[PhotoTier.LIST]
+                                    // 换封面口径与裁剪旋转共用（Issue #338）。
+                                    item.withCoverPhoto(
+                                        newHash = imported.photoHash,
+                                        newPhotoPath = imported.files[PhotoTier.LIST]
                                             ?.absolutePath,
-                                        // 重拍换封面图（Issue #271）：照片组封面行
-                                        // 同步新哈希并记朋友修改，角度图保留。
-                                        photos = item.photos.map { photo ->
-                                            if (photo.isCover) {
-                                                photo.copy(hash = imported.photoHash)
-                                            } else {
-                                                photo
-                                            }
-                                        }.filter {
-                                            it.isCover || it.hash != imported.photoHash
-                                        },
-                                        coverSource = ParamSource.USER,
-                                        coverEditedAt = System.currentTimeMillis(),
-                                        // 换封面后抠图与参数照片哈希同步新图
-                                        // （Issue #339），不带旧图信息入库。
-                                        cutoutHash = null,
-                                        tagParams = item.tagParams?.copy(
-                                            photoHash = imported.photoHash,
-                                        ),
+                                        editedAt = System.currentTimeMillis(),
                                     )
                                 } else {
                                     item
@@ -1873,6 +1859,60 @@ fun WenwenApp(
                         "可以从相册选一张替换，或再拍一次。"
                 }
             }
+        }
+    }
+
+    /**
+     * 17 页裁剪旋转（Issue #338）：读封面 MAIN 档变换生成新三档，
+     * 成功只回调新哈希由本页更新草稿，确认后才入库，未确认不新增
+     * 单品。恒等变换不生成新照片。失败回调 null，编辑器保原图
+     * 和已填选择。抠图延后（#471），这里不接抠图服务。
+     */
+    fun cropRotatePendingPhoto(
+        item: PendingItem,
+        spec: PhotoEditSpec,
+        done: (CropRotateResult?) -> Unit,
+    ) {
+        val store = photoStore
+        val sourceHash = item.photoHash
+        if (store == null || sourceHash == null) {
+            done(null)
+            return
+        }
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val mainFile = store.resolve(sourceHash, PhotoTier.MAIN)
+                    if (!mainFile.isFile || mainFile.length() <= 0) {
+                        throw PhotoImportException.Undecodable()
+                    }
+                    if (mainFile.length() > PhotoStore.MAX_SOURCE_BYTES) {
+                        throw PhotoImportException.SourceTooLarge(mainFile.length())
+                    }
+                    val source = mainFile.readBytes()
+                    val bounds = AndroidPhotoTransform.boundsOf(source)
+                        ?: throw PhotoImportException.Undecodable()
+                    if (spec.isIdentityFor(bounds.first, bounds.second)) {
+                        CropRotateResult(
+                            newHash = sourceHash,
+                            photoPath = item.photoPath,
+                            unchanged = true,
+                        )
+                    } else {
+                        val transformed = AndroidPhotoTransform.transform(source, spec)
+                        val imported = store.importPhoto(transformed)
+                        CropRotateResult(
+                            newHash = imported.photoHash,
+                            photoPath = imported.files[PhotoTier.LIST]?.absolutePath,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            done(result)
         }
     }
 
@@ -5125,7 +5165,13 @@ fun WenwenApp(
                         } else {
                             null
                         },
-                        onCropRotate = { },
+                        onCropRotateRequest = if (intakeReal) {
+                            { item, spec, done ->
+                                cropRotatePendingPhoto(item, spec, done)
+                            }
+                        } else {
+                            null
+                        },
                         onRetryLoad = {
                             if (intakeReal) {
                                 scope.launch {

@@ -417,6 +417,40 @@ data class PendingItem(
         }
 }
 
+/**
+ * 换封面照片（重拍、相册替换、裁剪旋转共用同一口径，Issue #338）：
+ * 只换照片字段，已填品类、名称、季节和标签原样保留。照片组封面行
+ * 同步新哈希，与新哈希重复的非封面行滤掉；封面来源记朋友修改并
+ * 更新时间，队列合并时新封面胜出；抠图与参数照片哈希同步新图，
+ * 不带旧图信息入库。确认前只是草稿更新，不新增单品。
+ */
+fun PendingItem.withCoverPhoto(
+    newHash: String,
+    newPhotoPath: String?,
+    editedAt: Long,
+): PendingItem = copy(
+    photoHash = newHash,
+    photoPath = newPhotoPath,
+    photos = photos.map { photo ->
+        if (photo.isCover) photo.copy(hash = newHash) else photo
+    }.filter { it.isCover || it.hash != newHash },
+    coverSource = ParamSource.USER,
+    coverEditedAt = editedAt,
+    cutoutHash = null,
+    tagParams = tagParams?.copy(photoHash = newHash),
+)
+
+/**
+ * 裁剪旋转宿主处理结果（Issue #338）：成功给新封面哈希与列表图路径；
+ * 恒等变换（整图不旋转）[unchanged] 为真，哈希仍是原图，不生成新照片。
+ * 失败宿主回调 null，表单原图和已填选择保留。
+ */
+data class CropRotateResult(
+    val newHash: String,
+    val photoPath: String?,
+    val unchanged: Boolean = false,
+)
+
 sealed interface PendingUiState {
     data object Loading : PendingUiState
 
@@ -707,6 +741,29 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
                 cutoutHash = if (hash == it.photoHash) it.cutoutHash else null,
             )
         }
+        return true
+    }
+
+    /**
+     * 裁剪旋转成功后把新照片写回草稿（Issue #338）：按 id 找队列当前件，
+     * 只更新封面字段，期间改过的品类、名称、季节不丢。件已出队、或
+     * 封面已不是编辑器打开时的源图（重拍或另一轮裁剪先完成）时返回
+     * false，旧回调不覆盖新状态。失败路径不调用本函数，原图保留。
+     */
+    fun replaceCoverPhoto(
+        itemId: String,
+        expectedSourceHash: String,
+        newHash: String,
+        newPhotoPath: String?,
+        editedAt: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val index = _queue.indexOfFirst { it.id == itemId }
+        if (index < 0) return false
+        if (_queue[index].photoHash != expectedSourceHash) return false
+        // 时间戳单调递增：与上一次换封面同毫秒时队列合并也不会把新封面判旧。
+        val monotonicEditedAt = maxOf(editedAt, _queue[index].coverEditedAt + 1)
+        _queue[index] =
+            _queue[index].withCoverPhoto(newHash, newPhotoPath, monotonicEditedAt)
         return true
     }
 

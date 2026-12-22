@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 172,
+  "expectedImageCount": 174,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -336,6 +336,30 @@
       "origin": "new-336",
       "fixture": "demoCaptureQualityWarningState",
       "sha256": "4b793abadd1a1fd6c02ee2e8747a3db96ea332529c32b14e1051b4627af10e23",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-crop-rotate-dark.png",
+      "producer": "ScreenshotTest.flowImportCropRotateDark",
+      "group": "录入",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-338",
+      "fixture": "syntheticBitmap800x600",
+      "sha256": "5329720321ca3ec53be2a5a729278e6d63a4aa946507408c2fcffe6609b5afc5",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/flow-import-crop-rotate-light.png",
+      "producer": "ScreenshotTest.flowImportCropRotateLight",
+      "group": "录入",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-338",
+      "fixture": "syntheticBitmap800x600",
+      "sha256": "a87a6d4fb369df632f70d6e86cd153692e0abdfd0e4d996efcef3d2f5bd40b32",
       "width": 361,
       "height": 800
     },
