@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class TryOnStateIdempotency420Test {
+class TryOnStateIdempotency420ControllerTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -506,6 +506,39 @@ class TryOnStateIdempotency420Test {
             ).phase,
         )
         assertNull(derive().record)
+        // 状态行人话全集，片 2 直接可用。
+        assertEquals(
+            "试穿队列还没配置好",
+            derive(
+                freshness = TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED,
+            ).statusLabel,
+        )
+        assertEquals(
+            "试穿配置已过期",
+            derive(
+                freshness = TryOnConfigImport.ConfigFreshness.EXPIRED,
+            ).statusLabel,
+        )
+        assertEquals("还没同意上传照片", derive(consented = false).statusLabel)
+        assertEquals("先添加一张人物照", derive(person = false).statusLabel)
+        assertEquals("可以发给 Marley 生成", derive().statusLabel)
+        assertEquals("试穿图好了", derive(previous = true).statusLabel)
+        assertEquals(
+            TryOnRemoteState.RESULT_READY.label,
+            derive(latest = record(TryOnRemoteState.RESULT_READY)).statusLabel,
+        )
+        assertEquals(
+            "人话原因",
+            derive(latest = record(TryOnRemoteState.FAILED)).statusLabel,
+        )
+        assertEquals(
+            TryOnRemoteState.CANCELLED.label,
+            derive(latest = record(TryOnRemoteState.CANCELLED)).statusLabel,
+        )
+        assertTrue(derive().canSubmitNew)
+        assertFalse(
+            derive(latest = record(TryOnRemoteState.QUEUED)).canSubmitNew,
+        )
     }
 
     @Test fun recordFieldsPersistAndLegacyDecodeDefaults() {
