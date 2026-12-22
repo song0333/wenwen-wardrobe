@@ -2864,6 +2864,97 @@ MyOutfitsShot(
         capture("src/test/screenshots/theme-font-dark-140.png")
     }
 
+    // Issue #122a：补 80% 主题页基准，三档 80/100/140 齐全。
+    @Test fun themeFontLight80() {
+        setThemeFont(darkTheme = false, percent = 80)
+        capture("src/test/screenshots/theme-font-light-80.png")
+    }
+
+    @Test fun themeFontDark80() {
+        setThemeFont(darkTheme = true, percent = 80)
+        capture("src/test/screenshots/theme-font-dark-80.png")
+    }
+
+    // Issue #122a：内容页 140% 截断/换行基准（今日/衣橱/搭配/详情，361x800 亮暗）。
+    // 与各页 100% 内容态同一夹具，只改 contentFontScalePercent，底栏不缩放。
+    @Test fun todayFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+            }
+        }
+        capture("src/test/screenshots/today-font140-light.png")
+    }
+
+    @Test fun todayFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+            }
+        }
+        capture("src/test/screenshots/today-font140-dark.png")
+    }
+
+    @Test fun wardrobeFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-font140-light.png")
+    }
+
+    @Test fun wardrobeFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-font140-dark.png")
+    }
+
+    @Test fun matchFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                MatchWithBottomBar(MatchUiState.Content())
+            }
+        }
+        capture("src/test/screenshots/match-font140-light.png")
+    }
+
+    @Test fun matchFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                MatchWithBottomBar(MatchUiState.Content())
+            }
+        }
+        capture("src/test/screenshots/match-font140-dark.png")
+    }
+
+    @Test fun itemDetailFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true)
+            }
+        }
+        capture("src/test/screenshots/item-detail-font140-light.png")
+    }
+
+    @Test fun itemDetailFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                ItemDetailScreen(onBack = {}, onNavigate = {}, initialState = ItemDetailUiState.Content(ItemDetailData()), isDemo = true)
+            }
+        }
+        capture("src/test/screenshots/item-detail-font140-dark.png")
+    }
+
     private fun setThemeFont(darkTheme: Boolean, percent: Int) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme, contentFontScalePercent = percent) {
