@@ -109,6 +109,8 @@ import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
+import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskScreenshotContent
+import com.wenwen.wardrobe.ui.tryon.TryOnReadyBanner
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnOptimisticState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
@@ -2927,6 +2929,64 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/tryon-consent-dark.png")
+    }
+
+    // 完成通知权限说明（Issue #446）：首次点生成出现一次，361x800 亮暗。
+    @Test fun tryOnNotificationAskLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnNotificationAskScreenshotContent()
+            }
+        }
+        capture("src/test/screenshots/tryon-notification-ask-light.png")
+    }
+
+    @Test fun tryOnNotificationAskDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnNotificationAskScreenshotContent()
+            }
+        }
+        capture("src/test/screenshots/tryon-notification-ask-dark.png")
+    }
+
+    // 回 App 就绪横幅（Issue #446）：非试穿页顶部展示一次，361x800 亮暗。
+    @Test fun tryOnReadyBannerLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground)
+                        .padding(16.dp),
+                ) {
+                    TryOnReadyBanner(onOpen = {}, onDismiss = {})
+                }
+            }
+        }
+        capture("src/test/screenshots/tryon-ready-banner-light.png")
+    }
+
+    @Test fun tryOnReadyBannerDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground)
+                        .padding(16.dp),
+                ) {
+                    TryOnReadyBanner(onOpen = {}, onDismiss = {})
+                }
+            }
+        }
+        capture("src/test/screenshots/tryon-ready-banner-dark.png")
     }
 
     // 隐私页半自动区（Issue #264）：未配置默认关闭，361x800 亮暗。

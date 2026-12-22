@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,11 +19,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /** 知情同意弹窗（Issue #264）：全文展示，明确同意才上传，拒绝退手动转发。 */
 @Composable
@@ -162,4 +167,72 @@ fun TryOnNotificationAskDialog(
             TextButton(onClick = onSkip) { Text("继续但不通知") }
         },
     )
+}
+
+/**
+ * 回 App 就绪横幅（Issue #446）：未查看完成结果在非试穿页顶部
+ * 展示一次，点开直达上身，关掉只留入口红点。宿主与截图证据
+ * 共用同一组件。
+ */
+@Composable
+fun TryOnReadyBanner(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(WenwenTokens.Radius.cardSmall)
+            .background(colors.iconBackground)
+            .clickable { onOpen() }
+            .padding(
+                horizontal = WenwenTokens.Spacing.cardGap,
+                vertical = 8.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "试穿图好了，点开看上身效果",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "知道了",
+            style = WenwenTokens.Typography.caption,
+            color = colors.textSecondary,
+            modifier = Modifier
+                .clickable { onDismiss() }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 权限说明弹窗整屏证据形态（361x800 截图用）：标题、正文、双按钮。 */
+@Composable
+fun TryOnNotificationAskScreenshotContent(
+    onAllow: () -> Unit = {},
+    onSkip: () -> Unit = {},
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("生成好后通知你", color = LocalWenwenColors.current.textPrimary)
+        Text(
+            "试穿图生成要一会儿。允许通知后，你可以离开这个页面" +
+                "去做别的事，好了会弹一条通知，点开直接看上身效果。" +
+                "不允许也不影响生成，回来在搭配入口看红点就行。",
+            color = LocalWenwenColors.current.textPrimary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onSkip) { Text("继续但不通知") }
+            TextButton(onClick = onAllow) { Text("允许通知并继续") }
+        }
+    }
 }

@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.wenwen.wardrobe.MainActivity
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 试穿完成本地通知 v1（Issue #446，专题 #435）。
@@ -84,13 +85,34 @@ object TryOnCompletionLogic {
         return maxOf(delay, rateLimitFloorMillis)
     }
 
-    /** 每条记录一个稳定通知 id，多单互不覆盖，重复发送同 id 只更新一条。 */
-    fun notificationId(recordId: String): Int =
-        446_000 + (recordId.hashCode() and 0xFFFF)
+    /**
+     * 通知身份靠 tag=recordId 区分多单（同 id 不同 tag 互不覆盖），
+     * 不靠哈希截断，任意两条记录都不会撞。id 固定，重复发送同一
+     * 记录只更新自己那条。
+     */
+    const val NOTIFICATION_ID: Int = 446_001
 
-    /** PendingIntent 请求码同样按记录稳定区分，身份靠 data URI 再分一层。 */
-    fun requestCode(recordId: String): Int =
-        446_000 + (recordId.hashCode() and 0xFFFF)
+    /** PendingIntent 身份靠 data URI 按记录区分，请求码只作辅助。 */
+    fun requestCode(recordId: String): Int = recordId.hashCode()
+
+    /**
+     * 深链请求序号：同毫秒多条通知也严格递增，不被宿主已消费
+     * 序号误判丢弃；进程重启后以当前时间为种子，只增不减。
+     */
+    private val requestSeq = AtomicLong(0L)
+
+    fun nextRequestId(nowMillis: Long): Long =
+        requestSeq.updateAndGet { previous -> maxOf(previous + 1, nowMillis) }
+
+    /**
+     * 深链落点判定：已保存搭配还在就用它；搭配已删除回搭配页
+     * 靠红点，不拿手动队列记录重拼已删搭配；从未保存过的今日套
+     * 才允许按请求单品组装。
+     */
+    fun shouldReconstructOutfit(
+        savedOutfitExists: Boolean,
+        deletedOutfitExists: Boolean,
+    ): Boolean = !savedOutfitExists && !deletedOutfitExists
 }
 
 /**
@@ -145,7 +167,9 @@ object TryOnCompletionNotifier {
                     // Intent 不重放，新通知不被已消费序号丢弃。
                     putExtra(
                         NotificationOpenRoute.EXTRA_REQUEST_ID,
-                        System.currentTimeMillis(),
+                        TryOnCompletionLogic.nextRequestId(
+                            System.currentTimeMillis(),
+                        ),
                     )
                 },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -164,7 +188,11 @@ object TryOnCompletionNotifier {
             .setPublicVersion(publicVersion)
             .setCategory(Notification.CATEGORY_STATUS)
             .build()
-        manager.notify(TryOnCompletionLogic.notificationId(recordId), notification)
+        manager.notify(
+            recordId,
+            TryOnCompletionLogic.NOTIFICATION_ID,
+            notification,
+        )
         return true
     }
 }

@@ -403,6 +403,16 @@ class TryOnSemiAutoController(
     fun pollFloorMillis(): Long = synchronized(lock) { pollFloorMillis }
 
     /**
+     * 取走并清空限流下限（Issue #446）：watcher 已经按下限等过
+     * 一轮，旧下限不残留到后续轮次，恢复后回约 5 秒监听。
+     */
+    fun consumePollFloorMillis(): Long = synchronized(lock) {
+        val floor = pollFloorMillis
+        pollFloorMillis = 0L
+        floor
+    }
+
+    /**
      * 结果图是否已落本机可打开（Issue #446）：手动队列同 id 记录
      * 已 done 且结果文件在。未落库不弹完成通知，深链不落空页。
      */

@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -109,6 +108,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
 import com.wenwen.wardrobe.ui.tryon.TryOnResultWriteback
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
+import com.wenwen.wardrobe.ui.tryon.TryOnReadyBanner
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
@@ -3888,7 +3888,7 @@ fun WenwenApp(
             val failed = refreshTryOnAndNotify()
             failureStreak = if (failed) failureStreak + 1 else 0
             val floor = withContext(Dispatchers.IO) {
-                tryOnSemiAuto.pollFloorMillis()
+                tryOnSemiAuto.consumePollFloorMillis()
             }
             val remaining = tryOnWatchDeadlineMillis -
                 System.currentTimeMillis()
@@ -3947,8 +3947,16 @@ fun WenwenApp(
                         it.itemIds.toSet() == manualRequest.itemIds.toSet())
                 )
         }
+        val deletedOutfitExists = roomOutfits.orEmpty().any {
+            it.id == outfitId && it.deletedAt != null
+        }
         val outfit = saved?.let { selectedTodayOutfit(it) }
-            ?: manualRequest?.let { request ->
+            ?: manualRequest?.takeIf {
+                TryOnCompletionLogic.shouldReconstructOutfit(
+                    savedOutfitExists = saved != null,
+                    deletedOutfitExists = deletedOutfitExists,
+                )
+            }?.let { request ->
                 val itemById = roomItems.orEmpty()
                     .filter { it.deletedAt == null }.associateBy { it.id }
                 val members = request.itemIds.mapNotNull { itemById[it] }
@@ -6166,50 +6174,29 @@ fun WenwenApp(
     // 试穿就绪横幅（Issue #446）：回 App 发现未查看完成结果时
     // 盖在当前页顶部一次，点开直达上身，关掉只留入口红点。
     tryOnReadyBanner?.let { (recordId, outfitId) ->
-        val colors = LocalWenwenColors.current
         Box(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Row(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
+            TryOnReadyBanner(
+                onOpen = {
+                    tryOnReadyBanner = null
+                    pendingTryOnOpen = ExternalOpenRouteRequest(
+                        requestId = TryOnCompletionLogic.nextRequestId(
+                            System.currentTimeMillis(),
+                        ),
+                        route = NotificationOpenRoute.TRYON,
+                        tryOnRecordId = recordId,
+                        tryOnOutfitId = outfitId,
+                    )
+                },
+                onDismiss = { tryOnReadyBanner = null },
+                modifier = Modifier.align(Alignment.TopCenter)
                     .padding(
                         horizontal = WenwenTokens.Spacing.pageMargin,
                         vertical = 12.dp,
-                    )
-                    .clip(WenwenTokens.Radius.cardSmall)
-                    .background(colors.iconBackground)
-                    .clickable {
-                        tryOnReadyBanner = null
-                        pendingTryOnOpen = ExternalOpenRouteRequest(
-                            requestId = System.currentTimeMillis(),
-                            route = NotificationOpenRoute.TRYON,
-                            tryOnRecordId = recordId,
-                            tryOnOutfitId = outfitId,
-                        )
-                    }
-                    .padding(
-                        horizontal = WenwenTokens.Spacing.cardGap,
-                        vertical = 8.dp,
                     ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "试穿图好了，点开看上身效果",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "知道了",
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier
-                        .clickable { tryOnReadyBanner = null }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
+            )
         }
     }
     // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，

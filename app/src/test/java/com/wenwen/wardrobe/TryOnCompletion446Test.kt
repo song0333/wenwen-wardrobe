@@ -1,12 +1,28 @@
 package com.wenwen.wardrobe
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
+import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
+import com.wenwen.wardrobe.data.tryon.TryOnNotificationAnalytics
+import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
+import com.wenwen.wardrobe.ui.tryon.TryOnRequest
+import com.wenwen.wardrobe.ui.tryon.TryOnRequestStatus
+import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.data.tryon.SecretCipher
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
+import java.io.File
 import java.nio.file.Files
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPendingIntent
+import org.junit.runner.RunWith
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,6 +32,8 @@ import org.junit.Test
  * Issue #446：完成通知判定（新完成才弹、取消失败不弹、未落库不弹、
  * 重复只弹一次）、权限索取时机、监听窗口与退避、去重落盘。
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TryOnCompletion446Test {
 
     private class FakeCipher : SecretCipher {
@@ -134,14 +152,33 @@ class TryOnCompletion446Test {
         assertEquals(120_000L, TryOnCompletionLogic.nextDelayMillis(0, 120_000L))
     }
 
-    @Test fun notificationIdsStableAndDistinctPerRecord() {
-        assertEquals(
-            TryOnCompletionLogic.notificationId("req-1"),
-            TryOnCompletionLogic.notificationId("req-1"),
+    @Test fun requestIdsStrictlyIncreaseWithinSameMillisecond() {
+        val first = TryOnCompletionLogic.nextRequestId(1_000L)
+        val second = TryOnCompletionLogic.nextRequestId(1_000L)
+        val third = TryOnCompletionLogic.nextRequestId(999L)
+        assertTrue(second > first)
+        assertTrue(third > second)
+    }
+
+    @Test fun deletedOutfitIsNotReconstructed() {
+        // 已删搭配回搭配页靠红点，不重拼；从未保存的今日套可组装。
+        assertFalse(
+            TryOnCompletionLogic.shouldReconstructOutfit(
+                savedOutfitExists = false,
+                deletedOutfitExists = true,
+            ),
+        )
+        assertFalse(
+            TryOnCompletionLogic.shouldReconstructOutfit(
+                savedOutfitExists = true,
+                deletedOutfitExists = false,
+            ),
         )
         assertTrue(
-            TryOnCompletionLogic.notificationId("req-1") !=
-                TryOnCompletionLogic.notificationId("req-2"),
+            TryOnCompletionLogic.shouldReconstructOutfit(
+                savedOutfitExists = false,
+                deletedOutfitExists = false,
+            ),
         )
     }
 
@@ -183,5 +220,145 @@ class TryOnCompletion446Test {
         // 文案固定，只说试穿图好了，不带照片与单品名。
         assertEquals("试穿图好了", TryOnCompletionLogic.TITLE)
         assertEquals("点开看上身效果", TryOnCompletionLogic.TEXT)
+    }
+
+    @Test fun notifierPostsPrivateNotificationWithDeepLink() {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(TryOnCompletionNotifier.hasPermission(context))
+        assertTrue(
+            TryOnCompletionNotifier.post(context, "req-1", "outfit-1"),
+        )
+        assertTrue(
+            TryOnCompletionNotifier.post(context, "req-2", "outfit-2"),
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val posted = manager.activeNotifications.toList()
+        // 多单各一条，稳定 id 互不覆盖。
+        assertEquals(2, posted.size)
+        // 身份靠 tag=recordId 区分，任意记录不撞。
+        assertEquals(setOf("req-1", "req-2"), posted.map { it.tag }.toSet())
+        val first = posted.first { it.tag == "req-1" }.notification
+        assertEquals(
+            "试穿图好了",
+            first.extras.getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
+        assertEquals(
+            "点开看上身效果",
+            first.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        // 锁屏只说试穿图好了，公开版不带正文。
+        assertEquals(Notification.VISIBILITY_PRIVATE, first.visibility)
+        assertEquals(
+            "试穿图好了",
+            first.publicVersion.extras
+                .getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
+        assertEquals(
+            null,
+            first.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT),
+        )
+        val intent = (shadowOf(first.contentIntent) as ShadowPendingIntent)
+            .savedIntent
+        assertEquals(
+            NotificationOpenRoute.TRYON,
+            intent.getStringExtra(NotificationOpenRoute.EXTRA_OPEN_ROUTE),
+        )
+        assertEquals(
+            "req-1",
+            intent.getStringExtra(NotificationOpenRoute.EXTRA_TRYON_RECORD_ID),
+        )
+        assertEquals(
+            "outfit-1",
+            intent.getStringExtra(NotificationOpenRoute.EXTRA_TRYON_OUTFIT_ID),
+        )
+        assertEquals("wenwen://open/tryon/req-1", intent.data.toString())
+        assertTrue(
+            manager.getNotificationChannel("tryon-completion") != null,
+        )
+    }
+
+    @Test fun notifierWithoutPermissionDoesNotPost() {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertFalse(TryOnCompletionNotifier.hasPermission(context))
+        assertFalse(
+            TryOnCompletionNotifier.post(context, "req-1", "outfit-1"),
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test fun analyticsHookDefaultsToNoOp() {
+        // #445 统一口径前只留挂点，默认不记录不崩。
+        TryOnNotificationAnalytics.NONE.onShown()
+        TryOnNotificationAnalytics.NONE.onClicked()
+    }
+
+    @Test fun controllerLocalResultAndNotifiedLedger() {
+        val dir = Files.createTempDirectory("tryon-446-controller").toFile()
+        try {
+            val store = TryOnSemiAutoStore(dir, FakeCipher())
+            val queueStore = TryOnQueueStore(dir)
+            val controller = TryOnSemiAutoController(
+                store = store,
+                queueStore = queueStore,
+            )
+            // 没有手动队列记录、没有结果路径、文件不在：都算未落库。
+            assertFalse(controller.hasLocalResult("tryon-00000001"))
+            queueStore.upsert(
+                TryOnRequest(
+                    id = "tryon-00000001",
+                    createdAtMillis = 1L,
+                    outfitId = "outfit-1",
+                    itemNames = listOf("上衣"),
+                    status = TryOnRequestStatus.DONE,
+                ),
+            )
+            assertFalse(controller.hasLocalResult("tryon-00000001"))
+            val resultFile = File(queueStore.resultsDir, "tryon-00000001-result.jpg")
+            resultFile.parentFile?.mkdirs()
+            resultFile.writeBytes(byteArrayOf(1, 2, 3))
+            queueStore.upsert(
+                TryOnRequest(
+                    id = "tryon-00000001",
+                    createdAtMillis = 1L,
+                    outfitId = "outfit-1",
+                    itemNames = listOf("上衣"),
+                    status = TryOnRequestStatus.DONE,
+                    resultPath = "tryon-results/tryon-00000001-result.jpg",
+                ),
+            )
+            assertTrue(controller.hasLocalResult("tryon-00000001"))
+            // 深链归属：记录自带优先，旧记录回退手动队列对号。
+            assertEquals(
+                "outfit-1",
+                controller.outfitIdForRecord(
+                    record("tryon-00000001", TryOnRemoteState.DONE),
+                ),
+            )
+            assertEquals(
+                "outfit-1",
+                controller.outfitIdForRecord(
+                    record("tryon-00000001", TryOnRemoteState.DONE)
+                        .copy(outfitId = null),
+                ),
+            )
+            assertEquals(
+                null,
+                controller.outfitIdForRecord(
+                    record("tryon-00000002", TryOnRemoteState.DONE)
+                        .copy(outfitId = null),
+                ),
+            )
+            assertTrue(controller.notifiedDoneIds().isEmpty())
+            assertTrue(controller.markDoneNotified("tryon-00000001"))
+            assertFalse(controller.markDoneNotified("tryon-00000001"))
+            assertEquals(setOf("tryon-00000001"), controller.notifiedDoneIds())
+            assertEquals(0L, controller.pollFloorMillis())
+            assertEquals(0L, controller.consumePollFloorMillis())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
