@@ -52,3 +52,10 @@ local 指纹过期默认拦截不自动刷，像素已证明不变才
 中间轮次用 `python3 scripts/affected-screenshots.py --base origin/main`
 映射受影响分组只跑子集（共享层改动自动全量）；合入前最后一轮仍全量
 166 与 Screenshot replay，不降门禁。
+
+## CI 度量与调度（PR D）
+
+`python3 scripts/ci-metrics.py` 输出一次绿率与耗时中位/P90（2026-12-22
+实测近 59 轮：一次绿 82.7%，中位 7.1 分钟，P90 8.8 分钟）。Detect job
+pip 缓存 Pillow；其余 job 已并行加 Gradle/Robolectric 缓存，调度不再
+盲目调并发，度量变差先看失败分类。
