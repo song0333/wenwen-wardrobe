@@ -261,7 +261,7 @@ export function createWatcher({
       const auth = status === 401 || status === 403;
       const failures = await withLock(async () => {
         const s = readStateLocked();
-        if (seq <= (s.committedPollSeq ?? 0)) return -1; // stale, discard
+        if (seq < (s.pollSeq ?? 0) || seq <= (s.committedPollSeq ?? 0)) return -1; // stale: a newer poll is already in flight
         s.committedPollSeq = seq;
         s.consecutiveFailures += 1;
         writeStateLocked(s);
@@ -282,7 +282,7 @@ export function createWatcher({
 
     return withLock(async () => {
       const s = readStateLocked();
-      if (seq <= (s.committedPollSeq ?? 0)) {
+      if (seq < (s.pollSeq ?? 0) || seq <= (s.committedPollSeq ?? 0)) {
         emit("poll_stale_discarded", { seq, patrol });
         return {
           ok: true, stale: true, pendingCount: s.pendingCount,

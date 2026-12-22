@@ -291,3 +291,28 @@ test("concurrent watch+patrol interleaving: stale response cannot overwrite or r
     assert.ok(h.logs.some((l) => l.event === "poll_stale_discarded"));
   } finally { h.cleanup(); }
 });
+
+test("older poll finishing while newer is in flight is discarded, newer commits", async () => {
+  const h = harness();
+  try {
+    const resolvers = [];
+    const mk = () => createWatcher({
+      stateDir: h.dir,
+      fetchQueue: () => new Promise((res) => resolvers.push(res)),
+      now: h.now, log: (l) => h.logs.push(l), rng: () => 0.5,
+    });
+    const watch = mk(); const patrol = mk();
+    const p1 = watch.pollOnce();
+    await new Promise((r) => setImmediate(r));
+    const p2 = patrol.patrolOnce();
+    await new Promise((r) => setImmediate(r));
+    resolvers[0]({ requests: [item(1, h.now())] }); // older finishes first
+    const r1 = await p1;
+    assert.equal(r1.stale, true, "older response discarded while newer in flight");
+    assert.equal((await watch.hookCheck()).wake, false, "no wake from stale poll");
+    resolvers[1]({ requests: [item(1, h.now())] }); // newer commits
+    await p2;
+    assert.equal((await watch.hookCheck()).wake, true, "newer poll discovers once");
+    assert.equal((await watch.status()).generation, 1);
+  } finally { h.cleanup(); }
+});
