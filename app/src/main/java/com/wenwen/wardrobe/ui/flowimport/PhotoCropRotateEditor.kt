@@ -102,7 +102,7 @@ fun PhotoCropRotateContent(
     var spec by remember(editorKey) { mutableStateOf(PhotoEditSpec()) }
     var frameSize by remember { mutableStateOf(IntSize.Zero) }
     // 手势处理器不随 processing 重建，读最新状态防处理中还能拖动预览。
-    val processingNow by rememberUpdatedState(processing)
+    val processingState = rememberUpdatedState(processing)
     val srcWidth = bitmap?.width ?: 0
     val srcHeight = bitmap?.height ?: 0
     val density = LocalDensity.current
@@ -137,7 +137,7 @@ fun PhotoCropRotateContent(
                 .pointerInput(editorKey, srcWidth, srcHeight) {
                     if (srcWidth <= 0 || srcHeight <= 0) return@pointerInput
                     detectTransformGestures { _, pan, zoomChange, _ ->
-                        if (processingNow || frameSize.width <= 0) {
+                        if (processingState.value || frameSize.width <= 0) {
                             return@detectTransformGestures
                         }
                         spec = spec.copy(
