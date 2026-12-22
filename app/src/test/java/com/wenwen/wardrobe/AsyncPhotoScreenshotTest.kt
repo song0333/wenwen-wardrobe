@@ -137,7 +137,7 @@ class AsyncPhotoScreenshotTest {
         composeRule.onRoot().captureRoboImage(
             filePath = filePath,
             roborazziOptions = RoborazziOptions(
-                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
+                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
             ),
         )
     }

@@ -334,8 +334,11 @@ jobs:
         run: python3 scripts/check-screenshot-size.py
       - name: Check screenshot baseline manifest
         # 冻结 manifest 只校验不自动刷新（Issue #387）：catalog 集合、
-        # 磁盘 PNG、测试 capture 引用、哈希与尺寸任一不一致判失败。
-        run: python3 scripts/screenshot-baseline-manifest.py --check
+        # 磁盘 PNG、测试 capture 引用、哈希与尺寸任一不一致判失败；
+        # 含 #358 治理守卫（Roborazzi 版本四处一致、阈值零差异、零清单失败）。
+        run: |
+          python3 scripts/screenshot-baseline-manifest.py --check
+          python3 scripts/test-screenshot-baseline-manifest.py
       - name: Test screenshot fingerprint scope
         run: python3 scripts/test-screenshot-fingerprint.py
       - name: Measure page elements

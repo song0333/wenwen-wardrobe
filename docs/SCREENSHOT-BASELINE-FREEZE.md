@@ -15,7 +15,7 @@
 | 项 | 冻结值 | 固定方式 |
 |---|---|---|
 | 视口 | 361x800dp，361x800px | qualifiers `w361dp-h800dp` |
-| SDK/渲染 | sdk 34、GraphicsMode.NATIVE、Robolectric 4.13、Roborazzi 1.32.0 | @Config 与依赖版本 |
+| SDK/渲染 | sdk 34、GraphicsMode.NATIVE、Robolectric 4.13、Roborazzi 1.76.0 | @Config 与依赖版本 |
 | 密度 | densityDpi 160、density 1.0、mdpi | qualifiers 补 `mdpi`，探针断言 |
 | 方向 | portrait | qualifiers 补 `port`，探针断言 |
 | 字体 | 系统 fontScale 1.0；应用 contentFontScalePercent 默认 100，theme-font 80/100/140 与内容页 font140 是测试变量不抹平 | @Config fontScale=1.0f，探针断言 |
@@ -24,9 +24,13 @@
 | 日期 | today 固定 12月20日 星期日，scaffold 固定 12月21日 星期一（各自与旧基准图一致） | WenwenApp dateLine 注入，生产不传走真实日期 |
 | 数据 | demo 夹具写死，createdAt 等固定 | 既有夹具，不引入随机 |
 | 构建/CI | ubuntu-24.04、Temurin JDK17 | runner image version 见 CI run 日志；镜像升级视为环境变更须复核 |
-| 判定 | PNG 逐字节一致 | changeThreshold=0.01f 保留现状，但不参与冻结判定 |
+| 判定 | PNG 逐字节一致（零差异） | Roborazzi changeThreshold=0f；replay 双遍与已提交基准逐字节比较。今日整屏图本地对比的通道差口径是整屏范围，不适用于本冻结基准，不混用 |
 
-延后登记：多 SDK/density/locale/JDK 扩展矩阵、容器化渲染平台、Finalize 定版确认与设置二级五页欠基准（优先级见 Issue #387 准备评论）、长期截图治理归 #358。真机整屏不在本基准范围，按 EMULATOR-SCREENSHOT-SPEC 本地手动口径。
+延后登记：多 SDK/density/locale/JDK 扩展矩阵、容器化渲染平台、Finalize 定版确认与设置二级五页欠基准（优先级见 Issue #387 准备评论，随对应页面 PR 补）。真机整屏不在本基准范围，按 EMULATOR-SCREENSHOT-SPEC 本地手动口径。
+
+## #358 治理收口（2026-12-23）
+
+清单完整性与环境证据按本文件口径闭合：catalog、磁盘 PNG、测试 capture 引用三集合精确相等且非空，manifest 由脚本重算校验，零基准、零引用、缺图明确失败；Roborazzi 版本以 Gradle 依赖为真源，FREEZE 登记值、根插件版本、manifest 环境值由 `scripts/screenshot-baseline-manifest.py --check` 机器核对一致，漂移即红，不靠人工记。阈值统一为零差异（changeThreshold=0f、replay 逐字节），旧 0.01f 与 ci-spec 通用 0.1% 表述不再适用于冻结基准。执行缓存不单独建冷热耗时台账，CI 缓存与 timeout 维持现状，耗时异常时按 run 日志归因再查。真机性能预算（冷启动、内存、APK、网格滚动）口径与记录模板在 DEVICE-SELF-CHECK，实测记录随 1.0 前双机全量自检产出，本收口不冒充已实测。
 
 ## 分组与高风险
 
