@@ -205,7 +205,7 @@ class LikesHostScreenTest {
         composeRule.onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("  共 1 件")
+            composeRule.onAllNodesWithText("上身试穿")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(

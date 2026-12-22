@@ -587,7 +587,11 @@ class NavigationTest {
     // ------------------------------------------------------------------
 
     /** 临时豁免：路由 -> 理由。豁免项必须确实零入边，入边接通后本测试变红逼删豁免。当前无豁免，全量门禁生效（减法删五页后每路由仍有真实入边）。 */
-    private val pendingInboundExemptions: Map<WenwenRoute, String> = emptyMap()
+    private val pendingInboundExemptions: Map<WenwenRoute, String> = mapOf(
+        // 收藏是旧入口兼容别名（Issue #294），真实入口是我的搭配收藏段；
+        // 试穿页菜单收藏项已按 #420 片 2 删除，别名只留恢复兼容。
+        WenwenRoute.Favorites to "旧入口兼容别名，真实入口为 MyOutfits 收藏段",
+    )
 
     /**
      * 空点击白名单：相对路径 -> (理由, 允许数量)。
