@@ -29,6 +29,8 @@ const RPC_FUNCTIONS = new Set([
   "tryon_create_job",
   "tryon_transition",
   "tryon_claim",
+  "tryon_claim_next",
+  "tryon_renew_lease",
   "tryon_upsert_pending_deletes",
   "tryon_claim_pending_deletes",
   "tryon_complete_pending_deletes",
@@ -263,9 +265,35 @@ export class SupabaseStore {
     return rowToRecord(row ?? null);
   }
 
-  /** Atomic claim via dedicated RPC (queued + unexpired only). */
-  async claim(id, claimId, nowMs, leaseMs) {
+  /** Atomic claim via dedicated RPC (queued + unexpired +
+   *  attempts below the cap only). */
+  async claim(id, claimId, nowMs, leaseMs, maxAttempts = 3) {
     const row = await this.rpc("tryon_claim", {
+      p_public_id: id,
+      p_claim_id: claimId,
+      p_now_ms: nowMs,
+      p_lease_ms: leaseMs,
+      p_max_attempts: maxAttempts,
+    });
+    return rowToRecord(row ?? null);
+  }
+
+  /** Atomic claim-next via dedicated RPC: oldest claimable queued
+   *  record, or null when the queue has nothing claimable. */
+  async claimNext(claimId, nowMs, leaseMs, maxAttempts = 3) {
+    const row = await this.rpc("tryon_claim_next", {
+      p_claim_id: claimId,
+      p_now_ms: nowMs,
+      p_lease_ms: leaseMs,
+      p_max_attempts: maxAttempts,
+    });
+    return rowToRecord(row ?? null);
+  }
+
+  /** Atomic lease renewal via dedicated RPC: current claim
+   *  generation + still-valid lease only, never revives expired. */
+  async renewLease(id, claimId, nowMs, leaseMs) {
+    const row = await this.rpc("tryon_renew_lease", {
       p_public_id: id,
       p_claim_id: claimId,
       p_now_ms: nowMs,
@@ -282,13 +310,14 @@ export class SupabaseStore {
     return (rows ?? []).map(rowToRecord);
   }
 
-  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
+  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs, maxAttempts = 3 }) {
     // Bounded, oldest-updated first; exact time rules re-checked by
     // the handler per record. PostgREST or-filter mirrors the SQL
     // adapters' sweep predicate.
     const or = [
       `pending_delete_keys.neq.[]`,
       `and(status.eq.queued,created_at_ms.lte.${nowMs - queuedTtlMs})`,
+      `and(status.eq.queued,attempts.gte.${maxAttempts})`,
       `and(status.eq.claimed,lease_until_ms.lte.${nowMs})`,
       `and(status.eq.result_ready,result_ready_at_ms.lte.${nowMs - resultTtlMs})`,
     ].join(",");

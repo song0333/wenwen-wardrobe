@@ -21,6 +21,17 @@
 //                                      lease expired and was re-claimed by
 //                                      someone else can never advance the
 //                                      request (stale claimId -> null).
+//   claim(id, claimId, nowMs, leaseMs, maxAttempts)
+//                                   -> record | null (queued + unexpired
+//                                      + attempts < maxAttempts only)
+//   claimNext(claimId, nowMs, leaseMs, maxAttempts)
+//                                   -> record | null (oldest claimable
+//                                      queued, same atomic claim)
+//   renewLease(id, claimId, nowMs, leaseMs)
+//                                   -> record | null (claimed by exactly
+//                                      this claimId, lease still valid;
+//                                      extends leaseExpiresAt, attempts
+//                                      unchanged; never revives expired)
 //   listQueued(limit)               -> record[] (oldest first)
 //   listSweepCandidates(nowMs, cfg) -> record[] possibly needing expiry /
 //                                      lease recovery / pending deletes,
@@ -75,7 +86,11 @@ function clone(value) {
 // inputs, never taken from the caller.
 const TERMINAL_STATUSES = new Set(["done", "failed", "cancelled", "expired"]);
 const TRANSITION_EDGES = {
-  queued: new Set(["cancelled", "expired"]),
+  // queued -> failed is the attempts-cap system fail (#444 slice A):
+  // a queued record already at the cap fails terminally on sweep /
+  // lazy recovery instead of waiting out the 7-day TTL. Operator
+  // fail still requires holding a claim (handler-enforced).
+  queued: new Set(["cancelled", "expired", "failed"]),
   claimed: new Set(["queued", "result_ready", "failed", "cancelled", "expired"]),
   result_ready: new Set(["done", "cancelled", "expired"]),
   done: new Set(), failed: new Set(), cancelled: new Set(), expired: new Set(),
@@ -249,15 +264,48 @@ export class MemoryStore {
   }
 
   // Atomic claim mirroring the Supabase RPC: queued only, attempts
-  // increments in the same synchronous section.
-  async claim(id, claimId, nowMs, leaseMs) {
+  // increments in the same synchronous section. A queued record whose
+  // attempts already reached the cap is never claimed again; sweep /
+  // lazy recovery turns it failed instead (see index.js applyTimeRules).
+  async claim(id, claimId, nowMs, leaseMs, maxAttempts = 3) {
     const current = this.records.get(id);
     if (!current || current.status !== "queued") return null;
     if (current.createdAt + 7 * 24 * 60 * 60 * 1000 <= nowMs) return null;
+    if ((current.attempts ?? 0) >= maxAttempts) return null;
     const next = {
       ...clone(current), status: "claimed", claimedAt: nowMs, claimId,
       leaseExpiresAt: nowMs + leaseMs, updatedAt: nowMs,
       attempts: (current.attempts ?? 0) + 1,
+    };
+    this.records.set(id, next);
+    return clone(next);
+  }
+
+  // Atomic claim-next: oldest claimable queued record (FIFO by
+  // createdAt, id tiebreak) in the same synchronous section, so two
+  // concurrent claim-next calls can never take the same record.
+  async claimNext(claimId, nowMs, leaseMs, maxAttempts = 3) {
+    const candidate = [...this.records.values()]
+      .filter((r) => r.status === "queued" &&
+        r.createdAt + 7 * 24 * 60 * 60 * 1000 > nowMs &&
+        (r.attempts ?? 0) < maxAttempts)
+      .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))[0];
+    if (!candidate) return null;
+    return this.claim(candidate.id, claimId, nowMs, leaseMs, maxAttempts);
+  }
+
+  // Atomic lease renewal: only the current claim generation with a
+  // still-valid lease may extend it. An expired lease is never
+  // revived here; recovery (requeue / attempts-exhausted fail) owns it.
+  async renewLease(id, claimId, nowMs, leaseMs) {
+    const current = this.records.get(id);
+    if (!current || current.status !== "claimed" || !claimId ||
+        current.claimId !== claimId ||
+        current.leaseExpiresAt == null || current.leaseExpiresAt <= nowMs)
+      return null;
+    const next = {
+      ...clone(current),
+      leaseExpiresAt: nowMs + leaseMs, updatedAt: nowMs,
     };
     this.records.set(id, next);
     return clone(next);
@@ -289,12 +337,13 @@ export class MemoryStore {
       .map(clone);
   }
 
-  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
+  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs, maxAttempts = 3 }) {
     return [...this.records.values()]
       .filter(
         (r) =>
           (r.pendingDeleteKeys?.length ?? 0) > 0 ||
           (r.status === "queued" && r.createdAt + queuedTtlMs <= nowMs) ||
+          (r.status === "queued" && (r.attempts ?? 0) >= maxAttempts) ||
           (r.status === "claimed" &&
             r.leaseExpiresAt != null &&
             r.leaseExpiresAt <= nowMs) ||
@@ -743,7 +792,29 @@ const CLAIM_SQL = `UPDATE tryon_requests
                lease_expires_at = ? + ?, attempts = attempts + 1,
                updated_at = ?
          WHERE id = ? AND status = 'queued'
-           AND created_at + 604800000 > ?`;
+           AND created_at + 604800000 > ? AND attempts < ?`;
+// Claim-next picks the oldest claimable queued row inside the same
+// conditional UPDATE, so concurrent callers serialize on the row:
+// exactly one wins each record, FIFO by created_at with id tiebreak.
+// Params: claimed_at, claim_id, lease base, leaseMs, updated_at,
+// nowMs, maxAttempts. Queued TTL is the contract-fixed 7 days, same
+// constant as CLAIM_SQL.
+const CLAIM_NEXT_SQL = `UPDATE tryon_requests
+           SET status = 'claimed', claimed_at = ?, claim_id = ?,
+               lease_expires_at = ? + ?, attempts = attempts + 1,
+               updated_at = ?
+         WHERE id = (SELECT id FROM tryon_requests
+                      WHERE status = 'queued'
+                        AND created_at + 604800000 > ? AND attempts < ?
+                      ORDER BY created_at ASC, id ASC LIMIT 1)
+           AND status = 'queued'`;
+// Lease renewal: current claim generation + still-valid lease only,
+// in one conditional UPDATE. Params: lease base, leaseMs, updated_at,
+// id, claimId, nowMs.
+const RENEW_LEASE_SQL = `UPDATE tryon_requests
+           SET lease_expires_at = ? + ?, updated_at = ?
+         WHERE id = ? AND status = 'claimed'
+           AND claim_id = ? AND lease_expires_at > ?`;
 const ENROLL_DEVICE_SQL = `INSERT OR IGNORE INTO tryon_devices
            (device_id_hash, credential_hash, created_at) VALUES (?, ?, ?)`;
 const SELECT_DEVICE_SQL = `SELECT credential_hash FROM tryon_devices
@@ -771,6 +842,7 @@ const LIST_QUEUED_SQL = `SELECT * FROM tryon_requests WHERE status = 'queued'
 const LIST_SWEEP_SQL = `SELECT * FROM tryon_requests WHERE
            pending_delete_keys_json != '[]'
            OR (status = 'queued' AND created_at + ? <= ?)
+           OR (status = 'queued' AND attempts >= ?)
            OR (status = 'claimed' AND lease_expires_at IS NOT NULL
                AND lease_expires_at <= ?)
            OR (status = 'result_ready' AND result_ready_at IS NOT NULL
@@ -882,11 +954,25 @@ export class D1R2Store {
     return { jobs: Number(row?.jobs ?? 0), bytes: Number(row?.bytes ?? 0) };
   }
 
-  async claim(id, claimId, nowMs, leaseMs) {
+  async claim(id, claimId, nowMs, leaseMs, maxAttempts = 3) {
     const res = await this.db.prepare(CLAIM_SQL)
-      .bind(nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs).run();
+      .bind(nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs, maxAttempts).run();
     if ((res?.meta?.changes ?? 0) !== 1) return null;
     return this.get(id);
+  }
+
+  async claimNext(claimId, nowMs, leaseMs, maxAttempts = 3) {
+    const row = await this.db.prepare(`${CLAIM_NEXT_SQL} RETURNING *`)
+      .bind(nowMs, claimId, nowMs, leaseMs, nowMs, nowMs, maxAttempts)
+      .first();
+    return rowToRecord(row ?? null);
+  }
+
+  async renewLease(id, claimId, nowMs, leaseMs) {
+    const row = await this.db.prepare(`${RENEW_LEASE_SQL} RETURNING *`)
+      .bind(nowMs, leaseMs, nowMs, id, claimId, nowMs)
+      .first();
+    return rowToRecord(row ?? null);
   }
 
   async get(id) {
@@ -947,10 +1033,10 @@ export class D1R2Store {
     return (results ?? []).map(rowToRecord);
   }
 
-  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
+  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs, maxAttempts = 3 }) {
     const { results } = await this.db
       .prepare(LIST_SWEEP_SQL)
-      .bind(queuedTtlMs, nowMs, nowMs, resultTtlMs, nowMs)
+      .bind(queuedTtlMs, nowMs, maxAttempts, nowMs, resultTtlMs, nowMs)
       .all();
     return (results ?? []).map(rowToRecord);
   }
@@ -1157,6 +1243,8 @@ export class TryonQueueDO {
       case "reserveUsage": return this.opReserveUsage(args);
       case "readUsage": return this.opReadUsage(args);
       case "claim": return this.opClaim(args);
+      case "claimNext": return this.opClaimNext(args);
+      case "renewLease": return this.opRenewLease(args);
       case "claimPendingDeletes": return this.opClaimPendingDeletes(args);
       default: throw new TypeError(`unknown op: ${op}`);
     }
@@ -1206,11 +1294,29 @@ export class TryonQueueDO {
     return { jobs: Number(row?.jobs ?? 0), bytes: Number(row?.bytes ?? 0) };
   }
 
-  opClaim({ id, claimId, nowMs, leaseMs }) {
+  opClaim({ id, claimId, nowMs, leaseMs, maxAttempts = 3 }) {
     return this.ctx.storage.transactionSync(() => {
       const [updated] = this.rows(
         `${CLAIM_SQL} RETURNING *`,
-        nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs);
+        nowMs, claimId, nowMs, leaseMs, nowMs, id, nowMs, maxAttempts);
+      return updated ? rowToRecord(updated) : null;
+    });
+  }
+
+  opClaimNext({ claimId, nowMs, leaseMs, maxAttempts = 3 }) {
+    return this.ctx.storage.transactionSync(() => {
+      const [updated] = this.rows(
+        `${CLAIM_NEXT_SQL} RETURNING *`,
+        nowMs, claimId, nowMs, leaseMs, nowMs, nowMs, maxAttempts);
+      return updated ? rowToRecord(updated) : null;
+    });
+  }
+
+  opRenewLease({ id, claimId, nowMs, leaseMs }) {
+    return this.ctx.storage.transactionSync(() => {
+      const [updated] = this.rows(
+        `${RENEW_LEASE_SQL} RETURNING *`,
+        nowMs, leaseMs, nowMs, id, claimId, nowMs);
       return updated ? rowToRecord(updated) : null;
     });
   }
@@ -1275,9 +1381,10 @@ export class TryonQueueDO {
     return this.rows(LIST_QUEUED_SQL, limit).map(rowToRecord);
   }
 
-  opListSweepCandidates({ nowMs, queuedTtlMs, resultTtlMs }) {
+  opListSweepCandidates({ nowMs, queuedTtlMs, resultTtlMs, maxAttempts = 3 }) {
     return this.rows(
-      LIST_SWEEP_SQL, queuedTtlMs, nowMs, nowMs, resultTtlMs, nowMs,
+      LIST_SWEEP_SQL, queuedTtlMs, nowMs, maxAttempts, nowMs,
+      resultTtlMs, nowMs,
     ).map(rowToRecord);
   }
 
@@ -1339,8 +1446,14 @@ export class DoKvStore {
     return (await this.rpc("reserveUsage", args)) === true;
   }
   async readUsage(day) { return this.rpc("readUsage", { day }); }
-  async claim(id, claimId, nowMs, leaseMs) {
-    return this.rpc("claim", { id, claimId, nowMs, leaseMs });
+  async claim(id, claimId, nowMs, leaseMs, maxAttempts = 3) {
+    return this.rpc("claim", { id, claimId, nowMs, leaseMs, maxAttempts });
+  }
+  async claimNext(claimId, nowMs, leaseMs, maxAttempts = 3) {
+    return this.rpc("claimNext", { claimId, nowMs, leaseMs, maxAttempts });
+  }
+  async renewLease(id, claimId, nowMs, leaseMs) {
+    return this.rpc("renewLease", { id, claimId, nowMs, leaseMs });
   }
   async claimPendingDeletes(limit, nowMs, claimToken, leaseMs) {
     return this.rpc("claimPendingDeletes", { limit, nowMs, claimToken, leaseMs });
@@ -1390,8 +1503,9 @@ export class DoKvStore {
     return this.rpc("listQueued", { limit });
   }
 
-  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs }) {
-    return this.rpc("listSweepCandidates", { nowMs, queuedTtlMs, resultTtlMs });
+  async listSweepCandidates(nowMs, { queuedTtlMs, resultTtlMs, maxAttempts = 3 }) {
+    return this.rpc("listSweepCandidates",
+      { nowMs, queuedTtlMs, resultTtlMs, maxAttempts });
   }
 
   async addPendingDeletes(keys, nowMs) {

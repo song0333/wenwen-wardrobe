@@ -16,7 +16,8 @@
 // - claimId (the per-claim generation id returned once by claim) is kept
 //   in a 0600 state file under the OS temp dir, never printed (not even
 //   with --json), and never accepted on argv. Losing the state file means
-//   waiting for the 2h lease to expire and the request to re-queue.
+//   waiting for the lease (10 minutes by default, #444) to expire and
+//   the request to re-queue; `renew <id>` extends a live lease.
 // - Downloaded input photos live only in the temp state dir (0700/0600),
 //   are refused inside any git worktree (photos must not enter the public
 //   repo), and are deleted on successful result/fail or via `cleanup`.
@@ -368,6 +369,61 @@ async function cmdList(client, flags) {
   });
 }
 
+function probeStateDirWritable(dir) {
+  // Probe state-dir writability before claiming: discovering after the
+  // server confirms that claimId cannot be saved would lose it for good.
+  ensurePrivateDir(dir);
+  const probe = join(dir, `.write-probe-${process.pid}`);
+  writeFileNoFollow(probe, "");
+  rmSync(probe, { force: true });
+}
+
+/** Persist a fresh claim response (claim or claim-next) into the
+ *  local state file. claimId custody comes before any cleanup of a
+ *  previous round's downloads. Returns the saved state. */
+function saveClaim(dir, data, existing) {
+  const state = {
+    id: data.id,
+    claimId: data.claimId,
+    leaseExpiresAt: data.leaseExpiresAt ?? null,
+    claimedAt: data.claimedAt ?? null,
+    outfitId: data.outfitId ?? null,
+    inputs: (data.inputs ?? []).map((i) => ({
+      index: i.index, role: i.role, sha256: i.sha256,
+      size: i.size, contentType: i.contentType,
+    })),
+    // Carry the previous round's downloaded-file registration into the
+    // new state first, so old photos stay findable even if deleting
+    // them below fails.
+    downloaded: existing?.downloaded ?? [],
+  };
+  saveState(dir, state);
+  if (existing) {
+    try {
+      for (const entry of state.downloaded)
+        if (entry.file) rmSync(entry.file, { force: true });
+      rmSync(requestDir(dir, state.id), { recursive: true, force: true });
+      state.downloaded = [];
+      saveState(dir, state);
+    } catch {
+      // Claim stands and claimId is saved; old paths stay registered in
+      // state, so result/fail/cleanup will retry deleting them.
+      console.error("警告：已领取且 claimId 已保管，但旧一轮本地照片清理失败，路径已保留登记，回传或标记失败时会自动重试删除。");
+    }
+  }
+  return state;
+}
+
+function printClaim(data, state, flags) {
+  print({ id: state.id, status: data.status, leaseExpiresAt: state.leaseExpiresAt, inputs: state.inputs },
+    flags.json, () => {
+      console.log(`已领取 ${state.id}，租约到 ${state.leaseExpiresAt}。claimId 已保管，不打印。`);
+      for (const i of state.inputs)
+        console.log(`  输入 ${i.index}：${i.role}，${i.size} 字节，${i.contentType}`);
+      console.log(`下一步 download ${state.id} 下载照片核对清单；生成慢时每约 3 分钟 renew ${state.id} 续租。生成只在旁聊里做。`);
+    });
+}
+
 async function cmdClaim(client, dir, id, flags) {
   requireId(id);
   assertStateDirSafe(dir);
@@ -381,54 +437,71 @@ async function cmdClaim(client, dir, id, flags) {
       });
     return;
   }
-  // Probe state-dir writability before claiming: discovering after the
-  // server confirms that claimId cannot be saved would lose it for good.
-  ensurePrivateDir(dir);
-  const probe = join(dir, `.write-probe-${process.pid}`);
-  writeFileNoFollow(probe, "");
-  rmSync(probe, { force: true });
+  probeStateDirWritable(dir);
   // No retry: if the claim response is lost, the claimId is unrecoverable
-  // and a retry only earns a 409. The lease expires in 2h and the request
-  // re-queues; the runbook writes this down as the fixed procedure.
+  // and a retry only earns a 409. The lease expires (10 minutes by
+  // default) and the request re-queues; the runbook writes this down
+  // as the fixed procedure.
   const data = await client.callJson(`/v1/operator/requests/${id}/claim`, { method: "POST" });
   if (!data.claimId)
     throw new CliError("领取响应缺少 claimId，停领并记录，不要继续下载。", 2);
-  const state = {
-    id,
-    claimId: data.claimId,
-    leaseExpiresAt: data.leaseExpiresAt ?? null,
-    claimedAt: data.claimedAt ?? null,
-    outfitId: data.outfitId ?? null,
-    inputs: (data.inputs ?? []).map((i) => ({
-      index: i.index, role: i.role, sha256: i.sha256,
-      size: i.size, contentType: i.contentType,
-    })),
-    // Carry the previous round's downloaded-file registration into the
-    // new state first, so old photos stay findable even if deleting
-    // them below fails. New claimId custody comes before any cleanup.
-    downloaded: existing?.downloaded ?? [],
-  };
-  saveState(dir, state);
-  if (existing) {
-    try {
-      for (const entry of state.downloaded)
-        if (entry.file) rmSync(entry.file, { force: true });
-      rmSync(requestDir(dir, id), { recursive: true, force: true });
-      state.downloaded = [];
-      saveState(dir, state);
-    } catch {
-      // Claim stands and claimId is saved; old paths stay registered in
-      // state, so result/fail/cleanup will retry deleting them.
-      console.error("警告：已领取且 claimId 已保管，但旧一轮本地照片清理失败，路径已保留登记，回传或标记失败时会自动重试删除。");
-    }
-  }
-  print({ id, status: data.status, leaseExpiresAt: state.leaseExpiresAt, inputs: state.inputs },
-    flags.json, () => {
-      console.log(`已领取 ${id}，租约到 ${state.leaseExpiresAt}（2 小时）。claimId 已保管，不打印。`);
-      for (const i of state.inputs)
-        console.log(`  输入 ${i.index}：${i.role}，${i.size} 字节，${i.contentType}`);
-      console.log("下一步 download 下载照片核对清单；生成只在旁聊里做。");
+  printClaim(data, saveClaim(dir, { ...data, id }, existing), flags);
+}
+
+/** Atomic claim-next (#444): take the oldest claimable queued request
+ *  without a list round-trip. Empty queue (204) is a normal answer,
+ *  exit 0. No retry, same claimId-loss reasoning as claim. */
+async function cmdClaimNext(client, dir, flags) {
+  assertStateDirSafe(dir);
+  probeStateDirWritable(dir);
+  const response = await client.call("/v1/operator/claim-next", { method: "POST" });
+  if (response.status === 204) {
+    print({ claimed: false }, flags.json, () => {
+      console.log("队列为空，没有可领取的请求。");
     });
+    return;
+  }
+  const text = await response.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* handled below */ }
+  if (!response.ok) throw serverError(response.status, data);
+  if (!data || !ID_PATTERN.test(data.id ?? "") || !data.claimId)
+    throw new CliError("claim-next 响应缺少 id 或 claimId，停领并记录，不要继续下载。", 2);
+  // A corrupt previous state file for this id must not lose the fresh
+  // claimId: warn and overwrite it (old downloads stay reachable via
+  // cleanup <id> on the request dir).
+  let existing = null;
+  try {
+    existing = loadState(dir, data.id);
+  } catch {
+    console.error(`警告：${data.id} 的旧本地状态文件损坏，已用新领取状态覆盖；旧照片可用 cleanup ${data.id} 清。`);
+  }
+  printClaim(data, saveClaim(dir, data, existing), flags);
+}
+
+/** Extend the live lease (#444). claimId comes from the state file,
+ *  never argv; the new expiry is written back to the same file.
+ *  Bounded retry is safe: renewing twice only extends further. A 409
+ *  means the lease already expired or was superseded: stop, do not
+ *  upload a result against this claim. */
+async function cmdRenew(client, dir, id, flags) {
+  requireId(id);
+  const state = loadState(dir, id);
+  if (!state)
+    throw new CliError(`本机没有 ${id} 的领取状态。先 claim 或 claim-next 再续租，不要猜 claimId。`);
+  const data = await client.callJson(`/v1/operator/requests/${id}/renew`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ claimId: state.claimId }),
+    retry: true,
+  });
+  if (!data.leaseExpiresAt)
+    throw new CliError("续租响应缺少 leaseExpiresAt，停下核对并记录。", 2);
+  state.leaseExpiresAt = data.leaseExpiresAt;
+  saveState(dir, state);
+  print({ id, status: data.status, leaseExpiresAt: data.leaseExpiresAt }, flags.json, () => {
+    console.log(`已续租 ${id}，租约到 ${data.leaseExpiresAt}。`);
+  });
 }
 
 async function cmdDownload(client, dir, id, flags) {
@@ -614,7 +687,9 @@ const USAGE = `用法（令牌与地址只从环境变量读）：
 
 命令：
   list                              列排队请求（先来先领，一次一条）
-  claim <id>                        领取，claimId 保管在本地状态文件，不打印
+  claim <id>                        领取指定请求，claimId 保管在本地状态文件，不打印
+  claim-next                        原子领取最旧的排队请求，队列为空正常返回
+  renew <id>                        续租（生成慢时每约 3 分钟一次）
   download <id> [--dir <临时目录>]   下载输入照片并核对哈希（拒绝仓库目录）
   result <id> <结果图> [--cleanup-result]  回传结果，成功后删本地输入照片
   fail <id> --reason "一句话原因"     标记失败，删队列与本地照片
@@ -630,6 +705,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   switch (command) {
     case "list": return cmdList(makeClient(env), flags);
     case "claim": return cmdClaim(makeClient(env), dir, positional[0], flags);
+    case "claim-next": return cmdClaimNext(makeClient(env), dir, flags);
+    case "renew": return cmdRenew(makeClient(env), dir, positional[0], flags);
     case "download": return cmdDownload(makeClient(env), dir, positional[0], flags);
     case "result": return cmdResult(makeClient(env), dir, positional[0], positional[1], flags);
     case "fail": return cmdFail(makeClient(env), dir, positional[0], flags);

@@ -464,3 +464,36 @@ test("full chain on DO+KV: upload, claim, result, ack, objects deleted", async (
   assert.equal(kv.objects.size, 0, "ack deleted the result object");
   assert.equal((await store.get("tryon-00000001")).status, "done");
 });
+
+test("DO claimNext FIFO + renewLease guards execute real SQL (#444)", async () => {
+  const { store } = setup();
+  await store.create(record("tryon-00000002", { createdAt: 2000, updatedAt: 2000 }));
+  await store.create(record("tryon-00000001", { createdAt: 1000, updatedAt: 1000 }));
+  const first = await store.claimNext("claim-a", 3000, 600_000, 3);
+  assert.equal(first.id, "tryon-00000001", "oldest queued first");
+  assert.equal(first.attempts, 1);
+  assert.equal(first.leaseExpiresAt, 603_000);
+  const second = await store.claimNext("claim-b", 3000, 600_000, 3);
+  assert.equal(second.id, "tryon-00000002");
+  assert.equal(await store.claimNext("claim-c", 3000, 600_000, 3), null,
+    "empty claimable queue");
+  assert.equal(await store.renewLease(first.id, "claim-b", 4000, 600_000), null,
+    "wrong claim generation cannot renew");
+  const renewed = await store.renewLease(first.id, "claim-a", 4000, 600_000);
+  assert.equal(renewed.leaseExpiresAt, 604_000);
+  assert.equal(renewed.attempts, 1, "renewal does not count as an attempt");
+  assert.equal(await store.renewLease(first.id, "claim-a", 604_000, 600_000),
+    null, "expired lease never revived");
+  // Attempts cap: claim by id and claim-next both refuse at-cap rows.
+  await store.transition(second.id, ["claimed"], {
+    status: "queued", claimedAt: null, leaseExpiresAt: null,
+    claimId: null, updatedAt: 5000,
+  });
+  assert.equal(await store.claim(second.id, "claim-d", 6000, 600_000, 1), null,
+    "attempts 1 at cap 1 cannot claim again");
+  assert.equal(await store.claimNext("claim-d", 6000, 600_000, 1), null);
+  const candidates = await store.listSweepCandidates(
+    6000, { queuedTtlMs: 7 * 24 * 60 * 60 * 1000, resultTtlMs: 100, maxAttempts: 1 });
+  assert.ok(candidates.some((r) => r.id === second.id),
+    "queued at-cap record is a sweep candidate");
+});

@@ -274,3 +274,31 @@ test("D1 sweep candidates SQL orders by updated_at before the 200 cap", async ()
   await store.listSweepCandidates(5000, { queuedTtlMs: 100, resultTtlMs: 200 });
   assert.match(db.statements[0].sql, /ORDER BY updated_at ASC, id ASC LIMIT 200/);
 });
+
+test("D1 claimNext/renewLease SQL is conditional and returns the row (#444)", async () => {
+  const db = new FakeD1();
+  const store = new D1R2Store(db, new FakeR2());
+  db.firstRow = dbRow({ status: "claimed", claim_id: "claim-a", attempts: 1 });
+  const claimed = await store.claimNext("claim-a", 3000, 600_000, 3);
+  assert.equal(claimed.status, "claimed");
+  assert.match(db.statements[0].sql,
+    /WHERE id = \(SELECT id FROM tryon_requests[\s\S]*ORDER BY created_at ASC, id ASC LIMIT 1\)/);
+  assert.match(db.statements[0].sql, /attempts < \?/);
+  assert.match(db.statements[0].sql, /RETURNING \*$/);
+  assert.deepEqual(db.statements[0].params,
+    [3000, "claim-a", 3000, 600_000, 3000, 3000, 3]);
+
+  db.firstRow = null;
+  assert.equal(await store.renewLease("tryon-00000001", "claim-a", 4000, 600_000),
+    null, "no row back means stale/expired claim");
+  assert.match(db.statements[1].sql,
+    /status = 'claimed'\s+AND claim_id = \? AND lease_expires_at > \?/);
+  assert.deepEqual(db.statements[1].params,
+    [4000, 600_000, 4000, "tryon-00000001", "claim-a", 4000]);
+
+  // claim by id carries the attempts cap in the same UPDATE.
+  db.changesQueue = [0];
+  assert.equal(await store.claim("tryon-00000001", "claim-b", 5000, 600_000, 3), null);
+  assert.match(db.statements[2].sql, /attempts < \?$/);
+  assert.equal(db.statements[2].params.at(-1), 3);
+});
