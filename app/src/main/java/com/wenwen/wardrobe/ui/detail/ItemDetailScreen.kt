@@ -112,6 +112,12 @@ fun ItemDetailScreen(
     onDeleted: suspend () -> Boolean = { true },
     /** 已删除态撤销删除：宿主恢复成功返回 true，页面才回来。 */
     onUndoDelete: suspend () -> Boolean = { true },
+    /**
+     * 更多菜单复制一件（Issue #339）：宿主把本件预填成待确认草稿
+     * 并打开待确认页，成功返回 true；失败返回 false 留在详情明示
+     * 原因。为空时不显菜单项（演示单品不进真实队列）。
+     */
+    onClone: (suspend () -> Boolean)? = null,
     /** 演示会话数据带演示徽标，真实单品不带。 */
     isDemo: Boolean = false,
     /** 宿主回写失败提示，覆盖页面状态文案，不假报已保存。 */
@@ -550,6 +556,29 @@ fun ItemDetailScreen(
                     .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(16.dp))
                     .padding(vertical = 6.dp),
             ) {
+                // 复制一件进草稿（Issue #339）：真实单品才显，
+                // 已删除态不显；忙状态拦同一次连点建两份草稿，
+                // 失败留在详情由宿主明示，原件不动。
+                if (onClone != null && !deleted &&
+                    initialState is ItemDetailUiState.Content
+                ) {
+                    Text(
+                        "复制一件",
+                        style = WenwenTokens.Typography.body.copy(lineHeight = 20.sp),
+                        color = colors.textPrimary,
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            showMore = false
+                            if (!actionBusy) {
+                                actionBusy = true
+                                scope.launch {
+                                    onClone()
+                                    actionBusy = false
+                                }
+                            }
+                        }.padding(horizontal = 20.dp, vertical = 12.dp)
+                            .semantics { contentDescription = "复制一件" },
+                    )
+                }
                 Text(
                     "删除单品",
                     style = WenwenTokens.Typography.body.copy(lineHeight = 20.sp),

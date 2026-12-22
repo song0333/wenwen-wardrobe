@@ -283,6 +283,19 @@ data class PendingItem(
     val coverSource: ParamSource? = null,
     /** 封面选择时间（Issue #271）：两份 USER 快照以较新者为准，旧快照不覆盖新选择。 */
     val coverEditedAt: Long = 0L,
+    /**
+     * 克隆来源单品 id（Issue #339）：详情「复制一件」进草稿时记原品，
+     * 只用来区分有意同照片克隆与重复录入冲突，不作确认目标；
+     * 确认入库仍按新件派生独立 id，绝不写回原品。普通录入为空。
+     */
+    val cloneOfItemId: String? = null,
+    /** 备注（Issue #339 克隆承载）：确认入库写回单品，普通录入为空。 */
+    val note: String? = null,
+    /**
+     * 抠图哈希（Issue #339 克隆承载）：照片不变时随克隆带入，
+     * 换封面照片时清空，避免抠图与新照片不匹配。
+     */
+    val cutoutHash: String? = null,
 ) {
     /** 封面图。photos 为空时由 photoHash 兜底成单图。 */
     val coverPhoto: PendingPhoto?
@@ -431,9 +444,19 @@ data class PendingCounts(
  * 可能重复录了同一件。不存布尔标记，删掉重复件后自动消除。
  */
 fun pendingConflictIds(items: List<PendingItem>): Set<String> {
-    val byHash = items.mapNotNull { it.photoHash }.groupingBy { it }.eachCount()
-    return items.filter { it.photoHash != null && (byHash[it.photoHash] ?: 0) > 1 }
-        .map { it.id }.toSet()
+    val conflicts = mutableSetOf<String>()
+    items.filter { it.photoHash != null }
+        .groupBy { it.photoHash }
+        .values
+        .filter { it.size > 1 }
+        .forEach { group ->
+            // 同一件复制出的多份草稿（Issue #339）有意共用原照片，
+            // 不算重复录入冲突；混入普通录入或不同来源仍按冲突提示。
+            val sameCloneSource = group.all { it.cloneOfItemId != null } &&
+                group.map { it.cloneOfItemId }.distinct().size == 1
+            if (!sameCloneSource) conflicts += group.map { it.id }
+        }
+    return conflicts
 }
 
 fun pendingCounts(items: List<PendingItem>): PendingCounts {
@@ -680,6 +703,8 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
                 photoHash = hash,
                 coverSource = ParamSource.USER,
                 coverEditedAt = editedAt,
+                // 换封面后原抠图与新封面不匹配（Issue #339），清空不带错图入库。
+                cutoutHash = if (hash == it.photoHash) it.cutoutHash else null,
             )
         }
         return true

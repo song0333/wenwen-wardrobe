@@ -193,6 +193,7 @@ import com.wenwen.wardrobe.ui.flowimport.MockClothingRecognizer
 import com.wenwen.wardrobe.ui.flowimport.ManualEnqueueResult
 import com.wenwen.wardrobe.ui.flowimport.MuseImportProgress
 import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
+import com.wenwen.wardrobe.ui.flowimport.clonePendingItem
 import com.wenwen.wardrobe.ui.flowimport.manualPendingItem
 import com.wenwen.wardrobe.ui.flowimport.shouldDeleteManualSourceOnFailure
 import com.wenwen.wardrobe.ui.flowimport.SourceCleanupResult
@@ -1837,6 +1838,12 @@ fun WenwenApp(
                                         },
                                         coverSource = ParamSource.USER,
                                         coverEditedAt = System.currentTimeMillis(),
+                                        // 换封面后抠图与参数照片哈希同步新图
+                                        // （Issue #339），不带旧图信息入库。
+                                        cutoutHash = null,
+                                        tagParams = item.tagParams?.copy(
+                                            photoHash = imported.photoHash,
+                                        ),
                                     )
                                 } else {
                                     item
@@ -4548,6 +4555,73 @@ fun WenwenApp(
                                 },
                             )
                         }
+                    },
+                    onClone = if (resolution is ItemResolution.Persisted) {
+                        {
+                            // 复制一件进草稿（Issue #339）：原品预填
+                            // 待确认草稿并直达那件换照片改信息；
+                            // 队列或本地库没接好时留在详情明示，
+                            // 不假报已复制，原件不动。演示件不显菜单。
+                            val service = intakeService
+                            when {
+                                service == null || !intakeReal -> {
+                                    detailExternalMessage =
+                                        "本地库还没接好，暂时不能复制"
+                                    false
+                                }
+                                intakeQueueLoadFailed || intakeDraftCorrupt -> {
+                                    detailExternalMessage =
+                                        "待确认队列读取失败，先别重复录入，重启 App 再试"
+                                    false
+                                }
+                                else -> {
+                                    val source = resolution.item.copy(
+                                        photos = detailPhotos.orEmpty()
+                                            .ifEmpty { resolution.item.photos },
+                                    )
+                                    val result = runCatching {
+                                        val draft = clonePendingItem(
+                                            source = source,
+                                            pendingId = "pending-clone-" +
+                                                IntakeService.newShotId()
+                                                    .removePrefix("shot-"),
+                                            photoPath =
+                                                photoFileFor(source.photoHash)
+                                                    ?.absolutePath,
+                                            coverEditedAt =
+                                                System.currentTimeMillis(),
+                                        )
+                                        withContext(intakePersistDispatcher) {
+                                            intakePersistMutex.withLock {
+                                                service.enqueueClone(draft)
+                                            }
+                                        }
+                                    }
+                                    result.fold(
+                                        onSuccess = { enqueued ->
+                                            intakeQueue = refreshPhotoPaths(
+                                                enqueued.queue,
+                                            )
+                                            detailExternalMessage = null
+                                            openPendingQueue(
+                                                focusItemId = enqueued.item.id,
+                                            )
+                                            true
+                                        },
+                                        onFailure = { error ->
+                                            if (error is CancellationException) {
+                                                throw error
+                                            }
+                                            detailExternalMessage =
+                                                "复制没存上，原来的这件没动，可以再试一次"
+                                            false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        null
                     },
                     isDemo = resolution is ItemResolution.Demo,
                     onUseInOutfit = { id ->

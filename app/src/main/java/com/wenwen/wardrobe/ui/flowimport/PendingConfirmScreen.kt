@@ -1432,6 +1432,7 @@ private fun PendingForm(
             Text(
                 (when {
                         item.aiLine.startsWith("手动添加") -> "没走识别，填完三项就能入库"
+                        item.cloneOfItemId != null -> "信息已照原品填好，改完确认入库"
                         item.isLowConfidence -> "有拿不准的地方，已标请核对"
                         else -> "识别结果请核对"
                     }) +

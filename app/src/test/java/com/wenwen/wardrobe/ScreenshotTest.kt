@@ -415,6 +415,34 @@ class ScreenshotTest {
         composeRule.onNodeWithText("撤销删除").assertIsDisplayed()
     }
 
+    // Issue #339：详情更多菜单「复制一件」亮暗证据，菜单展开态
+    // 不进 361x800 基准目录，与删单品确认框同口径只作 PR 证据。
+    @Test fun detailCloneMenuLight() {
+        setDetailCloneMenu(darkTheme = false)
+        capture("../docs/pr-evidence/detail-clone-menu-light.png")
+    }
+
+    @Test fun detailCloneMenuDark() {
+        setDetailCloneMenu(darkTheme = true)
+        capture("../docs/pr-evidence/detail-clone-menu-dark.png")
+    }
+
+    private fun setDetailCloneMenu(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                ItemDetailScreen(
+                    onBack = {}, onNavigate = {},
+                    initialState = ItemDetailUiState.Content(ItemDetailData()),
+                    isDemo = false,
+                    onClone = { true },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.onNodeWithContentDescription("复制一件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("删除单品").assertIsDisplayed()
+    }
+
     @Test fun itemDetailMultiLight() {
         setItemDetailMulti(darkTheme = false)
         capture("src/test/screenshots/item-detail-multi-light.png")
