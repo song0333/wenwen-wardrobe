@@ -693,8 +693,8 @@ class IntakePipelineTest {
     @Test fun legacy16FieldPendingDecodesWithEmptyParams() {
         val item = pending()
         val fields = IntakeCodec.encodePending(item).split(".")
-        // 现行 21 字段（#271 加角度图组、封面来源与封面选择时间）。
-        assertEquals(21, fields.size)
+        // 现行 24 字段（#271 角度图组三项，#339 克隆来源/备注/抠图三项）。
+        assertEquals(24, fields.size)
         val legacy = fields.take(16).joinToString(".")
         assertEquals(item, IntakeCodec.decodePending(legacy))
     }

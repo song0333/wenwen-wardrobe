@@ -289,8 +289,14 @@ fun PendingItem.toWardrobeItem(): WardrobeItem? {
         colorHex = colorHex,
         seasons = seasons.toList(),
         photoHash = hash,
+        // 克隆草稿承载的抠图与备注确认时带回新单品（Issue #339），
+        // 普通录入两项为空，不受影响。
+        cutoutHash = cutoutHash,
         tags = tags.filter { it.isNotBlank() && !it.contains(',') }.distinct().take(3),
-        tagParams = tagParams?.copy(photoHash = tagParams.photoHash ?: hash),
+        note = note,
+        // 参数照片哈希以当前封面为准：换过照片不保留旧哈希
+        // （Issue #339 克隆换照片，普通重拍同理）。
+        tagParams = tagParams?.copy(photoHash = hash),
         // 多图整组带入（Issue #271）：upsertItem 单事务写全部照片行与封面缓存。
         // 封面标记以 photoHash 为准归一，排序按 sortOrder，入库时重写步进。
         photos = photos.sortedBy { it.sortOrder }
@@ -589,13 +595,21 @@ object IntakeCodec {
         enc(item.coverSource?.name),
         // 第 21 字段（Issue #271 终审）：封面选择时间，两份 USER 快照取较新。
         enc(item.coverEditedAt.toString()),
+        // 第 22、23、24 字段（Issue #339）：克隆来源、备注、抠图哈希。
+        // 旧记录无此三字段，恢复时留空，普通录入不受影响。
+        enc(item.cloneOfItemId),
+        enc(item.note),
+        enc(item.cutoutHash),
     ).joinToString(".")
 
     fun decodePending(line: String): PendingItem {
         val f = line.split(".")
         // 17 字段是减法前旧队列（第 8 个是已删的单品状态，Issue #132），
         // 升级后照常恢复、状态丢弃不带回；新记录写 16 字段。
-        require(f.size == 16 || f.size == 17 || f.size == 18 || f.size == 20 || f.size == 21) {
+        require(
+            f.size == 16 || f.size == 17 || f.size == 18 || f.size == 20 ||
+                f.size == 21 || f.size == 24,
+        ) {
             "待确认记录字段数不对"
         }
         val o = if (f.size == 17) 1 else 0
@@ -630,7 +644,10 @@ object IntakeCodec {
             } else {
                 null
             },
-            coverEditedAt = if (f.size == 21) dec(f[20])?.toLongOrNull() ?: 0L else 0L,
+            coverEditedAt = if (f.size >= 21) dec(f[20])?.toLongOrNull() ?: 0L else 0L,
+            cloneOfItemId = if (f.size == 24) dec(f[21]) else null,
+            note = if (f.size == 24) dec(f[22]) else null,
+            cutoutHash = if (f.size == 24) dec(f[23]) else null,
         )
     }
 
@@ -1641,6 +1658,28 @@ class IntakeService(
         queueStore.savePending(next)
         ManualEnqueueResult.Enqueued(next, item)
     }
+
+    /**
+     * 克隆草稿入队（Issue #339）：详情「复制一件」有意与原品共用
+     * 照片哈希，不走手动添加的同照片去重；每次独立点击建一份
+     * 新草稿，连点由页面忙状态拦同一次操作。草稿必须带克隆来源、
+     * 不带确认目标 id，确认入库派生独立新 id，不更新原品。
+     * 队列读改写在 service 互斥内，落盘后才报已入队；同 pending
+     * id 重试返回队列里已有那件，不重复建草稿。
+     */
+    suspend fun enqueueClone(item: PendingItem): CloneEnqueueResult =
+        serviceMutex.withLock {
+            require(!item.cloneOfItemId.isNullOrBlank()) { "克隆草稿必须记来源单品" }
+            require(item.itemId == null) { "克隆草稿不能带确认目标" }
+            require(!item.photoHash.isNullOrBlank()) { "克隆草稿必须有照片" }
+            val queue = queueStore.loadPending()
+            queue.firstOrNull { it.id == item.id }?.let { existing ->
+                return@withLock CloneEnqueueResult(queue, existing)
+            }
+            val next = queue + item
+            queueStore.savePending(next)
+            CloneEnqueueResult(next, item)
+        }
 
     /** 队列编辑/跳过后落盘，顺序和选择都保留。 */
     suspend fun saveQueue(items: List<PendingItem>) {
