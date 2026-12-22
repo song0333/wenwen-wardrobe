@@ -828,7 +828,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "ebd3d3e13a6b581a694d5654f41617b22054422c88465f7c14fad60b3522cb41",
+      "sha256": "e2238761fa27fb9fa0ff7edadf5a435d22036cb73fac7526312d993b1726c10f",
       "width": 361,
       "height": 800
     },
@@ -841,7 +841,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "7ac2d50a46ff4260d19355fe7eae4a7555a6cc012fb5ab60d9208ca2ffd9982f",
+      "sha256": "da4da8cac6740cb01539cf437c9844028c2d7bb16a53570f2952231d87364511",
       "width": 361,
       "height": 800
     },
@@ -852,7 +852,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "6e3803f3e1b320d0169555c6cce3e2ac51ab11335320426596170bddcbd5ab97",
+      "sha256": "6c9bbdf4e0eadd76481da2ddd7bce82a0734805a122c5aec7a8ea536187c7eac",
       "width": 361,
       "height": 800
     },
@@ -863,7 +863,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "5184a8176efa264369406b284219ada037aa403abe211631dd955d7e27583ab1",
+      "sha256": "21a6339cacbf87cc39534cc2f5cad42b9a02537db3b3c32bafdf28993857d5f8",
       "width": 361,
       "height": 800
     },
@@ -946,7 +946,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "112fc20723673ae01ec2df3d90320b6f2d43c877cc662ac1457e792dee733358",
+      "sha256": "36829e09ae66d105d435d27035200e64ca3ca2a0f140c549a854d46ceae36269",
       "width": 361,
       "height": 800
     },
@@ -957,7 +957,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "463356f0f20d8c02d64ad1ab9a2ecfddef088d9d8808faa35723c434e6ee3500",
+      "sha256": "9f445143ed72ada30a1185d4cb9db168b092b7c8a64b6bf27034ecb1a14da131",
       "width": 361,
       "height": 800
     },
@@ -1105,7 +1105,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
-      "sha256": "bc808202b061cffbee52959d5d0199144461b7e4f9a62c71a907a5c2d57ee403",
+      "sha256": "26bf28dc969751172855ee1ed2cb2a45c2b1ce9bc3117d0416da45628efef584",
       "width": 361,
       "height": 800
     },
@@ -1117,7 +1117,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
-      "sha256": "74545c3edff174a21014d1aaf5ac3296ed115b774efce14adf86e24e185f50d1",
+      "sha256": "d5a2d1cfe9e320dcc526355e46ff28a0f4c57d2b06a24b0f73f66947dd4dab04",
       "width": 361,
       "height": 800
     },
