@@ -74,6 +74,14 @@ class TryOnEntry437Test {
             store.personPhotoFile.readBytes()
                 .contentEquals(byteArrayOf(4, 5, 6, 7)),
         )
+        // 旧照只剩 .bak 时 hasPersonPhoto 自愈恢复（终审 P1 增量）
+        val bak = File(dir, "person-photo.jpg.bak")
+        assertTrue(store.personPhotoFile.renameTo(bak))
+        assertTrue(store.hasPersonPhoto())
+        assertTrue(
+            store.personPhotoFile.readBytes()
+                .contentEquals(byteArrayOf(4, 5, 6, 7)),
+        )
         root.deleteRecursively()
     }
 }
