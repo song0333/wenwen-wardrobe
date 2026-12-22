@@ -133,6 +133,8 @@ fun MatchScreen(
     tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
         TryOnEntryState.TRY_THIS
     },
+    /** 本套有未查看的试穿图时入口亮红点（Issue #438）。 */
+    tryOnUnseenFor: (String?, List<String>) -> Boolean = { _, _ -> false },
     /** 带入口状态进试穿，落地 tab 与 label 一致（Issue #437）。 */
     onOpenTryOnEntry: (
         com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
@@ -299,6 +301,7 @@ fun MatchScreen(
                         onOpenSelector = onOpenSelector,
                         onOpenTryOn = onOpenTryOn,
                         tryOnEntryFor = tryOnEntryFor,
+                        tryOnUnseenFor = tryOnUnseenFor,
                         onOpenTryOnEntry = onOpenTryOnEntry,
                         modifier = Modifier.weight(1f),
                     )
@@ -326,6 +329,7 @@ fun MatchScreen(
                     onOpenSelector = onOpenSelector,
                     onOpenTryOn = onOpenTryOn,
                     tryOnEntryFor = tryOnEntryFor,
+                    tryOnUnseenFor = tryOnUnseenFor,
                     onOpenTryOnEntry = onOpenTryOnEntry,
                     modifier = Modifier.weight(1f),
                 )
@@ -410,6 +414,7 @@ private fun MatchBuilderSection(
     tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
         TryOnEntryState.TRY_THIS
     },
+    tryOnUnseenFor: (String?, List<String>) -> Boolean = { _, _ -> false },
     onOpenTryOnEntry: (
         com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
     ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
@@ -460,6 +465,10 @@ private fun MatchBuilderSection(
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
                 entryState = tryOnEntryFor(
+                    controller.currentTryOnOutfit()?.id,
+                    controller.selectedItemIds(),
+                ),
+                hasUnseenResult = tryOnUnseenFor(
                     controller.currentTryOnOutfit()?.id,
                     controller.selectedItemIds(),
                 ),
@@ -727,6 +736,7 @@ private fun PreviewCard(
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
     entryState: TryOnEntryState = TryOnEntryState.TRY_THIS,
+    hasUnseenResult: Boolean = false,
     onPreviewClick: (TryOnEntryState) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -742,8 +752,12 @@ private fun PreviewCard(
             .clickable { onPreviewClick(entryState) }
             .semantics {
                 role = Role.Button
-                contentDescription =
+                contentDescription = if (hasUnseenResult) {
+                    "试穿图好了，未查看。${entryState.label}，" +
+                        "当前搭配共 ${controller.selectedCount} 件"
+                } else {
                     "${entryState.label}，当前搭配共 ${controller.selectedCount} 件"
+                }
             }
             .padding(10.dp),
     ) {
@@ -787,7 +801,9 @@ private fun PreviewCard(
             }
             Spacer(Modifier.width(8.dp))
             // 试穿入口（Issue #437）：预览条下方主按钮，热区 48dp，
-            // 不压单品图，label 随真实状态变脸。
+            // 不压单品图，label 随真实状态变脸；未查看结果亮红点
+            // （Issue #438），不改变按钮几何。
+            Box {
             Box(
                 modifier = Modifier
                     .height(48.dp)
@@ -820,6 +836,16 @@ private fun PreviewCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (hasUnseenResult) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(8.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.accentPink),
+                )
+            }
             }
         }
     }

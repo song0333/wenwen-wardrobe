@@ -3700,6 +3700,8 @@ fun WenwenApp(
             emptyList(),
         )
     }
+    var tryOnUnseenDoneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lastMatchTryOnRefreshAt by remember { mutableStateOf(0L) }
     fun openTryOn(
         outfit: TodayOutfit,
         landing: TryOnViewMode? = null,
@@ -3726,9 +3728,27 @@ fun WenwenApp(
     val route = navState.currentEntry.route
     LaunchedEffect(route, tryOnSemiAuto) {
         if (route == WenwenRoute.Match) {
-            tryOnEntryRecords = withContext(Dispatchers.IO) {
-                tryOnSemiAuto.records()
+            // 离开试穿页后轮询已停（Issue #438）：进搭配页时若有
+            // 活动单做一次有界刷新发现完成，失败静默保留旧状态；
+            // 20 秒内重复进页不重复请求，不冒充后台实时监听。
+            val now = System.currentTimeMillis()
+            val refreshDue = now - lastMatchTryOnRefreshAt >=
+                com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
+                    .POLL_INTERVAL_MILLIS
+            if (refreshDue) lastMatchTryOnRefreshAt = now
+            val (records, unseen) = withContext(Dispatchers.IO) {
+                val before = tryOnSemiAuto.records()
+                val hasBlocking = before.any {
+                    com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                        .isBlocking(it)
+                }
+                if (hasBlocking && refreshDue) {
+                    runCatching { tryOnSemiAuto.refreshAll(now) }
+                }
+                tryOnSemiAuto.records() to tryOnSemiAuto.unseenDoneIds()
             }
+            tryOnEntryRecords = records
+            tryOnUnseenDoneIds = unseen
         }
     }
     LaunchedEffect(route) {
@@ -4348,12 +4368,24 @@ fun WenwenApp(
                             it.deletedAt == null &&
                                 it.itemIds.toSet() == itemIds.toSet() &&
                                 !it.tryOnPhotoHash.isNullOrBlank()
-                        } == true
+                        } == true || (outfitId != null &&
+                            tryOnEntryRecords.any {
+                                it.outfitId == outfitId &&
+                                    it.state ==
+                                    com.wenwen.wardrobe.data.tryon
+                                        .TryOnRemoteState.DONE
+                            })
                         val hasActive = outfitId != null &&
                             tryOnEntryRecords.any {
                                 it.outfitId == outfitId && it.state.isActive
                             }
                         tryOnEntryState(hasResult, hasActive)
+                    },
+                    tryOnUnseenFor = { outfitId, _ ->
+                        outfitId != null && tryOnEntryRecords.any {
+                            it.outfitId == outfitId &&
+                                it.id in tryOnUnseenDoneIds
+                        }
                     },
                     onOpenTryOnEntry = { outfit, entry ->
                         openTryOn(outfit, entry.landing)

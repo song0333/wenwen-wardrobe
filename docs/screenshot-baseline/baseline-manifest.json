@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 166,
+  "expectedImageCount": 172,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1616,7 +1616,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "83982ca361e60b6bc9d217ec2b018e3446611dc345d9541bd02d4f059a066a34",
+      "sha256": "3b80cc32c19c5e2d37f7f6b47bc85005a84994d60e6da441cd959c1363d6cc8a",
       "width": 361,
       "height": 800
     },
@@ -1629,7 +1629,31 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "a2c6c6beb7b9d9b201784391e8e1c8d235f6567c47be50ac16a8472b1e53c39a",
+      "sha256": "447826f4b08407b9c343ea769a7b9a9cbd377677b19d84be5e7d91119f79add9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-done-dark.png",
+      "producer": "ScreenshotTest.tryOnDoneDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "d98b763458738e33f705cbe294fcf9cf4b995f5bd42476eefdf9e74ec56b786e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-done-light.png",
+      "producer": "ScreenshotTest.tryOnDoneLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "4b894e93c008ada42ed4a30527b43bbbc20a8fcdb66ebc9ac7be62aeb1676139",
       "width": 361,
       "height": 800
     },
@@ -1640,7 +1664,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "0e7b1a38091e2c97a754bae487ccd51f9f0d172234478dddc39d1bff539488c4",
+      "sha256": "6ae8b921b4999408bd0f10a66550b99e3025f1830619bd5b8cb5e43224a1b732",
       "width": 361,
       "height": 800
     },
@@ -1651,7 +1675,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "c8717f959cd21d5711481cfe322b84bdb59196fe38c85fa7bfbe3566fd934c93",
+      "sha256": "df97c49ed295924a242a9898908a0ff40b1cae086b7b91e87ef4b10c2ced32e7",
       "width": 361,
       "height": 800
     },
@@ -1664,7 +1688,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "781cb6b118963660fc617dcdcdaaa58b8fb68bec8e0e2e92e289a3a8acaa5f8e",
+      "sha256": "ca7fa0955b2c3b426ffbdb1a224c2dff53500ecec038aad9e59bdf8c5c55a19c",
       "width": 361,
       "height": 800
     },
@@ -1677,7 +1701,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "5793e6d8938f163bdc665416800827434c355f122f013606c6299a1a9b279894",
+      "sha256": "2be44068aa61d1383e0a094627afdbd1ddbc431bc114a5754e3bb895b1d94185",
       "width": 361,
       "height": 800
     },
@@ -1690,7 +1714,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "09f06b9cb172e49a70565a43ab5c4557dc8ca56058ab77817951d62d2fcfc306",
+      "sha256": "d5698e1075c846f5f3bb2531fb12bff57b59c809c6ebfb9caddeba97c7fdd21d",
       "width": 361,
       "height": 800
     },
@@ -1703,7 +1727,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "909ddd2b61f9ca7092f3c14b8d132eedf21f70e66945a0706527ea25f361698c",
+      "sha256": "73647e797f10cdf179131d09cd78a750c680e8809511d8bef3c4f7b2403ee0ef",
       "width": 361,
       "height": 800
     },
@@ -1714,7 +1738,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "8ed997f68d9268c33da9f6ac414c9d71223a838f89ebf13d7414635cac6d13fa",
+      "sha256": "1ae332c693d6af74446e53f3a0757b2e48c9e0846e5d98cf86a43e9c8a6fd7ae",
       "width": 361,
       "height": 800
     },
@@ -1725,7 +1749,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "13f17280a8e6dc5bb82e2b23c5fb12d03c15264f7329e48a0ed9689ca2b60f94",
+      "sha256": "e9703090382f1e8858bb5d24613e5419b5b14483b9f9276bb177c31d0def197f",
       "width": 361,
       "height": 800
     },
@@ -1740,7 +1764,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "9c93e573cc8271a65983173561622f1b32929049907f158752a3e19bde2a8f3b",
+      "sha256": "e3f3fefa2148b745bf0c7fe96809465897680558af59cf98414dd6e982854b7f",
       "width": 361,
       "height": 800
     },
@@ -1755,7 +1779,55 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "cfdaf33b2e4ca7786990fdde8a074dd2a76716b9ee6ccef9db06b545a8c82645",
+      "sha256": "66b5741485390ed7a51c036e64d7dbf1763b4f0cc2b7bc136eda5dc903e801d7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-queued-dark.png",
+      "producer": "ScreenshotTest.tryOnQueuedDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "41f95eceb320fbb45df797c0a7a6b082f446b77d549c6bd426ddd5b0482b8d60",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-queued-light.png",
+      "producer": "ScreenshotTest.tryOnQueuedLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "640629a3a1230ad2ba3edc8129280847fea130b98d217c3e74efb74f827f5e40",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-sending-dark.png",
+      "producer": "ScreenshotTest.tryOnSendingDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "07b6fcd7b03c32b6fb47d67b155c5d0aa453b8bedb03bda773556e1ef10ef820",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-sending-light.png",
+      "producer": "ScreenshotTest.tryOnSendingLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
+      "sha256": "cbe66e1aae76b591aa1c0b1867f4c67a85ecfeea64472ca409c65b3f6ba6345e",
       "width": 361,
       "height": 800
     },

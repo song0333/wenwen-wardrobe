@@ -508,20 +508,20 @@ class TryOnStateIdempotency420ControllerTest {
         assertNull(derive().record)
         // 状态行人话全集，片 2 直接可用。
         assertEquals(
-            "试穿队列还没配置好",
+            "还没配置好，配好就能生成试穿图",
             derive(
                 freshness = TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED,
             ).statusLabel,
         )
         assertEquals(
-            "试穿配置已过期",
+            "配置已过期，照片不会发出去",
             derive(
                 freshness = TryOnConfigImport.ConfigFreshness.EXPIRED,
             ).statusLabel,
         )
-        assertEquals("还没同意上传照片", derive(consented = false).statusLabel)
+        assertEquals("发送前先确认上传同意", derive(consented = false).statusLabel)
         assertEquals("先添加一张人物照", derive(person = false).statusLabel)
-        assertEquals("可以发给 Marley 生成", derive().statusLabel)
+        assertEquals("可以生成这套的上身效果", derive().statusLabel)
         assertEquals("试穿图好了", derive(previous = true).statusLabel)
         assertEquals(
             TryOnRemoteState.RESULT_READY.label,

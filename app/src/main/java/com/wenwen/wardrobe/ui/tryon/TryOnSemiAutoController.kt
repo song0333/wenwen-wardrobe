@@ -385,6 +385,20 @@ class TryOnSemiAutoController(
     }
 
     fun records(): List<TryOnRemoteRecord> = store.loadRecords()
+
+    /** 未查看的已完成结果 id（Issue #438 红点）。 */
+    fun unseenDoneIds(): Set<String> = store.loadUnseenDoneIds()
+
+    /** 已看到上身图，清除红点（Issue #438）。 */
+    fun markDoneSeen(requestId: String) = store.markDoneSeen(requestId)
+
+    /** 发送中取消意图落盘（Issue #438）：离页/杀进程后刷新执行。 */
+    fun markCancelIntent(outfitId: String, nowMillis: Long, sendSeq: Long = 0L) =
+        store.markCancelIntent(outfitId, nowMillis, sendSeq)
+
+    /** 新发送或取消已执行后清除意图，不误杀新单（Issue #438）。 */
+    fun clearCancelIntent(outfitId: String, nowMillis: Long) =
+        store.clearCancelIntent(outfitId, nowMillis)
     fun recordFor(id: String): TryOnRemoteRecord? = store.recordFor(id)
     fun activeRecords(): List<TryOnRemoteRecord> =
         store.loadRecords().filter { TryOnPageStates.isBlocking(it) }
@@ -442,8 +456,19 @@ class TryOnSemiAutoController(
         }
 
     sealed interface Outcome {
-        data class Ok(val message: String, val record: TryOnRemoteRecord? = null) : Outcome
-        data class Failed(val message: String, val record: TryOnRemoteRecord? = null) : Outcome
+        /** 诊断原文，可能带请求编号；主界面不原样渲染（Issue #438）。 */
+        val message: String
+        val record: TryOnRemoteRecord?
+
+        data class Ok(
+            override val message: String,
+            override val record: TryOnRemoteRecord? = null,
+        ) : Outcome
+
+        data class Failed(
+            override val message: String,
+            override val record: TryOnRemoteRecord? = null,
+        ) : Outcome
     }
 
     /**
@@ -463,7 +488,20 @@ class TryOnSemiAutoController(
         itemSourceKeys: List<String> = emptyList(),
         expectedPhotoEpoch: Long? = null,
         itemLabels: List<String> = emptyList(),
+        clearCancelIntentBeforeSeq: Long? = null,
     ): Outcome = synchronized(lock) {
+        // 新发送清旧取消意图在控制器锁内做（Issue #438）：与
+        // refreshAll 互斥，刷新读到旧意图也取消不了新单；本次
+        // 发送中取消的意图时刻在点击之后，不会被清掉。
+        if (clearCancelIntentBeforeSeq != null &&
+            request.outfitId != null
+        ) {
+            store.clearCancelIntentIfBeforeSeq(
+                request.outfitId,
+                clearCancelIntentBeforeSeq,
+                nowMillis,
+            )
+        }
         uploadLocked(
             request, personJpeg, itemJpegs, nowMillis, itemSourceKeys,
             expectedPhotoEpoch, itemLabels,
@@ -1084,11 +1122,42 @@ class TryOnSemiAutoController(
             }
             flushPendingDeletesLocked(nowMillis)
             flushPendingConsentRevokesLocked()
+            // 发送中取消意图（Issue #438）：离页后落盘的单在刷新时
+            // 执行墓碑取消，意图执行完即清；还没落盘的意图保留到过期。
+            val cancelIntents = store.loadCancelIntents(nowMillis)
+            if (cancelIntents.isNotEmpty()) {
+                activeRecords()
+                    .filter { it.outfitId in cancelIntents }
+                    .forEach { record ->
+                        // 执行前复核意图仍在（Issue #438）。
+                        if (record.outfitId !in
+                            store.loadCancelIntents(nowMillis)
+                        ) {
+                            return@forEach
+                        }
+                        val outcome = cancelLocked(record.id, nowMillis)
+                        if (outcome !is Outcome.Failed) {
+                            store.clearCancelIntent(
+                                record.outfitId.orEmpty(), nowMillis,
+                            )
+                        }
+                    }
+            }
             val records = activeRecords()
             val before = records.associate { it.id to it.state }
             // 整轮在锁内跑完再统一更新退避：延迟只随轮次变化，
             // 不随记录条数与顺序变化。
             val outcomes = records.map { refreshLocked(it.id, nowMillis) }
+            // 完成发现记未读（Issue #438）：只在非完成转完成时记，
+            // 已查看清除后不因重复刷新复活；试穿页自动切上身后清除，
+            // 离开页面时搭配页入口亮红点。
+            records.forEach { record ->
+                if (before[record.id] != TryOnRemoteState.DONE &&
+                    store.recordFor(record.id)?.state == TryOnRemoteState.DONE
+                ) {
+                    store.markDoneUnseen(record.id)
+                }
+            }
             val changed = records.any {
                 store.recordFor(it.id)?.state != before[it.id]
             }

@@ -2,6 +2,8 @@ package com.wenwen.wardrobe.ui.tryon
 
 import com.wenwen.wardrobe.data.tryon.TryOnPagePhase
 import com.wenwen.wardrobe.data.tryon.TryOnPageState
+import com.wenwen.wardrobe.data.tryon.TryOnPageStates
+import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.TodayController
 import com.wenwen.wardrobe.ui.today.TodayItem
@@ -91,102 +93,190 @@ fun tryOnGridRows(itemCount: Int, hasOuter: Boolean): List<Int> = when {
     else -> emptyList()
 }
 
-/** 主按钮文案与可用态（Issue #420 片 2），只认片 1 状态契约。 */
+/** 主按钮文案与可用态，只认状态契约。 */
 data class TryOnPrimaryAction(
     val label: String,
     val subtitle: String,
     val enabled: Boolean,
 )
 
+/** 本地乐观瞬时态（Issue #438）：只在界面层叠加，不持久化。 */
+enum class TryOnOptimisticState { SENDING, CANCELLING }
+
 /**
- * 按页面状态决定全宽主按钮：门禁态可点去处理（配置、同意、
- * 人物照），活动单禁用占位防重复与布局跳动，结果就绪变
- * 重新生成，失败变再试一次。状态为空是预览与截图演示态，
- * 按可以发单展示，生产宿主始终注入真实状态。
+ * 单一动态状态区模型（Issue #438）：状态文案、主动作、次动作
+ * 全部查这一张映射表，页面其他区域不再自判状态。排队与生成
+ * 分开显示，已等待从受理时刻起算，文案不暴露后端。
  */
-fun tryOnPrimaryAction(state: TryOnPageState?): TryOnPrimaryAction =
-    when (state?.phase) {
-        null, TryOnPagePhase.READY -> TryOnPrimaryAction(
-            label = "上身试穿",
-            subtitle = "走队列生成，约几分钟",
-            enabled = true,
+data class TryOnStatusZoneModel(
+    val statusText: String,
+    val primary: TryOnPrimaryAction,
+    val showCancel: Boolean = false,
+    val showRefresh: Boolean = false,
+    val showManualSend: Boolean = false,
+    /** 已等待起点（受理时刻）；为空不显示时长。 */
+    val waitingStartMillis: Long? = null,
+    val activeDot: Boolean = false,
+)
+
+fun tryOnStatusZoneModel(
+    state: TryOnPageState?,
+    optimistic: TryOnOptimisticState? = null,
+    legacyGenerating: Boolean = false,
+    legacySlowHint: Boolean = false,
+    legacyFailedMessage: String? = null,
+): TryOnStatusZoneModel {
+    when (optimistic) {
+        TryOnOptimisticState.SENDING -> return TryOnStatusZoneModel(
+            statusText = "正在发送…",
+            primary = TryOnPrimaryAction("发送中…", "照片正在发出去", false),
+            showCancel = true,
+            activeDot = true,
         )
-        TryOnPagePhase.NOT_CONFIGURED -> TryOnPrimaryAction(
-            label = "去隐私与数据配置",
-            subtitle = "导入配置文件后就能发队列",
-            enabled = true,
+        TryOnOptimisticState.CANCELLING -> return TryOnStatusZoneModel(
+            statusText = "正在取消…",
+            primary = TryOnPrimaryAction("取消中…", "正在取消这次生成", false),
+            activeDot = true,
         )
-        TryOnPagePhase.CONFIG_EXPIRED -> TryOnPrimaryAction(
-            label = "更新配置",
-            subtitle = "配置已过期，照片不会发出去",
-            enabled = true,
+        null -> Unit
+    }
+    if (legacyGenerating) {
+        return TryOnStatusZoneModel(
+            statusText = if (legacySlowHint) "还在生成，稍等一下…" else "生成中",
+            primary = TryOnPrimaryAction(
+                "生成中…", "好了会切到上身图给你看", false,
+            ),
+            showCancel = true,
+            activeDot = true,
         )
-        TryOnPagePhase.NOT_CONSENTED -> TryOnPrimaryAction(
-            label = "上身试穿",
-            subtitle = "发送前先确认上传同意",
-            enabled = true,
+    }
+    if (legacyFailedMessage != null) {
+        return TryOnStatusZoneModel(
+            statusText = TryOnPageStates.humanFailureReason(legacyFailedMessage),
+            primary = TryOnPrimaryAction("再试一次", "重新生成这套", true),
+            showManualSend = true,
         )
-        TryOnPagePhase.NO_PERSON_PHOTO -> TryOnPrimaryAction(
-            label = "添加人物照",
-            subtitle = "选好人物照就发到队列",
-            enabled = true,
+    }
+    val record = state?.record
+    val waitingStart = record?.let {
+        it.enqueuedAtMillis.takeIf { millis -> millis > 0L }
+            ?: it.updatedAtMillis.takeIf { millis -> millis > 0L }
+    }
+    return when (state?.phase) {
+        null, TryOnPagePhase.READY -> TryOnStatusZoneModel(
+            statusText = "可以生成这套的上身效果",
+            primary = TryOnPrimaryAction(
+                "上身试穿", "好了会切到上身图给你看", true,
+            ),
         )
-        TryOnPagePhase.QUEUED -> TryOnPrimaryAction(
-            label = "排队中…",
-            subtitle = "Marley 领取后开始生成",
-            enabled = false,
+        TryOnPagePhase.NOT_CONFIGURED -> TryOnStatusZoneModel(
+            statusText = state.statusLabel,
+            primary = TryOnPrimaryAction("去配置", "配好就能生成试穿图", true),
+            showManualSend = true,
         )
-        TryOnPagePhase.GENERATING -> TryOnPrimaryAction(
-            label = "生成中…",
-            subtitle = "走队列生成，约几分钟",
-            enabled = false,
+        TryOnPagePhase.CONFIG_EXPIRED -> TryOnStatusZoneModel(
+            statusText = state.statusLabel,
+            primary = TryOnPrimaryAction("更新配置", "更新后就能生成", true),
+            showManualSend = true,
         )
-        TryOnPagePhase.FAILED -> TryOnPrimaryAction(
-            label = "再试一次",
-            subtitle = "重新发到队列生成",
-            enabled = state.canSubmitNew,
+        TryOnPagePhase.NOT_CONSENTED -> TryOnStatusZoneModel(
+            statusText = state.statusLabel,
+            primary = TryOnPrimaryAction(
+                "上身试穿", "先看清照片会发到哪里", true,
+            ),
         )
-        TryOnPagePhase.RESULT_READY -> if (state.canSubmitNew) {
-            TryOnPrimaryAction(
-                label = "重新生成",
-                subtitle = "旧结果保留到新结果就绪",
-                enabled = true,
+        TryOnPagePhase.NO_PERSON_PHOTO -> TryOnStatusZoneModel(
+            statusText = state.statusLabel,
+            primary = TryOnPrimaryAction(
+                "添加人物照", "选好后就开始生成", true,
+            ),
+        )
+        TryOnPagePhase.QUEUED -> if (
+            record?.state == TryOnRemoteState.LOCAL_PENDING
+        ) {
+            TryOnStatusZoneModel(
+                statusText = "还没发出去，联网后可以重试，" +
+                    "不要同时手动转发同一套",
+                primary = TryOnPrimaryAction(
+                    "再发一次", "还是这次发送，不会重复生成", true,
+                ),
+                showCancel = true,
+                showRefresh = true,
+                activeDot = true,
             )
         } else {
-            TryOnPrimaryAction(
-                label = "取回中…",
-                subtitle = "试穿图好了，正在取回来",
-                enabled = false,
+            TryOnStatusZoneModel(
+                statusText = "已发送，排队中",
+                primary = TryOnPrimaryAction(
+                    "排队中…", "好了会切到上身图给你看", false,
+                ),
+                showCancel = true,
+                showRefresh = true,
+                waitingStartMillis = waitingStart,
+                activeDot = true,
             )
         }
-        TryOnPagePhase.CANCELLED -> if (state.canSubmitNew) {
-            TryOnPrimaryAction(
-                label = "上身试穿",
-                subtitle = "已取消，可以重新发送",
-                enabled = true,
+        TryOnPagePhase.GENERATING -> TryOnStatusZoneModel(
+            statusText = "生成中",
+            primary = TryOnPrimaryAction(
+                "生成中…", "好了会切到上身图给你看", false,
+            ),
+            showCancel = true,
+            showRefresh = true,
+            waitingStartMillis = waitingStart,
+            activeDot = true,
+        )
+        TryOnPagePhase.FAILED -> TryOnStatusZoneModel(
+            statusText = state.statusLabel,
+            primary = TryOnPrimaryAction(
+                "再试一次", "重新生成这套", state.canSubmitNew,
+            ),
+            showManualSend = true,
+        )
+        TryOnPagePhase.RESULT_READY -> if (
+            record?.state == TryOnRemoteState.RESULT_READY
+        ) {
+            TryOnStatusZoneModel(
+                statusText = "试穿图好了，正在取回来",
+                primary = TryOnPrimaryAction(
+                    "取回中…", "马上就能看上身图", false,
+                ),
+                showRefresh = true,
+                activeDot = true,
             )
         } else {
-            TryOnPrimaryAction(
-                label = "取消确认中…",
-                subtitle = "等队列确认删除后再发",
-                enabled = false,
+            TryOnStatusZoneModel(
+                statusText = "试穿图好了",
+                primary = TryOnPrimaryAction(
+                    "重新生成", "旧图保留到新图就绪", state.canSubmitNew,
+                ),
+            )
+        }
+        TryOnPagePhase.CANCELLED -> if (record?.cancelUnconfirmed == true) {
+            TryOnStatusZoneModel(
+                statusText = state.statusLabel,
+                primary = TryOnPrimaryAction(
+                    "取消确认中…", "确认完就能重新发送", false,
+                ),
+                showRefresh = true,
+                activeDot = true,
+            )
+        } else {
+            TryOnStatusZoneModel(
+                statusText = "已取消",
+                primary = TryOnPrimaryAction(
+                    "上身试穿", "可以重新发送", state.canSubmitNew,
+                ),
             )
         }
     }
-
-/**
- * 三步进度当前步（Issue #420 片 2）：0 已发送、1 生成中、
- * 2 结果就绪；不在队列流程里返回空，不显示进度细线。
- * 不编百分比，只认真实状态。
- */
-fun tryOnProgressStep(state: TryOnPageState?): Int? = when (state?.phase) {
-    TryOnPagePhase.QUEUED -> 0
-    TryOnPagePhase.GENERATING -> 1
-    TryOnPagePhase.RESULT_READY -> 2
-    else -> null
 }
 
-/** 取消只在已发送或生成中显示（Issue #420 片 2）。 */
+/** 主按钮文案与可用态，与状态区映射同源。 */
+fun tryOnPrimaryAction(state: TryOnPageState?): TryOnPrimaryAction =
+    tryOnStatusZoneModel(state).primary
+
+/** 取消只在发送中、排队或生成中显示（Issue #438）。 */
 fun tryOnCanCancel(state: TryOnPageState?): Boolean =
     state?.phase == TryOnPagePhase.QUEUED ||
         state?.phase == TryOnPagePhase.GENERATING
