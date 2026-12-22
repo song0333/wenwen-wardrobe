@@ -1,0 +1,29 @@
+# 本地预检门禁（Issue #454）
+
+非对称双重约束：本地预检管速度，仓库 CI 管可信。receipt 是流程证据，
+不能替代远程五项必需检查；tona 与 GitHub Actions 渲染有历史差异，
+本地绿只是预警。
+
+## 规则
+
+推新 head 前必须对当前确切 SHA 跑过适用预检；推送后 Actions 对当前
+确切 SHA 做最终裁判；任何 head 变化使预检与 codex 终审失效。
+
+## 用法
+
+- Layer 0 静态预检（约 13 秒实测）：`python3 scripts/preflight.py`
+- 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`
+- 启用 pre-push hook：`git config core.hooksPath .githooks`
+- 紧急绕过 `--no-verify` 必须在推进线记录留痕，不得静默绕过。
+
+## receipt
+
+`.preflight/receipt.json`（不入仓）绑定 head/base SHA、profile、改动
+范围、逐项检查结果与脚本哈希。巡检记录须引用 head SHA 与 profile，
+只写「已预检」视为缺失。
+
+## 失败分类
+
+ARTIFACT_SET / MANIFEST_STALE / BASELINE_MISSING / SCREENSHOT_DIFF /
+ASSERTION_FAILURE / LINT_FAILURE / BUILD_FAILURE / HEAD_CHANGED，
+输出直接给出下一步修复命令。
