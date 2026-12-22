@@ -1,0 +1,10 @@
+[Unit]
+Description=Run try-on watcher patrol every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
