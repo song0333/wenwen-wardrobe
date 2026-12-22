@@ -38,3 +38,11 @@ BUILD_FAILURE（依赖下载/编译失败）/ HEAD_CHANGED / RECEIPT_*，
 计数（catalog/磁盘/manifest/冻结文档）；`--check` 只校验；
 local 指纹过期默认拦截不自动刷，像素已证明不变才
 `--refresh-local-fingerprint`（保留 captured_at，不冒充重截）。
+
+## 统一录截图入口（#451）
+
+禁止现造 record-*.yml/tmp-*.yml（CI hygiene 拦截，删除允许）。
+录制：`gh workflow run record-screenshots.yml --ref main -f target_kind=pr -f target=<PR号> -f scope=all`
+或 `-f scope=page -f page=今日`。只从 main 触发，artifact 回传保留 14 天，
+不回写。流程：录制 → 看 report.txt 逐图分类人工确认 → 基线提交进原 PR
+→ 最终 head CI → 绑 head 终审 → 合入。目标 head 变化产物 stale 必须重录。
