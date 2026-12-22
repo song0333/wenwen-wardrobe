@@ -19,9 +19,11 @@ def main():
         f = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
         return (f(r["updatedAt"]) - f(r["createdAt"])).total_seconds() / 60
     ds = sorted(mins(r) for r in done)
-    print(f"runs={len(runs)} success={len(ok)} failure={len(done)-len(ok)} "
-          f"cancelled={len(runs)-len(done)} first_green={len(ok)/len(done):.1%}" if done else "no runs")
+    from collections import Counter
+    by = Counter(r["conclusion"] for r in runs)
+    print(f"runs={len(runs)} " + " ".join(f"{k}={v}" for k, v in sorted(by.items())) +
+          (f" first_green={len(ok)/len(done):.1%}" if done else ""))
     if ds:
-        print(f"duration_min median={statistics.median(ds):.1f} p90={ds[int(len(ds)*0.9)-1]:.1f} max={ds[-1]:.1f}")
+        print(f"duration_min median={statistics.median(ds):.1f} p90={ds[min(len(ds)-1, int(len(ds)*0.9))]:.1f} max={ds[-1]:.1f}")
     return 0
 if __name__ == "__main__": sys.exit(main())

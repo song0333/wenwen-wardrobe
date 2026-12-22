@@ -86,7 +86,7 @@ jobs:
           fi
       - name: Restore pip cache
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v6
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: pip-pillow-11-13
