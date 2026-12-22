@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +101,8 @@ fun PhotoCropRotateContent(
     val colors = LocalWenwenColors.current
     var spec by remember(editorKey) { mutableStateOf(PhotoEditSpec()) }
     var frameSize by remember { mutableStateOf(IntSize.Zero) }
+    // 手势处理器不随 processing 重建，读最新状态防处理中还能拖动预览。
+    val processingNow by rememberUpdatedState(processing)
     val srcWidth = bitmap?.width ?: 0
     val srcHeight = bitmap?.height ?: 0
     val density = LocalDensity.current
@@ -134,7 +137,7 @@ fun PhotoCropRotateContent(
                 .pointerInput(editorKey, srcWidth, srcHeight) {
                     if (srcWidth <= 0 || srcHeight <= 0) return@pointerInput
                     detectTransformGestures { _, pan, zoomChange, _ ->
-                        if (processing || frameSize.width <= 0) {
+                        if (processingNow || frameSize.width <= 0) {
                             return@detectTransformGestures
                         }
                         spec = spec.copy(
