@@ -9,6 +9,19 @@
 // the existing operator CLI atomic claim + lease, so duplicate wakes
 // cannot duplicate generation.
 //
+// Slice C (#444) adds the formal trigger on top, default off: with
+// TRYON_WATCH_NOTIFY_ENABLED=1 the watcher also subscribes to the
+// Worker notify hub (GET /v1/operator/notify, tryon-notify-client.mjs)
+// and each work_available event requests an immediate queue reconcile
+// through the same atomic marker. Shadow mode (default on once notify
+// is enabled) records events without triggering or relaxing the 5s
+// poll, for shadow comparison before cutover; with shadow off, a
+// healthy subscription relaxes the fallback poll to 60s and any drop
+// restores 5s plus reconnect reconciliation. Push is only ever an
+// accelerator: disabled, unsupported, shadowed or broken, discovery
+// is never worse than the #443 polling shape, and the 1-minute patrol
+// keeps running independently either way.
+//
 // Privacy, by design:
 // - The operator token is read ONLY from TRYON_OPERATOR_TOKEN, sent only
 //   as a Bearer header, never logged, never written to the marker/state.
@@ -43,9 +56,13 @@ import { fileURLToPath } from "node:url";
 import {
   CliError, ID_PATTERN, isInsideGitWorktree, validateBaseUrl,
 } from "./tryon-operator.mjs";
+import {
+  createNotifyClient, notifyUrlFromBase,
+} from "./tryon-notify-client.mjs";
 
-export const MARKER_VERSION = 1;
+export const MARKER_VERSION = 2;
 export const DEFAULT_INTERVAL_MS = 5_000;
+export const DEFAULT_NOTIFY_FALLBACK_MS = 60_000;
 export const DEFAULT_DAILY_BUDGET = 17_280; // 5s polling for 24h
 export const DEFAULT_REARM_MS = 180_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -106,12 +123,27 @@ function freshState(nowMs) {
     patrolTriggers: 0,
     pollSeq: 0,
     committedPollSeq: 0,
+    // Notify snapshot (#444 slice C): counts/seq/timings only, never
+    // token or URL. notifyState is a snapshot for status readers; a
+    // restarted watcher resets it before trusting anything.
+    notifyState: "disabled",
+    notifyShadow: true,
+    notifyEvents: 0,
+    notifyReconnects: 0,
+    notifyFailures: 0,
+    lastNotifySeq: null,
+    lastNotifyAt: null,
+    lastPongAt: null,
     updatedAt: nowMs,
   };
 }
 
 function validState(s) {
-  return s && typeof s === "object" && s.version === MARKER_VERSION &&
+  // v1 markers (pre-notify) migrate in place: generation and ack
+  // survive, notify fields take fresh defaults. Rebuilding from
+  // scratch would re-wake for already-acked work.
+  return s && typeof s === "object" &&
+    (s.version === 1 || s.version === MARKER_VERSION) &&
     Number.isInteger(s.generation) && s.generation >= 0 &&
     Number.isInteger(s.ackedGeneration) && s.ackedGeneration >= 0 &&
     s.ackedGeneration <= s.generation &&
@@ -130,6 +162,14 @@ export function createWatcher({
   dailyBudget = DEFAULT_DAILY_BUDGET,
   rearmMs = DEFAULT_REARM_MS,
   rng = Math.random,
+  // Slice C: notify config { url, token, WebSocketImpl?, timers? }
+  // or null = polling only (the default, byte-for-byte #443 shape).
+  // The watcher builds the client so event/health handlers close over
+  // the reconcile path; the token arrives from the environment via
+  // the caller and goes only into the client's upgrade header.
+  notify = null,
+  notifyShadow = true,
+  notifyFallbackMs = DEFAULT_NOTIFY_FALLBACK_MS,
 } = {}) {
   if (!stateDir) throw new CliError("守望状态目录未设置。");
   if (isInsideGitWorktree(stateDir))
@@ -146,7 +186,10 @@ export function createWatcher({
   }
 
   function emit(event, fields = {}) {
-    const line = { ts: new Date(now()).toISOString(), event, ...fields };
+    // Also accepts a prebuilt line object (notify client logs).
+    const line = typeof event === "object"
+      ? event
+      : { ts: new Date(now()).toISOString(), event, ...fields };
     log(line);
     try {
       ensureDir();
@@ -180,7 +223,8 @@ export function createWatcher({
     if (!existsSync(stateFile)) return freshState(now());
     try {
       const parsed = JSON.parse(readFileSync(stateFile, "utf8"));
-      if (validState(parsed)) return { ...freshState(now()), ...parsed };
+      if (validState(parsed))
+        return { ...freshState(now()), ...parsed, version: MARKER_VERSION };
       throw new Error("invalid marker shape");
     } catch {
       // Corrupt marker: quarantine and rebuild. The queue is the truth;
@@ -222,7 +266,7 @@ export function createWatcher({
 
   /** One queue poll. Returns a summary; never throws for queue errors
    *  (they are classified into backoff), throws only for config/lock. */
-  async function pollOnce({ patrol = false } = {}) {
+  async function pollOnce({ patrol = false, source = null } = {}) {
     if (paused()) {
       emit("poll_skipped_paused", { patrol });
       return { ok: false, paused: true, delayMs: intervalMs };
@@ -276,7 +320,7 @@ export function createWatcher({
         retryAfterMs: e?.retryAfterMs ?? 0,
       });
       // Status/code only: no URL, no token, no server message body.
-      emit("poll_failed", { status, code: e?.code ?? "network", failures, delayMs, patrol });
+      emit("poll_failed", { status, code: e?.code ?? "network", failures, delayMs, patrol, source });
       return { ok: false, status, failures, delayMs };
     }
 
@@ -307,7 +351,7 @@ export function createWatcher({
         discoveryMs = Math.max(0, now() - oldest);
         emit("discovered", {
           generation: s.generation, newCount: fresh.length,
-          pendingCount: items.length, discoveryMs, patrol,
+          pendingCount: items.length, discoveryMs, patrol, source,
         });
       }
       if (items.length === 0) s.firstSeenAt = null;
@@ -334,6 +378,108 @@ export function createWatcher({
       emit("wake", { generation: s.generation, pendingCount: s.pendingCount });
       return { wake: true, generation: s.generation, pendingCount: s.pendingCount };
     });
+  }
+
+  // --- Notify trigger path (#444 slice C) ---------------------------
+  // One reconcile entry for every trigger source (timer poll, WS
+  // event, reconnect). A single poll runs at a time; triggers that
+  // arrive mid-poll set one pending flag and exactly one follow-up
+  // poll runs after, because the in-flight response may predate the
+  // job the event announced. Generation + hook ack still decide
+  // waking, so merged triggers can neither lose nor duplicate a wake.
+  let reconcileInFlight = null;
+  let reconcilePendingSource = null;
+  let lastReconcileAt = null;
+  let lastReconcileResult = null;
+
+  function requestReconcile(source) {
+    if (reconcileInFlight) {
+      reconcilePendingSource = source;
+      return reconcileInFlight;
+    }
+    const run = (async () => {
+      let current = source;
+      let result = null;
+      while (current) {
+        reconcilePendingSource = null;
+        result = await pollOnce({ source: current });
+        lastReconcileAt = now();
+        lastReconcileResult = result;
+        current = reconcilePendingSource;
+      }
+      return result;
+    })();
+    reconcileInFlight = run.finally(() => {
+      reconcileInFlight = null;
+      // A trigger that landed after the loop's last check but before
+      // this finally must not be dropped.
+      if (reconcilePendingSource) {
+        const pending = reconcilePendingSource;
+        reconcilePendingSource = null;
+        requestReconcile(pending);
+      }
+    });
+    return reconcileInFlight;
+  }
+
+  const notifyClient = notify ? createNotifyClient({
+    url: notify.url,
+    token: notify.token,
+    WebSocketImpl: notify.WebSocketImpl,
+    setTimeoutFn: notify.setTimeoutFn,
+    clearTimeoutFn: notify.clearTimeoutFn,
+    setIntervalFn: notify.setIntervalFn,
+    clearIntervalFn: notify.clearIntervalFn,
+    now, rng, log: emit,
+    onEvent: ({ seq, gap, latencyMs }) => {
+      // Shadow: record only -- no reconcile, no poll relaxation --
+      // so event arrival can be compared against 5s discovery
+      // without changing production behaviour. Cutover: reconcile
+      // now; the queue, not the event, decides what is claimable.
+      emit("notify_trigger", { seq, gap, latencyMs, shadow: notifyShadow });
+      void persistNotifySnapshot();
+      if (!notifyShadow && !paused()) void requestReconcile("notify");
+    },
+    onHealthChange: (healthy) => {
+      void persistNotifySnapshot();
+      // (Re)connect reconciliation: anything queued while the
+      // socket was down is found now, not at the next fallback tick.
+      // Shadow suppresses it for the same reason as event triggers.
+      if (healthy && !notifyShadow && !paused())
+        void requestReconcile("reconnect");
+    },
+  }) : null;
+
+  /** Persist the safe notify snapshot (counts/seq/timings only) so a
+   *  separate status process can see subscription health. */
+  async function persistNotifySnapshot() {
+    if (!notifyClient) return;
+    const st = notifyClient.status();
+    try {
+      await withLock(async () => {
+        const s = readStateLocked();
+        s.notifyState = st.state;
+        s.notifyShadow = notifyShadow;
+        s.notifyEvents = st.events;
+        s.notifyReconnects = st.reconnects;
+        s.notifyFailures = st.failures;
+        s.lastNotifySeq = st.lastSeq;
+        s.lastNotifyAt = st.lastEventAt;
+        s.lastPongAt = st.lastPongAt;
+        writeStateLocked(s);
+      });
+    } catch { /* snapshot must never break watching */ }
+  }
+
+  /** Timer-poll cadence: failure backoff wins; a healthy cutover
+   *  subscription relaxes to the fallback interval; anything else
+   *  (disabled, shadow, connecting, dropped) is the #443 interval. */
+  function currentIntervalMs() {
+    if (lastReconcileResult && !lastReconcileResult.ok)
+      return lastReconcileResult.delayMs ?? intervalMs;
+    if (notifyClient && !notifyShadow && notifyClient.status().healthy)
+      return notifyFallbackMs;
+    return intervalMs;
   }
 
   /** 1-minute fallback: poll, then re-arm if queued work survived long
@@ -370,6 +516,14 @@ export function createWatcher({
         patrolTriggers: s.patrolTriggers,
         lastPollAt: s.lastPollAt, lastSuccessAt: s.lastSuccessAt,
         lastWakeAt: s.lastWakeAt,
+        notifyState: s.notifyState ?? "disabled",
+        notifyShadow: s.notifyShadow ?? true,
+        notifyEvents: s.notifyEvents ?? 0,
+        notifyReconnects: s.notifyReconnects ?? 0,
+        notifyFailures: s.notifyFailures ?? 0,
+        lastNotifySeq: s.lastNotifySeq ?? null,
+        lastNotifyAt: s.lastNotifyAt ?? null,
+        lastPongAt: s.lastPongAt ?? null,
       };
     });
   }
@@ -383,32 +537,72 @@ export function createWatcher({
   }
 
   /** Daemon loop. Startup: repair marker, prune old events, poll
-   *  immediately (catch-up for orders queued while down), then loop. */
+   *  immediately (catch-up for orders queued while down), then loop.
+   *  With notify enabled the subscription runs alongside: events and
+   *  reconnects reconcile immediately through requestReconcile, the
+   *  timer only supplies the fallback cadence (5s, or 60s while a
+   *  cutover subscription is healthy). A stale notify snapshot from
+   *  a previous process is reset before anything trusts it. */
   async function watch({ shouldStop = () => false, sleepFn = sleep } = {}) {
     ensureDir();
     pruneEvents();
-    emit("watcher_started", { intervalMs, dailyBudget });
+    emit("watcher_started", {
+      intervalMs, dailyBudget,
+      notify: Boolean(notifyClient), notifyShadow,
+      notifyFallbackMs: notifyClient ? notifyFallbackMs : null,
+    });
+    if (notifyClient) {
+      await persistNotifySnapshot();
+      notifyClient.start();
+      await persistNotifySnapshot();
+    } else {
+      // Notify turned off since a previous run: clear the stale
+      // snapshot so status never reports a phantom subscription.
+      try {
+        await withLock(async () => {
+          const s = readStateLocked();
+          if (s.notifyState !== "disabled") {
+            s.notifyState = "disabled";
+            writeStateLocked(s);
+          }
+        });
+      } catch { /* best effort */ }
+    }
     let first = true;
-    while (!shouldStop()) {
-      const result = await pollOnce();
-      if (first) { emit("startup_catchup_done", { ok: result.ok, pendingCount: result.pendingCount ?? null }); first = false; }
-      let waited = 0;
-      const delay = result.delayMs ?? intervalMs;
-      while (waited < delay && !shouldStop()) {
-        const step = Math.min(250, delay - waited);
-        await sleepFn(step);
-        waited += step;
+    try {
+      while (!shouldStop()) {
+        const dueAt = lastReconcileAt === null
+          ? now() : lastReconcileAt + currentIntervalMs();
+        if (now() >= dueAt) {
+          const result = await requestReconcile(first ? "startup" : "poll");
+          if (first) {
+            emit("startup_catchup_done", {
+              ok: result.ok, pendingCount: result.pendingCount ?? null,
+            });
+            first = false;
+          }
+          continue;
+        }
+        await sleepFn(Math.min(250, Math.max(1, dueAt - now())));
+      }
+    } finally {
+      if (notifyClient) {
+        notifyClient.stop();
+        await persistNotifySnapshot();
       }
     }
     emit("watcher_stopped", {});
   }
 
-  return { pollOnce, hookCheck, patrolOnce, status, setPaused, watch, stateDir: dir };
+  return {
+    pollOnce, hookCheck, patrolOnce, status, setPaused, watch,
+    requestReconcile, notifyClient, stateDir: dir,
+  };
 }
 
 // ------------------------------------------------------------------- CLI
 
-function makeFetchQueue(env) {
+function operatorTokenAndBase(env) {
   const token = env.TRYON_OPERATOR_TOKEN;
   if (!token)
     throw new CliError(
@@ -416,6 +610,11 @@ function makeFetchQueue(env) {
   const base = validateBaseUrl(env.TRYON_QUEUE_BASE, {
     allowLocalHttp: env.TRYON_ALLOW_LOCAL_HTTP === "1",
   });
+  return { token, base };
+}
+
+function makeFetchQueue(env) {
+  const { token, base } = operatorTokenAndBase(env);
   return async () => {
     let response;
     try {
@@ -458,6 +657,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const known = ["watch", "once", "hook-check", "patrol", "status", "pause", "resume"];
   if (!known.includes(command) || argv.length > 1)
     throw new CliError(`用法：tryon-watch.mjs <${known.join("|")}>，不接受其他参数，令牌不许走命令行。`);
+  // Notify subscription (#444 slice C) is watch-mode only and off
+  // unless explicitly enabled; shadow defaults on so enabling the
+  // socket can never change trigger behaviour by accident. Cutover
+  // is the deliberate TRYON_WATCH_NOTIFY_SHADOW=0.
+  const notifyEnabled = command === "watch" &&
+    env.TRYON_WATCH_NOTIFY_ENABLED === "1";
+  const notifyShadow = env.TRYON_WATCH_NOTIFY_SHADOW !== "0";
   const watcher = createWatcher({
     stateDir: defaultStateDir(env),
     // hook-check/status/pause never touch the queue or the token.
@@ -468,6 +674,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     intervalMs: intEnv(env, "TRYON_WATCH_INTERVAL_MS", DEFAULT_INTERVAL_MS, 1000),
     dailyBudget: intEnv(env, "TRYON_WATCH_DAILY_BUDGET", DEFAULT_DAILY_BUDGET, 1),
     rearmMs: intEnv(env, "TRYON_WATCH_REARM_MS", DEFAULT_REARM_MS, 1000),
+    notify: notifyEnabled ? (() => {
+      const { token, base } = operatorTokenAndBase(env);
+      return { url: notifyUrlFromBase(base), token };
+    })() : null,
+    notifyShadow,
+    notifyFallbackMs: intEnv(
+      env, "TRYON_WATCH_NOTIFY_FALLBACK_MS", DEFAULT_NOTIFY_FALLBACK_MS, 1000),
   });
   switch (command) {
     case "watch": {

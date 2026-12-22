@@ -5,13 +5,17 @@
 #   #   TRYON_QUEUE_BASE=https://<queue-host>
 #   #   TRYON_OPERATOR_TOKEN=<operator token>
 #   #   TRYON_WATCH_STATE_DIR=%h/.local/state/wenwen-tryon-watch
+#   # Optional push subscription (#444 slice C, default off; shadow
+#   # defaults on, cutover is the explicit SHADOW=0):
+#   #   TRYON_WATCH_NOTIFY_ENABLED=1
+#   #   TRYON_WATCH_NOTIFY_SHADOW=1
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now wenwen-tryon-watch.service wenwen-tryon-watch-patrol.timer
 # One-key stop: systemctl --user stop wenwen-tryon-watch.service
 # (or: node scripts/tryon-operator/tryon-watch.mjs pause)
 # Adjust the repo path below if the checkout lives elsewhere.
 [Unit]
-Description=Wenwen try-on queue watcher (5s operator queue poll, #443)
+Description=Wenwen try-on queue watcher (5s poll, optional WS push #444)
 After=network-online.target
 Wants=network-online.target
 
