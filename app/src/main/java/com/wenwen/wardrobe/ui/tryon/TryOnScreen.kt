@@ -80,7 +80,6 @@ import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
 import com.wenwen.wardrobe.domain.model.ItemPhoto
-import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.domain.tryon.TryOnFailureReason
@@ -181,67 +180,30 @@ fun TryOnScreen(
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
     val queueScope = rememberCoroutineScope()
-    var queueRequests by remember(manualQueue) { mutableStateOf<List<TryOnRequest>>(emptyList()) }
-    var queueNotice by remember(manualQueue) { mutableStateOf<String?>(null) }
+    // 队列状态迁 ViewModel（Issue #346）：按拆分前 remember key 分两槽
+    // 独立重置，IO 编排与协程作用域仍在本组合函数，行为零变化。
+    val manualQueueVm = remember(manualQueue) { TryOnManualQueueViewModel() }
+    val semiAutoVm = remember(semiAuto) { TryOnSemiAutoViewModel() }
     var currentOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
     LaunchedEffect(manualQueue) {
         if (manualQueue != null) {
-            queueRequests = withContext(Dispatchers.IO) { manualQueue.requests() }
+            manualQueueVm.queueRequests = withContext(Dispatchers.IO) { manualQueue.requests() }
         }
     }
     fun reloadQueue() {
         val queue = manualQueue ?: return
         queueScope.launch {
-            queueRequests = withContext(Dispatchers.IO) { queue.requests() }
+            manualQueueVm.queueRequests = withContext(Dispatchers.IO) { queue.requests() }
         }
     }
-    var semiRecords by remember(semiAuto) {
-        mutableStateOf<List<TryOnRemoteRecord>>(emptyList())
-    }
-    // 本套页面状态契约（Issue #420 片 1）：状态行与主按钮的唯一来源，
-    // 记录或当前套变化时重算，等待时长只在刷新时更新不做假进度。
-    var pageState by remember(semiAuto) { mutableStateOf<TryOnPageState?>(null) }
-    // 乐观瞬时态（Issue #438）：点击同步置位，真实记录交接后清除；
-    // 发送中取消先记标记，落盘后走墓碑取消，不假装没发过。
-    var optimistic by remember(semiAuto) {
-        mutableStateOf<TryOnOptimisticState?>(null)
-    }
-    // 取消标记绑定原发送搭配 id（Issue #438）：换套不串扰新单。
-    var cancelRequestedOutfitId by remember(semiAuto) {
-        mutableStateOf<String?>(null)
-    }
-    var sendSeq by remember(semiAuto) { mutableStateOf(0L) }
-    fun clearCancelRequestFor(outfitId: String?) {
-        if (cancelRequestedOutfitId == outfitId) {
-            cancelRequestedOutfitId = null
-        }
-    }
-    var optimisticOutfitId by remember(semiAuto) {
-        mutableStateOf<String?>(null)
-    }
-    // 发送中换套：乐观态只属于原套，清掉不串套；取消标记保留，
-    // 原套落盘后仍走墓碑取消（Issue #438）。
+    // 发送中换套清乐观态（Issue #438），转移逻辑在 ViewModel。
     LaunchedEffect(currentOutfit?.id) {
-        if (optimisticOutfitId != null &&
-            optimisticOutfitId != currentOutfit?.id
-        ) {
-            optimistic = null
-            optimisticOutfitId = null
-        }
+        semiAutoVm.onCurrentOutfitChanged(currentOutfit?.id)
     }
-    var showConsent by remember(semiAuto) { mutableStateOf(false) }
-    var pendingSemiUpload by remember(semiAuto) { mutableStateOf(false) }
-    // 人物照预览确认（Issue #437）：待确认新照只在内存，确认才落槽。
-    var hasPersonPhoto by remember(semiAuto) { mutableStateOf(false) }
-    var showPersonPreview by remember(semiAuto) { mutableStateOf(false) }
-    var pendingPersonBytes by remember(semiAuto) {
-        mutableStateOf<ByteArray?>(null)
-    }
-    var pendingPersonSuspect by remember(semiAuto) { mutableStateOf(false) }
     LaunchedEffect(semiAuto) {
         if (semiAuto != null) {
-            semiRecords = withContext(Dispatchers.IO) { semiAuto.records() }
-            hasPersonPhoto = withContext(Dispatchers.IO) {
+            semiAutoVm.semiRecords = withContext(Dispatchers.IO) { semiAuto.records() }
+            semiAutoVm.hasPersonPhoto = withContext(Dispatchers.IO) {
                 semiAuto.hasPersonPhoto()
             }
             // 到期前 7 天提醒（Issue #402）：只提示不阻断使用。
@@ -249,17 +211,17 @@ fun TryOnScreen(
                 semiAuto.configFreshness(System.currentTimeMillis())
             }
             if (freshness == TryOnConfigImport.ConfigFreshness.EXPIRING_SOON &&
-                queueNotice == null
+                manualQueueVm.queueNotice == null
             ) {
-                queueNotice = "试穿配置将在 7 天内过期，请尽快到隐私与数据" +
+                manualQueueVm.queueNotice = "试穿配置将在 7 天内过期，请尽快到隐私与数据" +
                     "导入新配置文件。提醒期间仍可正常使用。"
             }
         }
     }
-    LaunchedEffect(semiAuto, semiRecords, queueRequests, currentOutfit?.id) {
+    LaunchedEffect(semiAuto, semiAutoVm.semiRecords, manualQueueVm.queueRequests, currentOutfit?.id) {
         val semi = semiAuto
         val outfitId = currentOutfit?.id
-        pageState = if (semi != null && outfitId != null) {
+        semiAutoVm.pageState = if (semi != null && outfitId != null) {
             withContext(Dispatchers.IO) {
                 semi.pageStateForOutfit(outfitId, System.currentTimeMillis())
             }
@@ -267,49 +229,24 @@ fun TryOnScreen(
             null
         }
     }
-    // 乐观态交接（Issue #438）：真实记录进入排队/生成/取回后
-    // 清发送中，取消收敛到终态后清取消中，不双源打架。
+    // 乐观态交接与临时提示覆盖（Issue #438），转移逻辑在 ViewModel，
+    // effect key 与顺序同拆分前。
     LaunchedEffect(
-        pageState?.phase,
-        pageState?.record?.state,
-        pageState?.record?.cancelUnconfirmed,
+        semiAutoVm.pageState?.phase,
+        semiAutoVm.pageState?.record?.state,
+        semiAutoVm.pageState?.record?.cancelUnconfirmed,
     ) {
-        when (optimistic) {
-            TryOnOptimisticState.SENDING -> if (
-                pageState?.phase == TryOnPagePhase.GENERATING ||
-                pageState?.phase == TryOnPagePhase.RESULT_READY ||
-                (pageState?.phase == TryOnPagePhase.QUEUED &&
-                    pageState?.record?.state !=
-                    TryOnRemoteState.LOCAL_PENDING)
-            ) {
-                optimistic = null
-            }
-            TryOnOptimisticState.CANCELLING -> if (
-                pageState?.phase == TryOnPagePhase.CANCELLED ||
-                pageState?.phase == TryOnPagePhase.FAILED ||
-                pageState?.phase == TryOnPagePhase.RESULT_READY
-            ) {
-                optimistic = null
-                clearCancelRequestFor(optimisticOutfitId ?: currentOutfit?.id)
-            }
-            null -> Unit
-        }
+        semiAutoVm.onPageStateHandover(currentOutfit?.id)
     }
-    // 临时提示被新状态覆盖（Issue #438）：状态区已表达的不重复说。
-    var previousPhase by remember(semiAuto) {
-        mutableStateOf<TryOnPagePhase?>(null)
-    }
-    LaunchedEffect(pageState?.phase) {
-        val phase = pageState?.phase
-        if (previousPhase != null && phase != null && phase != previousPhase) {
-            queueNotice = null
+    LaunchedEffect(semiAutoVm.pageState?.phase) {
+        if (semiAutoVm.onPhaseChanged(semiAutoVm.pageState?.phase)) {
+            manualQueueVm.queueNotice = null
         }
-        if (phase != null) previousPhase = phase
     }
     fun reloadSemi() {
         val semi = semiAuto ?: return
         queueScope.launch {
-            semiRecords = withContext(Dispatchers.IO) { semi.records() }
+            semiAutoVm.semiRecords = withContext(Dispatchers.IO) { semi.records() }
             reloadQueue()
         }
     }
@@ -321,7 +258,7 @@ fun TryOnScreen(
             }
             // 结果原文只进诊断（Issue #438）：状态区表达状态本身，
             // 这里只留状态区说不了的临时提示，如图未挂上搭配。
-            queueNotice = when {
+            manualQueueVm.queueNotice = when {
                 outcomes.any { "没挂到" in it.message } ->
                     "试穿图好了，还没挂到这套搭配上。"
                 manual && outcomes.isEmpty() -> "现在没有正在生成的试穿。"
@@ -331,7 +268,7 @@ fun TryOnScreen(
                         com.wenwen.wardrobe.data.tryon.TryOnPageStates
                             .humanFailureReason(it.message)
                     }
-                else -> queueNotice
+                else -> manualQueueVm.queueNotice
             }
             reloadSemi()
         }
@@ -342,11 +279,8 @@ fun TryOnScreen(
     // 前台轮询（Issue #265）：本页可见且有待处理请求时查状态，20 秒起
     // 退避（没变化/失败逐步拉长到 5 分钟，状态变化清零），离开页面
     // 组合取消即停；无待处理零请求。手动刷新不受间隔限制并清退避。
-    val hasActiveSemi = semiRecords.any {
-        it.state.isActive || it.ackPending || it.cancelUnconfirmed
-    }
-    LaunchedEffect(semiAuto, hasActiveSemi) {
-        if (semiAuto == null || !hasActiveSemi) return@LaunchedEffect
+    LaunchedEffect(semiAuto, semiAutoVm.hasActiveSemi) {
+        if (semiAuto == null || !semiAutoVm.hasActiveSemi) return@LaunchedEffect
         while (true) {
             delay(semiAuto.nextPollDelayMillis())
             // 等这一轮刷新真正完成再排下一轮，不积压刷新任务，
@@ -370,12 +304,12 @@ fun TryOnScreen(
             result
         }
         if (outcome is TryOnSemiAutoController.Outcome.Failed) {
-            optimistic = null
-            clearCancelRequestFor(outfitId)
-            queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
+            semiAutoVm.optimistic = null
+            semiAutoVm.clearCancelRequestFor(outfitId)
+            manualQueueVm.queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
                 .humanFailureReason(outcome.message)
         } else {
-            queueNotice = null
+            manualQueueVm.queueNotice = null
         }
     }
     fun startSemiUpload() {
@@ -383,15 +317,12 @@ fun TryOnScreen(
         val queue = manualQueue
         val outfit = currentOutfit
         if (queue == null || outfit == null) {
-            optimistic = null
-            queueNotice = "先选一套搭配，再生成试穿图。"
+            semiAutoVm.optimistic = null
+            manualQueueVm.queueNotice = "先选一套搭配，再生成试穿图。"
             return
         }
         // 同意/人物照续发路径也立即给发送反馈（Issue #438）。
-        if (optimistic == null) {
-            optimistic = TryOnOptimisticState.SENDING
-            optimisticOutfitId = outfit.id
-        }
+        semiAutoVm.beginSendingIfIdle(outfit.id)
         val expectedPhotoEpoch = semi.photoEpoch()
         queueScope.launch {
             // 同套幂等（Issue #420 片 1）：已有活动请求时只展示
@@ -404,10 +335,10 @@ fun TryOnScreen(
             if (active != null &&
                 active.state != TryOnRemoteState.LOCAL_PENDING
             ) {
-                if (cancelRequestedOutfitId == outfit.id) {
+                if (semiAutoVm.cancelRequestedOutfitId == outfit.id) {
                     cancelRecordAfterSend(semi, active.id, outfit.id)
                 } else {
-                    queueNotice = "这套已经在生成了，没有重复发送。"
+                    manualQueueVm.queueNotice = "这套已经在生成了，没有重复发送。"
                 }
                 reloadSemi()
                 return@launch
@@ -424,11 +355,11 @@ fun TryOnScreen(
             if (active?.state == TryOnRemoteState.LOCAL_PENDING &&
                 reuseRequest == null
             ) {
-                if (cancelRequestedOutfitId == outfit.id) {
+                if (semiAutoVm.cancelRequestedOutfitId == outfit.id) {
                     cancelRecordAfterSend(semi, active.id, outfit.id)
                 } else {
-                    optimistic = null
-                    queueNotice = "这次还没发出去，先刷新看状态，" +
+                    semiAutoVm.optimistic = null
+                    manualQueueVm.queueNotice = "这次还没发出去，先刷新看状态，" +
                         "或取消它再重新发。"
                 }
                 reloadSemi()
@@ -455,10 +386,10 @@ fun TryOnScreen(
                 photoFileFor(pick.photoHash)?.takeIf { it.isFile }?.let { pick to it }
             }
             if (itemPairs.isEmpty()) {
-                optimistic = null
-                clearCancelRequestFor(outfit.id)
+                semiAutoVm.optimistic = null
+                semiAutoVm.clearCancelRequestFor(outfit.id)
                 semi.clearCancelIntent(outfit.id, System.currentTimeMillis())
-                queueNotice = "这套还没有真实单品照片，" +
+                manualQueueVm.queueNotice = "这套还没有真实单品照片，" +
                     "先录入真实照片，或手动发送。"
                 return@launch
             }
@@ -493,7 +424,7 @@ fun TryOnScreen(
                     itemSourceKeys = prepared.map { it.second },
                     expectedPhotoEpoch = expectedPhotoEpoch,
                     itemLabels = prepared.map { it.third },
-                    clearCancelIntentBeforeSeq = sendSeq,
+                    clearCancelIntentBeforeSeq = semiAutoVm.sendSeq,
                 )
             }
             val dropped = selection.droppedDetailCount + selection.droppedCoverCount
@@ -502,7 +433,7 @@ fun TryOnScreen(
             } else {
                 null
             }
-            if (cancelRequestedOutfitId == outfit.id) {
+            if (semiAutoVm.cancelRequestedOutfitId == outfit.id) {
                 // 发送中取消（Issue #438）：记录已落盘就走墓碑取消，
                 // 没落盘才回可重试态，不假装没发过。
                 val recordId = outcome.record?.id ?: withContext(Dispatchers.IO) {
@@ -511,22 +442,22 @@ fun TryOnScreen(
                 if (recordId != null) {
                     cancelRecordAfterSend(semi, recordId, outfit.id)
                 } else {
-                    optimistic = null
-                    clearCancelRequestFor(outfit.id)
+                    semiAutoVm.optimistic = null
+                    semiAutoVm.clearCancelRequestFor(outfit.id)
                     withContext(Dispatchers.IO) {
                         semi.clearCancelIntent(
                             outfit.id, System.currentTimeMillis(),
                         )
                     }
-                    queueNotice = "已取消发送，照片没有发出去。"
+                    manualQueueVm.queueNotice = "已取消发送，照片没有发出去。"
                 }
                 reloadSemi()
                 return@launch
             }
-            queueNotice = when (outcome) {
+            manualQueueVm.queueNotice = when (outcome) {
                 is TryOnSemiAutoController.Outcome.Ok -> dropNote
                 is TryOnSemiAutoController.Outcome.Failed -> {
-                    optimistic = null
+                    semiAutoVm.optimistic = null
                     if (outcome.record?.state ==
                         TryOnRemoteState.LOCAL_PENDING
                     ) {
@@ -546,7 +477,7 @@ fun TryOnScreen(
     ) { uri: Uri? ->
         val semi = semiAuto
         if (uri == null || semi == null) {
-            pendingSemiUpload = false
+            semiAutoVm.pendingSemiUpload = false
             return@rememberLauncherForActivityResult
         }
         queueScope.launch {
@@ -556,42 +487,42 @@ fun TryOnScreen(
                 }
             }
             if (bytes == null) {
-                queueNotice = "这张人物照读不出来，换一张再试。"
-                pendingSemiUpload = false
+                manualQueueVm.queueNotice = "这张人物照读不出来，换一张再试。"
+                semiAutoVm.pendingSemiUpload = false
                 return@launch
             }
             // 先预览确认再落槽（Issue #437），取消保留旧照。
-            pendingPersonBytes = bytes
-            pendingPersonSuspect = isSuspectedScreenshotName(
+            semiAutoVm.pendingPersonBytes = bytes
+            semiAutoVm.pendingPersonSuspect = isSuspectedScreenshotName(
                 queryDisplayName(context, uri) ?: uri.lastPathSegment,
             )
-            showPersonPreview = true
+            semiAutoVm.showPersonPreview = true
         }
     }
     fun confirmPendingPersonPhoto() {
         val semi = semiAuto ?: return
-        val bytes = pendingPersonBytes ?: return
+        val bytes = semiAutoVm.pendingPersonBytes ?: return
         queueScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 semi.savePersonPhoto(bytes)
             }
-            pendingPersonBytes = null
-            pendingPersonSuspect = false
-            showPersonPreview = false
+            semiAutoVm.pendingPersonBytes = null
+            semiAutoVm.pendingPersonSuspect = false
+            semiAutoVm.showPersonPreview = false
             when (outcome) {
                 is TryOnSemiAutoController.Outcome.Ok -> {
-                    hasPersonPhoto = true
-                    queueNotice = "人物照已保存。" +
+                    semiAutoVm.hasPersonPhoto = true
+                    manualQueueVm.queueNotice = "人物照已保存。" +
                         "可以在隐私与数据里更换或删除。"
-                    if (pendingSemiUpload) {
-                        pendingSemiUpload = false
+                    if (semiAutoVm.pendingSemiUpload) {
+                        semiAutoVm.pendingSemiUpload = false
                         startSemiUpload()
                     }
                 }
                 is TryOnSemiAutoController.Outcome.Failed -> {
-                    queueNotice = com.wenwen.wardrobe.data.tryon
+                    manualQueueVm.queueNotice = com.wenwen.wardrobe.data.tryon
                         .TryOnPageStates.humanFailureReason(outcome.message)
-                    pendingSemiUpload = false
+                    semiAutoVm.pendingSemiUpload = false
                 }
             }
         }
@@ -609,10 +540,10 @@ fun TryOnScreen(
                 if (active != null &&
                     active.state != TryOnRemoteState.LOCAL_PENDING
                 ) {
-                    if (cancelRequestedOutfitId == outfit.id) {
+                    if (semiAutoVm.cancelRequestedOutfitId == outfit.id) {
                         cancelRecordAfterSend(semi, active.id, outfit.id)
                     } else {
-                        queueNotice = "这套已经在生成了，没有重复发送。"
+                        manualQueueVm.queueNotice = "这套已经在生成了，没有重复发送。"
                     }
                     reloadSemi()
                     return@launch
@@ -630,14 +561,14 @@ fun TryOnScreen(
                 // 试穿页不内嵌第二套导入或填写表单。
                 freshness == TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED ||
                     freshness == TryOnConfigImport.ConfigFreshness.EXPIRED -> {
-                    optimistic = null
-                    clearCancelRequestFor(currentOutfit?.id)
+                    semiAutoVm.optimistic = null
+                    semiAutoVm.clearCancelRequestFor(currentOutfit?.id)
                     currentOutfit?.id?.let { outfitId ->
                         semi.clearCancelIntent(
                             outfitId, System.currentTimeMillis(),
                         )
                     }
-                    queueNotice = if (
+                    manualQueueVm.queueNotice = if (
                         freshness == TryOnConfigImport.ConfigFreshness.EXPIRED
                     ) {
                         "配置已过期，照片没有发出去。" +
@@ -649,25 +580,25 @@ fun TryOnScreen(
                     onNavigate(WenwenRoute.PrivacySettings)
                 }
                 !consented -> {
-                    optimistic = null
-                    clearCancelRequestFor(currentOutfit?.id)
+                    semiAutoVm.optimistic = null
+                    semiAutoVm.clearCancelRequestFor(currentOutfit?.id)
                     currentOutfit?.id?.let { outfitId ->
                         semi.clearCancelIntent(
                             outfitId, System.currentTimeMillis(),
                         )
                     }
-                    showConsent = true
+                    semiAutoVm.showConsent = true
                 }
                 !hasPerson -> {
-                    optimistic = null
-                    clearCancelRequestFor(currentOutfit?.id)
+                    semiAutoVm.optimistic = null
+                    semiAutoVm.clearCancelRequestFor(currentOutfit?.id)
                     currentOutfit?.id?.let { outfitId ->
                         semi.clearCancelIntent(
                             outfitId, System.currentTimeMillis(),
                         )
                     }
-                    pendingSemiUpload = true
-                    queueNotice = "先选一张人物照，选好就开始生成。"
+                    semiAutoVm.pendingSemiUpload = true
+                    manualQueueVm.queueNotice = "先选一张人物照，选好就开始生成。"
                     personPhotoLauncher.launch("image/*")
                 }
                 else -> startSemiUpload()
@@ -677,90 +608,77 @@ fun TryOnScreen(
     fun cancelSemi() {
         val semi = semiAuto ?: return
         // 发送中取消（Issue #438）：同步反馈，落盘后墓碑取消。
-        if (optimistic == TryOnOptimisticState.SENDING) {
-            optimistic = TryOnOptimisticState.CANCELLING
+        if (semiAutoVm.optimistic == TryOnOptimisticState.SENDING) {
+            semiAutoVm.optimistic = TryOnOptimisticState.CANCELLING
             // 意图同步落盘（Issue #438）：小文件直写，离页取消
             // 页面协程也丢不了，刷新仍墓碑取消。
-            val outfitId = optimisticOutfitId ?: currentOutfit?.id
-            cancelRequestedOutfitId = outfitId
+            val outfitId = semiAutoVm.optimisticOutfitId ?: currentOutfit?.id
+            semiAutoVm.cancelRequestedOutfitId = outfitId
             if (outfitId != null) {
                 semi.markCancelIntent(
-                    outfitId, System.currentTimeMillis(), sendSeq,
+                    outfitId, System.currentTimeMillis(), semiAutoVm.sendSeq,
                 )
             }
             return
         }
-        if (optimistic == TryOnOptimisticState.CANCELLING) return
-        val active = pageState?.record?.takeIf { it.state.isActive }
-            ?: semiRecords.lastOrNull {
+        if (semiAutoVm.optimistic == TryOnOptimisticState.CANCELLING) return
+        val active = semiAutoVm.pageState?.record?.takeIf { it.state.isActive }
+            ?: semiAutoVm.semiRecords.lastOrNull {
                 it.outfitId == currentOutfit?.id && it.state.isActive
             }
         if (active == null) {
-            queueNotice = "现在没有可以取消的生成。"
+            manualQueueVm.queueNotice = "现在没有可以取消的生成。"
             return
         }
-        optimistic = TryOnOptimisticState.CANCELLING
+        semiAutoVm.optimistic = TryOnOptimisticState.CANCELLING
         queueScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 semi.cancel(active.id, System.currentTimeMillis())
             }
             if (outcome is TryOnSemiAutoController.Outcome.Failed) {
-                optimistic = null
-                queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
+                semiAutoVm.optimistic = null
+                manualQueueVm.queueNotice = com.wenwen.wardrobe.data.tryon.TryOnPageStates
                     .humanFailureReason(outcome.message)
             } else {
-                queueNotice = null
+                manualQueueVm.queueNotice = null
             }
             reloadSemi()
         }
     }
     /** 主按钮点击同步乐观反馈（Issue #438，≤200ms 首帧）。 */
     fun onPrimaryClicked() {
-        if (optimistic != null) return
-        // 记点击时刻（Issue #438）：上传入口在控制器锁内只清
-        // 点击之前的旧取消意图，不误杀新单也不丢本次取消。
-        // 序号以毫秒时刻为底单调递增（Issue #438）：页面重建
-        // 后新序号必大于旧意图，同毫秒连点靠 +1 区分。
-        sendSeq = maxOf(System.currentTimeMillis(), sendSeq + 1)
-        val state = pageState
-        val canOptimistic = when (state?.phase) {
-            TryOnPagePhase.READY, TryOnPagePhase.FAILED -> true
-            TryOnPagePhase.CANCELLED, TryOnPagePhase.RESULT_READY ->
-                state.canSubmitNew
-            TryOnPagePhase.QUEUED ->
-                state.record?.state == TryOnRemoteState.LOCAL_PENDING
-            else -> false
+        if (semiAutoVm.onPrimaryClicked(
+                currentOutfit?.id,
+                System.currentTimeMillis(),
+            )
+        ) {
+            requestSemiUpload()
         }
-        if (canOptimistic) {
-            optimistic = TryOnOptimisticState.SENDING
-            optimisticOutfitId = currentOutfit?.id
-        }
-        requestSemiUpload()
     }
-    if (showPersonPreview && semiAuto != null) {
+    if (semiAutoVm.showPersonPreview && semiAuto != null) {
         PersonPhotoPreviewDialog(
             currentFile = semiAuto.personPhotoFile(),
-            pendingBytes = pendingPersonBytes,
-            suspectedScreenshot = pendingPersonSuspect,
+            pendingBytes = semiAutoVm.pendingPersonBytes,
+            suspectedScreenshot = semiAutoVm.pendingPersonSuspect,
             onReselect = {
-                pendingPersonBytes = null
-                pendingPersonSuspect = false
-                showPersonPreview = false
+                semiAutoVm.pendingPersonBytes = null
+                semiAutoVm.pendingPersonSuspect = false
+                semiAutoVm.showPersonPreview = false
                 personPhotoLauncher.launch("image/*")
             },
             onConfirm = { confirmPendingPersonPhoto() },
             onDismiss = {
-                pendingPersonBytes = null
-                pendingPersonSuspect = false
-                showPersonPreview = false
-                pendingSemiUpload = false
+                semiAutoVm.pendingPersonBytes = null
+                semiAutoVm.pendingPersonSuspect = false
+                semiAutoVm.showPersonPreview = false
+                semiAutoVm.pendingSemiUpload = false
             },
         )
     }
-    if (showConsent) {
+    if (semiAutoVm.showConsent) {
         TryOnConsentDialog(
             onAgree = {
-                showConsent = false
+                semiAutoVm.showConsent = false
                 val semi = semiAuto
                 if (semi != null) {
                     queueScope.launch {
@@ -771,16 +689,16 @@ fun TryOnScreen(
                         if (hasPerson) {
                             startSemiUpload()
                         } else {
-                            pendingSemiUpload = true
-                            queueNotice = "已同意。先选一张人物照，选好就开始生成。"
+                            semiAutoVm.pendingSemiUpload = true
+                            manualQueueVm.queueNotice = "已同意。先选一张人物照，选好就开始生成。"
                             personPhotoLauncher.launch("image/*")
                         }
                     }
                 }
             },
             onDismiss = {
-                showConsent = false
-                queueNotice = "没有同意上传，照片没有发出去。"
+                semiAutoVm.showConsent = false
+                manualQueueVm.queueNotice = "没有同意上传，照片没有发出去。"
             },
         )
     }
@@ -799,7 +717,7 @@ fun TryOnScreen(
                     context.contentResolver.openInputStream(uri)
                 }
             }
-            queueNotice = when (outcome) {
+            manualQueueVm.queueNotice = when (outcome) {
                 is TryOnManualQueueController.ImportOutcome.Done -> {
                     val writebackNote = when (val writeback = outcome.writeback) {
                         is TryOnWritebackResult.Linked -> "已挂到这套搭配上。"
@@ -826,7 +744,7 @@ fun TryOnScreen(
         val queue = manualQueue ?: return
         val outfit = currentOutfit
         if (outfit == null) {
-            queueNotice = "先选一套搭配，再手动发送。"
+            manualQueueVm.queueNotice = "先选一套搭配，再手动发送。"
             return
         }
         queueScope.launch {
@@ -897,10 +815,10 @@ fun TryOnScreen(
             }
             try {
                 context.startActivity(Intent.createChooser(send, "手动发给 Marley"))
-                queueNotice = "请在分享面板把指令发出去。" +
+                manualQueueVm.queueNotice = "请在分享面板把指令发出去。" +
                     "生成好后从右上角菜单导入结果图。"
             } catch (e: Exception) {
-                queueNotice = "没有可用的分享应用，换个应用再试。"
+                manualQueueVm.queueNotice = "没有可用的分享应用，换个应用再试。"
             }
             reloadQueue()
         }
@@ -955,9 +873,9 @@ fun TryOnScreen(
                 onFinalize = onFinalize,
                 onOpenItem = onOpenItem,
                 onOutfitChanged = { currentOutfit = it },
-                queueNotice = queueNotice,
-                pageState = previewPageState ?: pageState,
-                optimistic = previewOptimistic ?: optimistic,
+                queueNotice = manualQueueVm.queueNotice,
+                pageState = previewPageState ?: semiAutoVm.pageState,
+                optimistic = previewOptimistic ?: semiAutoVm.optimistic,
                 elapsedTickEnabled = semiAuto != null,
                 onResultSeen = { recordId ->
                     val semi = semiAuto
@@ -995,12 +913,12 @@ fun TryOnScreen(
                     else -> null
                 },
                 personPhotoFile = semiAuto?.personPhotoFile(),
-                hasPersonPhoto = hasPersonPhoto,
+                hasPersonPhoto = semiAutoVm.hasPersonPhoto,
                 onPersonPhotoClick = if (semiAuto != null) {
                     {
-                        if (hasPersonPhoto) {
-                            pendingPersonBytes = null
-                            showPersonPreview = true
+                        if (semiAutoVm.hasPersonPhoto) {
+                            semiAutoVm.pendingPersonBytes = null
+                            semiAutoVm.showPersonPreview = true
                         } else {
                             personPhotoLauncher.launch("image/*")
                         }
@@ -1009,13 +927,9 @@ fun TryOnScreen(
                     null
                 },
                 importedResult = manualQueue?.let { queue ->
-                    queueRequests
-                        .filter {
-                            it.outfitId == currentOutfit?.id &&
-                                it.status == TryOnRequestStatus.DONE
-                        }
-                        .maxByOrNull { it.createdAtMillis }
-                        ?.let { request -> queue.resultFile(request)?.let { request to it } }
+                    manualQueueVm.importedResultFor(currentOutfit?.id) {
+                        queue.resultFile(it)
+                    }
                 },
                 modifier = Modifier.weight(1f),
             )
