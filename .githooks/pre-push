@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Issue #454：推送前必须有绑定当前 head 的预检 receipt。
+# 启用：git config core.hooksPath .githooks
+# 紧急绕过 --no-verify 必须在推进线记录留痕，不得静默绕过。
+set -euo pipefail
+python3 scripts/preflight.py --verify-receipt

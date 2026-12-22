@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 本地预检门禁 PR A（Issue #454）
+
+- 改了什么：新增 scripts/preflight.py（Layer 0 四件套/尺寸/指纹/整屏对比/脚本语法，--with-gradle 追加 Lint 与目标测试，receipt 绑 head/base/profile/脚本哈希）、scripts/test-preflight.py 自测、scripts/compliance-audit.py 合规审计（开放 PR 预检锚点未绑当前 head 即 BLOCKED 禁止合入）、.githooks/pre-push 与 docs/PREFLIGHT.md。
+- 为什么改：最近 60 轮 CI 14 轮失败多为生成物未同步与断言未更新，本地秒级拦截比远程约 8 分钟一轮快；用户 2026-12-22 批准流水线门禁专项先于试穿阶段 B。
+- 影响页面：无界面变化。合入不发版。未验证：--with-gradle 在 tona 首跑耗时（本 PR 记录）、合规审计接 CI 必需检查（后续串行小 PR）。
+- 谁确认：用户 2026-12-22 18:29 批准改顺序先做流水线门禁。
+- 关联 PR：本 PR（Refs #454，不关闭；PR B/C/D 后续）。
+
 ## 2026-12-22 令牌收敛第三步末片删档收官（Issue #425，Refs #329 #328）
 
 - 改了什么：删除 Radius.cardMedium=14dp 与 Typography.bodySmall=14sp 两档（片 A-D 已把 124 处调用全部收敛/取档，无调用处残留），TokenTest 同步删断言，DesignTokens.kt 与 docs 副本、docs/DESIGN-TOKENS.md 同步。复跑 scan330 与裸值扫描：主题目录外 14dp/fontSize=14/lineHeight=14 裸值归零；主题内仅保留语义令牌 labelLine 行高 14sp、headerSecondarySubtitle 行高 14sp、Header.secondarySubtitleGap 14dp（第二步保留登记，不删）。166 张截图基准全量重录逐张差异核对（预期零变化，删档无调用），四件套 166 一致；local-screenshots 指纹单字段刷新。

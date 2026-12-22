@@ -1,0 +1,33 @@
+# 本地预检门禁（Issue #454）
+
+非对称双重约束：本地预检管速度，仓库 CI 管可信。receipt 是流程证据，
+不能替代远程五项必需检查；tona 与 GitHub Actions 渲染有历史差异，
+本地绿只是预警。
+
+## 规则
+
+推新 head 前必须对当前确切 SHA 跑过适用预检；推送后 Actions 对当前
+确切 SHA 做最终裁判；任何 head 变化使预检与 codex 终审失效。
+
+## 用法
+
+- Layer 0 静态预检（约 13 秒实测）：`python3 scripts/preflight.py`
+- 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`；tona wrapper 下载受限时设 `PREFLIGHT_GRADLE_CMD="$HOME/line-a/gradle-8.9/bin/gradle -I $HOME/mirror.init.gradle"`
+- 启用 pre-push hook：`git config core.hooksPath .githooks`
+- 紧急绕过 `--no-verify` 必须在推进线记录留痕；本地 hook 是提醒层，
+强制层是 CI 实跑同一判定逻辑（Screenshot tests job 对确切 head 跑
+Layer 0 预检）加 Issue link 检查校验正文锚点绑当前 head。receipt
+不是密码学证明，防的是过期/漏跑/口径漂移，恶意伪造不在威胁模型内，
+最终裁判始终是远程 CI。
+
+## receipt
+
+`.preflight/receipt.json`（不入仓）绑定 head/base SHA、profile、改动
+范围、逐项检查结果与脚本哈希。巡检记录须引用 head SHA 与 profile，
+只写「已预检」视为缺失。
+
+## 失败分类
+
+ARTIFACT_SET / MANIFEST_STALE / ASSERTION_FAILURE / LINT_FAILURE /
+BUILD_FAILURE（依赖下载/编译失败）/ HEAD_CHANGED / RECEIPT_*，
+输出直接给出下一步修复命令。
