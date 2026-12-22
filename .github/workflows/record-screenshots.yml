@@ -37,8 +37,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      TZ: Asia/Shanghai
-      LANG: zh_CN.UTF-8
+      TZ: UTC
+      LANG: en_US.UTF-8
+      JAVA_TOOL_OPTIONS: -Duser.language=en -Duser.country=US -Duser.timezone=UTC
     steps:
       - name: Require main ref and resolve target SHA
         id: resolve
