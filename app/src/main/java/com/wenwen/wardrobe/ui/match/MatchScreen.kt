@@ -238,7 +238,7 @@ fun MatchScreen(
         if (!builderVisible && notice != null) {
             Text(
                 notice.orEmpty(),
-                style = WenwenTokens.Typography.caption.copy(fontSize = 14.sp),
+                style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -506,14 +506,13 @@ private fun MatchBuilderSection(
                                     colors.surface
                                 },
                             )
-                            .padding(horizontal = 14.dp)
+                            .padding(horizontal = WenwenTokens.Spacing.contentGap)
                             .alpha(if (canRandom) 1f else 0.45f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "随机换一件",
                             style = WenwenTokens.Typography.body.copy(
-                                fontSize = 14.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -588,7 +587,6 @@ private fun MatchBuilderSection(
             Text(
                 notice,
                 style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 14.sp,
                     lineHeight = 19.sp,
                 ),
                 color = colors.textSecondary,
@@ -685,7 +683,6 @@ private fun SaveOutfitButton(
                 else -> "保存搭配"
             },
             style = WenwenTokens.Typography.body.copy(
-                fontSize = 14.sp,
                 lineHeight = 19.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
@@ -780,7 +777,6 @@ private fun PreviewCard(
             Text(
                 "当前搭配共 ${controller.selectedCount} 件",
                 style = WenwenTokens.Typography.body.copy(
-                    fontSize = 14.sp,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -828,7 +824,7 @@ private fun FlatLayPreview(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(garmentBoxColor())
             .clearAndSetSemantics {},
     ) {
@@ -1033,7 +1029,6 @@ private fun SlotRow(
                     else -> item.name
                 },
                 style = WenwenTokens.Typography.body.copy(
-                    fontSize = 14.sp,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 ).scaledContent(LocalContentFontScale.current),

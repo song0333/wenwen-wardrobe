@@ -296,7 +296,7 @@ fun LockDrawerScreen(
             WenwenSecondaryHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
             Box(
                 Modifier.fillMaxWidth().height(378.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
                 // 真拼图（Issue #233）：本套真实单品照片分格，缺图占位，
@@ -402,7 +402,7 @@ fun LockDrawerScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             Text(
                 outfitName,
                 style = WenwenTokens.Typography.caption.copy(
@@ -501,7 +501,7 @@ fun LockDrawerScreen(
             )
             Text(
                 "锁定后洗牌只换其他部位，可多件",
-                style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine.copy(fontSize = 10.5.sp),
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(2.dp))

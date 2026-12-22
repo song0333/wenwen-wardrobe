@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -366,7 +365,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
         )
         Row(
             modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
             verticalAlignment = Alignment.Top,
         ) {
             BasicTextField(
@@ -436,11 +435,11 @@ private fun SelectorCard(
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().height(130.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.productCardBackground)
                 .then(
                     if (selected) {
-                        Modifier.border(1.5.dp, colors.accentCamel, RoundedCornerShape(14.dp))
+                        Modifier.border(1.5.dp, colors.accentCamel, WenwenTokens.Radius.smallSurface)
                     } else {
                         Modifier
                     },
