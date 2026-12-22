@@ -17,7 +17,7 @@ import {
   NOTIFY_SINGLETON_NAME, NOTIFY_MAX_CONNECTIONS,
   NOTIFY_PING, NOTIFY_PONG, NOTIFY_IDLE_MS,
 } from "../src/notify.js";
-import { createHandler, sweep, storeFromEnv, DEFAULTS } from "../src/index.js";
+import { createHandler, sweep, applyTimeRules, storeFromEnv, DEFAULTS } from "../src/index.js";
 import { MemoryStore } from "../src/store.js";
 
 const APP = "app-token-for-tests";
@@ -248,8 +248,13 @@ test("notifyFromEnv: off or unbound is null; bound strips auth, pins singleton",
   };
   const notify = notifyFromEnv({ NOTIFY_ENABLED: "1", NOTIFY_DO: binding });
   assert.deepEqual(seen.names, [NOTIFY_SINGLETON_NAME]);
-  await notify.upgrade(upgradeReq({ authorization: `Bearer ${OPERATOR}` }));
+  await notify.upgrade(new Request(
+    `${BASE}/v1/operator/notify?token=${OPERATOR}`, {
+      headers: { upgrade: "websocket", authorization: `Bearer ${OPERATOR}` },
+    }));
   assert.equal(seen.requests[0].headers.get("authorization"), null);
+  assert.equal(new URL(seen.requests[0].url).search, "",
+    "query string (and any smuggled token) never reaches the DO");
   assert.equal(seen.requests[0].headers.get("upgrade"), "websocket");
   assert.deepEqual(await notify.broadcast(), { seq: 7, delivered: 1 });
   assert.equal(new URL(seen.requests[1].url).pathname, "/internal/broadcast");
@@ -491,4 +496,110 @@ test("end to end through the real DO: watcher gets create + requeue events", asy
   await listQueue(handler);
   assert.equal(server.sent.length, 2);
   assert.equal(JSON.parse(server.sent[1]).seq, 2);
+});
+
+test("requeue race loser broadcasts nothing; claim-by-id lazy recovery does", async () => {
+  const notify = fakeNotifier();
+  const nowMs = 1_700_000_000_000;
+  const claimed = {
+    id: "tryon-00000001", status: "claimed", createdAt: nowMs - 60_000,
+    updatedAt: nowMs - 60_000, claimedAt: nowMs - 60_000,
+    leaseExpiresAt: nowMs - 1, claimId: "claim-1", attempts: 1,
+    inputs: [], result: null, meta: {}, markerRefs: [], pendingDeleteKeys: [],
+  };
+  // Transition loses the race (another path already moved the
+  // record): applyTimeRules must not broadcast for work it did not
+  // actually re-queue.
+  const losingStore = {
+    transition: async () => null,
+    get: async () => ({ ...claimed, status: "queued", claimId: null }),
+  };
+  const after = await applyTimeRules(
+    losingStore, claimed, nowMs, { ...DEFAULTS }, () => {}, notify);
+  assert.equal(after.status, "queued");
+  assert.equal(notify.broadcasts, 0);
+  // Direct claim(id) also lazy-recovers an expired lease first and
+  // broadcasts exactly once for that recovery.
+  const second = setup({ notify });
+  await createOk(second.handler, "tryon-00000001");
+  assert.equal((await claimNext(second.handler)).status, 200);
+  notify.broadcasts = 0;
+  second.advance(DEFAULTS.leaseMs + 1);
+  const reclaimed = await second.handler(req(
+    "/v1/operator/requests/tryon-00000001/claim",
+    { method: "POST", token: OPERATOR }));
+  assert.equal(reclaimed.status, 200);
+  assert.equal(notify.broadcasts, 1);
+});
+
+test("consent revocation racing create broadcasts nothing", async () => {
+  const notify = fakeNotifier();
+  const { store, handler, now } = setup({
+    notify, config: { requireServerConsent: true },
+  });
+  const grant = await handler(req("/v1/consent", {
+    method: "POST", token: APP,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: DEVICE, scopes: ["queue"], version: 1 }),
+  }));
+  assert.equal(grant.status, 200, await grant.clone().text());
+  const deviceIdHash = [...store.consents.values()][0].deviceIdHash;
+  const credentialHash = sha(new TextEncoder().encode(DEVICE_CREDENTIAL));
+  const origCreate = store.create.bind(store);
+  store.create = async (record) => {
+    await store.revokeConsent({
+      deviceIdHash, scope: "queue", nowMs: now() + 1, credentialHash,
+    });
+    return origCreate(record);
+  };
+  const person = pngBytes();
+  const item = jpegBytes();
+  const form = new FormData();
+  form.set("meta", JSON.stringify({
+    id: "tryon-00000001", outfitId: "outfit-1", schemaVersion: 2,
+    deviceId: DEVICE, consentVersion: 1,
+    photos: [
+      { field: "photo0", role: "person", sha256: sha(person) },
+      { field: "photo1", role: "item", sha256: sha(item) },
+    ],
+  }));
+  form.set("photo0", new Blob([person], { type: "image/png" }), "photo0.png");
+  form.set("photo1", new Blob([item], { type: "image/jpeg" }), "photo1.jpg");
+  const res = await handler(req("/v1/requests", { method: "POST", token: APP, body: form }));
+  assert.equal(res.status, 403);
+  assert.equal(notify.broadcasts, 0);
+  assert.equal(store.records.size, 0);
+});
+
+test("result, fail and cancel transitions do not broadcast", async () => {
+  const notify = fakeNotifier();
+  const { handler } = setup({ notify });
+  await createOk(handler, "tryon-00000001");
+  const claimed = await (await claimNext(handler)).json();
+  notify.broadcasts = 0;
+  const form = new FormData();
+  form.set("result", new Blob([pngBytes()], { type: "image/png" }), "result.png");
+  form.set("claimId", claimed.claimId);
+  const uploaded = await handler(req(
+    "/v1/operator/requests/tryon-00000001/result",
+    { method: "POST", token: OPERATOR, body: form }));
+  assert.equal(uploaded.status, 200, await uploaded.clone().text());
+  assert.equal(notify.broadcasts, 0);
+  await createOk(handler, "tryon-00000002");
+  const claimed2 = await (await claimNext(handler)).json();
+  notify.broadcasts = 0;
+  const failed = await handler(req(
+    "/v1/operator/requests/tryon-00000002/fail", {
+      method: "POST", token: OPERATOR,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "生成失败", claimId: claimed2.claimId }),
+    }));
+  assert.equal(failed.status, 200, await failed.clone().text());
+  assert.equal(notify.broadcasts, 0);
+  await createOk(handler, "tryon-00000003");
+  notify.broadcasts = 0;
+  const cancelled = await handler(req(
+    "/v1/requests/tryon-00000003/cancel", { method: "POST", token: APP }));
+  assert.equal(cancelled.status, 200, await cancelled.clone().text());
+  assert.equal(notify.broadcasts, 0);
 });

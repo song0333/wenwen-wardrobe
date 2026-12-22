@@ -220,11 +220,16 @@ export function notifyFromEnv(env) {
     env.NOTIFY_DO.idFromName(NOTIFY_SINGLETON_NAME));
   return {
     // Forward the upgrade without the operator credential: auth was
-    // already decided in the Worker and the DO needs no token.
+    // already decided in the Worker and the DO needs no token. The
+    // query string is dropped too, so a credential smuggled into
+    // the URL (?token=...) never reaches the DO or its logs.
     upgrade(request) {
       const headers = new Headers(request.headers);
       headers.delete("authorization");
-      return stub.fetch(new Request(request.url, {
+      const url = new URL(request.url);
+      url.search = "";
+      url.hash = "";
+      return stub.fetch(new Request(url, {
         method: request.method,
         headers,
       }));
