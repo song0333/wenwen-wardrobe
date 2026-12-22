@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RECEIPT = ROOT / ".preflight" / "receipt.json"
-VERSION = "1"
+VERSION = "2"
 
 # 与 ci.yml Detect changes 同口径（改动须两处同步，Issue #454 单一真源目标）
 SCREENSHOT_RE = re.compile(
@@ -72,6 +72,51 @@ def classify(changed):
     }
 
 
+FALLBACK_TESTS = [
+    "com.wenwen.wardrobe.*ControllerTest",
+    "com.wenwen.wardrobe.*ScreenTest",
+    "com.wenwen.wardrobe.data.*",
+    "com.wenwen.wardrobe.domain.*",
+    "com.wenwen.wardrobe.update.*",
+]
+
+
+def target_tests(changed):
+    """按改动映射目标测试：改测试取类名，改主代码取同名 Test（存在才取），
+    映射不到回退包级模式。返回 Gradle --tests 模式列表。"""
+    tests_root = ROOT / "app/src/test/java"
+    found = []
+    for path in changed:
+        if not path.endswith(".kt"):
+            continue
+        if "/src/test/" in path:
+            rel = path.split("app/src/test/java/", 1)[-1]
+            found.append(rel[:-3].replace("/", "."))
+        elif "/src/main/" in path:
+            stem = Path(path).stem
+            for cand in (f"{stem}Test.kt", f"{stem}ScreenTest.kt"):
+                hits = sorted(tests_root.rglob(cand))
+                if hits:
+                    rel = hits[0].relative_to(tests_root)
+                    found.append(str(rel)[:-3].replace("/", "."))
+                    break
+    return sorted(set(found)) or list(FALLBACK_TESTS)
+
+
+def anchor_line(head, profile, gradle_required, results):
+    def state(name):
+        if not gradle_required:
+            return "exempt"
+        hit = [c for c in results if c["name"] == name]
+        return "pass" if hit and hit[0]["ok"] else "missing"
+    gradle = "pass" if (state("lintDebug") == "pass"
+                        and state("testDebugUnitTest(target)") == "pass") else (
+        "exempt" if not gradle_required else "missing")
+    return (f"preflight-receipt: head={head} profile={profile} "
+            f"gradle={gradle} lint={state('lintDebug')} "
+            f"target-tests={state('testDebugUnitTest(target)')}")
+
+
 def gradle_category(tail, default):
     text = " ".join(tail).lower()
     if any(k in text for k in ("could not resolve", "could not download",
@@ -105,6 +150,8 @@ def main():
     ap.add_argument("--with-gradle", action="store_true",
                     help="追加 Lint + 目标测试（tona 上跑；hub 内存小默认不跑）")
     ap.add_argument("--verify-receipt", action="store_true")
+    ap.add_argument("--ci-layer0", action="store_true",
+                    help="CI 静态层调用：CI 自身跑 Lint/Test job，此处只验 Layer 0 分类与四件套，不要求本地 gradle receipt")
     ap.add_argument("--allow-dirty", action="store_true",
                     help="允许工作区有未提交改动（仅本地试跑，receipt 标 dirty）")
     args = ap.parse_args()
@@ -161,6 +208,16 @@ def main():
         if not run_check("test-preflight", "ASSERTION_FAILURE",
                          ["python3", "scripts/test-preflight.py"], results):
             blocked.append(("ASSERTION_FAILURE", "preflight 自测失败"))
+        if not run_check("test-compliance-audit", "ASSERTION_FAILURE",
+                         ["python3", "scripts/test-compliance-audit.py"], results):
+            blocked.append(("ASSERTION_FAILURE", "compliance-audit 自测失败"))
+    gradle_required = scope["code"] and not args.ci_layer0
+    mapped_tests = target_tests(changed) if gradle_required else []
+    if gradle_required and not args.with_gradle:
+        blocked.append(("GRADLE_REQUIRED",
+                        "代码改动必须推前跑 Lint + 目标测试："
+                        "python3 scripts/preflight.py --with-gradle（tona 上跑）；"
+                        "docs-only 改动才豁免"))
     if args.with_gradle and scope["code"]:
         # tona 网络受限 wrapper 下载会失败，可用 PREFLIGHT_GRADLE_CMD 指向
         # 本地 gradle + mirror init（2026-12-22 tona 首跑实测）。
@@ -168,14 +225,13 @@ def main():
         if not run_check("lintDebug", "LINT_FAILURE",
                          [*gradle, ":app:lintDebug", "--no-daemon"], results):
             blocked.append((gradle_category(results[-1]["tail"], "LINT_FAILURE"), "Lint/构建失败，见上方输出"))
+        test_cmd = [*gradle, ":app:testDebugUnitTest"]
+        for pat in mapped_tests:
+            test_cmd += ["--tests", pat]
+        test_cmd.append("--no-daemon")
+        print(f"  target tests ({len(mapped_tests)}): {', '.join(mapped_tests)}")
         if not run_check("testDebugUnitTest(target)", "ASSERTION_FAILURE",
-                         [*gradle, ":app:testDebugUnitTest",
-                          "--tests", "com.wenwen.wardrobe.*ControllerTest",
-                          "--tests", "com.wenwen.wardrobe.*ScreenTest",
-                          "--tests", "com.wenwen.wardrobe.data.*",
-                          "--tests", "com.wenwen.wardrobe.domain.*",
-                          "--tests", "com.wenwen.wardrobe.update.*",
-                          "--no-daemon"], results):
+                         test_cmd, results):
             blocked.append((gradle_category(results[-1]["tail"], "ASSERTION_FAILURE"), "目标测试失败；断言须随行为同提交更新，构建类失败先修编译/依赖"))
 
     if not results:
@@ -189,7 +245,10 @@ def main():
     receipt = {
         "version": VERSION, "head": head, "base": base, "profile": profile,
         "scope": scope, "changed": changed, "dirty": bool(dirty),
-        "with_gradle": args.with_gradle, "checks": results,
+        "with_gradle": args.with_gradle, "gradle_required": gradle_required,
+        "target_tests": mapped_tests,
+        "anchor": anchor_line(head, profile, gradle_required, results),
+        "checks": results,
         "blocked": [c for c, _ in blocked],
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "created_at": int(time.time()),
@@ -203,6 +262,7 @@ def main():
         print(f"receipt: {RECEIPT}（未通过，不得推送）")
         return 1
     print(f"preflight PASS receipt={RECEIPT}")
+    print(receipt["anchor"])
     return 0
 
 
@@ -241,6 +301,21 @@ def verify_receipt(head):
     checks = r.get("checks")
     if not checks or not all(c.get("ok") for c in checks):
         problems.append("receipt 检查项缺失或有失败")
+    # Issue #480：code 改动必须含 gradle 目标测试通过记录，docs-only 豁免
+    try:
+        scope_now = classify([x for x in git(
+            "diff", "--name-only", f"{base}...{head}").splitlines() if x]) if base else {}
+    except Exception:
+        scope_now = {}
+    if scope_now.get("code"):
+        names = {c.get("name"): c.get("ok") for c in (checks or [])}
+        if not r.get("with_gradle") or not r.get("gradle_required"):
+            problems.append("code 改动 receipt 未跑 --with-gradle（GRADLE_REQUIRED）")
+        for need in ("lintDebug", "testDebugUnitTest(target)"):
+            if not names.get(need):
+                problems.append(f"receipt 缺 {need} 通过记录")
+        if not r.get("target_tests"):
+            problems.append("receipt 缺 target_tests 映射记录")
     if r.get("blocked") or r.get("dirty"):
         problems.append(f"上次预检未通过 {r.get('blocked')} dirty={r.get('dirty')}")
     if problems:

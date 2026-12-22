@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 推前本地目标测试强制化（Issue #480）
+
+- 改了什么：代码改动推新 head 前必须在 tona 跑 preflight --with-gradle（Lint + 按改动映射的目标测试），未跑直接 BLOCKED 不产出可推送 receipt；verify-receipt 机器核查 receipt 含两项 gradle 通过记录与 target_tests 映射；PR 正文必须粘贴 preflight-receipt 机器锚点行，合规审计解析锚点并按改动分类核查，code 改动谎报 exempt 或锚点过期即 BLOCKED；docs-only（全部 NON_CODE）豁免 gradle，scripts 改动仍跑 Layer 0 自测；CI 以 --ci-layer0 只验静态层。tona 目录复用与合入后清理规则入 docs/PREFLIGHT.md。
+- 为什么改：CI 改革后平均 2.67 head/PR、20 次取消，第一版靠 CI 与终审兜底是最大损耗；旧规则只文字要求 --with-gradle，无机器核查，tona 磁盘满时目标测试未跑也无人拦截（#473/#474）。
+- 影响页面：无界面变化，开发流程门禁收紧（不放宽）。合入不发版。
+- 谁确认：用户 2026-12-23 拍板先做推前本地目标测试强制化，并批准在克隆仓库执行命令。
+- 关联 PR：本 PR（Closes #480）。
+
 ## 2026-12-23 试穿结果全屏保存分享（Issue #439，阶段 C）
 
 - 改了什么：试穿页上身图展示区 Crop 改保比例 Fit 完整显示不裁头脚，留白用 surface 衬底，单品网格口径不动；结果图右上角新增全屏入口（44dp 触摸目标、32dp 深色圆钮、共享集 expand 图标），点图或点入口进同页顶层 overlay 黑底全屏，默认 Fit、双指焦点缩放平移（1 到 4 倍钳制不丢图）、双击 Fit 与 2.5 倍切换、复位常驻，系统返回与返回按钮同一退出，底层不卸载，上身 tab 与滚动位置保持。全屏底部保存到相册与分享双按钮：保存走 MediaStore（Pictures/文文衣橱、IS_PENDING 先建后发布、失败删未完成记录、文件名带日期毫秒随机后缀不覆盖、minSdk 33 不请求媒体权限、系统拦截给应用设置入口），分享走系统面板（FileProvider 既有结果文件临时读授权、真实 MIME、ClipData、不另存副本、取消不报错）；保存分享都用结果文件原始字节不转码，格式只认文件头，导出源与当前显示图绑定不跨来源回退，演示图只预览、保存分享禁用并明示。FileProvider 新增 tryon-results 窄范围路径。不触发重生成，不改云端删除、ack 与本地保留口径，用户主动点保存才写相册。截图基准新增全屏亮暗 2 张（正式入口点全屏按钮进入），184 到 186，四件套同步，逐张差异见 docs/pr-evidence/439-fullscreen-evidence.md。
