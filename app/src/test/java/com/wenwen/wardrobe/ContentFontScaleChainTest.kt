@@ -2,10 +2,15 @@ package com.wenwen.wardrobe
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -98,13 +103,13 @@ class ContentFontScaleChainTest {
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(113f) }
         composeRule.waitForIdle()
         assertEquals(115, saved?.contentFontScalePercent)
-        composeRule.onNodeWithText("115%").assertIsDisplayed()
+        assertEquals("115%", sliderState())
 
         // 112 向下取整到 110。
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(112f) }
         composeRule.waitForIdle()
         assertEquals(110, saved?.contentFontScalePercent)
-        composeRule.onNodeWithText("110%").assertIsDisplayed()
+        assertEquals("110%", sliderState())
 
         // 超出量程钳制到两端。
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(200f) }
@@ -116,6 +121,62 @@ class ContentFontScaleChainTest {
         composeRule.waitForIdle()
         assertEquals(80, saved?.contentFontScalePercent)
         assertEquals("80%", sliderState())
+    }
+
+    // ---- TalkBack 语义去重（Issue #122b）：名称/当前值/量程只由滑杆播报 ----
+
+    @Test
+    fun sliderSemanticsAnnounceOnceWithoutVisualDuplicates() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 115) {
+                ThemeSettingsScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(contentFontScalePercent = 115),
+                )
+            }
+        }
+        val slider = composeRule.onNodeWithContentDescription("内容字体大小")
+        slider.performScrollTo().assertIsDisplayed()
+        val config = slider.fetchSemanticsNode().config
+        assertEquals("115%", config[SemanticsProperties.StateDescription])
+        val range = config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(80f, range.range.start, 0.001f)
+        assertEquals(140f, range.range.endInclusive, 0.001f)
+        assertEquals(115f, range.current, 0.001f)
+        // 视觉标签、当前百分比与 80/100/140 刻度不进语义树，不重复播报。
+        composeRule.onAllNodesWithText("内容字体大小").assertCountEquals(0)
+        composeRule.onAllNodesWithText("115%").assertCountEquals(0)
+        composeRule.onAllNodesWithText("80%").assertCountEquals(0)
+        composeRule.onAllNodesWithText("100%").assertCountEquals(0)
+        composeRule.onAllNodesWithText("140%").assertCountEquals(0)
+    }
+
+    // ---- 系统 fontScale 叠加（Issue #122b）：不设应用内上限，尊重系统倍率 ----
+
+    @Test
+    fun systemFontScaleStacksWithApp140WithoutLosingSlider() {
+        // 系统大字体 1.3 与应用 140% 叠加，有效内容倍率 1.82；口径是不钳制
+        // 系统倍率（无障碍优先），只要求滑杆与预览仍可达、不崩溃不截断主操作。
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 1.3f),
+            ) {
+                WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                    ThemeSettingsScreen(
+                        onBack = {},
+                        initialState = SettingsDetailState(contentFontScalePercent = 140),
+                    )
+                }
+            }
+        }
+        val slider = composeRule.onNodeWithContentDescription("内容字体大小")
+        slider.performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "140%",
+            slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
+        composeRule.onNodeWithText("米白针织开衫").performScrollTo().assertIsDisplayed()
     }
 
     // ---- 持久化：写入后新实例读回（重启恢复口径） ----
