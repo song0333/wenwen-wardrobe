@@ -127,9 +127,25 @@ object WenwenMotion {
         WenwenTokens.Motion.springDrawerRebound
 
     /**
-     * expressive 轻弹反馈预设（expressive defaultSpatial 档）：
-     * 只给锁定、喜欢、确认，默认不用，当前无生产调用点。
-     * 减少动效时静态切换，不位移不回弹。
+     * 卡片入场淡入（standard defaultEffects 档，Issue #348）：
+     * durationStandard 标准缓出，错开延迟由调用方按 cardStagger
+     * 语义令牌排。减少动效时静态全显。
+     */
+    fun cardEntranceSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.durationStandard,
+                easing = WenwenTokens.Motion.easingStandard,
+            )
+        }
+
+    /**
+     * expressive 轻弹反馈预设（expressive defaultSpatial 档，
+     * Issue #348 接生产）：只给锁定、喜欢、确认成功轻弹，
+     * 经 rememberExpressivePulseScale 共用。减少动效时静态
+     * 切换，不位移不回弹。
      */
     fun expressiveFeedbackSpec(
         scheme: MotionScheme = expressiveScheme(),

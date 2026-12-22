@@ -316,8 +316,8 @@ object WenwenTokens {
         const val durationStandard: Int = 280   // standard 档；页面淡入单一入口（原 ENTER_FADE_MS 已收敛）
         const val durationSwap: Int = 320       // 换一套等待与过渡
         const val durationProgress: Int = 480   // standard 进度档公共预设
-        // 语义延迟令牌：MotionScheme 不管卡片入场错开延迟，保留登记，
-        // 当前生产引用 0，魔法时刻编排归 #348。
+        // 语义延迟令牌：MotionScheme 不管卡片入场错开延迟，
+        // Issue #348 接搭配五行入场错开淡入。
         const val cardStagger: Int = 40         // 卡片入场错开延迟
 
         // 组件特定时长（Issue #385 语义裁决，#389 迁入令牌层）：
@@ -342,8 +342,12 @@ object WenwenTokens {
             dampingRatio = 1f,
             stiffness = 600f,
         )
-        // expressive 反馈预设：只给锁定/喜欢/确认轻弹，默认不用，
-        // 当前生产引用 0，经 WenwenMotion.expressiveFeedbackSpec 取用。
+        // expressive 反馈预设：只给锁定/喜欢/确认成功轻弹，
+        // Issue #348 接生产，经 WenwenMotion.expressiveFeedbackSpec
+        // 与 rememberExpressivePulseScale 取用。峰值只动缩放：
+        // 图标类 1.15、整钮确认 1.03，不位移不旋转。
+        const val expressivePeakIcon: Float = 1.15f
+        const val expressivePeakButton: Float = 1.03f
         val springFeedback: SpringSpec<Float> = SpringSpec(
             dampingRatio = 0.7f,
             stiffness = 400f,

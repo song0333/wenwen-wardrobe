@@ -31,12 +31,18 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
@@ -59,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
+import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
+import com.wenwen.wardrobe.ui.components.rememberStaggeredEntranceAlpha
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
@@ -135,6 +143,8 @@ fun MatchScreen(
     onOpenTryOnEntry: (
         com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
     ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
+    /** 减少动效（Issue #348）：锁定不轻弹、五行入场直接全显。 */
+    reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
     val scope = rememberCoroutineScope()
@@ -294,6 +304,7 @@ fun MatchScreen(
                         tryOnEntryFor = tryOnEntryFor,
                         tryOnUnseenFor = tryOnUnseenFor,
                         onOpenTryOnEntry = onOpenTryOnEntry,
+                        reduceMotion = reduceMotion,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -322,6 +333,7 @@ fun MatchScreen(
                     tryOnEntryFor = tryOnEntryFor,
                     tryOnUnseenFor = tryOnUnseenFor,
                     onOpenTryOnEntry = onOpenTryOnEntry,
+                    reduceMotion = reduceMotion,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -409,12 +421,18 @@ private fun MatchBuilderSection(
     onOpenTryOnEntry: (
         com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
     ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     // 构建区状态迁 MatchBuilderViewModel（Issue #344）：仍在构建区内
     // 无 key remember，构建区隐藏时独立重置，不提升到页面级。
     val builderViewModel = remember { MatchBuilderViewModel() }
+    // 五行入场只在首次出现播（Issue #348）：返回页面不重播，
+    // 标志随保存态保留；本次是否播在首帧锁存，不被标志翻转打断。
+    var enteredOnce by rememberSaveable { mutableStateOf(false) }
+    val animateEntrance = remember { !enteredOnce }
+    LaunchedEffect(Unit) { enteredOnce = true }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     controller.revision
@@ -525,6 +543,9 @@ private fun MatchBuilderSection(
                     controller.dressSelected &&
                     controller.itemOf(slot) == null
                 SlotRow(
+                    entranceIndex = index,
+                    animateEntrance = animateEntrance,
+                    reduceMotion = reduceMotion,
                     slot = slot,
                     item = controller.itemOf(slot),
                     locked = controller.isLocked(slot),
@@ -934,6 +955,9 @@ private fun Modifier.dashedBorder(
  */
 @Composable
 private fun SlotRow(
+    entranceIndex: Int = 0,
+    animateEntrance: Boolean = false,
+    reduceMotion: Boolean = false,
     slot: MatchSlot,
     item: MatchItem?,
     locked: Boolean,
@@ -950,10 +974,16 @@ private fun SlotRow(
         slot == MatchSlot.ACCESSORY && item == null -> 58.dp
         else -> 64.dp
     }
+    val entranceAlpha = rememberStaggeredEntranceAlpha(
+        index = entranceIndex,
+        animate = animateEntrance,
+        reduceMotion = reduceMotion,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(rowHeight)
+            .alpha(entranceAlpha)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .then(
@@ -1067,9 +1097,18 @@ private fun SlotRow(
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                val lockScale = rememberExpressivePulseScale(
+                    active = locked,
+                    peak = WenwenTokens.Motion.expressivePeakIcon,
+                    reduceMotion = reduceMotion,
+                )
                 Box(
                     modifier = Modifier
                         .size(34.dp)
+                        .graphicsLayer {
+                            scaleX = lockScale
+                            scaleY = lockScale
+                        }
                         .clip(WenwenTokens.Radius.capsule)
                         .background(
                             if (locked) colors.accentPink else colors.pageBackground,
