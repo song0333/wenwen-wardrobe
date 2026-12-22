@@ -46,3 +46,9 @@ local 指纹过期默认拦截不自动刷，像素已证明不变才
 或 `-f scope=page -f page=今日`。只从 main 触发，artifact 回传保留 14 天，
 不回写。流程：录制 → 看 report.txt 逐图分类人工确认 → 基线提交进原 PR
 → 最终 head CI → 绑 head 终审 → 合入。目标 head 变化产物 stale 必须重录。
+
+## 截图增量跑
+
+中间轮次用 `python3 scripts/affected-screenshots.py --base origin/main`
+映射受影响分组只跑子集（共享层改动自动全量）；合入前最后一轮仍全量
+166 与 Screenshot replay，不降门禁。
