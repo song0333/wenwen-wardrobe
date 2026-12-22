@@ -286,6 +286,12 @@ val LockDrawerSavedStateSaver: Saver<LockDrawerSavedState, Any> = listSaver<Lock
 )
 
 /** 提交结果：选中的单品加原样带回的锁定集合，锁定部位不动。 */
+/** AI 挑成功结果（Issue #441）：填入单品 id 与一句话理由。 */
+data class SelectorAiPickResult(
+    val itemId: String,
+    val reason: String,
+)
+
 data class SelectorSubmitResult(
     val selectedId: String,
     val lockedItemIds: Set<String>,
@@ -453,6 +459,20 @@ class ItemSelectorController(
         // 锁定只防随机/AI 自动改（Issue #441）：亲手选件放行，
         // 回写后保持锁态，宿主负责。
         if (visibleItems().none { it.id == id }) return false
+        selectedId = id
+        statusMessage = null
+        return true
+    }
+
+    /**
+     * AI 挑成功后同步选中态（Issue #441 终审 P1）：挑中件可能被
+     * 当前搜索/筛选挡住不可见，仍须成为选中态，否则点「就换这件」
+     * 会提交旧选择覆盖 AI 结果。只认目标部位池内单品。
+     */
+    fun forceSelect(id: String): Boolean {
+        if (pool.none { it.id == id && it.slotLabel == targetSlotLabel }) {
+            return false
+        }
         selectedId = id
         statusMessage = null
         return true

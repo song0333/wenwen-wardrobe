@@ -119,10 +119,11 @@ fun ItemSelectorScreen(
      */
     onLeaveEmpty: (() -> Boolean)? = null,
     /**
-     * 让 AI 挑一件（Issue #441）：宿主按当前这套挑本部位，返回一句话
-     * 理由在本页展示；返回空表示没挑成。缺省不显示特殊格。
+     * 让 AI 挑一件（Issue #441）：宿主按当前这套挑本部位，成功返回
+     * 填入单品与一句话理由（选中态同步到挑中件），返回空表示没挑成。
+     * 缺省不显示特殊格。
      */
-    onAiPick: (() -> String?)? = null,
+    onAiPick: (() -> SelectorAiPickResult?)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val state = initialState
@@ -271,9 +272,11 @@ fun ItemSelectorScreen(
                                 contentDescription = "让 AI 挑一件$targetSlotLabel，按这套推荐",
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    val reason = onAiPick()
-                                    if (reason != null) {
-                                        aiPickReason = reason
+                                    val pick = onAiPick()
+                                    if (pick != null) {
+                                        controller.forceSelect(pick.itemId)
+                                        bump()
+                                        aiPickReason = pick.reason
                                         submitError = null
                                     } else {
                                         // 失败清掉上一轮成功理由（终审 P1），
