@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -266,10 +267,18 @@ class EditFinalizeWiringTest {
                 WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
             }
         }
+        // 试穿状态区异步刷新期间按钮可能短暂禁用（#438），
+        // 等它可用再点；全量套件时序下直接点会点在禁用态上。
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runCatching {
+                composeRule.onNodeWithContentDescription("就穿这套")
+                    .assertIsEnabled()
+            }.isSuccess
+        }
         composeRule.onNodeWithContentDescription("就穿这套").performClick()
         // 21 定版看到完整搭配清单五件。跳转含状态区刷新，
         // 全量套件并行时等页面到达再断言，不靠时序碰运气。
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("定版确认")
                 .fetchSemanticsNodes().isNotEmpty()
         }
