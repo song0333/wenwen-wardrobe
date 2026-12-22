@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
@@ -371,8 +370,8 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
     val normalized = ContentFontScale.normalizePercent(percent)
     Column(
         Modifier.fillMaxWidth()
-            .background(colors.settingsCardSurface, RoundedCornerShape(14.dp))
-            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(14.dp))
+            .background(colors.settingsCardSurface, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

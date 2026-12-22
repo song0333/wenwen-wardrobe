@@ -88,7 +88,7 @@ fun TryOnQueueConfigCard(
                 style = WenwenTokens.Typography.body.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             PrimaryButton("导入配置文件", enabled = !busy, onClick = onImport)
             Spacer(Modifier.height(10.dp))
             SecondaryButton("手动填写", enabled = !busy, onClick = onManual)
@@ -122,14 +122,14 @@ fun TryOnQueueConfigCard(
                 }
                 else -> Unit
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             SecondaryButton(
                 if (busy) "测试中…" else "重新测试",
                 enabled = !busy,
                 onClick = onRetest,
             )
             if (health != null) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 Text(
                     "最近一次连接测试",
                     style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
@@ -296,7 +296,7 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
                     Text(
                         title,
                         style = WenwenTokens.Typography.body.copy(
-                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = colors.textPrimary,
                     )

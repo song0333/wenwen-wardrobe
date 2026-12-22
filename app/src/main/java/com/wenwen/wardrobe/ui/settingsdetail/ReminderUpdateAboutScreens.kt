@@ -170,7 +170,7 @@ private fun StepButton(description: String, glyph: String, onClick: () -> Unit) 
     val colors = LocalWenwenColors.current
     Box(
         Modifier.size(WenwenTokens.Spacing.minTouchTarget)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
@@ -443,8 +443,8 @@ private fun UpdateSourceDialog(
                 if (picked == UpdateSourceKind.Custom) {
                     val colors = LocalWenwenColors.current
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(colors.surface).padding(14.dp),
+                        Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
+                            .background(colors.surface).padding(WenwenTokens.Spacing.contentGap),
                     ) {
                         if (prefix.isEmpty()) {
                             Text(
@@ -573,9 +573,9 @@ fun AboutSettingsScreen(
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             val colors = LocalWenwenColors.current
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.surface)
-                    .padding(14.dp),
+                    .padding(WenwenTokens.Spacing.contentGap),
             ) {
                 if (feedback.isEmpty()) {
                     Text(

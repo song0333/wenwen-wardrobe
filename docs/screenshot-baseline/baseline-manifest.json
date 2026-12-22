@@ -1081,7 +1081,7 @@
       "riskTags": [],
       "origin": "new-156",
       "fixture": "PrivacySettingsScreen analyticsLogger",
-      "sha256": "21b0cdb73437f8e2ffce0aacf192ce4aa26ff0e7de4edac7194411175f26ae5c",
+      "sha256": "b41d4a01ec7d0288e40a6d8a6bf31c36277fd791a02dbc4bce4378f013ddc707",
       "width": 361,
       "height": 800
     },
@@ -1093,7 +1093,7 @@
       "riskTags": [],
       "origin": "new-156",
       "fixture": "PrivacySettingsScreen analyticsLogger",
-      "sha256": "85e0c4230f3003388d5a0cc7fdccabc3b5b7df618cf120cb6771458e22d50083",
+      "sha256": "762a03933fa304b909a5d8c1ba8bdcf40feb98bfb0d45cb74db3ca6c525b341a",
       "width": 361,
       "height": 800
     },
@@ -1105,7 +1105,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
-      "sha256": "56a8bf4ab2585ccab1b8694c3e694682d3fa0c6b6cde609cf494d676d91ff2a1",
+      "sha256": "bc808202b061cffbee52959d5d0199144461b7e4f9a62c71a907a5c2d57ee403",
       "width": 361,
       "height": 800
     },
@@ -1117,7 +1117,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#402）：未配置卡换导入配置文件入口加手动填写，tona 全量 record 仅此对加新增对变化，其余 152 张零差异",
-      "sha256": "970227413ec1624c71123703db212b9b89a4cb0da3e9ac3a46dcbd24634df34a",
+      "sha256": "74545c3edff174a21014d1aaf5ac3296ed115b774efce14adf86e24e185f50d1",
       "width": 361,
       "height": 800
     },
@@ -1129,7 +1129,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致",
-      "sha256": "352994ac50ba17bb347106a3aa6069e5b207fc47222ca4b2f7b8476b7c8dba88",
+      "sha256": "1394738a38a2fda9529cc0b5bc698f4e26365b68c62e69c4d343e145feabd483",
       "width": 361,
       "height": 800
     },
@@ -1141,7 +1141,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#402）：试穿已配置卡加连通性三步亮暗，tona record 与 CI replay 双跑一致",
-      "sha256": "61f0d20468cc36762080c64103b9f02df78070d738cecdc9649131e998b97aa9",
+      "sha256": "46d00bdb426faa77f2e8244114de9da39fa9f8388d6dfa9efada489c45466aa4",
       "width": 361,
       "height": 800
     },
@@ -1386,7 +1386,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "af7965f5c252e00749cc3d6bf4a6deea51a6f2870087587e2df27350cbb319b5",
+      "sha256": "7c60e625d6ea85f97963eb83124732c6a2e03adf95a2fd3bc367d6c77f4f3def",
       "width": 361,
       "height": 800
     },
@@ -1400,7 +1400,7 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "50615eefcf0db5531c7d66fa84d68a56a42fcbbd20cdd55839b401cccb13a1e6",
+      "sha256": "8c07f684b45eaac8a203acf891bb86f2cbffbe315839b8219074b02f86fc95bc",
       "width": 361,
       "height": 800
     },
@@ -1415,7 +1415,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "cc0cf697c33f2ec7fbc60d0faeb2688fc2cd32ff1c351d24ee3a0cc8f9f13e0a",
+      "sha256": "2654453a7a5876f1be117cf9bf57bf516087fd514a61f3f8c7101f6151b60b5e",
       "width": 361,
       "height": 800
     },
@@ -1429,7 +1429,7 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "e46f0308558bf9cfb2eafe34829f82ce7e4cdbd67a857dcfaca7040ac0d9cd8a",
+      "sha256": "e4f9c02e2933a0e81a4dc746f10ec79b18d44d8d380c13bbc9fb2988e24c3a6e",
       "width": 361,
       "height": 800
     },
