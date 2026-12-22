@@ -43,8 +43,8 @@
 | CaptureFlowScreen.kt:701 | 圆角 | 收敛改值 | 12dp（Radius 小档，见命名登记） |
 | ImportScreen.kt:339 | 尺寸-图标本体 | 收敛改值 | 16dp（图标小档） |
 | ImportScreen.kt:597 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
-| ImportScreen.kt:607 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
-| ImportScreen.kt:607 | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
+| ImportScreen.kt:607（end） | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
+| ImportScreen.kt:607（bottom） | 间距-内边距 | 收敛改值 | 12dp Spacing.cardGap |
 | ImportScreen.kt:736 | 行高 | 同值取档 | 14sp 定版行高入 Typography.label，删裸 copy |
 
 未验证：渲染坐标实测、历史超差复核、触摸热区、亮暗对比均未量测；第三步逐片 diff 与走查时闭合。
