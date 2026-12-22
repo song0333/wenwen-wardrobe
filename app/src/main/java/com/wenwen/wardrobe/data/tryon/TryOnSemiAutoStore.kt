@@ -73,6 +73,22 @@ data class TryOnRemoteRecord(
     val updatedAtMillis: Long = 0L,
     /** 首次上传内容哈希，重试必须同内容，避免同 id 不同哈希冲突。 */
     val contentHash: String? = null,
+    /**
+     * 这条请求属于哪套搭配（Issue #420 片 1）：同套已有活动请求时
+     * 靠它在客户端幂等拦截，不再靠服务端哈希兜底。旧记录没有这个
+     * 字段，解码为空，调用方回退手动队列记录的 outfitId 对号。
+     */
+    val outfitId: String? = null,
+    /**
+     * 本套第几次尝试（Issue #420 片 1）：失败重试、重新生成都是
+     * 新请求 id 加新尝试号，旧失败或旧结果记录保留不覆盖。
+     */
+    val attempt: Int = 1,
+    /**
+     * 入队时间（Issue #420 片 1）：服务端受理成功那一刻，
+     * 「已等待约 X 分钟」按它算。旧记录为 0，展示回退更新时间。
+     */
+    val enqueuedAtMillis: Long = 0L,
 )
 
 data class TryOnConsentRecord(
@@ -330,6 +346,10 @@ class TryOnSemiAutoStore(
         append(",\"updatedAtMillis\":").append(record.updatedAtMillis)
         append(",\"contentHash\":")
             .append(record.contentHash?.let { TryOnSemiAuto.jsonQuote(it) } ?: "null")
+        append(",\"outfitId\":")
+            .append(record.outfitId?.let { TryOnSemiAuto.jsonQuote(it) } ?: "null")
+        append(",\"attempt\":").append(record.attempt)
+        append(",\"enqueuedAtMillis\":").append(record.enqueuedAtMillis)
         append('}')
     }
 
@@ -340,8 +360,9 @@ class TryOnSemiAutoStore(
         ) ?: return null
         fun boolField(name: String): Boolean =
             Regex("\"$name\"\\s*:\\s*true").containsMatchIn(line)
-        val updated = Regex("\"updatedAtMillis\"\\s*:\\s*(-?\\d+)")
-            .find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        fun longField(name: String): Long =
+            Regex("\"$name\"\\s*:\\s*(-?\\d+)")
+                .find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         return TryOnRemoteRecord(
             id = id,
             state = state,
@@ -349,8 +370,13 @@ class TryOnSemiAutoStore(
             resultSha256 = TryOnSemiAuto.jsonStringField(line, "resultSha256"),
             cancelUnconfirmed = boolField("cancelUnconfirmed"),
             failureReason = TryOnSemiAuto.jsonStringField(line, "failureReason"),
-            updatedAtMillis = updated,
+            updatedAtMillis = longField("updatedAtMillis"),
             contentHash = TryOnSemiAuto.jsonStringField(line, "contentHash"),
+            // 旧记录没有这三项：搭配回退手动队列对号，尝试号按第一次，
+            // 入队时间展示回退更新时间，不把旧单误判成新单。
+            outfitId = TryOnSemiAuto.jsonStringField(line, "outfitId"),
+            attempt = longField("attempt").toInt().coerceAtLeast(1),
+            enqueuedAtMillis = longField("enqueuedAtMillis"),
         )
     }
 
