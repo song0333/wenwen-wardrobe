@@ -499,7 +499,7 @@ fun PendingConfirmScreen(
                             if (!confirming) onRetakeAlbum?.invoke(item)
                             statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     }
                     if (retakeNotice != null) {
                         FlowMessageCard(
@@ -514,7 +514,7 @@ fun PendingConfirmScreen(
                             if (!confirming) onRetake(item)
                             statusText = "正在申请相机权限，原来的照片和选择保留"
                         })
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     }
                     PendingForm(
                         item = item,
@@ -928,7 +928,7 @@ private fun BatchSeasonDialog(
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Season.SPRING to "春",
@@ -961,7 +961,7 @@ private fun BatchSeasonDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             if (preview == null) {
                 Text(
                     "先选目标季节，再看每件怎么改。",
@@ -1034,7 +1034,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1098,9 +1098,9 @@ private fun PendingOverviewRow(
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button) { onClick() }
             .semantics {
                 contentDescription = when (batchSelected) {
@@ -1200,7 +1200,7 @@ private fun PendingOverviewRow(
                         painter = painterResource(R.drawable.ic_check),
                         contentDescription = null,
                         tint = colors.onChipSelected,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                     )
                 }
             }
@@ -1229,7 +1229,7 @@ private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
         ) {
             Box(
                 Modifier.fillMaxWidth().height(400.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1382,7 +1382,7 @@ private fun PendingForm(
     Row(Modifier.fillMaxWidth()) {
         Box(
             Modifier.width(84.dp).height(100.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
                 .semantics { contentDescription = "${item.name}的照片，点按放大" },
@@ -1462,9 +1462,9 @@ private fun PendingForm(
     Spacer(Modifier.height(6.dp))
     Row(
         Modifier.fillMaxWidth().height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button) { showCategorySheet = true }
             .semantics { contentDescription = "品类，${item.categoryLabel}，点开拉框更换" }
             .padding(horizontal = 16.dp),
@@ -1503,9 +1503,9 @@ private fun PendingForm(
     Spacer(Modifier.height(8.dp))
     Row(
         Modifier.fillMaxWidth().height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

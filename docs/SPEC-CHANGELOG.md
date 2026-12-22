@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 令牌收敛第三步片 A 录入待确认（Issue #425，Refs #329 #328）
+
+- 改了什么：按第二步锁定映射片 A 逐处替换 50 处（S2 编号见 PR 描述）：录入/编辑/待确认/导入/标签 8 文件内圆角 14dp 收敛到 Radius.cardSmall 16dp 或 Radius.smallSurface 12dp、间距 14dp 收敛到 Spacing.contentGap 16dp 或 Spacing.cardGap 12dp、图标本体 14dp 到 Size.iconSmall 16dp、lineHeight=14 裸 copy 同值取 Typography.labelLine。截图基准按逐张差异清单只重录预期变化张，四件套 166 一致。
+- 为什么改：用户 2026-12-22 裁决令牌收敛三步 1.0 前做完，第二步映射锁定逐处目标与文件互斥切分，片 0 令牌已先行（PR #430）。
+- 影响页面：录入、编辑、拍照导入、待确认、Muse 导入、标签参数页松紧微调（圆角/间距 ±2dp、图标 +2dp），361dp 截图基准逐张核对。合入不发版。未验证：荣耀真机整圈、140% 字体真机、片 B-D 与末片删档未做。
+- 谁确认：用户 2026-12-22 裁决三步走与映射锁定切分。
+- 关联 PR：本 PR（Refs #425，不关闭，用户确认后才关）。
+
 ## 2026-12-22 令牌收敛第三步片 0 令牌先行（Issue #425，Refs #329 #328）
 
 - 改了什么：按第二步锁定映射（PR #427，docs/pr-evidence/token-audit/measure/mapping-14-20261222.md）先行令牌：新增 Typography.labelLine 语义档（11sp/行高 14sp 无衬线 Normal，同值承接 22 处 lineHeight=14 裸 copy，不改 label 本体）；12dp 圆角档由 Radius.searchField 正名为 Radius.smallSurface 小面档（同值 12dp，同步 ItemSelectorScreen 与 WardrobeScreen 两处搜索框引用）；新增 Spacing.contentGap=16dp 内容间隔档与 Size.iconSmall=16dp 图标小档（14dp 间距/图标收敛目标档）。DesignTokens.kt 与 docs 副本、docs/DESIGN-TOKENS.md 同步，TokenTest 新增断言。本片只加档与正名，不替换任何页面 14 档调用处（124 处逐片在片 A-D），不改任何现行数值，界面零像素差异预期，截图基准 166 张不重录、四件套不动；local-screenshots 指纹如因令牌定义过期只刷新指纹字段、图片不重截。

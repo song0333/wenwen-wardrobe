@@ -336,7 +336,7 @@ fun ImportScreen(
                             painter = painterResource(R.drawable.ic_ai_sparkle),
                             contentDescription = null,
                             tint = colors.accentPink,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                         )
                         Spacer(Modifier.width(5.dp))
                     }
@@ -594,7 +594,7 @@ private fun EntryCard(
             ) {
                 Text(
                     "$badgeCount",
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    style = WenwenTokens.Typography.labelLine,
                     color = colors.textPrimary,
                 )
             }
@@ -604,7 +604,7 @@ private fun EntryCard(
             contentDescription = null,
             tint = colors.accentCamel,
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 14.dp).size(16.dp),
+                .padding(end = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.cardGap).size(16.dp),
         )
     }
 }
@@ -733,7 +733,7 @@ private fun MuseImportRow(
                 ) {
                     Text(
                         "推荐",
-                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                        style = WenwenTokens.Typography.labelLine,
                         color = colors.textPrimary,
                     )
                 }
