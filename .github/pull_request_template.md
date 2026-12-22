@@ -1,15 +1,17 @@
 ## 关联 Issue 和 Project
 
 <!-- 必填，删掉本注释和不用的行。模板不会自动填编号，编号必须自己写。
-合入 main 后自动关闭对应 Issue：Closes #编号（一个 PR 关多个就逐行写）
-只关联不关闭（批次还没做完、只推进一部分）：Refs #编号
+完成即关：逐行写 Closes #编号（也可用 Fixes/Resolves），合入 main 后 GitHub 自动关闭；关多个 Issue 就逐个带关键词逐行写，不能挤在同一行、不能写进代码块。
+只关联不关闭（父项/专题/只推进一部分）：Refs #编号，并紧跟一行写「不关闭原因：……」。父 Issue 和专题不要写 Closes，免得误关。
+标题里的 fix 不具备自动关闭语义，只写标题不写描述关键词等于没关联。
 批次 Issue #53-#61，页面 Issue #64-#78，里程碑 #62-#63。
 Project：文文衣橱计划 https://github.com/users/song0333/projects/1
 开 PR 后把本 PR 加进 Project 并改 In Progress，合入后改 Done；
 关联的 Issue 关闭后 Project 状态自动变 Done，批次 Issue 未关时手动同步。 -->
 
 Closes #<编号>
-Refs #<批次或页面编号>
+Refs #<父项或专题编号>
+不关闭原因：<只写 Refs 时必填，说明还剩什么没做完>
 
 Project：[文文衣橱计划](https://github.com/users/song0333/projects/1)
 
