@@ -12,13 +12,14 @@ def eq(name, got, want):
 H = "a" * 40
 code = ["app/src/main/java/com/wenwen/wardrobe/ui/tryon/TryOnScreen.kt"]
 docs = ["docs/PREFLIGHT.md", "scripts/preflight.py"]
-def anchor(head=H, g="pass", l="pass", t="pass", p="code"):
+def anchor(head=H, g="pass", l="pass", t="pass", p="screenshot"):
     return f"preflight-receipt: head={head} profile={p} gradle={g} lint={l} target-tests={t}"
 eq("code-pass", m.audit_pr(H, anchor(), code)[0], True)
 eq("code-exempt-blocked", m.audit_pr(H, anchor(g="exempt", l="exempt", t="exempt"), code)[0], False)
 eq("code-missing-blocked", m.audit_pr(H, anchor(g="missing"), code)[0], False)
 eq("stale-head-blocked", m.audit_pr(H, anchor(head="b"*40), code)[0], False)
 eq("no-anchor-blocked", m.audit_pr(H, "已预检 profile=code head=" + H, code)[0], False)
-eq("docs-exempt-pass", m.audit_pr(H, anchor(g="exempt", l="exempt", t="exempt", p="docs"), docs)[0], True)
+eq("wrong-profile-blocked", m.audit_pr(H, anchor(p="docs"), code)[0], False)
+eq("docs-exempt-pass", m.audit_pr(H, anchor(g="exempt", l="exempt", t="exempt", p="hotspot-full"), docs)[0], True)
 print("FAILURES:", fails) if fails else print("all compliance-audit self-tests PASS")
 sys.exit(1 if fails else 0)

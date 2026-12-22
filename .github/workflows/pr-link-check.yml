@@ -41,6 +41,15 @@ jobs:
               sys.exit(1)
           print("PR body links issue and project.")
           PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Compliance audit preflight anchor
+        # Issue #480：机器锚点进 CI 合入门禁，code 改动 gradle/lint/
+        # target-tests 必须 pass 且 profile 与实际分类一致。
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/compliance-audit.py --pr ${{ github.event.pull_request.number }}
       - name: Workflow hygiene
         # 禁止现造临时工作流（Issue #451）：record-*/tmp-* 新增/修改/重命名
         # 拦截，删除允许，精确豁免 record-screenshots.yml。

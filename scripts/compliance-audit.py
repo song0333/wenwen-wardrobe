@@ -37,10 +37,15 @@ def audit_pr(head, body, changed):
     m = ANCHOR_RE.search(body or "")
     if not m:
         return False, ["缺 preflight-receipt 机器锚点行"]
-    a_head, _profile, gradle, lint, target = m.groups()
+    a_head, profile, gradle, lint, target = m.groups()
     if a_head != head:
         problems.append(f"锚点 head {a_head[:12]} != 当前 head {head[:12]}（过期）")
     scope = classify(changed)
+    want_profile = ("hotspot-full" if scope["hotspot"] else
+                    "screenshot" if scope["screenshot"] else
+                    "code" if scope["code"] else "docs")
+    if profile != want_profile:
+        problems.append(f"锚点 profile={profile} != 实际分类 {want_profile}")
     if scope["code"]:
         for name, val in (("gradle", gradle), ("lint", lint),
                           ("target-tests", target)):
