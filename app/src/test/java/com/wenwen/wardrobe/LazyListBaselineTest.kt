@@ -218,7 +218,6 @@ class LazyListBaselineTest {
         // 无无界集合，强改 Lazy 只增嵌套滚动与状态风险，理由见 docs/LAZY-LIST-BASELINE.md。
         val evaluated = listOf(
             "shuffle/ShuffleScreen.kt",
-            "tryon/TryOnScreen.kt",
             "match/MatchScreen.kt",
         )
         for (rel in evaluated) {

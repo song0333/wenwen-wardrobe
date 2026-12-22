@@ -38,9 +38,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -58,11 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
+import com.wenwen.wardrobe.data.tryon.TryOnPagePhase
+import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoMarkers
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoSelection
@@ -92,7 +88,6 @@ import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
 import com.wenwen.wardrobe.domain.tryon.TryOnGenerationResult
 import com.wenwen.wardrobe.domain.tryon.UnavailableTryOnRepository
 import com.wenwen.wardrobe.ui.components.PhotoVariant
-import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
@@ -120,11 +115,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * 04 试穿页，全 App 的风格锚点。对齐 visual-baseline/v0.1.0 试穿页亮暗基准图：
- * 居中标题、分段控件上身分解、真人大图、5 件单品横条、
- * 就穿这套和换一套双按钮、收藏次级入口。无底部导航。
- * 分段切换只换大图区，单品横条不变；真人试穿只在定版时生成，
- * 生成中保留旧图和进度文案，失败保留分解视图加重试。演示数据带演示标签。
+ * 04 试穿页（Issue #420 片 2 改版）：分段控件上身分解、
+ * 单品自适应网格减法展示、状态一行加三步进度细线、
+ * 全宽主按钮上身试穿、手动退路底部小字。无底部导航。
+ * 状态与主按钮只认片 1 状态契约，生成中保留旧结果，
+ * 失败给人话原因加再试一次。演示数据带演示标签。
  */
 @Composable
 fun TryOnScreen(
@@ -168,6 +163,9 @@ fun TryOnScreen(
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ ->
         "本地库还没接好，这套还没存上，可以再试一次。"
     },
+    // 爱心已按 Issue #420 片 2 减法移除，参数保留兼容宿主接线，
+    // 喜欢在今日与洗牌页操作，本页不再展示。
+    @Suppress("UNUSED_PARAMETER")
     onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ ->
         "本地库还没接好，这套还没存上，可以再试一次。"
     },
@@ -194,6 +192,9 @@ fun TryOnScreen(
     var semiRecords by remember(semiAuto) {
         mutableStateOf<List<TryOnRemoteRecord>>(emptyList())
     }
+    // 本套页面状态契约（Issue #420 片 1）：状态行与主按钮的唯一来源，
+    // 记录或当前套变化时重算，等待时长只在刷新时更新不做假进度。
+    var pageState by remember(semiAuto) { mutableStateOf<TryOnPageState?>(null) }
     var showConsent by remember(semiAuto) { mutableStateOf(false) }
     var pendingSemiUpload by remember(semiAuto) { mutableStateOf(false) }
     LaunchedEffect(semiAuto) {
@@ -209,6 +210,17 @@ fun TryOnScreen(
                 queueNotice = "试穿配置将在 7 天内过期，请尽快到隐私与数据" +
                     "导入新配置文件。提醒期间仍可正常使用。"
             }
+        }
+    }
+    LaunchedEffect(semiAuto, semiRecords, queueRequests, currentOutfit?.id) {
+        val semi = semiAuto
+        val outfitId = currentOutfit?.id
+        pageState = if (semi != null && outfitId != null) {
+            withContext(Dispatchers.IO) {
+                semi.pageStateForOutfit(outfitId, System.currentTimeMillis())
+            }
+        } else {
+            null
         }
     }
     fun reloadSemi() {
@@ -299,7 +311,7 @@ fun TryOnScreen(
                 reuseRequest == null
             ) {
                 queueNotice = "这套有一条还没发出去的请求 ${active.id}，" +
-                    "先点刷新试穿队列看状态，或取消它再重新发。"
+                    "先点状态行刷新看状态，或取消它再重新发。"
                 reloadSemi()
                 return@launch
             }
@@ -365,7 +377,7 @@ fun TryOnScreen(
                 is TryOnSemiAutoController.Outcome.Ok -> outcome.message + dropNote
                 is TryOnSemiAutoController.Outcome.Failed ->
                     outcome.message + dropNote +
-                        "也可以点「发给 Marley 生成」手动转发。"
+                        "也可以点底部手动发给 Marley。"
             }
             reloadSemi()
         }
@@ -463,7 +475,12 @@ fun TryOnScreen(
     }
     fun cancelSemi() {
         val semi = semiAuto ?: return
-        val active = semiRecords.lastOrNull { it.state.isActive || it.cancelUnconfirmed }
+        val active = pageState?.record?.takeIf {
+            it.state.isActive || it.cancelUnconfirmed
+        } ?: semiRecords.lastOrNull {
+            it.outfitId == currentOutfit?.id &&
+                (it.state.isActive || it.cancelUnconfirmed)
+        }
         if (active == null) {
             queueNotice = "现在没有可以取消的排队请求。"
             return
@@ -502,7 +519,7 @@ fun TryOnScreen(
             },
             onDismiss = {
                 showConsent = false
-                queueNotice = "没有同意上传，照片没有发出去。可以点「发给 Marley 生成」手动转发。"
+                queueNotice = "没有同意上传，照片没有发出去。可以点底部手动发给 Marley。"
             },
         )
     }
@@ -617,7 +634,7 @@ fun TryOnScreen(
                 }
             }
             try {
-                context.startActivity(Intent.createChooser(send, "发给 Marley 生成"))
+                context.startActivity(Intent.createChooser(send, "手动发给 Marley"))
                 queueNotice = "已建试穿请求 ${request.id}，状态排队中。" +
                     "请在分享面板把指令发出去，再转发进 Marley 旁聊；" +
                     "Marley 不在线时请求停在排队中。" +
@@ -641,51 +658,60 @@ fun TryOnScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
-            .verticalScroll(rememberScrollState())
             // 本页按设计图量测：361dp 宽内容区约 335dp，左右边距 13dp（全局令牌 20dp 不动）
             .padding(horizontal = 13.dp)
-            // 纵向预算 361x800：顶栏52+分段44+间距6+大图430+搭配行44
-            // +横条116+间距10+双按钮48+间距2+次级44+底留白4=800，次级入口首屏全露
             .padding(bottom = navigationBarBottom + 4.dp),
     ) {
         TryOnHeader(
             onBack = onBack,
-            onNavigate = onNavigate,
-            manualQueueEnabled = manualQueue != null,
-            frequencyLabel = manualQueue?.let {
-                TryOnManualQueue.frequency(queueRequests, System.currentTimeMillis())
-                    .summaryText()
+            // 更多菜单只留导入试穿结果（Issue #420 片 2）：收藏、
+            // 手动分享、队列上传、刷新、取消、状态频率灰字全部移出，
+            // 分别由次级行、底部手动退路、主按钮与状态行承担。
+            onImportManualQueue = if (manualQueue != null) {
+                { importLauncher.launch("image/*") }
+            } else {
+                null
             },
-            onShareManualQueue = { shareManualQueueRequest() },
-            onImportManualQueue = { importLauncher.launch("image/*") },
-            semiAutoEnabled = semiAuto != null,
-            semiStatusLabel = semiRecords.maxByOrNull { it.updatedAtMillis }
-                ?.let { "试穿队列：${it.state.label}" },
-            hasActiveSemi = hasActiveSemi,
-            onSemiUpload = { requestSemiUpload() },
-            onSemiRefresh = { refreshSemi(manual = true) },
-            onSemiCancel = { cancelSemi() },
         )
         when (val state = initialState) {
-            TryOnUiState.Empty -> WenwenEmptyState(
-                title = "还没有可以试穿的搭配",
-                message = "先去搭配页选几件衣服，定版后就能看上身效果。",
-                actionLabel = "去搭配看看",
-                onAction = { onNavigate(WenwenRoute.Match) },
-            )
+            TryOnUiState.Empty -> Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                WenwenEmptyState(
+                    title = "还没有可以试穿的搭配",
+                    message = "先去搭配页选几件衣服，定版后就能看上身效果。",
+                    actionLabel = "去搭配看看",
+                    onAction = { onNavigate(WenwenRoute.Match) },
+                )
+            }
             is TryOnUiState.Content -> TryOnContent(
                 state = state,
                 isDemo = isDemo,
                 onGenerateTryOn = onGenerateTryOn,
-                onNavigate = onNavigate,
                 onFinalize = onFinalize,
                 onOpenItem = onOpenItem,
                 onOutfitChanged = { currentOutfit = it },
                 queueNotice = queueNotice,
+                pageState = pageState,
+                onPrimaryTryOn = if (semiAuto != null) {
+                    { requestSemiUpload() }
+                } else {
+                    null
+                },
+                onRefreshQueue = if (semiAuto != null) {
+                    { refreshSemi(manual = true) }
+                } else {
+                    null
+                },
+                onCancelQueue = if (semiAuto != null) {
+                    { cancelSemi() }
+                } else {
+                    null
+                },
                 photoFileFor = photoFileFor,
                 tryOnPhotoFileFor = tryOnPhotoFileFor,
                 onToggleFavorite = onToggleFavorite,
-                onToggleLike = onToggleLike,
                 generationAvailable = generationAvailable,
                 onShareManualQueue = if (manualQueue != null) {
                     { shareManualQueueRequest() }
@@ -701,6 +727,7 @@ fun TryOnScreen(
                         .maxByOrNull { it.createdAtMillis }
                         ?.let { request -> queue.resultFile(request)?.let { request to it } }
                 },
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -709,17 +736,7 @@ fun TryOnScreen(
 @Composable
 private fun TryOnHeader(
     onBack: () -> Unit,
-    onNavigate: (WenwenRoute) -> Unit,
-    manualQueueEnabled: Boolean = false,
-    frequencyLabel: String? = null,
-    onShareManualQueue: () -> Unit = {},
-    onImportManualQueue: () -> Unit = {},
-    semiAutoEnabled: Boolean = false,
-    semiStatusLabel: String? = null,
-    hasActiveSemi: Boolean = false,
-    onSemiUpload: () -> Unit = {},
-    onSemiRefresh: () -> Unit = {},
-    onSemiCancel: () -> Unit = {},
+    onImportManualQueue: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     WenwenSecondaryHeader(
@@ -728,7 +745,8 @@ private fun TryOnHeader(
         onBack = onBack,
         parentMargin = 13.dp,
     ) {
-        Box {
+        if (onImportManualQueue != null) {
+            Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
                     description = "更多操作",
@@ -736,69 +754,14 @@ private fun TryOnHeader(
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("收藏搭配") },
+                        text = { Text("导入试穿结果") },
                         onClick = {
                             menuOpen = false
-                            onNavigate(WenwenRoute.Favorites)
+                            onImportManualQueue()
                         },
                     )
-                    if (manualQueueEnabled) {
-                        DropdownMenuItem(
-                            text = { Text("发给 Marley 生成") },
-                            onClick = {
-                                menuOpen = false
-                                onShareManualQueue()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("导入试穿结果") },
-                            onClick = {
-                                menuOpen = false
-                                onImportManualQueue()
-                            },
-                        )
-                        if (semiAutoEnabled) {
-                            DropdownMenuItem(
-                                text = { Text("上传队列发给 Marley") },
-                                onClick = {
-                                    menuOpen = false
-                                    onSemiUpload()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("刷新试穿队列") },
-                                onClick = {
-                                    menuOpen = false
-                                    onSemiRefresh()
-                                },
-                            )
-                            if (hasActiveSemi) {
-                                DropdownMenuItem(
-                                    text = { Text("取消排队请求") },
-                                    onClick = {
-                                        menuOpen = false
-                                        onSemiCancel()
-                                    },
-                                )
-                            }
-                            if (semiStatusLabel != null) {
-                                DropdownMenuItem(
-                                    text = { Text(semiStatusLabel) },
-                                    onClick = { menuOpen = false },
-                                    enabled = false,
-                                )
-                            }
-                        }
-                        if (frequencyLabel != null) {
-                            DropdownMenuItem(
-                                text = { Text(frequencyLabel) },
-                                // 频率行只展示，点按关菜单；enabled=false 时不会触发。
-                                onClick = { menuOpen = false },
-                                enabled = false,
-                            )
-                        }
-                    }
                 }
+            }
         }
     }
 }
@@ -837,18 +800,21 @@ private fun TryOnContent(
     state: TryOnUiState.Content,
     isDemo: Boolean,
     onGenerateTryOn: suspend (TryOnGenerationRequest) -> TryOnGenerationResult,
-    onNavigate: (WenwenRoute) -> Unit,
     onFinalize: (TodayOutfit) -> Unit,
     onOpenItem: (String) -> Unit,
     onOutfitChanged: (TodayOutfit) -> Unit = {},
     queueNotice: String? = null,
+    pageState: TryOnPageState? = null,
+    onPrimaryTryOn: (() -> Unit)? = null,
+    onRefreshQueue: (() -> Unit)? = null,
+    onCancelQueue: (() -> Unit)? = null,
     importedResult: Pair<TryOnRequest, File>? = null,
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
-    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     generationAvailable: Boolean = false,
     onShareManualQueue: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     // Issue #188：分段恢复，生成中杀进程回来落可重试失败不永久转圈。
@@ -862,7 +828,6 @@ private fun TryOnContent(
     }
     var version by remember(state) { mutableIntStateOf(0) }
     var swapping by remember(state) { mutableStateOf(false) }
-    var immersive by remember(state) { mutableStateOf(false) }
     var generationJob by remember(state) { mutableStateOf<Job?>(null) }
     var toggleBusy by remember(state) { mutableStateOf(false) }
     var toggleError by remember(state) { mutableStateOf<String?>(null) }
@@ -876,24 +841,103 @@ private fun TryOnContent(
     val generation = controller.generation
     SideEffect { onOutfitChanged(outfit) }
 
-    Column {
-        if (!immersive) {
-            TryOnSegmented(
-                mode = controller.mode,
-                onSelect = {
-                    controller.selectMode(it)
-                    version++
-                },
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+    // 状态行与主按钮只认片 1 状态契约（Issue #420 片 2）；
+    // 旧自动生成通道的生成中与失败只在队列没有活动单时叠加展示，
+    // 不再有静态文案冒充真实状态。
+    val queueActive = pageState?.phase == TryOnPagePhase.QUEUED ||
+        pageState?.phase == TryOnPagePhase.GENERATING
+    val legacyGenerating = generation is TryOnGenerationState.Generating && !queueActive
+    val legacyFailed = generation as? TryOnGenerationState.Failed
+    val statusText = when {
+        legacyGenerating -> if ((generation as TryOnGenerationState.Generating).showSlowHint) {
+            "还在生成，稍等一下…"
+        } else {
+            "生成中"
         }
-        TryOnHero(
+        legacyFailed != null && !queueActive &&
+            pageState?.phase != TryOnPagePhase.FAILED -> legacyFailed.message
+        else -> pageState?.statusLabel ?: "可以发给 Marley 生成"
+    }
+    val primary = when {
+        legacyGenerating -> TryOnPrimaryAction(
+            label = "生成中…",
+            subtitle = "走队列生成，约几分钟",
+            enabled = false,
+        )
+        legacyFailed != null && !queueActive &&
+            pageState?.phase != TryOnPagePhase.FAILED -> TryOnPrimaryAction(
+            label = "再试一次",
+            subtitle = "重新发到队列生成",
+            enabled = true,
+        )
+        else -> tryOnPrimaryAction(pageState)
+    }
+    val progressStep = if (legacyGenerating) 1 else tryOnProgressStep(pageState)
+    val showCancel = tryOnCanCancel(pageState) || legacyGenerating
+    val showRefresh = onRefreshQueue != null || queueActive || legacyGenerating
+
+    fun retryLegacyGeneration() {
+        // 重试重新调用生成接口（Issue #170）：接口失败就保持失败，
+        // 不延迟后假成功；取消后旧结果丢弃。
+        controller.retryGeneration()
+        version++
+        val retryOutfit = controller.current
+        generationJob?.cancel()
+        generationJob = scope.launch {
+            val result = try {
+                withTimeout(TryOnGenerationState.TIMEOUT_SECONDS * 1000L) {
+                    onGenerateTryOn(
+                        TryOnGenerationRequest(
+                            outfitId = retryOutfit.id,
+                            itemIds = retryOutfit.items.map { it.id },
+                        ),
+                    )
+                }
+            } catch (error: TimeoutCancellationException) {
+                TryOnGenerationResult.Failure(
+                    reason = TryOnFailureReason.TIMEOUT,
+                    message = "生成超时，先看本套单品，稍后再重试。",
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                TryOnGenerationResult.Failure(
+                    reason = TryOnFailureReason.UNKNOWN,
+                    message = "试穿图没生成成功，先看本套单品，稍后再重试。",
+                )
+            }
+            if (controller.current.id == retryOutfit.id && controller.isGenerating) {
+                when (result) {
+                    is TryOnGenerationResult.Success ->
+                        if (result.photoHash.isNotBlank()) {
+                            controller.completeGeneration()
+                        } else {
+                            controller.failGeneration(
+                                "试穿结果没有图片，先看本套单品，稍后再重试。",
+                            )
+                        }
+                    is TryOnGenerationResult.Failure ->
+                        controller.failGeneration(result.message)
+                }
+                version++
+            }
+        }
+    }
+
+    Column(modifier = modifier) {
+        TryOnSegmented(
+            mode = controller.mode,
+            onSelect = {
+                controller.selectMode(it)
+                version++
+            },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        // 展示区占剩余高度：7 件以上在区内滚动，状态区与主按钮
+        // 固定底部不被顶走（Issue #420 片 2）。
+        TryOnDisplay(
             outfit = outfit,
             mode = controller.mode,
-            generation = generation,
-            pageLabel = controller.pageLabel,
-            liked = controller.liked,
-            immersive = immersive,
             isDemo = isDemo,
             hasPersonalPhoto = state.hasPersonalPhoto,
             useDemoPhoto = isDemo && outfit.id == "demo-1",
@@ -901,204 +945,63 @@ private fun TryOnContent(
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             importedResultFile = importedResult?.second,
             onItemClick = { item -> onOpenItem(item.id) },
-            onFullscreenClick = { immersive = !immersive },
-            onLikeClick = {
-                // 喜欢落库成功才翻状态（Issue #233），失败明示可重试。
-                if (!toggleBusy) {
-                    toggleBusy = true
-                    val target = !controller.liked
-                    val current = controller.current
-                    scope.launch {
-                        val error = try {
-                            onToggleLike(current, target)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            "没存上，当前这套还在，可以再试一次。"
-                        }
-                        if (error == null) {
-                            if (controller.current.id == current.id) {
-                                controller.setLiked(target)
-                            }
-                            toggleError = null
-                        } else {
-                            toggleError = error
-                        }
-                        toggleBusy = false
-                        version++
-                    }
-                }
-            },
-            onCancelGeneration = {
-                generationJob?.cancel()
-                generationJob = null
-                controller.cancelGeneration()
-                version++
-            },
+            modifier = Modifier.weight(1f),
         )
-        if (generation is TryOnGenerationState.Failed && !immersive) {
-            GenerationFailedBanner(
-                message = generation.message,
-                // 自动生成未接通时重试注定失败（Issue #233）：主入口改
-                // 发给 Marley 生成；真接通后才显示重试。
-                actionLabel = when {
-                    generationAvailable -> "重试"
-                    onShareManualQueue != null -> "发给 Marley 生成"
-                    else -> null
+        // 次级行：就穿这套、换一套、收藏压缩一行，触摸目标 44dp。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SecondaryEntry(
+                iconRes = R.drawable.ic_check,
+                label = if (controller.confirmed) "已确认" else "就穿这套",
+                description = if (controller.confirmed) {
+                    "已确认，今天就穿这套"
+                } else {
+                    "就穿这套"
                 },
-                onAction = {
-                    if (!generationAvailable) {
-                        onShareManualQueue?.invoke()
+                enabled = !controller.confirmed && !swapping && !controller.isGenerating,
+                selected = controller.confirmed,
+                onClick = { onFinalize(controller.current) },
+                modifier = Modifier.weight(1f),
+            )
+            SecondaryEntry(
+                iconRes = R.drawable.ic_replace,
+                label = "换一套",
+                description = "换一套搭配",
+                enabled = controller.canSwap && !swapping &&
+                    !controller.isGenerating && controller.outfitCount > 1,
+                onClick = {
+                    if (controller.currentIndexIsLast()) {
+                        controller.swap()
+                        version++
                     } else {
-                    // 重试重新调用生成接口（Issue #170）：接口失败就保持
-                    // 失败和分解视图，不延迟后假成功；取消后旧结果丢弃。
-                    controller.retryGeneration()
-                    version++
-                    val retryOutfit = controller.current
-                    generationJob?.cancel()
-                    generationJob = scope.launch {
-                        val result = try {
-                            withTimeout(
-                                TryOnGenerationState.TIMEOUT_SECONDS * 1000L,
-                            ) {
-                                onGenerateTryOn(
-                                    TryOnGenerationRequest(
-                                        outfitId = retryOutfit.id,
-                                        itemIds = retryOutfit.items.map { it.id },
-                                    ),
-                                )
-                            }
-                        } catch (error: TimeoutCancellationException) {
-                            TryOnGenerationResult.Failure(
-                                reason = TryOnFailureReason.TIMEOUT,
-                                message = "生成超时，先看分解图，稍后再重试。",
-                            )
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (error: Exception) {
-                            TryOnGenerationResult.Failure(
-                                reason = TryOnFailureReason.UNKNOWN,
-                                message = "试穿图没生成成功，先看分解图，稍后再重试。",
-                            )
-                        }
-                        if (controller.current.id == retryOutfit.id &&
-                            controller.isGenerating
-                        ) {
-                            when (result) {
-                                is TryOnGenerationResult.Success ->
-                                    if (result.photoHash.isNotBlank()) {
-                                        controller.completeGeneration()
-                                    } else {
-                                        controller.failGeneration(
-                                            "试穿结果没有图片，先看分解图，稍后再重试。",
-                                        )
-                                    }
-                                is TryOnGenerationResult.Failure ->
-                                    controller.failGeneration(result.message)
-                            }
+                        swapping = true
+                        scope.launch {
+                            delay(WenwenTokens.Motion.durationSwap.toLong())
+                            controller.swap()
+                            swapping = false
                             version++
                         }
-                    }
                     }
                 },
+                modifier = Modifier.weight(1f),
             )
-        }
-        if (!immersive) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "本套搭配",
-                    style = WenwenTokens.Typography.body.copy(
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                )
-                Text(
-                    "  共 ${outfit.items.size} 件",
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    modifier = Modifier
-                        .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable { outfit.items.firstOrNull()?.let { onOpenItem(it.id) } }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "查看搭配详情"
-                        }
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "查看详情",
-                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                        color = colors.textSecondary,
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-            TryOnItemStrip(
-                items = outfit.items,
-                useDemoPhoto = isDemo && outfit.id == "demo-1",
-                photoFileFor = photoFileFor,
-                onItemClick = { item -> onOpenItem(item.id) },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ConfirmButton(
-                    confirmed = controller.confirmed,
-                    enabled = !controller.confirmed && !swapping && !controller.isGenerating,
-                    // 定版确认走 21 页逐件核对后记入穿着记录（Issue #87），
-                    // 本页不再原地假记已确认。
-                    onClick = { onFinalize(controller.current) },
-                    modifier = Modifier.weight(1f),
-                )
-                SwapButton(
-                    enabled = controller.canSwap && !swapping &&
-                        !controller.isGenerating && controller.outfitCount > 1,
-                    onClick = {
-                        if (controller.currentIndexIsLast()) {
-                            controller.swap()
-                            version++
-                        } else {
-                            swapping = true
-                            scope.launch {
-                                delay(WenwenTokens.Motion.durationSwap.toLong())
-                                controller.swap()
-                                swapping = false
-                                version++
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            val notice = when {
-                controller.confirmed && controller.isGenerating ->
-                    "已定版，正在生成上身效果…"
-                controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
-                controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
-                controller.mode == TryOnViewMode.EXPLODED &&
-                    generation is TryOnGenerationState.Ready ->
-                    "先看分解，点就穿这套定版后生成上身效果。"
-                else -> null
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            SecondaryEntries(
-                favorited = controller.favorited,
-                onFavoriteClick = {
+            SecondaryEntry(
+                iconRes = if (controller.favorited) {
+                    R.drawable.ic_bookmark_filled
+                } else {
+                    R.drawable.ic_bookmark
+                },
+                label = if (controller.favorited) "已收藏" else "收藏搭配",
+                description = if (controller.favorited) {
+                    "已收藏，点按取消收藏"
+                } else {
+                    "收藏这套搭配"
+                },
+                enabled = !toggleBusy,
+                selected = controller.favorited,
+                onClick = {
                     // 收藏落库成功才翻状态（Issue #233），重启保留。
                     if (!toggleBusy) {
                         toggleBusy = true
@@ -1125,41 +1028,151 @@ private fun TryOnContent(
                         }
                     }
                 },
+                modifier = Modifier.weight(1f),
             )
-            if (toggleError != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    toggleError.orEmpty(),
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        }
+        val notice = when {
+            controller.confirmed && controller.isGenerating ->
+                "已定版，正在生成上身效果…"
+            controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
+            controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
+            else -> null
+        }
+        if (notice != null) {
+            Text(
+                notice,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (toggleError != null) {
+            Text(
+                toggleError.orEmpty(),
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        // 状态一行：真实状态加等待时长，刷新图标与取消并排右端。
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = WenwenTokens.Spacing.minTouchTarget),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(
+                        if (queueActive || legacyGenerating) {
+                            colors.accentCamel
+                        } else {
+                            colors.accentPink
+                        },
+                    ),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                statusText,
+                style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp)
+                    .scaledContent(LocalContentFontScale.current),
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (showRefresh) {
+                HeaderIconButton(
+                    iconRes = R.drawable.ic_update,
+                    description = "刷新试穿队列",
+                    onClick = { onRefreshQueue?.invoke() },
                 )
             }
-            // 提示文案排在次级入口之后，不把入口顶出首屏
-            if (notice != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    notice,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            if (showCancel) {
+                Box(
+                    modifier = Modifier
+                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .clickable {
+                            if (tryOnCanCancel(pageState)) {
+                                onCancelQueue?.invoke()
+                            } else {
+                                generationJob?.cancel()
+                                generationJob = null
+                                controller.cancelGeneration()
+                                version++
+                            }
+                        }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "取消排队请求"
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "取消",
+                        style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
-            // 手动队列提示排在次级入口之后，和上面的提示同一口径：
-            // 默认态不出现，不改 361x800 首屏几何和截图基准。
-            if (queueNotice != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    queueNotice,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (importedResult != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                ImportedResultRow(request = importedResult.first, file = importedResult.second)
-            }
+        }
+        if (progressStep != null) {
+            TryOnProgress(step = progressStep)
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        TryOnPrimaryButton(
+            action = primary,
+            onClick = {
+                when {
+                    legacyFailed != null && !queueActive &&
+                        pageState?.phase != TryOnPagePhase.FAILED &&
+                        generationAvailable -> retryLegacyGeneration()
+                    onPrimaryTryOn != null -> onPrimaryTryOn()
+                    onShareManualQueue != null -> onShareManualQueue()
+                    else -> Unit
+                }
+            },
+        )
+        // 手动退路降为底部小字（Issue #420 片 2），触摸目标 44dp。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WenwenTokens.Spacing.minTouchTarget)
+                .clip(WenwenTokens.Radius.capsule)
+                .clickable(enabled = onShareManualQueue != null) {
+                    onShareManualQueue?.invoke()
+                }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "手动发给 Marley，队列不可用时"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "手动发给 Marley（队列不可用时）",
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                    .scaledContent(LocalContentFontScale.current),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (queueNotice != null) {
+            Text(
+                queueNotice,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (importedResult != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            ImportedResultRow(request = importedResult.first, file = importedResult.second)
         }
     }
 }
@@ -1168,7 +1181,7 @@ private fun TryOnContent(
 private fun TryOnController.currentIndexIsLast(): Boolean =
     pageLabel.substringBefore(" /").toInt() >= outfitCount
 
-/** 分段控件两段：上身、分解（Issue #368 图层整合进分解）。外框高 32dp、选中胶囊 26dp；
+/** 分段控件两段：上身、分解。外框高 32dp、选中胶囊 26dp；
  * 选中亮色蜜桃粉胶囊、暗色奶油胶囊，触摸区 44dp 不裁切。 */
 @Composable
 private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Unit) {
@@ -1245,15 +1258,16 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
     }
 }
 
-/** 大图区。两段共用同一块区域，切换只换这里，单品横条不变。 */
+/**
+ * 展示区（Issue #420 片 2 减法）：删分类胶囊、爱心、全屏、
+ * 标题胶囊与外层大卡片嵌套。没有上身图时直接铺单品自适应
+ * 网格，照片加一行小字名称；有上身图时整区只放试穿图，
+ * 照片不变暗，演示标签保留明示。
+ */
 @Composable
-private fun TryOnHero(
+private fun TryOnDisplay(
     outfit: TodayOutfit,
     mode: TryOnViewMode,
-    generation: TryOnGenerationState,
-    pageLabel: String,
-    liked: Boolean,
-    immersive: Boolean,
     isDemo: Boolean,
     hasPersonalPhoto: Boolean,
     useDemoPhoto: Boolean,
@@ -1261,11 +1275,8 @@ private fun TryOnHero(
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     importedResultFile: File? = null,
     onItemClick: (TodayItem) -> Unit = {},
-    onFullscreenClick: () -> Unit,
-    onLikeClick: () -> Unit,
-    onCancelGeneration: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = LocalWenwenColors.current
     // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充。
     val importedBitmap = importedResultFile?.let { file ->
         rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.Main1600)
@@ -1276,226 +1287,89 @@ private fun TryOnHero(
         rememberItemPhoto(outfit.tryOnPhotoHash, tryOnPhotoFileFor)
     }
     val hasTryOnImage = useDemoPhoto || importedBitmap != null || tryOnBitmap != null
-    val modeDescription = when (mode) {
-        TryOnViewMode.ON_BODY ->
-            if (hasTryOnImage) "试穿效果" else "本套单品，还没有上身图"
-        TryOnViewMode.EXPLODED -> "单品分解平铺"
-    }
-    val photo = WenwenTokens.lightColors
+    val showImage = mode == TryOnViewMode.ON_BODY && hasTryOnImage
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (immersive) {
-                    Modifier.aspectRatio(0.62f)
-                } else {
-                    // 设计图大图高约 430dp，固定高度保证次级入口首屏全露
-                    Modifier.height(430.dp)
-                },
-            )
-            .shadow(
-                elevation = 6.dp,
-                shape = WenwenTokens.Radius.cardLarge,
-                ambientColor = photo.accentCamel.copy(alpha = 0.35f),
-                spotColor = photo.accentCamel.copy(alpha = 0.35f),
-            )
-            .clip(WenwenTokens.Radius.cardLarge)
-            // 大卡底跟随主题（Issue #368）：暗色暖黑不留奶油大块，照片本身不压暗。
-            // 先铺不透明底色再叠渐变，暗色下半透明色不会透出页面深底
-            .background(colors.surface)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        photo.accentCamel.copy(alpha = 0.08f),
-                        Color.Transparent,
-                        photo.accentCamel.copy(alpha = 0.16f),
-                    ),
-                ),
-            )
             .semantics {
-                contentDescription = if (hasPersonalPhoto) {
-                    "$modeDescription，共 ${outfit.items.size} 件单品"
-                } else {
-                    "$modeDescription，共 ${outfit.items.size} 件单品。" +
-                        "默认模特图，可上传本人照片，可选"
+                contentDescription = when {
+                    showImage -> "试穿效果，共 ${outfit.items.size} 件单品"
+                    hasPersonalPhoto -> "本套单品照片，共 ${outfit.items.size} 件"
+                    else -> "本套单品照片，共 ${outfit.items.size} 件。" +
+                        "还没有上身图，点上身试穿生成"
                 }
             },
     ) {
-        // 人物脚下柔和投影，压住占位图示的硬边；真人演示图不用
-        if (!useDemoPhoto) Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 26.dp)
-                .size(width = 150.dp, height = 20.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            photo.textPrimary.copy(alpha = 0.16f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-        when (mode) {
-            TryOnViewMode.ON_BODY -> when {
-                useDemoPhoto -> {
-                    // 演示真人试穿图，只对应 demo-1 这一套，带演示标签
-                    Image(
+        if (showImage) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(WenwenTokens.Radius.cardLarge),
+            ) {
+                when {
+                    useDemoPhoto -> Image(
                         painter = painterResource(R.drawable.demo_tryon_hero),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    importedBitmap != null -> Image(
+                        bitmap = importedBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    tryOnBitmap != null -> Image(
+                        bitmap = tryOnBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-                importedBitmap != null -> Image(
-                    // 导入的生成结果上大图（Issue #233），不只挂一行缩略图。
-                    bitmap = importedBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                tryOnBitmap != null -> Image(
-                    bitmap = tryOnBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                else -> ExplodedView(
-                    // 没有上身图就拼本套真实单品照片，缺图占位，
-                    // 不画驼色图示冒充 AI 真实上身（Issue #233）。
-                    items = outfit.items,
-                    useDemoPhoto = false,
-                    photoFileFor = photoFileFor,
-                    onItemClick = onItemClick,
-                )
+                if (isDemo) {
+                    val photo = WenwenTokens.lightColors
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(photo.accentPink.copy(alpha = 0.40f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .semantics { contentDescription = "演示数据" },
+                    ) {
+                        Text(
+                            "演示",
+                            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                            color = photo.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-            TryOnViewMode.EXPLODED -> ExplodedView(
+        } else {
+            TryOnItemGrid(
                 items = outfit.items,
                 useDemoPhoto = useDemoPhoto,
                 photoFileFor = photoFileFor,
                 onItemClick = onItemClick,
+                modifier = Modifier.fillMaxSize(),
             )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 7.dp, top = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    // 设计图 AI 徽章高约 20dp、字高约 8.5dp、图标约 9.4dp
-                    .height(20.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.surface.copy(alpha = 0.92f))
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_ai_sparkle),
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(10.dp),
-                )
-                Text(
-                    when (mode) {
-                        TryOnViewMode.ON_BODY ->
-                            if (hasTryOnImage) "试穿效果" else "本套单品"
-                        TryOnViewMode.EXPLODED -> "单品分解"
-                    },
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                )
-            }
-            if (isDemo) {
-                // 演示标签保留但更小更淡，不抢 AI 角标
-                Box(
-                    modifier = Modifier
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(photo.accentPink.copy(alpha = 0.40f))
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                        .semantics { contentDescription = "演示数据" },
-                ) {
-                    Text(
-                        "演示",
-                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                        color = photo.textSecondary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        if (mode == TryOnViewMode.ON_BODY) Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            CircleIconButton(
-                iconRes = R.drawable.ic_expand,
-                description = if (immersive) "退出全屏" else "全屏看试穿效果",
-                onClick = onFullscreenClick,
-            )
-            CircleIconButton(
-                iconRes = if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
-                description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
-                onClick = onLikeClick,
-                tint = if (liked) colors.accentPink else null,
-                filled = liked,
-            )
-        }
-        if (mode == TryOnViewMode.ON_BODY) {
-            HeroPill(
-                text = pageLabel,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            )
-        }
-        if (generation is TryOnGenerationState.Generating) {
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface.copy(alpha = 0.94f))
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        color = colors.textPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        if (generation.showSlowHint) {
-                            "还在生成，稍等一下…"
-                        } else {
-                            "正在生成上身效果…"
-                        },
-                        style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                        color = colors.textPrimary,
-                    )
-                }
-                WenwenChip(label = "取消生成", selected = false, onClick = onCancelGeneration)
-            }
         }
     }
 }
 
 /**
- * 分解视图（Issue #368）：单品平铺带层名标签与真实保暖，件数决定版式不留空位。
- * 排列按外到内，层名按品类推导；点格子进单品详情，与单品横条一致。
+ * 单品自适应网格（Issue #420 片 2）：行规则见 tryOnGridRows，
+ * 5 件上行大图下行小图，7 件以上区内滚动三列小图。
+ * 排列按外到内，同层保持搭配原序。
  */
 @Composable
-private fun ExplodedView(
+private fun TryOnItemGrid(
     items: List<TodayItem>,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
     onItemClick: (TodayItem) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val sorted = sortedTryOnItems(items)
     // key 在排序前与单品绑定（Issue #385），空 id 不用排序后下标兜底。
@@ -1507,7 +1381,7 @@ private fun ExplodedView(
             .takeIf { it >= 0 } ?: items.indexOf(item)
     @Composable
     fun Cell(item: TodayItem, modifier: Modifier) {
-        ExplodedCell(
+        TryOnItemCell(
             item = item,
             index = demoIndex(item),
             useDemoPhoto = useDemoPhoto,
@@ -1516,75 +1390,16 @@ private fun ExplodedView(
             modifier = modifier,
         )
     }
-    val contentModifier = Modifier
-        .fillMaxSize()
-        .padding(top = 52.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
-    when (explodedLayout(sorted)) {
-        ExplodedLayout.SINGLE -> Box(contentModifier) {
-            sorted.firstOrNull()?.let { Cell(it, Modifier.fillMaxSize()) }
-        }
-        ExplodedLayout.PAIR -> Row(
-            modifier = contentModifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            sorted.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-        }
-        ExplodedLayout.OUTER_TOP -> Column(
-            modifier = contentModifier,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Cell(sorted[0], Modifier.weight(1.2f).fillMaxWidth())
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                sorted.drop(1).forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-            }
-        }
-        ExplodedLayout.FIVE_OUTER -> Column(
-            modifier = contentModifier,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.weight(1.6f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Cell(sorted[0], Modifier.weight(1.1f).fillMaxHeight())
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    sorted.subList(1, 3).forEach {
-                        Cell(it, Modifier.weight(1f).fillMaxWidth())
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                sorted.subList(3, 5).forEach {
-                    Cell(it, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
-        }
-        ExplodedLayout.GRID -> Column(
-            modifier = contentModifier,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            sorted.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    rowItems.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-                }
-            }
-        }
-        ExplodedLayout.GRID_SCROLL -> LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = contentModifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val rows = tryOnGridRows(
+        itemCount = sorted.size,
+        hasOuter = sorted.any { it.category == com.wenwen.wardrobe.domain.model.Category.OUTERWEAR },
+    )
+    if (rows.isEmpty()) {
+        // 7 件以上：展示区内滚动，状态区与主按钮固定底部。
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(
@@ -1592,14 +1407,40 @@ private fun ExplodedView(
                 key = { (_, key) -> key },
                 contentType = { WenwenLazyContentType.ITEM_CARD },
             ) { (item, _) ->
-                Cell(item, Modifier.fillMaxWidth().aspectRatio(0.85f))
+                Cell(item, Modifier.fillMaxWidth().aspectRatio(0.72f))
+            }
+        }
+        return
+    }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        var offset = 0
+        rows.forEachIndexed { rowIndex, count ->
+            val rowItems = sorted.subList(offset, offset + count)
+            offset += count
+            // 5 件上行大图、3 件有外层上行大图，行高权重拉开。
+            val rowWeight = when {
+                sorted.size == 5 && rowIndex == 0 -> 1.35f
+                sorted.size == 3 && count == 1 -> 1.2f
+                else -> 1f
+            }
+            Row(
+                modifier = Modifier.weight(rowWeight),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rowItems.forEach { item ->
+                    Cell(item, Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
     }
 }
 
+/** 单品格：照片加一行小字名称，长名省略号，不压胶囊不压条。 */
 @Composable
-private fun ExplodedCell(
+private fun TryOnItemCell(
     item: TodayItem,
     index: Int,
     useDemoPhoto: Boolean,
@@ -1608,447 +1449,179 @@ private fun ExplodedCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    val layerLabel = tryOnLayerLabel(item.category)
-    val warmth = item.warmth?.takeIf { it in 1..5 }
-    val description = listOfNotNull(
-        layerLabel,
-        item.name,
-        warmth?.let { "保暖 $it/5" },
-    ).joinToString("，")
-    Box(
+    Column(
         modifier = modifier
-            .shadow(2.dp, WenwenTokens.Radius.cardSmall)
-            .clip(WenwenTokens.Radius.cardSmall)
-            .background(
-                Brush.verticalGradient(
-                    listOf(colors.surface, colors.iconBackground),
-                ),
-            )
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
-                contentDescription = description
+                contentDescription = item.name
             },
-    ) {
-        val photoBitmap = if (useDemoPhoto) {
-            null
-        } else {
-            rememberItemPhoto(item.photoHash, photoFileFor)
-        }
-        val bottomPad = if (warmth != null) 38.dp else 22.dp
-        if (useDemoPhoto) {
-            Image(
-                painter = painterResource(demoItemRes(index)),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(bottom = bottomPad),
-            )
-        } else if (photoBitmap != null) {
-            Image(
-                bitmap = photoBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().padding(bottom = bottomPad),
-            )
-        } else {
-            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = bottomPad)) {
-                drawGarment(item.kind, garmentColor(item.colorTier))
-            }
-        }
-        if (layerLabel != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.primaryButton)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    layerLabel,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                    color = colors.onPrimaryButton,
-                    maxLines = 1,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = 5.dp, start = 6.dp, end = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                item.name,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
-                    .scaledContent(LocalContentFontScale.current),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            if (warmth != null) {
-                Text(
-                    "保暖 $warmth/5",
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
-                        .scaledContent(LocalContentFontScale.current),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
-}
-
-/** 生成失败提示条。保留分解视图，点重试重新生成。 */
-@Composable
-private fun GenerationFailedBanner(
-    message: String,
-    actionLabel: String? = "重试",
-    onAction: () -> Unit,
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_info),
-            contentDescription = null,
-            tint = colors.textPrimary,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "还没有上身图",
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            Text(
-                message,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-                color = colors.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        if (actionLabel != null) {
-            WenwenChip(label = actionLabel, selected = false, onClick = onAction)
-        }
-    }
-}
-
-/** 圆形图标按钮：视觉直径 26dp，共享图标集，可点区域 44dp。 */
-@Composable
-private fun CircleIconButton(
-    @DrawableRes iconRes: Int,
-    description: String,
-    onClick: () -> Unit,
-    tint: Color? = null,
-    filled: Boolean = false,
-) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = Modifier
-            .size(WenwenTokens.Spacing.minTouchTarget)
-            .clickable { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-                if (filled) selected = true
-            },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
-                .shadow(3.dp, WenwenTokens.Radius.capsule)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.surface.copy(alpha = 0.92f))
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
-            contentAlignment = Alignment.Center,
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(colors.productCardBackground),
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = tint ?: colors.textPrimary,
-                modifier = Modifier.size(16.dp),
-            )
+            val photoBitmap = if (useDemoPhoto) {
+                null
+            } else {
+                rememberItemPhoto(item.photoHash, photoFileFor)
+            }
+            if (useDemoPhoto) {
+                Image(
+                    painter = painterResource(demoItemRes(index)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                )
+            } else if (photoBitmap != null) {
+                // 真实照片不变暗、不压遮罩，颜色留给衣服。
+                Image(
+                    bitmap = photoBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                    drawGarment(item.kind, garmentColor(item.colorTier))
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun HeroPill(text: String, modifier: Modifier = Modifier) {
-    val photo = WenwenTokens.lightColors
-    Box(
-        modifier = modifier
-            .clip(WenwenTokens.Radius.capsule)
-            .background(photo.textPrimary.copy(alpha = 0.28f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    ) {
         Text(
-            text,
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-            color = photo.onPrimaryButton,
+            item.name,
+            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                .scaledContent(LocalContentFontScale.current),
+            color = colors.textSecondary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().height(18.dp),
         )
     }
 }
 
-/** 单品横条：卡高 80dp、卡宽约 62dp、间距 6dp，暖米底托商品图；第一件粉色描边加粉勾，名称下带颜色副行。 */
+/** 三步进度细线：已发送、生成中、结果就绪，不编百分比。 */
 @Composable
-private fun TryOnItemStrip(
-    items: List<TodayItem>,
-    useDemoPhoto: Boolean,
-    photoFileFor: (String) -> File? = { null },
-    onItemClick: (TodayItem) -> Unit,
-) {
+private fun TryOnProgress(step: Int) {
     val colors = LocalWenwenColors.current
+    val labels = listOf("已发送", "生成中", "结果就绪")
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        items.forEachIndexed { index, item ->
+        labels.forEachIndexed { index, label ->
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onItemClick(item) }
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "${item.name}，${item.detail}"
-                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.width(56.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp)
-                        .shadow(2.dp, RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.productCardBackground)
-                        .background(colors.accentCamel.copy(alpha = 0.10f))
-                        .border(
-                            1.dp,
-                            if (index == 0) {
-                                colors.accentPink
-                            } else {
-                                colors.iconBackground
+                        .size(20.dp)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .then(
+                            when {
+                                index < step -> Modifier.background(colors.accentCamel)
+                                index == step -> Modifier
+                                    .background(colors.surface)
+                                    .border(2.dp, colors.accentCamel, WenwenTokens.Radius.capsule)
+                                else -> Modifier
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
                             },
-                            RoundedCornerShape(12.dp),
                         ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    val photoBitmap = if (useDemoPhoto) {
-                        null
-                    } else {
-                        rememberItemPhoto(
-                            item.photoHash, photoFileFor, PhotoVariant.Thumbnail200,
-                        )
-                    }
-                    if (useDemoPhoto) {
-                        Image(
-                            painter = painterResource(demoItemRes(index)),
+                    when {
+                        index < step -> Icon(
+                            painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                            tint = WenwenTokens.lightColors.onPrimaryButton,
+                            modifier = Modifier.size(12.dp),
                         )
-                    } else if (photoBitmap != null) {
-                        Image(
-                            bitmap = photoBitmap,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                            drawGarment(item.kind, garmentColor(item.colorTier))
-                        }
-                    }
-                    if (index == 0) {
-                        Box(
+                        index == step -> Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(14.dp)
+                                .size(8.dp)
                                 .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.accentPink),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                tint = WenwenTokens.lightColors.onPrimaryButton,
-                                modifier = Modifier.size(10.dp),
-                            )
-                        }
+                                .background(colors.accentCamel),
+                        )
+                        else -> Unit
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    item.name,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp).scaledContent(LocalContentFontScale.current),
-                    color = colors.textPrimary,
+                    label,
+                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                    color = if (index <= step) colors.textPrimary else colors.textSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 16.dp),
                 )
-                Text(
-                    item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp).scaledContent(LocalContentFontScale.current),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 14.dp),
+            }
+            if (index < labels.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 9.dp)
+                        .height(2.dp)
+                        .background(
+                            if (index < step) colors.accentCamel else colors.iconBackground,
+                        ),
                 )
             }
         }
     }
 }
 
-/** 演示单品图，只对应 demo-1 五件，顺序和单品横条一致。 */
-private fun demoItemRes(index: Int): Int = when (index) {
-    0 -> R.drawable.demo_item_coat
-    1 -> R.drawable.demo_item_top
-    2 -> R.drawable.demo_item_bottom
-    3 -> R.drawable.demo_item_shoes
-    else -> R.drawable.demo_item_bag
-}
-
-/** 就穿这套主按钮。双按钮等宽高 48dp、文字 15sp。确认后变已确认。 */
+/** 全宽主按钮：标题加副文案，禁用态同几何占位不跳布局。 */
 @Composable
-private fun ConfirmButton(
-    confirmed: Boolean,
-    enabled: Boolean,
+private fun TryOnPrimaryButton(
+    action: TryOnPrimaryAction,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier
-            .height(WenwenTokens.Size.secondaryButtonHeight)
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(WenwenTokens.Size.primaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
+            .background(
+                if (action.enabled) {
+                    colors.accentCamel
+                } else {
+                    colors.accentCamel.copy(alpha = 0.45f)
+                },
+            )
+            .clickable(enabled = action.enabled) { onClick() }
             .semantics {
                 role = Role.Button
-                contentDescription = if (confirmed) "已确认，今天就穿这套" else "就穿这套"
-                if (confirmed) selected = true
+                contentDescription = action.label
+                if (!action.enabled) selected = false
             },
         contentAlignment = Alignment.Center,
     ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .shadow(4.dp, WenwenTokens.Radius.capsule)
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton.copy(alpha = if (enabled || confirmed) 1f else 0.4f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (confirmed) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.onPrimaryButton,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (confirmed) "已确认，就穿这套" else "就穿这套",
+                action.label,
                 style = WenwenTokens.Typography.body.copy(
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.onPrimaryButton,
+                ).scaledContent(LocalContentFontScale.current),
+                color = WenwenTokens.lightColors.onPrimaryButton,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!confirmed) {
-                Text(
-                    "→",
-                    style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
-                    color = colors.onPrimaryButton,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-    }
-}
-
-/** 换一套次按钮。与主按钮等宽，高 48dp。 */
-@Composable
-private fun SwapButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = modifier
-            .height(WenwenTokens.Size.secondaryButtonHeight)
-            .clip(WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = "换一套搭配"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(WenwenTokens.Radius.capsule)
-            .background(colors.surface)
-            .border(1.dp, colors.textSecondary.copy(alpha = 0.35f), WenwenTokens.Radius.capsule),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_replace),
-                contentDescription = null,
-                tint = if (enabled) colors.textPrimary else colors.textSecondary,
-                modifier = Modifier.size(16.dp),
-            )
             Text(
-                "换一套",
-                style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
-                color = if (enabled) colors.textPrimary else colors.textSecondary,
+                action.subtitle,
+                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                    .scaledContent(LocalContentFontScale.current),
+                color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = 0.85f),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-    }
-}
-
-@Composable
-private fun SecondaryEntries(
-    favorited: Boolean,
-    onFavoriteClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        SecondaryEntry(
-            iconRes = if (favorited) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-            label = if (favorited) "已收藏" else "收藏搭配",
-            description = if (favorited) "已收藏，点按取消收藏" else "收藏这套搭配",
-            onClick = onFavoriteClick,
-            modifier = Modifier.width(120.dp),
-        )
     }
 }
 
@@ -2057,6 +1630,8 @@ private fun SecondaryEntry(
     @DrawableRes iconRes: Int,
     label: String,
     description: String,
+    enabled: Boolean = true,
+    selected: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2064,10 +1639,12 @@ private fun SecondaryEntry(
     Row(
         modifier = modifier
             .height(WenwenTokens.Spacing.minTouchTarget)
-            .clickable { onClick() }
+            .clip(WenwenTokens.Radius.capsule)
+            .clickable(enabled = enabled) { onClick() }
             .semantics {
                 role = Role.Button
                 contentDescription = description
+                if (selected) this.selected = true
             },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -2075,16 +1652,27 @@ private fun SecondaryEntry(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = colors.textPrimary,
+            tint = if (enabled || selected) colors.textPrimary else colors.textSecondary,
             modifier = Modifier.size(16.dp),
         )
         Text(
             " $label",
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
-            color = colors.textPrimary,
+            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+                .scaledContent(LocalContentFontScale.current),
+            color = if (enabled || selected) colors.textPrimary else colors.textSecondary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** 演示单品图，只对应 demo-1 五件，顺序和网格一致。 */
+private fun demoItemRes(index: Int): Int = when (index) {
+    0 -> R.drawable.demo_item_coat
+    1 -> R.drawable.demo_item_top
+    2 -> R.drawable.demo_item_bottom
+    3 -> R.drawable.demo_item_shoes
+    else -> R.drawable.demo_item_bag
 }
 
 /** 已导入结果图一行：缩略图加请求编号和状态，只在导入完成后出现。 */

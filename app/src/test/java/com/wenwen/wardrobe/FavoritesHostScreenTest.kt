@@ -200,15 +200,15 @@ class FavoritesHostScreenTest {
         composeRule.onNodeWithContentDescription("我的搭配").performClick()
         // 试穿页展示所选收藏套的真实单品，不拿今日搭配顶替；
         // 两件套分解视图不崩。
-        waitForText("本套搭配")
-        composeRule.onNodeWithText("  共 2 件").assertExists()
+        waitForText("上身试穿")
+        composeRule.onNodeWithText("直筒裤").assertExists()
         composeRule.onAllNodesWithText("奶白针织").fetchSemanticsNodes()
             .isNotEmpty().let { assertTrue(it) }
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
-        // 切到上身段：没有上身图拼本套真实单品并明示本套单品，
-        // 不画图示冒充试穿（Issue #233）。
+        // 切到上身段：没有上身图拼本套真实单品网格，
+        // 不画图示冒充试穿（Issue #233），标题胶囊已删除（#420 片 2）。
         composeRule.onNodeWithText("上身").performClick()
-        waitForText("本套单品")
+        waitForText("手动发给 Marley（队列不可用时）")
     }
 
     @Test
