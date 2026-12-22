@@ -22,7 +22,16 @@ with tempfile.TemporaryDirectory() as d:
     m.RECEIPT.write_text(json.dumps({"head": "b" * 40, "blocked": [], "dirty": False, "profile": "code"}))
     eq("receipt-stale", m.verify_receipt("a" * 40), 1)
     m.RECEIPT.write_text(json.dumps({"head": "a" * 40, "blocked": [], "dirty": False, "profile": "code"}))
-    eq("receipt-ok", m.verify_receipt("a" * 40), 0)
+    eq("receipt-forged", m.verify_receipt("a" * 40), 1)
+    import hashlib
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent.parent,
+                          capture_output=True, text=True).stdout.strip()
+    m.RECEIPT.write_text(json.dumps({
+        "version": m.VERSION, "head": head, "base": head, "profile": "docs",
+        "scope": m.classify([]), "changed": [], "dirty": False,
+        "checks": [{"name": "x", "ok": True}], "blocked": [],
+        "script_sha256": hashlib.sha256((Path(__file__).parent / "preflight.py").read_bytes()).hexdigest()}))
+    eq("receipt-ok", m.verify_receipt(head), 0)
     m.RECEIPT.write_text(json.dumps({"head": "a" * 40, "blocked": ["ARTIFACT_SET"], "dirty": False, "profile": "code"}))
     eq("receipt-failed", m.verify_receipt("a" * 40), 1)
 m.RECEIPT = orig

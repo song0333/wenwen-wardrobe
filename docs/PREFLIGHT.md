@@ -14,7 +14,8 @@
 - Layer 0 静态预检（约 13 秒实测）：`python3 scripts/preflight.py`
 - 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`；tona wrapper 下载受限时设 `PREFLIGHT_GRADLE_CMD="$HOME/line-a/gradle-8.9/bin/gradle -I $HOME/mirror.init.gradle"`
 - 启用 pre-push hook：`git config core.hooksPath .githooks`
-- 紧急绕过 `--no-verify` 必须在推进线记录留痕，不得静默绕过。
+- 紧急绕过 `--no-verify` 必须在推进线记录留痕；本地 hook 是提醒层，
+强制层是 CI 的 Issue link 检查校验 PR 正文预检锚点绑当前 head。
 
 ## receipt
 
@@ -24,6 +25,6 @@
 
 ## 失败分类
 
-ARTIFACT_SET / MANIFEST_STALE / BASELINE_MISSING / SCREENSHOT_DIFF /
-ASSERTION_FAILURE / LINT_FAILURE / BUILD_FAILURE / HEAD_CHANGED，
+ARTIFACT_SET / MANIFEST_STALE / ASSERTION_FAILURE / LINT_FAILURE /
+BUILD_FAILURE（依赖下载/编译失败）/ HEAD_CHANGED / RECEIPT_*，
 输出直接给出下一步修复命令。

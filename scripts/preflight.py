@@ -72,6 +72,15 @@ def classify(changed):
     }
 
 
+def gradle_category(tail, default):
+    text = " ".join(tail).lower()
+    if any(k in text for k in ("could not resolve", "could not download",
+                               "connection", "forcefetch", "compilation error",
+                               "compiledebugkotlin", "compiledebugjavawithjavac")):
+        return "BUILD_FAILURE"
+    return default
+
+
 def run_check(name, category, cmd, results):
     t0 = time.time()
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
@@ -142,13 +151,16 @@ def main():
         if not run_check("scripts py_compile", "LINT_FAILURE",
                          ["python3", "-m", "py_compile", *py], results):
             blocked.append(("LINT_FAILURE", "scripts 有 Python 语法错误"))
+        if not run_check("test-preflight", "ASSERTION_FAILURE",
+                         ["python3", "scripts/test-preflight.py"], results):
+            blocked.append(("ASSERTION_FAILURE", "preflight 自测失败"))
     if args.with_gradle and scope["code"]:
         # tona 网络受限 wrapper 下载会失败，可用 PREFLIGHT_GRADLE_CMD 指向
         # 本地 gradle + mirror init（2026-12-22 tona 首跑实测）。
         gradle = shlex.split(os.environ.get("PREFLIGHT_GRADLE_CMD", "./gradlew"))
         if not run_check("lintDebug", "LINT_FAILURE",
                          [*gradle, ":app:lintDebug", "--no-daemon"], results):
-            blocked.append(("LINT_FAILURE", "Lint 失败，见上方输出"))
+            blocked.append((gradle_category(results[-1]["tail"], "LINT_FAILURE"), "Lint/构建失败，见上方输出"))
         if not run_check("testDebugUnitTest(target)", "ASSERTION_FAILURE",
                          [*gradle, ":app:testDebugUnitTest",
                           "--tests", "com.wenwen.wardrobe.*ControllerTest",
@@ -157,7 +169,7 @@ def main():
                           "--tests", "com.wenwen.wardrobe.domain.*",
                           "--tests", "com.wenwen.wardrobe.update.*",
                           "--no-daemon"], results):
-            blocked.append(("ASSERTION_FAILURE", "目标测试失败；断言须随行为同提交更新"))
+            blocked.append((gradle_category(results[-1]["tail"], "ASSERTION_FAILURE"), "目标测试失败；断言须随行为同提交更新，构建类失败先修编译/依赖"))
 
     head_after = git("rev-parse", "HEAD")
     if head_after != head:
@@ -187,17 +199,42 @@ def verify_receipt(head):
     if not RECEIPT.exists():
         print("[BLOCKED] RECEIPT_MISSING: 无预检记录，先跑 python3 scripts/preflight.py")
         return 1
-    r = json.loads(RECEIPT.read_text())
-    if r["head"] != head:
-        print(f"[BLOCKED] RECEIPT_STALE: receipt 绑 {r['head'][:12]}，当前 head "
-              f"{head[:12]}，head 已变，重跑预检")
+    try:
+        r = json.loads(RECEIPT.read_text())
+    except Exception:
+        print("[BLOCKED] RECEIPT_FAILED: receipt 不是合法 JSON，重跑预检")
         return 1
-    if r["blocked"] or r["dirty"]:
-        print(f"[BLOCKED] RECEIPT_FAILED: 上次预检未通过 {r['blocked']} dirty={r['dirty']}")
+    problems = []
+    if r.get("head") != head:
+        problems.append(f"receipt 绑 {str(r.get('head'))[:12]}，当前 head {head[:12]}")
+    if r.get("version") != VERSION:
+        problems.append("receipt version 不符")
+    if r.get("script_sha256") != hashlib.sha256(Path(__file__).read_bytes()).hexdigest():
+        problems.append("receipt 脚本哈希与当前 preflight.py 不符")
+    base = r.get("base") or ""
+    if not base or subprocess.run(["git", "merge-base", "--is-ancestor", base, head],
+                                  cwd=ROOT).returncode != 0:
+        problems.append("receipt base 不是 head 的祖先")
+    else:
+        changed = [x for x in git("diff", "--name-only", f"{base}...{head}").splitlines() if x]
+        if r.get("changed") != changed:
+            problems.append("receipt 改动范围与 base...head 不符")
+        scope = classify(changed)
+        profile = ("hotspot-full" if scope["hotspot"] else
+                   "screenshot" if scope["screenshot"] else
+                   "code" if scope["code"] else "docs")
+        if r.get("profile") != profile or r.get("scope") != scope:
+            problems.append("receipt profile/scope 与改动分类不符")
+    checks = r.get("checks")
+    if not checks or not all(c.get("ok") for c in checks):
+        problems.append("receipt 检查项缺失或有失败")
+    if r.get("blocked") or r.get("dirty"):
+        problems.append(f"上次预检未通过 {r.get('blocked')} dirty={r.get('dirty')}")
+    if problems:
+        print("[BLOCKED] RECEIPT_FAILED: " + "；".join(problems) + "，重跑预检")
         return 1
     print(f"receipt OK head={head[:12]} profile={r['profile']}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

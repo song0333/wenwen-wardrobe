@@ -20,6 +20,7 @@ jobs:
       - name: Check PR body links issue and project
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY'
           import os, re, sys
@@ -29,6 +30,9 @@ jobs:
               missing.append("Issue 关联（Closes #编号 合入自动关闭，或 Refs #编号 只关联）")
           if "关联 Issue 和 Project" not in body:
               missing.append("「关联 Issue 和 Project」段标题")
+          head = os.environ.get("PR_HEAD") or ""
+          if not ((head and (head in body or head[:7] in body)) and re.search(r"preflight|预检", body, re.I) and "profile" in body.lower()):
+              missing.append("预检锚点（PR 正文须含绑定当前 head 的 preflight 记录与 profile，Issue #454）")
           if "users/song0333/projects/1" not in body and "文文衣橱计划" not in body:
               missing.append("Project「文文衣橱计划」链接或名称")
           if missing:

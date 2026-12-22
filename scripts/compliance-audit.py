@@ -17,6 +17,7 @@ import sys
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="song0333/wenwen-wardrobe")
+    ap.add_argument("--pr", type=int, help="只审计指定 PR")
     args = ap.parse_args()
     out = subprocess.run(
         ["gh", "pr", "list", "--repo", args.repo, "--state", "open",
@@ -26,6 +27,8 @@ def main():
         print(f"[BLOCKED] AUDIT_ERROR: gh 查询失败 {out.stderr.strip()[:200]}")
         return 2
     prs = json.loads(out.stdout)
+    if args.pr:
+        prs = [x for x in prs if x["number"] == args.pr]
     if not prs:
         print("compliance audit PASS: 无开放 PR")
         return 0
@@ -34,7 +37,7 @@ def main():
         head, body = pr["headRefOid"], pr["body"] or ""
         short = head[:7]
         anchored = short in body or head in body
-        has_record = bool(re.search(r"tona|preflight|预检", body, re.I))
+        has_record = bool(re.search(r"preflight|预检", body, re.I)) and "profile" in body.lower()
         ok = anchored and has_record
         print(f"PR #{pr['number']} head={short} anchor={'OK' if anchored else 'STALE/MISSING'} "
               f"record={'OK' if has_record else 'MISSING'} -> {'PASS' if ok else 'BLOCKED'}")
