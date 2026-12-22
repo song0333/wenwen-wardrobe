@@ -1,0 +1,137 @@
+name: Record screenshots
+
+# 统一录截图入口（Issue #451）：只从 main 触发，artifact 回传，不回写。
+on:
+  workflow_dispatch:
+    inputs:
+      target_kind:
+        type: choice
+        options: [pr, branch]
+        required: true
+      target:
+        type: string
+        required: true
+        description: PR number or branch name in this repository
+      scope:
+        type: choice
+        options: [all, page]
+        required: true
+        default: all
+      page:
+        type: choice
+        options: ["", "今日", "衣橱", "搭配", "试穿", "录入", "设置", "风格", "组件"]
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: wenwen-record-screenshots
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record screenshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TZ: Asia/Shanghai
+      LANG: zh_CN.UTF-8
+    steps:
+      - name: Require main ref and resolve target SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_KIND: ${{ inputs.target_kind }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "::error::record-screenshots only runs from main ref (got ${{ github.ref }})"
+            exit 1
+          fi
+          if [ "$TARGET_KIND" = "pr" ]; then
+            case "$TARGET" in *[!0-9]*|"") echo "::error::PR target must be a number"; exit 1;; esac
+            gh api "repos/${{ github.repository }}/pulls/$TARGET" > /tmp/pr.json
+            python3 - <<'PY'
+          import json, os, sys
+          pr = json.load(open("/tmp/pr.json"))
+          if pr["state"] != "open" or pr["merged_at"]:
+              sys.exit("::error::PR must be open and unmerged")
+          if pr["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"]:
+              sys.exit("::error::fork PR heads are not supported")
+          open(os.environ["GITHUB_ENV"], "a").write(
+              f"TARGET_SHA={pr['head']['sha']}\nTARGET_REF={pr['head']['ref']}\n")
+          PY
+          else
+            case "$TARGET" in main|"") echo "::error::branch target must be a non-default branch"; exit 1;; esac
+            SHA=$(gh api "repos/${{ github.repository }}/branches/$TARGET" --jq .commit.sha)
+            echo "TARGET_SHA=$SHA" >> "$GITHUB_ENV"
+            echo "TARGET_REF=$TARGET" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify checkout SHA and save baselines
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          mkdir -p /tmp/record-before /tmp/record-out
+          cp app/src/test/screenshots/*.png /tmp/record-before/
+          ls /tmp/record-before/*.png | wc -l
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Record baselines
+        env:
+          SCOPE: ${{ inputs.scope }}
+          PAGE: ${{ inputs.page }}
+        run: |
+          set -euo pipefail
+          if [ "$SCOPE" = "page" ]; then
+            if [ -z "$PAGE" ]; then echo "::error::page scope requires page"; exit 1; fi
+            TESTS=$(python3 -c "
+          import json
+          d=json.load(open('docs/screenshot-baseline/catalog.json'))['images']
+          print(' '.join('--tests com.wenwen.wardrobe.'+i['producer'] for i in d if i['group']=='$PAGE'))")
+            if [ -z "$TESTS" ]; then echo "::error::unknown page group $PAGE"; exit 1; fi
+            # shellcheck disable=SC2086
+            ./gradlew :app:recordRoborazziDebug $TESTS --no-daemon --no-build-cache --rerun-tasks
+          else
+            rm app/src/test/screenshots/*.png
+            ./gradlew :app:recordRoborazziDebug \
+              --tests "com.wenwen.wardrobe.ScreenshotTest" \
+              --tests "com.wenwen.wardrobe.AsyncPhotoScreenshotTest" \
+              --no-daemon --no-build-cache --rerun-tasks
+          fi
+      - name: Verify target head unchanged and build report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_KIND: ${{ inputs.target_kind }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_KIND" = "pr" ]; then
+            NOW=$(gh api "repos/${{ github.repository }}/pulls/$TARGET" --jq .head.sha)
+          else
+            NOW=$(gh api "repos/${{ github.repository }}/branches/$TARGET" --jq .commit.sha)
+          fi
+          if [ "$NOW" != "$TARGET_SHA" ]; then
+            echo "::error::target head moved $TARGET_SHA -> $NOW, artifact is stale, re-record"
+            exit 1
+          fi
+          python3 scripts/record-report.py --before /tmp/record-before \
+            --after app/src/test/screenshots --scope "${{ inputs.scope }}" \
+            --page "${{ inputs.page }}" --target-sha "$TARGET_SHA" --out /tmp/record-out
+          echo "run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} workflow_sha=${{ github.sha }} target_ref=$TARGET_REF" > /tmp/record-out/metadata.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: record-screenshots-${{ env.TARGET_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/record-out/
+          retention-days: 14
+          if-no-files-found: warn

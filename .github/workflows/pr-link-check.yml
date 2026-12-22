@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: pr-link-${{ github.ref }}
@@ -39,4 +40,29 @@ jobs:
               print("::error::PR 描述门禁失败，缺少：" + "；".join(missing) + "。请按 PR 模板补齐，并把 PR 加入 Project 设 In Progress。")
               sys.exit(1)
           print("PR body links issue and project.")
+          PY
+      - name: Workflow hygiene
+        # 禁止现造临时工作流（Issue #451）：record-*/tmp-* 新增/修改/重命名
+        # 拦截，删除允许，精确豁免 record-screenshots.yml。
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --paginate > /tmp/files.json
+          python3 - <<'PY'
+          import json, re, sys
+          files = json.load(open("/tmp/files.json"))
+          bad = []
+          for f in files:
+              for path in (f["filename"], f.get("previous_filename") or ""):
+                  if path == ".github/workflows/record-screenshots.yml":
+                      continue
+                  if re.match(r"\.github/workflows/(record-|tmp-).*\.ya?ml$", path):
+                      if f["status"] == "removed" and path == f["filename"]:
+                          continue
+                      bad.append(path)
+          if bad:
+              print("::error::禁止临时工作流 " + ", ".join(sorted(set(bad))) +
+                    "，录截图走 record-screenshots.yml 统一入口（Issue #451）")
+              sys.exit(1)
+          print("Workflow hygiene ok.")
           PY
