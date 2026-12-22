@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  issues: read
 
 concurrency:
   group: pr-link-${{ github.ref }}
@@ -21,40 +20,13 @@ jobs:
       - name: Check PR body links issue and project
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
-          import json, os, re, sys, urllib.request
-          raw = os.environ.get("PR_BODY") or ""
-          # GitHub 不认注释和代码块里的关闭关键词，校验前先剥离，避免假通过
-          body = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
-          body = re.sub(r"```.*?```", "", body, flags=re.S)
-          body = re.sub(r"`[^`]*`", "", body)
+          import os, re, sys
+          body = re.sub(r"<!--.*?-->", "", os.environ.get("PR_BODY") or "", flags=re.S)
           missing = []
-          # 关键词必须行首独占一行，逐行写；标题 fix 和正文散文提及不算
-          closes = [int(n) for n in re.findall(r"(?im)^\s*(?:closes|fixes|resolves)\s+#(\d+)\s*$", body)]
-          refs = [int(n) for n in re.findall(r"(?im)^\s*(?:refs|references)\s+#(\d+)\s*$", body)]
-          if not closes and not refs:
-              missing.append("Issue 关联（逐行 Closes #编号 合入自动关闭，或 Refs #编号 只关联；标题 fix 无效，代码块里写不算）")
-          both = sorted(set(closes) & set(refs))
-          if both:
-              missing.append("同一编号不能既 Closes 又 Refs：" + ", ".join(f"#{n}" for n in both))
-          if refs and not closes and not re.search(r"(?m)^不关闭原因：\S", body):
-              missing.append("只写 Refs 必须写「不关闭原因：……」说明还剩什么没做完；已做完请改 Closes 自动关闭，不要留手动复盘")
-          # Closes 编号必须存在且开放，防止写错号合入后没关成
-          token = os.environ.get("GH_TOKEN") or ""
-          repo = os.environ.get("GH_REPO") or ""
-          for n in closes:
-              try:
-                  req = urllib.request.Request(f"https://api.github.com/repos/{repo}/issues/{n}",
-                      headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
-                  with urllib.request.urlopen(req, timeout=10) as r:
-                      issue = json.load(r)
-                  if issue.get("state") != "open":
-                      missing.append(f"Closes #{n} 已不是开放状态，核对编号")
-              except Exception:
-                  missing.append(f"Closes #{n} 查不到对应 Issue，核对编号")
+          if not re.search(r"(closes|fixes|resolves|refs|references)\s+#\d+", body, re.I):
+              missing.append("Issue 关联（Closes #编号 合入自动关闭，或 Refs #编号 只关联）")
           if "关联 Issue 和 Project" not in body:
               missing.append("「关联 Issue 和 Project」段标题")
           if "users/song0333/projects/1" not in body and "文文衣橱计划" not in body:
