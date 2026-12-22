@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 令牌收敛第三步片 C 今日衣橱详情风格（Issue #425，Refs #329 #328）
+
+- 改了什么：按第二步锁定映射片 C 逐处替换 25 处：今日/洗牌/衣橱/详情/风格 5 文件内圆角 14dp 收敛到 Radius.cardSmall 16dp 或 Radius.smallSurface 12dp、间距 14dp 收敛到 Spacing.contentGap 16dp 或 Spacing.cardGap 12dp、图标 14dp 到 Size.iconSmall 16dp、lineHeight=14 裸 copy 同值取 Typography.labelLine。今日页在 local-screenshots 指纹输入内，指纹字段同步刷新、整屏图不重截（像素变化由 Roborazzi 基准逐张清单证明）。截图基准只重录预期变化张，四件套 166 一致。
+- 为什么改：用户 2026-12-22 裁决三步 1.0 前做完，映射锁定切分，片 0/A/B 已合入。
+- 影响页面：今日、洗牌、衣橱、单品详情、风格页松紧微调，361dp 截图逐张核对。合入不发版。未验证：荣耀真机整圈、140% 字体真机、片 D 与末片删档。
+- 谁确认：用户 2026-12-22 裁决与映射锁定。
+- 关联 PR：本 PR（Refs #425，不关闭）。
+
 ## 2026-12-22 令牌收敛第三步片 B 搭配试穿（Issue #425，Refs #329 #328）
 
 - 改了什么：按第二步锁定映射片 B 逐处替换 34 处：搭配/定版/选择/锁定抽屉/我的搭配/试穿 7 文件内圆角 14dp 收敛到 Radius.cardSmall 16dp 或 Radius.smallSurface 12dp、间距 14dp 收敛到 Spacing.contentGap 16dp 或 Spacing.cardGap 12dp、fontSize=14 收敛到 15sp body SemiBold 或 13sp caption、lineHeight=14 裸 copy 同值取 Typography.labelLine。截图基准按逐张差异清单只重录预期变化张，四件套 166 一致。

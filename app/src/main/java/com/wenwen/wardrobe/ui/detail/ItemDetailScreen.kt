@@ -342,7 +342,7 @@ fun ItemDetailScreen(
                             Row(
                                 Modifier.fillMaxWidth()
                                     .height(WenwenTokens.Spacing.minTouchTarget)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(WenwenTokens.Radius.cardSmall)
                                     .background(colors.surface)
                                     .clickable(role = Role.Button) {
                                         moreExpanded = !moreExpanded
@@ -377,7 +377,7 @@ fun ItemDetailScreen(
                         }
                         // 常搭为空整段不占位（方案 A），有已保存搭配才显。
                         if (data.combos.isNotEmpty()) {
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                             Text(
                                 "常搭组合",
                                 style = WenwenTokens.Typography.titleSmall.copy(
@@ -432,12 +432,12 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                         // 暂不参与推荐开关（Issue #342）：打开后今日推荐
                         // 与洗牌都不选它，衣橱里仍保留；切换即回写持久化。
                         Row(
                             Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(WenwenTokens.Radius.cardSmall)
                                 .background(colors.surface)
                                 .toggleable(
                                     value = data.excludeFromRecommendation,
@@ -501,7 +501,7 @@ fun ItemDetailScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                         PrimaryButton("用它搭一套") {
                             // 默认锁定本件：传本件 id 给宿主，
                             // 已删除不给 id、不假装跳转成功（P0-3）。
@@ -537,7 +537,7 @@ fun ItemDetailScreen(
                     )
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.chipSelected)
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 6.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -571,7 +571,7 @@ fun ItemDetailScreen(
                     .padding(bottom = navigationBarBottom + 100.dp)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.chipSelected)
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                    .padding(start = WenwenTokens.Spacing.cardGap, end = 6.dp, top = 6.dp, bottom = 6.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1127,7 +1127,7 @@ private fun DetailMultiPhoto(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.productCardBackground)
                         .border(
                             width = 2.dp,
@@ -1136,7 +1136,7 @@ private fun DetailMultiPhoto(
                             } else {
                                 colors.productCardBackground
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = WenwenTokens.Radius.smallSurface,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

@@ -342,7 +342,7 @@ private fun ShuffleDeck(
     }
 
     val outfit = controller.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap)) {
         if (warning != null) {
             Text(
                 warning,
@@ -583,7 +583,7 @@ private fun ShuffleDeck(
         }
         Text(
             notice ?: "左滑跳过 · 右滑喜欢",
-            style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+            style = WenwenTokens.Typography.labelLine,
             color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -733,7 +733,7 @@ private fun ShuffleHeroPhoto(
             )
             Text(
                 if (isDemo) "AI 试穿效果" else "本套单品",
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textPrimary,
                 maxLines = 1,
             )
@@ -1039,8 +1039,7 @@ private fun ShuffleItemStrip(
                 Text(
                     item.name,
                     // 设计图单品名字形高约 8.5，取 11 档，行高 14
-                    style = WenwenTokens.Typography.label.copy(
-                        lineHeight = 14.sp,
+                    style = WenwenTokens.Typography.labelLine.copy(
                         fontWeight = if (slot == selectedSlot) {
                             FontWeight.SemiBold
                         } else {
@@ -1127,8 +1126,7 @@ private fun ShuffleActionButton(
         Text(
             label,
             // 设计图标签字形高约 9，取 11 档，行高 14
-            style = WenwenTokens.Typography.label.copy(
-                lineHeight = 14.sp,
+            style = WenwenTokens.Typography.labelLine.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = colors.textPrimary,
