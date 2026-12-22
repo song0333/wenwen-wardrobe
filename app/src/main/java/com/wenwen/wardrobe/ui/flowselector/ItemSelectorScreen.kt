@@ -61,7 +61,9 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
@@ -589,7 +591,8 @@ private fun SelectorCard(
             }
             Text(
                 item.name,
-                style = WenwenTokens.Typography.micro,
+                style = WenwenTokens.Typography.micro
+                    .scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -614,14 +617,15 @@ private fun SelectorCard(
                 fontSize = 13.5.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-            ),
+            ).scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             item.statusLine,
-            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp)
+                .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,
         )
