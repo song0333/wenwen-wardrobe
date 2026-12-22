@@ -248,3 +248,105 @@ object WenwenTokens {
     object Radius {
         val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
         val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
+        val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
+        // 12dp 小面档正名（Issue #425 第三步片 0，第二步映射 M-05）：
+        // 原 searchField 一名只对搜索框，照片格/小控件收敛到 12dp 时
+        // 套搜索语义错位，故正名为小面档，搜索框同取本档，数值不变。
+        val smallSurface = RoundedCornerShape(12.dp) // 小面：搜索框、照片格、小控件，基准图实测约 12，不是胶囊全圆
+        val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
+    }
+
+    // ---------- 组件尺寸 ----------
+
+    object Size {
+        val primaryButtonHeight: Dp = 56.dp
+        val secondaryButtonHeight: Dp = 48.dp
+        val capsuleHeight: Dp = 36.dp
+        val searchFieldHeight: Dp = 33.dp // 基准图实测高 32.6，触摸区另按 44
+        val segmentedHeight: Dp = 40.dp
+        val tabIconSize: Dp = 24.dp
+        val tabCapsuleWidth: Dp = 64.dp
+        val tabCapsuleHeight: Dp = 36.dp
+        val iconGrid: Dp = 24.dp        // 图标绘制网格
+        val iconSmall: Dp = 16.dp       // 图标小档（Issue #425 第三步片 0）：图标本体小尺寸，14dp 图标收敛目标，与 18/20/24 梯队对齐，父级触摸区不变
+        const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
+    }
+
+    // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
+    object BottomBar {
+        val height: Dp = 64.dp          // 栏高
+        val bottomMargin: Dp = 12.dp    // 底距，总占用 76dp
+        val sideMargin: Dp = 16.dp      // 左右内缩
+        val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
+        val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
+        val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
+        val pillWidth: Dp = 56.dp       // 滑动药丸宽，罩住图标文字
+        val pillHeight: Dp = 52.dp      // 滑动药丸高
+        val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
+        // 底栏组件时长已迁入 Motion 语义令牌（Issue #389），
+        // 见 bottomBarPillMs 与 bottomBarPressMs，数值不变。
+        const val pressScale: Float = 0.95f    // 按下缩放
+        val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
+        val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
+        const val selectedScale: Float = 1.04f // 选中放大
+        // 中间加号总入口（Issue #291 方案 A）：四 Tab 五槽位，槽宽均分栏宽
+        val addButtonSize: Dp = 56.dp   // 加号圆钮直径
+        val addButtonProtrusion: Dp = 8.dp // 圆钮顶边高出栏体顶边
+        val addIconSize: Dp = 24.dp     // 加号本体
+        val addDotSize: Dp = 10.dp      // 待确认粉点直径
+        const val slotCount: Int = 5    // 今日/衣橱/加号/搭配/设置
+    }
+
+    // ---------- 动效 ----------
+
+    object Motion {
+        // 五档是全局首选时长，不是合法数值全集（Issue #385 裁决）：
+        // 新增普通动效优先选档；经语义审计登记的组件特定时长
+        // （底栏 160、书签 80x2、叠卡结算 180、搜索收放 180、
+        // 锁定抽屉移出 160）保留既有数值并在令牌层语义命名，
+        // 不为凑五档改观感。不同语义不得仅因数值相同共用同一
+        // 常量。框架默认动效单独登记不强替换。全部动画 spec 只经
+        // WenwenMotion 映射函数取用，页面不散写时长与曲线。
+        // MotionScheme 对接裁决（Issue #389）：五档映射 standard 档位，
+        // 页面只走 WenwenMotion 映射函数，不散用 MaterialTheme.motionScheme。
+        // durationFast/durationProgress 保留为公共预设，当前生产引用 0，
+        // 进度档仅真实进度调用时映射，不为制造引用强改链路。
+        const val durationFast: Int = 200       // standard 快速档公共预设
+        const val durationFeedback: Int = 240   // 喜欢反馈、今日提示淡入（洗牌结算归 #386 手势常量 180）
+        const val durationStandard: Int = 280   // standard 档；页面淡入单一入口（原 ENTER_FADE_MS 已收敛）
+        const val durationSwap: Int = 320       // 换一套等待与过渡
+        const val durationProgress: Int = 480   // standard 进度档公共预设
+        // 语义延迟令牌：MotionScheme 不管卡片入场错开延迟，保留登记，
+        // 当前生产引用 0，魔法时刻编排归 #348。
+        const val cardStagger: Int = 40         // 卡片入场错开延迟
+
+        // 组件特定时长（Issue #385 语义裁决，#389 迁入令牌层）：
+        // 数值与曲线沿用已验基线，不映射五档、不改手感。
+        const val bottomBarPillMs: Int = 160    // 底栏药丸短距离空间滑动，test.33 基线
+        const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
+        const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
+        const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
+        const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
+        const val drawerDismissMs: Int = 160    // 锁定抽屉移出
+
+        // 普通转场曲线用标准缓出，组件特定曲线逐项登记在本层，
+        // 页面不许自创。原 8 个未引用令牌
+        // 已按 #389 裁决处置：splashLoop（启动动图由资源自身控制）、
+        // sparkleLoop（无星光调用点）、easingSine（生产只用标准缓出）
+        // 已从运行时令牌删除，登记见 SPEC-CHANGELOG；手势弹簧归 #386。
+        val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        // 锁定抽屉移出专用曲线，沿用既有 FastOutLinearIn，不扩散。
+        val easingDrawerDismiss: Easing = FastOutLinearInEasing
+        // 锁定抽屉未达阈值回弹弹簧，沿用既有阻尼 1、刚度 600。
+        val springDrawerRebound: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 1f,
+            stiffness = 600f,
+        )
+        // expressive 反馈预设：只给锁定/喜欢/确认轻弹，默认不用，
+        // 当前生产引用 0，经 WenwenMotion.expressiveFeedbackSpec 取用。
+        val springFeedback: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 0.7f,
+            stiffness = 400f,
+        )
+    }
+}
