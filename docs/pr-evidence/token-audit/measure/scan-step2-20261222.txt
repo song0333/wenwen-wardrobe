@@ -1,0 +1,264 @@
+MAIN_KT 128 NON_THEME 123
+
+== ColorHex TOTAL 0 FILES 0
+ BYVAL []
+ BYFILE []
+
+== ColorNamed TOTAL 0 FILES 0
+ BYVAL []
+ BYFILE []
+
+== RoundedOld_firstarg TOTAL 115 FILES 23
+ BYVAL [('RoundedCornerShape(14.dp', 49), ('RoundedCornerShape(16.dp', 22), ('RoundedCornerShape(12.dp', 13), ('RoundedCornerShape(10.dp', 7), ('RoundedCornerShape(18.dp', 6), ('RoundedCornerShape(24.dp', 5), ('RoundedCornerShape(20.dp', 4), ('RoundedCornerShape(8.dp', 3), ('RoundedCornerShape(2.dp', 3), ('RoundedCornerShape(7.dp', 2), ('RoundedCornerShape(26.dp', 1)]
+ BYFILE [('PendingConfirmScreen.kt', 16), ('EditItemScreen.kt', 15), ('ItemDetailScreen.kt', 13), ('LockDrawerScreen.kt', 7), ('TryOnConfigImportUi.kt', 7), ('CaptureFlowScreen.kt', 6), ('ImportScreen.kt', 5), ('MyOutfitsScreen.kt', 5), ('ReminderUpdateAboutScreens.kt', 5), ('SettingsDetailCommon.kt', 5), ('FlowImportCommon.kt', 4), ('FlowSelectorCommon.kt', 4), ('FlowEditCommon.kt', 3), ('MatchScreen.kt', 3), ('ShuffleScreen.kt', 3), ('TagParamsComponents.kt', 3), ('TodayScreen.kt', 3), ('ItemSelectorScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 2), ('FinalizeScreen.kt', 1), ('TryOnScreen.kt', 1), ('WardrobeLongPressPreview.kt', 1), ('WardrobeScreen.kt', 1)]
+
+== RoundedAllArgs_any_dp_inside TOTAL 119 FILES 24
+ BYVAL [('RoundedCornerShape(14.dp)', 49), ('RoundedCornerShape(16.dp)', 22), ('RoundedCornerShape(12.dp)', 13), ('RoundedCornerShape(10.dp)', 7), ('RoundedCornerShape(18.dp)', 6), ('RoundedCornerShape(24.dp)', 5), ('RoundedCornerShape(20.dp)', 4), ('RoundedCornerShape(8.dp)', 3), ('RoundedCornerShape(2.dp)', 3), ('RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)', 2), ('RoundedCornerShape(7.dp)', 2), ('RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)', 2), ('RoundedCornerShape(26.dp)', 1)]
+ BYFILE [('PendingConfirmScreen.kt', 16), ('EditItemScreen.kt', 15), ('ItemDetailScreen.kt', 13), ('LockDrawerScreen.kt', 9), ('TryOnConfigImportUi.kt', 7), ('CaptureFlowScreen.kt', 6), ('ImportScreen.kt', 5), ('MyOutfitsScreen.kt', 5), ('ReminderUpdateAboutScreens.kt', 5), ('SettingsDetailCommon.kt', 5), ('FlowImportCommon.kt', 4), ('FlowSelectorCommon.kt', 4), ('FlowEditCommon.kt', 3), ('MatchScreen.kt', 3), ('ShuffleScreen.kt', 3), ('TagParamsComponents.kt', 3), ('TodayScreen.kt', 3), ('AddEntryDrawer.kt', 2), ('ItemSelectorScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 2), ('FinalizeScreen.kt', 1), ('TryOnScreen.kt', 1), ('WardrobeLongPressPreview.kt', 1), ('WardrobeScreen.kt', 1)]
+
+== RoundedDpValues TOTAL 123 FILES 24
+ BYVAL [('14.dp', 49), ('16.dp', 22), ('12.dp', 13), ('24.dp', 9), ('10.dp', 7), ('18.dp', 6), ('28.dp', 4), ('20.dp', 4), ('8.dp', 3), ('2.dp', 3), ('7.dp', 2), ('26.dp', 1)]
+ BYFILE [('PendingConfirmScreen.kt', 16), ('EditItemScreen.kt', 15), ('ItemDetailScreen.kt', 13), ('LockDrawerScreen.kt', 11), ('TryOnConfigImportUi.kt', 7), ('CaptureFlowScreen.kt', 6), ('ImportScreen.kt', 5), ('MyOutfitsScreen.kt', 5), ('ReminderUpdateAboutScreens.kt', 5), ('SettingsDetailCommon.kt', 5), ('AddEntryDrawer.kt', 4), ('FlowImportCommon.kt', 4), ('FlowSelectorCommon.kt', 4), ('FlowEditCommon.kt', 3), ('MatchScreen.kt', 3), ('ShuffleScreen.kt', 3), ('TagParamsComponents.kt', 3), ('TodayScreen.kt', 3), ('ItemSelectorScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 2), ('FinalizeScreen.kt', 1), ('TryOnScreen.kt', 1), ('WardrobeLongPressPreview.kt', 1), ('WardrobeScreen.kt', 1)]
+ RADIUS 14.dp n=49 files=15 [('EditItemScreen.kt', 10), ('PendingConfirmScreen.kt', 9), ('CaptureFlowScreen.kt', 5), ('ItemDetailScreen.kt', 4), ('FlowEditCommon.kt', 3), ('ReminderUpdateAboutScreens.kt', 3), ('FlowImportCommon.kt', 2), ('FlowSelectorCommon.kt', 2), ('ItemSelectorScreen.kt', 2), ('MyOutfitsScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 2), ('SettingsDetailCommon.kt', 2), ('FinalizeScreen.kt', 1), ('LockDrawerScreen.kt', 1), ('MatchScreen.kt', 1)]
+ RADIUS 16.dp n=22 files=8 [('ItemDetailScreen.kt', 5), ('EditItemScreen.kt', 4), ('ImportScreen.kt', 3), ('FlowImportCommon.kt', 2), ('FlowSelectorCommon.kt', 2), ('LockDrawerScreen.kt', 2), ('SettingsDetailCommon.kt', 2), ('TryOnConfigImportUi.kt', 2)]
+ RADIUS 12.dp n=13 files=6 [('ShuffleScreen.kt', 3), ('TagParamsComponents.kt', 3), ('TodayScreen.kt', 3), ('TryOnConfigImportUi.kt', 2), ('MatchScreen.kt', 1), ('WardrobeScreen.kt', 1)]
+ RADIUS 10.dp n=7 files=4 [('PendingConfirmScreen.kt', 3), ('LockDrawerScreen.kt', 2), ('MatchScreen.kt', 1), ('TryOnScreen.kt', 1)]
+ RADIUS 18.dp n=6 files=3 [('ItemDetailScreen.kt', 2), ('PendingConfirmScreen.kt', 2), ('ImportScreen.kt', 2)]
+ RADIUS 20.dp n=4 files=3 [('MyOutfitsScreen.kt', 2), ('EditItemScreen.kt', 1), ('WardrobeLongPressPreview.kt', 1)]
+ RADIUS 24.dp n=9 files=3 [('LockDrawerScreen.kt', 4), ('TryOnConfigImportUi.kt', 3), ('ItemDetailScreen.kt', 2)]
+Rounded multiline-open [('app/src/main/java/com/wenwen/wardrobe/ui/components/WenwenBottomBar.kt', 218)]
+
+== PaddingDp_old TOTAL 228 FILES 31
+ BYVAL [('padding(horizontal = 16.dp', 22), ('padding(horizontal = 10.dp', 16), ('padding(horizontal = 12.dp', 15), ('padding(8.dp', 15), ('padding(horizontal = 8.dp', 12), ('padding(horizontal = 14.dp', 10), ('padding(4.dp', 7), ('padding(12.dp', 7), ('padding(6.dp', 7), ('padding(horizontal = 20.dp', 5), ('padding(horizontal = 4.dp', 5), ('padding(10.dp', 5), ('padding(start = 12.dp', 4), ('padding(top = 6.dp', 4), ('padding(bottom = 16.dp', 3), ('padding(top = 52.dp', 3), ('padding(horizontal = 6.dp', 3), ('padding(bottom = navigationBarBottom + 16.dp', 3), ('padding(20.dp', 3), ('padding(16.dp', 3)]
+ BYFILE [('ItemDetailScreen.kt', 24), ('MyOutfitsScreen.kt', 22), ('TodayScreen.kt', 20), ('WardrobeScreen.kt', 18), ('MatchScreen.kt', 16), ('EditItemScreen.kt', 14), ('ImportScreen.kt', 13), ('ShuffleScreen.kt', 12), ('PendingConfirmScreen.kt', 11), ('TryOnScreen.kt', 10), ('TagParamsComponents.kt', 8), ('LockDrawerScreen.kt', 7), ('WardrobeLongPressPreview.kt', 7), ('ItemSelectorScreen.kt', 6), ('StyleScreen.kt', 5), ('CaptureFlowScreen.kt', 4), ('TryOnConfigImportUi.kt', 4), ('AddEntryDrawer.kt', 3), ('FinalizeScreen.kt', 3), ('SettingsScreen.kt', 3), ('SettingsDetailCommon.kt', 3), ('SharedComponents.kt', 2), ('FlowEditCommon.kt', 2), ('MuseImportComponents.kt', 2), ('WenwenApp.kt', 2), ('ReminderUpdateAboutScreens.kt', 2), ('FlowImportCommon.kt', 1), ('FlowSelectorCommon.kt', 1), ('MuseImportPreview.kt', 1), ('BackupThemeNotificationPrivacyScreens.kt', 1)]
+
+== SizeDp_old TOTAL 149 FILES 22
+ BYVAL [('.size(18.dp', 25), ('.size(20.dp', 16), ('.size(48.dp', 12), ('.size(16.dp', 11), ('.size(40.dp', 9), ('.size(22.dp', 9), ('.size(28.dp', 8), ('.size(56.dp', 8), ('.size(24.dp', 8), ('.size(64.dp', 6), ('.size(8.dp', 5), ('.size(36.dp', 3), ('.size(14.dp', 3), ('.size(72.dp', 3), ('.size(12.dp', 3), ('.size(17.dp', 2), ('.size(11.dp', 2), ('.size(15.dp', 2), ('.size(27.dp', 2), ('.size(5.dp', 1)]
+ BYFILE [('MatchScreen.kt', 17), ('ItemDetailScreen.kt', 15), ('TodayScreen.kt', 14), ('ShuffleScreen.kt', 12), ('WardrobeScreen.kt', 12), ('ImportScreen.kt', 11), ('PendingConfirmScreen.kt', 10), ('EditItemScreen.kt', 9), ('TryOnScreen.kt', 8), ('CaptureFlowScreen.kt', 7), ('LockDrawerScreen.kt', 7), ('MyOutfitsScreen.kt', 5), ('TagParamsComponents.kt', 5), ('SettingsDetailCommon.kt', 4), ('AddEntryDrawer.kt', 3), ('ItemSelectorScreen.kt', 2), ('StyleScreen.kt', 2), ('WardrobeLongPressPreview.kt', 2), ('WenwenPrimaryHeader.kt', 1), ('FinalizeScreen.kt', 1), ('FlowEditCommon.kt', 1), ('SettingsScreen.kt', 1)]
+
+== TweenMs_old TOTAL 0 FILES 0
+ BYVAL []
+ BYFILE []
+
+== AlphaOld TOTAL 41 FILES 13
+ BYVAL [('.copy(alpha = 0.55f)', 5), ('.copy(alpha = 0.88f)', 5), ('.copy(alpha = 0.45f)', 4), ('.copy(alpha = 0.35f)', 4), ('.copy(alpha = 0.92f)', 4), ('.copy(alpha = 0.95f)', 2), ('.copy(alpha = 0.28f)', 2), ('.copy(alpha = 0.7f)', 2), ('.copy(alpha = 0.08f)', 2), ('.copy(alpha = 0.22f)', 2), ('.copy(alpha = 0.38f)', 2), ('.copy(alpha = 0.4f)', 1), ('.copy(alpha = 0.82f)', 1), ('.copy(alpha = 0.78f)', 1), ('.copy(alpha = 0.94f)', 1), ('.copy(alpha = 0.40f)', 1), ('.copy(alpha = 0.85f)', 1), ('alpha = 1f', 1)]
+ BYFILE [('ShuffleScreen.kt', 11), ('TodayArtwork.kt', 8), ('TodayScreen.kt', 4), ('TryOnScreen.kt', 4), ('ItemDetailScreen.kt', 3), ('SharedComponents.kt', 2), ('MatchScreen.kt', 2), ('MyOutfitsScreen.kt', 2), ('AddEntryDrawer.kt', 1), ('EditItemScreen.kt', 1), ('MuseImportComponents.kt', 1), ('StyleScreen.kt', 1), ('WardrobeScreen.kt', 1)]
+
+== AlphaCopyOnly TOTAL 40 FILES 12
+ BYVAL [('.copy(alpha = 0.55f)', 5), ('.copy(alpha = 0.88f)', 5), ('.copy(alpha = 0.45f)', 4), ('.copy(alpha = 0.35f)', 4), ('.copy(alpha = 0.92f)', 4), ('.copy(alpha = 0.95f)', 2), ('.copy(alpha = 0.28f)', 2), ('.copy(alpha = 0.7f)', 2), ('.copy(alpha = 0.08f)', 2), ('.copy(alpha = 0.22f)', 2), ('.copy(alpha = 0.38f)', 2), ('.copy(alpha = 0.4f)', 1), ('.copy(alpha = 0.82f)', 1), ('.copy(alpha = 0.78f)', 1), ('.copy(alpha = 0.94f)', 1), ('.copy(alpha = 0.40f)', 1), ('.copy(alpha = 0.85f)', 1)]
+ BYFILE [('ShuffleScreen.kt', 11), ('TodayArtwork.kt', 8), ('TodayScreen.kt', 4), ('TryOnScreen.kt', 4), ('ItemDetailScreen.kt', 3), ('SharedComponents.kt', 2), ('MatchScreen.kt', 2), ('MyOutfitsScreen.kt', 2), ('AddEntryDrawer.kt', 1), ('EditItemScreen.kt', 1), ('MuseImportComponents.kt', 1), ('StyleScreen.kt', 1)]
+
+== DpLiteral TOTAL 1204 FILES 36
+ BYVAL [('8.dp', 168), ('12.dp', 109), ('10.dp', 93), ('14.dp', 93), ('16.dp', 90), ('6.dp', 76), ('4.dp', 68), ('1.dp', 59), ('18.dp', 40), ('20.dp', 39), ('48.dp', 36), ('2.dp', 35), ('24.dp', 29), ('28.dp', 18), ('22.dp', 18), ('7.dp', 16), ('13.dp', 16), ('5.dp', 14), ('44.dp', 12), ('56.dp', 12)]
+ BYFILE [('PendingConfirmScreen.kt', 107), ('ItemDetailScreen.kt', 104), ('EditItemScreen.kt', 94), ('TodayScreen.kt', 86), ('MatchScreen.kt', 85), ('WardrobeScreen.kt', 83), ('ImportScreen.kt', 78), ('ShuffleScreen.kt', 58), ('MyOutfitsScreen.kt', 50), ('CaptureFlowScreen.kt', 46), ('LockDrawerScreen.kt', 43), ('TagParamsComponents.kt', 41), ('TryOnScreen.kt', 40), ('TryOnConfigImportUi.kt', 39), ('FinalizeScreen.kt', 28), ('StyleScreen.kt', 28), ('SettingsDetailCommon.kt', 26), ('ItemSelectorScreen.kt', 21), ('WardrobeLongPressPreview.kt', 21), ('ReminderUpdateAboutScreens.kt', 18), ('AddEntryDrawer.kt', 15), ('SettingsScreen.kt', 15), ('SharedComponents.kt', 10), ('FlowImportCommon.kt', 10), ('BackupThemeNotificationPrivacyScreens.kt', 10), ('FlowEditCommon.kt', 9), ('FlowSelectorCommon.kt', 9), ('MuseImportComponents.kt', 7), ('OutfitComponents.kt', 4), ('WenwenBottomBar.kt', 4)]
+
+== SpLiteral TOTAL 202 FILES 22
+ BYVAL [('12.sp', 31), ('14.sp', 31), ('13.sp', 21), ('16.sp', 20), ('18.sp', 20), ('17.sp', 13), ('19.sp', 12), ('20.sp', 8), ('22.sp', 8), ('13.5.sp', 7), ('15.sp', 6), ('10.5.sp', 5), ('11.sp', 4), ('10.sp', 3), ('12.5.sp', 3), ('24.sp', 2), ('17.5.sp', 2), ('23.sp', 1), ('26.sp', 1), ('32.sp', 1)]
+ BYFILE [('ItemDetailScreen.kt', 25), ('MatchScreen.kt', 23), ('TryOnConfigImportUi.kt', 19), ('EditItemScreen.kt', 18), ('ImportScreen.kt', 18), ('TryOnScreen.kt', 15), ('LockDrawerScreen.kt', 12), ('WardrobeScreen.kt', 12), ('StyleScreen.kt', 10), ('ItemSelectorScreen.kt', 9), ('SettingsDetailCommon.kt', 9), ('ReminderUpdateAboutScreens.kt', 6), ('ShuffleScreen.kt', 6), ('FinalizeScreen.kt', 5), ('WardrobeLongPressPreview.kt', 4), ('FlowEditCommon.kt', 2), ('MyOutfitsScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 2), ('TodayScreen.kt', 2), ('FlowImportCommon.kt', 1), ('FlowSelectorCommon.kt', 1), ('UpdateDialog.kt', 1)]
+ SP 14.sp n=31 files=11 class={'lineHeight': 22, 'fontSize': 9} byfile=[('TryOnScreen.kt', 10), ('MatchScreen.kt', 6), ('ShuffleScreen.kt', 4), ('EditItemScreen.kt', 2), ('FinalizeScreen.kt', 2), ('ImportScreen.kt', 2), ('LockDrawerScreen.kt', 1), ('SettingsDetailCommon.kt', 1), ('TodayScreen.kt', 1), ('TryOnConfigImportUi.kt', 1), ('WardrobeScreen.kt', 1)]
+   14sp lineHeight EditItemScreen.kt 846 fontSize = 11.sp, lineHeight = 14.sp,
+   14sp lineHeight EditItemScreen.kt 1087 fontSize = 11.sp, lineHeight = 14.sp,
+   14sp fontSize FinalizeScreen.kt 369 fontSize = 14.sp,
+   14sp fontSize FinalizeScreen.kt 419 fontSize = 14.sp,
+   14sp lineHeight LockDrawerScreen.kt 504 style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+   14sp lineHeight ImportScreen.kt 597 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight ImportScreen.kt 736 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp fontSize MatchScreen.kt 241 style = WenwenTokens.Typography.caption.copy(fontSize = 14.sp),
+   14sp fontSize MatchScreen.kt 516 fontSize = 14.sp,
+   14sp fontSize MatchScreen.kt 591 fontSize = 14.sp,
+   14sp fontSize MatchScreen.kt 688 fontSize = 14.sp,
+   14sp fontSize MatchScreen.kt 783 fontSize = 14.sp,
+   14sp fontSize MatchScreen.kt 1036 fontSize = 14.sp,
+   14sp lineHeight SettingsDetailCommon.kt 240 style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+   14sp lineHeight ShuffleScreen.kt 586 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight ShuffleScreen.kt 736 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight ShuffleScreen.kt 1043 lineHeight = 14.sp,
+   14sp lineHeight ShuffleScreen.kt 1131 lineHeight = 14.sp,
+   14sp lineHeight TodayScreen.kt 326 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp fontSize TryOnConfigImportUi.kt 299 fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+   14sp lineHeight TryOnScreen.kt 1044 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight TryOnScreen.kt 1052 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight TryOnScreen.kt 1158 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+   14sp lineHeight TryOnScreen.kt 1168 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight TryOnScreen.kt 1342 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight TryOnScreen.kt 1497 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+   14sp lineHeight TryOnScreen.kt 1558 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight TryOnScreen.kt 1618 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+   14sp lineHeight TryOnScreen.kt 1660 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp)
+   14sp lineHeight TryOnScreen.kt 1727 style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+   14sp lineHeight WardrobeScreen.kt 1598 fontSize = 11.sp, lineHeight = 14.sp,
+ SP 12.sp n=31 files=14 class={'fontSize': 30, 'lineHeight': 1} byfile=[('TryOnConfigImportUi.kt', 6), ('EditItemScreen.kt', 4), ('FinalizeScreen.kt', 3), ('ItemSelectorScreen.kt', 3), ('LockDrawerScreen.kt', 3), ('ItemDetailScreen.kt', 2), ('SettingsDetailCommon.kt', 2), ('WardrobeLongPressPreview.kt', 2), ('FlowEditCommon.kt', 1), ('FlowImportCommon.kt', 1), ('FlowSelectorCommon.kt', 1), ('ReminderUpdateAboutScreens.kt', 1), ('ShuffleScreen.kt', 1), ('WardrobeScreen.kt', 1)]
+ SP 16.sp n=20 files=10 class={'lineHeight': 18, 'fontSize': 2} byfile=[('ItemDetailScreen.kt', 7), ('ImportScreen.kt', 3), ('EditItemScreen.kt', 2), ('WardrobeLongPressPreview.kt', 2), ('FlowEditCommon.kt', 1), ('ItemSelectorScreen.kt', 1), ('LockDrawerScreen.kt', 1), ('StyleScreen.kt', 1), ('TryOnConfigImportUi.kt', 1), ('WardrobeScreen.kt', 1)]
+ SP 18.sp n=20 files=9 class={'lineHeight': 20} byfile=[('TryOnScreen.kt', 5), ('ImportScreen.kt', 3), ('StyleScreen.kt', 3), ('ItemDetailScreen.kt', 2), ('EditItemScreen.kt', 2), ('MatchScreen.kt', 2), ('BackupThemeNotificationPrivacyScreens.kt', 1), ('SettingsDetailCommon.kt', 1), ('TryOnConfigImportUi.kt', 1)]
+ SP 13.sp n=21 files=10 class={'lineHeight': 7, 'fontSize': 14} byfile=[('ReminderUpdateAboutScreens.kt', 4), ('WardrobeScreen.kt', 4), ('EditItemScreen.kt', 3), ('ItemSelectorScreen.kt', 3), ('MatchScreen.kt', 2), ('ItemDetailScreen.kt', 1), ('LockDrawerScreen.kt', 1), ('ShuffleScreen.kt', 1), ('TodayScreen.kt', 1), ('TryOnConfigImportUi.kt', 1)]
+ SP 15.sp n=6 files=3 class={'fontSize': 4, 'lineHeight': 2} byfile=[('TryOnConfigImportUi.kt', 3), ('MatchScreen.kt', 2), ('SettingsDetailCommon.kt', 1)]
+ SP 17.sp n=13 files=8 class={'fontSize': 3, 'lineHeight': 10} byfile=[('ItemDetailScreen.kt', 3), ('MatchScreen.kt', 2), ('TryOnConfigImportUi.kt', 2), ('WardrobeScreen.kt', 2), ('LockDrawerScreen.kt', 1), ('ImportScreen.kt', 1), ('ReminderUpdateAboutScreens.kt', 1), ('SettingsDetailCommon.kt', 1)]
+ SP 11.sp n=4 files=2 class={'fontSize': 4} byfile=[('EditItemScreen.kt', 2), ('WardrobeScreen.kt', 2)]
+
+fontSize= bare TOTAL 92 [('12', 30), ('13', 14), ('14', 9), ('13.5', 7), ('10.5', 5), ('11', 4), ('15', 4), ('17', 3), ('10', 3), ('19', 3), ('12.5', 3), ('16', 2), ('17.5', 2), ('26', 1), ('11.5', 1), ('28', 1)] files 19
+lineHeight= bare TOTAL 110 [('14', 22), ('18', 20), ('16', 18), ('17', 10), ('19', 9), ('20', 8), ('22', 8), ('13', 7), ('24', 2), ('15', 2), ('23', 1), ('32', 1), ('21', 1), ('12', 1)] files 18
+
+== durationMillis= TOTAL 0 FILES 0
+ BYVAL []
+ BYFILE []
+
+== delay( TOTAL 9 FILES 6
+ BYVAL [('delay(5000', 4), ('delay(6', 1), ('delay(1000', 1), ('delay(2500', 1), ('delay(350', 1), ('delay(100', 1)]
+ BYFILE [('WenwenApp.kt', 4), ('ItemDetailScreen.kt', 1), ('EditItemScreen.kt', 1), ('FinalizeScreen.kt', 1), ('WenwenShell.kt', 1), ('TodayScreen.kt', 1)]
+   ItemDetailScreen.kt 161 delay(5000 delay(5000)
+   EditItemScreen.kt 190 delay(6 delay(6_000)
+   FinalizeScreen.kt 162 delay(1000 delay(1000)
+   WenwenApp.kt 492 delay(5000 delay(5000)
+   WenwenApp.kt 868 delay(5000 delay(5000)
+   WenwenApp.kt 954 delay(5000 delay(5000)
+   WenwenApp.kt 4557 delay(2500 delay(2500)
+   WenwenShell.kt 62 delay(350 kotlinx.coroutines.delay(350)
+   TodayScreen.kt 515 delay(100 delay(100)
+
+== animate* tween/keyframes/spring bare TOTAL 0 FILES 0
+ BYVAL []
+ BYFILE []
+
+== Motion refs TOTAL 19 FILES 7
+ BYVAL [('WenwenMotion.todayCardSettleSpec', 4), ('WenwenMotion.bottomBarPressSpec', 2), ('WenwenMotion.currentScheme', 2), ('WenwenMotion.pageEnterSpec', 2), ('WenwenMotion.bookmarkPulseSpec', 2), ('WenwenMotion.searchCapsuleSpec', 2), ('WenwenMotion.bottomBarPillSpec', 1), ('WenwenMotion.drawerDismissSpec', 1), ('WenwenMotion.drawerReboundSpec', 1), ('WenwenMotion.shuffleCardSettleSpec', 1), ('WenwenMotion.noticeFadeSpec', 1)]
+ BYFILE [('TodayScreen.kt', 8), ('WenwenBottomBar.kt', 3), ('LockDrawerScreen.kt', 2), ('WenwenApp.kt', 2), ('WardrobeScreen.kt', 2), ('WenwenTransitions.kt', 1), ('ShuffleScreen.kt', 1)]
+   WenwenBottomBar.kt 150 WenwenMotion.bottomBarPressSpec animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
+   WenwenBottomBar.kt 200 WenwenMotion.bottomBarPillSpec animationSpec = WenwenMotion.bottomBarPillSpec(reduceMotion),
+   WenwenBottomBar.kt 252 WenwenMotion.bottomBarPressSpec animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
+   LockDrawerScreen.kt 156 WenwenMotion.drawerDismissSpec animationSpec = WenwenMotion.drawerDismissSpec(),
+   LockDrawerScreen.kt 167 WenwenMotion.drawerReboundSpec animationSpec = WenwenMotion.drawerReboundSpec(),
+   WenwenApp.kt 3767 WenwenMotion.currentScheme val motionScheme = WenwenMotion.currentScheme()
+   WenwenApp.kt 3781 WenwenMotion.pageEnterSpec enterAlpha.animateTo(1f, WenwenMotion.pageEnterSpec(motionScheme, reduceMotion))
+   WenwenTransitions.kt 13 WenwenMotion.pageEnterSpec * WenwenMotion.pageEnterSpec 取用，曲线标准缓出。
+   ShuffleScreen.kt 322 WenwenMotion.shuffleCardSettleSpec animationSpec = WenwenMotion.shuffleCardSettleSpec(),
+   TodayScreen.kt 753 WenwenMotion.noticeFadeSpec animationSpec = WenwenMotion.noticeFadeSpec(
+   TodayScreen.kt 754 WenwenMotion.currentScheme WenwenMotion.currentScheme(),
+   TodayScreen.kt 871 WenwenMotion.bookmarkPulseSpec scale.animateTo(1.25f, animationSpec = WenwenMotion.bookmarkPulseSpec())
+   TodayScreen.kt 872 WenwenMotion.bookmarkPulseSpec scale.animateTo(1f, animationSpec = WenwenMotion.bookmarkPulseSpec())
+   TodayScreen.kt 1010 WenwenMotion.todayCardSettleSpec animationSpec = WenwenMotion.todayCardSettleSpec(),
+   TodayScreen.kt 1094 WenwenMotion.todayCardSettleSpec animate(from, 0f, animationSpec = WenwenMotion.todayCardSettleSpec()) { v, _ ->
+   TodayScreen.kt 1101 WenwenMotion.todayCardSettleSpec animate(from, target, animationSpec = WenwenMotion.todayCardSettleSpec()) { v, _ ->
+   TodayScreen.kt 1116 WenwenMotion.todayCardSettleSpec animate(from, 0f, animationSpec = WenwenMotion.todayCardSettleSpec()) { v, _ ->
+   WardrobeScreen.kt 125 WenwenMotion.searchCapsuleSpec // （Issue #389），spec 经 WenwenMotion.searchCapsuleSpec 取用，
+   WardrobeScreen.kt 243 WenwenMotion.searchCapsuleSpec animationSpec = WenwenMotion.searchCapsuleSpec(reduceMotion),
+
+== duration constants refs TOTAL 20 FILES 11
+ BYVAL [('durationMs', 7), ('durationSwap', 3), ('ANIMATOR_DURATION_SCALE', 3), ('MAX_DURATION_MS', 2), ('durationStandard', 2), ('drawerDismissMs', 1), ('cardSettleMs', 1), ('searchCapsuleMs', 1)]
+ BYFILE [('AnalyticsStore.kt', 6), ('WenwenApp.kt', 4), ('WenwenTransitions.kt', 2), ('AnalyticsEvent.kt', 1), ('FlowSelectorModels.kt', 1), ('CardGesture.kt', 1), ('MatchScreen.kt', 1), ('ShuffleScreen.kt', 1), ('TodayScreen.kt', 1), ('TryOnScreen.kt', 1), ('WardrobeScreen.kt', 1)]
+   AnalyticsEvent.kt 143 durationMs val durationMs: Long? = null,
+   AnalyticsStore.kt 38 durationMs @androidx.room.ColumnInfo(name = "duration_ms") val durationMs: Long?,
+   AnalyticsStore.kt 125 durationMs val duration = event.durationMs?.takeIf { it in 0..MAX_DURATION_MS }
+   AnalyticsStore.kt 125 MAX_DURATION_MS val duration = event.durationMs?.takeIf { it in 0..MAX_DURATION_MS }
+   AnalyticsStore.kt 137 durationMs durationMs = duration,
+   AnalyticsStore.kt 192 durationMs .put("duration_ms", event.durationMs ?: JSONObject.NULL)
+   AnalyticsStore.kt 222 MAX_DURATION_MS private const val MAX_DURATION_MS = 24L * 60 * 60 * 1000
+   FlowSelectorModels.kt 571 drawerDismissMs // 移出时长已迁入令牌层 Motion.drawerDismissMs（Issue #389）。
+   CardGesture.kt 23 cardSettleMs // 结算时长已迁入令牌层 Motion.cardSettleMs（Issue #389）。
+   MatchScreen.kt 411 durationSwap delay(WenwenTokens.Motion.durationSwap.toLong())
+   WenwenApp.kt 296 durationMs durationMs: Long? = null,
+   WenwenApp.kt 299 durationMs analyticsLogger?.log(AnalyticsEvent(name, props, durationMs))
+   WenwenApp.kt 2614 ANIMATOR_DURATION_SCALE Settings.Global.ANIMATOR_DURATION_SCALE,
+   WenwenApp.kt 2641 ANIMATOR_DURATION_SCALE Settings.Global.ANIMATOR_DURATION_SCALE,
+   WenwenTransitions.kt 11 durationStandard * 时静态切换。淡入时长单一入口是令牌 durationStandard 280ms
+   WenwenTransitions.kt 36 durationStandard if (reduceMotion) 0 else WenwenTokens.Motion.durationStandard
+   ShuffleScreen.kt 244 ANIMATOR_DURATION_SCALE Settings.Global.ANIMATOR_DURATION_SCALE,
+   TodayScreen.kt 458 durationSwap delay(WenwenTokens.Motion.durationSwap.toLong())
+   TryOnScreen.kt 981 durationSwap delay(WenwenTokens.Motion.durationSwap.toLong())
+   WardrobeScreen.kt 124 searchCapsuleMs // 搜索胶囊收放时长已迁入令牌层 Motion.searchCapsuleMs
+
+lightColors lines=15 files=6
+   MatchScreen.kt 750 WenwenTokens.lightColors.textPrimary.copy(alpha = 0.82f),
+   MatchScreen.kt 759 tint = WenwenTokens.lightColors.onPrimaryButton,
+   MatchScreen.kt 769 color = WenwenTokens.lightColors.onPrimaryButton,
+   MatchScreen.kt 1085 WenwenTokens.lightColors.textPrimary
+   ShuffleScreen.kt 924 WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+   ShuffleScreen.kt 1010 WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+   StyleScreen.kt 243 val photo = WenwenTokens.lightColors
+   TodayArtwork.kt 14 val photo = WenwenTokens.lightColors
+   TodayArtwork.kt 29 val photo = WenwenTokens.lightColors
+   TodayArtwork.kt 181 val photo = WenwenTokens.lightColors
+   TodayScreen.kt 1498 tint = WenwenTokens.lightColors.textPrimary,
+   TryOnScreen.kt 1330 val photo = WenwenTokens.lightColors
+   TryOnScreen.kt 1543 tint = WenwenTokens.lightColors.onPrimaryButton,
+   TryOnScreen.kt 1612 color = WenwenTokens.lightColors.onPrimaryButton,
+   TryOnScreen.kt 1620 color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = 0.85f),
+
+darkColors lines=9 files=6
+   CaptureFlowScreen.kt 517 .background(WenwenTokens.darkColors.surface)
+   CaptureFlowScreen.kt 539 color = WenwenTokens.darkColors.textSecondary,
+   CaptureFlowScreen.kt 571 color = WenwenTokens.darkColors.textSecondary,
+   CaptureFlowScreen.kt 586 color = WenwenTokens.darkColors.textPrimary,
+   MatchScreen.kt 85 if (LocalWenwenColors.current.surface == WenwenTokens.darkColors.surface) {
+   ShuffleScreen.kt 628 if (colors == WenwenTokens.darkColors) {
+   StyleScreen.kt 293 val dark = colors == WenwenTokens.darkColors
+   TodayScreen.kt 977 val dark = colors.pageBackground == WenwenTokens.darkColors.pageBackground
+   TryOnScreen.kt 1189 val isDark = colors == WenwenTokens.darkColors
+
+alpha values [('.copy(alpha = 0.55f)', 5), ('.copy(alpha = 0.88f)', 5), ('.copy(alpha = 0.45f)', 4), ('.copy(alpha = 0.35f)', 4), ('.copy(alpha = 0.92f)', 4), ('.copy(alpha = 0.95f)', 2), ('.copy(alpha = 0.28f)', 2), ('.copy(alpha = 0.7f)', 2), ('.copy(alpha = 0.08f)', 2), ('.copy(alpha = 0.22f)', 2), ('.copy(alpha = 0.38f)', 2), ('.copy(alpha = 0.4f)', 1), ('.copy(alpha = 0.82f)', 1), ('.copy(alpha = 0.78f)', 1), ('.copy(alpha = 0.94f)', 1), ('.copy(alpha = 0.40f)', 1), ('.copy(alpha = 0.85f)', 1)]
+
+=== DesignTokens radius/typography/motion lines
+37 val iconBackground: Color,      // 图标底
+40 val primaryButton: Color,       // 主按钮底
+46 val tabSelectedCapsule: Color,  // 旧底部导航选中胶囊，底栏定版后保留兼容
+47 val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
+48 val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
+49 val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
+50 val bottomBarPill: Color,       // 底栏滑动药丸，亮驼棕暗蜜桃半透明
+51 val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
+52 val bottomBarAdd: Color,        // 底栏中间加号圆钮底，驼棕（Issue #291）
+54 val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
+55 val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
+56 val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
+142 object Typography {
+143 val titleLarge = TextStyle(     // 页面标题，例如今日搭配、我的衣橱
+148 val titleSmall = TextStyle(     // 卡片标题、单品名
+153 val body = TextStyle(           // 按钮文字、列表主信息
+162 val bodySmall = TextStyle(      // 次级按钮与计数文字，14sp
+167 val caption = TextStyle(        // 颜色、说明文字
+172 val label = TextStyle(          // 角标、图片内标注、Tab 标签
+177 val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
+182 val nano = TextStyle(           // 设计图更小字档
+189 val headerPrimaryTitle = TextStyle(   // 一级标题，今日/衣橱/搭配/设置
+195 val headerPrimarySubtitle = TextStyle( // 一级副标题一行，沿衣橱现值 11.5/15
+201 val headerSecondaryTitle = TextStyle(  // 二级标题居中，衬线 17sp
+207 val headerSecondarySubtitle = TextStyle( // 二级副题居中，沿三套现值 10.5/14
+219 object Header {
+222 val primaryContentHeight: Dp = 56.dp // 一级内容区高，总高 64
+223 val secondaryTitleRowHeight: Dp = 44.dp // 二级标题行高，顶栏总高 52
+224 val secondarySubtitleGap: Dp = 14.dp // 二级副题到内容区统一间距
+234 object Spacing {
+235 val pageMargin: Dp = 20.dp      // 页面左右边距，曲面边缘不放关键内容
+236 val cardGap: Dp = 12.dp         // 卡片间距
+237 val sectionGap: Dp = 24.dp      // 区块间距
+238 val gridColumnGap: Dp = 10.dp   // 衣橱三列网格列间距
+244 object Radius {
+245 val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
+246 val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
+250 val cardMedium = RoundedCornerShape(14.dp)  // 中卡、编辑字段行、照片格
+251 val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
+252 val searchField = RoundedCornerShape(12.dp) // 搜索框，基准图实测圆角约 12，不是胶囊全圆
+253 val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
+259 val primaryButtonHeight: Dp = 56.dp
+260 val secondaryButtonHeight: Dp = 48.dp
+261 val capsuleHeight: Dp = 36.dp
+262 val searchFieldHeight: Dp = 33.dp // 基准图实测高 32.6，触摸区另按 44
+263 val segmentedHeight: Dp = 40.dp
+264 val tabIconSize: Dp = 24.dp
+265 val tabCapsuleWidth: Dp = 64.dp
+266 val tabCapsuleHeight: Dp = 36.dp
+267 val iconGrid: Dp = 24.dp        // 图标绘制网格
+268 const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
+277 val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
+298 object Motion {
+310 const val durationFast: Int = 200       // standard 快速档公共预设
+311 const val durationFeedback: Int = 240   // 喜欢反馈、今日提示淡入（洗牌结算归 #386 手势常量 180）
+312 const val durationStandard: Int = 280   // standard 档；页面淡入单一入口（原 ENTER_FADE_MS 已收敛）
+313 const val durationSwap: Int = 320       // 换一套等待与过渡
+314 const val durationProgress: Int = 480   // standard 进度档公共预设
+317 const val cardStagger: Int = 40         // 卡片入场错开延迟
+321 const val bottomBarPillMs: Int = 160    // 底栏药丸短距离空间滑动，test.33 基线
+322 const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
+323 const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
+324 const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
+325 const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
+326 const val drawerDismissMs: Int = 160    // 锁定抽屉移出
