@@ -298,6 +298,8 @@ fun MatchScreen(
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
                         onOpenTryOn = onOpenTryOn,
+                        tryOnEntryFor = tryOnEntryFor,
+                        onOpenTryOnEntry = onOpenTryOnEntry,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -323,6 +325,8 @@ fun MatchScreen(
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
                     onOpenTryOn = onOpenTryOn,
+                    tryOnEntryFor = tryOnEntryFor,
+                    onOpenTryOnEntry = onOpenTryOnEntry,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -403,6 +407,12 @@ private fun MatchBuilderSection(
     photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit,
+    tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
+        TryOnEntryState.TRY_THIS
+    },
+    onOpenTryOnEntry: (
+        com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
+    ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
