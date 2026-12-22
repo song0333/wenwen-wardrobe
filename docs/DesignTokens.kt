@@ -155,6 +155,15 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 14sp 档（Issue #425 三步第一步补档，用户 2026-12-22 裁决）：
+        // 现行 fontSize=14 共 9 处/3 文件先有令牌可取，本步不替换调用处、
+        // 不改 Theme.kt 的 Material bodySmall 槽位映射（仍为 caption 13sp），
+        // 界面零差异；完整替换与收敛在第三步，字重差异届时逐处 copy。
+        val bodySmall = TextStyle(      // 次级按钮与计数文字，14sp
+            fontSize = 14.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
         val caption = TextStyle(        // 颜色、说明文字
             fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
@@ -235,6 +244,10 @@ object WenwenTokens {
     object Radius {
         val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
         val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
+        // 14dp 档（Issue #425 三步第一步补档）：现行圆角裸值 14dp 共
+        // 49 处/15 文件，本步只补档不替换调用处，界面零差异；
+        // 完整替换与收敛在第三步，届时删本档。
+        val cardMedium = RoundedCornerShape(14.dp)  // 中卡、编辑字段行、照片格
         val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
         val searchField = RoundedCornerShape(12.dp) // 搜索框，基准图实测圆角约 12，不是胶囊全圆
         val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半

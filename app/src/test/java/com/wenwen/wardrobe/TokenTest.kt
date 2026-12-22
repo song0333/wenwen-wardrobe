@@ -1,5 +1,9 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,6 +74,20 @@ class TokenTest {
         )
         // titleLarge 不全局改值冒充统一，内容标题继续 28sp
         assertEquals(28f, WenwenTokens.Typography.titleLarge.fontSize.value)
+    }
+
+    @Test fun token14StepKeepsCurrentValues() {
+        // Issue #425 三步第一步补档：cardMedium=14dp、bodySmall=14sp
+        // 与现行裸值同值，本步不替换调用处，界面零差异；
+        // 既有档位数值不动，完整替换与收敛在第三步。
+        assertEquals(RoundedCornerShape(14.dp), WenwenTokens.Radius.cardMedium)
+        assertEquals(14f, WenwenTokens.Typography.bodySmall.fontSize.value)
+        assertEquals(FontFamily.SansSerif, WenwenTokens.Typography.bodySmall.fontFamily)
+        assertEquals(FontWeight.Normal, WenwenTokens.Typography.bodySmall.fontWeight)
+        assertEquals(15f, WenwenTokens.Typography.body.fontSize.value)
+        assertEquals(13f, WenwenTokens.Typography.caption.fontSize.value)
+        assertEquals(RoundedCornerShape(16.dp), WenwenTokens.Radius.cardSmall)
+        assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.searchField)
     }
 
     @Test fun bottomBarComponentDurationsKeepBaseline() {
