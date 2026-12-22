@@ -2180,17 +2180,18 @@ MyOutfitsShot(
     }
 
     private fun setCropRotate(darkTheme: Boolean) {
+        // 横图进 3:4 竖框，裁剪效果在基线图上看得见。
         val bitmap = android.graphics.Bitmap.createBitmap(
-            600, 800, android.graphics.Bitmap.Config.ARGB_8888,
+            800, 600, android.graphics.Bitmap.Config.ARGB_8888,
         )
         val canvas = android.graphics.Canvas(bitmap)
         val paint = android.graphics.Paint()
         paint.color = android.graphics.Color.rgb(232, 216, 200)
-        canvas.drawRect(0f, 0f, 600f, 800f, paint)
+        canvas.drawRect(0f, 0f, 800f, 600f, paint)
         paint.color = android.graphics.Color.rgb(214, 150, 160)
-        canvas.drawRect(150f, 120f, 450f, 680f, paint)
+        canvas.drawRect(250f, 80f, 550f, 520f, paint)
         paint.color = android.graphics.Color.rgb(120, 90, 70)
-        canvas.drawCircle(300f, 300f, 90f, paint)
+        canvas.drawCircle(400f, 240f, 90f, paint)
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
                 Box(

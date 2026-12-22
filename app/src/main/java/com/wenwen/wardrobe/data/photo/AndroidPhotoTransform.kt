@@ -24,8 +24,11 @@ object AndroidPhotoTransform {
         if (source.size > PhotoStore.MAX_SOURCE_BYTES) {
             throw PhotoImportException.SourceTooLarge(source.size.toLong())
         }
-        val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size)
-            ?: throw PhotoImportException.Undecodable()
+        val bitmap = try {
+            BitmapFactory.decodeByteArray(source, 0, source.size)
+        } catch (e: OutOfMemoryError) {
+            throw PhotoImportException.EncodeFailed(PhotoTier.MAIN)
+        } ?: throw PhotoImportException.Undecodable()
         try {
             val rect = spec.cropRectInOriginal(bitmap.width, bitmap.height)
             val matrix = if (spec.rotationQuarterTurns == 0) {

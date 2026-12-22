@@ -250,7 +250,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "new-338",
-      "fixture": "syntheticBitmap600x800"
+      "fixture": "syntheticBitmap800x600"
     },
     {
       "path": "app/src/test/screenshots/flow-import-crop-rotate-light.png",
@@ -259,7 +259,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "new-338",
-      "fixture": "syntheticBitmap600x800"
+      "fixture": "syntheticBitmap800x600"
     },
     {
       "path": "app/src/test/screenshots/flow-import-pending-batch-season-dark.png",

@@ -760,7 +760,10 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
         val index = _queue.indexOfFirst { it.id == itemId }
         if (index < 0) return false
         if (_queue[index].photoHash != expectedSourceHash) return false
-        _queue[index] = _queue[index].withCoverPhoto(newHash, newPhotoPath, editedAt)
+        // 时间戳单调递增：与上一次换封面同毫秒时队列合并也不会把新封面判旧。
+        val monotonicEditedAt = maxOf(editedAt, _queue[index].coverEditedAt + 1)
+        _queue[index] =
+            _queue[index].withCoverPhoto(newHash, newPhotoPath, monotonicEditedAt)
         return true
     }
 
