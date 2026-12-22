@@ -1564,6 +1564,46 @@ MyOutfitsShot(
         capture("src/test/screenshots/tryon-done-dark.png")
     }
 
+    // Issue #439：走正式入口点右上角全屏按钮进黑底全屏，
+    // 演示图保存分享禁用并明示，不摆拍注入。
+    @Test fun tryOnFullscreenLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TryOn(
+                    TryOnUiState.Content(demoTodayOutfits),
+                    pageState = tryOnShotState(
+                        TryOnPagePhase.RESULT_READY,
+                        TryOnRemoteState.DONE,
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("全屏查看结果图")
+            .performClick()
+        composeRule.onNodeWithText("保存到相册").assertIsDisplayed()
+        composeRule.onNodeWithText("分享").assertIsDisplayed()
+        capture("src/test/screenshots/tryon-fullscreen-light.png")
+    }
+
+    @Test fun tryOnFullscreenDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOn(
+                    TryOnUiState.Content(demoTodayOutfits),
+                    pageState = tryOnShotState(
+                        TryOnPagePhase.RESULT_READY,
+                        TryOnRemoteState.DONE,
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("全屏查看结果图")
+            .performClick()
+        composeRule.onNodeWithText("保存到相册").assertIsDisplayed()
+        composeRule.onNodeWithText("分享").assertIsDisplayed()
+        capture("src/test/screenshots/tryon-fullscreen-dark.png")
+    }
+
     @Test fun tryOnEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Empty) }

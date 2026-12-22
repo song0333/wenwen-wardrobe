@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 试穿结果全屏保存分享（Issue #439，阶段 C）
+
+- 改了什么：试穿页上身图展示区 Crop 改保比例 Fit 完整显示不裁头脚，留白用 surface 衬底，单品网格口径不动；结果图右上角新增全屏入口（44dp 触摸目标、32dp 深色圆钮、共享集 expand 图标），点图或点入口进同页顶层 overlay 黑底全屏，默认 Fit、双指焦点缩放平移（1 到 4 倍钳制不丢图）、双击 Fit 与 2.5 倍切换、复位常驻，系统返回与返回按钮同一退出，底层不卸载，上身 tab 与滚动位置保持。全屏底部保存到相册与分享双按钮：保存走 MediaStore（Pictures/文文衣橱、IS_PENDING 先建后发布、失败删未完成记录、文件名带日期毫秒随机后缀不覆盖、minSdk 33 不请求媒体权限、系统拦截给应用设置入口），分享走系统面板（FileProvider 既有结果文件临时读授权、真实 MIME、ClipData、不另存副本、取消不报错）；保存分享都用结果文件原始字节不转码，格式只认文件头，导出源与当前显示图绑定不跨来源回退，演示图只预览、保存分享禁用并明示。FileProvider 新增 tryon-results 窄范围路径。不触发重生成，不改云端删除、ack 与本地保留口径，用户主动点保存才写相册。截图基准新增全屏亮暗 2 张（正式入口点全屏按钮进入），184 到 186，四件套同步，逐张差异见 docs/pr-evidence/439-fullscreen-evidence.md。
+- 为什么改：#420 减法移除全屏后结果图无全屏、无保存、无分享只能截图，展示区 Crop 裁头脚上身效果看不全（专题 #435 真机问题）；全屏保存是上身确认一环的收口。
+- 影响页面：04 试穿上身展示区与新增结果全屏查看。合入不发版，真机保存到相册可见、分享到微信、双指手势与 140% 字体走查归集中验证清单 #467。
+- 谁确认：用户 2026-12-22 确认试穿重设计示意图口径，2026-12-23 批准自有仓库开发阶段 C #439。
+- 关联 PR：本 PR（Closes #439、Refs #435，专题待四片齐加真机整圈加用户确认才关）。
+
 ## 2026-12-23 性能截图治理收口：版本漂移守卫与阈值零差异统一（Issue #358）
 
 - 改了什么：FREEZE 文档 Roborazzi 登记版本 1.32.0 修正为实际依赖 1.76.0（#388 升级后未同步）；截图判定阈值统一零差异，ScreenshotTest 与 AsyncPhotoScreenshotTest 三处 changeThreshold 0.01f 改 0f，与 replay 双遍逐字节口径一致，ci-spec 通用 0.1%/0.5% 分屏阈值与 TEST-PLAN verify 表述同步收敛，今日整屏图本地通道差口径是整屏范围不混用；scripts/screenshot-baseline-manifest.py --check 新增治理守卫：Roborazzi 根插件/应用依赖/FREEZE 登记版本一致、FREEZE 张数与 expectedImageCount 一致、changeThreshold 全 0f、catalog 与 capture 引用非空，解析不到明确失败，自测 scripts/test-screenshot-baseline-manifest.py 接 CI Screenshot tests 与 preflight。基准图零重录（184 张不变）。执行缓存不建冷热台账、异常时按 run 日志归因；真机预算实测随 1.0 前双机全量自检，不冒充已测；欠基准随对应页面 PR 补。

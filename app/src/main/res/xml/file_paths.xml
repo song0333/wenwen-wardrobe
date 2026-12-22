@@ -11,4 +11,9 @@
     <files-path
         name="photos"
         path="photos/" />
+    <!-- 试穿结果全屏分享原图（Issue #439）：只开放结果目录，
+         不开放整个私有目录。 -->
+    <files-path
+        name="tryon-results"
+        path="tryon-results/" />
 </paths>
