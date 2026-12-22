@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -64,6 +66,36 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
 class EditFinalizeWiringTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /**
+     * 等当前节点显示且可用，再用语义 OnClick 触发真实 clickable。
+     * 宿主推荐管线异步发射会换掉试穿套列表、重建 TryOnController
+     * 与语义节点（TryOnContent 以整个 state 为 remember key）；
+     * 触摸点击的按下与抬起之间节点被替换时点击落空，CI 多轮
+     * 在等「定版确认」处超时（run 51151683920 等）。语义动作
+     * 在触发时重新取当前节点同步调用 clickable，不靠触摸落点，
+     * 与 FinalizeHostScreenTest 纠正入口同一口径；不重试点击、
+     * 不拉长超时，等待的都是可观察状态。
+     */
+    private fun clickEnabledSemantics(description: String, scrollTo: Boolean = false) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runCatching {
+                val node = composeRule.onNodeWithContentDescription(description)
+                if (scrollTo) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled()
+            }.isSuccess
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(description)
+            .performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    /** 等文本节点出现（异步回调翻页后断言，不靠 waitForIdle 碰运气）。 */
+    private fun waitForText(text: String) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     private fun persistedItem(id: String, name: String = "真实大衣") = WardrobeItem(
         id = id,
@@ -267,21 +299,12 @@ class EditFinalizeWiringTest {
                 WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
             }
         }
-        // 试穿状态区异步刷新期间按钮可能短暂禁用（#438），
-        // 等它可用再点；全量套件时序下直接点会点在禁用态上。
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            runCatching {
-                composeRule.onNodeWithContentDescription("就穿这套")
-                    .assertIsEnabled()
-            }.isSuccess
-        }
-        composeRule.onNodeWithContentDescription("就穿这套").performClick()
-        // 21 定版看到完整搭配清单五件。跳转含状态区刷新，
-        // 全量套件并行时等页面到达再断言，不靠时序碰运气。
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("定版确认")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        // 推荐管线异步发射会重建试穿节点，触摸点击可能落空；
+        // 等当前节点可用后用语义 OnClick 触发（见 helper 说明）。
+        clickEnabledSemantics("就穿这套")
+        // 21 定版看到完整搭配清单五件。等页面到达再断言，
+        // 不靠时序碰运气。
+        waitForText("定版确认")
         composeRule.onNodeWithText("定版确认").assertExists()
         listOf(
             "外套 羊绒大衣，未核对",
@@ -290,17 +313,14 @@ class EditFinalizeWiringTest {
             "鞋 乐福鞋，未核对",
             "包 小号托特包，未核对",
         ).forEach { description ->
-            composeRule.onNodeWithContentDescription(description)
-                .performScrollTo().performClick()
+            clickEnabledSemantics(description, scrollTo = true)
         }
         composeRule.onNodeWithText("就穿这套").performClick()
-        composeRule.waitForIdle()
+        waitForText("已记入记录")
         composeRule.onNodeWithText("已记入记录").assertExists()
         // 误确认纠正真实撤销，回到可确认状态。
-        composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
-            .performScrollTo()
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        clickEnabledSemantics("误确认纠正，撤销本次记录", scrollTo = true)
+        waitForText("就穿这套")
         composeRule.onNodeWithText("就穿这套").assertExists()
     }
 
@@ -440,8 +460,7 @@ class EditFinalizeWiringTest {
                 composeRule.onAllNodesWithText("真实大衣").fetchSemanticsNodes().isNotEmpty()
             }
             listOf("外套 真实大衣，未核对", "上衣 真实针织，未核对").forEach { description ->
-                composeRule.onNodeWithContentDescription(description)
-                    .performScrollTo().performClick()
+                clickEnabledSemantics(description, scrollTo = true)
             }
             composeRule.onNodeWithText("就穿这套").performClick()
             composeRule.waitUntil(5_000) {
@@ -451,9 +470,7 @@ class EditFinalizeWiringTest {
                 assertEquals(1, wears.observeWearRecords("real-coat").first().size)
                 assertEquals(1, wears.observeWearRecords("real-top").first().size)
             }
-            composeRule.onNodeWithContentDescription("误确认纠正，撤销本次记录")
-                .performScrollTo()
-                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            clickEnabledSemantics("误确认纠正，撤销本次记录", scrollTo = true)
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("就穿这套").fetchSemanticsNodes().isNotEmpty()
             }
@@ -507,7 +524,8 @@ class EditFinalizeWiringTest {
                 WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
             }
         }
-        composeRule.onNodeWithContentDescription("就穿这套").performClick()
+        clickEnabledSemantics("就穿这套")
+        waitForText("定版确认")
         composeRule.onNodeWithText("定版确认").assertExists()
     }
 
@@ -548,11 +566,10 @@ class EditFinalizeWiringTest {
             "鞋 乐福鞋，未核对",
             "包 小号托特包，未核对",
         ).forEach { description ->
-            composeRule.onNodeWithContentDescription(description)
-                .performScrollTo().performClick()
+            clickEnabledSemantics(description, scrollTo = true)
         }
         composeRule.onNodeWithText("就穿这套").performClick()
-        composeRule.waitForIdle()
+        waitForText("已记入记录")
         composeRule.onNodeWithText("已记入记录").assertExists()
     }
 
@@ -565,11 +582,10 @@ class EditFinalizeWiringTest {
             "鞋 乐福鞋，未核对",
             "包 小号托特包，未核对",
         ).forEach { description ->
-            composeRule.onNodeWithContentDescription(description)
-                .performScrollTo().performClick()
+            clickEnabledSemantics(description, scrollTo = true)
         }
         composeRule.onNodeWithText("就穿这套").performClick()
-        composeRule.waitForIdle()
+        waitForText("已记入记录")
         composeRule.onNodeWithText("已记入记录").assertExists()
     }
 }
