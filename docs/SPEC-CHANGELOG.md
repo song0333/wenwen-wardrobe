@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 令牌收敛第三步片 0 令牌先行（Issue #425，Refs #329 #328）
+
+- 改了什么：按第二步锁定映射（PR #427，docs/pr-evidence/token-audit/measure/mapping-14-20261222.md）先行令牌：新增 Typography.labelLine 语义档（11sp/行高 14sp 无衬线 Normal，同值承接 22 处 lineHeight=14 裸 copy，不改 label 本体）；12dp 圆角档由 Radius.searchField 正名为 Radius.smallSurface 小面档（同值 12dp，同步 ItemSelectorScreen 与 WardrobeScreen 两处搜索框引用）；新增 Spacing.contentGap=16dp 内容间隔档与 Size.iconSmall=16dp 图标小档（14dp 间距/图标收敛目标档）。DesignTokens.kt 与 docs 副本、docs/DESIGN-TOKENS.md 同步，TokenTest 新增断言。本片只加档与正名，不替换任何页面 14 档调用处（124 处逐片在片 A-D），不改任何现行数值，界面零像素差异预期，截图基准 166 张不重录、四件套不动；local-screenshots 指纹如因令牌定义过期只刷新指纹字段、图片不重截。
+- 为什么改：用户 2026-12-22 裁决令牌收敛三步 1.0 前做完，第二步映射锁定 124 处逐处目标（收敛改值 102、同值取档 22）与切分（片 0 令牌先行、片 A-D 页面组、末片删档）。先有目标令牌，页面片才能逐处取档不写裸值；12dp 现只有 searchField 一名，照片格/小控件套搜索语义错位（映射 M-05），正名小面档。
+- 影响页面：无界面变化（两处引用同值改名）。保留登记：Header.secondarySubtitleGap=14dp 与 headerSecondarySubtitle 行高 14sp 是语义定版令牌，第三步删 cardMedium/bodySmall 不删这两处。合入不发版。未验证：片 A-D 替换与末片删档未做、荣耀真机整圈留末片后用户确认、140% 字体与 361dp 逐片验证。
+- 谁确认：用户 2026-12-22 裁决三步走与第二步映射锁定切分，片 0 命名按映射登记（labelLine、小面档、Spacing 16 档、图标小档）。
+- 关联 PR：本 PR（Refs #425，不关闭，用户确认后才关）。
+
 ## 2026-12-22 令牌补 14dp/14sp 档零差异（Issue #425 三步第一步，Refs #328）
 
 - 改了什么：令牌系统新增 Radius.cardMedium=14dp 与 Typography.bodySmall=14sp（无衬线 Normal，无定版行高），DesignTokens.kt 与 docs 副本、docs/DESIGN-TOKENS.md 同步；TokenTest 新增同值断言。本步只补档，不替换任何调用处，不改任何现行数值，不改 Theme.kt 的 Material bodySmall 槽位映射（仍为 caption 13sp），截图基准 166 张不重录、四件套不动。

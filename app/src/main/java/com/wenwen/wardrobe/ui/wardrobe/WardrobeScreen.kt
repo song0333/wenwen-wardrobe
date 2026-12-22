@@ -1012,7 +1012,7 @@ private fun WardrobeSearchAndFilters(
                 Row(
                     modifier = Modifier.weight(1f)
                         .height(WenwenTokens.Size.searchFieldHeight)
-                        .clip(WenwenTokens.Radius.searchField)
+                        .clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.surface)
                         .semantics { contentDescription = "搜索框" }
                         .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
