@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -168,7 +169,10 @@ fun PhotoCropRotateContent(
                                 (centerYPx - elementHeightPx / 2f).roundToInt(),
                             )
                         }
-                        .size(
+                        // requiredSize 不受取景框约束钳制：cover 时图片
+                        // 本就比框大，靠框的 clip 裁掉溢出，压扁就和
+                        // 导出区域对不上。
+                        .requiredSize(
                             with(density) { elementWidthPx.toDp() },
                             with(density) { elementHeightPx.toDp() },
                         )
