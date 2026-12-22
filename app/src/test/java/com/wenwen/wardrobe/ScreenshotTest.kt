@@ -1372,7 +1372,7 @@ MyOutfitsShot(
                     TryOnUiState.Content(
                         demoTodayOutfits,
                         initialMode = TryOnViewMode.EXPLODED,
-                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。"),
+                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看本套单品，稍后再重试。"),
                     ),
                 )
             }
@@ -1387,7 +1387,7 @@ MyOutfitsShot(
                     TryOnUiState.Content(
                         demoTodayOutfits,
                         initialMode = TryOnViewMode.EXPLODED,
-                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。"),
+                        initialGeneration = TryOnGenerationState.Failed("生成超时，先看本套单品，稍后再重试。"),
                     ),
                 )
             }
