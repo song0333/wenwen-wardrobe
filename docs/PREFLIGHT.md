@@ -31,3 +31,10 @@ Layer 0 预检）加 Issue link 检查校验正文锚点绑当前 head。receipt
 ARTIFACT_SET / MANIFEST_STALE / ASSERTION_FAILURE / LINT_FAILURE /
 BUILD_FAILURE（依赖下载/编译失败）/ HEAD_CHANGED / RECEIPT_*，
 输出直接给出下一步修复命令。
+
+## 生成物一键同步（PR B）
+
+`python3 scripts/sync-artifacts.py` 同步 baseline manifest 并校验四件套
+计数（catalog/磁盘/manifest/冻结文档）；`--check` 只校验；
+local 指纹过期默认拦截不自动刷，像素已证明不变才
+`--refresh-local-fingerprint`（保留 captured_at，不冒充重截）。
