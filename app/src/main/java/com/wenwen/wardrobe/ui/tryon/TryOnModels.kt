@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import com.wenwen.wardrobe.data.tryon.TryOnPagePhase
+import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.TodayController
 import com.wenwen.wardrobe.ui.today.TodayItem
@@ -7,7 +9,7 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 
-/** 试穿页两段（Issue #368）：上身看真人效果，分解看单品平铺并带层名。图层段已整合进分解。 */
+/** 试穿页两段（Issue #368）：上身看真人效果，分解看单品网格。图层段已整合进分解。 */
 enum class TryOnViewMode(val label: String) {
     ON_BODY("上身"),
     EXPLODED("分解"),
@@ -15,20 +17,6 @@ enum class TryOnViewMode(val label: String) {
 
 /** 旧保存态图层段名（Issue #368）：恢复时映射到分解，不崩不丢搭配。 */
 const val LEGACY_LAYERS_SEGMENT: String = "LAYERS"
-
-/**
- * 分解格层名只按真实品类推导（Issue #368），禁止按列表位置硬套。
- * 连衣裙显示独立品类名，品类缺失或其他类隐藏层名。
- */
-fun tryOnLayerLabel(category: Category?): String? = when (category) {
-    Category.OUTERWEAR -> "外层"
-    Category.TOP -> "内搭"
-    Category.BOTTOM -> "下装"
-    Category.SHOES -> "鞋履"
-    Category.BAG, Category.ACCESSORY -> "配饰"
-    Category.DRESS -> "连衣裙"
-    Category.OTHER, null -> null
-}
 
 /** 外到内排序档位：外层、内搭与连衣裙、下装、鞋履、配饰，缺失品类排最后。 */
 fun tryOnLayerOrder(category: Category?): Int = when (category) {
@@ -69,20 +57,122 @@ fun tryOnItemKeys(items: List<TodayItem>): List<String> {
     }
 }
 
-/** 分解版式按件数决定，不留空位格（Issue #368）。 */
-enum class ExplodedLayout { SINGLE, PAIR, OUTER_TOP, FIVE_OUTER, GRID, GRID_SCROLL }
-
-fun explodedLayout(items: List<TodayItem>): ExplodedLayout {
-    val hasOuter = items.any { it.category == Category.OUTERWEAR }
-    return when {
-        items.size <= 1 -> ExplodedLayout.SINGLE
-        items.size == 2 -> ExplodedLayout.PAIR
-        items.size == 3 && hasOuter -> ExplodedLayout.OUTER_TOP
-        items.size == 5 && hasOuter -> ExplodedLayout.FIVE_OUTER
-        items.size > 5 -> ExplodedLayout.GRID_SCROLL
-        else -> ExplodedLayout.GRID
-    }
+/**
+ * 单品自适应网格行规则（Issue #420 片 2）：返回值是每行件数。
+ * 1 件大图、2 件并排、3 件有外层上 1 下 2 无外层上 2 下 1、
+ * 4 件 2x2、5 件上 2 下 3、6 件 3x2；7 件以上返回空，
+ * 页面改走展示区内滚动小图网格，主按钮与状态区固定底部。
+ */
+fun tryOnGridRows(itemCount: Int, hasOuter: Boolean): List<Int> = when {
+    itemCount <= 0 -> emptyList()
+    itemCount == 1 -> listOf(1)
+    itemCount == 2 -> listOf(2)
+    itemCount == 3 -> if (hasOuter) listOf(1, 2) else listOf(2, 1)
+    itemCount == 4 -> listOf(2, 2)
+    itemCount == 5 -> listOf(2, 3)
+    itemCount == 6 -> listOf(3, 3)
+    else -> emptyList()
 }
+
+/** 主按钮文案与可用态（Issue #420 片 2），只认片 1 状态契约。 */
+data class TryOnPrimaryAction(
+    val label: String,
+    val subtitle: String,
+    val enabled: Boolean,
+)
+
+/**
+ * 按页面状态决定全宽主按钮：门禁态可点去处理（配置、同意、
+ * 人物照），活动单禁用占位防重复与布局跳动，结果就绪变
+ * 重新生成，失败变再试一次。状态为空是预览与截图演示态，
+ * 按可以发单展示，生产宿主始终注入真实状态。
+ */
+fun tryOnPrimaryAction(state: TryOnPageState?): TryOnPrimaryAction =
+    when (state?.phase) {
+        null, TryOnPagePhase.READY -> TryOnPrimaryAction(
+            label = "上身试穿",
+            subtitle = "走队列生成，约几分钟",
+            enabled = true,
+        )
+        TryOnPagePhase.NOT_CONFIGURED -> TryOnPrimaryAction(
+            label = "去隐私与数据配置",
+            subtitle = "导入配置文件后就能发队列",
+            enabled = true,
+        )
+        TryOnPagePhase.CONFIG_EXPIRED -> TryOnPrimaryAction(
+            label = "更新配置",
+            subtitle = "配置已过期，照片不会发出去",
+            enabled = true,
+        )
+        TryOnPagePhase.NOT_CONSENTED -> TryOnPrimaryAction(
+            label = "上身试穿",
+            subtitle = "发送前先确认上传同意",
+            enabled = true,
+        )
+        TryOnPagePhase.NO_PERSON_PHOTO -> TryOnPrimaryAction(
+            label = "添加人物照",
+            subtitle = "选好人物照就发到队列",
+            enabled = true,
+        )
+        TryOnPagePhase.QUEUED -> TryOnPrimaryAction(
+            label = "排队中…",
+            subtitle = "Marley 领取后开始生成",
+            enabled = false,
+        )
+        TryOnPagePhase.GENERATING -> TryOnPrimaryAction(
+            label = "生成中…",
+            subtitle = "走队列生成，约几分钟",
+            enabled = false,
+        )
+        TryOnPagePhase.FAILED -> TryOnPrimaryAction(
+            label = "再试一次",
+            subtitle = "重新发到队列生成",
+            enabled = state.canSubmitNew,
+        )
+        TryOnPagePhase.RESULT_READY -> if (state.canSubmitNew) {
+            TryOnPrimaryAction(
+                label = "重新生成",
+                subtitle = "旧结果保留到新结果就绪",
+                enabled = true,
+            )
+        } else {
+            TryOnPrimaryAction(
+                label = "取回中…",
+                subtitle = "试穿图好了，正在取回来",
+                enabled = false,
+            )
+        }
+        TryOnPagePhase.CANCELLED -> if (state.canSubmitNew) {
+            TryOnPrimaryAction(
+                label = "上身试穿",
+                subtitle = "已取消，可以重新发送",
+                enabled = true,
+            )
+        } else {
+            TryOnPrimaryAction(
+                label = "取消确认中…",
+                subtitle = "等队列确认删除后再发",
+                enabled = false,
+            )
+        }
+    }
+
+/**
+ * 三步进度当前步（Issue #420 片 2）：0 已发送、1 生成中、
+ * 2 结果就绪；不在队列流程里返回空，不显示进度细线。
+ * 不编百分比，只认真实状态。
+ */
+fun tryOnProgressStep(state: TryOnPageState?): Int? = when (state?.phase) {
+    TryOnPagePhase.QUEUED -> 0
+    TryOnPagePhase.GENERATING -> 1
+    TryOnPagePhase.RESULT_READY -> 2
+    else -> null
+}
+
+/** 取消只在已发送或生成中显示（Issue #420 片 2）。 */
+fun tryOnCanCancel(state: TryOnPageState?): Boolean =
+    state?.phase == TryOnPagePhase.QUEUED ||
+        state?.phase == TryOnPagePhase.GENERATING
 
 /**
  * 试穿图生成状态。定版口径：30 秒提示仍在生成，60 秒超时转失败。

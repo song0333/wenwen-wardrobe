@@ -3988,14 +3988,9 @@ fun WenwenApp(
                             } else {
                                 TryOnViewMode.EXPLODED
                             },
-                            initialGeneration = if (hasTryOnPhoto) {
-                                TryOnGenerationState.Ready
-                            } else {
-                                TryOnGenerationState.Failed(
-                                    "自动试穿还没接好，先看本套单品。" +
-                                        "点发给 Marley 生成，生成后导入就能上大图。",
-                                )
-                            },
+                            // 状态文案跟真实队列状态走（Issue #420 片 2），
+                            // 不再注入静态失败文案冒充没接好。
+                            initialGeneration = TryOnGenerationState.Ready,
                         )
                     },
                     isDemo = tryOnIsDemo,

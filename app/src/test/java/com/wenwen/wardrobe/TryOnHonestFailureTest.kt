@@ -58,7 +58,7 @@ class TryOnHonestFailureTest {
         )
         val failure = result as TryOnGenerationResult.Failure
         assertEquals(TryOnFailureReason.UNAVAILABLE, failure.reason)
-        assertTrue(failure.message.contains("还没接好"))
+        assertTrue(failure.message.contains("上身试穿"))
     }
 
     @Test fun retryCallsRepositoryAgainAndFailureStaysFailed() = runBlocking {
@@ -70,7 +70,7 @@ class TryOnHonestFailureTest {
                 calls++
                 return TryOnGenerationResult.Failure(
                     reason = TryOnFailureReason.UNAVAILABLE,
-                    message = "自动试穿还没接好，先看分解图。",
+                    message = "这次没生成成功，先看本套单品。",
                 )
             }
         }
@@ -135,9 +135,9 @@ class TryOnHonestFailureTest {
 
     @Test fun retryDoesNotDelayIntoFakeSuccess() {
         val screen = File(sourceRoot(), "ui/tryon/TryOnScreen.kt").readText()
-        val retryStart = screen.indexOf("GenerationFailedBanner(")
+        val retryStart = screen.indexOf("fun retryLegacyGeneration()")
         assertTrue("应有失败动作入口", retryStart >= 0)
-        assertTrue("未接通时主入口发给 Marley", "发给 Marley 生成" in screen)
+        assertTrue("手动退路底部小字", "手动发给 Marley（队列不可用时）" in screen)
         val retrySegment = screen.substring(
             retryStart,
             minOf(screen.length, retryStart + 7000),

@@ -3,18 +3,15 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
-import com.wenwen.wardrobe.ui.tryon.ExplodedLayout
 import com.wenwen.wardrobe.ui.tryon.TryOnSavedState
-import com.wenwen.wardrobe.ui.tryon.explodedLayout
+import com.wenwen.wardrobe.ui.tryon.tryOnGridRows
 import com.wenwen.wardrobe.ui.tryon.sortedTryOnItems
 import com.wenwen.wardrobe.ui.tryon.tryOnItemKeys
-import com.wenwen.wardrobe.ui.tryon.tryOnLayerLabel
 import com.wenwen.wardrobe.ui.tryon.validated
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Issue #368：图层整合进分解，层名按品类、件数版式不留空、旧保存态映射。 */
+/** Issue #368 分解排序与 #420 片 2 自适应网格行规则、旧保存态映射。 */
 class TryOnExploded368ControllerTest {
 
     private fun item(name: String, category: Category?, warmth: Int? = null) = TodayItem(
@@ -39,11 +36,8 @@ class TryOnExploded368ControllerTest {
             listOf("蓝灰长款连帽羽绒服", "浅蓝条纹长袖衬衫", "深蓝阔腿牛仔长裤", "黑色乐福鞋"),
             sorted.map { it.name },
         )
-        assertEquals(
-            listOf("外层", "内搭", "下装", "鞋履"),
-            sorted.map { tryOnLayerLabel(it.category) },
-        )
-        assertEquals(ExplodedLayout.GRID, explodedLayout(sorted))
+        // 分类胶囊已按 #420 片 2 减法删除，排序仍按外到内。
+        assertEquals(listOf(2, 2), tryOnGridRows(sorted.size, hasOuter = true))
     }
 
     @Test fun stableKeysSurviveReorderAndBlankIds() {
@@ -70,39 +64,22 @@ class TryOnExploded368ControllerTest {
         )
     }
 
-    @Test fun dressAndMissingCategoryLabels() {
-        assertEquals("连衣裙", tryOnLayerLabel(Category.DRESS))
-        assertEquals("配饰", tryOnLayerLabel(Category.ACCESSORY))
-        assertNull(tryOnLayerLabel(Category.OTHER))
-        assertNull(tryOnLayerLabel(null))
+    @Test fun gridRowsByCount() {
+        // Issue #420 片 2：1 大图、2 并排、3 上1下2 或上2下1、
+        // 4 件 2x2、5 件上2下3、6 件 3x2、7 件以上区内滚动。
+        assertEquals(listOf(1), tryOnGridRows(1, hasOuter = false))
+        assertEquals(listOf(2), tryOnGridRows(2, hasOuter = true))
+        assertEquals(listOf(1, 2), tryOnGridRows(3, hasOuter = true))
+        assertEquals(listOf(2, 1), tryOnGridRows(3, hasOuter = false))
+        assertEquals(listOf(2, 2), tryOnGridRows(4, hasOuter = true))
+        assertEquals(listOf(2, 3), tryOnGridRows(5, hasOuter = true))
+        assertEquals(listOf(2, 3), tryOnGridRows(5, hasOuter = false))
+        assertEquals(listOf(3, 3), tryOnGridRows(6, hasOuter = true))
+        assertEquals(emptyList<Int>(), tryOnGridRows(7, hasOuter = true))
+        assertEquals(emptyList<Int>(), tryOnGridRows(0, hasOuter = false))
     }
 
-    @Test fun layoutByCount() {
-        val outer = item("外套", Category.OUTERWEAR)
-        val top = item("衬衫", Category.TOP)
-        val bottom = item("长裤", Category.BOTTOM)
-        val shoes = item("鞋", Category.SHOES)
-        val bag = item("包", Category.BAG)
-        val scarf = item("围巾", Category.ACCESSORY)
-        assertEquals(ExplodedLayout.SINGLE, explodedLayout(listOf(top)))
-        assertEquals(ExplodedLayout.PAIR, explodedLayout(listOf(top, bottom)))
-        assertEquals(ExplodedLayout.OUTER_TOP, explodedLayout(listOf(outer, top, bottom)))
-        assertEquals(ExplodedLayout.GRID, explodedLayout(listOf(top, bottom, shoes)))
-        assertEquals(
-            ExplodedLayout.FIVE_OUTER,
-            explodedLayout(listOf(outer, top, bottom, shoes, bag)),
-        )
-        assertEquals(
-            ExplodedLayout.GRID,
-            explodedLayout(listOf(top, bottom, shoes, bag, scarf)),
-        )
-        assertEquals(
-            ExplodedLayout.GRID_SCROLL,
-            explodedLayout(listOf(outer, top, bottom, shoes, bag, scarf)),
-        )
-    }
-
-    @Test fun multiOuterBothLabeledOuterAndStableOrder() {
+    @Test fun multiOuterStableOrder() {
         val items = listOf(
             item("衬衫", Category.TOP),
             item("大衣", Category.OUTERWEAR),
@@ -110,10 +87,7 @@ class TryOnExploded368ControllerTest {
         )
         val sorted = sortedTryOnItems(items)
         assertEquals(listOf("大衣", "羽绒服", "衬衫"), sorted.map { it.name })
-        assertEquals(
-            listOf("外层", "外层", "内搭"),
-            sorted.map { tryOnLayerLabel(it.category) },
-        )
+
     }
 
     @Test fun legacyLayersSegmentMapsToExploded() {
