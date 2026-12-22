@@ -15,7 +15,10 @@
 - 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`；tona wrapper 下载受限时设 `PREFLIGHT_GRADLE_CMD="$HOME/line-a/gradle-8.9/bin/gradle -I $HOME/mirror.init.gradle"`
 - 启用 pre-push hook：`git config core.hooksPath .githooks`
 - 紧急绕过 `--no-verify` 必须在推进线记录留痕；本地 hook 是提醒层，
-强制层是 CI 的 Issue link 检查校验 PR 正文预检锚点绑当前 head。
+强制层是 CI 实跑同一判定逻辑（Screenshot tests job 对确切 head 跑
+Layer 0 预检）加 Issue link 检查校验正文锚点绑当前 head。receipt
+不是密码学证明，防的是过期/漏跑/口径漂移，恶意伪造不在威胁模型内，
+最终裁判始终是远程 CI。
 
 ## receipt
 

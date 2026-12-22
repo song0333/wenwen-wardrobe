@@ -305,6 +305,11 @@ jobs:
           node scripts/tryon-operator/e2e-local.mjs
       - name: Install Pillow
         run: pip install --quiet 'pillow>=11,<13'
+      - name: Run preflight gate on PR head
+        # CI 实跑同一判定逻辑（Issue #454）：正文锚点只是记录，
+        # 真实执行证明来自本步对确切 head 的 Layer 0 预检。
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/preflight.py --base "${{ github.event.pull_request.base.sha }}"
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
       - name: Check screenshot baseline manifest

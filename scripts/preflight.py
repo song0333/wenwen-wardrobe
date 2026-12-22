@@ -83,11 +83,15 @@ def gradle_category(tail, default):
 
 def run_check(name, category, cmd, results):
     t0 = time.time()
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-    ok = proc.returncode == 0
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        out, rc = proc.stdout + proc.stderr, proc.returncode
+    except OSError as e:
+        out, rc = f"command failed to start: {e}", 127
+    ok = rc == 0
     results.append({"name": name, "category": category, "ok": ok,
                     "seconds": round(time.time() - t0, 2),
-                    "tail": (proc.stdout + proc.stderr).strip().splitlines()[-5:]})
+                    "tail": out.strip().splitlines()[-20:]})
     print(f"  {'PASS' if ok else 'FAIL'} {name} ({results[-1]['seconds']}s)")
     if not ok:
         for line in results[-1]["tail"]:
@@ -212,6 +216,8 @@ def verify_receipt(head):
     if r.get("script_sha256") != hashlib.sha256(Path(__file__).read_bytes()).hexdigest():
         problems.append("receipt 脚本哈希与当前 preflight.py 不符")
     base = r.get("base") or ""
+    if base == head:
+        problems.append("receipt base 与 head 相同，无改动范围")
     if not base or subprocess.run(["git", "merge-base", "--is-ancestor", base, head],
                                   cwd=ROOT).returncode != 0:
         problems.append("receipt base 不是 head 的祖先")

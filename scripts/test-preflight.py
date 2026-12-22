@@ -24,11 +24,19 @@ with tempfile.TemporaryDirectory() as d:
     m.RECEIPT.write_text(json.dumps({"head": "a" * 40, "blocked": [], "dirty": False, "profile": "code"}))
     eq("receipt-forged", m.verify_receipt("a" * 40), 1)
     import hashlib
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent.parent,
+    root = Path(__file__).parent.parent
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
                           capture_output=True, text=True).stdout.strip()
+    base = subprocess.run(["git", "rev-parse", "HEAD^"], cwd=root,
+                          capture_output=True, text=True).stdout.strip()
+    changed = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], cwd=root,
+                             capture_output=True, text=True).stdout.split()
+    scope = m.classify(changed)
+    profile = ("hotspot-full" if scope["hotspot"] else "screenshot" if scope["screenshot"]
+               else "code" if scope["code"] else "docs")
     m.RECEIPT.write_text(json.dumps({
-        "version": m.VERSION, "head": head, "base": head, "profile": "docs",
-        "scope": m.classify([]), "changed": [], "dirty": False,
+        "version": m.VERSION, "head": head, "base": base, "profile": profile,
+        "scope": scope, "changed": changed, "dirty": False,
         "checks": [{"name": "x", "ok": True}], "blocked": [],
         "script_sha256": hashlib.sha256((Path(__file__).parent / "preflight.py").read_bytes()).hexdigest()}))
     eq("receipt-ok", m.verify_receipt(head), 0)
