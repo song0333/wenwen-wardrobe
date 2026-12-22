@@ -84,6 +84,17 @@ jobs:
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Run preflight gate on PR head
+        # CI 实跑同一判定逻辑（Issue #454）：在 PR head 的独立 worktree
+        # 对确切 head SHA 跑 Layer 0，正文锚点只是记录。所有 PR 都跑，
+        # 纯文档 profile 无截图检查也产出 receipt 校验分类。
+        if: github.event_name == 'pull_request'
+        run: |
+          pip install --quiet 'pillow>=11,<13'
+          git worktree add --detach /tmp/pr-head "${{ github.event.pull_request.head.sha }}"
+          cd /tmp/pr-head
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          python3 scripts/preflight.py --base "${{ github.event.pull_request.base.sha }}"
   lint:
     name: Lint
     needs: changes
@@ -305,11 +316,6 @@ jobs:
           node scripts/tryon-operator/e2e-local.mjs
       - name: Install Pillow
         run: pip install --quiet 'pillow>=11,<13'
-      - name: Run preflight gate on PR head
-        # CI 实跑同一判定逻辑（Issue #454）：正文锚点只是记录，
-        # 真实执行证明来自本步对确切 head 的 Layer 0 预检。
-        if: github.event_name == 'pull_request'
-        run: python3 scripts/preflight.py --base "${{ github.event.pull_request.base.sha }}"
       - name: Check screenshot baseline size
         run: python3 scripts/check-screenshot-size.py
       - name: Check screenshot baseline manifest
