@@ -136,6 +136,22 @@ def governance_errors(catalog, root=ROOT):
     return errors
 
 
+
+def capture_refs(texts):
+    """从截图测试源码提取 capture 引用集合。
+
+    param-sheet 8 张是动态拼接文件名，只有源码真有拼接模式时才展开；
+    无任何文件引用返回空集，由 check 明确判零测试失败（预置名单
+    不能掩盖零引用，Issue #358 终审 P1）。
+    """
+    refs = set()
+    for text in texts:
+        refs |= set(re.findall(r"src/test/screenshots/([a-z0-9-]+\.png)", text))
+        if "src/test/screenshots/param-sheet-$" in text:
+            refs |= PARAM_SHEET
+    return refs
+
+
 def check(catalog):
     errors = governance_errors(catalog)
     catalog_names = {Path(e["path"]).name for e in catalog["images"]}
@@ -149,10 +165,8 @@ def check(catalog):
     disk_names = {p.name for p in SHOTS.glob("*.png")}
     if disk_names != catalog_names:
         errors.append(f"磁盘与 catalog 不一致：缺 {sorted(catalog_names - disk_names)} 多 {sorted(disk_names - catalog_names)}")
-    refs = set(PARAM_SHEET)
-    for rel in TEST_FILES:
-        refs |= set(re.findall(r"src/test/screenshots/([a-z0-9-]+\.png)",
-                                (ROOT / rel).read_text(encoding="utf-8")))
+    refs = capture_refs([(ROOT / rel).read_text(encoding="utf-8")
+                         for rel in TEST_FILES])
     if not refs:
         errors.append("截图测试 capture 引用为空：零测试明确失败")
     if refs != catalog_names:

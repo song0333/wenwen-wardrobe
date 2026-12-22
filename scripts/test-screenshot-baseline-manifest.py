@@ -49,4 +49,8 @@ assert any("张数" in e for e in run(count=183))
 empty = mod.governance_errors({"expectedImageCount": 0, "images": []},
                               root=ROOT)
 assert any("零基准" in e for e in empty), empty
-print("test-screenshot-baseline-manifest: PASS (6 cases)")
+assert mod.capture_refs(["", ""]) == set(), "零引用必须为空集"
+assert mod.capture_refs(['"src/test/screenshots/today-light.png"']) == {"today-light.png"}
+dyn = mod.capture_refs(['"src/test/screenshots/param-sheet-$state-"'])
+assert dyn == mod.PARAM_SHEET and len(dyn) == 8, dyn
+print("test-screenshot-baseline-manifest: PASS (9 cases)")
