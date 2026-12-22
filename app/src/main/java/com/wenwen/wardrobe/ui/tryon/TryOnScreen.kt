@@ -352,9 +352,15 @@ fun TryOnScreen(
                 } else {
                     null
                 }
+                // label 与照片成对透传（Issue #436）：封面/细节/上身图
+                // 语义不丢不串，口径与手动转发文本「单品名·label」一致。
                 val prepared = itemPairs.mapNotNull { (pick, file) ->
                     TryOnPhotoPreparer.prepareFile(file)?.let { bytes ->
-                        bytes to TryOnPhotoMarkers.itemSourceKey(pick.itemId, pick.isCover)
+                        Triple(
+                            bytes,
+                            TryOnPhotoMarkers.itemSourceKey(pick.itemId, pick.isCover),
+                            "${pick.itemName}·${pick.label}",
+                        )
                     }
                 }
                 semi.upload(
@@ -364,6 +370,7 @@ fun TryOnScreen(
                     nowMillis = System.currentTimeMillis(),
                     itemSourceKeys = prepared.map { it.second },
                     expectedPhotoEpoch = expectedPhotoEpoch,
+                    itemLabels = prepared.map { it.third },
                 )
             }
             val dropped = selection.droppedDetailCount + selection.droppedCoverCount
