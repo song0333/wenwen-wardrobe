@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """CI 度量（Issue #454 PR D）：一次绿率与耗时分布，巡检面板数据源。
 用法: ci-metrics.py [--limit 60]"""
-import argparse, json, statistics, subprocess, sys
+import argparse, json, math, statistics, subprocess, sys
+
+def p90(ds):
+    return ds[max(0, math.ceil(len(ds) * 0.9) - 1)] if ds else 0
+
+def summarize(runs):
+    from collections import Counter
+    return Counter(r['conclusion'] for r in runs)
 from datetime import datetime
 
 def main():
@@ -19,11 +26,10 @@ def main():
         f = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
         return (f(r["updatedAt"]) - f(r["createdAt"])).total_seconds() / 60
     ds = sorted(mins(r) for r in done)
-    from collections import Counter
-    by = Counter(r["conclusion"] for r in runs)
+    by = summarize(runs)
     print(f"runs={len(runs)} " + " ".join(f"{k}={v}" for k, v in sorted(by.items())) +
           (f" first_green={len(ok)/len(done):.1%}" if done else ""))
     if ds:
-        print(f"duration_min median={statistics.median(ds):.1f} p90={ds[min(len(ds)-1, int(len(ds)*0.9))]:.1f} max={ds[-1]:.1f}")
+        print(f"duration_min median={statistics.median(ds):.1f} p90={p90(ds):.1f} max={ds[-1]:.1f}")
     return 0
 if __name__ == "__main__": sys.exit(main())

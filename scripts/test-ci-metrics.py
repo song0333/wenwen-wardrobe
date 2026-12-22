@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-# 分类与百分位口径由 ci-metrics 输出格式锁定，实跑在 CI 外验证
-import subprocess, sys
-out = subprocess.run(["python3", "scripts/ci-metrics.py", "--limit", "5"],
-                     capture_output=True, text=True)
-assert out.returncode == 0 and "runs=" in out.stdout, out.stdout + out.stderr
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("m", Path(__file__).parent / "ci-metrics.py")
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+assert m.p90(list(range(1, 11))) == 9
+assert m.p90([1, 2]) == 2
+assert m.p90([]) == 0
+by = m.summarize([{"conclusion": c} for c in ("success", "cancelled", "skipped")])
+assert by == {"success": 1, "cancelled": 1, "skipped": 1}
 print("all ci-metrics self-tests PASS")
