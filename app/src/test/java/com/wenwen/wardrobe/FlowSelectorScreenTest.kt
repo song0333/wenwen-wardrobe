@@ -54,7 +54,7 @@ class FlowSelectorScreenTest {
             }
         }
         composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
-        composeRule.onNodeWithText("已锁定部位不动").assertIsDisplayed()
+        composeRule.onNodeWithText("亲手换、留空、AI 挑都行").assertIsDisplayed()
         composeRule.onNodeWithText("搜索名称或颜色").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("米白针织，春秋，已选中")
             .assertIsDisplayed()

@@ -553,6 +553,7 @@ private fun MatchBuilderSection(
                     slot = slot,
                     item = controller.itemOf(slot),
                     locked = controller.isLocked(slot),
+                    explicitEmpty = controller.isExplicitEmpty(slot),
                     notApplicable = notApplicable,
                     isDemo = isDemo,
                     photoFileFor = photoFileFor,
@@ -561,8 +562,8 @@ private fun MatchBuilderSection(
                             saving -> onNotice("正在收藏，稍等一下再换。")
                             notApplicable ->
                                 onNotice("连衣裙已覆盖上衣，上衣不用再选。")
-                            controller.isLocked(slot) ->
-                                onNotice("${slot.label}已锁定，先取消锁定再换。")
+                            // 锁定只防自动改（Issue #441）：亲手点行进选择页
+                            // 换件/留空/AI 挑都放行，锁态保持。
                             onOpenSelector != null -> onOpenSelector(slot)
                             else ->
                                 pickerSlot =
@@ -730,7 +731,8 @@ private fun PreviewCard(
 ) {
     val colors = LocalWenwenColors.current
     val missing = controller.emptySlots.filterNot {
-        it == MatchSlot.TOP && controller.dressSelected
+        controller.isExplicitEmpty(it) ||
+            (it == MatchSlot.TOP && controller.dressSelected)
     }
     Column(
         modifier = Modifier
@@ -949,6 +951,7 @@ private fun SlotRow(
     slot: MatchSlot,
     item: MatchItem?,
     locked: Boolean,
+    explicitEmpty: Boolean = false,
     notApplicable: Boolean,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
@@ -980,6 +983,7 @@ private fun SlotRow(
                 role = Role.Button
                 contentDescription = when {
                     notApplicable -> "上衣，连衣裙已覆盖，不适用"
+                    item == null && explicitEmpty -> "${slot.label}，已留空不穿，点按可改"
                     item == null -> "${slot.label}，未选择，点按去挑选"
                     locked -> "${slot.label}，${item.name}，已锁定"
                     else -> "${slot.label}，${item.name}，未锁定，点按替换"
@@ -1044,6 +1048,7 @@ private fun SlotRow(
             Text(
                 when {
                     notApplicable -> "连衣裙已覆盖，不适用"
+                    item == null && explicitEmpty -> "已留空 · 不穿"
                     item == null -> "未选择"
                     else -> item.name
                 },

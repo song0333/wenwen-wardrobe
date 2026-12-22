@@ -342,7 +342,7 @@ class ItemSelectorController(
     lockedItemIds: Set<String> = emptySet(),
     filters: List<SelectorFilter> = listOf(SelectorFilter("全部")),
     initialSelectedId: String? = null,
-    /** 目标部位本身已锁定：选择和提交都拒绝，锁定部位不动（codex B 评审 P1）。 */
+    /** 目标部位本身已锁定：只防自动改，亲手选择/留空/AI 挑放行（Issue #441）。 */
     targetLocked: Boolean = false,
 ) {
     private var pool: List<SelectorItem> = items
@@ -421,7 +421,7 @@ class ItemSelectorController(
         lockedItemIds = ids
     }
 
-    /** 同步目标部位锁定状态。锁定后选择和提交都拒绝。 */
+    /** 同步目标部位锁定状态。锁定只防自动改，亲手操作放行（Issue #441）。 */
     fun updateTargetLocked(locked: Boolean) {
         targetLocked = locked
     }
@@ -450,10 +450,8 @@ class ItemSelectorController(
 
     /** 单选。只能选当前可见的单品，选不中返回 false 且不改原选择。 */
     fun select(id: String): Boolean {
-        if (targetLocked) {
-            statusMessage = "${targetSlotLabel}已锁定，先取消锁定再换"
-            return false
-        }
+        // 锁定只防随机/AI 自动改（Issue #441）：亲手选件放行，
+        // 回写后保持锁态，宿主负责。
         if (visibleItems().none { it.id == id }) return false
         selectedId = id
         statusMessage = null
@@ -517,10 +515,7 @@ class ItemSelectorController(
      * 复查通过才返回结果，锁定集合原样带回，一个都不动。
      */
     fun submit(freshItems: List<SelectorItem>): SelectorSubmitResult? {
-        if (targetLocked) {
-            statusMessage = "${targetSlotLabel}已锁定，先取消锁定再换"
-            return null
-        }
+        // 亲手提交放行锁定部位（Issue #441），锁态由宿主保持。
         val id = selectedId ?: run {
             statusMessage = "先选一件再换"
             return null

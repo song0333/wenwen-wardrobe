@@ -139,6 +139,8 @@ data class MatchSavedState(
     val schemaVersion: Int = 1,
     val selectedBySlot: Map<String, String> = emptyMap(),
     val lockedSlots: Set<String> = emptySet(),
+    /** 亲手留空的部位（Issue #441）：与未选区分，AI 补全不回填。 */
+    val explicitEmptySlots: Set<String> = emptySet(),
     val menuExpanded: Boolean = false,
     val userTouched: Boolean = false,
 ) {
@@ -148,12 +150,18 @@ data class MatchSavedState(
         val slots = MatchSlot.entries.map { it.name }.toSet()
         val selected = selectedBySlot.filterKeys { it in slots }
             .filterValues { it.isNotEmpty() }
+        val explicitEmpty = explicitEmptySlots.intersect(slots) - selected.keys
         return copy(
             selectedBySlot = selected,
-            lockedSlots = lockedSlots.intersect(selected.keys),
+            // 锁定只防自动改（Issue #441）：亲手留空的部位可保持锁定，
+            // 锁态与留空一起恢复，手动操作仍放行。
+            lockedSlots = lockedSlots.intersect(selected.keys + explicitEmpty),
+            explicitEmptySlots = explicitEmpty,
         )
     }
 }
+
+private const val EXPLICIT_EMPTY_MARKER = "__explicitEmpty__"
 
 /** 保存态 Saver：全部转字符串列表，部位与 id 交替存，不拼分隔符防碰撞。 */
 val MatchSavedStateSaver: Saver<MatchSavedState, Any> = listSaver<MatchSavedState, String>(
@@ -166,18 +174,31 @@ val MatchSavedStateSaver: Saver<MatchSavedState, Any> = listSaver<MatchSavedStat
             state.selectedBySlot.entries.sortedBy { it.key }.forEach { (slot, id) ->
                 add(slot); add(id)
             }
+            // 亲手留空以标记对追加在末尾（Issue #441）：旧版读到未知
+            // 部位名会在 validated 丢弃，新版读旧存档无标记即无留空。
+            if (state.explicitEmptySlots.isNotEmpty()) {
+                add(EXPLICIT_EMPTY_MARKER)
+                add(state.explicitEmptySlots.sorted().joinToString(","))
+            }
         }
     },
     restore = { saved ->
         runCatching {
-            val pairs = saved.drop(4)
-            require(pairs.size % 2 == 0)
+            val allPairs = saved.drop(4).chunked(2)
+            require(allPairs.all { it.size == 2 })
+            val explicitEmpty = allPairs
+                .firstOrNull { it[0] == EXPLICIT_EMPTY_MARKER }
+                ?.get(1)?.split(",")?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet()
+            val pairs = allPairs.filter { it[0] != EXPLICIT_EMPTY_MARKER }
+                .flatten()
             MatchSavedState(
                 schemaVersion = saved[0].toInt(),
                 menuExpanded = saved[1] == "1",
                 userTouched = saved[2] == "1",
                 lockedSlots = saved[3].split(",").filter { it.isNotEmpty() }.toSet(),
                 selectedBySlot = pairs.chunked(2).associate { it[0] to it[1] },
+                explicitEmptySlots = explicitEmpty,
             ).validated()
         }.getOrNull() ?: MatchSavedState()
     },
@@ -225,6 +246,15 @@ sealed interface MatchSaveState {
 data class MatchCompleteOutcome(
     val changed: Boolean,
     val missingSlots: List<MatchSlot>,
+    /** 推荐一句话理由（Issue #441 AI 挑一件展示），无推荐时为空。 */
+    val reason: String? = null,
+)
+
+/** 选择页「让 AI 挑一件」结果（Issue #441）：填入单品与一句话理由。 */
+data class MatchAiPickOutcome(
+    val changed: Boolean,
+    val item: MatchItem?,
+    val reason: String,
 )
 
 /** 搭配页保存的默认名称。保存即收藏，名称后续在收藏页可辨认即可。 */
@@ -244,6 +274,7 @@ class MatchController(
     pool: List<MatchItem>,
     initialSelections: Map<MatchSlot, MatchItem?> = emptyMap(),
     initialLocked: Set<MatchSlot> = emptySet(),
+    initialExplicitEmpty: Set<MatchSlot> = emptySet(),
 ) {
     /** 当前候选池。真实模式只含 Room 未删除单品，演示模式是演示池。 */
     var poolItems: List<MatchItem> = pool.toList()
@@ -254,8 +285,13 @@ class MatchController(
         initialSelections[slot]?.takeIf { it.slot == slot }
     }.toMutableMap()
 
+    /** 亲手留空部位（Issue #441）：AI 补全与随机整套不回填。 */
+    private val explicitEmpty = initialExplicitEmpty
+        .filter { selections[it] == null }
+        .toMutableSet()
+
     private val locked = initialLocked
-        .filter { selections[it] != null }
+        .filter { selections[it] != null || it in explicitEmpty }
         .toMutableSet()
 
     /**
@@ -301,6 +337,7 @@ class MatchController(
                 selections[slot]?.let { slot.name to it.id }
             }.toMap(),
             lockedSlots = locked.map { it.name }.toSet(),
+            explicitEmptySlots = explicitEmpty.map { it.name }.toSet(),
             menuExpanded = menuExpanded,
             userTouched = userTouched,
         )
@@ -328,11 +365,17 @@ class MatchController(
             val item = id?.let { byId[it] }?.takeIf { it.slot == slot }
             selections[slot] = item
         }
+        explicitEmpty.clear()
+        explicitEmpty.addAll(
+            state.explicitEmptySlots.mapNotNull { name ->
+                MatchSlot.entries.firstOrNull { it.name == name }
+            }.filter { selections[it] == null },
+        )
         locked.clear()
         locked.addAll(
             state.lockedSlots.mapNotNull { name ->
                 MatchSlot.entries.firstOrNull { it.name == name }
-            }.filter { selections[it] != null },
+            }.filter { selections[it] != null || it in explicitEmpty },
         )
         userTouched = state.userTouched || selectedCount > 0
         pendingRestore = null
@@ -348,6 +391,9 @@ class MatchController(
     fun itemOf(slot: MatchSlot): MatchItem? = selections[slot]
 
     fun isLocked(slot: MatchSlot): Boolean = slot in locked
+
+    /** 该部位是否亲手留空（Issue #441），与还没选区分。 */
+    fun isExplicitEmpty(slot: MatchSlot): Boolean = slot in explicitEmpty
 
     val selectedCount: Int get() = selections.values.count { it != null }
 
@@ -478,7 +524,7 @@ class MatchController(
     /** 锁定或取消锁定。空部位和保存中不能锁定，返回 false。 */
     fun toggleLock(slot: MatchSlot): Boolean {
         if (isSaving) return false
-        if (selections[slot] == null) return false
+        if (selections[slot] == null && slot !in explicitEmpty) return false
         if (slot in locked) locked.remove(slot) else locked.add(slot)
         userTouched = true
         revision++
@@ -487,14 +533,15 @@ class MatchController(
     }
 
     /**
-     * 把某部位换成指定单品。锁定的部位不许换；新单品必须同部位；
+     * 把某部位换成指定单品（亲手操作，锁定放行保持锁态，Issue #441）；新单品必须同部位；
      * 保存中不许换。成功返回 true，失败不改当前选择。
      */
     fun replace(slot: MatchSlot, item: MatchItem): Boolean {
         if (isSaving) return false
-        if (slot in locked) return false
+        // 锁定只防随机/AI 自动改（Issue #441）：亲手换件放行且保持锁态。
         if (item.slot != slot) return false
         selections[slot] = item
+        explicitEmpty.remove(slot)
         userTouched = true
         revision++
         resetSaveAfterMutation()
@@ -514,6 +561,7 @@ class MatchController(
         val slot = item.slot
         if (selections[slot]?.id == item.id && slot in locked) return true
         selections[slot] = item
+        explicitEmpty.remove(slot)
         locked.add(slot)
         userTouched = true
         revision++
@@ -524,7 +572,7 @@ class MatchController(
     /** 同部位轮换到下一件单品。锁定、空部位、保存中或没有备选时返回 false。 */
     fun rotate(slot: MatchSlot): Boolean {
         if (isSaving) return false
-        if (slot in locked) return false
+        // 亲手轮换放行锁定部位并保持锁态（Issue #441）。
         val current = selections[slot] ?: return false
         val options = optionsOf(slot)
         if (options.size < 2) return false
@@ -535,6 +583,58 @@ class MatchController(
         revision++
         resetSaveAfterMutation()
         return true
+    }
+
+    /**
+     * 亲手留空（Issue #441）：选择页「不穿这一件」回写。锁定部位
+     * 也放行且保持锁态；留空后 AI 补全与随机整套不回填，
+     * 保存/收藏/试穿只带已选件，空部位诚实缺席。
+     */
+    fun clearSlot(slot: MatchSlot): Boolean {
+        if (isSaving) return false
+        selections[slot] = null
+        explicitEmpty.add(slot)
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
+        return true
+    }
+
+    /**
+     * 选择页「让 AI 挑一件」（Issue #441）：按当前这套已选件走推荐
+     * 管线只挑本部位，锁定也放行且保持锁态，亲手留空随之解除。
+     * 挑不到（池里没有该部位）保留原选择，理由一句话说清。
+     */
+    fun aiPickForSlot(slot: MatchSlot): MatchAiPickOutcome {
+        if (isSaving) {
+            return MatchAiPickOutcome(false, selections[slot], "正在保存，稍等一下再挑。")
+        }
+        val previous = selections[slot]
+        selections[slot] = null
+        explicitEmpty.remove(slot)
+        userTouched = true
+        val outcome = aiCompleteInternal(
+            fail = false,
+            fillFallback = true,
+            onlySlot = slot,
+        )
+        val picked = selections[slot]
+        if (!outcome.changed || picked == null) {
+            selections[slot] = previous
+            if (previous == null) explicitEmpty.remove(slot)
+            revision++
+            return MatchAiPickOutcome(
+                changed = false,
+                item = previous,
+                reason = "这个部位暂时没有合适的，先按现在的来。",
+            )
+        }
+        return MatchAiPickOutcome(
+            changed = true,
+            item = picked,
+            reason = outcome.reason
+                ?: "按这套的风格，AI 挑了「${picked.name}」。",
+        )
     }
 
     /**
@@ -559,13 +659,20 @@ class MatchController(
      * 不算缺口、不往裙子上再套一件上衣。
      */
     private fun missingSlots(): List<MatchSlot> =
-        emptySlots.filterNot { it == MatchSlot.TOP && dressSelected }
+        emptySlots.filterNot {
+            it in explicitEmpty || (it == MatchSlot.TOP && dressSelected)
+        }
 
     private fun aiCompleteInternal(
         fail: Boolean,
         fillFallback: Boolean,
+        onlySlot: MatchSlot? = null,
     ): MatchCompleteOutcome {
-        if (fail || emptySlots.isEmpty()) {
+        // 亲手留空不回填（Issue #441）；onlySlot 时只挑该部位。
+        val targetSlots = emptySlots.filter {
+            it !in explicitEmpty && (onlySlot == null || it == onlySlot)
+        }
+        if (fail || targetSlots.isEmpty()) {
             return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
         }
         val before = selections.toMap()
@@ -576,12 +683,13 @@ class MatchController(
             wearSignals = wearSignals,
         )
         val poolById = poolItems.associateBy { it.id }
-        val recommendedBySlot = LocalRuleRecommender.recommend(request)
-            .firstOrNull()?.itemIds
+        val recommendedOutfit = LocalRuleRecommender.recommend(request)
+            .firstOrNull()
+        val recommendedBySlot = recommendedOutfit?.itemIds
             ?.mapNotNull { poolById[it] }
             ?.associateBy { it.slot }
             .orEmpty()
-        emptySlots.forEach { slot ->
+        targetSlots.forEach { slot ->
             // 推荐填入与兜底填入共同守连衣裙互斥（终审 P2）：推荐套
             // 下装是连衣裙时上衣不兜底填入，上衣已填时下装不写连衣裙，
             // 不按遍历顺序拼出上衣加连衣裙。
@@ -608,7 +716,11 @@ class MatchController(
             revision++
             resetSaveAfterMutation()
         }
-        return MatchCompleteOutcome(changed = changed, missingSlots = missingSlots())
+        return MatchCompleteOutcome(
+            changed = changed,
+            missingSlots = missingSlots(),
+            reason = recommendedOutfit?.reason?.takeIf { changed },
+        )
     }
 
     /**
