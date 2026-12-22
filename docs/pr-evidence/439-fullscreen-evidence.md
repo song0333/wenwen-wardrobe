@@ -3,8 +3,8 @@
 基线 main `8944f471`，361x800 同数据亮暗。类型：修改已合入页面
 （试穿展示区）加新增全屏查看。录制走正式入口
 `record-screenshots.yml`（main 触发、branch 目标、scope=page
-试穿），不造临时工作流。录制 run 与逐张差异见下，录制完成
-后回填。
+试穿），不造临时工作流。录制 run 51177537543（target 828ec991，scope=page 试穿，
+expected=22 recorded=186 changed=12）。
 
 ## 截图账目 184→186
 
@@ -15,7 +15,6 @@
 - tryon-done-light / tryon-done-dark
 - tryon-queued-light / tryon-queued-dark
 - tryon-generating-light / tryon-generating-dark
-- tryon-failed-light / tryon-failed-dark
 - tryon-sending-light / tryon-sending-dark
 
 新增 2 张（正式入口点「全屏查看结果图」进入，演示图保存分享
@@ -23,10 +22,11 @@
 
 - tryon-fullscreen-light / tryon-fullscreen-dark
 
-预期不变：tryon-empty、tryon-exploded、tryon-exploded4、
-tryon-consent、privacy-tryon-configured 亮暗（无上身图或分解
-网格），其余今日/衣橱/搭配/录入/设置/风格/组件全部。
-无关变化须为 0 张，录制后逐张核对回填。
+实测不变：tryon-failed（失败态不显示上身图）、tryon-empty、
+tryon-exploded、tryon-exploded4、tryon-consent、
+privacy-tryon-configured 亮暗，其余分组未录制且代码未触及。
+变化 12 张全部为预期（10 张展示区 Fit 加全屏入口、2 张新增
+全屏），无关变化 0 张。
 
 四件套：catalog 186（试穿组 20→22）、baseline-manifest 重算、
 ci.yml Screenshot replay 计数 186、SCREENSHOT-BASELINE-FREEZE

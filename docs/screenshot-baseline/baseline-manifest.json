@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 184,
+  "expectedImageCount": 186,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1752,7 +1752,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "3b80cc32c19c5e2d37f7f6b47bc85005a84994d60e6da441cd959c1363d6cc8a",
+      "sha256": "73c23db4de32154eda314e9d6bb005bedbb0a738f0e29b9a7bbb8ac9ebb2b987",
       "width": 361,
       "height": 800
     },
@@ -1765,7 +1765,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "447826f4b08407b9c343ea769a7b9a9cbd377677b19d84be5e7d91119f79add9",
+      "sha256": "825f434bd425b304175c96b26e86fe94e54ff40f330a69464e4e06c6ac81c30f",
       "width": 361,
       "height": 800
     },
@@ -1777,7 +1777,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "d98b763458738e33f705cbe294fcf9cf4b995f5bd42476eefdf9e74ec56b786e",
+      "sha256": "7b516156159c541934d8cf51107425a62eafade518d4a0f18644700e64a16bf1",
       "width": 361,
       "height": 800
     },
@@ -1789,7 +1789,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "4b894e93c008ada42ed4a30527b43bbbc20a8fcdb66ebc9ac7be62aeb1676139",
+      "sha256": "2e0d7aac77e418593751c8a91a487b7ba40c53c3870ff4f83b9a3e339fd85900",
       "width": 361,
       "height": 800
     },
@@ -1890,6 +1890,30 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/tryon-fullscreen-dark.png",
+      "producer": "ScreenshotTest.tryOnFullscreenDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#439）：结果全屏黑底 Fit、保存分享入口，正式入口点击进入",
+      "sha256": "c6224af85b596f885c384005edbe943e99f26e4b00862693e00652ff50896515",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-fullscreen-light.png",
+      "producer": "ScreenshotTest.tryOnFullscreenLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#439）：结果全屏黑底 Fit、保存分享入口，正式入口点击进入",
+      "sha256": "c6224af85b596f885c384005edbe943e99f26e4b00862693e00652ff50896515",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/tryon-generating-dark.png",
       "producer": "ScreenshotTest.tryOnGeneratingDark",
       "group": "试穿",
@@ -1900,7 +1924,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "e3f3fefa2148b745bf0c7fe96809465897680558af59cf98414dd6e982854b7f",
+      "sha256": "d9946283220b65c2e591379fb7b86d83559cb1fa672c48535c43adf305efaad6",
       "width": 361,
       "height": 800
     },
@@ -1915,7 +1939,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "66b5741485390ed7a51c036e64d7dbf1763b4f0cc2b7bc136eda5dc903e801d7",
+      "sha256": "807774cb684f5696cf7df1c7f0e2aea40320c2e701b1fcbcb517902271b53f70",
       "width": 361,
       "height": 800
     },
@@ -1927,7 +1951,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "41f95eceb320fbb45df797c0a7a6b082f446b77d549c6bd426ddd5b0482b8d60",
+      "sha256": "8717e57b2d20919290ac67fb9cbc1563d7d61517a81eeb603d04fa1756e0e8ae",
       "width": 361,
       "height": 800
     },
@@ -1939,7 +1963,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "640629a3a1230ad2ba3edc8129280847fea130b98d217c3e74efb74f827f5e40",
+      "sha256": "6bec50203955a01ba5c129edc8e9e56eddbf799b3524627a6343e4960f70858a",
       "width": 361,
       "height": 800
     },
@@ -1951,7 +1975,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "07b6fcd7b03c32b6fb47d67b155c5d0aa453b8bedb03bda773556e1ef10ef820",
+      "sha256": "f245a6ec4f04da3022d2bb549c22689e3ab68cc0e39a7c56ce8e257d5e45abe8",
       "width": 361,
       "height": 800
     },
@@ -1963,7 +1987,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "cbe66e1aae76b591aa1c0b1867f4c67a85ecfeea64472ca409c65b3f6ba6345e",
+      "sha256": "dc10b99b0807df449e1c72ab50ff8e55d569df5eae288babf299af5ee31923f3",
       "width": 361,
       "height": 800
     },
