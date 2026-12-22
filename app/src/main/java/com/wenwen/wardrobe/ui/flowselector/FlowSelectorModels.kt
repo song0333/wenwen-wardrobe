@@ -478,6 +478,12 @@ class ItemSelectorController(
         return true
     }
 
+    /** 清空选中态：AI 挑中件不在本页候选池时防旧选择覆盖（终审 P1）。 */
+    fun clearSelection() {
+        selectedId = null
+        statusMessage = null
+    }
+
     fun saveScrollPosition(index: Int, offset: Int) {
         scrollPosition = SelectorScrollPosition(index.coerceAtLeast(0), offset.coerceAtLeast(0))
     }

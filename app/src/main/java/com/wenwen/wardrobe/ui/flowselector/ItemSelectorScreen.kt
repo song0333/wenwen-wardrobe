@@ -274,7 +274,11 @@ fun ItemSelectorScreen(
                                 onClick = {
                                     val pick = onAiPick()
                                     if (pick != null) {
-                                        controller.forceSelect(pick.itemId)
+                                        // 同步失败（挑中件不在本页池）清旧选择，
+                                        // 就换这件禁用，AI 结果不被旧选择覆盖。
+                                        if (!controller.forceSelect(pick.itemId)) {
+                                            controller.clearSelection()
+                                        }
                                         bump()
                                         aiPickReason = pick.reason
                                         submitError = null
