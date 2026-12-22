@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 试穿有活推送枢纽（Issue #444 切片 B）
+
+- 改了什么：Worker 新增独立通知 Durable Object `TryonNotifyDO`（绑定 `NOTIFY_DO`，与存储绑定 `QUEUE_DO` 严格分开、绝不复用）和 WebSocket 端点 `GET /v1/operator/notify`，只接受领取作用域或主操作令牌（只读、结果作用域与 App 令牌 403）。只推一种事件 `work_available`，载荷只有 `type/seq/sentAt`，不带请求 id 与业务字段；触发点只有建单成功落库后与领取租约回收回队后，领取、结果就绪、失败、取消、领取耗尽转 `failed` 不推，熔断时回队不发唤醒。开关 `NOTIFY_ENABLED` 默认关：关时端点 404 且不发事件，行为与推送前一致，也是回滚手段；开关开但绑定缺失端点 503。连接上限 4，心跳 ping/pong，广播失败不回滚建单与回队。App 零改动，Worker 未部署，部署需另行批准并新增 DO 绑定与迁移（示例配置迁移 tag v2）。
+- 为什么改：本地 5 秒轮询是止血形态，正式形态是 Worker 经 DO WebSocket 秒级唤醒生成侧、低频巡检兜底（#444）；事件只作唤醒信号，守望收到后查队列对账再领取，丢事件靠对账收敛。提前生成已取消，事件范围按准备包收窄为只推 work_available，不推领取与结果就绪（App 完成发现归 #446）。
+- 影响页面：无界面变化，合入不发版。契约 docs/TRYON-SEMI-AUTO-QUEUE.md 新增 5.6，workers README 与两份 runbook 同步。
+- 谁确认：用户 2026-12-22 批准 #444 正式推送按切片串行实现，切片 A 合入后推进切片 B。
+- 关联 PR：本 PR（Refs #444、Refs #435，后续切片 C 守望订阅、D 切流收口完成才关 #444）。
+
 ## 2026-12-22 试穿 claim 租约硬化（Issue #444 切片 A）
 
 - 改了什么：领取租约默认 2 小时改 10 分钟可续租（`LEASE_MS` 配置，部署过渡可保持 7200000）；新增 `POST /v1/operator/claim-next` 原子领取最旧排队请求（空队列 204）与 `POST /v1/operator/requests/:id/renew` 续租端点；领取次数上限默认 3 次（`MAX_ATTEMPTS` 配置），达上限后租约到期或仍在排队转 `failed` 删输入照片，App 显示「生成多次未完成，请重试」。三套 store 与 Supabase RPC 同语义，operator CLI 加 `claim-next` / `renew` 命令。App 零改动，Worker 未部署，部署需另行批准并先应用 Supabase schema 新 RPC。

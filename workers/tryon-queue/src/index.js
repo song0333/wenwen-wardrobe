@@ -39,10 +39,15 @@
 
 import { D1R2Store, DoKvStore } from "./store.js";
 import { SupabaseStore } from "./supabase.js";
+import { notifyFromEnv } from "./notify.js";
 
-// The Durable Object class must be exported from the Worker entry for
-// the QUEUE_DO binding (SQLite-backed, see wrangler.toml.example).
+// The Durable Object classes must be exported from the Worker entry
+// for their bindings (SQLite-backed, see wrangler.toml.example).
+// QUEUE_DO is the storage adapter; NOTIFY_DO is the separate
+// work-available notification hub (#444 slice B, notify.js). The two
+// binding names must never be swapped or reused for each other.
 export { TryonQueueDO } from "./store.js";
+export { TryonNotifyDO } from "./notify.js";
 
 export const ID_PATTERN = /^tryon-[0-9a-f]{8}$/;
 export const STATUSES = [
@@ -98,6 +103,11 @@ export const DEFAULTS = {
   maxJobsPerDay: 20,
   maxBytesPerDay: 200 * 1024 * 1024,
   killSwitch: false,
+  // Work-available push (#444 slice B): OFF unless the deployment
+  // sets NOTIFY_ENABLED=1 and binds NOTIFY_DO. Off means the notify
+  // endpoint 404s and nothing is broadcast; queue behaviour is then
+  // exactly the pre-push behaviour. This is also the rollback.
+  notifyEnabled: false,
 };
 
 // ---------------------------------------------------------------- utilities
@@ -463,8 +473,30 @@ function terminalPatch(record, status, nowMs, extra = {}) {
   };
 }
 
-/** Apply time-based transitions to one record. Returns the fresh record. */
-export async function applyTimeRules(store, record, nowMs, cfg, log) {
+/** Best-effort work_available broadcast (#444 slice B). The queue
+ *  record is already committed when this runs; a failed or absent
+ *  notifier must never roll the business transition back, because
+ *  the watcher reconciles against the queue and the patrol fallback
+ *  still discovers the job. Kill switch suppresses the wake-up too:
+ *  paused means no new claims, so waking the watcher would only
+ *  churn. Logs carry the event name and time only. */
+export async function emitWorkAvailable(notify, cfg, nowMs) {
+  if (!notify || cfg?.killSwitch) return;
+  try {
+    await notify.broadcast();
+  } catch {
+    console.log(JSON.stringify({
+      event: "notify_broadcast_failed",
+      at: new Date(nowMs).toISOString(),
+    }));
+  }
+}
+
+/** Apply time-based transitions to one record. Returns the fresh record.
+ *  `notify` (optional) receives one work_available broadcast when a
+ *  claimed record's lease recovery actually lands it back in queued;
+ *  attempts-exhausted and expiry transitions never broadcast. */
+export async function applyTimeRules(store, record, nowMs, cfg, log, notify = null) {
   if (!record) return record;
   let current = record;
 
@@ -574,6 +606,11 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
     }, claimGuard);
     if (updated) {
       log("lease_expired_requeued", updated, nowMs);
+      // Only the transition that truly re-queued broadcasts, so
+      // lazy recovery, list, claim-next and the scheduled sweep all
+      // emit exactly once per recovered job and race losers emit
+      // nothing.
+      await emitWorkAvailable(notify, cfg, nowMs);
       return updated;
     }
     return (await store.get(current.id)) ?? current;
@@ -598,7 +635,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
   return current;
 }
 
-export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
+export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog, notify = null) {
   const summary = {
     scanned: 0, expired: 0, requeued: 0, attemptsExhausted: 0,
     pendingDeleted: 0, pendingRemaining: 0,
@@ -661,7 +698,7 @@ export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog) {
   const candidates = await store.listSweepCandidates(nowMs, cfg);
   summary.scanned = candidates.length;
   for (const candidate of candidates) {
-    const after = await applyTimeRules(store, candidate, nowMs, cfg, log);
+    const after = await applyTimeRules(store, candidate, nowMs, cfg, log, notify);
     if (after.status === "expired" && candidate.status !== "expired") summary.expired++;
     if (after.status === "queued" && candidate.status === "claimed") summary.requeued++;
     if (after.status === "failed" && candidate.status !== "failed")
@@ -697,7 +734,14 @@ function defaultLog(event, record, nowMs) {
 
 // ------------------------------------------------------------------ handler
 
-export function createHandler({ store, env = {}, now = () => Date.now(), log = defaultLog, config = {} }) {
+export function createHandler({ store, env = {}, now = () => Date.now(), log = defaultLog, config = {}, notify }) {
+  // Notify hub (#444 slice B): derived from env unless a notifier is
+  // injected (tests). An injected notifier counts as enabled; env
+  // NOTIFY_ENABLED=1 without the NOTIFY_DO binding leaves the
+  // notifier null so the endpoint can answer 503 instead of
+  // pretending push works.
+  const notifier = notify !== undefined ? notify : notifyFromEnv(env);
+  if (env.NOTIFY_ENABLED === "1" || notifier) config = { ...config, notifyEnabled: true };
   const cfg = applyLeaseEnvConfig({ ...DEFAULTS, ...config }, env);
   if (env.RATE_LIMIT_PER_MINUTE) {
     const parsed = Number(env.RATE_LIMIT_PER_MINUTE);
@@ -794,7 +838,11 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     }
     if (!role) throw err.unauthorized();
     if (role !== requiredRole) throw err.forbidden();
-    if (role === "operator" && scope !== "all" && scope !== action)
+    // action is one scope name, or a list of acceptable scopes (the
+    // notify endpoint takes claim-or-master, never read). The master
+    // OPERATOR_TOKEN (scope "all") always passes.
+    const allowedActions = Array.isArray(action) ? action : [action];
+    if (role === "operator" && scope !== "all" && !allowedActions.includes(scope))
       throw err.forbidden();
     // Token hash only, for rate-limit bucketing (#402 health). The
     // raw token never leaves this function and is never logged.
@@ -958,7 +1006,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!ID_PATTERN.test(id)) throw err.notFound();
     const record = await store.get(id);
     if (!record) throw err.notFound();
-    return applyTimeRules(store, record, nowMs, cfg, log);
+    return applyTimeRules(store, record, nowMs, cfg, log, notifier);
   }
 
   // ------------------------------------------------------------ App routes
@@ -1163,7 +1211,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
       if (stored.contentHash !== contentHash) throw err.idConflict();
-      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log);
+      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log, notifier);
       return jsonResponse(200, publicView(fresh));
     }
     // Consent revocation racing this create: if consent is gone now,
@@ -1187,6 +1235,11 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     }
     log("queued", stored, nowMs);
     await audit("queued", stored.id, "app", nowMs);
+    // Wake the generation side (#444 slice B). Only a genuinely new
+    // queued record broadcasts: idempotent retries returned above,
+    // and the consent-revocation race cancelled instead of reaching
+    // here. Best-effort; failure keeps the 201.
+    await emitWorkAvailable(notifier, cfg, nowMs);
     return jsonResponse(201, publicView(stored));
   }
 
@@ -1276,7 +1329,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 
   async function listQueue(nowMs) {
     // Lazy expiry so the operator never sees (or claims) a stale request.
-    await sweep(store, nowMs, cfg, log);
+    await sweep(store, nowMs, cfg, log, notifier);
     const queued = await store.listQueued(50);
     return jsonResponse(200, {
       requests: queued.map((r) => publicView(r, { operator: true })),
@@ -1305,7 +1358,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
    *  claimer won or the event was a duplicate. */
   async function claimNext(nowMs) {
     requireQueueOpen();
-    await sweep(store, nowMs, cfg, log);
+    await sweep(store, nowMs, cfg, log, notifier);
     const claimId = crypto.randomUUID();
     const updated = await store.claimNext(
       claimId, now(), cfg.leaseMs, cfg.maxAttempts);
@@ -1873,6 +1926,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return jsonResponse(200, { markerId, revoked: true, deletionPending });
   }
 
+  /** Work-available subscription (#444 slice B). Auth already ran
+   *  in the router (operator, claim scope or master token; read
+   *  scope and App token refused there). Disabled is the same 404
+   *  shape as an unknown route; enabled-but-unbound is an honest
+   *  503 so a deployment mistake is visible instead of silent. */
+  async function notifyEndpoint(request) {
+    if (!cfg.notifyEnabled) throw err.notFound();
+    if (!notifier)
+      throw new ApiError(503, "notify_unavailable", "推送枢纽未绑定");
+    return notifier.upgrade(request);
+  }
+
   // ---------------------------------------------------------------- router
 
   // Explicit route whitelist (P0): method + path shape + role +
@@ -1949,6 +2014,12 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       run: (req, p, nowMs) => revokeMarkerRoute(p.markerId, req, nowMs) },
     { method: "GET", seg: ["v1", "operator", "queue"], role: "operator", action: "read", cls: "operator",
       run: (_req, _p, nowMs) => listQueue(nowMs) },
+    // Work-available WebSocket (#444 slice B): claim scope or master
+    // token only. A read-only token must not learn try-on timing,
+    // and the App never subscribes (completion discovery is the
+    // App's own polling / local notification, #446).
+    { method: "GET", seg: ["v1", "operator", "notify"], role: "operator", action: ["claim"], cls: "notify",
+      run: (req) => notifyEndpoint(req) },
     { method: "POST", seg: ["v1", "operator", "claim-next"], role: "operator", action: "claim", cls: "operator",
       run: (_req, _p, nowMs) => claimNext(nowMs) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "claim"], role: "operator", action: "claim", cls: "operator",
@@ -2070,6 +2141,12 @@ function productionHandler(env) {
 function sweepConfigFromEnv(env) {
   const cfg = applyLeaseEnvConfig({ ...DEFAULTS }, env);
   if (env?.MARKER_CACHE_ENABLED === "1") cfg.markerCacheEnabled = true;
+  // The scheduled sweep has no handler closure, so it must resolve
+  // the same kill switch / notify switches itself: lease recovery
+  // still runs while paused, but no work_available is broadcast.
+  if (env?.QUEUE_KILL_SWITCH === "1" || env?.QUEUE_ENABLED === "0")
+    cfg.killSwitch = true;
+  if (env?.NOTIFY_ENABLED === "1") cfg.notifyEnabled = true;
   return cfg;
 }
 
@@ -2083,6 +2160,6 @@ export default {
   async scheduled(_event, env, ctx) {
     const store = storeFromEnv(env);
     if (!store) return;
-    ctx.waitUntil(sweep(store, Date.now(), sweepConfigFromEnv(env), defaultLog));
+    ctx.waitUntil(sweep(store, Date.now(), sweepConfigFromEnv(env), defaultLog, notifyFromEnv(env)));
   },
 };
