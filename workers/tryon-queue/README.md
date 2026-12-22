@@ -156,9 +156,13 @@ App 侧查不存在的 id 和格式错误的 id 都返回同样的 404，
 - 发送是尽力而为：广播失败不回滚建单（仍返回 201）和回队，
   只记一条不带 id 的失败日志。`seq` 单调递增并存 DO，守望
   靠跳号发现可能漏了事件，靠对账补，不靠补发。
-- 本片只落 Worker 枢纽：守望进程订阅、重连对账和切流是
-  切片 C/D，App 零改动（完成发现归 #446）。Worker 未部署，
-  真实 Cloudflare 的 WebSocket 握手、休眠计费口径未验证。
+- 守望进程订阅与影子模式是切片 C（已合入，默认关）；
+  影子验收、切流、退役判定与回滚口径是切片 D，见
+  `docs/TRYON-WATCH-RUNBOOK.md`；部署顺序（Supabase 新
+  RPC 先行、绑定与迁移 v2、开关默认关、租约过渡）见
+  `docs/TRYON-OPERATOR-RUNBOOK.md` 第 6 节。App 零改动
+  （完成发现归 #446）。Worker 未部署，真实 Cloudflare
+  的 WebSocket 握手、休眠计费口径未验证，部署另行批准。
 
 ## 限额与过期
 

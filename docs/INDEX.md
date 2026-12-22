@@ -13,8 +13,8 @@
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用
 - TRYON-MANUAL-QUEUE.md：试穿手动队列流程、状态、频率阈值与隐私口径
 - TRYON-SEMI-AUTO-QUEUE.md：试穿半自动队列契约、隐私与成本定版（#261/#262）
-- TRYON-OPERATOR-RUNBOOK.md：旁聊领取回传规程、令牌入机轮换与本地验证（#266）
-- TRYON-WATCH-RUNBOOK.md：本地守望 5 秒查队列、原子标记、hook 唤醒与巡检兜底（#443）
+- TRYON-OPERATOR-RUNBOOK.md：旁聊领取回传规程、令牌入机轮换、本地验证（#266），部署清单顺序与回滚矩阵（#444）
+- TRYON-WATCH-RUNBOOK.md：本地守望 5 秒查队列、原子标记、hook 唤醒与巡检兜底（#443），正式推送影子验收、切流、退役判定与回滚（#444）
 - UI-SPECS.md：加载失败空状态、动效清单、无障碍
 - TAG-PARAMS-SPEC.md：结构化标签参数词表、字段约束、来源置信度与筛选口径（Issue #144）
 - SPECS-DRAFT.md：数据字段表、照片规格、状态规范、AI 接口形状（已定版确认）
