@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 174,
+  "expectedImageCount": 184,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -690,6 +690,34 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/item-detail-font140-dark.png",
+      "producer": "ScreenshotTest.itemDetailFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "24911082f453553e9eb9f0b60f8d3b9d4e4efc69787e1db8dfa1e095747ff838",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/item-detail-font140-light.png",
+      "producer": "ScreenshotTest.itemDetailFont140Light",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "986f056825093341ed8bbc17f0b8f0c4641a3ccb809e31d3a5a01f7b84ac2ca1",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/item-detail-light.png",
       "producer": "ScreenshotTest.itemDetailLight",
       "group": "衣橱",
@@ -932,6 +960,34 @@
       "riskTags": [],
       "origin": "existing",
       "sha256": "445ddc0b6523115991a747ec6e4ce89a68948ada2b2bf8b42570f0bc1451ea8b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-font140-dark.png",
+      "producer": "ScreenshotTest.matchFont140Dark",
+      "group": "搭配",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "e2ad89e1e2ab726959db7984a63e225108166657a18f9bb2a61b24a4df8d246e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/match-font140-light.png",
+      "producer": "ScreenshotTest.matchFont140Light",
+      "group": "搭配",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "a576089ecf79177414eaa341046b3b82ee8212f9714b39a2af42c93cb63596c9",
       "width": 361,
       "height": 800
     },
@@ -1429,6 +1485,20 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/theme-font-dark-80.png",
+      "producer": "ScreenshotTest.themeFontDark80",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=80",
+      "sha256": "12ee5bdb7aa02de47a970ec1b5722530e7c057d619d84da46f44a6e177c90134",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/theme-font-light-100.png",
       "producer": "ScreenshotTest.themeFontLight100",
       "group": "设置",
@@ -1454,6 +1524,20 @@
       ],
       "origin": "existing",
       "sha256": "e4f9c02e2933a0e81a4dc746f10ec79b18d44d8d380c13bbc9fb2988e24c3a6e",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/theme-font-light-80.png",
+      "producer": "ScreenshotTest.themeFontLight80",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=80",
+      "sha256": "5e5994a065667912603ce15bf8a8e4530ef401e25278bee58bcf2eb47809f2ab",
       "width": 361,
       "height": 800
     },
@@ -1540,6 +1624,34 @@
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
       "sha256": "1e96f42b8bd0da97695b8af89be319b0ef8787a02bf7fa2d099db38663c8d7b2",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-font140-dark.png",
+      "producer": "ScreenshotTest.todayFont140Dark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "5d460809f9b583e56bb2e3cdaf9713258ae8098dd7518740195680a80e805523",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-font140-light.png",
+      "producer": "ScreenshotTest.todayFont140Light",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "ad246b246318851482f25d4c5fde69c26c5896e8d3b43e73a67e64fbc0e58939",
       "width": 361,
       "height": 800
     },
@@ -2085,6 +2197,34 @@
       ],
       "origin": "existing",
       "sha256": "d9231d3283d3b85bb9ba1600f753df0f76d48aa66b42961eaefe5363e5c6c825",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-font140-dark.png",
+      "producer": "ScreenshotTest.wardrobeFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "f25702badd2dc883291e2e7b818e1f1a0ef4440ac66ecce7d6c818fcea074e5d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-font140-light.png",
+      "producer": "ScreenshotTest.wardrobeFont140Light",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "typography"
+      ],
+      "origin": "newly-added",
+      "fixture": "contentFontScalePercent=140",
+      "sha256": "5ad3dbe4ca529a105fa4cd8544b2da219c2028599e3eafbbdfe1e63a37ec1713",
       "width": 361,
       "height": 800
     },

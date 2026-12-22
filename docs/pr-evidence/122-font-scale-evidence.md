@@ -7,8 +7,8 @@
 - 主题页 80%：theme-font-light-80 / theme-font-dark-80（与既有 100/140 同夹具）。
 - 内容页 140%：today-font140、wardrobe-font140、match-font140、item-detail-font140 各亮暗（与各页 100% 内容态同一演示夹具，只改 contentFontScalePercent=140）。
 - 四件套：catalog.json（expectedImageCount 184，新增 10 条 typography 登记）、baseline-manifest.json（脚本 --write 重算）、SCREENSHOT-BASELINE-FREEZE.md（184 与分组计数）、ci.yml（replay 计数 184，theme-font 专项校验扩到 80/100/140 六张）。
-- 逐张差异：10 张均为新增文件，无既有基准像素变化；漏接修复在 100% 时 scaledContent 为恒等变换（scale==1f 原样返回，ContentFontScale.kt），既有 174 张不重录。截断/换行逐张目检结论见 PR 描述（录图后回填）。
-- 录图走正式入口 record-screenshots.yml（main 触发、artifact 回传），run 与逐张清单见 PR 描述。
+- 逐张差异：10 张均为新增文件，无既有基准像素变化；漏接修复在 100% 时 scaledContent 为恒等变换（scale==1f 原样返回，ContentFontScale.kt），既有 174 张不重录。截断/换行逐张目检：80% 预览缩小不塌陷；今日 140% 单品名 2 处省略号、底栏不变；衣橱 140% 单品名完整、标签行省略号、网格行增高可滚动；搭配 140% 部位单品名完整、副文案省略号；详情 140% 标题与字段值完整不截断。亮暗同结论。
+- 录图走正式入口 record-screenshots.yml（main 触发、artifact 回传），run https://github.com/song0333/wenwen-wardrobe/actions/runs/51165371196（target c98391ca，expected=184 recorded=184 changed=10，10 张全为 added，既有 174 张逐字节不变）。
 
 ## scaledContent 漏接分类清单（逐文件判定）
 
