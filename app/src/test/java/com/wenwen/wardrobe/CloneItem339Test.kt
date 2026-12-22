@@ -256,7 +256,7 @@ class CloneItem339Test {
             assertEquals("米色针织开衫", repo.getItem("item-source")!!.name)
         }
 
-    @Test fun enqueueCloneRejectsMissingSourceOrTarget() = runBlocking {
+    @Test fun enqueueCloneRejectsMissingSourceOrTarget() { runBlocking {
         val repo = FakeItemRepository(emptyList())
         val service = IntakeService(
             repo, FileIntakeQueueStore(temp.newFolder("clone-guard")),
@@ -268,7 +268,7 @@ class CloneItem339Test {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { service.enqueueClone(draft.copy(itemId = "item-source")) }
         }
-    }
+    } }
 
     @Test fun detailMenuCloneClickAndDemoHidesClone() {
         var cloneCalls = 0
