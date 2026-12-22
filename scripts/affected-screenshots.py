@@ -11,8 +11,8 @@ import argparse, json, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGE_DIRS = {
-    "today": "今日", "shuffle": "今日", "wardrobe": "衣橱", "detail": "衣橱",
-    "favorites": "衣橱", "likes": "衣橱", "match": "搭配", "myoutfits": "搭配",
+    "today": "今日", "shuffle": "搭配", "wardrobe": "衣橱", "detail": "衣橱",
+    "favorites": "搭配", "likes": "搭配", "match": "搭配", "myoutfits": "搭配",
     "flowselector": "搭配", "tryon": "试穿", "imports": "录入", "museimport": "录入",
     "flowimport": "录入", "flowedit": "录入", "tagparams": "录入",
     "settings": "设置", "settingsdetail": "设置", "update": "设置", "style": "风格",

@@ -9,4 +9,6 @@ assert m.affected([base+"match/X.kt", base+"tryon/Y.kt"]) == (False, {"搭配", 
 assert m.affected([base+"theme/Tokens.kt"])[0] is True
 assert m.affected(["app/src/main/java/com/wenwen/wardrobe/domain/X.kt"])[0] is True
 assert m.affected(["docs/X.md"]) == (False, set())
+for d,g in [("shuffle","搭配"),("favorites","搭配"),("likes","搭配")]:
+    assert m.affected([base+d+"/X.kt"]) == (False, {g}), d
 print("all affected-screenshots self-tests PASS")
