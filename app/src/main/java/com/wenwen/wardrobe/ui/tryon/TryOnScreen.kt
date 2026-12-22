@@ -825,8 +825,14 @@ fun TryOnScreen(
     }
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 全屏查看源（Issue #439）：打开时冻结当前显示图文件，
+    // overlay 盖整页不卸载底层，上身 tab 与滚动位置保持。
+    var fullscreenSource by remember {
+        mutableStateOf<TryOnFullscreenSource?>(null)
+    }
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(colors.pageBackground)
             // 沉浸铺满后标题避开状态栏和挖孔，底色照常铺到顶（与今日/搭配页同口径，Issue #142）
@@ -926,6 +932,7 @@ fun TryOnScreen(
                 } else {
                     null
                 },
+                onOpenFullscreen = { fullscreenSource = it },
                 importedResult = manualQueue?.let { queue ->
                     manualQueueVm.importedResultFor(currentOutfit?.id) {
                         queue.resultFile(it)
@@ -934,6 +941,13 @@ fun TryOnScreen(
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+    fullscreenSource?.let { source ->
+        TryOnResultFullscreen(
+            source = source,
+            onDismiss = { fullscreenSource = null },
+        )
+    }
     }
 }
 
@@ -1037,6 +1051,7 @@ private fun TryOnContent(
     personPhotoFile: File? = null,
     hasPersonPhoto: Boolean = false,
     onPersonPhotoClick: (() -> Unit)? = null,
+    onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -1202,6 +1217,7 @@ private fun TryOnContent(
             photoFileFor = photoFileFor,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             importedResultFile = importedResult?.second,
+            onOpenFullscreen = onOpenFullscreen,
             onItemClick = { item -> onOpenItem(item.id) },
             modifier = Modifier.weight(1f),
         )
@@ -1431,9 +1447,11 @@ private fun TryOnDisplay(
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
     importedResultFile: File? = null,
+    onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
     onItemClick: (TodayItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalWenwenColors.current
     // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充。
     val importedBitmap = importedResultFile?.let { file ->
         rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.Main1600)
@@ -1458,30 +1476,84 @@ private fun TryOnDisplay(
             },
     ) {
         if (showImage) {
+            // 导出源与显示图绑定（Issue #439）：导入结果优先，
+            // 其次已保存试穿照片 MAIN 档，演示图无原文件。
+            val fullscreenSource = when {
+                useDemoPhoto -> TryOnFullscreenSource(file = null, isDemo = true)
+                importedBitmap != null -> TryOnFullscreenSource(
+                    file = importedResultFile,
+                    isDemo = false,
+                )
+                else -> TryOnFullscreenSource(
+                    file = outfit.tryOnPhotoHash
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { hash ->
+                            runCatching { tryOnPhotoFileFor(hash) }
+                                .getOrNull()
+                        },
+                    isDemo = false,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(WenwenTokens.Radius.cardLarge),
+                    .clip(WenwenTokens.Radius.cardLarge)
+                    // 保比例完整显示不裁头脚（Issue #439），
+                    // 留白区用 surface 衬底，照片不变暗。
+                    .background(colors.surface)
+                    .clickable { onOpenFullscreen(fullscreenSource) }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "试穿结果图，点按全屏查看"
+                    },
             ) {
                 when {
                     useDemoPhoto -> Image(
                         painter = painterResource(R.drawable.demo_tryon_hero),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                     importedBitmap != null -> Image(
                         bitmap = importedBitmap,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                     tryOnBitmap != null -> Image(
                         bitmap = tryOnBitmap,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                // 右上角全屏入口（Issue #439）：触摸目标 44dp，
+                // 视觉圆钮 32dp，深色半透明底托白图标。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable { onOpenFullscreen(fullscreenSource) }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "全屏查看结果图"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.imageBadgeBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_expand),
+                            contentDescription = null,
+                            tint = WenwenTokens.lightColors.onPrimaryButton,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
                 if (isDemo) {
                     val photo = WenwenTokens.lightColors
