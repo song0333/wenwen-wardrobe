@@ -5,7 +5,16 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +34,7 @@ import com.wenwen.wardrobe.ui.flowimport.PendingConfirmScreen
 import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingPhoto
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
+import com.wenwen.wardrobe.ui.flowimport.PhotoCropRotateContent
 import com.wenwen.wardrobe.ui.flowimport.mergePendingQueue
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.ByteArrayOutputStream
@@ -340,6 +350,47 @@ class PhotoCropRotate338ScreenTest {
         composeRule.onNodeWithText("取消").performClick()
         composeRule.onNodeWithText("裁剪旋转").assertIsDisplayed()
         assertTrue(queueChanges.isEmpty())
+    }
+
+    @Test fun previewCenterMatchesExportCrop() {
+        // 横图 800x600 进 3:4 竖框：导出裁 x=175..625，圆心在框中心，
+        // 左右边缘是米色底。预览压扁或偏移叠加时像素断言先红。
+        val bitmap = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint()
+        paint.color = Color.rgb(232, 216, 200)
+        canvas.drawRect(0f, 0f, 800f, 600f, paint)
+        paint.color = Color.rgb(214, 150, 160)
+        canvas.drawRect(250f, 80f, 550f, 520f, paint)
+        paint.color = Color.rgb(120, 90, 70)
+        canvas.drawCircle(400f, 240f, 90f, paint)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                    PhotoCropRotateContent(
+                        itemName = "米白针织开衫",
+                        editorKey = "preview-test",
+                        bitmap = bitmap.asImageBitmap(),
+                        processing = false,
+                        errorText = null,
+                        onCancel = {},
+                        onConfirm = {},
+                    )
+                }
+            }
+        }
+        val frame = composeRule
+            .onNodeWithContentDescription("米白针织开衫的照片裁剪取景框，拖动移动，双指缩放")
+            .captureToImage().asAndroidBitmap()
+        val center = frame.getPixel(frame.width / 2, frame.height * 2 / 5)
+        assertTrue(
+            "center should be brown circle, was $center",
+            Color.red(center) in 90..150 && Color.blue(center) < 110,
+        )
+        val left = frame.getPixel(frame.width / 20, frame.height / 2)
+        val right = frame.getPixel(frame.width * 19 / 20, frame.height / 2)
+        assertTrue("left edge beige, was $left", Color.red(left) > 200)
+        assertTrue("right edge beige, was $right", Color.red(right) > 200)
     }
 
     @Test fun noEntryWithoutHostOrPhoto() {

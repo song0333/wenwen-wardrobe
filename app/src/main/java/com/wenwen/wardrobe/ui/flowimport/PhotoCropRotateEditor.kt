@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -32,13 +31,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -160,28 +159,35 @@ fun PhotoCropRotateContent(
                 val elementHeightPx = srcHeight * scalePx
                 val centerXPx = frameSize.width / 2f + clamped.panX * frameSize.width
                 val centerYPx = frameSize.height / 2f + clamped.panY * frameSize.height
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                (centerXPx - elementWidthPx / 2f).roundToInt(),
-                                (centerYPx - elementHeightPx / 2f).roundToInt(),
-                            )
-                        }
-                        // requiredSize 不受取景框约束钳制：cover 时图片
-                        // 本就比框大，靠框的 clip 裁掉溢出，压扁就和
-                        // 导出区域对不上。
-                        .requiredSize(
-                            with(density) { elementWidthPx.toDp() },
-                            with(density) { elementHeightPx.toDp() },
+                // 自定义 Layout 直接放置：cover 时图片比框大，
+                // Box 对齐和 offset 约束钳制都会叠加偏移，
+                // 预览就和导出区域对不上。靠框的 clip 裁溢出。
+                Layout(
+                    content = {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .requiredSize(
+                                    with(density) { elementWidthPx.toDp() },
+                                    with(density) { elementHeightPx.toDp() },
+                                )
+                                .graphicsLayer {
+                                    rotationZ = clamped.rotationQuarterTurns * 90f
+                                },
                         )
-                        .graphicsLayer {
-                            rotationZ = clamped.rotationQuarterTurns * 90f
-                        },
-                )
+                    },
+                ) { measurables, constraints ->
+                    val placeable = measurables.first()
+                        .measure(androidx.compose.ui.unit.Constraints())
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(
+                            (centerXPx - elementWidthPx / 2f).roundToInt(),
+                            (centerYPx - elementHeightPx / 2f).roundToInt(),
+                        )
+                    }
+                }
             } else {
                 Column(
                     Modifier.fillMaxSize(),
