@@ -41,6 +41,7 @@
 - ../.github/ISSUE_TEMPLATE/：问题模板
 - labels.md：标签清单
 - SPEC-CHANGELOG.md：规范变更记录，每次修改登记
+- SELF-CHECK-CHECKLIST.md：终审前自查清单与两段终审
 - CHANGELOG.md：版本更新记录，说人话
 - SECRETS-CHECK.md：入仓前密钥扫描结果
 - AUDIT-20261217.md：决策落文档审计报告，逐条核对结果
@@ -52,5 +53,3 @@
 
 ## 资源（在 wardrobe-ui-set 目录）
 十五页亮暗三十张 361x800 设计图为当前视觉真源；旧 visual-baseline 与 design-sheets 为旧视口证据。图标 SVG 三十八个共享集定版（#49），chevron-left、实心爱心、lock-open 缺失待补（D3）。logo 蝴蝶结裙优化版未定版未入仓。方案预览页与仓库规范每阶段同步。
-
-- docs/SELF-CHECK-CHECKLIST.md 终审前自查清单
