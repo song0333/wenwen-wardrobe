@@ -76,20 +76,6 @@ class TokenTest {
         assertEquals(28f, WenwenTokens.Typography.titleLarge.fontSize.value)
     }
 
-    @Test fun token14StepKeepsCurrentValues() {
-        // Issue #425 三步第一步补档：cardMedium=14dp、bodySmall=14sp
-        // 与现行裸值同值，本步不替换调用处，界面零差异；
-        // 既有档位数值不动，完整替换与收敛在第三步。
-        assertEquals(RoundedCornerShape(14.dp), WenwenTokens.Radius.cardMedium)
-        assertEquals(14f, WenwenTokens.Typography.bodySmall.fontSize.value)
-        assertEquals(FontFamily.SansSerif, WenwenTokens.Typography.bodySmall.fontFamily)
-        assertEquals(FontWeight.Normal, WenwenTokens.Typography.bodySmall.fontWeight)
-        assertEquals(15f, WenwenTokens.Typography.body.fontSize.value)
-        assertEquals(13f, WenwenTokens.Typography.caption.fontSize.value)
-        assertEquals(RoundedCornerShape(16.dp), WenwenTokens.Radius.cardSmall)
-        assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.smallSurface)
-    }
-
     @Test fun tokenSlice0TiersKeepValues() {
         // Issue #425 第三步片 0 令牌先行（第二步映射锁定）：只加档与
         // 正名不改值，零像素预期。labelLine 同值承接 22 处
@@ -105,7 +91,7 @@ class TokenTest {
         assertEquals(16f, WenwenTokens.Spacing.contentGap.value)
         assertEquals(12f, WenwenTokens.Spacing.cardGap.value)
         assertEquals(16f, WenwenTokens.Size.iconSmall.value)
-        // 保留语义令牌不删：二级副题间距与行高 14 是定版语义值
+        // 末片删档后 14 档不存在（编译期保证），保留语义令牌不删
         assertEquals(14f, WenwenTokens.Header.secondarySubtitleGap.value)
         assertEquals(14f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
     }

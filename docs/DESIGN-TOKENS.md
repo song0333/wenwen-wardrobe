@@ -47,7 +47,6 @@
 | titleLarge | 28sp | SemiBold | 衬线 | 页面标题 |
 | titleSmall | 17sp | Medium | 无衬线 | 卡片标题、单品名 |
 | body | 15sp | Normal | 无衬线 | 按钮文字、列表主信息 |
-| bodySmall | 14sp | Normal | 无衬线 | 次级按钮与计数文字（Issue #425 第一步补档，未替换调用处；Material bodySmall 槽位仍映射 caption） |
 | caption | 13sp | Normal | 无衬线 | 颜色尺码、状态说明 |
 | label | 11sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
 | labelLine | 11sp/行高14 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） |
@@ -66,7 +65,7 @@
 
 Header 几何（Issue #401 方案 C，用户 2026-12-21 定版，令牌对象 WenwenTokens.Header）：顶距 topInset 8（安全区下沿起算）、边距 sideMargin 16，一级内容高 primaryContentHeight 56、总高 64，二级标题行 secondaryTitleRowHeight 44、顶栏总高 52（副题在标题行下方不计入），副题到内容 secondarySubtitleGap 14，返回图标 backIconSize 22、热区 backTouchSize 44，天气图标 weatherIconSize 24、胶囊视觉高 weatherCapsuleHeight 40、热区高 weatherTouchHeight 48，单位 dp。Header 边距统一 16，内容区边距保留各页契约（衣橱搜索与网格 13、设置卡 12、二级内容 20），登记为有意差异，不整页改宽。140% 系统字号下 Header 行高用最小高随内容长高推内容，不遮挡。
 
-圆角：cardLarge 24、cardSmall 16、cardMedium 14（Issue #425 第一步补档，未替换调用处）、entryCard 20、smallSurface 12（小面档，Issue #425 第三步片 0 由 searchField 正名同值，搜索框/照片格/小控件同取，设计实测 PR #18 已改齐）、capsule 全圆（高度一半）、底栏 28、药丸 26，单位 dp。验收逐项核圆角数值和图标形状，只量坐标宽高不算通过。
+圆角：cardLarge 24、cardSmall 16、entryCard 20、smallSurface 12（小面档，Issue #425 第三步片 0 由 searchField 正名同值，搜索框/照片格/小控件同取，设计实测 PR #18 已改齐）、capsule 全圆（高度一半）、底栏 28、药丸 26，单位 dp。验收逐项核圆角数值和图标形状，只量坐标宽高不算通过。
 
 ## 组件尺寸
 
