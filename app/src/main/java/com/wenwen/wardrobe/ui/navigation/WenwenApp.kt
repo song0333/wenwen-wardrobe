@@ -5169,26 +5169,6 @@ fun WenwenApp(
                                 requestSystemBack()
                             },
                             modifier = Modifier.fillMaxSize(),
-                            onLeaveEmpty = {
-                                // 亲手留空（Issue #441）：锁定也放行保持锁态，
-                                // 成功清草稿回搭配，AI 补全不再回填该部位。
-                                val ok = matchController.clearSlot(slot)
-                                if (ok) {
-                                    selectorDrafts = selectorDrafts - slot.name
-                                    selectorSlotName = null
-                                    requestSystemBack()
-                                }
-                                ok
-                            },
-                            onAiPick = {
-                                // AI 挑一件（Issue #441）：按这套推荐只挑本部位，
-                                // 理由一句话回选择页展示，挑不到诚实说明。
-                                val outcome = matchController.aiPickForSlot(slot)
-                                if (outcome.changed) {
-                                    selectorDrafts = selectorDrafts - slot.name
-                                }
-                                outcome.reason
-                            },
                             onGoWardrobe = {
                                 navigator.navigate(WenwenRoute.Wardrobe)
                             },
@@ -5282,6 +5262,26 @@ fun WenwenApp(
                                     requestSystemBack()
                                 }
                                 ok
+                            },
+                            onLeaveEmpty = {
+                                // 亲手留空（Issue #441）：锁定也放行保持锁态，
+                                // 成功清草稿回搭配，AI 补全不再回填该部位。
+                                val ok = matchController.clearSlot(slot)
+                                if (ok) {
+                                    selectorDrafts = selectorDrafts - slot.name
+                                    selectorSlotName = null
+                                    requestSystemBack()
+                                }
+                                ok
+                            },
+                            onAiPick = {
+                                // AI 挑一件（Issue #441）：按这套推荐只挑本部位，
+                                // 理由一句话回选择页展示，挑不到诚实说明。
+                                val outcome = matchController.aiPickForSlot(slot)
+                                if (outcome.changed) {
+                                    selectorDrafts = selectorDrafts - slot.name
+                                }
+                                outcome.reason
                             },
                             onGoWardrobe = {
                                 navigator.navigate(WenwenRoute.Wardrobe)

@@ -430,7 +430,7 @@ private fun SelectorSpecialCell(
     Box(
         modifier = modifier
             .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
-            .clip(RoundedCornerShape(WenwenTokens.Radius.card))
+            .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
