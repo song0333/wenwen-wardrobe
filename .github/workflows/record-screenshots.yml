@@ -62,21 +62,22 @@ jobs:
               sys.exit("::error::PR must be open and unmerged")
           if pr["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"]:
               sys.exit("::error::fork PR heads are not supported")
-          for f in ("GITHUB_ENV", "GITHUB_OUTPUT"):
-              open(os.environ[f], "a").write(
-                  f"TARGET_SHA={pr['head']['sha']}\nTARGET_REF={pr['head']['ref']}\n")
+          open(os.environ["GITHUB_ENV"], "a").write(
+              f"TARGET_SHA={pr['head']['sha']}\nTARGET_REF={pr['head']['ref']}\n")
+          open(os.environ["GITHUB_OUTPUT"], "a").write(
+              f"target_sha={pr['head']['sha']}\ntarget_ref={pr['head']['ref']}\n")
           PY
           else
             case "$TARGET" in main|"") echo "::error::branch target must be a non-default branch"; exit 1;; esac
             SHA=$(gh api "repos/${{ github.repository }}/branches/$TARGET" --jq .commit.sha)
             echo "TARGET_SHA=$SHA" >> "$GITHUB_ENV"
             echo "TARGET_REF=$TARGET" >> "$GITHUB_ENV"
-            echo "TARGET_SHA=$SHA" >> "$GITHUB_OUTPUT"
-            echo "TARGET_REF=$TARGET" >> "$GITHUB_OUTPUT"
+            echo "target_sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "target_ref=$TARGET" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.resolve.outputs.TARGET_SHA }}
+          ref: ${{ steps.resolve.outputs.target_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Verify checkout SHA and save baselines
@@ -135,7 +136,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: record-screenshots-${{ steps.resolve.outputs.TARGET_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: record-screenshots-${{ steps.resolve.outputs.target_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/record-out/
           retention-days: 14
           if-no-files-found: warn
