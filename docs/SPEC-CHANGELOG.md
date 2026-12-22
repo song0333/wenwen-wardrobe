@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 生成物一键同步 PR B（Issue #454）
+
+- 改了什么：新增 scripts/sync-artifacts.py 与自测，一条命令同步 baseline manifest 并校验四件套计数，local 指纹过期默认拦截、显式 flag 才刷新且保留 captured_at；CI 截图 job 接自测。
+- 为什么改：生成物未同步是 CI 红主因，改一处漏三处靠人记不可靠。
+- 影响页面：无界面变化，合入不发版。
+- 谁确认：用户 2026-12-22 18:29 批准流水线门禁专项顺序。
+- 关联 PR：本 PR（Refs #454，不关闭）。
+
 ## 2026-12-22 本地预检门禁 PR A（Issue #454）
 
 - 改了什么：新增 scripts/preflight.py（Layer 0 四件套/尺寸/指纹/整屏对比/脚本语法，--with-gradle 追加 Lint 与目标测试，receipt 绑 head/base/profile/脚本哈希）、scripts/test-preflight.py 自测、scripts/compliance-audit.py 合规审计（开放 PR 预检锚点未绑当前 head 即 BLOCKED 禁止合入）、.githooks/pre-push 与 docs/PREFLIGHT.md。
