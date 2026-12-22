@@ -59,3 +59,28 @@ local 指纹过期默认拦截不自动刷，像素已证明不变才
 实测近 59 轮：一次绿 82.7%，中位 7.1 分钟，P90 8.8 分钟）。Detect job
 pip 缓存 Pillow；其余 job 已并行加 Gradle/Robolectric 缓存，调度不再
 盲目调并发，度量变差先看失败分类。
+
+## 推前目标测试强制化（Issue #480，2026-12-23 用户拍板）
+
+背景：改革后平均 2.67 head/PR、20 次取消，第一版靠 CI 兜底是最大损耗。
+
+- 代码改动（classify code=True）推新 head 前必须在 tona 跑
+  `python3 scripts/preflight.py --with-gradle`：Lint + 按改动映射的
+  目标测试（改测试取类名、改主代码取同名 Test、映射不到回退包级模式，
+  不每推全量）。未带 `--with-gradle` 直接 BLOCKED（GRADLE_REQUIRED），
+  不产出可推送 receipt；pre-push hook 的 `--verify-receipt` 机器核查
+  receipt 含 lintDebug 与 testDebugUnitTest(target) 两项通过记录与
+  target_tests 映射，缺失/失败/过期一律拦截。
+- docs-only 豁免：改动全部命中 NON_CODE（docs/、*.md、scripts/、
+  .github/ 等）时 gradle 豁免；scripts 改动仍跑 Layer 0 自测。
+- PR 正文必须粘贴 preflight 输出的机器锚点行：
+  `preflight-receipt: head=<全SHA> profile=<p> gradle=<pass|exempt> lint=<pass|exempt> target-tests=<pass|exempt>`
+  合规审计（scripts/compliance-audit.py）解析锚点并按 PR 改动分类
+  核查：head 须等于当前 head，code 改动三项必须 pass，谎报 exempt
+  或锚点过期即 BLOCKED 禁止合入。head 一变必须重跑预检并更新锚点。
+- CI 调用 `--ci-layer0` 只验静态层，Lint/Test 由 CI job 本身裁判，
+  不冒充本地 receipt。
+- tona 磁盘纪律：单沙箱磁盘上限 10GB，常驻一个 checkout 切分支复用，
+  不每 PR 新克隆目录；PR 合入后删其工作目录与构建产物；Gradle 旧版
+  缓存定期清。2026-12-23 清理实测：7.8GB 用/剩 2.3GB 清到剩 4.5GB。
+- 验收：落地后接下来 5 个 PR 平均 head 数对比 2.67 基线，巡检汇报。

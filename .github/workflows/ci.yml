@@ -100,7 +100,7 @@ jobs:
           git worktree add --detach /tmp/pr-head "${{ github.event.pull_request.head.sha }}"
           cd /tmp/pr-head
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-          python3 scripts/preflight.py --base "${{ github.event.pull_request.base.sha }}"
+          python3 scripts/preflight.py --ci-layer0 --base "${{ github.event.pull_request.base.sha }}"
   lint:
     name: Lint
     needs: changes
@@ -311,6 +311,7 @@ jobs:
       - name: Test preflight gate
         run: |
           python3 scripts/test-preflight.py
+          python3 scripts/test-compliance-audit.py
           python3 scripts/test-sync-artifacts.py
           python3 scripts/test-affected-screenshots.py
           python3 scripts/test-ci-metrics.py

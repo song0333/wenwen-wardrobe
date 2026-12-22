@@ -37,11 +37,29 @@ with tempfile.TemporaryDirectory() as d:
     m.RECEIPT.write_text(json.dumps({
         "version": m.VERSION, "head": head, "base": base, "profile": profile,
         "scope": scope, "changed": changed, "dirty": False,
-        "checks": [{"name": "x", "ok": True}], "blocked": [],
+        "with_gradle": True, "gradle_required": scope["code"],
+        "target_tests": ["com.wenwen.wardrobe.XTest"],
+        "checks": [{"name": "lintDebug", "ok": True},
+                   {"name": "testDebugUnitTest(target)", "ok": True}],
+        "blocked": [],
         "script_sha256": hashlib.sha256((Path(__file__).parent / "preflight.py").read_bytes()).hexdigest()}))
     eq("receipt-ok", m.verify_receipt(head), 0)
     m.RECEIPT.write_text(json.dumps({"head": "a" * 40, "blocked": ["ARTIFACT_SET"], "dirty": False, "profile": "code"}))
     eq("receipt-failed", m.verify_receipt("a" * 40), 1)
 m.RECEIPT = orig
-print("FAILURES:", fails) if fails else print("all preflight self-tests PASS")
+
+# Issue #480：目标测试映射与锚点行
+eq("target-test-file", m.target_tests(
+    ["app/src/test/java/com/wenwen/wardrobe/TryOnFullscreen439Test.kt"]),
+   ["com.wenwen.wardrobe.TryOnFullscreen439Test"])
+eq("target-fallback", m.target_tests(["app/src/main/res/values/strings.xml"]),
+   m.FALLBACK_TESTS)
+eq("anchor-docs", m.anchor_line("a"*40, "docs", False, []),
+   f"preflight-receipt: head={'a'*40} profile=docs gradle=exempt lint=exempt target-tests=exempt")
+eq("anchor-code-pass", m.anchor_line("a"*40, "code", True,
+   [{"name": "lintDebug", "ok": True},
+    {"name": "testDebugUnitTest(target)", "ok": True}]),
+   f"preflight-receipt: head={'a'*40} profile=code gradle=pass lint=pass target-tests=pass")
+eq("anchor-code-missing", "gradle=missing" in m.anchor_line("a"*40, "code", True, []), True)
+print("FAILURES:", fails) if fails else print("all preflight self-tests PASS (480)")
 sys.exit(1 if fails else 0)
