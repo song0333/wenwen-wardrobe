@@ -174,6 +174,18 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 小字定版行高语义档（Issue #425 第三步片 0，第二步映射锁定）：
+        // 现行 lineHeight=14.sp 裸 copy 共 22 处，基底字号 10.5/11sp，
+        // 14 行高比 1.27-1.33 是中文小字定版行高，收敛改 13 过紧、
+        // 改 15 全线移位，故同值入语义档、第三步逐片删裸 copy 取本档，
+        // 像素零变化。不改 label 本体，避免波及无定版行高的 label 调用者
+        // 与 Material labelSmall 槽位。基底 10.5sp 处取本档时 copy 字号。
+        val labelLine = TextStyle(      // 小字标签定版行高，11sp/14sp
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -234,6 +246,7 @@ object WenwenTokens {
     object Spacing {
         val pageMargin: Dp = 20.dp      // 页面左右边距，曲面边缘不放关键内容
         val cardGap: Dp = 12.dp         // 卡片间距
+        val contentGap: Dp = 16.dp      // 内容间隔（Issue #425 第三步片 0）：区块/字段组间隔与整行内距，14dp 间距收敛目标档
         val sectionGap: Dp = 24.dp      // 区块间距
         val gridColumnGap: Dp = 10.dp   // 衣橱三列网格列间距
         val minTouchTarget: Dp = 44.dp  // 触摸目标下限，图标可小，可点区不小
@@ -249,7 +262,10 @@ object WenwenTokens {
         // 完整替换与收敛在第三步，届时删本档。
         val cardMedium = RoundedCornerShape(14.dp)  // 中卡、编辑字段行、照片格
         val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
-        val searchField = RoundedCornerShape(12.dp) // 搜索框，基准图实测圆角约 12，不是胶囊全圆
+        // 12dp 小面档正名（Issue #425 第三步片 0，第二步映射 M-05）：
+        // 原 searchField 一名只对搜索框，照片格/小控件收敛到 12dp 时
+        // 套搜索语义错位，故正名为小面档，搜索框同取本档，数值不变。
+        val smallSurface = RoundedCornerShape(12.dp) // 小面：搜索框、照片格、小控件，基准图实测约 12，不是胶囊全圆
         val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
     }
 
@@ -265,6 +281,7 @@ object WenwenTokens {
         val tabCapsuleWidth: Dp = 64.dp
         val tabCapsuleHeight: Dp = 36.dp
         val iconGrid: Dp = 24.dp        // 图标绘制网格
+        val iconSmall: Dp = 16.dp       // 图标小档（Issue #425 第三步片 0）：图标本体小尺寸，14dp 图标收敛目标，与 18/20/24 梯队对齐，父级触摸区不变
         const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
     }
 

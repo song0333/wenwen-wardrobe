@@ -87,7 +87,27 @@ class TokenTest {
         assertEquals(15f, WenwenTokens.Typography.body.fontSize.value)
         assertEquals(13f, WenwenTokens.Typography.caption.fontSize.value)
         assertEquals(RoundedCornerShape(16.dp), WenwenTokens.Radius.cardSmall)
-        assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.searchField)
+        assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.smallSurface)
+    }
+
+    @Test fun tokenSlice0TiersKeepValues() {
+        // Issue #425 第三步片 0 令牌先行（第二步映射锁定）：只加档与
+        // 正名不改值，零像素预期。labelLine 同值承接 22 处
+        // lineHeight=14 裸 copy；smallSurface 是 searchField 正名
+        // 同值 12dp；contentGap 16dp 与 iconSmall 16dp 是 14dp
+        // 间距/图标收敛目标档，本片不替换页面调用处。
+        assertEquals(11f, WenwenTokens.Typography.labelLine.fontSize.value)
+        assertEquals(14f, WenwenTokens.Typography.labelLine.lineHeight.value)
+        assertEquals(FontFamily.SansSerif, WenwenTokens.Typography.labelLine.fontFamily)
+        assertEquals(FontWeight.Normal, WenwenTokens.Typography.labelLine.fontWeight)
+        assertEquals(11f, WenwenTokens.Typography.label.fontSize.value)
+        assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.smallSurface)
+        assertEquals(16f, WenwenTokens.Spacing.contentGap.value)
+        assertEquals(12f, WenwenTokens.Spacing.cardGap.value)
+        assertEquals(16f, WenwenTokens.Size.iconSmall.value)
+        // 保留语义令牌不删：二级副题间距与行高 14 是定版语义值
+        assertEquals(14f, WenwenTokens.Header.secondarySubtitleGap.value)
+        assertEquals(14f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
     }
 
     @Test fun bottomBarComponentDurationsKeepBaseline() {

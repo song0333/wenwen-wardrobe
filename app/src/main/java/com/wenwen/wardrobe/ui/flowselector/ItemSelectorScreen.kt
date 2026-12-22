@@ -361,7 +361,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
         // 视觉底高 33 按设计图，输入与清空的实际可点区高 44
         Box(
             Modifier.fillMaxWidth().height(WenwenTokens.Size.searchFieldHeight)
-                .clip(WenwenTokens.Radius.searchField)
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.surface),
         )
         Row(
