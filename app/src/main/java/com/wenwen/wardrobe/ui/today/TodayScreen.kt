@@ -323,7 +323,7 @@ private fun TodayHeader(
         if (weatherNotice != null) {
             Text(
                 weatherNotice,
-                style = WenwenTokens.Typography.label.copy(lineHeight = 14.sp),
+                style = WenwenTokens.Typography.labelLine,
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -608,7 +608,7 @@ private fun TodayOutfitSection(
                     painterResource(R.drawable.ic_chevron_right),
                     contentDescription = null,
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                 )
             }
             FavoriteBookmarkButton(
@@ -1185,7 +1185,7 @@ private fun TryOnHero(
                     alpha = -progress,
                     rotation = -8f,
                     background = colors.accentCamel,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 14.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = WenwenTokens.Spacing.cardGap),
                 )
             }
             if (progress > 0.02f) {
@@ -1195,7 +1195,7 @@ private fun TryOnHero(
                     alpha = progress,
                     rotation = 8f,
                     background = colors.accentPink,
-                    modifier = Modifier.align(Alignment.TopStart).padding(top = 52.dp, start = 14.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(top = 52.dp, start = WenwenTokens.Spacing.cardGap),
                 )
             }
             Row(

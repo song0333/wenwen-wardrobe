@@ -129,7 +129,7 @@ private fun StyleContent(profile: StyleProfile) {
     if (profile.tags.isNotEmpty()) {
         Spacer(sectionSpacer())
         SectionTitle("衣橱风格")
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         // 设计图两行排布：第一行三枚，第二行三枚，行距 9
         profile.tags.chunked(3).forEachIndexed { rowIndex, rowTags ->
             if (rowIndex > 0) Spacer(Modifier.height(5.dp))

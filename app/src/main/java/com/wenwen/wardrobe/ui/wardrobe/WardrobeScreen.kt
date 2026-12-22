@@ -497,7 +497,7 @@ fun WardrobeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             when (uiState) {
                 WardrobeUiState.Loading -> WardrobeSearchAndFilters(
                     query = query,
@@ -553,7 +553,7 @@ fun WardrobeScreen(
                     ),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(11.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
             ) {
             when (val state = uiState) {
                 WardrobeUiState.Loading -> {
@@ -1490,7 +1490,7 @@ private fun WardrobeChip(
                 .clip(WenwenTokens.Radius.capsule)
                 .background(background)
                 .border(1.dp, if (selected) background else colors.iconBackground, WenwenTokens.Radius.capsule)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = WenwenTokens.Spacing.cardGap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1594,9 +1594,7 @@ private fun WardrobeItemCell(
                 if (entry.photoCount > 1) {
                     Text(
                         "${entry.photoCount} 张",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 11.sp, lineHeight = 14.sp,
-                        ),
+                        style = WenwenTokens.Typography.labelLine,
                         color = colors.onImageBadge,
                         modifier = Modifier.align(Alignment.BottomEnd)
                             .padding(6.dp)
@@ -1676,7 +1674,7 @@ private fun WardrobeSkeletonCell() {
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
     }
 }
 
@@ -1806,7 +1804,7 @@ private fun WardrobePendingBanner(pendingCount: Int, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 12.dp)
             .semantics {
                 role = Role.Button
                 contentDescription = "有 $pendingCount 件待确认，点按去核对"
