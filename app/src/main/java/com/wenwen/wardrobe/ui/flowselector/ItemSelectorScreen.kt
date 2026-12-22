@@ -276,6 +276,9 @@ fun ItemSelectorScreen(
                                         aiPickReason = reason
                                         submitError = null
                                     } else {
+                                        // 失败清掉上一轮成功理由（终审 P1），
+                                        // 失败态不与旧成功态同屏。
+                                        aiPickReason = null
                                         submitError = "这个部位暂时没有合适的，搭配没变，再试一次"
                                     }
                                 },
