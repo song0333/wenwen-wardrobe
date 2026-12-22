@@ -47,10 +47,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --paginate > /tmp/files.json
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --paginate --slurp > /tmp/files.json
           python3 - <<'PY'
           import json, re, sys
-          files = json.load(open("/tmp/files.json"))
+          pages = json.load(open("/tmp/files.json"))
+          files = [f for page in pages for f in page] if pages and isinstance(pages[0], list) else pages
           bad = []
           for f in files:
               for path in (f["filename"], f.get("previous_filename") or ""):
