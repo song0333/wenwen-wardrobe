@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -148,7 +149,8 @@ fun PhotoCropRotateContent(
                     contentDescription =
                         "${itemName}的照片裁剪取景框，拖动移动，双指缩放"
                 },
-            contentAlignment = Alignment.Center,
+            // 图片靠 offset 定位，Box 不能再居中对齐叠加偏移。
+            contentAlignment = Alignment.TopStart,
         ) {
             if (bitmap != null && frameSize.width > 0) {
                 val clamped = spec.clamped(srcWidth, srcHeight)
@@ -181,7 +183,11 @@ fun PhotoCropRotateContent(
                         },
                 )
             } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
