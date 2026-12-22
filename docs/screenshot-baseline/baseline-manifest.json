@@ -896,7 +896,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "3124d5e01d99e27c2c97387d4b3546ba85221f257b91c462898b9b8b168c6200",
+      "sha256": "a64a6e25c05034fb1e5cd665bd7090954012459052974021cbb9d1a72c2f9825",
       "width": 361,
       "height": 800
     },
@@ -907,7 +907,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "2f95c41444955bb871b6e54c27a76465d2bd65c4f1db660467a4195ef6060d1b",
+      "sha256": "445ddc0b6523115991a747ec6e4ce89a68948ada2b2bf8b42570f0bc1451ea8b",
       "width": 361,
       "height": 800
     },
