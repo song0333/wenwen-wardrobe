@@ -5280,8 +5280,12 @@ fun WenwenApp(
                                 val outcome = matchController.aiPickForSlot(slot)
                                 if (outcome.changed) {
                                     selectorDrafts = selectorDrafts - slot.name
+                                    outcome.reason
+                                } else {
+                                    // 失败返回空（终审 P1），选择页走失败态，
+                                    // 不把失败理由当成功展示。
+                                    null
                                 }
-                                outcome.reason
                             },
                             onGoWardrobe = {
                                 navigator.navigate(WenwenRoute.Wardrobe)

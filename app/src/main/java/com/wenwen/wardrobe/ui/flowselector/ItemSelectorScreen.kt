@@ -276,7 +276,7 @@ fun ItemSelectorScreen(
                                         aiPickReason = reason
                                         submitError = null
                                     } else {
-                                        submitError = "没挑成，搭配没变，再试一次"
+                                        submitError = "这个部位暂时没有合适的，搭配没变，再试一次"
                                     }
                                 },
                             )

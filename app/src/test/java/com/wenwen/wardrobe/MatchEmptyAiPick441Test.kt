@@ -68,6 +68,25 @@ class MatchEmptyAiPick441Test {
         assertNull(controller.itemOf(MatchSlot.TOP))
     }
 
+    @Test fun aiPickFailureRestoresExplicitEmpty() {
+        // 终审 P1：已留空部位 AI 挑失败，留空标记恢复不被补全回填
+        val poolWithoutAccessory = demoMatchPool.filter {
+            it.slot != MatchSlot.ACCESSORY
+        }
+        val controller = MatchController(
+            pool = poolWithoutAccessory,
+            initialSelections = MatchSlot.entries.associateWith { slot ->
+                poolWithoutAccessory.firstOrNull { it.slot == slot }
+            },
+        )
+        assertTrue(controller.clearSlot(MatchSlot.ACCESSORY))
+        val outcome = controller.aiPickForSlot(MatchSlot.ACCESSORY)
+        assertFalse(outcome.changed)
+        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        controller.aiComplete()
+        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
+    }
+
     @Test fun explicitEmptyAndLockSurviveSavedState() {
         val controller = demoMatchController()
         assertTrue(controller.clearSlot(MatchSlot.TOP))

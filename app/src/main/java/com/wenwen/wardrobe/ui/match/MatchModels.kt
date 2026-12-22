@@ -610,6 +610,7 @@ class MatchController(
             return MatchAiPickOutcome(false, selections[slot], "正在保存，稍等一下再挑。")
         }
         val previous = selections[slot]
+        val wasExplicitEmpty = slot in explicitEmpty
         selections[slot] = null
         explicitEmpty.remove(slot)
         userTouched = true
@@ -621,7 +622,13 @@ class MatchController(
         val picked = selections[slot]
         if (!outcome.changed || picked == null) {
             selections[slot] = previous
-            if (previous == null) explicitEmpty.remove(slot)
+            // 失败完整回滚（终审 P1）：原亲手留空标记恢复，
+            // 后续 AI 补全仍不回填。
+            if (wasExplicitEmpty) {
+                explicitEmpty.add(slot)
+            } else {
+                explicitEmpty.remove(slot)
+            }
             revision++
             return MatchAiPickOutcome(
                 changed = false,
