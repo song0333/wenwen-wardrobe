@@ -133,10 +133,37 @@ object TryOnSemiAuto {
         val role: String, // person 或 item
         val bytes: ByteArray,
         val sha256: String = sha256Hex(bytes),
+        /**
+         * 照片语义标注（Issue #436）：人物照为「人物照」，单品照为
+         * 「单品名·封面/细节图/上身图」，与手动转发文本同口径。
+         * Worker 现行契约 photos 每项只收 field/markerId/role/sha256，
+         * 未知字段直接拒单，所以 label 不进 photos 结构化字段，
+         * 按照片顺序写进 meta.note 透传给领取侧；服务端结构化
+         * label 与 persons 恰好 1 的收紧另开片（证据见 #435）。
+         */
+        val label: String = "",
     ) {
         override fun equals(other: Any?): Boolean =
-            other is UploadPhoto && role == other.role && sha256 == other.sha256
-        override fun hashCode(): Int = 31 * role.hashCode() + sha256.hashCode()
+            other is UploadPhoto && role == other.role &&
+                sha256 == other.sha256 && label == other.label
+        override fun hashCode(): Int =
+            31 * (31 * role.hashCode() + sha256.hashCode()) + label.hashCode()
+    }
+
+    /**
+     * meta.note 照片顺序说明（Issue #436）：有 label 时按上传顺序
+     * 列「人物照；单品名·封面；单品名·上身图」，领取侧对照
+     * photos 顺序认图；无 label（旧调用）回退单品名清单。
+     * Worker 上限 200 字，截断如实发生，不编造没带上的标注。
+     */
+    fun photoOrderNote(itemNames: List<String>, labels: List<String>): String {
+        val clean = labels.map { it.trim() }.filter { it.isNotEmpty() }
+        val note = if (clean.isEmpty()) {
+            "单品：" + itemNames.joinToString("、")
+        } else {
+            "照片顺序：" + clean.joinToString("；")
+        }
+        return note.take(200)
     }
 
     /** 上传前校验：张数、角色、单图与总大小、文件头。返回错误说明，合法返回 null。 */
@@ -171,7 +198,7 @@ object TryOnSemiAuto {
         deviceId: String,
     ): String {
         requireValidDeviceId(deviceId)
-        val note = ("单品：" + itemNames.joinToString("、")).take(200)
+        val note = photoOrderNote(itemNames, photos.map { it.label })
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
             if (outfitId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
@@ -212,17 +239,21 @@ object TryOnSemiAuto {
     sealed interface PhotoEntry {
         val role: String
         val sha256: String
+        /** 照片语义标注，同 UploadPhoto.label，只进 meta.note 顺序说明。 */
+        val label: String
 
         data class Inline(
             val field: String,
             override val role: String,
             override val sha256: String,
+            override val label: String = "",
         ) : PhotoEntry
 
         data class Cached(
             val marker: String,
             override val role: String,
             override val sha256: String,
+            override val label: String = "",
         ) : PhotoEntry
     }
 
@@ -240,7 +271,7 @@ object TryOnSemiAuto {
         deviceId: String,
     ): String {
         requireValidDeviceId(deviceId)
-        val note = ("单品：" + itemNames.joinToString("、")).take(200)
+        val note = photoOrderNote(itemNames, entries.map { it.label })
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
             if (outfitId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
@@ -410,11 +441,21 @@ object TryOnSemiAuto {
         Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*(-?\\d+)")
             .find(json)?.groupValues?.get(1)?.toLongOrNull()
 
-    /** 上传内容指纹：角色与照片哈希序列的哈希，重试同 id 必须一致。 */
-    fun uploadContentHash(photos: List<UploadPhoto>): String =
+    /**
+     * 上传内容指纹：角色、照片哈希与 label 序列的哈希（Issue #436）。
+     * 同一请求 id 重试时 label 变了也算内容变了，不许悄悄换语义重发；
+     * 失败重试要改 label 必须新建请求。includeLabel=false 只供
+     * 升级前已落本地的待发送记录核对旧指纹，不用于新单。
+     */
+    fun uploadContentHash(
+        photos: List<UploadPhoto>,
+        includeLabel: Boolean = true,
+    ): String =
         sha256Hex(
-            photos.joinToString("|") { "${it.role}:${it.sha256}" }
-                .toByteArray(Charsets.UTF_8),
+            photos.joinToString("|") {
+                if (includeLabel) "${it.role}:${it.sha256}:${it.label}"
+                else "${it.role}:${it.sha256}"
+            }.toByteArray(Charsets.UTF_8),
         )
 
     fun sha256Hex(bytes: ByteArray): String =

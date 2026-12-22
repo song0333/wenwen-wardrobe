@@ -455,10 +455,11 @@ class TryOnSemiAutoController(
         nowMillis: Long,
         itemSourceKeys: List<String> = emptyList(),
         expectedPhotoEpoch: Long? = null,
+        itemLabels: List<String> = emptyList(),
     ): Outcome = synchronized(lock) {
         uploadLocked(
             request, personJpeg, itemJpegs, nowMillis, itemSourceKeys,
-            expectedPhotoEpoch,
+            expectedPhotoEpoch, itemLabels,
         )
     }
 
@@ -469,6 +470,7 @@ class TryOnSemiAutoController(
         nowMillis: Long,
         itemSourceKeys: List<String>,
         expectedPhotoEpoch: Long?,
+        itemLabels: List<String> = emptyList(),
     ): Outcome {
         // 同套幂等（Issue #420 片 1）：本套已有别的活动请求时，
         // 这次点击只展示该单状态，不建新单、不发照片。放在配置与
@@ -532,12 +534,38 @@ class TryOnSemiAutoController(
         if (personJpeg == null) {
             return Outcome.Failed("先选一张人物照，再发给 Marley 生成")
         }
-        val photos = listOf(TryOnSemiAuto.UploadPhoto("person", personJpeg)) +
-            itemJpegs.take(TryOnSemiAuto.MAX_PHOTOS - 1)
-                .map { TryOnSemiAuto.UploadPhoto("item", it) }
+        // label 契约（Issue #436）：传了就必须与单品照一一对应且非空，
+        // 对不上在本地诚实失败、零请求，不许错位标注发出去；
+        // 人物照恰好一张由类型（单值）加 validateUpload 双重把关。
+        val keptItems = itemJpegs.take(TryOnSemiAuto.MAX_PHOTOS - 1)
+        if (itemLabels.isNotEmpty() &&
+            (itemLabels.size < keptItems.size ||
+                itemLabels.take(keptItems.size).any { it.isBlank() })
+        ) {
+            return Outcome.Failed(
+                "这套衣服的照片说明对不上，照片没有发出去。重新发送一次，" +
+                    "或改走手动转发",
+            )
+        }
+        val photos = listOf(
+            TryOnSemiAuto.UploadPhoto("person", personJpeg, label = "人物照"),
+        ) + keptItems.mapIndexed { index, bytes ->
+            TryOnSemiAuto.UploadPhoto(
+                "item", bytes,
+                label = itemLabels.getOrNull(index)?.trim().orEmpty(),
+            )
+        }
         TryOnSemiAuto.validateUpload(photos)?.let { return Outcome.Failed(it) }
         val contentHash = TryOnSemiAuto.uploadContentHash(photos)
-        if (existing?.contentHash != null && existing.contentHash != contentHash) {
+        // 升级前待发送记录的旧指纹不含 label，同照片同顺序仍许重试；
+        // 新指纹与旧指纹都对不上才是真换了内容。
+        val legacyHash = TryOnSemiAuto.uploadContentHash(
+            photos, includeLabel = false,
+        )
+        if (existing?.contentHash != null &&
+            existing.contentHash != contentHash &&
+            existing.contentHash != legacyHash
+        ) {
             return Outcome.Failed(
                 "这条请求之前发过但结果还没确认，照片已经换了，不能用同一条请求重发。" +
                     "先刷新看状态，或取消这条再重新建一条",
@@ -763,7 +791,9 @@ class TryOnSemiAutoController(
         if (cachedMarkers.isEmpty()) {
             return CacheResolution.Ok(
                 entries = photos.mapIndexed { index, photo ->
-                    TryOnSemiAuto.PhotoEntry.Inline("photo$index", photo.role, photo.sha256)
+                    TryOnSemiAuto.PhotoEntry.Inline(
+                        "photo$index", photo.role, photo.sha256, photo.label,
+                    )
                 },
                 inlinePhotos = photos,
             )
@@ -879,11 +909,15 @@ class TryOnSemiAutoController(
         val entries = photos.mapIndexed { index, photo ->
             val marker = chosen[index]
             if (marker != null) {
-                TryOnSemiAuto.PhotoEntry.Cached(marker.marker, photo.role, photo.sha256)
+                TryOnSemiAuto.PhotoEntry.Cached(
+                    marker.marker, photo.role, photo.sha256, photo.label,
+                )
             } else {
                 val field = "photo${inlinePhotos.size}"
                 inlinePhotos += photo
-                TryOnSemiAuto.PhotoEntry.Inline(field, photo.role, photo.sha256)
+                TryOnSemiAuto.PhotoEntry.Inline(
+                    field, photo.role, photo.sha256, photo.label,
+                )
             }
         }
         TryOnSemiAuto.validateEntries(entries)?.let {

@@ -187,6 +187,121 @@ class TryOnSemiAutoControllerTest {
         assertEquals(1, transport.calls.count { it.startsWith("create") })
     }
 
+    // Issue #436：label 透传、persons=1 双层、label 进内容指纹。
+    @Test fun uploadCarriesPhotoLabelsInOrderNote436() {
+        val transport = FakeTransport()
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        val outcome = controller.upload(
+            request(), jpeg, listOf(jpeg, jpeg, jpeg), now,
+            itemLabels = listOf("羊绒大衣·封面", "羊绒大衣·上身图", "针织打底·细节图"),
+        )
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Ok)
+        val meta = transport.lastMeta!!
+        // 顺序说明与 photos 顺序一致：人物照在前，封面/上身/细节不丢不串。
+        assertTrue(
+            meta.contains(
+                "\"note\":\"照片顺序：人物照；羊绒大衣·封面；" +
+                    "羊绒大衣·上身图；针织打底·细节图\"",
+            ),
+        )
+        // Worker 现行契约不收结构化 label 字段，绝不偷偷带上被拒单。
+        assertFalse(meta.contains("\"label\""))
+        assertEquals(1, meta.split("\"role\":\"person\"").size - 1)
+        assertEquals(3, meta.split("\"role\":\"item\"").size - 1)
+    }
+
+    @Test fun uploadLabelMismatchFailsLocallyZeroNetwork436() {
+        val transport = FakeTransport()
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        // label 张数少于照片、或有空 label：本地失败，零请求。
+        val short = controller.upload(
+            request(), jpeg, listOf(jpeg, jpeg), now,
+            itemLabels = listOf("羊绒大衣·封面"),
+        )
+        assertTrue(short is TryOnSemiAutoController.Outcome.Failed)
+        val blank = controller.upload(
+            request(), jpeg, listOf(jpeg), now,
+            itemLabels = listOf("  "),
+        )
+        assertTrue(blank is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test fun personsExactlyOneBothLayers436() {
+        fun photo(role: String) = TryOnSemiAuto.UploadPhoto(role, jpeg)
+        // 上传校验层：0 张、2 张人物照都拒绝。
+        assertTrue(
+            TryOnSemiAuto.validateUpload(listOf(photo("item"))) != null,
+        )
+        assertTrue(
+            TryOnSemiAuto.validateUpload(
+                listOf(photo("person"), photo("person"), photo("item")),
+            ) != null,
+        )
+        assertEquals(
+            null,
+            TryOnSemiAuto.validateUpload(
+                listOf(photo("person"), photo("item")),
+            ),
+        )
+        // 清单校验层（缓存路径）同口径。
+        val sha = "a".repeat(64)
+        assertTrue(
+            TryOnSemiAuto.validateEntries(
+                listOf(
+                    TryOnSemiAuto.PhotoEntry.Inline("photo0", "person", sha),
+                    TryOnSemiAuto.PhotoEntry.Inline("photo1", "person", sha),
+                    TryOnSemiAuto.PhotoEntry.Inline("photo2", "item", sha),
+                ),
+            ) != null,
+        )
+        // 组装层：无人物照零请求。
+        val transport = FakeTransport()
+        val (controller, _, queueStore) = fixture(transport)
+        configured(controller)
+        queueStore.upsert(request())
+        val outcome = controller.upload(request(), null, listOf(jpeg), now)
+        assertTrue(outcome is TryOnSemiAutoController.Outcome.Failed)
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test fun labelChangeChangesContentHash436() {
+        val cover = listOf(
+            TryOnSemiAuto.UploadPhoto("person", jpeg, label = "人物照"),
+            TryOnSemiAuto.UploadPhoto("item", jpeg, label = "大衣·封面"),
+        )
+        val worn = listOf(
+            TryOnSemiAuto.UploadPhoto("person", jpeg, label = "人物照"),
+            TryOnSemiAuto.UploadPhoto("item", jpeg, label = "大衣·上身图"),
+        )
+        assertTrue(
+            TryOnSemiAuto.uploadContentHash(cover) !=
+                TryOnSemiAuto.uploadContentHash(worn),
+        )
+        // 旧指纹不含 label：升级前待发送记录同照片仍可核对。
+        assertEquals(
+            TryOnSemiAuto.uploadContentHash(cover, includeLabel = false),
+            TryOnSemiAuto.uploadContentHash(worn, includeLabel = false),
+        )
+        // entries 路径 note 同样带顺序说明。
+        val sha = "b".repeat(64)
+        val meta = TryOnSemiAuto.metaJsonWithEntries(
+            "tryon-0123abcd", "outfit-1", listOf("大衣"),
+            listOf(
+                TryOnSemiAuto.PhotoEntry.Inline("photo0", "person", sha, "人物照"),
+                TryOnSemiAuto.PhotoEntry.Cached(
+                    "marker-0123456789abcdef", "item", sha, "大衣·上身图",
+                ),
+            ),
+            "device-0123456789abcdef",
+        )
+        assertTrue(meta.contains("照片顺序：人物照；大衣·上身图"))
+    }
+
     @Test fun uploadFailureStaysLocalPendingWithManualFallback() {
         val transport = FakeTransport().apply {
             createResponse = TryOnHttpResponse(503, """{"error":{"code":"queue_unavailable"}}""")
