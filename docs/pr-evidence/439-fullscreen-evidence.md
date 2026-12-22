@@ -3,8 +3,10 @@
 基线 main `8944f471`，361x800 同数据亮暗。类型：修改已合入页面
 （试穿展示区）加新增全屏查看。录制走正式入口
 `record-screenshots.yml`（main 触发、branch 目标、scope=page
-试穿），不造临时工作流。录制 run 51177537543（target 828ec991，scope=page 试穿，
-expected=22 recorded=186 changed=12）。
+试穿），不造临时工作流。录制 run 51177537543（录制 target 为代码提交 828ec991，
+scope=page 试穿，expected=22 recorded=186 changed=12）；
+PNG 回填后未再改动，manifest 哈希校验为准，最终 head
+锚点见 PR 正文 After 标注，与当前 head 一致。
 
 ## 截图账目 184→186
 
