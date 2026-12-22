@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-22 试穿守望 WebSocket 订阅客户端（Issue #444 切片 C）
+
+- 改了什么：守望进程新增可选 WebSocket 订阅（`scripts/tryon-operator/tryon-notify-client.mjs`，零依赖全局 WebSocket，令牌只走环境变量与升级请求 Authorization 头，不进 URL、日志与状态文件）：连切片 B 的 `GET /v1/operator/notify`，`work_available` 事件触发查队列对账、复用既有原子标记与 hook 唤醒，多触发合并为单在途加一次补查；25 秒 ping、75 秒无 pong 判死，断线 1 秒起指数退避上限 60 秒带抖动，重连健康后立即对账补断线期间的单。开关 `TRYON_WATCH_NOTIFY_ENABLED` 默认关，关时行为与 #443 纯轮询完全一致；开启后影子模式默认开（只记事件序号与延迟、不触发、不降频），切流须显式 `TRYON_WATCH_NOTIFY_SHADOW=0`，切流且订阅健康时兜底轮询降 60 秒，断开立即恢复 5 秒，1 分钟巡检始终独立兜底。状态文件升 v2（v1 原地迁移保留 generation 与确认代次）新增订阅快照字段（状态、事件数、重连数、最后序号与时间，只含计数与时间）。握手失败在全局 WebSocket 下不可分类（401/403/404/429 都是 error/1006），只记类别不猜状态码。App 与 Worker 零改动，未部署：Worker 侧 `NOTIFY_ENABLED` 与守望侧开关都打开推送才生效，影子对照与切流退役判定属切片 D。
+- 为什么改：切片 B 枢纽已合入但无人订阅，生成侧发现仍靠 5 秒轮询；本片补上订阅端，事件只作唤醒信号、队列仍是真相，丢事件靠重连对账与兜底巡检收敛，推送故障不劣于止血形态。
+- 影响页面：无界面变化，合入不发版。手册 docs/TRYON-WATCH-RUNBOOK.md 正式推送节回填，systemd 单元注释同步，CI 既有 operator 测试步加新测试文件。
+- 谁确认：用户 2026-12-22 批准 #444 正式推送按切片串行实现，切片 A、B 合入后推进切片 C。
+- 关联 PR：本 PR（Refs #444、Refs #435，后续切片 D 切流收口完成才关 #444）。
+
 ## 2026-12-22 试穿有活推送枢纽（Issue #444 切片 B）
 
 - 改了什么：Worker 新增独立通知 Durable Object `TryonNotifyDO`（绑定 `NOTIFY_DO`，与存储绑定 `QUEUE_DO` 严格分开、绝不复用）和 WebSocket 端点 `GET /v1/operator/notify`，只接受领取作用域或主操作令牌（只读、结果作用域与 App 令牌 403）。只推一种事件 `work_available`，载荷只有 `type/seq/sentAt`，不带请求 id 与业务字段；触发点只有建单成功落库后与领取租约回收回队后，领取、结果就绪、失败、取消、领取耗尽转 `failed` 不推，熔断时回队不发唤醒。开关 `NOTIFY_ENABLED` 默认关：关时端点 404 且不发事件，行为与推送前一致，也是回滚手段；开关开但绑定缺失端点 503。连接上限 4，心跳 ping/pong，广播失败不回滚建单与回队。App 零改动，Worker 未部署，部署需另行批准并新增 DO 绑定与迁移（示例配置迁移 tag v2）。

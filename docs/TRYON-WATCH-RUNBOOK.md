@@ -62,23 +62,54 @@ ack 后删除照旧，见 operator 规程。
 
 ```sh
 node --test scripts/tryon-operator/tryon-watch.test.mjs
+node --test scripts/tryon-operator/tryon-notify-client.test.mjs
 ```
 
 合成 mock 覆盖：10 单冒烟逐单发现、发现 P95 不超过 10 秒、漏单
 与重复唤醒为 0；重启补查遗漏单；同单并发多次 hook-check 只唤醒
 一次；两单排队合并唤醒加巡检重唤醒；429/断网退避与恢复不漏单；
 标记损坏修复；暂停/恢复；日志与状态不含备注、单品与哈希原文；
-每日预算持久化。真实队列、真实 hook 唤醒与真机整圈发现耗时在
+每日预算持久化；WS 客户端覆盖影子不触发、切流事件对账、在途合并补查、重连退避与对账、心跳超时、健康降频与断线恢复、令牌不入日志与状态、本机真实升级请求带 Authorization 头。真实队列、真实 hook 唤醒与真机整圈发现耗时在
 部署后实测，未实测前不写成已达成。
 
-## 正式推送衔接（#444 切片 B 已落枢纽，C 未落）
+## 正式推送订阅（#444 切片 C 已落客户端，默认关）
 
-Worker 侧有活推送枢纽已落码（`TryonNotifyDO`，绑定
-`NOTIFY_DO`，`NOTIFY_ENABLED` 默认关）：建单成功与租约回收
-回队时推 `work_available` 事件，载荷只有
-`type/seq/sentAt`，不带请求 id。守望进程的 WebSocket 订阅、
-断线重连对账和触发源切换是切片 C，本手册的 5 秒轮询在
-切流前照常是主触发，1 分钟巡检照常兜底。切流口径（影子期
-对照、推送主触发后轮询降 60 秒兜底、退役判定写 #435
-评论）见 #444 准备包 04，落码时回填本节。开关关闭或推送
-故障时守望退回纯轮询，在途单不受影响。
+Worker 侧有活推送枢纽（`TryonNotifyDO`，绑定 `NOTIFY_DO`，
+`NOTIFY_ENABLED` 默认关）建单成功与租约回收回队时推
+`work_available` 事件，载荷只有 `type/seq/sentAt`，不带请求 id。
+守望侧订阅客户端在
+`scripts/tryon-operator/tryon-notify-client.mjs`（零依赖全局
+WebSocket，Node 22+；令牌只从 `TRYON_OPERATOR_TOKEN` 读、只走
+升级请求 Authorization 头，不进 URL、日志与状态文件；运行时没有
+全局 WebSocket 时记 `unsupported` 并留在纯轮询，不退出）。
+
+两道开关都打开推送才生效，任一关着守望就是 #443 纯轮询形态：
+
+- Worker 侧 `NOTIFY_ENABLED=1`（部署动作，另行批准）。
+- 守望侧 `TRYON_WATCH_NOTIFY_ENABLED=1`（env 文件，默认关）。
+
+开启守望订阅后影子模式默认开
+（`TRYON_WATCH_NOTIFY_SHADOW` 缺省或 `1`）：只记录事件到达、
+序号跳号与推送延迟，不触发查队列、不改变 5 秒轮询，用来和轮询
+发现对照攒影子数据。切流是显式动作
+`TRYON_WATCH_NOTIFY_SHADOW=0`：事件到达立即查队列对账（复用原子
+标记与 hook 唤醒，多事件与轮询并发合并为单在途加一次补查，不
+重复唤醒、不吞触发）；订阅健康（收到首个 pong 才算健康）时兜底
+轮询降为 60 秒
+（`TRYON_WATCH_NOTIFY_FALLBACK_MS` 可调），断开或心跳超时立即
+恢复 5 秒。心跳 25 秒发一次 ping，75 秒无 pong 判死重连；重连
+退避 1 秒起指数增长、上限 60 秒带抖动，健康后计数清零并立即
+对账补断线期间的单。握手失败在全局 WebSocket 下分不清
+401/403/404/429（都是 error/close 1006），日志只记类别不猜
+状态码；令牌失效时轮询侧仍按 401/403 退避 5 分钟，WS 侧最坏
+每分钟一次握手，不刷请求。1 分钟巡检始终独立运行并计数，
+切流后也不退役兜底本身。
+
+`status` 输出订阅快照：`notifyState`
+（disabled/connecting/open/healthy/backoff/unsupported/stopped）、
+影子开关、事件数、重连数、连续失败、最后序号与时间，只含计数
+与时间。状态文件 v2，旧 v1 标记原地迁移保留 generation 与确认
+代次。回滚就是去掉 `TRYON_WATCH_NOTIFY_ENABLED` 重启守望（或
+Worker 侧关 `NOTIFY_ENABLED`），退回纯轮询，在途单不受影响。
+影子数据达标后的切流与 5 秒轮询退役判定写 #435 评论，属
+切片 D；未实测前不写推送已达成秒级发现。
