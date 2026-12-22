@@ -15,7 +15,9 @@ changes 同源：路径分类正则与 CI 一致，改一处须同步另一处�
 import argparse
 import hashlib
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -141,11 +143,14 @@ def main():
                          ["python3", "-m", "py_compile", *py], results):
             blocked.append(("LINT_FAILURE", "scripts 有 Python 语法错误"))
     if args.with_gradle and scope["code"]:
+        # tona 网络受限 wrapper 下载会失败，可用 PREFLIGHT_GRADLE_CMD 指向
+        # 本地 gradle + mirror init（2026-12-22 tona 首跑实测）。
+        gradle = shlex.split(os.environ.get("PREFLIGHT_GRADLE_CMD", "./gradlew"))
         if not run_check("lintDebug", "LINT_FAILURE",
-                         ["./gradlew", ":app:lintDebug", "--no-daemon"], results):
+                         [*gradle, ":app:lintDebug", "--no-daemon"], results):
             blocked.append(("LINT_FAILURE", "Lint 失败，见上方输出"))
         if not run_check("testDebugUnitTest(target)", "ASSERTION_FAILURE",
-                         ["./gradlew", ":app:testDebugUnitTest",
+                         [*gradle, ":app:testDebugUnitTest",
                           "--tests", "com.wenwen.wardrobe.*ControllerTest",
                           "--tests", "com.wenwen.wardrobe.*ScreenTest",
                           "--tests", "com.wenwen.wardrobe.data.*",

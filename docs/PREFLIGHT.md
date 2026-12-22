@@ -12,7 +12,7 @@
 ## 用法
 
 - Layer 0 静态预检（约 13 秒实测）：`python3 scripts/preflight.py`
-- 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`
+- 追加 Lint + 目标测试（tona 上跑）：`python3 scripts/preflight.py --with-gradle`；tona wrapper 下载受限时设 `PREFLIGHT_GRADLE_CMD="$HOME/line-a/gradle-8.9/bin/gradle -I $HOME/mirror.init.gradle"`
 - 启用 pre-push hook：`git config core.hooksPath .githooks`
 - 紧急绕过 `--no-verify` 必须在推进线记录留痕，不得静默绕过。
 
