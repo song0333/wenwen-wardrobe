@@ -175,6 +175,10 @@ def main():
                           "--no-daemon"], results):
             blocked.append((gradle_category(results[-1]["tail"], "ASSERTION_FAILURE"), "目标测试失败；断言须随行为同提交更新，构建类失败先修编译/依赖"))
 
+    if not results:
+        results.append({"name": "classification", "category": "ARTIFACT_SET",
+                        "ok": True, "seconds": 0.0,
+                        "tail": [f"profile={profile} 无适用 Layer 0 检查，分类校验通过"]})
     head_after = git("rev-parse", "HEAD")
     if head_after != head:
         blocked.append(("HEAD_CHANGED", f"预检中途 HEAD 变化 {head[:12]} -> {head_after[:12]}，重跑"))
