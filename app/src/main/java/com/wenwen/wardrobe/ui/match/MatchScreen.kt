@@ -31,12 +31,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -142,11 +138,11 @@ fun MatchScreen(
 ) {
     val colors = LocalWenwenColors.current
     val scope = rememberCoroutineScope()
-    var notice by remember { mutableStateOf<String?>(null) }
-    var unfavoriting by remember { mutableStateOf(false) }
-    var version by remember { mutableIntStateOf(0) }
+    // 页面瞬时状态迁 MatchViewModel（Issue #344）：无 key remember，
+    // 生命周期与拆分前逐一对应，离页丢弃、配置变更重建。
+    val viewModel = remember { MatchViewModel() }
     @Suppress("UNUSED_EXPRESSION")
-    version
+    viewModel.version
     @Suppress("UNUSED_EXPRESSION")
     controller.revision
 
@@ -155,8 +151,8 @@ fun MatchScreen(
         val request = controller.beginSave()
         when {
             request != null -> {
-                notice = null
-                version++
+                viewModel.notice = null
+                viewModel.bumpVersion()
                 scope.launch {
                     val result = try {
                         onSaveOutfit(request)
@@ -168,43 +164,38 @@ fun MatchScreen(
                             "保存失败，当前选择还在，可以再试一次。",
                         )
                     }
-                    notice = when (result) {
+                    viewModel.notice = when (result) {
                         is SaveOutfitResult.Success ->
                             when (controller.completeSave(request)) {
                                 MatchSaveCompletion.MATCHED ->
                                     "已收藏，可在收藏里查看。"
                                 MatchSaveCompletion.CHANGED ->
                                     "上一套已收藏，当前选择还没收藏。"
-                                MatchSaveCompletion.STALE -> notice
+                                MatchSaveCompletion.STALE -> viewModel.notice
                             }
                         is SaveOutfitResult.Failure ->
                             if (controller.failSave(request, result.message)) {
                                 result.message
                             } else {
-                                notice
+                                viewModel.notice
                             }
                     }
-                    version++
+                    viewModel.bumpVersion()
                 }
             }
-            saveState is MatchSaveState.Saved ->
-                notice = "已收藏，可在收藏里查看。"
-            saveState is MatchSaveState.Saving ->
-                notice = "正在收藏，稍等一下。"
-            else ->
-                notice = "先选一件单品，再收藏搭配。"
+            else -> viewModel.notice = saveNoRequestNotice(saveState)
         }
-        version++
+        viewModel.bumpVersion()
     }
 
     fun onFavoriteClick() {
-        if (unfavoriting) return
+        if (viewModel.unfavoriting) return
         val saved = controller.saveState as? MatchSaveState.Saved
         if (saved == null) {
             onSaveClick()
             return
         }
-        unfavoriting = true
+        viewModel.unfavoriting = true
         scope.launch {
             val removed = try {
                 onUnfavoriteOutfit(saved.outfitId)
@@ -213,15 +204,15 @@ fun MatchScreen(
             } catch (error: Exception) {
                 false
             }
-            unfavoriting = false
-            notice = if (removed &&
+            viewModel.unfavoriting = false
+            viewModel.notice = if (removed &&
                 controller.clearSavedAfterUnfavorite(saved.outfitId)
             ) {
                 "已取消收藏。"
             } else {
                 "取消收藏没成功，这套还在收藏里，可以再试一次。"
             }
-            version++
+            viewModel.bumpVersion()
         }
     }
 
@@ -246,9 +237,9 @@ fun MatchScreen(
             onFavoriteClick = { onFavoriteClick() },
             onShuffleClick = { onNavigate(WenwenRoute.Shuffle) },
         )
-        if (!builderVisible && notice != null) {
+        if (!builderVisible && viewModel.notice != null) {
             Text(
-                notice.orEmpty(),
+                viewModel.notice.orEmpty(),
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
                 modifier = Modifier
@@ -293,9 +284,9 @@ fun MatchScreen(
                     MatchBuilderSection(
                         controller = controller,
                         isDemo = isDemo,
-                        notice = notice,
-                        busy = unfavoriting,
-                        onNotice = { notice = it; version++ },
+                        notice = viewModel.notice,
+                        busy = viewModel.unfavoriting,
+                        onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
                         onSaveClick = { onSaveClick() },
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
@@ -322,8 +313,8 @@ fun MatchScreen(
                 MatchBuilderSection(
                     controller = controller,
                     isDemo = isDemo,
-                    notice = notice,
-                    onNotice = { notice = it; version++ },
+                    notice = viewModel.notice,
+                    onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
                     onSaveClick = { onSaveClick() },
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
@@ -421,8 +412,9 @@ private fun MatchBuilderSection(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    var completing by remember { mutableStateOf(false) }
-    var pickerSlot by remember { mutableStateOf<MatchSlot?>(null) }
+    // 构建区状态迁 MatchBuilderViewModel（Issue #344）：仍在构建区内
+    // 无 key remember，构建区隐藏时独立重置，不提升到页面级。
+    val builderViewModel = remember { MatchBuilderViewModel() }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     controller.revision
@@ -430,26 +422,12 @@ private fun MatchBuilderSection(
     val saving = busy || controller.saveState is MatchSaveState.Saving
 
     fun onCompleteClick() {
-        completing = true
+        builderViewModel.completing = true
         scope.launch {
             delay(WenwenTokens.Motion.durationSwap.toLong())
             val outcome = controller.aiComplete()
-            completing = false
-            onNotice(
-                when {
-                    outcome.changed && outcome.missingSlots.isEmpty() ->
-                        "已补全空位，已选的单品没动。"
-                    outcome.changed ->
-                        "补上了能补的空位，" +
-                            outcome.missingSlots.joinToString("、") { it.label } +
-                            "还没有可补的单品。"
-                    outcome.missingSlots.isEmpty() ->
-                        "已经选齐了，想换一件用随机换一件。"
-                    else ->
-                        outcome.missingSlots.joinToString("、") { it.label } +
-                            "还没有可补的单品，先录入或手动挑选。"
-                },
-            )
+            builderViewModel.completing = false
+            onNotice(completeNotice(outcome))
         }
     }
 
@@ -503,19 +481,7 @@ private fun MatchBuilderSection(
                     modifier = Modifier
                         .height(48.dp)
                         .clickable {
-                            onNotice(
-                                when {
-                                    saving -> "正在收藏，稍等一下再换。"
-                                    controller.randomReplaceOne() ->
-                                        "已随机换一件，锁定的没动。"
-                                    controller.selectedCount > 0 &&
-                                        controller.lockedCount ==
-                                        controller.selectedCount ->
-                                        "都锁定了，先取消一件的锁定再换。"
-                                    else ->
-                                        "没有可换的单品，同部位要有备选才能换。"
-                                },
-                            )
+                            onNotice(randomReplaceNotice(controller, saving))
                         }
                         .semantics {
                             role = Role.Button
@@ -574,26 +540,16 @@ private fun MatchBuilderSection(
                             // 锁定只防自动改（Issue #441）：亲手点行进选择页
                             // 换件/留空/AI 挑都放行，锁态保持。
                             onOpenSelector != null -> onOpenSelector(slot)
-                            else ->
-                                pickerSlot =
-                                    if (pickerSlot == slot) null else slot
+                            else -> builderViewModel.togglePicker(slot)
                         }
                     },
                     onLockClick = {
-                        if (saving) {
-                            onNotice("正在收藏，稍等一下再改锁定。")
-                        } else if (controller.toggleLock(slot)) {
-                            onNotice(
-                                if (controller.isLocked(slot)) {
-                                    "已锁定${slot.label}，随机换一件不会动它。"
-                                } else {
-                                    "已取消锁定${slot.label}。"
-                                },
-                            )
-                        }
+                        // 返回 null 表示切换失败，保持原提示不改（Issue #344）。
+                        toggleLockNotice(controller, slot, saving)
+                            ?.let(onNotice)
                     },
                 )
-                if (pickerSlot == slot) {
+                if (builderViewModel.pickerSlot == slot) {
                     Spacer(Modifier.height(4.dp))
                     SlotPicker(
                         slot = slot,
@@ -604,7 +560,7 @@ private fun MatchBuilderSection(
                         onPick = { item ->
                             if (controller.replace(slot, item)) {
                                 onNotice("${slot.label}已换成${item.name}。")
-                                pickerSlot = null
+                                builderViewModel.pickerSlot = null
                             } else if (saving) {
                                 onNotice("正在收藏，稍等一下再换。")
                             }
@@ -657,8 +613,12 @@ private fun MatchBuilderSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AiCompleteButton(
-                completing = completing || saving,
-                onClick = { if (!completing && !saving) onCompleteClick() },
+                completing = builderViewModel.completing || saving,
+                onClick = {
+                    if (!builderViewModel.completing && !saving) {
+                        onCompleteClick()
+                    }
+                },
                 modifier = Modifier.weight(1f),
             )
             SaveOutfitButton(
