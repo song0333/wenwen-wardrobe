@@ -133,3 +133,33 @@ fun TryOnQueueConfigDialog(
         },
     )
 }
+
+/**
+ * 完成通知权限说明（Issue #446）：首次点生成时出现一次，两个选项
+ * 都继续生成，通知权限不阻塞试穿；拒绝或跳过后靠页内状态与
+ * 入口红点，不反复弹窗。
+ */
+@Composable
+fun TryOnNotificationAskDialog(
+    onAllow: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("生成好后通知你") },
+        text = {
+            Text(
+                "试穿图生成要一会儿。允许通知后，你可以离开这个页面" +
+                    "去做别的事，好了会弹一条通知，点开直接看上身效果。" +
+                    "不允许也不影响生成，回来在搭配入口看红点就行。",
+                color = LocalWenwenColors.current.textPrimary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onAllow) { Text("允许通知并继续") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("继续但不通知") }
+        },
+    )
+}

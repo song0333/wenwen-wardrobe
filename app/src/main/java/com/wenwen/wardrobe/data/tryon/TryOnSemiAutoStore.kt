@@ -118,6 +118,7 @@ class TryOnSemiAutoStore(
     private val pendingRevokeFile: File get() = File(dir, "pending-consent-revokes.properties")
     private val recordsFile: File get() = File(dir, "remote-records.jsonl")
     private val unseenDoneFile: File get() = File(dir, "unseen-done.properties")
+    private val notifiedDoneFile: File get() = File(dir, "notified-done.properties")
     private val cancelIntentFile: File get() = File(dir, "cancel-intent.properties")
     val personPhotoFile: File get() = File(dir, "person-photo.jpg")
 
@@ -375,32 +376,49 @@ class TryOnSemiAutoStore(
      * 未查看的已完成结果（Issue #438 红点）：只存请求 id，
      * 旧版忽略此文件不崩；查看上身图后清除，与完成通知共用一份。
      */
-    fun loadUnseenDoneIds(): Set<String> =
-        readProps(unseenDoneFile).keys.filter { it.isNotBlank() }.toSet()
+    fun loadUnseenDoneIds(): Set<String> = loadIdSet(unseenDoneFile)
 
     @Synchronized
     fun markDoneUnseen(requestId: String) {
         if (requestId.isBlank()) return
-        val next = loadUnseenDoneIds() + requestId
-        dir.mkdirs()
-        writeAtomic(
-            unseenDoneFile,
-            next.sorted().joinToString("\n") { "$it=1" } + "\n",
-        )
+        saveIdSet(unseenDoneFile, loadUnseenDoneIds() + requestId)
     }
 
     @Synchronized
     fun markDoneSeen(requestId: String) {
         val current = loadUnseenDoneIds()
         if (requestId !in current) return
-        val next = current - requestId
+        saveIdSet(unseenDoneFile, current - requestId)
+    }
+
+    /**
+     * 已弹过完成通知的请求 id（Issue #446 去重）：与未读红点分开
+     * 记账，查看清红点不让通知复弹，重复结果回写只弹一次。
+     * 只存请求 id，旧版忽略此文件不崩。
+     */
+    fun loadNotifiedDoneIds(): Set<String> = loadIdSet(notifiedDoneFile)
+
+    /** 记一笔已弹；返回 true 表示首次记账，false 表示此前已弹过。 */
+    @Synchronized
+    fun markDoneNotified(requestId: String): Boolean {
+        if (requestId.isBlank()) return false
+        val current = loadNotifiedDoneIds()
+        if (requestId in current) return false
+        saveIdSet(notifiedDoneFile, current + requestId)
+        return true
+    }
+
+    private fun loadIdSet(file: File): Set<String> =
+        readProps(file).keys.filter { it.isNotBlank() }.toSet()
+
+    private fun saveIdSet(file: File, ids: Set<String>) {
         dir.mkdirs()
         writeAtomic(
-            unseenDoneFile,
-            if (next.isEmpty()) {
+            file,
+            if (ids.isEmpty()) {
                 ""
             } else {
-                next.sorted().joinToString("\n") { "$it=1" } + "\n"
+                ids.sorted().joinToString("\n") { "$it=1" } + "\n"
             },
         )
     }

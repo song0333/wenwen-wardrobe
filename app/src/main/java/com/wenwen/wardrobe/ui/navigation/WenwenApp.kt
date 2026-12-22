@@ -18,6 +18,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -117,7 +122,12 @@ import com.wenwen.wardrobe.data.backup.BackupService
 import com.wenwen.wardrobe.data.backup.BackupSettings
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemPhotoRepository
+import com.wenwen.wardrobe.data.settings.ExternalOpenRouteRequest
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
+import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
+import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
+import com.wenwen.wardrobe.data.tryon.TryOnNotificationAnalytics
+import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.settings.ReminderScheduler
 import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.BackupPhase
@@ -286,7 +296,7 @@ fun WenwenApp(
      * 应用更新页。序号消费后记入可保存状态，旋转或恢复不重放；
      * 普通启动为空，不重置当前页面。
      */
-    externalOpenRouteRequest: Pair<Long, String>? = null,
+    externalOpenRouteRequest: ExternalOpenRouteRequest? = null,
     /**
      * 今日页日期行覆盖（Issue #387 截图基准冻结）：截图传固定日期行，
      * 生产不传走真实日期。不传时行为与此前一致。
@@ -316,6 +326,14 @@ fun WenwenApp(
     // 离开组合时重新保存回来，旧滚动就复活了。
     var pendingHolderRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
     var consumedOpenRouteSeq by rememberSaveable { mutableStateOf(0L) }
+    // 试穿完成通知深链待解析（Issue #446）：等 Room 搭配与单品到达
+    // 再组装上身页，解析逻辑在 openTryOn 定义之后。
+    var pendingTryOnOpen by remember {
+        mutableStateOf<ExternalOpenRouteRequest?>(null)
+    }
+    // 前台状态与回前台序号：完成 watcher 与回 App 就绪横幅共用。
+    var appForeground by remember { mutableStateOf(true) }
+    var resumeCheckSeq by remember { mutableIntStateOf(0) }
     val navigator = remember {
         WenwenNavigator(navState) { next ->
             // 栈里明确移除的页面清掉 holder 状态，再进同页不复活旧滚动；
@@ -332,10 +350,12 @@ fun WenwenApp(
     }
     LaunchedEffect(externalOpenRouteRequest) {
         val request = externalOpenRouteRequest ?: return@LaunchedEffect
-        if (request.first <= consumedOpenRouteSeq) return@LaunchedEffect
-        consumedOpenRouteSeq = request.first
-        if (request.second == NotificationOpenRoute.UPDATE) {
-            navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
+        if (request.requestId <= consumedOpenRouteSeq) return@LaunchedEffect
+        consumedOpenRouteSeq = request.requestId
+        when (request.route) {
+            NotificationOpenRoute.UPDATE ->
+                navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
+            NotificationOpenRoute.TRYON -> pendingTryOnOpen = request
         }
     }
     SideEffect {
@@ -2675,6 +2695,13 @@ fun WenwenApp(
     DisposableEffect(lifecycleOwner) {
         if (lifecycleOwner == null) return@DisposableEffect onDispose {}
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                appForeground = true
+                resumeCheckSeq++
+            }
+            if (event == Lifecycle.Event.ON_STOP) {
+                appForeground = false
+            }
             if (event == Lifecycle.Event.ON_RESUME) {
                 // 从设置开启相机回来自动清除被拒态（Issue #312）；
                 // 未授予保持横幅，不自动拉起相机。
@@ -3773,6 +3800,192 @@ fun WenwenApp(
         navigator.navigate(WenwenRoute.TryOn)
     }
     val route = navState.currentEntry.route
+    // 试穿完成本地通知 v1（Issue #446）：离开试穿页后宿主 watcher
+    // 约 5 秒一查、单次窗口 10 分钟，进程存活期间尽力发现完成；
+    // 页内完成不弹（watcher 与页内轮询互斥），取消/失败不弹，
+    // 重复结果靠落盘 notified 标记只弹一次。进程被冻结或杀掉
+    // 不保证送达，回 App 靠未读红点与就绪横幅兜底。
+    var tryOnWatchDeadlineMillis by remember { mutableStateOf(0L) }
+    var tryOnReadyBanner by remember {
+        mutableStateOf<Pair<String, String?>?>(null)
+    }
+    var tryOnBannerShownIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var tryOnBannerCheckSeq by remember { mutableIntStateOf(0) }
+    val tryOnRefreshMutex = remember { Mutex() }
+    /**
+     * 刷新队列并处理新完成：搭配页一次刷新与 watcher 共用同一把锁
+     * 做完成判定，竞态下不漏弹不双弹。返回本轮是否有刷新失败。
+     */
+    suspend fun refreshTryOnAndNotify(): Boolean =
+        tryOnRefreshMutex.withLock {
+            val result = withContext(Dispatchers.IO) {
+                val unseenBefore = tryOnSemiAuto.unseenDoneIds()
+                val outcomes = runCatching {
+                    tryOnSemiAuto.refreshAll(
+                        System.currentTimeMillis(),
+                        trackPollBackoff = false,
+                    )
+                }.getOrDefault(emptyList())
+                val records = tryOnSemiAuto.records()
+                val unseenAfter = tryOnSemiAuto.unseenDoneIds()
+                val newly = TryOnCompletionLogic.newlyCompleted(
+                    unseenBefore = unseenBefore,
+                    records = records,
+                    unseenAfter = unseenAfter,
+                    notifiedIds = tryOnSemiAuto.notifiedDoneIds(),
+                    hasLocalResult = { tryOnSemiAuto.hasLocalResult(it) },
+                ).map { record -> record.id to tryOnSemiAuto.outfitIdForRecord(record) }
+                Triple(records, unseenAfter, newly) to
+                    outcomes.any {
+                        it is TryOnSemiAutoController.Outcome.Failed
+                    }
+            }
+            val (records, unseen, newly) = result.first
+            tryOnEntryRecords = records
+            tryOnUnseenDoneIds = unseen
+            var bannerCheckNeeded = false
+            newly.forEach { (recordId, outfitId) ->
+                val posted = TryOnCompletionNotifier.post(
+                    context, recordId, outfitId,
+                )
+                // 弹过或没权限都记账只给一次机会，之后靠红点与横幅；
+                // 没弹成的留给就绪横幅，不标记已展示。
+                withContext(Dispatchers.IO) {
+                    tryOnSemiAuto.markDoneNotified(recordId)
+                }
+                if (posted) {
+                    TryOnNotificationAnalytics.NONE.onShown()
+                    tryOnBannerShownIds = tryOnBannerShownIds + recordId
+                } else {
+                    bannerCheckNeeded = true
+                }
+            }
+            if (bannerCheckNeeded) tryOnBannerCheckSeq++
+            result.second
+        }
+    LaunchedEffect(route, tryOnSemiAuto) {
+        if (demoSession) return@LaunchedEffect
+        if (route == WenwenRoute.TryOn) {
+            // 回试穿页结束本轮监听，下次离开重新起 10 分钟窗口。
+            tryOnWatchDeadlineMillis = 0L
+            return@LaunchedEffect
+        }
+        if (tryOnWatchDeadlineMillis == 0L) {
+            tryOnWatchDeadlineMillis = System.currentTimeMillis() +
+                TryOnCompletionLogic.WATCH_WINDOW_MILLIS
+        }
+        var failureStreak = 0
+        while (!TryOnCompletionLogic.watchExpired(
+                tryOnWatchDeadlineMillis -
+                    TryOnCompletionLogic.WATCH_WINDOW_MILLIS,
+                System.currentTimeMillis(),
+            )
+        ) {
+            val hasActive = withContext(Dispatchers.IO) {
+                tryOnSemiAuto.activeRecords().isNotEmpty()
+            }
+            if (!hasActive) break
+            val failed = refreshTryOnAndNotify()
+            failureStreak = if (failed) failureStreak + 1 else 0
+            val floor = withContext(Dispatchers.IO) {
+                tryOnSemiAuto.pollFloorMillis()
+            }
+            val remaining = tryOnWatchDeadlineMillis -
+                System.currentTimeMillis()
+            if (remaining <= 0L) break
+            delay(
+                TryOnCompletionLogic.nextDelayMillis(failureStreak, floor)
+                    .coerceAtMost(remaining),
+            )
+        }
+    }
+    // 回 App 就绪横幅（Issue #446 兜底）：冷启或回前台发现未查看的
+    // 已完成结果，非试穿页展示一次，点开直达上身；红点照常保留，
+    // 查看上身后由试穿页清除。同一结果本进程只展示一次。
+    LaunchedEffect(
+        appForeground, route, resumeCheckSeq, tryOnBannerCheckSeq,
+    ) {
+        if (demoSession || !appForeground || route == WenwenRoute.TryOn) {
+            return@LaunchedEffect
+        }
+        val ready = withContext(Dispatchers.IO) {
+            val unseen = tryOnSemiAuto.unseenDoneIds()
+            tryOnSemiAuto.records().firstOrNull { record ->
+                record.state == TryOnRemoteState.DONE &&
+                    record.id in unseen &&
+                    record.id !in tryOnBannerShownIds &&
+                    tryOnSemiAuto.hasLocalResult(record.id)
+            }?.let { record ->
+                record.id to tryOnSemiAuto.outfitIdForRecord(record)
+            }
+        }
+        if (ready != null) {
+            tryOnBannerShownIds = tryOnBannerShownIds + ready.first
+            tryOnReadyBanner = ready
+        }
+    }
+    // 完成通知深链解析（Issue #446）：等 Room 搭配与单品到达后
+    // 组装当前套直达上身；搭配已删或单品全缺失回搭配页靠红点，
+    // 不拿今日搭配冒充对应结果。
+    LaunchedEffect(pendingTryOnOpen, roomOutfits, roomItems) {
+        val pending = pendingTryOnOpen ?: return@LaunchedEffect
+        if (roomOutfits == null || roomItems == null) return@LaunchedEffect
+        pendingTryOnOpen = null
+        TryOnNotificationAnalytics.NONE.onClicked()
+        if (tryOnReadyBanner?.first == pending.tryOnRecordId) {
+            tryOnReadyBanner = null
+        }
+        val manualRequest = withContext(Dispatchers.IO) {
+            tryOnManualQueue.requests()
+                .firstOrNull { it.id == pending.tryOnRecordId }
+        }
+        val outfitId = pending.tryOnOutfitId ?: manualRequest?.outfitId
+        val saved = roomOutfits.orEmpty().firstOrNull {
+            it.deletedAt == null && (
+                it.id == outfitId ||
+                    (manualRequest != null &&
+                        it.itemIds.toSet() == manualRequest.itemIds.toSet())
+                )
+        }
+        val outfit = saved?.let { selectedTodayOutfit(it) }
+            ?: manualRequest?.let { request ->
+                val itemById = roomItems.orEmpty()
+                    .filter { it.deletedAt == null }.associateBy { it.id }
+                val members = request.itemIds.mapNotNull { itemById[it] }
+                if (members.isEmpty()) {
+                    null
+                } else {
+                    TodayOutfit(
+                        id = request.outfitId,
+                        weatherLine = "",
+                        reason = "",
+                        items = members.map { item ->
+                            TodayItem(
+                                name = item.name,
+                                detail = item.colorName ?: "",
+                                kind = when (matchSlotFor(item.category)) {
+                                    MatchSlot.TOP -> GarmentKind.TOP
+                                    MatchSlot.BOTTOM -> GarmentKind.BOTTOM
+                                    MatchSlot.OUTERWEAR -> GarmentKind.COAT
+                                    MatchSlot.SHOES -> GarmentKind.SHOES
+                                    MatchSlot.ACCESSORY -> GarmentKind.BAG
+                                },
+                                id = item.id,
+                                photoHash = item.photoHash
+                                    .takeIf { it.isNotBlank() },
+                                category = item.category,
+                                warmth = item.tagParams?.warmth,
+                            )
+                        },
+                    )
+                }
+            }
+        if (outfit != null) {
+            openTryOn(outfit, TryOnViewMode.ON_BODY)
+        } else {
+            navigator.selectTab(WenwenRoute.Match)
+        }
+    }
     LaunchedEffect(route, tryOnSemiAuto) {
         if (route == WenwenRoute.Match) {
             // 离开试穿页后轮询已停（Issue #438）：进搭配页时若有
@@ -3783,19 +3996,23 @@ fun WenwenApp(
                 com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
                     .POLL_INTERVAL_MILLIS
             if (refreshDue) lastMatchTryOnRefreshAt = now
-            val (records, unseen) = withContext(Dispatchers.IO) {
-                val before = tryOnSemiAuto.records()
-                val hasBlocking = before.any {
+            // 与完成 watcher 共用刷新加通知判定（Issue #446），
+            // 进搭配页发现的完成同样只弹一次，不与 watcher 竞态双弹。
+            val hasBlocking = withContext(Dispatchers.IO) {
+                tryOnSemiAuto.records().any {
                     com.wenwen.wardrobe.data.tryon.TryOnPageStates
                         .isBlocking(it)
                 }
-                if (hasBlocking && refreshDue) {
-                    runCatching { tryOnSemiAuto.refreshAll(now) }
-                }
-                tryOnSemiAuto.records() to tryOnSemiAuto.unseenDoneIds()
             }
-            tryOnEntryRecords = records
-            tryOnUnseenDoneIds = unseen
+            if (hasBlocking && refreshDue) {
+                refreshTryOnAndNotify()
+            } else {
+                val (records, unseen) = withContext(Dispatchers.IO) {
+                    tryOnSemiAuto.records() to tryOnSemiAuto.unseenDoneIds()
+                }
+                tryOnEntryRecords = records
+                tryOnUnseenDoneIds = unseen
+            }
         }
     }
     LaunchedEffect(route) {
@@ -5945,6 +6162,55 @@ fun WenwenApp(
         }
     }
     }
+    }
+    // 试穿就绪横幅（Issue #446）：回 App 发现未查看完成结果时
+    // 盖在当前页顶部一次，点开直达上身，关掉只留入口红点。
+    tryOnReadyBanner?.let { (recordId, outfitId) ->
+        val colors = LocalWenwenColors.current
+        Box(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            Row(
+                Modifier.align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = WenwenTokens.Spacing.pageMargin,
+                        vertical = 12.dp,
+                    )
+                    .clip(WenwenTokens.Radius.cardSmall)
+                    .background(colors.iconBackground)
+                    .clickable {
+                        tryOnReadyBanner = null
+                        pendingTryOnOpen = ExternalOpenRouteRequest(
+                            requestId = System.currentTimeMillis(),
+                            route = NotificationOpenRoute.TRYON,
+                            tryOnRecordId = recordId,
+                            tryOnOutfitId = outfitId,
+                        )
+                    }
+                    .padding(
+                        horizontal = WenwenTokens.Spacing.cardGap,
+                        vertical = 8.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "试穿图好了，点开看上身效果",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "知道了",
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .clickable { tryOnReadyBanner = null }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
     }
     // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，
     // 正文升级详情；稍后同版本不再自动弹，立即更新走现有链路。

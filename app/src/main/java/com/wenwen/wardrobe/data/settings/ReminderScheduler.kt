@@ -34,16 +34,32 @@ import java.time.format.DateTimeFormatter
 enum class ReminderContent { DAILY_OUTFIT, BACKUP_OVERDUE, NONE }
 
 /**
- * 通知点击直达（Issue #238）：只有更新通知带路由，点开直达应用更新页；
- * 日报与备份通知不带路由，仍只打开 App。未知值一律不跳转，不造假落点。
+ * 通知点击直达（Issue #238、#446）：更新通知直达应用更新页，
+ * 试穿完成通知带请求与搭配标识直达试穿上身页；日报与备份通知
+ * 不带路由，仍只打开 App。未知值一律不跳转，不造假落点。
  */
 object NotificationOpenRoute {
     const val EXTRA_OPEN_ROUTE = "open-route"
     const val EXTRA_REQUEST_ID = "open-route-request-id"
+    const val EXTRA_TRYON_RECORD_ID = "open-route-tryon-record-id"
+    const val EXTRA_TRYON_OUTFIT_ID = "open-route-tryon-outfit-id"
     const val UPDATE = "update"
+    const val TRYON = "tryon"
 
-    fun parse(value: String?): String? = value?.takeIf { it == UPDATE }
+    fun parse(value: String?): String? =
+        value?.takeIf { it == UPDATE || it == TRYON }
 }
+
+/**
+ * 一次通知直达请求：序号防重放，路由定落点，试穿完成通知另带
+ * 请求与搭配标识供宿主解析上身页（Issue #446）。
+ */
+data class ExternalOpenRouteRequest(
+    val requestId: Long,
+    val route: String,
+    val tryOnRecordId: String? = null,
+    val tryOnOutfitId: String? = null,
+)
 
 object ReminderLogic {
     /** 下一次触发时刻：今天的时间还没到就今天，过了就明天。 */
