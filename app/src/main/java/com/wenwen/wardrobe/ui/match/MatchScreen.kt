@@ -745,7 +745,7 @@ private fun PreviewCard(
             }
             .padding(10.dp),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(96.dp)) {
             FlatLayPreview(
                 controller = controller,
                 isDemo = isDemo,
@@ -757,68 +757,67 @@ private fun PreviewCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "当前搭配共 ${controller.selectedCount} 件",
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (missing.isEmpty()) {
-                    "都选好了，不满五件也能保存"
-                } else {
-                    "还空着" + missing.joinToString("、") { it.label } +
-                        "，不满五件也能保存"
-                },
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                ),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        // 试穿入口（Issue #437）：预览条下方整宽主按钮，热区 48dp，
-        // 不压单品图；140% 字体文案单行省略不截断语义。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.primaryButton)
-                .clickable { onPreviewClick(entryState) }
-                .clearAndSetSemantics {}
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_expand),
-                    contentDescription = null,
-                    tint = colors.onPrimaryButton,
-                    modifier = Modifier.size(16.dp),
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "当前搭配共 ${controller.selectedCount} 件",
+                    style = WenwenTokens.Typography.body.copy(
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
                 )
                 Text(
-                    entryState.label,
-                    style = WenwenTokens.Typography.body.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ).scaledContent(LocalContentFontScale.current),
-                    color = colors.onPrimaryButton,
+                    if (missing.isEmpty()) {
+                        "都选好了，不满五件也能保存"
+                    } else {
+                        "还空着" + missing.joinToString("、") { it.label } +
+                            "，不满五件也能保存"
+                    },
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            Spacer(Modifier.width(8.dp))
+            // 试穿入口（Issue #437）：预览条下方主按钮，热区 48dp，
+            // 不压单品图，label 随真实状态变脸。
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryButton)
+                    .clickable { onPreviewClick(entryState) }
+                    .clearAndSetSemantics {}
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_expand),
+                        contentDescription = null,
+                        tint = colors.onPrimaryButton,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        entryState.label,
+                        style = WenwenTokens.Typography.body.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ).scaledContent(LocalContentFontScale.current),
+                        color = colors.onPrimaryButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
