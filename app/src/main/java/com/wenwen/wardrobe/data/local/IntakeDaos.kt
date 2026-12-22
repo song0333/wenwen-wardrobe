@@ -116,6 +116,54 @@ interface IntakeItemDao {
     )
     suspend fun resetInterrupted(now: Long): Int
 
+
+    /** 识别完成待确认：只许 RECOGNIZING 推进，落置信度与草稿并清失败信息（片 1 仓储接线）。 */
+    @Query(
+        "UPDATE intake_items SET status = 'NEEDS_CONFIRMATION', confidence = :confidence, " +
+            "draft_json = :draftJson, failure_code = NULL, failure_message = NULL, " +
+            "updated_at = :now WHERE id = :id AND deleted_at IS NULL " +
+            "AND status = 'RECOGNIZING' " +
+            "AND job_id IN (SELECT id FROM intake_jobs " +
+            "WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
+    )
+    suspend fun markNeedsConfirmation(
+        id: String,
+        confidence: Float?,
+        draftJson: String?,
+        now: Long,
+    ): Int
+
+    /** 只重试失败件：FAILED 回 RECOGNIZING，清失败信息，尝试次数保留（片 1）。 */
+    @Query(
+        "UPDATE intake_items SET status = 'RECOGNIZING', failure_code = NULL, " +
+            "failure_message = NULL, updated_at = :now " +
+            "WHERE id = :id AND deleted_at IS NULL AND status = 'FAILED' " +
+            "AND job_id IN (SELECT id FROM intake_jobs " +
+            "WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
+    )
+    suspend fun retryFailed(id: String, now: Long): Int
+
+    /** 按批次恢复中断件：该批次 RECOGNIZING、SAVING 回 QUEUED（片 1）。 */
+    @Query(
+        "UPDATE intake_items SET status = 'QUEUED', updated_at = :now " +
+            "WHERE job_id = :jobId AND deleted_at IS NULL " +
+            "AND status IN ('RECOGNIZING','SAVING') " +
+            "AND job_id IN (SELECT id FROM intake_jobs " +
+            "WHERE cancelled_at IS NULL AND deleted_at IS NULL)",
+    )
+    suspend fun resetInterruptedForJob(jobId: String, now: Long): Int
+
+    /**
+     * 取消整批收尾：非终态件全部到 CANCELLED，已 SAVED、SKIPPED 保持（片 1）。
+     * 本方法在批次记取消时间之后调用，故不带未取消条件。
+     */
+    @Query(
+        "UPDATE intake_items SET status = 'CANCELLED', updated_at = :now " +
+            "WHERE job_id = :jobId AND deleted_at IS NULL " +
+            "AND status IN ('QUEUED','RECOGNIZING','NEEDS_CONFIRMATION','SAVING','FAILED')",
+    )
+    suspend fun cancelUnfinishedForJob(jobId: String, now: Long): Int
+
     @Query(
         "SELECT status, COUNT(*) AS count FROM intake_items " +
             "WHERE job_id = :jobId AND deleted_at IS NULL GROUP BY status",
