@@ -25,5 +25,5 @@
 - [ ] 新脚本接 CI 自测，不只 py_compile
 
 ## CI 与终审并行（两段）
-1. 逻辑先审：开 PR 即 bootstrap 加 review，不等 CI，P1 先修。
+1. 逻辑先审：开 PR 即 register 并 bootstrap 独立 codex 会话（wenwen-pr-codex.py register 加 run --mode bootstrap 建会话，再 run --mode review 逻辑先审），不等 CI，P1 先修。
 2. CI 全绿后增量确认：只核 CI 结果与增量 diff，绑最终 head 建议合并才合。

@@ -52,3 +52,5 @@
 
 ## 资源（在 wardrobe-ui-set 目录）
 十五页亮暗三十张 361x800 设计图为当前视觉真源；旧 visual-baseline 与 design-sheets 为旧视口证据。图标 SVG 三十八个共享集定版（#49），chevron-left、实心爱心、lock-open 缺失待补（D3）。logo 蝴蝶结裙优化版未定版未入仓。方案预览页与仓库规范每阶段同步。
+
+- docs/SELF-CHECK-CHECKLIST.md 终审前自查清单
