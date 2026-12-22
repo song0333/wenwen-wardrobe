@@ -322,6 +322,7 @@ jobs:
         run: |
           node --version
           node --test scripts/tryon-operator/tryon-operator.test.mjs
+          node --test scripts/tryon-operator/tryon-watch.test.mjs
           node --test workers/tryon-queue/test/*.test.js
           node scripts/tryon-operator/e2e-local.mjs
       - name: Install Pillow

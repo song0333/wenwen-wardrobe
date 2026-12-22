@@ -1,0 +1,32 @@
+# Try-on queue watcher (#443). Install (user service):
+#   mkdir -p ~/.config/systemd/user ~/.config/wenwen-tryon-watch
+#   cp scripts/tryon-operator/systemd/wenwen-tryon-watch*.{service,timer} ~/.config/systemd/user/
+#   # env file (chmod 600), never in the repo:
+#   #   TRYON_QUEUE_BASE=https://<queue-host>
+#   #   TRYON_OPERATOR_TOKEN=<operator token>
+#   #   TRYON_WATCH_STATE_DIR=%h/.local/state/wenwen-tryon-watch
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now wenwen-tryon-watch.service wenwen-tryon-watch-patrol.timer
+# One-key stop: systemctl --user stop wenwen-tryon-watch.service
+# (or: node scripts/tryon-operator/tryon-watch.mjs pause)
+# Adjust the repo path below if the checkout lives elsewhere.
+[Unit]
+Description=Wenwen try-on queue watcher (5s operator queue poll, #443)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/wenwen-tryon-watch/env
+ExecStart=/usr/bin/env node %h/workspace/wenwen-wardrobe/scripts/tryon-operator/tryon-watch.mjs watch
+Restart=on-failure
+RestartSec=5
+# Watchdog-friendly: heartbeat is lastPollAt in watch-state.json;
+# the 1-minute patrol timer re-arms lost wakes independently.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/wenwen-tryon-watch
+
+[Install]
+WantedBy=default.target

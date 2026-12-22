@@ -1,0 +1,12 @@
+# 1-minute fallback patrol (#443): poll once + re-arm stale queued work.
+[Unit]
+Description=Wenwen try-on queue watcher patrol (fallback)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/wenwen-tryon-watch/env
+ExecStart=/usr/bin/env node %h/workspace/wenwen-wardrobe/scripts/tryon-operator/tryon-watch.mjs patrol
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/wenwen-tryon-watch
