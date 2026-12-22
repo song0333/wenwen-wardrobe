@@ -151,7 +151,8 @@ class FlowSelectorControllerTest {
         assertTrue(c.statusMessage!!.contains("原卡"))
     }
 
-    @Test fun targetLockedRejectsSelectAndSubmit() {
+    @Test fun targetLockedManualSelectAndSubmitAllowed() {
+        // Issue #441：锁定只防自动改，亲手选件提交放行，锁态宿主保持
         val c = ItemSelectorController(
             demoSelectorItems(),
             targetSlotLabel = "上衣",
@@ -159,10 +160,9 @@ class FlowSelectorControllerTest {
             initialSelectedId = "top-knit-cream",
             targetLocked = true,
         )
-        assertFalse(c.select("top-shirt-stripe"))
-        assertEquals("top-knit-cream", c.selectedId)
-        assertNull(c.submit(demoSelectorItems()))
-        assertTrue(c.statusMessage!!.contains("已锁定"))
+        assertTrue(c.select("top-shirt-stripe"))
+        assertEquals("top-shirt-stripe", c.selectedId)
+        assertEquals("top-shirt-stripe", c.submit(demoSelectorItems())?.selectedId)
     }
 
     @Test fun lockDrawerSyncsExternalState() {

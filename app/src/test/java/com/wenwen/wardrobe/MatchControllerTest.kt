@@ -154,15 +154,15 @@ class MatchControllerTest {
     }
 
     @Test
-    fun lockedSlotCannotReplaceOrRotate() {
+    fun lockedSlotManualReplaceOrRotateAllowedLockKept() {
+        // Issue #441：锁定只防随机/AI 自动改，亲手换件/轮换放行且保持锁态
         val controller = demoMatchController()
         val alternative = controller.optionsOf(MatchSlot.TOP)[1]
-        assertFalse(controller.replace(MatchSlot.TOP, alternative))
-        assertFalse(controller.rotate(MatchSlot.TOP))
-        assertEquals("针织打底", controller.itemOf(MatchSlot.TOP)?.name)
-        assertTrue(controller.toggleLock(MatchSlot.TOP))
         assertTrue(controller.replace(MatchSlot.TOP, alternative))
         assertEquals(alternative, controller.itemOf(MatchSlot.TOP))
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertTrue(controller.rotate(MatchSlot.TOP))
+        assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
     @Test
