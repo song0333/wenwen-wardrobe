@@ -59,7 +59,10 @@ node scripts/tryon-operator/e2e-local.mjs
 
 双令牌分离：App 令牌只能访问自己的请求，旁聊操作令牌只能列队列、
 领取、下载输入、回传和标记失败。两枚令牌必须不同，任何一枚泄露
-只轮换那一枚。
+只轮换那一枚。有活推送订阅（`GET /v1/operator/notify`，#444
+切片 B，默认关）只接受领取作用域令牌或主操作令牌，只读与结果
+作用域令牌不能订阅；订阅令牌同样只走环境变量和
+`Authorization` 头，不进 URL、日志和状态文件。
 
 生成：每枚用密码学随机源生成至少 32 字节，例如
 `openssl rand -base64 32` 或 `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`。

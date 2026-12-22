@@ -36,6 +36,10 @@ RATE_LIMIT_PER_MINUTE = "120"
 # LEASE_MS = "7200000"
 # Claims per request before system fail (default 3).
 # MAX_ATTEMPTS = "3"
+# Work-available push (#444 slice B): OFF unless set to "1" AND the
+# NOTIFY_DO binding below is deployed. Off = notify endpoint 404,
+# no broadcasts, queue behaviour unchanged. This is the rollback.
+# NOTIFY_ENABLED = "1"
 # One-key kill switch: blocks create/claim/result, keeps cancel/ack.
 # QUEUE_KILL_SWITCH = "1"
 # Server-checkable consent: required by default on the Supabase
@@ -54,6 +58,19 @@ class_name = "TryonQueueDO"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TryonQueueDO"]
+
+# --- Durable Object: work-available notification hub (#444 slice B) ---
+# Separate class and binding from QUEUE_DO on purpose: QUEUE_DO is
+# the storage-adapter switch, NOTIFY_DO only wakes the generation
+# side over WebSocket. Never point one name at the other's class.
+[[durable_objects.bindings]]
+name = "NOTIFY_DO"
+class_name = "TryonNotifyDO"
+
+# New migration tag for the new class; never edit or reuse "v1".
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TryonNotifyDO"]
 
 # --- KV: photo objects (one photo per value, <= 8 MB by contract) ---
 # Create with: wrangler kv namespace create PHOTOS
