@@ -568,6 +568,59 @@ class TryOnStateIdempotency420ControllerTest {
         assertEquals(0L, legacy?.enqueuedAtMillis)
     }
 
+    @Test fun concurrentDoubleClickCreatesOnlyOneOrder() {
+        val f = fixture()
+        configured(f)
+        val ids = listOf("tryon-00000001", "tryon-00000002")
+        ids.forEach { f.queueStore.upsert(request(it)) }
+        val outcomes = java.util.Collections.synchronizedList(
+            mutableListOf<TryOnSemiAutoController.Outcome>(),
+        )
+        val threads = ids.map { id ->
+            Thread {
+                outcomes += f.controller.upload(
+                    request(id), jpeg, listOf(jpeg), now,
+                )
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(2, outcomes.size)
+        assertTrue(
+            outcomes.all { it is TryOnSemiAutoController.Outcome.Ok },
+        )
+        // 控制器锁串行加同套拦截：并发连点也只建一单。
+        assertEquals(1, f.transport.createCalls)
+        assertEquals(1, f.controller.records().size)
+    }
+
+    @Test fun ackPendingBlocksNewOrderUntilConfirmed() {
+        val f = fixture()
+        configured(f)
+        f.queueStore.upsert(
+            request("tryon-00000001").copy(
+                status = TryOnRequestStatus.DONE,
+                resultPath = "tryon-results/tryon-00000001-result.jpg",
+            ),
+        )
+        f.store.upsertRecord(
+            TryOnRemoteRecord(
+                id = "tryon-00000001",
+                state = TryOnRemoteState.DONE,
+                ackPending = true,
+                outfitId = "outfit-1",
+                updatedAtMillis = now,
+            ),
+        )
+        val state = f.controller.pageStateForOutfit("outfit-1", now)
+        assertEquals(TryOnPagePhase.RESULT_READY, state.phase)
+        assertFalse(state.canSubmitNew)
+        val second = upload(f, "tryon-00000002", at = now + 1_000L)
+        assertTrue(second is TryOnSemiAutoController.Outcome.Ok)
+        assertEquals(0, f.transport.createCalls)
+        assertEquals(1, f.controller.records().size)
+    }
+
     @Test fun legacyRecordMatchedViaManualQueueOutfit() {
         val f = fixture()
         configured(f)

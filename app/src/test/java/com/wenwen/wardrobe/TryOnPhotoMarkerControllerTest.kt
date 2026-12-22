@@ -264,6 +264,8 @@ class TryOnPhotoMarkerControllerTest {
         assertTrue(markers.none { it.marker.contains(it.sha256) })
         assertTrue(markers.all { it.expiresAtMillis > now })
 
+        // 同套活动单先取消再发第二单（Issue #420 幂等），缓存标记保留。
+        controller.cancel("tryon-aaaa0001", now + 500)
         queueStore.upsert(request("tryon-aaaa0002"))
         val second = controller.upload(
             request("tryon-aaaa0002"), jpegA, listOf(jpegB), now + 1000,
@@ -289,6 +291,7 @@ class TryOnPhotoMarkerControllerTest {
             request("tryon-aaaa0001"), jpegA, listOf(jpegB), now,
             itemSourceKeys = listOf("item-1#cover"),
         )
+        controller.cancel("tryon-aaaa0001", now + 500)
         queueStore.upsert(request("tryon-aaaa0002"))
         val outcome = controller.upload(
             request("tryon-aaaa0002"), jpegA, listOf(jpegC), now + 1000,
@@ -357,6 +360,7 @@ class TryOnPhotoMarkerControllerTest {
         )
         val before = controller.photoMarkers().map { it.marker }.toSet()
         transport.stored.clear() // 服务端缓存过期清掉
+        controller.cancel("tryon-aaaa0001", now + 500)
         queueStore.upsert(request("tryon-aaaa0002"))
         val outcome = controller.upload(
             request("tryon-aaaa0002"), jpegA, listOf(jpegB), now + 1000,
@@ -392,7 +396,8 @@ class TryOnPhotoMarkerControllerTest {
         assertEquals(TryOnMarkerState.REVOKED, revoked.state)
         assertFalse(revoked.deletePending)
         assertFalse(oldPerson.marker in transport.stored)
-        // 下次试穿建新标记，不复用旧的
+        // 下次试穿建新标记，不复用旧的；同套活动单先取消（Issue #420）。
+        controller.cancel("tryon-aaaa0001", now + 2)
         queueStore.upsert(request("tryon-aaaa0002"))
         controller.upload(
             request("tryon-aaaa0002"), jpegC, listOf(jpegB), now + 3,
