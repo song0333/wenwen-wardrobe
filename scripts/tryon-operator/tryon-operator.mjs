@@ -207,6 +207,21 @@ function saveState(dir, state) {
   try { chmodSync(file, 0o600); } catch { /* best effort */ }
 }
 
+/** Best-effort salvage of downloaded-file paths from a corrupt state
+ *  file's raw text. The JSON may be unparseable, but the registered
+ *  custom --dir photo paths must stay deletable; losing them would
+ *  strand photos on disk with no record pointing at them. */
+export function salvageDownloadedPaths(raw) {
+  const paths = [];
+  for (const match of String(raw).matchAll(/"file"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    try {
+      const file = JSON.parse(`"${match[1]}"`);
+      if (typeof file === "string" && file) paths.push({ file });
+    } catch { /* skip unparseable entry */ }
+  }
+  return paths;
+}
+
 function loadState(dir, id) {
   const file = stateFile(dir, id);
   if (!existsSync(file)) return null;
@@ -230,8 +245,16 @@ function cleanupLocal(dir, id) {
   // Files downloaded to a custom --dir are recorded in state; delete
   // exactly those files, never the whole custom directory.
   try {
-    const state = JSON.parse(readFileSync(stateFile(dir, id), "utf8"));
-    for (const entry of state.downloaded ?? []) {
+    const raw = readFileSync(stateFile(dir, id), "utf8");
+    let downloaded;
+    try {
+      downloaded = JSON.parse(raw).downloaded ?? [];
+    } catch {
+      // Corrupt state: salvage registered paths from the raw text so
+      // custom --dir photos stay deletable.
+      downloaded = salvageDownloadedPaths(raw);
+    }
+    for (const entry of downloaded) {
       if (entry.file && existsSync(entry.file)) {
         rmSync(entry.file, { force: true });
         removed.push(entry.file);
@@ -474,7 +497,16 @@ async function cmdClaimNext(client, dir, flags) {
   try {
     existing = loadState(dir, data.id);
   } catch {
-    console.error(`警告：${data.id} 的旧本地状态文件损坏，已用新领取状态覆盖；旧照片可用 cleanup ${data.id} 清。`);
+    // Salvage the old downloaded-file registration from the corrupt
+    // file before overwriting it, so saveClaim deletes those photos
+    // (including custom --dir ones) instead of stranding them.
+    let salvaged = [];
+    try {
+      salvaged = salvageDownloadedPaths(
+        readFileSync(stateFile(dir, data.id), "utf8"));
+    } catch { /* unreadable: nothing to salvage */ }
+    existing = { downloaded: salvaged };
+    console.error(`警告：${data.id} 的旧本地状态文件损坏，已抢救 ${salvaged.length} 处旧照片登记并清理，已用新领取状态覆盖。`);
   }
   printClaim(data, saveClaim(dir, data, existing), flags);
 }

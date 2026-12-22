@@ -261,6 +261,7 @@ export class SupabaseStore {
       p_patch: cleanPatch,
       p_claim_id: guard?.claimId ?? null,
       p_lease_valid_at_ms: guard?.leaseValidAt ?? null,
+      p_lease_equals_at_ms: guard?.leaseEqualsAt ?? null,
     });
     return rowToRecord(row ?? null);
   }

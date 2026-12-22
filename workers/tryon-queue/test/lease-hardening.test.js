@@ -235,10 +235,20 @@ test("LEASE_MS / MAX_ATTEMPTS env overrides, invalid values ignored", async () =
     "out-of-range LEASE_MS ignored, default stands");
 });
 
-test("kill switch blocks claim-next and renew", async () => {
-  const { handler } = setup({ env: { QUEUE_KILL_SWITCH: "1" } });
-  assert.equal((await claimNext(handler)).status, 503);
-  assert.equal((await renew(handler, "tryon-00000001", "x")).status, 503);
+test("kill switch blocks claim-next but renew of a live claim still works", async () => {
+  const { handler, store, now } = setup();
+  await createOk(handler, "tryon-00000001");
+  const claimed = await (await claimNext(handler)).json();
+  // Same store, kill switch now on: pausing new work must not strand
+  // the claim already being generated.
+  const paused = createHandler({
+    store,
+    env: { APP_TOKEN: APP, OPERATOR_TOKEN: OPERATOR, QUEUE_KILL_SWITCH: "1" },
+    now, log: () => {},
+  });
+  assert.equal((await claimNext(paused)).status, 503);
+  const res = await renew(paused, claimed.id, claimed.claimId);
+  assert.equal(res.status, 200, "renewal of an existing claim passes the pause");
 });
 
 test("store claimNext/renewLease guards (memory mirror of SQL semantics)", async () => {
@@ -282,4 +292,31 @@ test("stale sweep snapshot cannot clear a newer claim generation", async () => {
   assert.equal(after.status, "claimed");
   assert.equal(after.claimId, second.claimId);
   assert.equal((await store.get(first.id)).claimId, second.claimId);
+});
+
+test("stale snapshot after same-claimId renew cannot recover the live claim", async () => {
+  const { handler, advance, store, now } = setup();
+  await createOk(handler, "tryon-00000001");
+  const claimed = await (await claimNext(handler)).json();
+  const staleSnapshot = await store.get(claimed.id);
+  advance(3 * 60 * 1000);
+  await renew(handler, claimed.id, claimed.claimId);
+  // Past the snapshot lease, before the renewed lease: a sweep still
+  // holding the pre-renew snapshot must not re-queue the live claim.
+  advance(8 * 60 * 1000);
+  const after = await applyTimeRules(
+    store, staleSnapshot, now(), DEFAULTS, () => {});
+  assert.equal(after.status, "claimed");
+  assert.equal(after.claimId, claimed.claimId);
+  assert.ok(after.leaseExpiresAt > now(), "renewed lease intact");
+});
+
+test("7-day TTL wins over attempts cap when both apply", async () => {
+  const { handler, advance, store } = setup();
+  await createOk(handler, "tryon-00000001");
+  store.records.get("tryon-00000001").attempts = 3;
+  advance(7 * 24 * 60 * 60 * 1000 + 1000);
+  assert.equal((await claimNext(handler)).status, 204);
+  assert.equal((await store.get("tryon-00000001")).status, "expired");
+  assert.equal(store.objects.size, 0, "photos deleted either way");
 });

@@ -517,9 +517,14 @@ $$;
 -- and updated_at rotation during sweeps. queued -> claimed is NOT a
 -- generic transition: only tryon_claim may claim, so attempts and
 -- the lease are always set atomically with the claim.
+-- No parameter defaults on this 6-arg form: with defaults, a
+-- 5-named-arg PostgREST call would match both overloads below and
+-- Postgres would reject it as ambiguous. The adapter always sends
+-- all six named arguments.
 create or replace function public.tryon_transition(
   p_public_id text, p_from text[], p_patch jsonb,
-  p_claim_id text default null, p_lease_valid_at_ms bigint default null)
+  p_claim_id text, p_lease_valid_at_ms bigint,
+  p_lease_equals_at_ms bigint)
 returns jsonb
 language plpgsql
 security definer
@@ -642,10 +647,27 @@ begin
      and status = v_current
      and (p_claim_id is null or claim_id = p_claim_id)
      and (p_lease_valid_at_ms is null or lease_until_ms > p_lease_valid_at_ms)
+     -- Lease-generation pin (#444): a stale sweep snapshot must not
+     -- recover a claim that renewed (same claim_id, later lease).
+     and (p_lease_equals_at_ms is null or lease_until_ms = p_lease_equals_at_ms)
   returning * into v_job;
   if not found then return null; end if;
   return to_jsonb(v_job);
 end;
+$$;
+
+-- Compatibility wrapper: a Worker deployed before the lease-
+-- generation pin still calls the 5-arg form during rollout.
+create or replace function public.tryon_transition(
+  p_public_id text, p_from text[], p_patch jsonb,
+  p_claim_id text, p_lease_valid_at_ms bigint)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select public.tryon_transition(
+    p_public_id, p_from, p_patch, p_claim_id, p_lease_valid_at_ms, null);
 $$;
 
 
@@ -1112,6 +1134,7 @@ revoke execute on function public.tryon_claim(text, text, bigint, bigint, int) f
 revoke execute on function public.tryon_claim_next(text, bigint, bigint, int) from public, anon, authenticated;
 revoke execute on function public.tryon_renew_lease(text, text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_transition(text, text[], jsonb, text, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_transition(text, text[], jsonb, text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) from public, anon, authenticated;
 revoke execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_enroll_device(text, text, bigint) from public, anon, authenticated;
@@ -1132,6 +1155,7 @@ grant execute on function public.tryon_claim(text, text, bigint, bigint, int) to
 grant execute on function public.tryon_claim_next(text, bigint, bigint, int) to service_role;
 grant execute on function public.tryon_renew_lease(text, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_transition(text, text[], jsonb, text, bigint) to service_role;
+grant execute on function public.tryon_transition(text, text[], jsonb, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_upsert_pending_deletes(text[], bigint, text) to service_role;
 grant execute on function public.tryon_claim_pending_deletes(int, bigint, text, bigint) to service_role;
 grant execute on function public.tryon_enroll_device(text, text, bigint) to service_role;

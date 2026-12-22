@@ -500,18 +500,19 @@ export async function applyTimeRules(store, record, nowMs, cfg, log) {
 
   // Generation guard for claimed-record recovery: the transition
   // only lands if the record still belongs to the claim generation
-  // this snapshot saw. Without it, a sweep holding a stale snapshot
-  // could clear a newer claim that already re-queued and re-claimed
-  // the record. leaseValidAt is the snapshot lease minus 1ms: the
-  // guard's "lease still valid at" check then passes for exactly
-  // this generation (its lease is the snapshot value) and the
-  // claimId match does the real fencing. Renewal cannot resurrect
-  // an expired lease (renewLease requires lease > now), so a
-  // successful renew always moves leaseExpiresAt past any snapshot
-  // a concurrent sweep could be holding as expired.
+  // AND lease generation this snapshot saw. claimId alone is not
+  // enough: renewal keeps the claimId and moves leaseExpiresAt, so
+  // a stale snapshot held across a renew would otherwise recover a
+  // live claim (codex终审 P1, PR #464). leaseEqualsAt pins the exact
+  // snapshot lease; leaseValidAt (snapshot minus 1ms) satisfies the
+  // guard's still-valid check for exactly that lease value.
   const claimGuard = current.status === "claimed" && current.claimId &&
       current.leaseExpiresAt != null
-    ? { claimId: current.claimId, leaseValidAt: current.leaseExpiresAt - 1 }
+    ? {
+        claimId: current.claimId,
+        leaseValidAt: current.leaseExpiresAt - 1,
+        leaseEqualsAt: current.leaseExpiresAt,
+      }
     : null;
 
   const queuedExpired = current.createdAt + cfg.queuedTtlMs <= nowMs;
@@ -1322,7 +1323,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
    *  claimId + unexpired lease in the same atomic update, so an
    *  expired or superseded claim gets 409 and is never revived. */
   async function renewLease(id, request, nowMs) {
-    requireQueueOpen();
+    // No kill-switch check: pausing new work must not strand a claim
+    // already being generated. Renewal only extends an existing
+    // valid claim; create/claim/result stay blocked while paused.
     const body = await readJsonBody(request);
     rejectUnknownKeys(body, new Set(["claimId"]));
     const claimId = presentedClaimId(body?.claimId);

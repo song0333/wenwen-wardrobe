@@ -13,14 +13,19 @@
 //                                      This is what makes operator claim
 //                                      atomic (exactly one claim wins).
 //                                      Optional guard { claimId,
-//                                      leaseValidAt } additionally requires
-//                                      the stored claimId to match and the
-//                                      lease to still be unexpired at
-//                                      leaseValidAt, in the same atomic
-//                                      update, so a previous claimer whose
-//                                      lease expired and was re-claimed by
-//                                      someone else can never advance the
-//                                      request (stale claimId -> null).
+//                                      leaseValidAt, leaseEqualsAt? }
+//                                      additionally requires the stored
+//                                      claimId to match and the lease to
+//                                      still be unexpired at leaseValidAt
+//                                      (and, when leaseEqualsAt is given,
+//                                      exactly equal to it: the snapshot
+//                                      lease generation), in the same
+//                                      atomic update, so a previous
+//                                      claimer whose lease expired and
+//                                      was re-claimed by someone else can
+//                                      never advance the request, and a
+//                                      stale sweep snapshot cannot recover
+//                                      a claim that has since renewed.
 //   claim(id, claimId, nowMs, leaseMs, maxAttempts)
 //                                   -> record | null (queued + unexpired
 //                                      + attempts < maxAttempts only)
@@ -323,6 +328,8 @@ export class MemoryStore {
       if (!guard.claimId || current.claimId !== guard.claimId) return null;
       if (current.leaseExpiresAt == null ||
           current.leaseExpiresAt <= guard.leaseValidAt) return null;
+      if (guard.leaseEqualsAt != null &&
+          current.leaseExpiresAt !== guard.leaseEqualsAt) return null;
     }
     const next = { ...clone(current), ...clone(clean) };
     this.records.set(id, next);
@@ -902,6 +909,10 @@ export function buildTransitionSql(fromStates, patch, guard = null) {
   if (guard) {
     sql += " AND claim_id = ? AND lease_expires_at > ?";
     guardParams.push(guard.claimId, guard.leaseValidAt);
+    if (guard.leaseEqualsAt != null) {
+      sql += " AND lease_expires_at = ?";
+      guardParams.push(guard.leaseEqualsAt);
+    }
   }
   return { sql, params, fields, guardParams };
 }

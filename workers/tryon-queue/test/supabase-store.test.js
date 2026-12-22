@@ -71,6 +71,7 @@ test("supabase claim/transition/create go through whitelisted RPCs only", async 
     { status: "result_ready", evilField: "drop-me" },
     { claimId: "claim-1", leaseValidAt: 200 });
   assert.equal(lost, null);
+  assert.equal(JSON.parse(calls[1].init.body).p_lease_equals_at_ms, null);
   const patch = JSON.parse(calls[1].init.body).p_patch;
   assert.deepEqual(patch, { status: "result_ready" }, "non-whitelisted patch fields dropped");
   const created = await store.create({

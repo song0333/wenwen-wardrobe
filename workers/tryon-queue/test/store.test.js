@@ -302,3 +302,24 @@ test("D1 claimNext/renewLease SQL is conditional and returns the row (#444)", as
   assert.match(db.statements[2].sql, /attempts < \?$/);
   assert.equal(db.statements[2].params.at(-1), 3);
 });
+
+test("transition guard leaseEqualsAt pins the snapshot lease generation", async () => {
+  const store = new MemoryStore();
+  await store.create(record());
+  await store.claim("tryon-00000001", "claim-a", 2000, 3000); // lease 5000
+  await store.renewLease("tryon-00000001", "claim-a", 3000, 3000); // lease 6000
+  const patch = {
+    status: "queued", claimedAt: null, leaseExpiresAt: null,
+    claimId: null, updatedAt: 5500,
+  };
+  assert.equal(await store.transition("tryon-00000001", ["claimed"], patch,
+    { claimId: "claim-a", leaseValidAt: 4999, leaseEqualsAt: 5000 }), null,
+    "pre-renew snapshot cannot recover the renewed claim");
+  const won = await store.transition("tryon-00000001", ["claimed"], patch,
+    { claimId: "claim-a", leaseValidAt: 5999, leaseEqualsAt: 6000 });
+  assert.equal(won.status, "queued", "current lease generation still recovers");
+  const { sql, guardParams } = buildTransitionSql(["claimed"], patch,
+    { claimId: "claim-a", leaseValidAt: 5999, leaseEqualsAt: 6000 });
+  assert.match(sql, /AND claim_id = \? AND lease_expires_at > \? AND lease_expires_at = \?$/);
+  assert.deepEqual(guardParams, ["claim-a", 5999, 6000]);
+});
