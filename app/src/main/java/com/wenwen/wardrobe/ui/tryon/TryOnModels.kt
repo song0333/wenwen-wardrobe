@@ -15,6 +15,23 @@ enum class TryOnViewMode(val label: String) {
     EXPLODED("分解"),
 }
 
+/**
+ * 搭配页试穿入口状态（Issue #437）：label 与落地 tab 严格一致。
+ * 只认真实结果文件与真实请求记录，不用乐观标记冒充已完成。
+ */
+enum class TryOnEntryState(val label: String, val landing: TryOnViewMode) {
+    TRY_THIS("试穿这套", TryOnViewMode.EXPLODED),
+    GENERATING("生成中·看进度", TryOnViewMode.EXPLODED),
+    VIEW_RESULT("看上身效果", TryOnViewMode.ON_BODY),
+}
+
+fun tryOnEntryState(hasResult: Boolean, hasActiveRecord: Boolean): TryOnEntryState =
+    when {
+        hasActiveRecord -> TryOnEntryState.GENERATING
+        hasResult -> TryOnEntryState.VIEW_RESULT
+        else -> TryOnEntryState.TRY_THIS
+    }
+
 /** 旧保存态图层段名（Issue #368）：恢复时映射到分解，不崩不丢搭配。 */
 const val LEGACY_LAYERS_SEGMENT: String = "LAYERS"
 

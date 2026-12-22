@@ -293,18 +293,53 @@ class TryOnSemiAutoStore(
         )
     }
 
-    fun hasPersonPhoto(): Boolean = personPhotoFile.isFile && personPhotoFile.length() > 0L
+    fun hasPersonPhoto(): Boolean {
+        recoverPersonPhotoBackup()
+        return personPhotoFile.isFile && personPhotoFile.length() > 0L
+    }
+
+    /**
+     * 换照失败恢复兜底（Issue #437 终审 P1）：旧照只剩 .bak 时
+     * 把它挪回正式路径，挪不动就复制回去，旧照不丢在备份名下。
+     */
+    @Synchronized
+    private fun recoverPersonPhotoBackup() {
+        val backup = File(dir, "person-photo.jpg.bak")
+        if (personPhotoFile.exists() || !backup.isFile) return
+        if (!backup.renameTo(personPhotoFile)) {
+            runCatching {
+                backup.copyTo(personPhotoFile, overwrite = true)
+                backup.delete()
+            }
+        }
+    }
 
     /** 人物照来源：用户现选后压缩副本存私有目录，可更换可删除，不存相册原图。 */
     @Synchronized
     fun savePersonPhoto(jpegBytes: ByteArray) {
         dir.mkdirs()
+        recoverPersonPhotoBackup()
         val tmp = File(dir, "person-photo.jpg.tmp")
+        val backup = File(dir, "person-photo.jpg.bak")
         tmp.writeBytes(jpegBytes)
+        // 先把旧照挪到备份再换新照（Issue #437 终审 P1）：换入失败
+        // 恢复旧照，绝不先删旧照再赌改名成功。
+        backup.delete()
+        val hadOld = personPhotoFile.exists() &&
+            personPhotoFile.renameTo(backup)
         if (!tmp.renameTo(personPhotoFile)) {
-            personPhotoFile.delete()
-            check(tmp.renameTo(personPhotoFile)) { "人物照保存失败" }
+            tmp.delete()
+            if (hadOld && !backup.renameTo(personPhotoFile)) {
+                // 恢复改名也失败时复制回正式路径；再失败 .bak 留着，
+                // hasPersonPhoto 下次自愈恢复，旧照不丢。
+                runCatching {
+                    backup.copyTo(personPhotoFile, overwrite = true)
+                    backup.delete()
+                }
+            }
+            check(false) { "人物照保存失败" }
         }
+        backup.delete()
     }
 
     @Synchronized

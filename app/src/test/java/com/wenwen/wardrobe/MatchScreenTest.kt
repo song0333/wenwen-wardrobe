@@ -101,7 +101,7 @@ class MatchScreenTest {
     }
 
     /**
-     * Issue #364：随机换一件在选择单品标题行，试穿预览整卡一个入口，
+     * Issue #364：随机换一件在选择单品标题行，试穿入口在预览条下方主按钮，整卡同一入口，
      * 双按钮常驻首屏。
      */
     @Test fun stickyActionsRandomAndTryOnReachable() {
@@ -130,7 +130,7 @@ class MatchScreenTest {
         composeRule
             .onNodeWithContentDescription("随机换一件，只换已选未锁定的单品")
             .assertIsDisplayed().performClick()
-        composeRule.onNodeWithContentDescription("试穿预览，当前搭配共 5 件")
+        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
             .assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
     }

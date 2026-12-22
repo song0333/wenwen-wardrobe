@@ -67,6 +67,7 @@ import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenChip
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
@@ -97,7 +98,7 @@ private fun garmentBoxColor() =
  * 保留 05 洗牌与 19 锁定抽屉的用户路径（正文验收与评论语义冲突，
  * 本 PR 按保留真实入口取舍并在 PR 说明）。
  * 取消搭配收藏整行，省约 56dp 给五行。预览卡全宽横向铺满，
- * 图下只留共几件与空位一句，试穿预览入口固定图内右上，
+ * 图下共几件与空位一句旁是试穿入口主按钮（Issue #437），
  * 整卡与入口进同一试穿页、TalkBack 不重复。五行紧凑约 64dp，
  * 配饰空位 58dp，品类小字在名称上方，锁图标单独表达锁定。
  * 随机换一件胶囊在选择单品标题行右侧，只换已选未锁定一件。
@@ -128,6 +129,14 @@ fun MatchScreen(
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit = {
         onNavigate(WenwenRoute.TryOn)
     },
+    /** 入口状态按当前所选单品集合查真实结果/请求（Issue #437）。 */
+    tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
+        TryOnEntryState.TRY_THIS
+    },
+    /** 带入口状态进试穿，落地 tab 与 label 一致（Issue #437）。 */
+    onOpenTryOnEntry: (
+        com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
+    ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
 ) {
     val colors = LocalWenwenColors.current
     val scope = rememberCoroutineScope()
@@ -289,6 +298,8 @@ fun MatchScreen(
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
                         onOpenTryOn = onOpenTryOn,
+                        tryOnEntryFor = tryOnEntryFor,
+                        onOpenTryOnEntry = onOpenTryOnEntry,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -314,6 +325,8 @@ fun MatchScreen(
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
                     onOpenTryOn = onOpenTryOn,
+                    tryOnEntryFor = tryOnEntryFor,
+                    onOpenTryOnEntry = onOpenTryOnEntry,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -394,6 +407,12 @@ private fun MatchBuilderSection(
     photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit,
+    tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
+        TryOnEntryState.TRY_THIS
+    },
+    onOpenTryOnEntry: (
+        com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
+    ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -440,12 +459,16 @@ private fun MatchBuilderSection(
                 controller = controller,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
-                onPreviewClick = {
+                entryState = tryOnEntryFor(
+                    controller.currentTryOnOutfit()?.id,
+                    controller.selectedItemIds(),
+                ),
+                onPreviewClick = { entry ->
                     val outfit = controller.currentTryOnOutfit()
                     if (outfit == null) {
                         onNotice("先选至少一件，再看试穿。")
                     } else {
-                        onOpenTryOn(outfit)
+                        onOpenTryOnEntry(outfit, entry)
                     }
                 },
             )
@@ -693,17 +716,17 @@ private fun SaveOutfitButton(
 }
 
 /**
- * 全宽预览卡（Issue #364）：拼图横向铺满，高度服从五行全露预算
- * 不硬撑正方形；图下只留共几件与空位一句，删部位串重复与
- * 预览效果胶囊；试穿预览文字加图标入口固定图内右上，
- * 整卡可点进同一试穿页，TalkBack 只报一个操作。
+ * 全宽预览卡（Issue #364/#437）：拼图横向铺满；试穿入口移到
+ * 预览条下方整宽按钮，不再压住单品图，label 随真实状态变脸
+ * （试穿这套/生成中·看进度/看上身效果），整卡与按钮同一入口。
  */
 @Composable
 private fun PreviewCard(
     controller: MatchController,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
-    onPreviewClick: () -> Unit,
+    entryState: TryOnEntryState = TryOnEntryState.TRY_THIS,
+    onPreviewClick: (TryOnEntryState) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val missing = controller.emptySlots.filterNot {
@@ -714,92 +737,88 @@ private fun PreviewCard(
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardLarge)
             .background(colors.surface)
-            .clickable { onPreviewClick() }
+            .clickable { onPreviewClick(entryState) }
             .semantics {
                 role = Role.Button
                 contentDescription =
-                    "试穿预览，当前搭配共 ${controller.selectedCount} 件"
+                    "${entryState.label}，当前搭配共 ${controller.selectedCount} 件"
             }
             .padding(10.dp),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(96.dp)) {
             FlatLayPreview(
                 controller = controller,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
             )
-            // 试穿预览入口：热区 48dp 高，视觉胶囊深底白字，
-            // 不同预览图上都清晰；语义并入整卡不重复朗读。
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .height(48.dp)
-                    .clickable { onPreviewClick() }
-                    .clearAndSetSemantics {}
-                    .padding(6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(
-                            WenwenTokens.lightColors.textPrimary.copy(alpha = 0.82f),
-                        )
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_expand),
-                        contentDescription = null,
-                        tint = WenwenTokens.lightColors.onPrimaryButton,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        "试穿预览",
-                        style = WenwenTokens.Typography.body.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = WenwenTokens.lightColors.onPrimaryButton,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "当前搭配共 ${controller.selectedCount} 件",
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "当前搭配共 ${controller.selectedCount} 件",
+                    style = WenwenTokens.Typography.body.copy(
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    if (missing.isEmpty()) {
+                        "都选好了，不满五件也能保存"
+                    } else {
+                        "还空着" + missing.joinToString("、") { it.label } +
+                            "，不满五件也能保存"
+                    },
+                    style = WenwenTokens.Typography.caption.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.width(8.dp))
-            Text(
-                if (missing.isEmpty()) {
-                    "都选好了，不满五件也能保存"
-                } else {
-                    "还空着" + missing.joinToString("、") { it.label } +
-                        "，不满五件也能保存"
-                },
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                ),
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            // 试穿入口（Issue #437）：预览条下方主按钮，热区 48dp，
+            // 不压单品图，label 随真实状态变脸。
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryButton)
+                    .clickable { onPreviewClick(entryState) }
+                    .clearAndSetSemantics {}
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_expand),
+                        contentDescription = null,
+                        tint = colors.onPrimaryButton,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        entryState.label,
+                        style = WenwenTokens.Typography.body.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ).scaledContent(LocalContentFontScale.current),
+                        color = colors.onPrimaryButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
