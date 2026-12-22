@@ -134,7 +134,7 @@ class CloneItem339Test {
     }
 
     @Test fun cloneNameSuffixTruncatesToLimit() {
-        val long = "这是一件名字特别特别特别特别长的针织开衫外套衣服啊"
+        val long = "这是一件名字特别特别特别特别特别长的针织开衫外套衣服啊啊啊"
         val draft = clonePendingItem(source(name = long), "pending-clone-long")
         assertEquals(30, draft.name.length)
         assertTrue(draft.name.endsWith("（副本）"))
@@ -226,6 +226,9 @@ class CloneItem339Test {
             // 朋友换照片改名后确认：独立新 id，照片行新 id，
             // 原品名称、照片与开关都不受影响。
             val edited = first.copy(
+                // 换照片路径会刷新封面选择时间（replacePendingPhoto），
+                // 确认时以较新的封面为准。
+                coverEditedAt = 999L,
                 name = "黑色针织开衫",
                 photoHash = hash("d"),
                 cutoutHash = null,
