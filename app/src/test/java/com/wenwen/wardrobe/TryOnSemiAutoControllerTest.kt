@@ -228,7 +228,20 @@ class TryOnSemiAutoControllerTest {
             itemLabels = listOf("  "),
         )
         assertTrue(blank is TryOnSemiAutoController.Outcome.Failed)
+        // label 多于照片同样对不上，不静默忽略。
+        val extra = controller.upload(
+            request(), jpeg, listOf(jpeg), now,
+            itemLabels = listOf("大衣·封面", "大衣·上身图"),
+        )
+        assertTrue(extra is TryOnSemiAutoController.Outcome.Failed)
         assertTrue(transport.calls.isEmpty())
+        // 部分空 label 占位保留位置，不压缩顺序。
+        assertEquals(
+            "照片顺序：人物照；未标注；大衣·上身图",
+            TryOnSemiAuto.photoOrderNote(
+                listOf("大衣"), listOf("人物照", "", "大衣·上身图"),
+            ),
+        )
     }
 
     @Test fun personsExactlyOneBothLayers436() {

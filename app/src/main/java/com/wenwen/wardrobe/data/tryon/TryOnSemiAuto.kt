@@ -157,11 +157,14 @@ object TryOnSemiAuto {
      * Worker 上限 200 字，截断如实发生，不编造没带上的标注。
      */
     fun photoOrderNote(itemNames: List<String>, labels: List<String>): String {
-        val clean = labels.map { it.trim() }.filter { it.isNotEmpty() }
-        val note = if (clean.isEmpty()) {
+        val clean = labels.map { it.trim() }
+        val note = if (clean.all { it.isEmpty() }) {
             "单品：" + itemNames.joinToString("、")
         } else {
-            "照片顺序：" + clean.joinToString("；")
+            // 空 label 占位保留位置，不压缩顺序免得错位认图。
+            "照片顺序：" + clean.joinToString("；") {
+                it.ifEmpty { "未标注" }
+            }
         }
         return note.take(200)
     }

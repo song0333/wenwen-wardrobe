@@ -539,8 +539,8 @@ class TryOnSemiAutoController(
         // 人物照恰好一张由类型（单值）加 validateUpload 双重把关。
         val keptItems = itemJpegs.take(TryOnSemiAuto.MAX_PHOTOS - 1)
         if (itemLabels.isNotEmpty() &&
-            (itemLabels.size < keptItems.size ||
-                itemLabels.take(keptItems.size).any { it.isBlank() })
+            (itemLabels.size != itemJpegs.size ||
+                itemLabels.any { it.isBlank() })
         ) {
             return Outcome.Failed(
                 "这套衣服的照片说明对不上，照片没有发出去。重新发送一次，" +
@@ -556,12 +556,22 @@ class TryOnSemiAutoController(
             )
         }
         TryOnSemiAuto.validateUpload(photos)?.let { return Outcome.Failed(it) }
-        val contentHash = TryOnSemiAuto.uploadContentHash(photos)
-        // 升级前待发送记录的旧指纹不含 label，同照片同顺序仍许重试；
-        // 新指纹与旧指纹都对不上才是真换了内容。
+        // 升级前待发送记录的旧指纹不含 label：同照片同顺序重试时
+        // 必须沿用旧 note 口径发，否则服务端指纹含 note 会判
+        // id_conflict（响应丢失已入队那单）。新指纹与旧指纹都
+        // 对不上才是真换了内容。
         val legacyHash = TryOnSemiAuto.uploadContentHash(
             photos, includeLabel = false,
         )
+        val legacyRetry = existing?.contentHash == legacyHash &&
+            existing.contentHash != TryOnSemiAuto.uploadContentHash(photos)
+        val sendPhotos = if (legacyRetry) {
+            photos.map { it.copy(label = "") }
+        } else {
+            photos
+        }
+        val contentHash = if (legacyRetry) legacyHash
+            else TryOnSemiAuto.uploadContentHash(sendPhotos)
         if (existing?.contentHash != null &&
             existing.contentHash != contentHash &&
             existing.contentHash != legacyHash
@@ -614,7 +624,7 @@ class TryOnSemiAutoController(
         val useCache = cacheConsent.anyConsented
         val resolved = if (useCache) {
             when (val result = resolveCacheEntriesLocked(
-                photos = photos,
+                photos = sendPhotos,
                 itemSourceKeys = itemSourceKeys,
                 cacheConsent = cacheConsent,
                 nowMillis = nowMillis,
@@ -632,7 +642,7 @@ class TryOnSemiAutoController(
                     resolved.entries, resolved.inlinePhotos,
                 )
             } else {
-                client.createRequest(request.id, request.outfitId, request.itemNames, photos)
+                client.createRequest(request.id, request.outfitId, request.itemNames, sendPhotos)
             }
         } catch (e: Exception) {
             // 响应丢失时服务端可能已接收，不说成确定没发出去。
