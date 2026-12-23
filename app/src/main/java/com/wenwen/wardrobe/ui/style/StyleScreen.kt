@@ -77,10 +77,10 @@ fun StyleScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 13.dp)
-            .padding(bottom = navigationBarBottom + 16.dp),
+            .padding(horizontal = WenwenTokens.Style.styleScreenHorizontal)
+            .padding(bottom = navigationBarBottom + WenwenTokens.Style.styleScreenSize),
     ) {
-        WenwenSecondaryHeader(title = "我的风格", subtitle = "根据你衣橱里的衣服", onBack = onBack, parentMargin = 13.dp)
+        WenwenSecondaryHeader(title = "我的风格", subtitle = "根据你衣橱里的衣服", onBack = onBack, parentMargin = WenwenTokens.Style.styleScreenParentMargin)
         when (val state = initialState) {
             StyleUiState.Loading -> StyleLoading()
             StyleUiState.Insufficient -> WenwenEmptyState(
@@ -102,11 +102,11 @@ fun StyleScreen(
 private fun StyleLoading() {
     val colors = LocalWenwenColors.current
     Column(
-        Modifier.fillMaxWidth().padding(top = 48.dp),
+        Modifier.fillMaxWidth().padding(top = WenwenTokens.Style.styleLoadingTop),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        CircularProgressIndicator(color = colors.accentCamel, modifier = Modifier.size(28.dp))
+        CircularProgressIndicator(color = colors.accentCamel, modifier = Modifier.size(WenwenTokens.Style.styleLoadingSize))
         Text(
             "正在看你的风格",
             style = WenwenTokens.Typography.caption,
@@ -121,7 +121,7 @@ private fun StyleContent(profile: StyleProfile) {
     // 不拿演示数据补位（Issue #308）。
     var firstSection = true
     fun sectionSpacer(): Modifier {
-        val height = if (firstSection) 28.dp else 33.dp
+        val height = if (firstSection) WenwenTokens.Style.sectionSpacerSize else WenwenTokens.Style.sectionSpacerSize33
         firstSection = false
         return Modifier.height(height)
     }
@@ -132,8 +132,8 @@ private fun StyleContent(profile: StyleProfile) {
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         // 设计图两行排布：第一行三枚，第二行三枚，行距 9
         profile.tags.chunked(3).forEachIndexed { rowIndex, rowTags ->
-            if (rowIndex > 0) Spacer(Modifier.height(5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (rowIndex > 0) Spacer(Modifier.height(WenwenTokens.Spacing.badgeGap))
+            Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap)) {
                 rowTags.forEach { tag -> StyleTagChip(tag) }
             }
         }
@@ -142,13 +142,13 @@ private fun StyleContent(profile: StyleProfile) {
     if (profile.colors.isNotEmpty()) {
         Spacer(sectionSpacer())
         SectionTitle("衣橱颜色")
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.pageMargin))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = if (profile.colors.size >= 5) {
                 Arrangement.SpaceBetween
             } else {
-                Arrangement.spacedBy(16.dp)
+                Arrangement.spacedBy(WenwenTokens.Spacing.contentGap)
             },
         ) {
             profile.colors.forEach { color ->
@@ -157,16 +157,16 @@ private fun StyleContent(profile: StyleProfile) {
                     modifier = Modifier.semantics(mergeDescendants = true) {},
                 ) {
                     Box(
-                        Modifier.size(54.dp)
+                        Modifier.size(WenwenTokens.Style.sectionSpacerSize54)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(swatchColor(color.colorTier))
                             .border(1.dp, LocalWenwenColors.current.iconBackground, WenwenTokens.Radius.capsule)
                             .semantics { contentDescription = "衣橱颜色 ${color.name}" },
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     Text(
                         color.name,
-                        style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                        style = WenwenTokens.Typography.captionDense,
                         color = LocalWenwenColors.current.textSecondary,
                         maxLines = 1,
                     )
@@ -178,14 +178,14 @@ private fun StyleContent(profile: StyleProfile) {
     if (profile.categories.isNotEmpty()) {
         Spacer(sectionSpacer())
         SectionTitle("主要品类占比")
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.sectionGap))
         profile.categories.forEachIndexed { index, category ->
-            if (index > 0) Spacer(Modifier.height(24.dp))
+            if (index > 0) Spacer(Modifier.height(WenwenTokens.Spacing.sectionGap))
             CategoryRow(category)
         }
     }
 
-    Spacer(Modifier.height(38.dp))
+    Spacer(Modifier.height(WenwenTokens.Style.sectionSpacerHeight))
     SummaryCard(profile.summary)
 }
 
@@ -193,12 +193,7 @@ private fun StyleContent(profile: StyleProfile) {
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = WenwenTokens.Typography.titleSmall.copy(
-            fontSize = 17.5.sp,
-            lineHeight = 22.sp,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Medium,
-        ),
+        style = WenwenTokens.Typography.sectionTitleText,
         color = LocalWenwenColors.current.textPrimary,
         maxLines = 1,
         modifier = Modifier.semantics { heading() },
@@ -224,12 +219,12 @@ private fun StyleTagChip(tag: StyleTag) {
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.pageBackground)
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = WenwenTokens.Style.styleTagChipHorizontal),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 tag.label,
-                style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
+                style = WenwenTokens.Typography.styleTagChipText,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -243,7 +238,7 @@ private fun swatchColor(tier: Int): Color {
     val photo = WenwenTokens.lightColors
     return when (tier) {
         1 -> photo.settingsSegmentTrack
-        2 -> photo.textSecondary.copy(alpha = 0.45f)
+        2 -> photo.textSecondary.copy(alpha = WenwenTokens.Alpha.styleTagChipAlpha)
         3 -> photo.textPrimary
         4 -> photo.accentPink
         else -> photo.accentCamel
@@ -254,35 +249,35 @@ private fun swatchColor(tier: Int): Color {
 private fun CategoryRow(category: StyleCategory) {
     val colors = LocalWenwenColors.current
     Row(
-        Modifier.fillMaxWidth().height(18.dp)
+        Modifier.fillMaxWidth().height(WenwenTokens.Style.swatchColorHeight)
             .semantics { contentDescription = "${category.name}，占比 ${category.percentLabel}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             category.name,
-            style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
+            style = WenwenTokens.Typography.styleTagChipText,
             color = colors.textPrimary,
             maxLines = 1,
-            modifier = Modifier.width(49.dp),
+            modifier = Modifier.width(WenwenTokens.Style.categoryRowWidth),
         )
         Box(
-            Modifier.weight(1f).height(4.dp)
+            Modifier.weight(1f).height(WenwenTokens.Style.categoryRowHeight)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.iconBackground),
         ) {
             Box(
-                Modifier.fillMaxWidth(category.percent / 100f).height(4.dp)
+                Modifier.fillMaxWidth(category.percent / 100f).height(WenwenTokens.Style.categoryRowHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.accentPink),
             )
         }
         Text(
             category.percentLabel,
-            style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
+            style = WenwenTokens.Typography.styleTagChipText,
             color = colors.textPrimary,
             maxLines = 1,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(45.dp),
+            modifier = Modifier.width(WenwenTokens.Style.categoryRowWidth45),
         )
     }
 }
@@ -295,27 +290,19 @@ private fun SummaryCard(summary: String) {
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardLarge)
             .background(if (dark) colors.settingsCardSurface else colors.settingsSegmentTrack)
-            .padding(horizontal = 17.dp, vertical = 20.dp),
+            .padding(horizontal = WenwenTokens.Style.summaryCardHorizontal, vertical = WenwenTokens.Spacing.pageMargin),
     ) {
         Column {
             Text(
                 "衣橱小结",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 17.5.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = WenwenTokens.Typography.sectionTitleText,
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(WenwenTokens.Style.summaryCardHeight))
             Text(
                 summary,
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                ),
+                style = WenwenTokens.Typography.summaryCardText,
                 color = colors.textPrimary,
             )
         }
