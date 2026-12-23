@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,8 +68,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
@@ -154,13 +153,13 @@ fun ShuffleScreen(
             )
             .verticalScroll(rememberScrollState())
             // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = WenwenTokens.Shuffle.pageMargin)
             // 纵向预算 361x800：顶2+顶栏52+间距8+主卡约582+间距14+三圆67
             // +间距14+滑动提示14+底留白12 约765，三圆标签提示全露
-            .padding(bottom = navigationBarBottom + 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(bottom = navigationBarBottom + WenwenTokens.Spacing.cardGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
-        WenwenSecondaryHeader(title = "洗牌搭配", subtitle = "滑动发现新组合", onBack = onBack, isDemo = isDemo, parentMargin = 16.dp)
+        WenwenSecondaryHeader(title = "洗牌搭配", subtitle = "滑动发现新组合", onBack = onBack, isDemo = isDemo, parentMargin = WenwenTokens.Shuffle.pageMargin)
         when (val state = initialState) {
             ShuffleUiState.Loading -> ShuffleLoadingCard()
             is ShuffleUiState.Empty -> ShuffleEmptyCard(
@@ -342,7 +341,7 @@ private fun ShuffleDeck(
         if (warning != null) {
             Text(
                 warning,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                style = WenwenTokens.Typography.labelLarge,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -354,8 +353,8 @@ private fun ShuffleDeck(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .offset(y = 10.dp)
-                        .alpha(0.55f)
+                        .offset(y = WenwenTokens.Shuffle.backCardOffset)
+                        .alpha(WenwenTokens.Alpha.stackBackLayer)
                         .clip(WenwenTokens.Radius.cardLarge)
                         .background(colors.surface),
                 )
@@ -513,18 +512,18 @@ private fun ShuffleDeck(
         val selectedLocked = controller.isLocked(controller.selectedSlot)
         Row(
             // 内缩后三圆中心对齐设计图 98/180/261
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = WenwenTokens.Shuffle.actionRowHorizontalPadding),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top,
         ) {
             ShuffleActionButton(
                 icon = { tint ->
                     Icon(painterResource(R.drawable.ic_skip), null, tint = tint,
-                        modifier = Modifier.size(22.dp))
+                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize))
                 },
                 label = "跳过",
                 description = "跳过这套",
-                diameter = 42,
+                diameter = WenwenTokens.Shuffle.actionButtonSize,
                 container = colors.iconBackground,
                 content = colors.textPrimary,
                 onClick = { advance(SwipeDecision.SKIP) },
@@ -532,11 +531,11 @@ private fun ShuffleDeck(
             ShuffleActionButton(
                 icon = { tint ->
                     Icon(painterResource(R.drawable.ic_like_filled), null, tint = tint,
-                        modifier = Modifier.size(22.dp))
+                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize))
                 },
                 label = "喜欢",
                 description = "喜欢这套搭配，存下来并看下一套",
-                diameter = 48,
+                diameter = WenwenTokens.Size.touchLarge,
                 container = colors.primaryButton,
                 content = colors.accentPink,
                 onClick = { advance(SwipeDecision.LIKE) },
@@ -548,7 +547,7 @@ private fun ShuffleDeck(
                             if (selectedLocked) R.drawable.ic_lock else R.drawable.ic_lock_open,
                         ),
                         null, tint = tint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize),
                     )
                 },
                 label = if (selectedLocked) "已锁定" else "锁定单品",
@@ -557,7 +556,7 @@ private fun ShuffleDeck(
                 } else {
                     "锁定这件单品：${selectedItem.name}"
                 },
-                diameter = 42,
+                diameter = WenwenTokens.Shuffle.actionButtonSize,
                 container = if (selectedLocked) colors.primaryButton else colors.pageBackground,
                 content = if (selectedLocked) colors.onPrimaryButton else colors.textPrimary,
                 bordered = !selectedLocked,
@@ -613,10 +612,10 @@ private fun ShuffleCard(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 10.dp,
+                elevation = WenwenTokens.Shuffle.cardShadowElevation,
                 shape = WenwenTokens.Radius.cardLarge,
-                ambientColor = colors.accentCamel.copy(alpha = 0.28f),
-                spotColor = colors.accentCamel.copy(alpha = 0.28f),
+                ambientColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.cardShadow),
+                spotColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.cardShadow),
             )
             .clip(WenwenTokens.Radius.cardLarge)
             // 卡面照基准图：亮色纯白靠阴影分层，暗色用暖黑表面托住照片
@@ -629,11 +628,16 @@ private fun ShuffleCard(
             )
             .border(
                 1.dp,
-                colors.iconBackground.copy(alpha = 0.7f),
+                colors.iconBackground.copy(alpha = WenwenTokens.Alpha.cardBorder),
                 WenwenTokens.Radius.cardLarge,
             )
-            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(
+                start = WenwenTokens.Spacing.looseGap,
+                end = WenwenTokens.Spacing.looseGap,
+                top = WenwenTokens.Spacing.looseGap,
+                bottom = WenwenTokens.Spacing.cardGap,
+            ),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
     ) {
         ShuffleHeroPhoto(
             outfit = outfit,
@@ -716,18 +720,21 @@ private fun ShuffleHeroPhoto(
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(5.dp)
+                .padding(WenwenTokens.Spacing.badgeGap)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.surface.copy(alpha = 0.92f))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
+                .background(colors.surface.copy(alpha = WenwenTokens.Alpha.heroBadgeBackground))
+                .padding(
+                        horizontal = WenwenTokens.Spacing.badgeGap,
+                        vertical = WenwenTokens.Spacing.microGap,
+                    ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
         ) {
             Icon(
                 painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
                 tint = Color.Unspecified,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(WenwenTokens.Shuffle.heroBadgeIconSize),
             )
             Text(
                 if (isDemo) "AI 试穿效果" else "本套单品",
@@ -739,8 +746,11 @@ private fun ShuffleHeroPhoto(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 4.dp, y = (-2).dp)
-                .size(48.dp)
+                .offset(
+                        x = WenwenTokens.Shuffle.likeButtonOffsetX,
+                        y = WenwenTokens.Shuffle.likeButtonOffsetY,
+                    )
+                .size(WenwenTokens.Size.touchLarge)
                 .clickable { onLikeClick() }
                 .semantics {
                     role = Role.Button
@@ -762,13 +772,13 @@ private fun ShuffleHeroPhoto(
             )
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(WenwenTokens.Shuffle.likeCircleSize)
                     .graphicsLayer {
                         scaleX = likeScale
                         scaleY = likeScale
                     }
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.surface.copy(alpha = 0.92f))
+                    .background(colors.surface.copy(alpha = WenwenTokens.Alpha.shuffleLikeButtonBackground))
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
                 contentAlignment = Alignment.Center,
             ) {
@@ -776,7 +786,7 @@ private fun ShuffleHeroPhoto(
                     painterResource(R.drawable.ic_like_filled),
                     contentDescription = null,
                     tint = colors.accentPink,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                 )
             }
         }
@@ -812,72 +822,72 @@ private fun ShuffleRealPhotoCollage(
 ) {
     @Composable
     fun cell(index: Int, modifier: Modifier) {
-        Box(modifier = modifier.clip(RoundedCornerShape(12.dp))) {
+        Box(modifier = modifier.clip(WenwenTokens.Radius.smallSurface)) {
             ShuffleCollageCell(items.getOrNull(index), isDemo, photoFileFor, photoHashForItem)
         }
     }
     when (items.size) {
-        0, 1 -> Box(Modifier.fillMaxSize().padding(8.dp)) {
+        0, 1 -> Box(Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap)) {
             cell(0, Modifier.fillMaxSize())
         }
         2 -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1f).fillMaxSize())
             cell(1, Modifier.weight(1f).fillMaxSize())
         }
         3 -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1.15f).fillMaxSize())
             Column(
                 modifier = Modifier.weight(1f).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(1, Modifier.weight(1f).fillMaxWidth())
                 cell(2, Modifier.weight(1f).fillMaxWidth())
             }
         }
         4 -> Column(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(0, Modifier.weight(1f).fillMaxSize())
                 cell(1, Modifier.weight(1f).fillMaxSize())
             }
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(2, Modifier.weight(1f).fillMaxSize())
                 cell(3, Modifier.weight(1f).fillMaxSize())
             }
         }
         else -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1.15f).fillMaxSize())
             Column(
                 modifier = Modifier.weight(1f).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     cell(1, Modifier.weight(1f).fillMaxSize())
                     cell(2, Modifier.weight(1f).fillMaxSize())
                 }
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     cell(3, Modifier.weight(1f).fillMaxSize())
                     cell(4, Modifier.weight(1f).fillMaxSize())
@@ -929,11 +939,11 @@ private fun ShuffleCollageCell(
             )
             else -> Canvas(modifier = Modifier.fillMaxSize()) {
                 drawOval(
-                    WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+                    WenwenTokens.lightColors.textPrimary.copy(alpha = WenwenTokens.Alpha.garmentShadow),
                     topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
                     size = Size(size.width * 0.56f, size.height * 0.07f),
                 )
-                drawGarment(item.kind, garmentColor(item.colorTier).copy(alpha = 0.88f))
+                drawGarment(item.kind, garmentColor(item.colorTier).copy(alpha = WenwenTokens.Alpha.garmentIllustration))
             }
         }
     }
@@ -952,7 +962,7 @@ private fun ShuffleItemStrip(
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
     ) {
         items.forEachIndexed { slot, item ->
             val locked = slot in lockedSlots
@@ -970,19 +980,19 @@ private fun ShuffleItemStrip(
                         }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Shuffle.itemTextGap),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(70.dp)
+                        .height(WenwenTokens.Shuffle.itemThumbHeight)
                         .shadow(
-                            elevation = 3.dp,
-                            shape = RoundedCornerShape(12.dp),
-                            ambientColor = colors.accentCamel.copy(alpha = 0.22f),
-                            spotColor = colors.accentCamel.copy(alpha = 0.22f),
+                            elevation = WenwenTokens.Shuffle.itemShadowElevation,
+                            shape = WenwenTokens.Radius.smallSurface,
+                            ambientColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.itemShadow),
+                            spotColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.itemShadow),
                         )
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(WenwenTokens.Radius.smallSurface)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -1015,13 +1025,13 @@ private fun ShuffleItemStrip(
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             // 单品下方柔和投影，图卡不再是平贴色块
                             drawOval(
-                                WenwenTokens.lightColors.textPrimary.copy(alpha = 0.08f),
+                                WenwenTokens.lightColors.textPrimary.copy(alpha = WenwenTokens.Alpha.garmentShadow),
                                 topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
                                 size = Size(size.width * 0.56f, size.height * 0.07f),
                             )
                             drawGarment(
                                 item.kind,
-                                garmentColor(item.colorTier).copy(alpha = 0.88f),
+                                garmentColor(item.colorTier).copy(alpha = WenwenTokens.Alpha.garmentIllustration),
                             )
                         }
                     }
@@ -1029,8 +1039,8 @@ private fun ShuffleItemStrip(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(16.dp)
+                                .padding(WenwenTokens.Spacing.tinyGap)
+                                .size(WenwenTokens.Shuffle.lockBadgeSize)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.primaryButton),
                             contentAlignment = Alignment.Center,
@@ -1039,7 +1049,7 @@ private fun ShuffleItemStrip(
                                 painterResource(R.drawable.ic_lock),
                                 contentDescription = null,
                                 tint = colors.onPrimaryButton,
-                                modifier = Modifier.size(11.dp),
+                                modifier = Modifier.size(WenwenTokens.Shuffle.lockBadgeIconSize),
                             )
                         }
                     }
@@ -1061,7 +1071,7 @@ private fun ShuffleItemStrip(
                 )
                 Text(
                     if (locked) "已锁定" else item.detail,
-                    style = WenwenTokens.Typography.label.copy(lineHeight = 13.sp).scaledContent(LocalContentFontScale.current),
+                    style = WenwenTokens.Typography.labelCompact.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1082,7 +1092,7 @@ private fun ShuffleActionButton(
     icon: @Composable (Color) -> Unit,
     label: String,
     description: String,
-    diameter: Int,
+    diameter: Dp,
     container: Color,
     content: Color,
     onClick: () -> Unit,
@@ -1092,15 +1102,15 @@ private fun ShuffleActionButton(
     val colors = LocalWenwenColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Shuffle.actionLabelGap),
     ) {
         Box(
-            modifier = Modifier.height(48.dp),
+            modifier = Modifier.height(WenwenTokens.Size.touchLarge),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(WenwenTokens.Size.touchLarge)
                     .clickable { onClick() }
                     .semantics {
                         role = Role.Button
@@ -1111,7 +1121,7 @@ private fun ShuffleActionButton(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(diameter.dp)
+                        .size(diameter)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(container)
                         .then(
@@ -1252,7 +1262,7 @@ private fun ShuffleFinishedCard(
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(WenwenTokens.Shuffle.finishedIconHolderSize)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.iconBackground),
             contentAlignment = Alignment.Center,
@@ -1261,7 +1271,7 @@ private fun ShuffleFinishedCard(
                 painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
                 tint = Color.Unspecified,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(WenwenTokens.Shuffle.finishedIconSize),
             )
         }
         Text(

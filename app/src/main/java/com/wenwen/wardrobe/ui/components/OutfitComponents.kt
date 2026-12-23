@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
@@ -57,15 +56,15 @@ fun ItemStrip(
         items.forEach { item ->
             Column(
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(WenwenTokens.ItemStrip.cardWidth)
                     .clickable { onItemClick(item) }
                     .semantics { contentDescription = "${item.name}，${item.detail}" },
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
+                        .height(WenwenTokens.ItemStrip.imageHeight)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.productCardBackground),
                 )
@@ -108,7 +107,7 @@ fun OutfitCard(
     WenwenCard(modifier = modifier, onClick = onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 Text(
                     title,
