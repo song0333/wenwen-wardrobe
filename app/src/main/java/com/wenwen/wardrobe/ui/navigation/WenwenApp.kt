@@ -721,6 +721,11 @@ fun WenwenApp(
                     isDemo = false,
                     season = shuffleSeason,
                     count = 6,
+                    // 今日只洗牌后左右滑喜好喂后续牌组排序（Issue
+                    // #521 终审 P1）：建牌组时现读喜好分，本轮滑动
+                    // 不重洗当前牌组，下次建组（重进/衣橱变化）生效。
+                    preferenceScores =
+                        TodayPreferenceStore.load(context).itemScores,
                 ).todayOutfits.let(::shuffleDeckOf)
             } ?: emptyList()
         }
