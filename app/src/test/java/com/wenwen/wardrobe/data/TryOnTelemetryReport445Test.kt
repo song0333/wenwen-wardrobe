@@ -166,7 +166,7 @@ class TryOnTelemetryReport445Test {
                 sample("tryon_enqueued", 0, failed),
                 sample(
                     "tryon_upload_done", 1_000, failed,
-                    mapOf("result_code" to "failed"),
+                    mapOf("result_code" to "network"),
                 ),
             ),
         )
@@ -176,6 +176,9 @@ class TryOnTelemetryReport445Test {
         )
         assertEquals(1, report.duplicateNotificationClicks)
         assertEquals(1, report.failedTaskCount)
+        // network/rate_limited 等非 ok 结果码同样计失败，逐阶段
+        // 缺失单列（Issue #445 终审修复）。
+        assertEquals(1, report.missingStageCounts["tryon_visible"])
     }
 
     @Test fun sinkRecordsThroughMappingAndExportHasReport() = runBlocking {

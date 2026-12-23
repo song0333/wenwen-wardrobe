@@ -739,11 +739,6 @@ class TryOnSemiAutoController(
                 AnalyticsEventName.TRYON_RETRY, local, trigger = "retry",
             )
         }
-        recordTelemetry(
-            AnalyticsEventName.TRYON_UPLOAD_STARTED, local,
-            trigger = "click", photoCount = sendPhotos.size,
-            byteCount = sendPhotos.sumOf { it.bytes.size.toLong() },
-        )
         // 待删的旧缓存与待确认的同意撤回先重试；没确认不挡新请求，
         // 记录保留下次再试。注意：刚撤回又重新同意时，旧待撤回
         // 若在此刻才送达服务端会撤掉新同意，所以只重试 scope
@@ -775,7 +770,15 @@ class TryOnSemiAutoController(
                 cacheConsent = cacheConsent,
                 nowMillis = nowMillis,
             )) {
-                is CacheResolution.Failed -> return Outcome.Failed(result.message, local)
+                is CacheResolution.Failed -> {
+                    recordTelemetry(
+                        AnalyticsEventName.TRYON_CACHE, local,
+                        resultCode = "failed", trigger = "cache",
+                        photoCount = sendPhotos.size,
+                        failureCode = "network",
+                    )
+                    return Outcome.Failed(result.message, local)
+                }
                 is CacheResolution.Ok -> result
             }
         } else {
@@ -789,6 +792,13 @@ class TryOnSemiAutoController(
                 cacheHit = resolved.hitCount > 0,
             )
         }
+        // 实际上传开始：授权与缓存解析都已落定、建请求发出前
+        // （Issue #445），提前失败不留假开始事件。
+        recordTelemetry(
+            AnalyticsEventName.TRYON_UPLOAD_STARTED, local,
+            trigger = "click", photoCount = sendPhotos.size,
+            byteCount = sendPhotos.sumOf { it.bytes.size.toLong() },
+        )
         val response = try {
             if (resolved != null) {
                 client.createRequestWithEntries(
@@ -1455,6 +1465,11 @@ class TryOnSemiAutoController(
                 )
                 store.upsertRecord(next)
                 markManualFailed(requestId, "已取消")
+                recordTelemetry(
+                    AnalyticsEventName.TRYON_CLEANUP, next,
+                    resultCode = "failed", trigger = "cleanup",
+                    failureCode = "unknown",
+                )
                 return Outcome.Ok(
                     "请求 $requestId 已在本机取消。队列还没配置，照片删除还没确认。",
                     next,
@@ -1487,6 +1502,11 @@ class TryOnSemiAutoController(
                 store.upsertRecord(next)
                 Outcome.Ok("请求 $requestId：${remote.label}，没有取消。", next)
             } else {
+                recordTelemetry(
+                    AnalyticsEventName.TRYON_CLEANUP, local,
+                    resultCode = "failed", trigger = "cleanup",
+                    failureCode = "server",
+                )
                 Outcome.Failed("这条请求现在没法取消，先刷新看最新状态", local)
             }
         } else {
@@ -1497,6 +1517,11 @@ class TryOnSemiAutoController(
             )
             store.upsertRecord(next)
             markManualFailed(requestId, "已取消")
+            recordTelemetry(
+                AnalyticsEventName.TRYON_CLEANUP, next,
+                resultCode = "failed", trigger = "cleanup",
+                failureCode = "network",
+            )
             Outcome.Ok(
                 "请求 $requestId 已在本机取消，队列那边照片删除还没确认，" +
                     "联网后刷新会再通知队列删除。",

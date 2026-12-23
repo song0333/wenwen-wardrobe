@@ -114,6 +114,8 @@ data class TryOnTelemetryReport(
     val taskCount: Int,
     val failedTaskCount: Int,
     val missingStageTaskCount: Int,
+    /** 逐阶段缺失 task 数：已入队但该阶段无成功事件。 */
+    val missingStageCounts: Map<String, Int> = emptyMap(),
     /** 端到端可见耗时 enqueued 到 visible，按 source/cache/queued 分组。 */
     val endToEndVisible: Map<String, TryOnMetricStats>,
     val upload: Map<String, TryOnMetricStats>,
@@ -157,6 +159,10 @@ data class TryOnTelemetryReport(
             .put("task_count", taskCount)
             .put("failed_task_count", failedTaskCount)
             .put("missing_stage_task_count", missingStageTaskCount)
+            .put(
+                "missing_stage_counts",
+                JSONObject(missingStageCounts),
+            )
             .put("end_to_end_visible", statsJson(endToEndVisible))
             .put("upload", statsJson(upload))
             .put("download_to_visible", statsJson(downloadToVisible))
@@ -257,8 +263,12 @@ object TryOnTelemetryReports {
         val cacheHits = cacheEvents.count {
             it.props["cache_hit"] == true
         }
-        val hitEndToEnd = mutableListOf<Long>()
-        val missEndToEnd = mutableListOf<Long>()
+        // 缓存节省只在同维度内比较（source 加张数，trigger 与
+        // model_config 当前恒定）：每维度中位差按较小样本数加权，
+        // 无同维度对照时 unavailable 不硬算（Issue #445）。
+        val byDimension = mutableMapOf<
+            String, Pair<MutableList<Long>, MutableList<Long>>,
+        >()
         tasks.forEach { events ->
             val cache = firstOk(events, "tryon_cache") ?: return@forEach
             val start = firstOk(events, "tryon_enqueued")
@@ -266,16 +276,29 @@ object TryOnTelemetryReports {
             val end = firstOk(events, "tryon_visible") ?: return@forEach
             val delta = end.tsMs - start.tsMs
             if (delta < 0) return@forEach
+            val source = cache.props["source"] as? String ?: "unknown"
+            val photoCount = (cache.props["photo_count"] as? Number)
+                ?.toInt() ?: -1
+            val pair = byDimension.getOrPut("$source|$photoCount") {
+                mutableListOf<Long>() to mutableListOf()
+            }
             if (cache.props["cache_hit"] == true) {
-                hitEndToEnd.add(delta)
+                pair.first.add(delta)
             } else {
-                missEndToEnd.add(delta)
+                pair.second.add(delta)
             }
         }
-        val saving = if (hitEndToEnd.isNotEmpty() &&
-            missEndToEnd.isNotEmpty()
-        ) {
-            percentile(missEndToEnd, 50) - percentile(hitEndToEnd, 50)
+        var weightedDiff = 0L
+        var weightTotal = 0L
+        byDimension.values.forEach { (hit, miss) ->
+            if (hit.isEmpty() || miss.isEmpty()) return@forEach
+            val weight = minOf(hit.size, miss.size).toLong()
+            weightedDiff +=
+                (percentile(miss, 50) - percentile(hit, 50)) * weight
+            weightTotal += weight
+        }
+        val saving = if (weightTotal > 0) {
+            weightedDiff / weightTotal
         } else {
             null
         }
@@ -301,20 +324,35 @@ object TryOnTelemetryReports {
             firstOk(events, "tryon_visible")
                 ?.props?.get("off_page") == true
         }
+        fun isFailure(events: List<TryOnTelemetrySample>): Boolean =
+            events.any {
+                val code = it.props["result_code"] as? String
+                code != null && code != "ok" && code != "cancelled"
+            }
         val failedTasks = tasks.count { events ->
-            events.any { it.props["result_code"] == "failed" } &&
+            isFailure(events) &&
                 firstOk(events, "tryon_visible") == null
         }
         val missingStage = tasks.count { events ->
             firstOk(events, "tryon_enqueued") != null &&
                 firstOk(events, "tryon_visible") == null &&
-                events.none { it.props["result_code"] == "failed" }
+                !isFailure(events)
+        }
+        val missingStageCounts = listOf(
+            "tryon_download_done", "tryon_visible", "tryon_ack",
+            "tryon_notification_shown",
+        ).associateWith { stage ->
+            tasks.count { events ->
+                firstOk(events, "tryon_enqueued") != null &&
+                    firstOk(events, stage) == null
+            }
         }
 
         return TryOnTelemetryReport(
             taskCount = tasks.size,
             failedTaskCount = failedTasks,
             missingStageTaskCount = missingStage,
+            missingStageCounts = missingStageCounts,
             endToEndVisible = metric("tryon_enqueued", "tryon_visible"),
             upload = metric("tryon_upload_started", "tryon_upload_done"),
             downloadToVisible = metric(
