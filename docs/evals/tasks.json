@@ -1,0 +1,540 @@
+{
+  "manifest_version": "1",
+  "tasks": [
+    {
+      "id": "T01",
+      "version": 1,
+      "title": "同一试穿请求连续提交",
+      "suite": "regression",
+      "severity": "P0",
+      "owner": "Marley",
+      "source": "试穿防重复事故",
+      "precondition": "合成队列与同一搭配活动单",
+      "steps": [
+        "连续提交同一请求",
+        "核对队列与结果"
+      ],
+      "expected": "只产生一个任务和一个结果",
+      "assertions": [
+        "幂等键唯一",
+        "不重复排队"
+      ],
+      "evidence": [
+        "状态机测试",
+        "队列快照"
+      ],
+      "fixture": {
+        "id": "synthetic-tryon-queue",
+        "version": 1
+      },
+      "environment": "unit+synthetic-queue",
+      "repetitions": 20,
+      "cost": "低",
+      "existing_tests": [
+        "com.wenwen.wardrobe.TryOnStateIdempotency420ControllerTest",
+        "com.wenwen.wardrobe.TryOnSemiAutoControllerTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnStateIdempotency420ControllerTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnSemiAutoControllerTest"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T02",
+      "version": 1,
+      "title": "试穿取消后刷新重进重启",
+      "suite": "regression",
+      "severity": "P0",
+      "owner": "Marley",
+      "source": "取消状态复活风险",
+      "precondition": "已有排队或生成中请求",
+      "steps": [
+        "取消请求",
+        "刷新、重进、重启恢复"
+      ],
+      "expected": "取消状态不复活且不重新排队",
+      "assertions": [
+        "终态稳定",
+        "无新任务"
+      ],
+      "evidence": [
+        "状态机测试",
+        "队列快照"
+      ],
+      "fixture": {
+        "id": "synthetic-tryon-queue",
+        "version": 1
+      },
+      "environment": "unit+synthetic-queue",
+      "repetitions": 10,
+      "cost": "低",
+      "existing_tests": [
+        "com.wenwen.wardrobe.TryOnStateIdempotency420ControllerTest",
+        "com.wenwen.wardrobe.TryOnStatusZone438Test",
+        "com.wenwen.wardrobe.TryOnViewModel346Test"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnStateIdempotency420ControllerTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnStatusZone438Test",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnViewModel346Test"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T03",
+      "version": 1,
+      "title": "配置导入失败保留旧配置",
+      "suite": "regression",
+      "severity": "P0",
+      "owner": "Marley",
+      "source": "配置导入三步契约",
+      "precondition": "已有可用旧配置",
+      "steps": [
+        "导入失败配置",
+        "继续使用旧配置"
+      ],
+      "expected": "旧配置仍可用且无半写入",
+      "assertions": [
+        "失败不替换",
+        "令牌只显尾号"
+      ],
+      "evidence": [
+        "控制器测试"
+      ],
+      "fixture": {
+        "id": "synthetic-config-fixtures",
+        "version": 1
+      },
+      "environment": "unit",
+      "repetitions": 20,
+      "cost": "低",
+      "existing_tests": [
+        "com.wenwen.wardrobe.TryOnConfigImport402ControllerTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnConfigImport402ControllerTest"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T04",
+      "version": 1,
+      "title": "云端确认后删除",
+      "suite": "regression",
+      "severity": "P0",
+      "owner": "Marley",
+      "source": "隐私删除契约 #267",
+      "precondition": "fake provider 或 #267 测试后端",
+      "steps": [
+        "确认结果成功",
+        "检查云端与本地副本"
+      ],
+      "expected": "仅确认成功后删除且有审计证据",
+      "assertions": [
+        "删除顺序正确",
+        "无残留对象"
+      ],
+      "evidence": [
+        "后端对象检查",
+        "删除审计"
+      ],
+      "fixture": {
+        "id": "synthetic-cloud-object",
+        "version": 1
+      },
+      "environment": "synthetic-queue",
+      "repetitions": 5,
+      "cost": "中",
+      "existing_tests": [],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": null,
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T05",
+      "version": 1,
+      "title": "20 件衣物批量确认",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "批量录入正确性",
+      "precondition": "20 件合成待确认衣物",
+      "steps": [
+        "批量确认",
+        "注入单项失败"
+      ],
+      "expected": "记录数正确、无重复、单项失败不破坏其他项",
+      "assertions": [
+        "计数一致",
+        "失败隔离"
+      ],
+      "evidence": [
+        "单元与集成测试"
+      ],
+      "fixture": {
+        "id": "synthetic-items-20",
+        "version": 1
+      },
+      "environment": "unit+tona",
+      "repetitions": 3,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.PendingBatchSeasonTest",
+        "com.wenwen.wardrobe.IntakePipelineTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.PendingBatchSeasonTest",
+        "--tests",
+        "com.wenwen.wardrobe.IntakePipelineTest"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T06",
+      "version": 1,
+      "title": "推荐锁定后替换",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "锁定控制感契约",
+      "precondition": "已锁定单品与目标空位",
+      "steps": [
+        "替换目标项",
+        "刷新推荐"
+      ],
+      "expected": "锁定项保留且只替换目标项",
+      "assertions": [
+        "锁定不变",
+        "刷新一致"
+      ],
+      "evidence": [
+        "控制器测试",
+        "结构化结果"
+      ],
+      "fixture": {
+        "id": "synthetic-recommendation",
+        "version": 1
+      },
+      "environment": "unit",
+      "repetitions": 10,
+      "cost": "低",
+      "existing_tests": [
+        "com.wenwen.wardrobe.MatchControllerTest",
+        "com.wenwen.wardrobe.MatchEmptyAiPick441Test"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.MatchControllerTest",
+        "--tests",
+        "com.wenwen.wardrobe.MatchEmptyAiPick441Test"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T07",
+      "version": 1,
+      "title": "暗色白块",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "暗色写死白块事故",
+      "precondition": "亮暗截图基准",
+      "steps": [
+        "遍历关键页亮暗",
+        "检查非预期纯白块"
+      ],
+      "expected": "无非预期纯白块且文字图标可读",
+      "assertions": [
+        "对比度达标",
+        "截图零非预期差异"
+      ],
+      "evidence": [
+        "Screenshot tests",
+        "对比度测试"
+      ],
+      "fixture": {
+        "id": "screenshot-baselines-190",
+        "version": 1
+      },
+      "environment": "screenshot+tona",
+      "repetitions": 2,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.ContrastTest",
+        "com.wenwen.wardrobe.DarkCream369ControllerTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.ContrastTest",
+        "--tests",
+        "com.wenwen.wardrobe.DarkCream369ControllerTest"
+      ],
+      "screenshot_expected": "亮暗基准零非预期变化"
+    },
+    {
+      "id": "T08",
+      "version": 1,
+      "title": "一级页面 header 契约",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "一级页 header 不一致事故",
+      "precondition": "当前真实一级入口",
+      "steps": [
+        "遍历一级页",
+        "量测 header"
+      ],
+      "expected": "同层级页面遵守 header 契约",
+      "assertions": [
+        "高度与位置一致"
+      ],
+      "evidence": [
+        "截图量测",
+        "Header 测试"
+      ],
+      "fixture": {
+        "id": "screenshot-baselines-190",
+        "version": 1
+      },
+      "environment": "screenshot+tona",
+      "repetitions": 2,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.HeaderScreenTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.HeaderScreenTest"
+      ],
+      "screenshot_expected": "一级页 header 基准零非预期变化"
+    },
+    {
+      "id": "T09",
+      "version": 1,
+      "title": "快速切 Tab",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "切 Tab 闪屏事故",
+      "precondition": "四 Tab 已就绪",
+      "steps": [
+        "连续快速切换 Tab 10 轮",
+        "收集序列与日志"
+      ],
+      "expected": "无空白页、旧页闪现或未捕获异常",
+      "assertions": [
+        "状态不串页",
+        "无异常"
+      ],
+      "evidence": [
+        "控制器测试",
+        "序列截图"
+      ],
+      "fixture": {
+        "id": "synthetic-navigation",
+        "version": 1
+      },
+      "environment": "unit+device",
+      "repetitions": 10,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.TabFlash370ControllerTest",
+        "com.wenwen.wardrobe.NavigationTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.TabFlash370ControllerTest",
+        "--tests",
+        "com.wenwen.wardrobe.NavigationTest"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    },
+    {
+      "id": "T10",
+      "version": 1,
+      "title": "试穿展示五件上二下三",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "试穿展示拥挤反馈",
+      "precondition": "五件合成单品",
+      "steps": [
+        "打开试穿分解页",
+        "量测网格 bounds"
+      ],
+      "expected": "上排 2 件下排 3 件且不挤压状态行主按钮",
+      "assertions": [
+        "不裁切",
+        "不重叠"
+      ],
+      "evidence": [
+        "截图量测",
+        "布局 bounds"
+      ],
+      "fixture": {
+        "id": "synthetic-outfit-5",
+        "version": 1
+      },
+      "environment": "screenshot+tona",
+      "repetitions": 2,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.TryOnExploded368ControllerTest",
+        "com.wenwen.wardrobe.TryOnPageRedesign420Test"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnExploded368ControllerTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnPageRedesign420Test"
+      ],
+      "screenshot_expected": "五件展示亮暗基准零非预期变化"
+    },
+    {
+      "id": "T11",
+      "version": 1,
+      "title": "140% 字体状态行",
+      "suite": "regression",
+      "severity": "P1",
+      "owner": "Marley",
+      "source": "字体放大截断风险",
+      "precondition": "内容字体 140%",
+      "steps": [
+        "打开关键状态",
+        "检查状态行与操作"
+      ],
+      "expected": "状态不截断不遮挡且操作可达",
+      "assertions": [
+        "bounds 不重叠",
+        "按钮可达"
+      ],
+      "evidence": [
+        "UI bounds",
+        "截图"
+      ],
+      "fixture": {
+        "id": "synthetic-font-140",
+        "version": 1
+      },
+      "environment": "screenshot+tona",
+      "repetitions": 3,
+      "cost": "中",
+      "existing_tests": [
+        "com.wenwen.wardrobe.ContentFontScaleChainTest",
+        "com.wenwen.wardrobe.TryOnStatusZone438Test"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.ContentFontScaleChainTest",
+        "--tests",
+        "com.wenwen.wardrobe.TryOnStatusZone438Test"
+      ],
+      "screenshot_expected": "140% 字体基准零非预期变化"
+    },
+    {
+      "id": "T12",
+      "version": 1,
+      "title": "升级拒绝降级",
+      "suite": "regression",
+      "severity": "P0",
+      "owner": "Marley",
+      "source": "应用内升级契约",
+      "precondition": "已有较高版本与签名清单",
+      "steps": [
+        "尝试旧版本清单",
+        "核对数据"
+      ],
+      "expected": "旧版本被拒绝且数据不被破坏",
+      "assertions": [
+        "versionCode 只增",
+        "签名校验"
+      ],
+      "evidence": [
+        "清单单元测试"
+      ],
+      "fixture": {
+        "id": "synthetic-update-manifest",
+        "version": 1
+      },
+      "environment": "unit+device",
+      "repetitions": 3,
+      "cost": "低",
+      "existing_tests": [
+        "com.wenwen.wardrobe.update.UpdateManifestTest",
+        "com.wenwen.wardrobe.update.UpdateSourceTest"
+      ],
+      "privacy": "合成数据，无真实照片与凭据",
+      "failure_attribution": "先分产品回归、环境阻塞、基线漂移、判卷错误四类",
+      "retirement": "对应功能退役或被更强门禁覆盖时经评审退役",
+      "command": [
+        "{gradle}",
+        ":app:testDebugUnitTest",
+        "--tests",
+        "com.wenwen.wardrobe.update.UpdateManifestTest",
+        "--tests",
+        "com.wenwen.wardrobe.update.UpdateSourceTest"
+      ],
+      "screenshot_expected": "无截图变化预期"
+    }
+  ]
+}

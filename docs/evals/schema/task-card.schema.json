@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Wenwen wardrobe eval task card",
+  "type": "object",
+  "required": ["manifest_version", "tasks"],
+  "properties": {
+    "manifest_version": {"type": "string"},
+    "tasks": {
+      "type": "array",
+      "minItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["id", "version", "title", "suite", "severity", "owner", "source", "precondition", "steps", "expected", "assertions", "evidence", "fixture", "environment", "repetitions", "cost", "existing_tests", "privacy", "failure_attribution", "retirement", "command"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^T[0-9]{2}$"},
+          "version": {"type": "integer", "minimum": 1},
+          "title": {"type": "string"},
+          "suite": {"enum": ["regression", "capability"]},
+          "severity": {"enum": ["P0", "P1", "P2"]},
+          "owner": {"type": "string"},
+          "source": {"type": "string"},
+          "precondition": {"type": "string"},
+          "steps": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "expected": {"type": "string"},
+          "assertions": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "evidence": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "fixture": {"type": "object", "required": ["id", "version"]},
+          "environment": {"type": "string"},
+          "repetitions": {"type": "integer", "minimum": 1},
+          "cost": {"type": "string"},
+          "existing_tests": {"type": "array", "items": {"type": "string"}},
+          "privacy": {"type": "string"},
+          "failure_attribution": {"type": "string"},
+          "retirement": {"type": "string"},
+          "command": {"type": ["array", "null"], "items": {"type": "string"}},
+          "screenshot_expected": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
