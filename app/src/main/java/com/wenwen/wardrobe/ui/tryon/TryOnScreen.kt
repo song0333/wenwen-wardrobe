@@ -910,8 +910,8 @@ fun TryOnScreen(
                 ),
             )
             // 本页按设计图量测：361dp 宽内容区约 335dp，左右边距 13dp（全局令牌 20dp 不动）
-            .padding(horizontal = 13.dp)
-            .padding(bottom = navigationBarBottom + 4.dp),
+            .padding(horizontal = WenwenTokens.TryOn.pageHorizontalPadding)
+            .padding(bottom = navigationBarBottom + WenwenTokens.TryOn.pageBottomPadding),
     ) {
         TryOnHeader(
             onBack = onBack,
@@ -1031,7 +1031,7 @@ private fun TryOnHeader(
         // 副标题删除（Issue #438）：与状态区重复且暴露后端说法。
         subtitle = null,
         onBack = onBack,
-        parentMargin = 13.dp,
+        parentMargin = WenwenTokens.TryOn.headerSideMargin,
     ) {
         if (onShareManualQueue != null || onImportManualQueue != null) {
             Box {
@@ -1089,7 +1089,7 @@ private fun HeaderIconButton(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.TryOn.headerIconButtonSize),
         )
     }
 }
@@ -1273,7 +1273,7 @@ private fun TryOnContent(
                 }
             },
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         // 展示区占剩余高度：7 件以上在区内滚动，状态区与主按钮
         // 固定底部不被顶走（Issue #420 片 2）。
         TryOnDisplay(
@@ -1435,13 +1435,13 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp)
+                .height(WenwenTokens.TryOn.tryOnSegmentedHeight)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface),
         )
         Row(
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
         ) {
             TryOnViewMode.entries.forEach { entry ->
                 val selected = entry == mode
@@ -1461,13 +1461,13 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 3.dp)
-                            .height(26.dp)
+                            .padding(horizontal = WenwenTokens.Spacing.miniGap)
+                            .height(WenwenTokens.TryOn.segmentedItemHeight)
                             .clip(WenwenTokens.Radius.capsule)
                             .then(
                                 if (selected) {
                                     Modifier.background(
-                                        if (isDark) colors.primaryButton else colors.accentPink.copy(alpha = 0.55f),
+                                        if (isDark) colors.primaryButton else colors.accentPink.copy(alpha = WenwenTokens.Alpha.tryOnSegmentedAlpha),
                                     )
                                 } else {
                                     Modifier
@@ -1477,14 +1477,11 @@ private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Uni
                     ) {
                         Text(
                             entry.label,
-                            style = WenwenTokens.Typography.body.copy(
-                                lineHeight = 18.sp,
-                                fontWeight = if (selected) {
+                            style = WenwenTokens.Typography.styleTagChipText.copy(fontWeight = if (selected) {
                                     FontWeight.SemiBold
                                 } else {
                                     FontWeight.Normal
-                                },
-                            ),
+                                }),
                             color = when {
                                 selected && isDark -> colors.onPrimaryButton
                                 selected -> colors.textPrimary
@@ -1610,7 +1607,7 @@ private fun TryOnDisplay(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(WenwenTokens.TryOn.displayBadgeSize)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(colors.imageBadgeBackground),
                         contentAlignment = Alignment.Center,
@@ -1619,7 +1616,7 @@ private fun TryOnDisplay(
                             painter = painterResource(R.drawable.ic_expand),
                             contentDescription = null,
                             tint = WenwenTokens.lightColors.onPrimaryButton,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(WenwenTokens.TryOn.displayIconSize),
                         )
                     }
                 }
@@ -1628,10 +1625,10 @@ private fun TryOnDisplay(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp)
+                            .padding(WenwenTokens.Spacing.looseGap)
                             .clip(WenwenTokens.Radius.capsule)
-                            .background(photo.accentPink.copy(alpha = 0.40f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .background(photo.accentPink.copy(alpha = WenwenTokens.Alpha.tryOnDisplayAlpha))
+                            .padding(horizontal = WenwenTokens.Spacing.inlineGap, vertical = 1.dp)
                             .semantics { contentDescription = "演示数据" },
                     ) {
                         Text(
@@ -1696,8 +1693,8 @@ private fun TryOnItemGrid(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+            verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
         ) {
             items(
                 keyedSorted,
@@ -1711,7 +1708,7 @@ private fun TryOnItemGrid(
     }
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
     ) {
         var offset = 0
         rows.forEachIndexed { rowIndex, count ->
@@ -1725,7 +1722,7 @@ private fun TryOnItemGrid(
             }
             Row(
                 modifier = Modifier.weight(rowWeight),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
             ) {
                 rowItems.forEach { item ->
                     Cell(item, Modifier.weight(1f).fillMaxHeight())
@@ -1754,7 +1751,7 @@ private fun TryOnItemCell(
                 contentDescription = item.name
             },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
     ) {
         Box(
             modifier = Modifier
@@ -1773,7 +1770,7 @@ private fun TryOnItemCell(
                     painter = painterResource(demoItemRes(index)),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                    modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.tinyGap),
                 )
             } else if (photoBitmap != null) {
                 // 真实照片不变暗、不压遮罩，颜色留给衣服。
@@ -1784,7 +1781,7 @@ private fun TryOnItemCell(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap)) {
                     drawGarment(item.kind, garmentColor(item.colorTier))
                 }
             }
@@ -1797,7 +1794,7 @@ private fun TryOnItemCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().height(18.dp),
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.tryOnItemCellHeight),
         )
     }
 }
@@ -1830,7 +1827,7 @@ private fun SecondaryEntry(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = if (enabled || selected) colors.textPrimary else colors.textSecondary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(WenwenTokens.TryOn.secondaryEntrySize),
         )
         Text(
             " $label",

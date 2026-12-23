@@ -94,7 +94,7 @@ fun PersonPhotoThumbnail(
         } else {
             Text(
                 "人物",
-                style = WenwenTokens.Typography.caption.copy(fontSize = 11.sp),
+                style = WenwenTokens.Typography.label,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -127,35 +127,29 @@ fun PersonPhotoRow(
                     "还没有人物照，点按添加"
                 }
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = WenwenTokens.Spacing.tinyGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PersonPhotoThumbnail(file = if (hasPhoto) file else null)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "人物照",
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.bodyTight,
                 color = colors.textPrimary,
                 maxLines = 1,
             )
             Text(
                 if (hasPhoto) "生成时用这张，点按预览或更换"
                 else "还没选，生成前先选一张",
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.sp, lineHeight = 18.sp,
-                ),
+                style = WenwenTokens.Typography.captionRelaxed,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
         }
         Text(
             if (hasPhoto) "更换" else "添加",
-            style = WenwenTokens.Typography.body.copy(
-                lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.bodyTight,
             color = colors.accentCamel,
             maxLines = 1,
         )
@@ -197,7 +191,7 @@ fun PersonPhotoPreviewDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
+                        .height(WenwenTokens.TryOn.personPhotoPreviewDialogHeight)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(LocalWenwenColors.current.surface),
                     contentAlignment = Alignment.Center,
@@ -207,13 +201,13 @@ fun PersonPhotoPreviewDialog(
                             bitmap = bitmap,
                             contentDescription = "人物照大图预览",
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().height(320.dp),
+                            modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.personPhotoPreviewDialogHeight),
                         )
                     } else {
                         Text("这张图读不出来，换一张再试。")
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     when {
                         suspectedScreenshot ->

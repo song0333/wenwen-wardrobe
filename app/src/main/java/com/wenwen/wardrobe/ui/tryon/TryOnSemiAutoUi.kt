@@ -52,7 +52,7 @@ fun TryOnConsentDialog(
 fun TryOnConsentContent(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .heightIn(max = 420.dp)
+            .heightIn(max = WenwenTokens.TryOn.tryOnConsentContentMax)
             .verticalScroll(rememberScrollState()),
     ) {
         Text(TryOnSemiAuto.CONSENT_TEXT, color = LocalWenwenColors.current.textPrimary)
@@ -63,8 +63,8 @@ fun TryOnConsentContent(modifier: Modifier = Modifier) {
 @Composable
 fun TryOnConsentScreenshotContent(onAgree: () -> Unit = {}, onDismiss: () -> Unit = {}) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
     ) {
         Text("上传照片前先确认", color = LocalWenwenColors.current.textPrimary)
         TryOnConsentContent()
@@ -189,7 +189,7 @@ fun TryOnReadyBanner(
             .clickable { onOpen() }
             .padding(
                 horizontal = WenwenTokens.Spacing.cardGap,
-                vertical = 8.dp,
+                vertical = WenwenTokens.Spacing.compactGap,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -205,7 +205,7 @@ fun TryOnReadyBanner(
             color = colors.textSecondary,
             modifier = Modifier
                 .clickable { onDismiss() }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.tinyGap),
         )
     }
 }
@@ -217,8 +217,8 @@ fun TryOnNotificationAskScreenshotContent(
     onSkip: () -> Unit = {},
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
     ) {
         Text("生成好后通知你", color = LocalWenwenColors.current.textPrimary)
         Text(

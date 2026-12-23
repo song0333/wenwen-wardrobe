@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -457,6 +458,40 @@ object WenwenTokens {
             fontWeight = FontWeight.SemiBold,
         )
 
+        // 字号语义档（Issue #489 第三波，零差异同值承接裸 copy）
+        val tryOnQueueConfigCardText = TextStyle( // 16sp SemiBold
+            fontSize = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val readOnlyRowText = TextStyle( // 12.5sp Normal
+            fontSize = 12.5.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val noticeBoxText = TextStyle( // 12.5sp/18sp Normal
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val primaryButtonText = TextStyle( // 15sp SemiBold
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val healthStepsText = TextStyle( // 12sp Bold
+            fontSize = 12.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Bold,
+        )
+        val tryOnPrimaryButtonText = TextStyle( // 15sp/18sp SemiBold
+            fontSize = 15.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+
     }
 
     // Header 几何（Issue #401 方案 C）：一级总高 64=顶距 8+内容 56，
@@ -574,6 +609,11 @@ object WenwenTokens {
         const val editPhotoCarouselAlpha: Float = 0.55f
         // 透明度语义档（Issue #488 第三波，零差异同值承接散 alpha）
         const val museAttentionBadgeAlpha: Float = 0.35f
+        // 透明度语义档（Issue #489 第三波，零差异同值承接散 alpha）
+        const val tryOnSegmentedAlpha: Float = 0.55f
+        const val tryOnDisplayAlpha: Float = 0.4f
+        const val tryOnPrimaryButtonAlpha: Float = 0.45f
+        const val tryOnPrimaryButtonTextAlpha: Float = 0.85f
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -1014,5 +1054,34 @@ object WenwenTokens {
         val optionCheckIconSize: Dp = 16.dp
         val sheetSearchFieldHeight: Dp = 44.dp
         val categorySubcategorySheetContentMax: Dp = 460.dp
+    }
+
+    // TryOn 组件几何（Issue #489 第三波，零差异同值承接裸值）
+    object TryOn {
+        val statusPillWidth: Dp = 7.dp
+        val statusPillHeight: Dp = 7.dp
+        val primaryButtonMin: Dp = 48.dp
+        val healthStepsWidth: Dp = 22.dp
+        val healthStepsHeight: Dp = 22.dp
+        val pageHorizontalPadding: Dp = 13.dp
+        val pageBottomPadding: Dp = 4.dp
+        val headerSideMargin: Dp = 13.dp
+        val headerIconButtonSize: Dp = 18.dp
+        val tryOnSegmentedHeight: Dp = 32.dp
+        val segmentedItemHeight: Dp = 26.dp
+        val displayBadgeSize: Dp = 32.dp
+        val displayIconSize: Dp = 18.dp
+        val tryOnItemCellHeight: Dp = 18.dp
+        val secondaryEntrySize: Dp = 16.dp
+        val fullscreenIconSize: Dp = 18.dp
+        val fullscreenSpacerSize: Dp = 4.dp
+        val fullscreenActionButtonMin: Dp = 48.dp
+        val fullscreenActionButtonSize: Dp = 18.dp
+        val fullscreenActionSpacerSize: Dp = 6.dp
+        val statusTextLineHeight: TextUnit = 18.sp
+        val statusDotSize: Dp = 8.dp
+        val statusIconSize: Dp = 18.dp
+        val personPhotoPreviewDialogHeight: Dp = 320.dp
+        val tryOnConsentContentMax: Dp = 420.dp
     }
 }

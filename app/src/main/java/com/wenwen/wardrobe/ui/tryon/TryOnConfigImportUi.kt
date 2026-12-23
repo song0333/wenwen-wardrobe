@@ -55,9 +55,9 @@ fun TryOnQueueConfigCard(
     val configured = config.isConfigured
     Column(
         Modifier.fillMaxWidth()
-            .background(colors.settingsCardSurface, RoundedCornerShape(16.dp))
-            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(16.dp))
-            .padding(16.dp),
+            .background(colors.settingsCardSurface, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+            .padding(WenwenTokens.Spacing.contentGap),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -66,9 +66,7 @@ fun TryOnQueueConfigCard(
         ) {
             Text(
                 "试穿队列",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.tryOnQueueConfigCardText,
                 color = colors.textPrimary,
             )
             StatusPill(
@@ -81,21 +79,21 @@ fun TryOnQueueConfigCard(
                     freshness != TryOnConfigImport.ConfigFreshness.EXPIRED,
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         if (!configured) {
             Text(
                 "尚未连接试穿队列，导入或手动填写后即可开始使用。",
-                style = WenwenTokens.Typography.body.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             PrimaryButton("导入配置文件", enabled = !busy, onClick = onImport)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             SecondaryButton("手动填写", enabled = !busy, onClick = onManual)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
                 "说明：同意不会随配置文件导入。导入只包含队列地址与令牌信息，不含隐私授权。",
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                style = WenwenTokens.Typography.bodyCompact,
                 color = colors.textSecondary,
             )
         } else {
@@ -107,14 +105,14 @@ fun TryOnQueueConfigCard(
             }
             when (freshness) {
                 TryOnConfigImport.ConfigFreshness.EXPIRED -> {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     NoticeBox(
                         "试穿配置已过期，已暂停新建试穿上传。" +
                             "请导入新配置文件，或用手动转发；排队中的请求仍可查看和取消。",
                     )
                 }
                 TryOnConfigImport.ConfigFreshness.EXPIRING_SOON -> {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     NoticeBox(
                         "试穿配置将在 7 天内过期，请尽快导入新配置文件。" +
                             "提醒期间仍可正常使用。",
@@ -132,13 +130,13 @@ fun TryOnQueueConfigCard(
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 Text(
                     "最近一次连接测试",
-                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    style = WenwenTokens.Typography.labelLarge,
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 HealthSteps(health)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onImport, enabled = !busy) {
                     Text("导入新配置文件", color = colors.accentCamel)
@@ -152,7 +150,7 @@ fun TryOnQueueConfigCard(
             }
             Text(
                 "同意单独处理，不随配置文件导入。导入只包含队列地址与令牌信息。",
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                style = WenwenTokens.Typography.bodyCompact,
                 color = colors.textSecondary,
             )
         }
@@ -163,19 +161,19 @@ fun TryOnQueueConfigCard(
 private fun StatusPill(text: String, active: Boolean) {
     val colors = LocalWenwenColors.current
     Row(
-        Modifier.clip(RoundedCornerShape(12.dp))
+        Modifier.clip(WenwenTokens.Radius.smallSurface)
             .background(if (active) colors.iconBackground else colors.surface)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(7.dp).height(7.dp).clip(CircleShape)
+            Modifier.width(WenwenTokens.TryOn.statusPillWidth).height(WenwenTokens.TryOn.statusPillHeight).clip(CircleShape)
                 .background(if (active) colors.accentCamel else colors.textSecondary),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
         Text(
             text,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+            style = WenwenTokens.Typography.labelLarge,
             color = colors.textPrimary,
         )
     }
@@ -185,18 +183,18 @@ private fun StatusPill(text: String, active: Boolean) {
 private fun ReadOnlyRow(label: String, value: String) {
     val colors = LocalWenwenColors.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        Modifier.fillMaxWidth().padding(vertical = WenwenTokens.Spacing.badgeGap),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             label,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 12.5.sp),
+            style = WenwenTokens.Typography.readOnlyRowText,
             color = colors.textSecondary,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
         Text(
             value,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 12.5.sp),
+            style = WenwenTokens.Typography.readOnlyRowText,
             color = colors.textPrimary,
         )
     }
@@ -207,12 +205,12 @@ private fun NoticeBox(text: String) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.fillMaxWidth()
-            .background(colors.iconBackground, RoundedCornerShape(12.dp))
-            .padding(12.dp),
+            .background(colors.iconBackground, WenwenTokens.Radius.smallSurface)
+            .padding(WenwenTokens.Spacing.cardGap),
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+            style = WenwenTokens.Typography.noticeBoxText,
             color = colors.textPrimary,
         )
     }
@@ -222,8 +220,8 @@ private fun NoticeBox(text: String) {
 private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().heightIn(min = WenwenTokens.TryOn.primaryButtonMin)
+            .clip(WenwenTokens.Radius.cardLarge)
             .background(if (enabled) colors.primaryButton else colors.surface)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = text },
@@ -231,9 +229,7 @@ private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.body.copy(
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.primaryButtonText,
             color = if (enabled) colors.onPrimaryButton else colors.textSecondary,
         )
     }
@@ -243,16 +239,16 @@ private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
 private fun SecondaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().heightIn(min = WenwenTokens.TryOn.primaryButtonMin)
+            .clip(WenwenTokens.Radius.cardLarge)
+            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardLarge)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.body.copy(fontSize = 15.sp),
+            style = WenwenTokens.Typography.body,
             color = if (enabled) colors.textPrimary else colors.textSecondary,
         )
     }
@@ -277,7 +273,7 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
             val passed = health.stepStates.getOrElse(index) { false }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.width(22.dp).height(22.dp).clip(CircleShape)
+                    Modifier.width(WenwenTokens.TryOn.healthStepsWidth).height(WenwenTokens.TryOn.healthStepsHeight).clip(CircleShape)
                         .background(
                             if (passed) colors.accentCamel else colors.surface,
                         ),
@@ -285,13 +281,11 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
                 ) {
                     Text(
                         if (passed) "✓" else "!",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        ),
+                        style = WenwenTokens.Typography.healthStepsText,
                         color = if (passed) colors.onPrimaryButton else colors.textSecondary,
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                 Column {
                     Text(
                         title,
@@ -302,12 +296,12 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
                     )
                     Text(
                         if (passed) subtitle else "这一步没有通过",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        style = WenwenTokens.Typography.labelLarge,
                         color = colors.textSecondary,
                     )
                 }
             }
-            if (index < labels.lastIndex) Spacer(Modifier.height(10.dp))
+            if (index < labels.lastIndex) Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         }
     }
 }
@@ -334,7 +328,7 @@ fun TryOnImportConfirmDialog(
                     "请核对以下信息，签名验证已通过。",
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 ReadOnlyRow("签发方", staged.issuer)
                 ReadOnlyRow("队列地址", staged.queueUrl)
                 ReadOnlyRow("令牌尾号", "•••• ${staged.tokenTail}")
@@ -342,13 +336,13 @@ fun TryOnImportConfirmDialog(
                 if (oldHostLabel != null) {
                     ReadOnlyRow("当前队列", oldHostLabel)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 NoticeBox(
                     "这会替换当前配置。确认后会先自动测试连接，" +
                         "三步都通过才换成新配置；测试失败旧配置仍可用。",
                 )
                 if (busy) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     Text("正在测试连接…", color = colors.textSecondary)
                 }
             }
@@ -384,14 +378,12 @@ fun TryOnImportFailureDialog(
             Column {
                 Text(
                     failure.title,
-                    style = WenwenTokens.Typography.body.copy(
-                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.primaryButtonText,
                     color = colors.textPrimary,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(failure.detail, color = colors.textSecondary)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 NoticeBox(TryOnConfigImport.preservedNote(hadConfig))
             }
         },

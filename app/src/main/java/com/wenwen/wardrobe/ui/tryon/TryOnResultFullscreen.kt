@@ -282,7 +282,7 @@ fun TryOnResultFullscreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.tinyGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -294,7 +294,7 @@ fun TryOnResultFullscreen(
                             role = Role.Button
                             contentDescription = "返回试穿页"
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,9 +302,9 @@ fun TryOnResultFullscreen(
                             painter = painterResource(R.drawable.ic_back),
                             contentDescription = null,
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(WenwenTokens.TryOn.fullscreenIconSize),
                         )
-                        Spacer(modifier = Modifier.size(4.dp))
+                        Spacer(modifier = Modifier.size(WenwenTokens.TryOn.fullscreenSpacerSize))
                         Text(
                             "返回",
                             style = WenwenTokens.Typography.body.copy(
@@ -338,7 +338,7 @@ fun TryOnResultFullscreen(
                             role = Role.Button
                             contentDescription = "复位到完整显示"
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -446,8 +446,8 @@ fun TryOnResultFullscreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 12.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.contentGap)
+                    .padding(top = WenwenTokens.Spacing.compactGap, bottom = WenwenTokens.Spacing.cardGap),
             ) {
                 val note = when {
                     source.isDemo ->
@@ -468,7 +468,7 @@ fun TryOnResultFullscreen(
                                 liveRegion = LiveRegionMode.Polite
                             },
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
                 }
                 if (showSettings) {
                     Box(
@@ -505,11 +505,11 @@ fun TryOnResultFullscreen(
                             maxLines = 1,
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(WenwenTokens.Spacing.tinyGap))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
                 ) {
                     FullscreenActionButton(
                         iconRes = R.drawable.ic_album,
@@ -548,7 +548,7 @@ private fun FullscreenActionButton(
     val colors = WenwenTokens.darkColors
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = WenwenTokens.TryOn.fullscreenActionButtonMin)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(WenwenTokens.Radius.capsule)
             .then(
@@ -565,7 +565,7 @@ private fun FullscreenActionButton(
                 role = Role.Button
                 contentDescription = description
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -573,9 +573,9 @@ private fun FullscreenActionButton(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = if (filled) colors.onPrimaryButton else colors.textPrimary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.TryOn.fullscreenActionButtonSize),
             )
-            Spacer(modifier = Modifier.size(6.dp))
+            Spacer(modifier = Modifier.size(WenwenTokens.TryOn.fullscreenActionSpacerSize))
             Text(
                 label,
                 style = WenwenTokens.Typography.body.copy(
