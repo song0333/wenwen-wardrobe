@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 合规审计增加证据图链接校验（Issue #506）
+
+- 改了什么：scripts/compliance-audit.py 解析 PR 正文 raw 图片链接，ref 须为 head/base 真实前缀或可解析提交（编造后半截拦截），链接实际请求 404/410 拦截、429/5xx/网络错误只 WARN；自测补 9 项；docs/PREFLIGHT.md 同步。
+- 为什么改：#499/#501/#502/#504 改后图链接提交号编造致 404 破图，审计未查链接可达性；用户 2026-12-23 批准加校验。
+- 影响页面：无界面影响，流程门禁。合入不发版。
+- 谁确认：用户 2026-12-23 批准；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #506）。
+
 ## 2026-12-23 第三波 E6 全仓扫描与例外登记收口（Issue #491）
 
 - 改了什么：全仓复跑审计 ui/theme 外裸值，违规清零；heightIn 上限最后两处收敛（Wardrobe.filterDrawerMaxHeight 520、Update.notesMaxHeight 320，数值不变）；新增 scripts/token-audit.py 与自测防回潮，例外与行为常量口径登记 docs/TOKEN-AUDIT.md（1.dp 发丝线 58、0.dp 10、图示 alpha 8、alpha 公式 4、delay 业务时序 9、aspectRatio 4）。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。

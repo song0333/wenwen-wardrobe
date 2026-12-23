@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""合规审计（Issue #454/#480）：开放 PR 预检锚点与当前 head 一致性。
+"""合规审计（Issue #454/#480/#506）：开放 PR 预检锚点与证据图链接。
 
 巡检每轮调用；任一 PR 不合规退出码 1 并输出 [BLOCKED]，合入前必须
 审计通过。检查项（#480 机器锚点）：
@@ -9,6 +9,10 @@ PR 正文必须含 preflight 产出的机器锚点行：
 head 必须等于当前 head；按 PR 改动文件分类（与 preflight 同口径），
 code 改动 gradle/lint/target-tests 必须 pass，docs-only 才许 exempt。
 缺锚点、过期 head、code 谎报 exempt 一律 BLOCKED。
+证据图（#506）：正文 raw.githubusercontent 图片链接的 ref 若为
+7-40 位十六进制，必须是 head/base 真实前缀（前 7 位命中但后半截
+编造直接 BLOCKED），或为可解析提交；链接实际请求须 200，
+404/410 BLOCKED，429/5xx/超时/网络错误只 WARN 不误杀。
 用法：python3 scripts/compliance-audit.py [--repo song0333/wenwen-wardrobe]
 """
 import argparse
@@ -17,6 +21,9 @@ import json
 import re
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
@@ -31,7 +38,89 @@ ANCHOR_RE = re.compile(
     r"target-tests=(pass|exempt|missing)")
 
 
-def audit_pr(head, body, changed):
+RAW_IMG_RE = re.compile(
+    r"https://raw\.githubusercontent\.com/([^/\s)\"]+)/([^/\s)\"]+)/"
+    r"([^/\s)\"]+)/([^\s)\"]+?\.(?:png|jpe?g|webp|gif))", re.I)
+HEX_REF_RE = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def _http_status(url):
+    """HEAD 请求返回状态码；网络错误抛异常。"""
+    req = urllib.request.Request(url, method="HEAD",
+                                 headers={"User-Agent": "wenwen-compliance-audit"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def _resolve_commit(repo, ref):
+    """经 gh 解析提交：True 可解析 / False 不存在 / None 网络或工具错误。"""
+    out = subprocess.run(["gh", "api", f"repos/{repo}/commits/{ref}",
+                          "--jq", ".sha"], capture_output=True, text=True)
+    if out.returncode == 0 and out.stdout.strip():
+        return True
+    if "404" in out.stderr or "No commit found" in out.stderr:
+        return False
+    return None
+
+
+def audit_images(head, base, body, repo="song0333/wenwen-wardrobe",
+                 http_status=_http_status, resolve=_resolve_commit):
+    """返回 (problems, warnings)。http_status/resolve 可注入供自测。"""
+    problems, warnings, seen = [], [], set()
+    for owner, name, ref, path in RAW_IMG_RE.findall(body or ""):
+        url = f"https://raw.githubusercontent.com/{owner}/{name}/{ref}/{path}"
+        if url in seen:
+            continue
+        seen.add(url)
+        low = ref.lower()
+        if HEX_REF_RE.match(low):
+            if head.startswith(low) or (base and base.startswith(low)):
+                pass
+            elif low[:7] in (head[:7], (base or "")[:7]):
+                problems.append(f"证据图链接提交号编造（前7位命中 head/base、"
+                                f"全串非真实前缀）: {url}")
+                continue
+            else:
+                r = resolve(f"{owner}/{name}", ref)
+                if r is False:
+                    problems.append(f"证据图链接提交不存在: {url}")
+                    continue
+                if r is None:
+                    warnings.append(f"证据图提交解析网络错误，未拦截: {url}")
+        else:
+            # 非十六进制 ref（分支名等）也须可解析为提交（终审 P1）
+            r = resolve(f"{owner}/{name}", ref)
+            if r is False:
+                problems.append(f"证据图链接 ref 不可解析: {url}")
+                continue
+            if r is None:
+                warnings.append(f"证据图 ref 解析网络错误，未拦截: {url}")
+        status = None
+        for attempt in range(2):
+            try:
+                status = http_status(url)
+            except Exception as e:  # 超时/DNS/连接错误不误杀
+                status = None
+                if attempt == 0:
+                    time.sleep(1)
+                    continue
+                warnings.append(f"证据图请求网络错误（{type(e).__name__}），未拦截: {url}")
+            if status == 200 or status in (404, 410):
+                break
+            if attempt == 0:
+                time.sleep(1)
+        if status in (404, 410):
+            problems.append(f"证据图链接 {status}: {url}")
+        elif status is not None and status != 200:
+            warnings.append(f"证据图链接 HTTP {status}（限流/服务端），未拦截: {url}")
+    return problems, warnings
+
+
+def audit_pr(head, body, changed, base="", repo="song0333/wenwen-wardrobe",
+             http_status=_http_status, resolve=_resolve_commit):
     """返回 (ok, 原因列表)。changed 为 PR 改动文件路径列表。"""
     problems = []
     m = ANCHOR_RE.search(body or "")
@@ -51,7 +140,14 @@ def audit_pr(head, body, changed):
                           ("target-tests", target)):
             if val != "pass":
                 problems.append(f"code 改动 {name}={val}，必须 pass（docs-only 才许 exempt）")
+    img_problems, img_warnings = audit_images(
+        head, base, body, repo=repo, http_status=http_status, resolve=resolve)
+    problems += img_problems
+    audit_pr.last_warnings = img_warnings
     return not problems, problems
+
+
+audit_pr.last_warnings = []
 
 
 def main():
@@ -61,7 +157,7 @@ def main():
     args = ap.parse_args()
     out = subprocess.run(
         ["gh", "pr", "list", "--repo", args.repo, "--state", "open",
-         "--json", "number,title,headRefOid,body,files"],
+         "--json", "number,title,headRefOid,baseRefOid,body,files"],
         capture_output=True, text=True)
     if out.returncode != 0:
         print(f"[BLOCKED] AUDIT_ERROR: gh 查询失败 {out.stderr.strip()[:200]}")
@@ -75,10 +171,13 @@ def main():
     bad = []
     for pr in prs:
         changed = [f["path"] for f in pr.get("files") or []]
-        ok, problems = audit_pr(pr["headRefOid"], pr.get("body") or "", changed)
+        ok, problems = audit_pr(pr["headRefOid"], pr.get("body") or "", changed,
+                                base=pr.get("baseRefOid") or "", repo=args.repo)
         print(f"PR #{pr['number']} head={pr['headRefOid'][:7]} "
               f"code={classify(changed)['code']} -> {'PASS' if ok else 'BLOCKED'}"
               + ("" if ok else "；" + "；".join(problems)))
+        for w in audit_pr.last_warnings:
+            print(f"PR #{pr['number']} [WARN] {w}")
         if not ok:
             bad.append(pr["number"])
     if bad:

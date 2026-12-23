@@ -84,3 +84,17 @@ pip 缓存 Pillow；其余 job 已并行加 Gradle/Robolectric 缓存，调度�
   不每 PR 新克隆目录；PR 合入后删其工作目录与构建产物；Gradle 旧版
   缓存定期清。2026-12-23 清理实测：7.8GB 用/剩 2.3GB 清到剩 4.5GB。
 - 验收：落地后接下来 5 个 PR 平均 head 数对比 2.67 基线，巡检汇报。
+
+## 证据图链接校验（Issue #506，2026-12-23 用户批准）
+
+背景：#499/#501/#502/#504 正文改后图 raw 链接提交号前 7 位正确、
+后半截编造致 404 破图，审计只查锚点未查链接可达性。
+
+- 合规审计解析正文全部 raw.githubusercontent 图片链接：ref 为
+  7-40 位十六进制时必须是 head/base 真实前缀，前 7 位命中但全串
+  非前缀（编造）直接 BLOCKED；非 head/base 的 ref 须为可解析提交，
+  解析不到 BLOCKED。
+- 每个链接实际 HEAD 请求确认 200：404/410 BLOCKED；429/5xx/超时/
+  网络错误重试一次后只记 WARN 不拦截，CI 限流与抖动不误杀。
+- 自测 scripts/test-compliance-audit.py 覆盖编造 SHA 拦截、正确
+  head/base SHA 通过、404 拦截、网络错误不拦截。
