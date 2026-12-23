@@ -284,7 +284,7 @@ fun PendingConfirmScreen(
             )
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             // 键盘避让统一走共享 Modifier：收起为导航栏+12，与迁移前一致
-            .wenwenScrollableContent(bottomOccupied = 12.dp),
+            .wenwenScrollableContent(bottomOccupied = WenwenTokens.PendingConfirm.afterBottomOccupied),
     ) {
         WenwenSecondaryHeader(
             title = "待确认",
@@ -320,7 +320,7 @@ fun PendingConfirmScreen(
             }
             finished -> {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.sectionGap))
                     MuseImportSummaryView(
                         title = "都处理完了",
                         detail = buildString {
@@ -336,7 +336,7 @@ fun PendingConfirmScreen(
                         onSecondary = onGoToday,
                     )
                     if (lastDeleted != null) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                         FlowSecondaryButton("撤销删除${lastDeleted!!.item.name}", onClick = {
                             val deleted = lastDeleted!!
                             if (controller.undoDelete(deleted)) {
@@ -357,7 +357,7 @@ fun PendingConfirmScreen(
                         "暂时没有待确认的单品，识别拿不准的件会出现在这里。",
                         null,
                     ) {}
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                     MuseImportSummaryView(
                         title = "下一步",
                         detail = "录入新衣服后，拿不准的件会进这里等你核对。",
@@ -392,7 +392,7 @@ fun PendingConfirmScreen(
                         refresh(null)
                     },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -459,7 +459,7 @@ fun PendingConfirmScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 if (visibleItems.isEmpty()) {
                     Column(Modifier.weight(1f)) {
                         FlowMessageCard("这个筛选下没有待确认的件。", "查看全部") {
@@ -473,8 +473,8 @@ fun PendingConfirmScreen(
                         key = { "pending:${it.id}" },
                         contentType = { WenwenLazyContentType.PENDING_ROW },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = WenwenTokens.Spacing.cardGap),
+                        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
                     ) { item ->
                         PendingOverviewRow(
                             item = item,
@@ -523,7 +523,7 @@ fun PendingConfirmScreen(
                             if (!confirming) onRetakeAlbum?.invoke(item)
                             statusText = "从相册选一张替换${item.name}的照片，原来的选择保留"
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                         FlowSecondaryButton("重新申请相机权限", onClick = {
                             if (!confirming) onRetake(item)
                             statusText = "正在申请相机权限，原来的照片和选择保留"
@@ -614,7 +614,7 @@ fun PendingConfirmScreen(
             }
         }
         if (lastBatchConfirmed.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             PendingUndoBar(
                 text = if (undoingBatchConfirm) {
                     "正在撤销入库…"
@@ -670,7 +670,7 @@ fun PendingConfirmScreen(
             }
         }
         if (lastBatchDeleted.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             PendingUndoBar(
                 text = "已批量删除 ${lastBatchDeleted.size} 件",
                 actionDescription = "撤销批量删除",
@@ -686,7 +686,7 @@ fun PendingConfirmScreen(
             }
         }
         if (lastDeleted != null && !finished) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             PendingUndoBar(
                 text = "已删除${lastDeleted!!.item.name}",
                 actionDescription = "撤销删除",
@@ -702,10 +702,10 @@ fun PendingConfirmScreen(
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         FlowStatusText(statusText)
         if (showBatchAction) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             FlowPrimaryButton(
                 text = when {
                     confirming -> "正在入库…"
@@ -731,7 +731,7 @@ fun PendingConfirmScreen(
             // 跳过构成始终显示（终审 P2）：ready 为 0 时更要说清
             // 缺必填与待核对各几件，不然只剩一句暂无可确认。
             if (batchPreview.skipCount > 0) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "跳过的 ${batchPreview.skipCount} 件留待确认：" +
                         "缺必填 ${batchPreview.missingCount} 件、" +
@@ -748,7 +748,7 @@ fun PendingConfirmScreen(
             val orderIds = visibleItems.map { it.id }
                 .ifEmpty { controller.queue.map { it.id } }
             val position = orderIds.indexOf(item.id)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             FlowPrimaryButton(
                 text = when {
                     confirming -> "正在入库…"
@@ -788,7 +788,7 @@ fun PendingConfirmScreen(
                 },
             )
             if (!item.canConfirm) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     "还差${item.missingFields.joinToString("、") { it.label }}，填完就能入库",
                     style = WenwenTokens.Typography.caption,
@@ -802,7 +802,7 @@ fun PendingConfirmScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PendingNavText("上一件", enabled = !confirming && position > 0, horizontalPadding = 6.dp) {
+                PendingNavText("上一件", enabled = !confirming && position > 0, horizontalPadding = WenwenTokens.PendingConfirm.afterConfirmHorizontalPadding) {
                     if (controller.moveIn(orderIds, -1)) refresh(null)
                 }
                 Text(
@@ -815,15 +815,15 @@ fun PendingConfirmScreen(
                 PendingNavText(
                     "下一件",
                     enabled = !confirming && position >= 0 && position < orderIds.lastIndex,
-                    horizontalPadding = 6.dp,
+                    horizontalPadding = WenwenTokens.PendingConfirm.afterConfirmHorizontalPadding,
                 ) {
                     if (controller.moveIn(orderIds, 1)) refresh(null)
                 }
-                PendingNavText("回总览", enabled = !confirming, horizontalPadding = 6.dp) {
+                PendingNavText("回总览", enabled = !confirming, horizontalPadding = WenwenTokens.PendingConfirm.afterConfirmHorizontalPadding) {
                     inDetail = false
                     refresh(null)
                 }
-                PendingNavText("删除这件", enabled = !confirming, horizontalPadding = 6.dp) {
+                PendingNavText("删除这件", enabled = !confirming, horizontalPadding = WenwenTokens.PendingConfirm.afterConfirmHorizontalPadding) {
                     val deleted = controller.deleteById(item.id, orderIds)
                     if (deleted != null) {
                         lastDeleted = deleted
@@ -998,24 +998,24 @@ private fun BatchSeasonDialog(
             Modifier.fillMaxWidth()
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.batchSeasonDialogCornerRadius))
                 .background(colors.pageBackground)
                 .semantics { contentDescription = "批量改季节弹窗" }
-                .padding(20.dp),
+                .padding(WenwenTokens.Spacing.pageMargin),
         ) {
             Text(
                 "批量改季节",
                 style = WenwenTokens.Typography.titleSmall,
                 color = colors.textPrimary,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             Text(
                 "已选 $selectedCount 件，统一改成下面选的季节。你自己改过季节的件会跳过，不覆盖。",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
                 listOf(
                     Season.SPRING to "春",
                     Season.SUMMER to "夏",
@@ -1032,7 +1032,7 @@ private fun BatchSeasonDialog(
                                 contentDescription = "目标季节$label" +
                                     if (picked) "，已选" else ""
                             }
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = WenwenTokens.PendingConfirm.batchSeasonDialogHorizontal),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -1070,11 +1070,11 @@ private fun BatchSeasonDialog(
                     style = WenwenTokens.Typography.caption,
                     color = colors.textPrimary,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Column(
-                    Modifier.heightIn(max = 220.dp)
+                    Modifier.heightIn(max = WenwenTokens.PendingConfirm.batchSeasonDialogMax)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     preview.changes.forEach { change ->
                         Text(
@@ -1097,7 +1097,7 @@ private fun BatchSeasonDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(WenwenTokens.PendingConfirm.batchSeasonDialogHeight))
             FlowPrimaryButton(
                 text = if (preview != null && preview.changes.isNotEmpty()) {
                     "改 ${preview.changes.size} 件"
@@ -1107,7 +1107,7 @@ private fun BatchSeasonDialog(
                 enabled = preview != null && preview.changes.isNotEmpty(),
                 onClick = onApply,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             FlowSecondaryButton(text = "取消", onClick = onDismiss)
         }
         }
@@ -1122,7 +1122,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.inlineGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1135,7 +1135,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
             Modifier.height(WenwenTokens.Spacing.minTouchTarget)
                 .clickable(role = Role.Button) { onUndo() }
                 .semantics { contentDescription = actionDescription }
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = WenwenTokens.Spacing.cardGap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1151,7 +1151,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
 private fun PendingNavText(
     label: String,
     enabled: Boolean,
-    horizontalPadding: Dp = 12.dp,
+    horizontalPadding: Dp = WenwenTokens.PendingConfirm.pendingNavTextDp,
     onClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -1196,12 +1196,12 @@ private fun PendingOverviewRow(
                     false -> "${item.name.ifBlank { "未命名" }}，未选中，点按选中"
                 }
             }
-            .padding(12.dp),
+            .padding(WenwenTokens.Spacing.cardGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(56.dp)
-                .clip(RoundedCornerShape(10.dp))
+            Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize)
+                .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius))
                 .background(colors.photoBackdrop)
                 .clickable(role = Role.Button) { onPhotoZoom() }
                 .semantics { contentDescription = "${item.name}的照片，点按放大" },
@@ -1224,7 +1224,7 @@ private fun PendingOverviewRow(
                     painter = painterResource(R.drawable.ic_dress),
                     contentDescription = null,
                     tint = colors.accentCamel,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize28),
                 )
             }
             if (item.photoCount > 1) {
@@ -1234,11 +1234,11 @@ private fun PendingOverviewRow(
                     color = colors.onImageBadge,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .background(colors.imageBadgeBackground)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.tinyGap),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
         Column(Modifier.weight(1f)) {
             Text(
                 item.name.ifBlank { "未命名" },
@@ -1247,7 +1247,7 @@ private fun PendingOverviewRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.microGap))
             Text(
                 item.categoryLabel,
                 style = WenwenTokens.Typography.caption,
@@ -1255,7 +1255,7 @@ private fun PendingOverviewRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.microGap))
             // 速览行（Issue #297）：季节、色系、风格，不用点开逐件看。
             Text(
                 item.overviewGlance,
@@ -1265,7 +1265,7 @@ private fun PendingOverviewRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.isLowConfidence || item.missingFields.isNotEmpty() || hasConflict) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 MuseAttentionBadge(
                     lowConfidenceCount = item.lowConfidenceCount,
                     missingRequiredCount = item.missingFields.size,
@@ -1275,10 +1275,10 @@ private fun PendingOverviewRow(
         }
         if (batchSelected != null) {
             Box(
-                Modifier.size(24.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize24)
+                    .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7))
                     .background(if (batchSelected) colors.accentPink else colors.surface)
-                    .border(1.dp, colors.iconBackground, RoundedCornerShape(7.dp)),
+                    .border(1.dp, colors.iconBackground, RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (batchSelected) {
@@ -1294,7 +1294,7 @@ private fun PendingOverviewRow(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize18),
         )
     }
 }
@@ -1306,15 +1306,15 @@ private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingPhotoZoomCornerRadius))
                 .background(colors.pageBackground)
                 .clickable(role = Role.Button) { onDismiss() }
                 .semantics { contentDescription = "${item.name}的放大照片，点按关闭" }
-                .padding(16.dp),
+                .padding(WenwenTokens.Spacing.contentGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.fillMaxWidth().height(400.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.PendingConfirm.pendingPhotoZoomHeight)
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
                 contentAlignment = Alignment.Center,
@@ -1336,11 +1336,11 @@ private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
                         tint = colors.accentCamel,
-                        modifier = Modifier.size(72.dp),
+                        modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingPhotoZoomSize),
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
                 "${item.name.ifBlank { "未命名" }} · 点按关闭",
                 style = WenwenTokens.Typography.caption,
@@ -1370,25 +1370,25 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
         style = WenwenTokens.Typography.caption,
         color = colors.textSecondary,
     )
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         item.photos.sortedBy { it.sortOrder }.forEach { photo ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(56.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                    Modifier.size(WenwenTokens.PendingConfirm.pendingPhotoStripSize)
+                        .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingPhotoStripCornerRadius))
                         .background(colors.photoBackdrop)
                         .border(
-                            width = if (photo.isCover) 2.dp else 1.dp,
+                            width = if (photo.isCover) WenwenTokens.PendingConfirm.pendingPhotoStripSize2 else 1.dp,
                             color = if (photo.isCover) {
                                 colors.accentPink
                             } else {
                                 colors.iconBackground
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(WenwenTokens.PendingConfirm.pendingPhotoStripCornerRadius),
                         )
                         .clickable(role = Role.Button) { onSetCover(photo.hash) }
                         .semantics {
@@ -1421,7 +1421,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingPhotoStripSize24),
                         )
                     }
                     if (photo.isCover) {
@@ -1431,18 +1431,18 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                             color = colors.textPrimary,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .background(colors.accentPink)
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = WenwenTokens.Spacing.tinyGap),
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 Text(
                     photo.caption ?: "",
                     style = WenwenTokens.Typography.nano,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(56.dp),
+                    modifier = Modifier.width(WenwenTokens.PendingConfirm.pendingPhotoStripWidth),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -1468,7 +1468,7 @@ private fun PendingForm(
     var showCategorySheet by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.width(84.dp).height(100.dp)
+            Modifier.width(WenwenTokens.PendingConfirm.pendingFormWidth).height(WenwenTokens.PendingConfirm.pendingFormHeight)
                 .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.productCardBackground)
                 .clickable(role = Role.Button) { onPhotoZoom() }
@@ -1493,9 +1493,9 @@ private fun PendingForm(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
                         tint = colors.accentCamel,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingFormSize),
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.pageMargin))
                     Text(
                         item.name,
                         style = WenwenTokens.Typography.micro,
@@ -1504,7 +1504,7 @@ private fun PendingForm(
                 }
             }
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.contentGap))
         Column(Modifier.weight(1f)) {
             // 识别行允许两行：上身照识别行在 361dp 下单行会截断末字（Issue #311）。
             Text(
@@ -1514,7 +1514,7 @@ private fun PendingForm(
                 color = colors.textPrimary,
                 maxLines = 2,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
             // 去置信百分比（Issue #234）：只说请核对，不给数字。
             Text(
                 (when {
@@ -1528,7 +1528,7 @@ private fun PendingForm(
                 color = colors.textSecondary,
             )
             if (item.lowConfidenceReason != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(
                     item.lowConfidenceReason,
                     style = WenwenTokens.Typography.caption,
@@ -1538,7 +1538,7 @@ private fun PendingForm(
             // 裁剪旋转真入口（Issue #338）：宿主接了变换且本件有照片才显示，
             // 四个 chip 在 361dp 下换行，不挤压照片与字段。
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 FlowChip(label = "重拍", selected = false, onClick = onRetake)
@@ -1551,25 +1551,25 @@ private fun PendingForm(
         }
     }
     if (item.photos.size > 1) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         PendingPhotoStrip(item = item, onSetCover = onSetCover)
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
     Row(
-        Modifier.fillMaxWidth().height(48.dp)
+        Modifier.fillMaxWidth().height(WenwenTokens.PendingConfirm.pendingFormHeight48)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button) { showCategorySheet = true }
             .semantics { contentDescription = "品类，${item.categoryLabel}，点开拉框更换" }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RequiredLabel(
             "品类（必填）",
             uncertain = PendingField.CATEGORY in item.unverifiedRequiredFields,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Text(
             item.categoryLabel,
             style = WenwenTokens.Typography.body
@@ -1581,34 +1581,34 @@ private fun PendingForm(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingFormSize18),
         )
         if (PendingField.CATEGORY in item.unverifiedRequiredFields) {
             AcceptChip("品类（必填）") { onAcceptField(PendingField.CATEGORY) }
         }
     }
     if (item.category == null) {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         Text(
             "品类还没选，选完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
     Row(
-        Modifier.fillMaxWidth().height(48.dp)
+        Modifier.fillMaxWidth().height(WenwenTokens.PendingConfirm.pendingFormHeight48)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RequiredLabel(
             "名称（必填）",
             uncertain = PendingField.NAME in item.unverifiedRequiredFields,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (item.name.isEmpty()) {
                 Text(
@@ -1635,16 +1635,16 @@ private fun PendingForm(
         }
     }
     if (item.name.isBlank()) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
         Text(
             "名称还没填，填完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
     Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.miniGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RequiredLabel(
@@ -1675,7 +1675,7 @@ private fun PendingForm(
             color = colors.accentCamel,
         )
     }
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
     TagParamsSection(
         params = item.tagParams,
         category = item.category,
@@ -1755,7 +1755,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
             .clickable(role = Role.Button) { onAccept() }
             .semantics { contentDescription = "$text 核对无误，接受原值" }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.compactGap),
         contentAlignment = Alignment.Center,
     ) {
         Text(

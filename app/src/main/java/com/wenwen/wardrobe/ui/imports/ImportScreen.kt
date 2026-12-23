@@ -136,14 +136,14 @@ fun ImportScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp)
-            .padding(bottom = navigationBarBottom + 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.looseGap)
+            .padding(bottom = navigationBarBottom + WenwenTokens.Import.importScreenSize),
     ) {
         WenwenSecondaryHeader(
             title = "录入衣服",
             subtitle = "添加更多单品 · 建立你的衣橱",
             onBack = onBack,
-            parentMargin = 10.dp,
+            parentMargin = WenwenTokens.Import.importScreenParentMargin,
         ) {
             Box(
                 Modifier.size(WenwenTokens.Spacing.minTouchTarget)
@@ -157,11 +157,11 @@ fun ImportScreen(
                     painter = painterResource(R.drawable.ic_more),
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(WenwenTokens.Import.importScreenSize22),
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
 
         when (val state = initialState) {
             ImportUiState.Loading -> MessageCard("正在读取衣橱…", null) {}
@@ -206,7 +206,7 @@ fun ImportScreen(
                         (cameraPermanentlyDenied && onOpenCameraSettings != null ||
                             !cameraPermanentlyDenied && onRetryOpenCamera != null)
                     ) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                         if (cameraPermanentlyDenied) {
                             FlowSecondaryButton("去设置开启相机", onClick = {
                                 onOpenCameraSettings?.invoke()
@@ -219,7 +219,7 @@ fun ImportScreen(
                             })
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 }
                 CategoryCard(
                     controller = controller,
@@ -233,17 +233,17 @@ fun ImportScreen(
                     },
                 )
                 if (notice != null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     Text(
                         notice,
-                        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                        style = WenwenTokens.Typography.captionRelaxed,
                         color = colors.accentCamel,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                             .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 MuseImportRow(
                     importing = museImporting,
                     progress = museProgress,
@@ -257,7 +257,7 @@ fun ImportScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 EntryGrid(
                     pendingCount = controller.pendingCount,
                     onEntry = { entry ->
@@ -272,7 +272,7 @@ fun ImportScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(WenwenTokens.Import.importScreenHeight))
                 // 待确认队列非空升第一行动（Issue #297）：先核对存量，
                 // 再录新的；队列空才恢复开始连拍主按钮。
                 PrimaryAction(
@@ -294,12 +294,12 @@ fun ImportScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 // B 手动添加次级入口（Issue #299）：不抢主按钮，
                 // 拍或选一张进空表单自己填，不走识别。
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
                 ) {
                     FlowSecondaryButton(
                         text = "手动添加 · 拍一张",
@@ -324,9 +324,9 @@ fun ImportScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 Row(
-                    Modifier.fillMaxWidth().height(16.dp)
+                    Modifier.fillMaxWidth().height(WenwenTokens.Spacing.contentGap)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -338,11 +338,11 @@ fun ImportScreen(
                             tint = colors.accentPink,
                             modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(WenwenTokens.Spacing.badgeGap))
                     }
                     Text(
                         statusText ?: "照片进待确认，逐件核对标签",
-                        style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                        style = WenwenTokens.Typography.captionDense,
                         color = colors.textSecondary,
                         maxLines = 1,
                     )
@@ -396,20 +396,20 @@ private fun CategoryCard(
     onCategorySelected: (WardrobeFilter) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = WenwenTokens.Radius.cardSmall
     Column(
-        Modifier.fillMaxWidth().height(134.dp).clip(shape)
+        Modifier.fillMaxWidth().height(WenwenTokens.Import.categoryCardHeight).clip(shape)
             .background(colors.surface)
             .border(1.dp, colors.bottomBarBorder, shape)
-            .padding(horizontal = 15.dp)
-            .padding(top = 16.dp, bottom = 12.dp)
+            .padding(horizontal = WenwenTokens.Import.categoryCardHorizontal)
+            .padding(top = WenwenTokens.Spacing.contentGap, bottom = WenwenTokens.Spacing.cardGap)
             .semantics {
                 contentDescription = "衣橱共 ${controller.importedCount} 件，点品类去衣橱看"
             },
     ) {
-        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(WenwenTokens.Import.categoryCardHeight44), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).clip(WenwenTokens.Radius.capsule)
+                Modifier.size(WenwenTokens.Import.categoryCardSize).clip(WenwenTokens.Radius.capsule)
                     .background(colors.iconBackground),
                 contentAlignment = Alignment.Center,
             ) {
@@ -417,18 +417,14 @@ private fun CategoryCard(
                     painter = painterResource(R.drawable.ic_wardrobe),
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(WenwenTokens.Import.categoryCardSize24),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
             Column {
                 Text(
                     "衣橱共${controller.importedCount}件",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 22.sp,
-                    ),
+                    style = WenwenTokens.Typography.headerSecondaryTitle,
                     color = colors.textPrimary,
                     maxLines = 1,
                 )
@@ -438,7 +434,7 @@ private fun CategoryCard(
                     } else {
                         "点品类去衣橱看这一类"
                     },
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                    style = WenwenTokens.Typography.captionRelaxed,
                     color = colors.textSecondary,
                     maxLines = 1,
                 )
@@ -448,30 +444,26 @@ private fun CategoryCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         "${controller.pendingCount}",
-                        style = WenwenTokens.Typography.titleSmall.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 22.sp,
-                        ),
+                        style = WenwenTokens.Typography.headerSecondaryTitle,
                         color = colors.textPrimary,
                     )
                     Text(
                         "件待确认",
-                        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                        style = WenwenTokens.Typography.captionRelaxed,
                         color = colors.textSecondary,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             WardrobeFilter.entries.filter { it != WardrobeFilter.ALL }.forEach { filter ->
                 val count = categoryCounts[filter] ?: 0
                 Box(
-                    Modifier.weight(1f).height(44.dp)
+                    Modifier.weight(1f).height(WenwenTokens.Import.categoryCardHeight44)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.iconBackground)
                         .clickable(
@@ -485,10 +477,7 @@ private fun CategoryCard(
                 ) {
                     Text(
                         "${filter.label} $count",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 16.sp,
-                        ),
+                        style = WenwenTokens.Typography.categoryCardText,
                         color = colors.textPrimary,
                         maxLines = 1,
                     )
@@ -500,9 +489,9 @@ private fun CategoryCard(
 
 @Composable
 private fun EntryGrid(pendingCount: Int, onEntry: (ImportEntry) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
         ImportEntry.entries.chunked(2).forEach { rowEntries ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
                 rowEntries.forEach { entry ->
                     EntryCard(
                         entry = entry,
@@ -524,7 +513,7 @@ private fun EntryCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = WenwenTokens.Radius.cardSmall
     val iconRes = when (entry) {
         ImportEntry.BURST -> R.drawable.ic_camera
         ImportEntry.ALBUM -> R.drawable.ic_album
@@ -532,7 +521,7 @@ private fun EntryCard(
         ImportEntry.PENDING -> R.drawable.ic_check
     }
     Box(
-        modifier.height(199.dp).clip(shape)
+        modifier.height(WenwenTokens.Import.entryCardHeight).clip(shape)
             .background(colors.settingsCardSurface)
             .border(1.dp, colors.bottomBarBorder, shape)
             .clickable(role = Role.Button, onClickLabel = entry.title, onClick = onClick)
@@ -542,11 +531,11 @@ private fun EntryCard(
             },
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 24.dp),
+            Modifier.fillMaxWidth().padding(top = WenwenTokens.Spacing.sectionGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(58.dp).clip(WenwenTokens.Radius.capsule)
+                Modifier.size(WenwenTokens.Import.entryCardSize).clip(WenwenTokens.Radius.capsule)
                     .background(colors.iconBackground),
                 contentAlignment = Alignment.Center,
             ) {
@@ -554,32 +543,27 @@ private fun EntryCard(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(WenwenTokens.Import.entryCardSize30),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
                 entry.title,
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 19.sp,
-                    lineHeight = 24.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.entryCardText,
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             Text(
                 entry.line1,
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 19.sp),
+                style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
             Text(
                 entry.line2,
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 19.sp),
+                style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -587,10 +571,10 @@ private fun EntryCard(
         }
         if (badgeCount > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(10.dp)
+                Modifier.align(Alignment.TopEnd).padding(WenwenTokens.Spacing.looseGap)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.accentPink)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
             ) {
                 Text(
                     "$badgeCount",
@@ -604,7 +588,7 @@ private fun EntryCard(
             contentDescription = null,
             tint = colors.accentCamel,
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.cardGap).size(16.dp),
+                .padding(end = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.cardGap).size(WenwenTokens.Import.entryCardSize16),
         )
     }
 }
@@ -622,18 +606,15 @@ private fun PrimaryAction(text: String, onClick: () -> Unit) {
     ) {
         Text(
             text,
-            style = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-            ),
+            style = WenwenTokens.Typography.primaryActionText,
             color = colors.onPrimaryButton,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Icon(
             painter = painterResource(R.drawable.ic_arrow_right),
             contentDescription = null,
             tint = colors.onPrimaryButton,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.Import.primaryActionSize),
         )
     }
 }
@@ -644,17 +625,17 @@ private fun MessageCard(message: String, action: String?, onAction: () -> Unit) 
     Column(
         Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardLarge)
             .background(colors.surface)
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Import.primaryActionVertical),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             message,
-            style = WenwenTokens.Typography.body.copy(lineHeight = 22.sp),
+            style = WenwenTokens.Typography.bodyRelaxed,
             color = colors.textPrimary,
             textAlign = TextAlign.Center,
         )
         if (action != null) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(WenwenTokens.Import.primaryActionHeight))
             PrimaryAction(action, onAction)
         }
     }
@@ -680,17 +661,17 @@ private fun MuseImportRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = WenwenTokens.Radius.cardSmall
     Row(
-        Modifier.fillMaxWidth().height(72.dp).clip(shape)
+        Modifier.fillMaxWidth().height(WenwenTokens.Import.importLightPreviewHeight).clip(shape)
             .background(colors.settingsCardSurface)
-            .border(1.5.dp, colors.accentPink, shape)
+            .border(WenwenTokens.Import.importLightPreviewBorder, colors.accentPink, shape)
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (importing) "取消导入" else "Muse 标签包导入",
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = WenwenTokens.Spacing.contentGap)
             .semantics {
                 contentDescription = if (importing) {
                     museProgressLabel(progress) + "，点按取消，已导入的留在待确认"
@@ -701,7 +682,7 @@ private fun MuseImportRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).clip(WenwenTokens.Radius.capsule)
+            Modifier.size(WenwenTokens.Import.museImportRowSize).clip(WenwenTokens.Radius.capsule)
                 .background(colors.iconBackground),
             contentAlignment = Alignment.Center,
         ) {
@@ -709,27 +690,23 @@ private fun MuseImportRow(
                 painter = painterResource(R.drawable.ic_import),
                 contentDescription = null,
                 tint = colors.textPrimary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(WenwenTokens.Import.museImportRowSize22),
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Muse 标签包导入",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.museImportRowText,
                     color = colors.textPrimary,
                     maxLines = 1,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
                 Box(
                     Modifier.clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
                 ) {
                     Text(
                         "推荐",
@@ -744,7 +721,7 @@ private fun MuseImportRow(
                 } else {
                     "打好标签的包，导入后逐件核对"
                 },
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
+                style = WenwenTokens.Typography.captionCompact,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -760,7 +737,7 @@ private fun MuseImportRow(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(WenwenTokens.Import.museImportRowSize20),
             )
         }
     }
@@ -807,26 +784,26 @@ private fun MuseInterruptConfirmDialog(
             Modifier.fillMaxWidth()
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(WenwenTokens.Import.museInterruptConfirmDialogCornerRadius))
                 .background(colors.pageBackground)
                 .semantics { contentDescription = "中断导入确认弹窗" }
-                .padding(20.dp),
+                .padding(WenwenTokens.Spacing.pageMargin),
         ) {
             Text(
                 "中断这次导入？",
                 style = WenwenTokens.Typography.titleSmall,
                 color = colors.textPrimary,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             Text(
                 museProgressLabel(progress) +
                     "。已导入的衣服会留在待确认，下次重新选择同一个标签包可以接着导入，不会重复。",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(WenwenTokens.Import.museInterruptConfirmDialogHeight))
             FlowPrimaryButton(text = "继续导入", onClick = onContinue)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             FlowSecondaryButton(text = "中断导入", onClick = onInterrupt)
         }
         }
@@ -876,17 +853,17 @@ private fun MuseSummaryDialog(
             Modifier.fillMaxWidth()
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(WenwenTokens.Import.museSummaryDialogCornerRadius))
                 .background(colors.pageBackground)
                 .semantics { contentDescription = "标签包导入摘要弹窗" }
-                .padding(20.dp),
+                .padding(WenwenTokens.Spacing.pageMargin),
         ) {
             Text(
                 title,
                 style = WenwenTokens.Typography.titleSmall,
                 color = colors.textPrimary,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             if (summary.totalItems > 0) {
                 Text(
                     "这个包共 ${summary.totalItems} 件：进待确认 ${summary.queued} 件，" +
@@ -896,7 +873,7 @@ private fun MuseSummaryDialog(
                 )
             }
             summary.message?.let { message ->
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(
                     message,
                     style = WenwenTokens.Typography.caption,
@@ -904,7 +881,7 @@ private fun MuseSummaryDialog(
                 )
             }
             if (summary.failures.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 Text(
                     "没存上的衣服",
                     style = WenwenTokens.Typography.body.copy(
@@ -912,11 +889,11 @@ private fun MuseSummaryDialog(
                     ),
                     color = colors.textPrimary,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Column(
-                    Modifier.heightIn(max = 180.dp)
+                    Modifier.heightIn(max = WenwenTokens.Import.museSummaryDialogMax)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     summary.failures.forEach { failure ->
                         Text(
@@ -927,10 +904,10 @@ private fun MuseSummaryDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(WenwenTokens.Import.museSummaryDialogHeight))
             if (onGoPending != null) {
                 FlowPrimaryButton(text = "去待确认核对", onClick = onGoPending)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             }
             if (onReselect != null) {
                 if (onGoPending == null) {
@@ -938,7 +915,7 @@ private fun MuseSummaryDialog(
                 } else {
                     FlowSecondaryButton(text = "重新选择标签包", onClick = onReselect)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             }
             FlowSecondaryButton(text = "知道了", onClick = onDismiss)
         }

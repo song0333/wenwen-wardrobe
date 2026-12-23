@@ -423,6 +423,32 @@ object WenwenTokens {
             fontWeight = FontWeight.Normal,
         )
 
+        // 字号语义档（Issue #488 第三波，零差异同值承接裸 copy）
+        val categoryCardText = TextStyle( // 13sp/16sp SemiBold
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val entryCardText = TextStyle( // 19sp/24sp SemiBold
+            fontSize = 19.sp,
+            lineHeight = 24.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val primaryActionText = TextStyle( // 15sp/20sp SemiBold
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val museImportRowText = TextStyle( // 16sp/21sp SemiBold
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+
     }
 
     // Header 几何（Issue #401 方案 C）：一级总高 64=顶距 8+内容 56，
@@ -837,5 +863,65 @@ object WenwenTokens {
         val categoryRowWidth45: Dp = 45.dp
         val summaryCardHorizontal: Dp = 17.dp
         val summaryCardHeight: Dp = 13.dp
+    }
+
+    // Import 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object Import {
+        val importScreenSize: Dp = 16.dp
+        val importScreenParentMargin: Dp = 10.dp
+        val importScreenSize22: Dp = 22.dp
+        val importScreenHeight: Dp = 18.dp
+        val categoryCardHeight: Dp = 134.dp
+        val categoryCardHorizontal: Dp = 15.dp
+        val categoryCardHeight44: Dp = 44.dp
+        val categoryCardSize: Dp = 40.dp
+        val categoryCardSize24: Dp = 24.dp
+        val entryCardHeight: Dp = 199.dp
+        val entryCardSize: Dp = 58.dp
+        val entryCardSize30: Dp = 30.dp
+        val entryCardSize16: Dp = 16.dp
+        val primaryActionSize: Dp = 18.dp
+        val primaryActionVertical: Dp = 28.dp
+        val primaryActionHeight: Dp = 18.dp
+        val importLightPreviewHeight: Dp = 72.dp
+        val importLightPreviewBorder: Dp = 1.5.dp
+        val museImportRowSize: Dp = 40.dp
+        val museImportRowSize22: Dp = 22.dp
+        val museImportRowSize20: Dp = 20.dp
+        val museInterruptConfirmDialogCornerRadius: Dp = 18.dp
+        val museInterruptConfirmDialogHeight: Dp = 18.dp
+        val museSummaryDialogCornerRadius: Dp = 18.dp
+        val museSummaryDialogMax: Dp = 180.dp
+        val museSummaryDialogHeight: Dp = 18.dp
+    }
+
+    // PendingConfirm 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object PendingConfirm {
+        val afterBottomOccupied: Dp = 12.dp
+        val afterConfirmHorizontalPadding: Dp = 6.dp
+        val batchSeasonDialogCornerRadius: Dp = 18.dp
+        val batchSeasonDialogHorizontal: Dp = 18.dp
+        val batchSeasonDialogMax: Dp = 220.dp
+        val batchSeasonDialogHeight: Dp = 18.dp
+        val pendingNavTextDp: Dp = 12.dp
+        val pendingOverviewRowSize: Dp = 56.dp
+        val pendingOverviewRowCornerRadius: Dp = 10.dp
+        val pendingOverviewRowSize28: Dp = 28.dp
+        val pendingOverviewRowSize24: Dp = 24.dp
+        val pendingOverviewRowCornerRadius7: Dp = 7.dp
+        val pendingOverviewRowSize18: Dp = 18.dp
+        val pendingPhotoZoomCornerRadius: Dp = 18.dp
+        val pendingPhotoZoomHeight: Dp = 400.dp
+        val pendingPhotoZoomSize: Dp = 72.dp
+        val pendingPhotoStripSize: Dp = 56.dp
+        val pendingPhotoStripCornerRadius: Dp = 10.dp
+        val pendingPhotoStripSize2: Dp = 2.dp
+        val pendingPhotoStripSize24: Dp = 24.dp
+        val pendingPhotoStripWidth: Dp = 56.dp
+        val pendingFormWidth: Dp = 84.dp
+        val pendingFormHeight: Dp = 100.dp
+        val pendingFormSize: Dp = 56.dp
+        val pendingFormHeight48: Dp = 48.dp
+        val pendingFormSize18: Dp = 18.dp
     }
 }
