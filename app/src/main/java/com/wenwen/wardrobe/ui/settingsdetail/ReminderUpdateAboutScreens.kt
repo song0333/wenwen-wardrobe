@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -31,8 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.update.UpdateSourceConfig
 import com.wenwen.wardrobe.update.UpdateSourceKind
@@ -129,9 +126,9 @@ private fun ReminderTimeDialog(
         text = {
             Column {
                 TimeStepper("小时", pickedHour) { pickedHour = (pickedHour + it + 24) % 24 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 TimeStepper("分钟", pickedMinute) { pickedMinute = (pickedMinute + it + 60) % 60 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     "每天 %02d:%02d 提醒一次".format(pickedHour, pickedMinute),
                     style = WenwenTokens.Typography.caption,
@@ -157,7 +154,7 @@ private fun TimeStepper(label: String, value: Int, onStep: (Int) -> Unit) {
         Text(
             "%02d".format(value),
             style = WenwenTokens.Typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.width(48.dp).semantics {
+            modifier = Modifier.width(WenwenTokens.Settings.timeValueWidth).semantics {
                 contentDescription = "$label $value"
             },
         )
@@ -306,16 +303,16 @@ fun UpdateSettingsScreen(
         if (phase is UpdatePhase.Downloading) {
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Box(
-                Modifier.fillMaxWidth().height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                Modifier.fillMaxWidth().height(WenwenTokens.Settings.progressHeight)
+                    .clip(WenwenTokens.Radius.capsule)
                     .background(LocalWenwenColors.current.settingsSegmentTrack)
                     .semantics {
                         contentDescription = "下载进度 ${(phase.progress * 100).toInt()}%"
                     },
             ) {
                 Box(
-                    Modifier.fillMaxWidth(phase.progress.coerceIn(0f, 1f)).height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                    Modifier.fillMaxWidth(phase.progress.coerceIn(0f, 1f)).height(WenwenTokens.Settings.progressHeight)
+                        .clip(WenwenTokens.Radius.capsule)
                         .background(LocalWenwenColors.current.accentPink),
                 )
             }
@@ -368,13 +365,10 @@ fun UpdateChangelogScreen(
         // 正文是静态长文，不用状态提示的 liveRegion 语义，
         // 避免 TalkBack 把整篇日志当状态变化播报；按段落分节点可读。
         body.split(Regex("\\n\\s*\\n")).forEachIndexed { index, paragraph ->
-            if (index > 0) Spacer(Modifier.height(10.dp))
+            if (index > 0) Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             Text(
                 paragraph.trim(),
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                ),
+                style = WenwenTokens.Typography.bodyCompact,
                 color = LocalWenwenColors.current.textPrimary,
             )
         }
@@ -421,7 +415,7 @@ private fun UpdateSourceDialog(
                     UpdateSourceKind.Custom to "自定义反代前缀",
                 ).forEach { (kind, label) ->
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp)
+                        Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge)
                             .selectable(
                                 selected = picked == kind,
                                 role = Role.RadioButton,
@@ -436,7 +430,7 @@ private fun UpdateSourceDialog(
                             style = WenwenTokens.Typography.body,
                             color = LocalWenwenColors.current.accentCamel,
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                         Text(label, style = WenwenTokens.Typography.body)
                     }
                 }
@@ -449,7 +443,7 @@ private fun UpdateSourceDialog(
                         if (prefix.isEmpty()) {
                             Text(
                                 "https://example.com/prefix",
-                                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                                style = WenwenTokens.Typography.caption,
                                 color = colors.textSecondary,
                             )
                         }
@@ -457,17 +451,14 @@ private fun UpdateSourceDialog(
                             value = prefix,
                             onValueChange = { prefix = it },
                             singleLine = true,
-                            textStyle = WenwenTokens.Typography.caption.copy(
-                                fontSize = 13.sp,
-                                color = colors.textPrimary,
-                            ),
+                            textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
                             cursorBrush = SolidColor(colors.accentCamel),
                             modifier = Modifier.fillMaxWidth()
                                 .semantics { contentDescription = "自定义更新源前缀" },
                         )
                     }
                     error?.let {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                         Text(
                             it,
                             style = WenwenTokens.Typography.caption,
@@ -475,7 +466,7 @@ private fun UpdateSourceDialog(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 Text(
                     "更新清单和安装包本身公开；主源站长可见访问 IP 与升级时间，" +
                         "域名可公开解析。安装仍校验签名、哈希、包名与证书，" +
@@ -580,7 +571,7 @@ fun AboutSettingsScreen(
                 if (feedback.isEmpty()) {
                     Text(
                         "写下哪里不好用…",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                        style = WenwenTokens.Typography.caption,
                         color = colors.textSecondary,
                     )
                 }
@@ -597,12 +588,9 @@ fun AboutSettingsScreen(
                             )
                         }
                     },
-                    textStyle = WenwenTokens.Typography.caption.copy(
-                        fontSize = 13.sp,
-                        color = colors.textPrimary,
-                    ),
+                    textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
                     cursorBrush = SolidColor(colors.accentCamel),
-                    modifier = Modifier.fillMaxWidth().height(64.dp)
+                    modifier = Modifier.fillMaxWidth().height(WenwenTokens.Settings.feedbackInputHeight)
                         .semantics { contentDescription = "反馈内容" },
                 )
             }

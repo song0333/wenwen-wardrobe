@@ -77,7 +77,7 @@ fun WenwenPrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.primaryButton,
             contentColor = colors.onPrimaryButton,
-            disabledContainerColor = colors.primaryButton.copy(alpha = 0.4f),
+            disabledContainerColor = colors.primaryButton.copy(alpha = WenwenTokens.Alpha.disabledContainer),
             disabledContentColor = colors.onPrimaryButton,
         ),
         elevation = null,
@@ -228,8 +228,8 @@ fun DemoBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.accentPink.copy(alpha = 0.35f))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
+            .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap)
             .semantics { contentDescription = "演示数据" },
     ) {
         Text("演示", style = WenwenTokens.Typography.label, color = colors.textPrimary)
@@ -244,7 +244,7 @@ fun StatusBadge(label: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.iconBackground)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
     ) {
         Text(label, style = WenwenTokens.Typography.label, color = colors.textSecondary)
     }
@@ -286,16 +286,16 @@ fun SharedComponentsShowcase() {
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
         WenwenSecondaryHeader(title = "共享组件", subtitle = "标题栏、胶囊、卡片、按钮", onBack = {})
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
             WenwenChip(label = "全部", selected = true, onClick = {})
             WenwenChip(label = "上衣", selected = false, onClick = {})
             WenwenChip(label = "通勤", selected = true, onClick = {}, stateStyle = true)
             WenwenChip(label = "日常", selected = false, onClick = {}, stateStyle = true)
         }
         WenwenCard {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
