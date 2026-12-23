@@ -123,7 +123,6 @@ import com.wenwen.wardrobe.ui.tryon.TryOnReadyBanner
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
-import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.tryon.tryOnEntryState
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
@@ -508,7 +507,6 @@ fun WenwenApp(
     // 点收藏/喜欢卡进试穿时所选的那一套（Issue #167/#168）：试穿页
     // 展示所选搭配，不拿今日搭配顶替；离开收藏/喜欢/试穿流程后清掉。
     var tryOnSelectedOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
-    var tryOnLandingMode by remember { mutableStateOf<TryOnViewMode?>(null) }
     var tryOnFinalizeError by remember { mutableStateOf<String?>(null) }
     // 喜欢页真数据（Issue #168）：单独观察喜欢流只认 isLiked，与收藏
     // 双列表不合并；失败单独记保留上一份，重新读取真重订喜欢流与单品流。
@@ -3807,11 +3805,9 @@ fun WenwenApp(
     }
     var tryOnUnseenDoneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var lastMatchTryOnRefreshAt by remember { mutableStateOf(0L) }
-    fun openTryOn(
-        outfit: TodayOutfit,
-        landing: TryOnViewMode? = null,
-    ) {
-        tryOnLandingMode = landing
+    // 试穿单线（Issue #525）：入口只带选定一套，有结果图直接
+    // 显示上身大图，无图进搭配确认，不再带落地分段。
+    fun openTryOn(outfit: TodayOutfit) {
         val itemIds = outfit.items.map { it.id }
         val saved = roomOutfits?.firstOrNull {
             it.deletedAt == null &&
@@ -4028,8 +4024,8 @@ fun WenwenApp(
                 }
             }
         if (outfit != null) {
-            openTryOn(outfit, TryOnViewMode.ON_BODY)
-            // 深链确实落地上身才记 visible（Issue #445）。
+            openTryOn(outfit)
+            // 深链打开试穿页才记 visible（Issue #445）。
             pending.tryOnRecordId?.let { recordId ->
                 tryOnTelemetry.record(
                     AnalyticsEventName.TRYON_VISIBLE,
@@ -4327,16 +4323,13 @@ fun WenwenApp(
                 )
             } else if (route == WenwenRoute.TryOn) {
                 // 试穿生产接线（Issue #170/#233）：只展示带进来的当前套，
-                // 没有所选套才回退今日牌组；有试穿照片才上身就绪，
-                // 没有就分解拼真照片并诚实提示发给 Marley 生成。
+                // 没有所选套才回退今日牌组；单线（Issue #525）有试穿
+                // 照片直接上身大图，没有进搭配确认诚实提示生成。
                 val selectedOutfit = tryOnSelectedOutfit
                 val tryOnIsDemo = demoSession ||
                     (selectedOutfit == null && todayIsDemo)
                 val tryOnOutfits = selectedOutfit?.let { listOf(it) }
                     ?: (todayState as? TodayUiState.Content)?.outfits.orEmpty()
-                val firstTryOnOutfit = tryOnOutfits.firstOrNull()
-                val hasTryOnPhoto = tryOnIsDemo ||
-                    !firstTryOnOutfit?.tryOnPhotoHash.isNullOrBlank()
                 TryOnScreen(
                     onBack = {
                         requestSystemBack()
@@ -4419,11 +4412,6 @@ fun WenwenApp(
                     } else {
                         TryOnUiState.Content(
                             outfits = tryOnOutfits,
-                            initialMode = tryOnLandingMode ?: if (hasTryOnPhoto) {
-                                TryOnViewMode.ON_BODY
-                            } else {
-                                TryOnViewMode.EXPLODED
-                            },
                             // 状态文案跟真实队列状态走（Issue #420 片 2），
                             // 不再注入静态失败文案冒充没接好。
                             initialGeneration = TryOnGenerationState.Ready,
@@ -4786,8 +4774,8 @@ fun WenwenApp(
                                 it.id in tryOnUnseenDoneIds
                         }
                     },
-                    onOpenTryOnEntry = { outfit, entry ->
-                        openTryOn(outfit, entry.landing)
+                    onOpenTryOnEntry = { outfit, _ ->
+                        openTryOn(outfit)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

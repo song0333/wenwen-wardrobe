@@ -19,7 +19,7 @@ data class TodayItem(
     val id: String = "",
     /** 真实照片哈希（Issue #169）；演示单品为空，真实单品缺图也为空走占位。 */
     val photoHash: String? = null,
-    /** 真实品类（Issue #368）：试穿分解层名只按它推导，缺失隐藏层名不按位置猜。 */
+    /** 真实品类（Issue #368）：试穿单品条排序只按它推导，缺失排最后不按位置猜。 */
     val category: Category? = null,
     /** 真实保暖度 1..5（Issue #368）：只读单品正式字段，无数据为空整行隐藏，不编造。 */
     val warmth: Int? = null,

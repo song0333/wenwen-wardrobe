@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 192,
-  "coreGateCount": 64,
+  "expectedImageCount": 190,
+  "coreGateCount": 62,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
     {
@@ -1310,6 +1310,26 @@
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
     },
     {
+      "path": "app/src/test/screenshots/tryon-confirm-dark.png",
+      "producer": "ScreenshotTest.tryOnConfirmDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "issue-525"
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-confirm-light.png",
+      "producer": "ScreenshotTest.tryOnConfirmLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "issue-525"
+    },
+    {
       "path": "app/src/test/screenshots/tryon-consent-dark.png",
       "producer": "ScreenshotTest.tryOnConsentDialogDark",
       "group": "试穿",
@@ -1383,46 +1403,6 @@
       "group": "试穿",
       "theme": "light",
       "riskTags": [],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded-dark.png",
-      "producer": "ScreenshotTest.tryOnExplodedDark",
-      "group": "试穿",
-      "theme": "dark",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded-light.png",
-      "producer": "ScreenshotTest.tryOnExplodedLight",
-      "group": "试穿",
-      "theme": "light",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded4-dark.png",
-      "producer": "ScreenshotTest.tryOnExploded4Dark",
-      "group": "试穿",
-      "theme": "dark",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded4-light.png",
-      "producer": "ScreenshotTest.tryOnExploded4Light",
-      "group": "试穿",
-      "theme": "light",
-      "riskTags": [
-        "core-gate"
-      ],
       "origin": "existing"
     },
     {

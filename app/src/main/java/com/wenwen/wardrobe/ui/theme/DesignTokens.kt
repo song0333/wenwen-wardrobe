@@ -610,7 +610,6 @@ object WenwenTokens {
         // 透明度语义档（Issue #488 第三波，零差异同值承接散 alpha）
         const val museAttentionBadgeAlpha: Float = 0.35f
         // 透明度语义档（Issue #489 第三波，零差异同值承接散 alpha）
-        const val tryOnSegmentedAlpha: Float = 0.55f
         const val tryOnDisplayAlpha: Float = 0.4f
         const val tryOnPrimaryButtonAlpha: Float = 0.45f
         const val tryOnPrimaryButtonTextAlpha: Float = 0.85f
@@ -1084,8 +1083,8 @@ object WenwenTokens {
         val pageBottomPadding: Dp = 4.dp
         val headerSideMargin: Dp = 13.dp
         val headerIconButtonSize: Dp = 18.dp
-        val tryOnSegmentedHeight: Dp = 32.dp
-        val segmentedItemHeight: Dp = 26.dp
+        val itemStripHeight: Dp = 82.dp // 底部单品条高（Issue #525）
+        val itemStripCellWidth: Dp = 60.dp // 单品条格宽，5 件在 335dp 内容区全露
         val displayBadgeSize: Dp = 32.dp
         val displayIconSize: Dp = 18.dp
         val tryOnItemCellHeight: Dp = 18.dp

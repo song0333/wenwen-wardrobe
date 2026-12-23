@@ -12,7 +12,6 @@ import com.wenwen.wardrobe.ui.tryon.TryOnController
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnSavedState
 import com.wenwen.wardrobe.ui.tryon.TryOnSavedStateSaver
-import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,7 +135,6 @@ class ShuffleTryOnSavedStateTest {
 
     @Test fun tryOnGeneratingRestoresAsRetryableFailure() {
         val controller = TryOnController(deck)
-        controller.selectMode(TryOnViewMode.EXPLODED)
         controller.startGeneration()
         val saved = controller.snapshot()
         assertEquals(TryOnSavedState.KIND_GENERATING, saved.generationKind)
@@ -145,12 +143,11 @@ class ShuffleTryOnSavedStateTest {
         restored.restoreSavedState(saved)
         assertFalse(restored.isGenerating)
         assertTrue(restored.generation is TryOnGenerationState.Failed)
-        assertEquals(TryOnViewMode.EXPLODED, restored.mode)
         restored.retryGeneration()
         assertTrue(restored.isGenerating)
     }
 
-    @Test fun tryOnSegmentRestoresAndMismatchedOutfitKeepsGeneration() {
+    @Test fun tryOnLegacySegmentNormalizesAndMismatchedOutfitKeepsGeneration() {
         val saved = TryOnSavedState(
             segment = "LAYERS",
             outfitId = "other-outfit",
@@ -158,24 +155,37 @@ class ShuffleTryOnSavedStateTest {
         )
         val restored = TryOnController(deck)
         restored.restoreSavedState(saved)
-        // 旧保存态图层段映射到分解（Issue #368），不丢搭配
-        assertEquals(TryOnViewMode.EXPLODED, restored.mode)
+        // 旧保存态图层段归一单线（Issue #525），不丢搭配、不恢复生成态
         assertTrue(restored.generation is TryOnGenerationState.Ready)
+    }
+
+    @Test fun tryOnLegacyFailureMessageMigratesExplodedCopy() {
+        // Issue #525 终审：旧版本保存的分解文案恢复时迁移，不再上屏。
+        val saved = TryOnSavedState(
+            segment = "EXPLODED",
+            outfitId = deck.first().id,
+            generationKind = TryOnSavedState.KIND_FAILED,
+            failureMessage = "试穿图没生成成功，先看分解图。",
+        )
+        val restored = TryOnController(deck)
+        restored.restoreSavedState(saved)
+        val failed = restored.generation as TryOnGenerationState.Failed
+        assertEquals("试穿图没生成成功，先看本套单品。", failed.message)
     }
 
     @Test fun tryOnSaverRoundTripsAndUnknownSchemaFallsBack() {
         val saved = TryOnSavedState(
-            segment = TryOnViewMode.EXPLODED.name,
+            segment = "EXPLODED",
             outfitId = "outfit-1",
             generationKind = TryOnSavedState.KIND_FAILED,
             failureMessage = "没生成成功",
         )
         val encoded = with(saverScope) { with(TryOnSavedStateSaver) { save(saved) } }
-        assertEquals(saved, TryOnSavedStateSaver.restore(encoded!!))
+        // 旧分段值经 Saver 恢复归一单线（Issue #525），其余字段原样。
+        assertEquals(saved.copy(segment = "ON_BODY"), TryOnSavedStateSaver.restore(encoded!!))
 
         val restored = TryOnController(deck)
         restored.restoreSavedState(saved.copy(schemaVersion = 99))
-        assertEquals(TryOnViewMode.ON_BODY, restored.mode)
         assertTrue(restored.generation is TryOnGenerationState.Ready)
     }
 }

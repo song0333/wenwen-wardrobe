@@ -123,7 +123,6 @@ import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
-import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
@@ -1286,12 +1285,13 @@ MyOutfitsShot(
         state: TryOnUiState,
         pageState: TryOnPageState? = null,
         optimistic: TryOnOptimisticState? = null,
+        isDemo: Boolean = true,
     ) {
         TryOnScreen(
             onBack = {},
             onNavigate = {},
             initialState = state,
-            isDemo = true,
+            isDemo = isDemo,
             previewPageState = pageState,
             previewOptimistic = optimistic,
         )
@@ -1302,6 +1302,7 @@ MyOutfitsShot(
         phase: TryOnPagePhase,
         remote: TryOnRemoteState,
         failureReason: String? = null,
+        outfitId: String = "demo-1",
     ): TryOnPageState {
         val start = System.currentTimeMillis() - 210_000L
         return TryOnPageState(
@@ -1309,7 +1310,7 @@ MyOutfitsShot(
             record = TryOnRemoteRecord(
                 id = "shot-1",
                 state = remote,
-                outfitId = "demo-1",
+                outfitId = outfitId,
                 enqueuedAtMillis = start,
                 updatedAtMillis = start,
             ),
@@ -1332,28 +1333,29 @@ MyOutfitsShot(
         capture("src/test/screenshots/tryon-content-dark.png")
     }
 
-    @Test fun tryOnExplodedLight() {
+    // Issue #525 单线确认段：无结果图非演示套，人物照占位加底部单品条。
+    @Test fun tryOnConfirmLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.EXPLODED))
+                TryOn(TryOnUiState.Content(tryOnConfirmOutfits()), isDemo = false)
             }
         }
-        capture("src/test/screenshots/tryon-exploded-light.png")
+        capture("src/test/screenshots/tryon-confirm-light.png")
     }
 
-    @Test fun tryOnExplodedDark() {
+    @Test fun tryOnConfirmDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TryOn(TryOnUiState.Content(demoTodayOutfits, initialMode = TryOnViewMode.EXPLODED))
+                TryOn(TryOnUiState.Content(tryOnConfirmOutfits()), isDemo = false)
             }
         }
-        capture("src/test/screenshots/tryon-exploded-dark.png")
+        capture("src/test/screenshots/tryon-confirm-dark.png")
     }
 
-    // Issue #368 用户截图同套回归：4 件乱序进分解，层名按品类、2x2 铺满无空位。
-    private fun tryOnExploded4Outfits() = listOf(
+    // Issue #368 用户截图同套回归数据：4 件乱序，单品条按品类外到内排。
+    private fun tryOnConfirmOutfits() = listOf(
         com.wenwen.wardrobe.ui.today.TodayOutfit(
-            id = "regression-368",
+            id = "confirm-525",
             weatherLine = "",
             reason = "",
             items = listOf(
@@ -1382,42 +1384,16 @@ MyOutfitsShot(
         ),
     )
 
-    @Test fun tryOnExploded4Light() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                TryOn(
-                    TryOnUiState.Content(
-                        tryOnExploded4Outfits(),
-                        initialMode = TryOnViewMode.EXPLODED,
-                    ),
-                )
-            }
-        }
-        capture("src/test/screenshots/tryon-exploded4-light.png")
-    }
-
-    @Test fun tryOnExploded4Dark() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                TryOn(
-                    TryOnUiState.Content(
-                        tryOnExploded4Outfits(),
-                        initialMode = TryOnViewMode.EXPLODED,
-                    ),
-                )
-            }
-        }
-        capture("src/test/screenshots/tryon-exploded4-dark.png")
-    }
-
     @Test fun tryOnGeneratingLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.GENERATING,
                         TryOnRemoteState.CLAIMED,
+                        outfitId = "confirm-525",
                     ),
                 )
             }
@@ -1429,10 +1405,12 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.GENERATING,
                         TryOnRemoteState.CLAIMED,
+                        outfitId = "confirm-525",
                     ),
                 )
             }
@@ -1444,14 +1422,13 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
-                    TryOnUiState.Content(
-                        demoTodayOutfits,
-                        initialMode = TryOnViewMode.EXPLODED,
-                    ),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.FAILED,
                         TryOnRemoteState.FAILED,
                         failureReason = "生成超时，先看本套单品，稍后再重试。",
+                        outfitId = "confirm-525",
                     ),
                 )
             }
@@ -1463,14 +1440,13 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
-                    TryOnUiState.Content(
-                        demoTodayOutfits,
-                        initialMode = TryOnViewMode.EXPLODED,
-                    ),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.FAILED,
                         TryOnRemoteState.FAILED,
                         failureReason = "生成超时，先看本套单品，稍后再重试。",
+                        outfitId = "confirm-525",
                     ),
                 )
             }
@@ -1482,10 +1458,12 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.READY,
                         TryOnRemoteState.LOCAL_PENDING,
+                        outfitId = "confirm-525",
                     ),
                     optimistic = TryOnOptimisticState.SENDING,
                 )
@@ -1498,10 +1476,12 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.READY,
                         TryOnRemoteState.LOCAL_PENDING,
+                        outfitId = "confirm-525",
                     ),
                     optimistic = TryOnOptimisticState.SENDING,
                 )
@@ -1514,10 +1494,12 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.QUEUED,
                         TryOnRemoteState.QUEUED,
+                        outfitId = "confirm-525",
                     ),
                 )
             }
@@ -1529,10 +1511,12 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
-                    TryOnUiState.Content(demoTodayOutfits),
+                    TryOnUiState.Content(tryOnConfirmOutfits()),
+                    isDemo = false,
                     pageState = tryOnShotState(
                         TryOnPagePhase.QUEUED,
                         TryOnRemoteState.QUEUED,
+                        outfitId = "confirm-525",
                     ),
                 )
             }

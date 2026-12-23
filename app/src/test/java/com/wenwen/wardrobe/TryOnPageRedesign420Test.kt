@@ -18,8 +18,8 @@ class TryOnPageRedesign420Test {
     private fun state(phase: TryOnPagePhase) = TryOnPageState(phase = phase)
 
     @Test fun primaryLabelsByPhase() {
-        assertEquals("上身试穿", tryOnPrimaryAction(null).label)
-        assertEquals("好了会切到上身图给你看", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle)
+        assertEquals("开始试穿", tryOnPrimaryAction(null).label)
+        assertEquals("好了会显示上身图", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle)
         assertEquals("去配置", tryOnPrimaryAction(state(TryOnPagePhase.NOT_CONFIGURED)).label)
         assertEquals("更新配置", tryOnPrimaryAction(state(TryOnPagePhase.CONFIG_EXPIRED)).label)
         assertEquals("添加人物照", tryOnPrimaryAction(state(TryOnPagePhase.NO_PERSON_PHOTO)).label)
@@ -29,7 +29,7 @@ class TryOnPageRedesign420Test {
         )
         assertEquals("再试一次", tryOnPrimaryAction(state(TryOnPagePhase.FAILED)).label)
         assertEquals("重新生成", tryOnPrimaryAction(state(TryOnPagePhase.RESULT_READY)).label)
-        assertEquals("上身试穿", tryOnPrimaryAction(state(TryOnPagePhase.CANCELLED)).label)
+        assertEquals("开始试穿", tryOnPrimaryAction(state(TryOnPagePhase.CANCELLED)).label)
     }
 
     @Test fun activePhasesDisablePrimary() {

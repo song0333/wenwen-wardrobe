@@ -8,7 +8,6 @@ import com.wenwen.wardrobe.domain.tryon.UnavailableTryOnRepository
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.ui.tryon.TryOnController
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
-import com.wenwen.wardrobe.ui.tryon.TryOnViewMode
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -58,7 +57,7 @@ class TryOnHonestFailureTest {
         )
         val failure = result as TryOnGenerationResult.Failure
         assertEquals(TryOnFailureReason.UNAVAILABLE, failure.reason)
-        assertTrue(failure.message.contains("上身试穿"))
+        assertTrue(failure.message.contains("开始试穿"))
     }
 
     @Test fun retryCallsRepositoryAgainAndFailureStaysFailed() = runBlocking {
@@ -76,7 +75,6 @@ class TryOnHonestFailureTest {
         }
         val controller = TryOnController(
             outfits = demoTodayOutfits,
-            initialMode = TryOnViewMode.EXPLODED,
             initialGeneration = TryOnGenerationState.Failed("还没生成"),
         )
         repeat(2) {
@@ -94,7 +92,6 @@ class TryOnHonestFailureTest {
                     controller.failGeneration(result.message)
             }
             assertTrue(controller.generation is TryOnGenerationState.Failed)
-            assertEquals(TryOnViewMode.EXPLODED, controller.mode)
         }
         assertEquals(2, calls)
         assertEquals(2, controller.generationCount)
@@ -137,7 +134,7 @@ class TryOnHonestFailureTest {
         val screen = File(sourceRoot(), "ui/tryon/TryOnScreen.kt").readText()
         val retryStart = screen.indexOf("fun retryLegacyGeneration()")
         assertTrue("应有失败动作入口", retryStart >= 0)
-        assertTrue("手动退路底部小字", "手动发给 Marley（队列不可用时）" in screen)
+        assertTrue("手动退路入口保留", "手动发给 Marley" in screen)
         val retrySegment = screen.substring(
             retryStart,
             minOf(screen.length, retryStart + 7000),

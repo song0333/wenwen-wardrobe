@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +36,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +68,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -118,9 +116,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * 04 试穿页（Issue #438 单一动态状态区）：分段控件上身分解、
- * 单品自适应网格展示、一个动态状态与动作区。无底部导航。
- * 点生成立即乐观反馈正在发送，完成落库后自动切上身；
+ * 04 试穿页（Issue #525 单线）：搭配确认（人物照大图+单品条）
+ * →生成中（单一动态状态区真实状态）→上身大图+底部单品条，
+ * 无分段切换、无分解页。无底部导航。
+ * 点生成立即乐观反馈正在发送，完成落库后直接显示上身大图；
  * 状态文案不暴露后端，手动发送收进菜单与失败次动作。
  * 演示数据带演示标签。
  */
@@ -1123,12 +1122,12 @@ private fun TryOnContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    // Issue #188：分段恢复，生成中杀进程回来落可重试失败不永久转圈。
+    // Issue #188：保存态恢复，生成中杀进程回来落可重试失败不永久转圈。
     var savedState by rememberSaveable(stateSaver = TryOnSavedStateSaver) {
         mutableStateOf(TryOnSavedState())
     }
     val controller = remember(state) {
-        TryOnController(state.outfits, state.initialMode, state.initialGeneration).also {
+        TryOnController(state.outfits, state.initialGeneration).also {
             if (!savedState.isDefault) it.restoreSavedState(savedState)
         }
     }
@@ -1168,49 +1167,56 @@ private fun TryOnContent(
         legacyFailedMessage = legacyFailed?.message,
     )
 
-    // 完成自动切上身（Issue #438）：只在结果落库且本套能显示图后
-    // 边沿触发一次；进页已完成不拽人，手动切回分解不反复拽回。
+    // 图片解码统一在内容层判定（Issue #525 终审）：来源存在但
+    // bitmap 未就绪是加载中，不进确认区、不清红点、不重复人物照行。
+    val useDemoPhoto = isDemo && outfit.id == "demo-1"
+    val importedBitmap = rememberAsyncPhotoByFile(
+        photoHash = null,
+        file = importedResult?.second,
+        variant = PhotoVariant.Main1600,
+    )
+    val tryOnBitmap = rememberItemPhoto(
+        if (useDemoPhoto) null else outfit.tryOnPhotoHash,
+        tryOnPhotoFileFor,
+    )
+    val personBitmap = rememberAsyncPhotoByFile(
+        photoHash = null,
+        file = if (hasPersonPhoto) personPhotoFile else null,
+        variant = PhotoVariant.Main1600,
+    )
+    val resultSourceExists = useDemoPhoto || importedResult != null ||
+        !outfit.tryOnPhotoHash.isNullOrBlank()
+    val resultImageVisible = useDemoPhoto || importedBitmap != null ||
+        tryOnBitmap != null
+
+    // 结果可见清红点（Issue #438/#525 终审）：完成身份绑定实际
+    // 显示的图片来源，旧图可见不清新结果红点；换套跨解码等待
+    // 保留身份，bitmap 迟到不误清。边沿逻辑在 TryOnResultSeenTracker。
     val doneRecordId = pageState?.record?.takeIf {
         it.state == TryOnRemoteState.DONE &&
             (it.outfitId == null || it.outfitId == outfit.id)
     }?.id
-    val doneKey = doneRecordId?.takeIf {
-        importedResult?.first?.id == it || !outfit.tryOnPhotoHash.isNullOrBlank()
-    } ?: importedResult?.first?.id
-    var autoSwitchInitialized by remember(state) { mutableStateOf(false) }
-    var lastAutoSwitchedKey by rememberSaveable(state) {
-        mutableStateOf<String?>(null)
+    val candidateKey = when {
+        doneRecordId != null && (importedResult?.first?.id == doneRecordId ||
+            !outfit.tryOnPhotoHash.isNullOrBlank()) -> doneRecordId
+        else -> importedResult?.first?.id
     }
-    var previousAutoSwitchOutfitId by remember(state) {
-        mutableStateOf<String?>(null)
+    val visibleKey = when {
+        candidateKey == null -> null
+        importedResult?.first?.id == candidateKey ->
+            candidateKey.takeIf { importedBitmap != null }
+        // 完成图在已保存照片里：导入图正占屏时不算看到完成图。
+        else -> candidateKey.takeIf {
+            importedBitmap == null && (useDemoPhoto || tryOnBitmap != null)
+        }
     }
-    LaunchedEffect(doneKey, outfit.id) {
-        val outfitChanged = previousAutoSwitchOutfitId != null &&
-            previousAutoSwitchOutfitId != outfit.id
-        previousAutoSwitchOutfitId = outfit.id
-        if (!autoSwitchInitialized) {
-            autoSwitchInitialized = true
-            if (doneKey != null) {
-                lastAutoSwitchedKey = doneKey
-                if (controller.mode == TryOnViewMode.ON_BODY) {
-                    onResultSeen(doneKey)
-                }
-            }
-            return@LaunchedEffect
-        }
-        // 换到已有旧结果的套不拽人，只认同套完成边沿。
-        if (outfitChanged) {
-            if (doneKey != null) lastAutoSwitchedKey = doneKey
-            return@LaunchedEffect
-        }
-        if (doneKey != null && doneKey != lastAutoSwitchedKey) {
-            lastAutoSwitchedKey = doneKey
-            if (controller.mode == TryOnViewMode.EXPLODED) {
-                controller.selectMode(TryOnViewMode.ON_BODY)
-                version++
-            }
-            onResultSeen(doneKey)
-        }
+    val resultSeenTracker = remember(state) { TryOnResultSeenTracker() }
+    LaunchedEffect(outfit.id, candidateKey, visibleKey, resultSourceExists) {
+        resultSeenTracker.onFrame(
+                outfit.id, candidateKey, visibleKey,
+                sourceExists = resultSourceExists,
+            )
+            ?.let { onResultSeen(it) }
     }
 
     fun retryLegacyGeneration() {
@@ -1262,34 +1268,34 @@ private fun TryOnContent(
     }
 
     Column(modifier = modifier) {
-        TryOnSegmented(
-            mode = controller.mode,
-            onSelect = {
-                controller.selectMode(it)
-                version++
-                // 手动切到上身看到图，清红点（Issue #438）。
-                if (it == TryOnViewMode.ON_BODY && doneKey != null) {
-                    onResultSeen(doneKey)
-                }
-            },
-        )
-        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
-        // 展示区占剩余高度：7 件以上在区内滚动，状态区与主按钮
-        // 固定底部不被顶走（Issue #420 片 2）。
+        // 展示区占剩余高度（Issue #525 单线）：有结果图显示上身
+        // 大图，无图显示搭配确认区（人物照大图或诚实占位）；
+        // 单品条常驻展示区下方，状态区与主按钮固定底部。
         TryOnDisplay(
             outfit = outfit,
-            mode = controller.mode,
             isDemo = isDemo,
-            hasPersonalPhoto = state.hasPersonalPhoto,
-            useDemoPhoto = isDemo && outfit.id == "demo-1",
-            photoFileFor = photoFileFor,
+            hasPersonalPhoto = hasPersonPhoto,
+            onPersonPhotoClick = onPersonPhotoClick,
+            useDemoPhoto = useDemoPhoto,
             tryOnPhotoFileFor = tryOnPhotoFileFor,
             importedResultFile = importedResult?.second,
+            importedBitmap = importedBitmap,
+            tryOnBitmap = tryOnBitmap,
+            personBitmap = personBitmap,
+            resultSourceExists = resultSourceExists,
             onOpenFullscreen = onOpenFullscreen,
-            onItemClick = { item -> onOpenItem(item.id) },
             modifier = Modifier.weight(1f),
         )
-        if (onPersonPhotoClick != null) {
+        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
+        TryOnItemStrip(
+            items = outfit.items,
+            useDemoPhoto = useDemoPhoto,
+            photoFileFor = photoFileFor,
+            onItemClick = { item -> onOpenItem(item.id) },
+        )
+        // 人物照行只在已有结果图时保留（重新生成前换照入口）；
+        // 确认区大图本身就是预览/更换入口，不重复一行（Issue #525）。
+        if (onPersonPhotoClick != null && resultImageVisible) {
             PersonPhotoRow(
                 file = personPhotoFile,
                 hasPhoto = hasPersonPhoto,
@@ -1422,121 +1428,44 @@ private fun TryOnContent(
 private fun TryOnController.currentIndexIsLast(): Boolean =
     pageLabel.substringBefore(" /").toInt() >= outfitCount
 
-/** 分段控件两段：上身、分解。外框高 32dp、选中胶囊 26dp；
- * 选中亮色蜜桃粉胶囊、暗色奶油胶囊，触摸区 44dp 不裁切。 */
-@Composable
-private fun TryOnSegmented(mode: TryOnViewMode, onSelect: (TryOnViewMode) -> Unit) {
-    val colors = LocalWenwenColors.current
-    val isDark = colors == WenwenTokens.darkColors
-    Box(
-        modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WenwenTokens.TryOn.tryOnSegmentedHeight)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(colors.surface),
-        )
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
-        ) {
-            TryOnViewMode.entries.forEach { entry ->
-                val selected = entry == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(entry) }
-                        .semantics {
-                            role = Role.Button
-                            this.selected = selected
-                            contentDescription =
-                                if (selected) "${entry.label}，已选中" else entry.label
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WenwenTokens.Spacing.miniGap)
-                            .height(WenwenTokens.TryOn.segmentedItemHeight)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .then(
-                                if (selected) {
-                                    Modifier.background(
-                                        if (isDark) colors.primaryButton else colors.accentPink.copy(alpha = WenwenTokens.Alpha.tryOnSegmentedAlpha),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            entry.label,
-                            style = WenwenTokens.Typography.styleTagChipText.copy(fontWeight = if (selected) {
-                                    FontWeight.SemiBold
-                                } else {
-                                    FontWeight.Normal
-                                }),
-                            color = when {
-                                selected && isDark -> colors.onPrimaryButton
-                                selected -> colors.textPrimary
-                                else -> colors.textSecondary
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
- * 展示区（Issue #420 片 2 减法）：删分类胶囊、爱心、全屏、
- * 标题胶囊与外层大卡片嵌套。没有上身图时直接铺单品自适应
- * 网格，照片加一行小字名称；有上身图时整区只放试穿图，
- * 照片不变暗，演示标签保留明示。
+ * 展示区（Issue #525 单线）：有试穿图整区只放上身大图，
+ * 照片不变暗，演示标签保留明示；没有试穿图是搭配确认区，
+ * 人物照大图（点按预览或更换）或诚实占位，不冒充结果图，
+ * 单品在展示区下方单品条确认，不再有分解网格。
  */
 @Composable
 private fun TryOnDisplay(
     outfit: TodayOutfit,
-    mode: TryOnViewMode,
     isDemo: Boolean,
     hasPersonalPhoto: Boolean,
+    onPersonPhotoClick: (() -> Unit)? = null,
     useDemoPhoto: Boolean,
-    photoFileFor: (String) -> File? = { null },
-    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    tryOnPhotoFileFor: (String) -> File? = { null },
     importedResultFile: File? = null,
+    importedBitmap: ImageBitmap? = null,
+    tryOnBitmap: ImageBitmap? = null,
+    personBitmap: ImageBitmap? = null,
+    resultSourceExists: Boolean = false,
     onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
-    onItemClick: (TodayItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充。
-    val importedBitmap = importedResultFile?.let { file ->
-        rememberAsyncPhotoByFile(photoHash = null, file = file, variant = PhotoVariant.Main1600)
-    }
-    val tryOnBitmap = if (useDemoPhoto) {
-        null
-    } else {
-        rememberItemPhoto(outfit.tryOnPhotoHash, tryOnPhotoFileFor)
-    }
-    val hasTryOnImage = useDemoPhoto || importedBitmap != null || tryOnBitmap != null
-    val showImage = mode == TryOnViewMode.ON_BODY && hasTryOnImage
+    // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充；
+    // 来源存在但 bitmap 未就绪是加载中，不误进确认区（Issue #525 终审）。
+    val showImage = useDemoPhoto || importedBitmap != null || tryOnBitmap != null
+    val resultLoading = !showImage && resultSourceExists
     Box(
         modifier = modifier
             .fillMaxWidth()
             .semantics {
                 contentDescription = when {
                     showImage -> "试穿效果，共 ${outfit.items.size} 件单品"
-                    hasPersonalPhoto -> "本套单品照片，共 ${outfit.items.size} 件"
-                    else -> "本套单品照片，共 ${outfit.items.size} 件。" +
-                        "还没有上身图，点上身试穿生成"
+                    resultLoading -> "试穿图正在打开，共 ${outfit.items.size} 件单品"
+                    hasPersonalPhoto -> "搭配确认，共 ${outfit.items.size} 件单品，" +
+                        "人物照已选"
+                    else -> "搭配确认，共 ${outfit.items.size} 件单品。" +
+                        "还没有人物照，选好后点开始试穿生成"
                 }
             },
     ) {
@@ -1640,32 +1569,118 @@ private fun TryOnDisplay(
                     }
                 }
             }
+        } else if (resultLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(WenwenTokens.Radius.cardLarge)
+                    .background(colors.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "试穿图正在打开…",
+                    style = WenwenTokens.Typography.bodyTight,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
         } else {
-            TryOnItemGrid(
-                items = outfit.items,
-                useDemoPhoto = useDemoPhoto,
-                photoFileFor = photoFileFor,
-                onItemClick = onItemClick,
-                modifier = Modifier.fillMaxSize(),
-            )
+            // 搭配确认区（Issue #525）：人物照大图点按预览或更换，
+            // 没有人物照诚实占位并给添加入口，不用单品网格顶替。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(WenwenTokens.Radius.cardLarge)
+                    .background(colors.surface)
+                    .then(
+                        if (onPersonPhotoClick != null) {
+                            Modifier.clickable { onPersonPhotoClick() }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .semantics {
+                        if (onPersonPhotoClick != null) {
+                            role = Role.Button
+                            contentDescription = if (hasPersonalPhoto) {
+                                "人物照已选，点按预览或更换"
+                            } else {
+                                "还没有人物照，点按添加"
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (personBitmap != null) {
+                    Image(
+                        bitmap = personBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(WenwenTokens.Spacing.looseGap)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.imageBadgeBackground)
+                            .padding(
+                                horizontal = WenwenTokens.Spacing.inlineGap,
+                                vertical = WenwenTokens.Spacing.tinyGap,
+                            ),
+                    ) {
+                        Text(
+                            "人物照 · 点按更换",
+                            style = WenwenTokens.Typography.labelLine,
+                            color = WenwenTokens.lightColors.onPrimaryButton,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(
+                            WenwenTokens.Spacing.compactGap,
+                        ),
+                        modifier = Modifier.padding(
+                            horizontal = WenwenTokens.Spacing.pageMargin,
+                        ),
+                    ) {
+                        Text(
+                            if (hasPersonalPhoto) "人物照正在打开…" else "还没有人物照",
+                            style = WenwenTokens.Typography.bodyTight,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                        )
+                        Text(
+                            when {
+                                hasPersonalPhoto -> "生成时用这张，点按预览或更换"
+                                onPersonPhotoClick != null -> "点按添加，生成时用这张"
+                                else -> "选好人物照，就能开始试穿"
+                            },
+                            style = WenwenTokens.Typography.captionRelaxed,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * 单品自适应网格（Issue #420 片 2）：行规则见 tryOnGridRows，
- * 5 件上行大图下行小图，7 件以上区内滚动三列小图。
- * 排列按外到内，同层保持搭配原序。
+ * 底部单品条（Issue #525）：确认、生成中、结果三段常驻，
+ * 横向滚动不截断，排列按外到内，点格子进单品详情。
  */
 @Composable
-private fun TryOnItemGrid(
+private fun TryOnItemStrip(
     items: List<TodayItem>,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
     onItemClick: (TodayItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val sorted = sortedTryOnItems(items)
     // key 在排序前与单品绑定（Issue #385），空 id 不用排序后下标兜底。
     val keyedSorted = items.zip(tryOnItemKeys(items))
         .sortedBy { (item, _) -> tryOnLayerOrder(item.category) }
@@ -1673,61 +1688,27 @@ private fun TryOnItemGrid(
     fun demoIndex(item: TodayItem): Int =
         items.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
             .takeIf { it >= 0 } ?: items.indexOf(item)
-    @Composable
-    fun Cell(item: TodayItem, modifier: Modifier) {
-        TryOnItemCell(
-            item = item,
-            index = demoIndex(item),
-            useDemoPhoto = useDemoPhoto,
-            photoFileFor = photoFileFor,
-            onClick = { onItemClick(item) },
-            modifier = modifier,
-        )
-    }
-    val rows = tryOnGridRows(
-        itemCount = sorted.size,
-        hasOuter = sorted.any { it.category == com.wenwen.wardrobe.domain.model.Category.OUTERWEAR },
-    )
-    if (rows.isEmpty()) {
-        // 7 件以上：展示区内滚动，状态区与主按钮固定底部。
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-            verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
-        ) {
-            items(
-                keyedSorted,
-                key = { (_, key) -> key },
-                contentType = { WenwenLazyContentType.ITEM_CARD },
-            ) { (item, _) ->
-                Cell(item, Modifier.fillMaxWidth().aspectRatio(0.72f))
-            }
-        }
-        return
-    }
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(WenwenTokens.TryOn.itemStripHeight),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        var offset = 0
-        rows.forEachIndexed { rowIndex, count ->
-            val rowItems = sorted.subList(offset, offset + count)
-            offset += count
-            // 5 件上行大图、3 件有外层上行大图，行高权重拉开。
-            val rowWeight = when {
-                sorted.size == 5 && rowIndex == 0 -> 1.35f
-                sorted.size == 3 && count == 1 -> 1.2f
-                else -> 1f
-            }
-            Row(
-                modifier = Modifier.weight(rowWeight),
-                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-            ) {
-                rowItems.forEach { item ->
-                    Cell(item, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
+        items(
+            keyedSorted,
+            key = { (_, key) -> key },
+            contentType = { WenwenLazyContentType.ITEM_CARD },
+        ) { (item, _) ->
+            TryOnItemCell(
+                item = item,
+                index = demoIndex(item),
+                useDemoPhoto = useDemoPhoto,
+                photoFileFor = photoFileFor,
+                onClick = { onItemClick(item) },
+                modifier = Modifier
+                    .width(WenwenTokens.TryOn.itemStripCellWidth)
+                    .fillMaxHeight(),
+            )
         }
     }
 }
@@ -1891,14 +1872,13 @@ private fun TryOnDarkPreview() {
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
-private fun TryOnExplodedPreview() {
+private fun TryOnConfirmPreview() {
     WenwenWardrobeTheme(darkTheme = false) {
         TryOnScreen(
             onBack = {},
             onNavigate = {},
             initialState = TryOnUiState.Content(
-                demoTodayOutfits,
-                initialMode = TryOnViewMode.EXPLODED,
+                demoTodayOutfits.drop(1),
             ),
             isDemo = true,
         )
@@ -1907,14 +1887,13 @@ private fun TryOnExplodedPreview() {
 
 @Preview(widthDp = 361, heightDp = 800, showBackground = true)
 @Composable
-private fun TryOnExplodedDarkPreview() {
+private fun TryOnConfirmDarkPreview() {
     WenwenWardrobeTheme(darkTheme = true) {
         TryOnScreen(
             onBack = {},
             onNavigate = {},
             initialState = TryOnUiState.Content(
-                demoTodayOutfits,
-                initialMode = TryOnViewMode.EXPLODED,
+                demoTodayOutfits.drop(1),
             ),
             isDemo = true,
         )
