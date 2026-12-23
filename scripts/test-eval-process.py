@@ -52,9 +52,19 @@ sha = "a" * 40
 comments = [{"body": f"codex 终审 head {sha} 建议合并"},
             {"body": "普通评论"},
             {"body": f"codex 不可合入 head {'b' * 40}"}]
-rounds = ep.codex_rounds(comments)
-check("codex rounds counted", rounds["value"]["rounds"] == 2, str(rounds))
-check("codex no marker unknown", ep.codex_rounds([{"body": "hi"}])["value"] is None)
+rounds = ep.codex_rounds(comments, sha)
+check("codex rounds bound to head only",
+      rounds["value"]["rounds"] == 1 and rounds["value"]["stale_rounds"] == 1,
+      str(rounds))
+check("codex stale only unknown",
+      ep.codex_rounds(comments, "c" * 40)["value"] is None)
+check("codex no marker unknown", ep.codex_rounds([{"body": "hi"}], sha)["value"] is None)
+check("files query failure screenshot unknown",
+      ep.pr_metrics({"number": 2, "title": "t", "head": {"sha": sha},
+                     "base": {"sha": "b" * 40}, "body": ""},
+                    [], [], [], [], None)["screenshot_unrelated"]["value"] is None)
+check("files query failure evidence unknown",
+      ep.evidence_completeness(sha, "b" * 40, "", None)["value"] is None)
 
 body = ("Closes #1\nProject https://github.com/users/song0333/projects/1\n"
         "<!-- pr-evidence:start -->\npreflight-receipt: head=" + sha +

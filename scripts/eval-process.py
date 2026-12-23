@@ -99,23 +99,35 @@ def head_count(timeline):
                  "事件不全时为下限，读作 ≥")
 
 
-def codex_rounds(comments):
-    """Count bound-head codex verdicts recorded in PR comments."""
+def codex_rounds(comments, head=""):
+    """Count codex verdicts bound to the current head in PR comments.
+
+    Verdicts recorded against older heads are stale: counted separately,
+    never as current-head rounds. A verdict without a full SHA cannot
+    be bound and is stale by definition.
+    """
     if comments is None:
         return unknown("评论查询失败")
-    rounds = []
+    bound, stale = [], 0
     for comment in comments:
         body = comment.get("body") or ""
-        if CODEX_MARKER.search(body) and CODEX_VERDICT.search(body):
-            sha = SHA_RE.search(body)
-            rounds.append(sha.group(0)[:12] if sha else "no-sha")
-    if not rounds:
-        return unknown("评论中无 codex 终审标记（不数普通评论）")
-    return known({"rounds": len(rounds), "heads": rounds})
+        if not (CODEX_MARKER.search(body) and CODEX_VERDICT.search(body)):
+            continue
+        shas = SHA_RE.findall(body)
+        if head and head in shas:
+            bound.append(head[:12])
+        else:
+            stale += 1
+    if not bound:
+        return unknown(f"评论中无绑当前 head 的 codex 终审标记"
+                       f"（旧 head 或无 SHA 的过期结论 {stale} 条不计）")
+    return known({"rounds": len(bound), "heads": bound, "stale_rounds": stale})
 
 
 def evidence_completeness(head, base, body, changed):
     """Four evidence items; preflight anchor judged by compliance-audit."""
+    if changed is None:
+        return unknown("PR 文件列表查询失败，证据分类不可判")
     spec = importlib.util.spec_from_file_location(
         "compliance_audit", ROOT / "scripts" / "compliance-audit.py")
     audit = importlib.util.module_from_spec(spec)
@@ -162,15 +174,16 @@ def pr_metrics(pr, check_runs, workflow_runs, timeline, comments, changed):
         "ci_first_green_minutes": ci_first_green(pr.get("created_at"), check_runs or []),
         "ci_reruns": ci_reruns(workflow_runs),
         "heads": head_count(timeline),
-        "codex_rounds": codex_rounds(comments),
+        "codex_rounds": codex_rounds(comments, (pr.get("head") or {}).get("sha", "")),
         "rebases": unknown("提交图推断不可靠，影子期不启用；有可靠标记再开"),
         "evidence": evidence_completeness(
             (pr.get("head") or {}).get("sha", ""),
             (pr.get("base") or {}).get("sha", ""), body, changed),
         "escaped_defects": known(0, "无指认不猜；合入后 bug 指认引入 PR 时手工登记"),
         "screenshot_unrelated": screenshot_unrelated(
-            changed, sum(1 for p in (changed or [])
-                         if p.startswith("app/src/test/screenshots/"))),
+            changed, None if changed is None else sum(
+                1 for p in changed
+                if p.startswith("app/src/test/screenshots/"))),
     }
 
 
@@ -271,7 +284,7 @@ def fetch_pr(repo, number):
         (checks or {}).get("check_runs") if checks else [],
         (runs or {}).get("workflow_runs") if runs else None,
         timeline, comments,
-        [f["filename"] for f in files] if files else [])
+        [f["filename"] for f in files] if files is not None else None)
 
 
 def queue_hygiene(repo):
