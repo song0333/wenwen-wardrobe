@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
+import com.wenwen.wardrobe.data.settings.ExternalOpenRouteRequest
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.photo.PhotoStores
 import com.wenwen.wardrobe.data.repository.RoomItemRepository
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
 
     // 通知直达请求（Issue #238）：序号加路由，冷启读启动 Intent，
     // 热启 onNewIntent 递增序号；宿主消费后不重放。
-    private var openRouteRequest by mutableStateOf<Pair<Long, String>?>(null)
+    private var openRouteRequest by mutableStateOf<ExternalOpenRouteRequest?>(null)
 
     private fun captureOpenRoute(intent: Intent?) {
         val route = NotificationOpenRoute.parse(
@@ -46,7 +47,16 @@ class MainActivity : ComponentActivity() {
         val requestId = intent?.getLongExtra(
             NotificationOpenRoute.EXTRA_REQUEST_ID, 0L,
         )?.takeIf { it > 0L } ?: System.currentTimeMillis()
-        openRouteRequest = requestId to route
+        openRouteRequest = ExternalOpenRouteRequest(
+            requestId = requestId,
+            route = route,
+            tryOnRecordId = intent?.getStringExtra(
+                NotificationOpenRoute.EXTRA_TRYON_RECORD_ID,
+            ),
+            tryOnOutfitId = intent?.getStringExtra(
+                NotificationOpenRoute.EXTRA_TRYON_OUTFIT_ID,
+            ),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

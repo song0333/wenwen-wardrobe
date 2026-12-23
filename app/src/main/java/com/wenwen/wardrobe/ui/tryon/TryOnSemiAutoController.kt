@@ -392,6 +392,41 @@ class TryOnSemiAutoController(
     /** 已看到上身图，清除红点（Issue #438）。 */
     fun markDoneSeen(requestId: String) = store.markDoneSeen(requestId)
 
+    /** 已弹过完成通知的请求 id（Issue #446 去重，与红点分开记账）。 */
+    fun notifiedDoneIds(): Set<String> = store.loadNotifiedDoneIds()
+
+    /** 记一笔完成通知已弹；true 为首次，false 为此前已弹过。 */
+    fun markDoneNotified(requestId: String): Boolean =
+        store.markDoneNotified(requestId)
+
+    /** 服务端限流下限（Retry-After），完成 watcher 不查得比它更密。 */
+    fun pollFloorMillis(): Long = synchronized(lock) { pollFloorMillis }
+
+    /**
+     * 取走并清空限流下限（Issue #446）：watcher 已经按下限等过
+     * 一轮，旧下限不残留到后续轮次，恢复后回约 5 秒监听。
+     */
+    fun consumePollFloorMillis(): Long = synchronized(lock) {
+        val floor = pollFloorMillis
+        pollFloorMillis = 0L
+        floor
+    }
+
+    /**
+     * 结果图是否已落本机可打开（Issue #446）：手动队列同 id 记录
+     * 已 done 且结果文件在。未落库不弹完成通知，深链不落空页。
+     */
+    fun hasLocalResult(requestId: String): Boolean {
+        val request = queueStore.load().firstOrNull { it.id == requestId }
+            ?: return false
+        val relativePath = request.resultPath ?: return false
+        return File(queueStore.resultsDir.parentFile, relativePath).isFile
+    }
+
+    /** 记录属于哪套搭配（完成通知深链用），对不上返回空不猜。 */
+    fun outfitIdForRecord(record: TryOnRemoteRecord): String? =
+        outfitIdOf(record, queueStore.load().associateBy { it.id })
+
     /** 发送中取消意图落盘（Issue #438）：离页/杀进程后刷新执行。 */
     fun markCancelIntent(outfitId: String, nowMillis: Long, sendSeq: Long = 0L) =
         store.markCancelIntent(outfitId, nowMillis, sendSeq)
@@ -1114,7 +1149,16 @@ class TryOnSemiAutoController(
      * 刷新全部待处理请求，合并轮询，一条一条查但共用一个定时器。
      * 顺带重试待删缓存标记；手动刷新清退避，自动轮询按退避计数拉长间隔。
      */
-    fun refreshAll(nowMillis: Long, manual: Boolean = false): List<Outcome> =
+    fun refreshAll(
+        nowMillis: Long,
+        manual: Boolean = false,
+        /**
+         * 完成 watcher 的 5 秒轮询不计入页内退避（Issue #446）：
+         * 不然离页查几轮，回页内轮询间隔被顶到几分钟。
+         * 限流下限照常记录，watcher 自己遵守。
+         */
+        trackPollBackoff: Boolean = true,
+    ): List<Outcome> =
         synchronized(lock) {
             if (manual) {
                 pollStreak = 0
@@ -1162,12 +1206,14 @@ class TryOnSemiAutoController(
                 store.recordFor(it.id)?.state != before[it.id]
             }
             val failed = outcomes.any { it is Outcome.Failed }
-            when {
-                changed && !failed -> {
-                    pollStreak = 0
-                    pollFloorMillis = 0L
+            if (trackPollBackoff) {
+                when {
+                    changed && !failed -> {
+                        pollStreak = 0
+                        pollFloorMillis = 0L
+                    }
+                    records.isNotEmpty() -> pollStreak++
                 }
-                records.isNotEmpty() -> pollStreak++
             }
             outcomes
         }

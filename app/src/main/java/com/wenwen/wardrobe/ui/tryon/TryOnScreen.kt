@@ -1,6 +1,9 @@
 package com.wenwen.wardrobe.ui.tryon
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +76,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPagePhase
 import com.wenwen.wardrobe.data.tryon.TryOnPageState
@@ -645,8 +649,11 @@ fun TryOnScreen(
             reloadSemi()
         }
     }
-    /** 主按钮点击同步乐观反馈（Issue #438，≤200ms 首帧）。 */
-    fun onPrimaryClicked() {
+    // 完成通知权限（Issue #446）：首次点生成且未授予未问过时先
+    // 说明一次，两个选项都继续生成；问过永不自动再弹，拒绝靠
+    // 页内状态与入口红点。与设置页提醒问询分开记账。
+    var showNotificationAsk by remember { mutableStateOf(false) }
+    fun proceedPrimaryClicked() {
         if (semiAutoVm.onPrimaryClicked(
                 currentOutfit?.id,
                 System.currentTimeMillis(),
@@ -654,6 +661,49 @@ fun TryOnScreen(
         ) {
             requestSemiUpload()
         }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        // 同意或拒绝都继续生成，权限不阻塞试穿。
+        proceedPrimaryClicked()
+    }
+    fun markNotificationAsked() {
+        context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+            .edit().putBoolean("tryon-notification-asked", true).apply()
+    }
+    /** 主按钮点击同步乐观反馈（Issue #438，≤200ms 首帧）。 */
+    fun onPrimaryClicked() {
+        // 权限说明在乐观反馈之前：弹窗期间不假装已经发送。
+        val granted = context.checkSelfPermission(
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        val askedBefore = context.getSharedPreferences(
+            "settings-ui", Context.MODE_PRIVATE,
+        ).getBoolean("tryon-notification-asked", false)
+        if (semiAuto != null &&
+            TryOnCompletionLogic.shouldAskPermission(granted, askedBefore)
+        ) {
+            showNotificationAsk = true
+        } else {
+            proceedPrimaryClicked()
+        }
+    }
+    if (showNotificationAsk) {
+        TryOnNotificationAskDialog(
+            onAllow = {
+                showNotificationAsk = false
+                markNotificationAsked()
+                notificationPermissionLauncher.launch(
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            },
+            onSkip = {
+                showNotificationAsk = false
+                markNotificationAsked()
+                proceedPrimaryClicked()
+            },
+        )
     }
     if (semiAutoVm.showPersonPreview && semiAuto != null) {
         PersonPhotoPreviewDialog(
