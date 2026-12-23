@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,8 +44,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.ItemPhoto
@@ -123,7 +120,7 @@ internal fun WardrobeLongPressPreview(
                 .fillMaxWidth()
                 .clip(WenwenTokens.Radius.cardLarge)
                 .background(colors.pageBackground)
-                .padding(16.dp)
+                .padding(WenwenTokens.Spacing.contentGap)
                 .semantics {
                     contentDescription = "${entry.name}预览，第 ${currentIndex + 1} 张，" +
                         "共 ${displayPhotos.size} 张"
@@ -180,7 +177,7 @@ internal fun WardrobeLongPressPreview(
                             painter = painterResource(R.drawable.ic_more),
                             contentDescription = null,
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(WenwenTokens.WardrobePreview.actionIconSize),
                         )
                     }
                     DropdownMenu(
@@ -237,12 +234,12 @@ internal fun WardrobeLongPressPreview(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .height(WenwenTokens.WardrobePreview.photoHeight)
+                    .clip(WenwenTokens.Radius.cardMedium)
                     .background(colors.productCardBackground),
             ) {
                 HorizontalPager(
@@ -274,9 +271,9 @@ internal fun WardrobeLongPressPreview(
                                     painter = painterResource(R.drawable.ic_dress),
                                     contentDescription = null,
                                     tint = colors.accentCamel,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                                 Text(
                                     if (photosLoaded) {
                                         "这张照片暂不可用"
@@ -293,38 +290,34 @@ internal fun WardrobeLongPressPreview(
                 if (displayPhotos.size > 1) {
                     Text(
                         "${currentIndex + 1} / ${displayPhotos.size}",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 12.sp, lineHeight = 16.sp,
-                        ),
+                        style = WenwenTokens.Typography.imageBadgeLine,
                         color = colors.onImageBadge,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(12.dp)
+                            .padding(WenwenTokens.Spacing.cardGap)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(colors.imageBadgeBackground)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
                     )
                 }
                 current.caption?.takeIf { it.isNotBlank() }?.let { caption ->
                     Text(
                         caption,
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 12.sp, lineHeight = 16.sp,
-                        ),
+                        style = WenwenTokens.Typography.imageBadgeLine,
                         color = colors.onImageBadge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(12.dp)
+                            .padding(WenwenTokens.Spacing.cardGap)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(colors.imageBadgeBackground)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
                     )
                 }
             }
             if (photosFailed) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -342,8 +335,8 @@ internal fun WardrobeLongPressPreview(
             }
             val previewTags = entry.tags.filter { it.isNotBlank() }.take(3)
             if (previewTags.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
                     previewTags.forEach { tag ->
                         Text(
                             tag,
@@ -352,15 +345,15 @@ internal fun WardrobeLongPressPreview(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .heightIn(min = 32.dp)
+                                .heightIn(min = WenwenTokens.WardrobePreview.tagMinHeight)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.iconBackground)
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.chipGap),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             WenwenPrimaryButton(
                 text = "查看详情",
                 onClick = onOpenDetail,
@@ -372,7 +365,7 @@ internal fun WardrobeLongPressPreview(
         Box(
             modifier = Modifier.fillMaxSize()
                 .background(colors.pageBackground)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = WenwenTokens.Spacing.sectionGap),
             contentAlignment = Alignment.Center,
         ) { previewContent() }
     } else {

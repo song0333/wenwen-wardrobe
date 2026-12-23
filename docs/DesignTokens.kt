@@ -224,6 +224,39 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 衣橱/收藏字号语义档（Issue #486 第三波 E2 第一片，零差异
+        // 同值承接裸 copy）：搜索占位与筛选胶囊、网格单品名、筛选
+        // 计数角标、预览图片标注、收藏卡名各按现值定版；选中胶囊
+        // 字重条件保留 copy(fontWeight)，不另设档。
+        val captionCompact = TextStyle( // 搜索占位与筛选胶囊，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val itemName = TextStyle(       // 网格单品名，13sp/16sp 中粗
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+        )
+        val badgeLabel = TextStyle(     // 筛选计数角标，10sp/12sp 半粗
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val imageBadgeLine = TextStyle( // 预览页码与照片说明标注，12sp/16sp
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val outfitCardTitle = TextStyle( // 收藏卡名，19sp 粗体无衬线
+            fontSize = 19.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Bold,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -287,14 +320,16 @@ object WenwenTokens {
         val cardGap: Dp = 12.dp         // 卡片间距
         val contentGap: Dp = 16.dp      // 内容间隔（Issue #425 第三步片 0）：区块/字段组间隔与整行内距，14dp 间距收敛目标档
         val sectionGap: Dp = 24.dp      // 区块间距
-        val gridColumnGap: Dp = 10.dp   // 衣橱三列网格列间距
+        val gridColumnGap: Dp = 10.dp   // 单品横条列间距（OutfitComponents）；衣橱网格列距 11 见 Wardrobe.gridColumnGap
         val minTouchTarget: Dp = 44.dp  // 触摸目标下限，图标可小，可点区不小
         // 小间距档位（Issue #485 第三波 E1，零差异同值承接裸值）：
         // 间距与内距同取，数值沿已验基线，不为凑档改观感。
         val microGap: Dp = 2.dp         // 微间隔：标题到大卡的贴合间距
+        val miniGap: Dp = 3.dp          // 角标上下内距（Issue #486）：多图张数与演示角标
         val tinyGap: Dp = 4.dp          // 小间隔：图标文字贴合、短名上距
         val badgeGap: Dp = 5.dp         // 角标间隔：胶囊内图标文字与上下内距
         val inlineGap: Dp = 6.dp        // 行内间隔：按钮图标文字、叠卡背层顶距
+        val chipGap: Dp = 7.dp          // 胶囊间隔（Issue #486）：已选胶囊行与抽屉选项横距、预览标签上下内距
         val compactGap: Dp = 8.dp       // 紧凑间隔：拼图格距、行内元素距、上下内距
         val looseGap: Dp = 10.dp        // 宽松小间隔：胶囊左右内距、抽屉行距
     }
@@ -305,6 +340,7 @@ object WenwenTokens {
         val cardLarge = RoundedCornerShape(24.dp)   // 大卡、真人图、商品大图
         val cardSmall = RoundedCornerShape(16.dp)   // 小卡、部位行、数据格
         val entryCard = RoundedCornerShape(20.dp)   // 录入页四宫格入口
+        val cardMedium = RoundedCornerShape(20.dp)  // 中卡圆角（Issue #486）：收藏卡与长按预览照片，与 entryCard 同值分名
         // 12dp 小面档正名（Issue #425 第三步片 0，第二步映射 M-05）：
         // 原 searchField 一名只对搜索框，照片格/小控件收敛到 12dp 时
         // 套搜索语义错位，故正名为小面档，搜索框同取本档，数值不变。
@@ -331,6 +367,7 @@ object WenwenTokens {
         val iconMedium: Dp = 18.dp      // 图标中档：按钮与行内图标本体
         val iconLarge: Dp = 20.dp       // 图标大档：抽屉行与横幅图标本体
         val touchLarge: Dp = 48.dp      // 主操作触摸档：收藏热区、标题行高、加载图标托底
+        val missingPhotoIconSize: Dp = 40.dp // 缺图占位图标本体（Issue #486）：衣橱网格与长按预览共用
         const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
     }
 
@@ -349,6 +386,7 @@ object WenwenTokens {
         // 演示角标蜜桃粉浅染 0.35。
         const val disabledContainer: Float = 0.4f   // 主按钮禁用底色透明度，文字保持原色
         const val demoBadgeBackground: Float = 0.35f // 演示角标蜜桃粉浅染底
+        const val removeButtonBackground: Float = 0.35f // 收藏卡移除按钮蜜桃粉浅染底（Issue #486，与演示角标同值分名）
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -393,6 +431,42 @@ object WenwenTokens {
     object Drawer {
         val rowMinHeight: Dp = 64.dp    // 抽屉入口行最小高，140% 字体随内容长高
         val iconHolderSize: Dp = 36.dp  // 抽屉行图标托底直径
+    }
+
+    // 衣橱页组件几何（Issue #486 第三波 E2 第一片，零差异同值
+    // 承接）：内容边距 13 与 Header 边距 16 的登记差异不整页改宽；
+    // 通用间距与图标尺寸仍取 Spacing/Size。
+    object Wardrobe {
+        val pageMargin: Dp = 13.dp          // 搜索/网格/筛选抽屉内容边距，Header 16 的登记差异
+        val gridColumnGap: Dp = 11.dp       // 三列网格列间距，与横条 gridColumnGap 10 分名
+        val searchGridGap: Dp = 14.dp       // 展开搜索行到网格首项间距，随收起进度乘系数收到 0
+        val headerIconButtonSize: Dp = 27.dp // 收起态搜索/筛选圆钮直径，热区取 touchLarge 48
+        val headerSearchIconSize: Dp = 17.dp // 收起态搜索圆钮放大镜本体
+        val filterBadgeOffsetX: Dp = 7.dp   // 筛选计数角标右探偏移
+        val filterBadgeOffsetY: Dp = (-5).dp // 筛选计数角标上探偏移
+        val filterBadgeMinHeight: Dp = 16.dp // 筛选计数角标最小高，140% 字体随内容长高
+        val chipHeight: Dp = 30.dp          // 筛选胶囊视觉高，触摸区外层补 minTouchTarget 44
+        val detailTopOffset: Dp = (-1).dp   // 网格单品副信息上移贴合单品名
+        val pendingChevronSize: Dp = 15.dp  // 待确认横幅右箭头本体
+    }
+
+    // 长按预览组件几何（Issue #486 第三波 E2 第一片，零差异同值）。
+    object WardrobePreview {
+        val photoHeight: Dp = 340.dp    // 预览照片区高，圆角取 Radius.cardMedium 20
+        val actionIconSize: Dp = 22.dp  // 更多操作图标本体，热区取 minTouchTarget 44
+        val tagMinHeight: Dp = 32.dp    // 预览标签胶囊最小高，140% 字体随内容长高
+    }
+
+    // 搭配收藏组件几何（Issue #486 第三波 E2 第一片，零差异同值
+    // 承接）：封面与单品小图尺寸语义命名，不散写裸值。
+    object MyOutfits {
+        val stateVerticalPadding: Dp = 32.dp // 加载/空态上下留白
+        val coverWidth: Dp = 104.dp     // 收藏卡封面图宽，圆角取 Radius.smallSurface 12
+        val coverHeight: Dp = 168.dp    // 收藏卡封面图高
+        val itemThumbWidth: Dp = 42.dp  // 卡内单品小图宽
+        val itemThumbHeight: Dp = 52.dp // 卡内单品小图高
+        val itemThumbRadius = RoundedCornerShape(8.dp) // 卡内单品小图圆角
+        val placeholderIconSize: Dp = 28.dp // 缺图占位图标本体，与 Today.placeholderIconSize 同值分名
     }
 
     // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。

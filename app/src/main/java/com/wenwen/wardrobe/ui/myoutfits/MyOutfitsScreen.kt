@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,11 +40,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
@@ -177,7 +174,7 @@ fun MyOutfitsScreen(
         contentPadding = PaddingValues(
             start = WenwenTokens.Spacing.pageMargin,
             end = WenwenTokens.Spacing.pageMargin,
-            top = 8.dp,
+            top = WenwenTokens.Spacing.compactGap,
             bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
         ),
         header = {
@@ -187,12 +184,12 @@ fun MyOutfitsScreen(
                         Icon(
                             painterResource(R.drawable.ic_chevron_left), "返回",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(44.dp).clickable { onBack() }.padding(10.dp),
+                            modifier = Modifier.size(WenwenTokens.Spacing.minTouchTarget).clickable { onBack() }.padding(WenwenTokens.Spacing.looseGap),
                         )
                         Column {
                             Text(
                                 "搭配收藏",
-                                style = WenwenTokens.Typography.titleLarge.copy(fontSize = 28.sp),
+                                style = WenwenTokens.Typography.titleLarge,
                                 color = colors.textPrimary,
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,10 +200,10 @@ fun MyOutfitsScreen(
                                 )
                                 if (isDemo) {
                                     Box(
-                                        Modifier.padding(start = 8.dp)
+                                        Modifier.padding(start = WenwenTokens.Spacing.compactGap)
                                             .clip(WenwenTokens.Radius.capsule)
-                                            .background(colors.accentPink.copy(alpha = 0.35f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
+                                            .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.miniGap),
                                     ) {
                                         Text(
                                             "演示数据",
@@ -218,10 +215,10 @@ fun MyOutfitsScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                     Row(
                         Modifier.fillMaxWidth().clip(WenwenTokens.Radius.capsule)
-                            .background(colors.surface).padding(4.dp),
+                            .background(colors.surface).padding(WenwenTokens.Spacing.tinyGap),
                     ) {
                         SegmentTab(
                             label = "收藏搭配",
@@ -236,7 +233,7 @@ fun MyOutfitsScreen(
                             modifier = Modifier.weight(1f),
                         ) { onSegmentChange(SavedOutfitSegment.Likes) }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                     SegmentHeader(
                         segment = segment,
                         favoritesState = favoritesState,
@@ -299,7 +296,7 @@ private fun SegmentTab(
 ) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier.height(44.dp).clip(WenwenTokens.Radius.capsule)
+        modifier.height(WenwenTokens.Spacing.minTouchTarget).clip(WenwenTokens.Radius.capsule)
             .background(if (selected) colors.primaryButton else colors.surface)
             .clickable { onClick() }
             .semantics {
@@ -335,14 +332,14 @@ private fun SegmentHeader(
             notice,
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
-            modifier = Modifier.padding(bottom = 12.dp),
+            modifier = Modifier.padding(bottom = WenwenTokens.Spacing.cardGap),
         )
     }
     undoNotice?.let { notice ->
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            Modifier.fillMaxWidth().padding(bottom = WenwenTokens.Spacing.cardGap)
                 .clip(WenwenTokens.Radius.smallSurface).background(colors.surface)
-                .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 6.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.inlineGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -362,7 +359,7 @@ private fun SegmentHeader(
                             SavedOutfitSegment.Likes -> "撤销移除喜欢"
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.cardGap),
             ) {
                 Text("撤销", style = WenwenTokens.Typography.label, color = colors.accentCamel)
             }
@@ -414,12 +411,12 @@ private fun SegmentHeader(
 private fun LoadingRow(text: String) {
     val colors = LocalWenwenColors.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        Modifier.fillMaxWidth().padding(vertical = WenwenTokens.MyOutfits.stateVerticalPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(color = colors.textSecondary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.size(8.dp))
+        CircularProgressIndicator(color = colors.textSecondary, modifier = Modifier.size(WenwenTokens.Size.iconMedium))
+        Spacer(Modifier.size(WenwenTokens.Spacing.compactGap))
         Text(text, style = WenwenTokens.Typography.caption, color = colors.textSecondary)
     }
 }
@@ -427,10 +424,10 @@ private fun LoadingRow(text: String) {
 @Composable
 private fun EmptyBlock(text: String, actionLabel: String?, onAction: () -> Unit) {
     val colors = LocalWenwenColors.current
-    Column(Modifier.padding(vertical = 32.dp)) {
+    Column(Modifier.padding(vertical = WenwenTokens.MyOutfits.stateVerticalPadding)) {
         Text(text, style = WenwenTokens.Typography.body, color = colors.textSecondary)
         if (actionLabel != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             WenwenPrimaryButton(text = actionLabel, onClick = onAction)
         }
     }
@@ -446,7 +443,7 @@ private fun WarningRow(
     if (warning == null) return
     val colors = LocalWenwenColors.current
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(bottom = WenwenTokens.Spacing.cardGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -464,7 +461,7 @@ private fun WarningRow(
                         role = Role.Button
                         contentDescription = retryDescription
                     }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.cardGap),
             ) {
                 Text("重新读取", style = WenwenTokens.Typography.label, color = colors.accentCamel)
             }
@@ -488,8 +485,8 @@ private fun SavedOutfitCard(
         SavedOutfitSegment.Likes -> "移除喜欢"
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardMedium)
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardMedium)
             .background(colors.pageBackground)
             .clickable { onOpen() }
             .semantics {
@@ -500,7 +497,7 @@ private fun SavedOutfitCard(
                     card.name
                 }
             }
-            .padding(10.dp),
+            .padding(WenwenTokens.Spacing.looseGap),
     ) {
         SavedPhoto(
             variant = PhotoVariant.List600,
@@ -509,10 +506,10 @@ private fun SavedOutfitCard(
             isDemo = isDemo,
             photoFileFor = photoFileFor,
             contentDescription = card.name,
-            modifier = Modifier.size(width = 104.dp, height = 168.dp)
+            modifier = Modifier.size(width = WenwenTokens.MyOutfits.coverWidth, height = WenwenTokens.MyOutfits.coverHeight)
                 .clip(WenwenTokens.Radius.smallSurface),
         )
-        Column(Modifier.padding(start = WenwenTokens.Spacing.cardGap, top = 4.dp).weight(1f)) {
+        Column(Modifier.padding(start = WenwenTokens.Spacing.cardGap, top = WenwenTokens.Spacing.tinyGap).weight(1f)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -538,26 +535,23 @@ private fun SavedOutfitCard(
                         SavedOutfitSegment.Likes -> "已喜欢"
                     },
                     tint = colors.accentPink,
-                    modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                    modifier = Modifier.padding(start = WenwenTokens.Spacing.tinyGap).size(WenwenTokens.Size.iconLarge),
                 )
             }
             Text(
                 card.name,
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.outfitCardTitle.scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = WenwenTokens.Spacing.inlineGap),
             )
             card.dateLabel?.let { date ->
                 Text(
                     date,
                     style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 5.dp),
+                    modifier = Modifier.padding(top = WenwenTokens.Spacing.badgeGap),
                 )
             }
             card.detailLine?.let { detail ->
@@ -565,7 +559,7 @@ private fun SavedOutfitCard(
                     detail,
                     style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.accentCamel,
-                    modifier = Modifier.padding(top = 5.dp),
+                    modifier = Modifier.padding(top = WenwenTokens.Spacing.badgeGap),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -575,13 +569,13 @@ private fun SavedOutfitCard(
                     "这套里有单品已删除",
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = WenwenTokens.Spacing.compactGap),
                 )
             }
             if (card.items.isNotEmpty()) {
                 Row(
-                    Modifier.padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.padding(top = WenwenTokens.Spacing.cardGap),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     card.items.forEach { item ->
                         key(item.id) {
@@ -592,8 +586,8 @@ private fun SavedOutfitCard(
                                 isDemo = isDemo,
                                 photoFileFor = photoFileFor,
                                 contentDescription = null,
-                                modifier = Modifier.size(width = 42.dp, height = 52.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
+                                modifier = Modifier.size(width = WenwenTokens.MyOutfits.itemThumbWidth, height = WenwenTokens.MyOutfits.itemThumbHeight)
+                                    .clip(WenwenTokens.MyOutfits.itemThumbRadius),
                             )
                         }
                     }
@@ -601,16 +595,16 @@ private fun SavedOutfitCard(
             }
             // 移除是明确 44dp 文字按钮，图标只作状态不承担点击。
             Box(
-                Modifier.padding(top = 12.dp)
+                Modifier.padding(top = WenwenTokens.Spacing.cardGap)
                     .height(WenwenTokens.Spacing.minTouchTarget)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.accentPink.copy(alpha = 0.35f))
+                    .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.removeButtonBackground))
                     .clickable(enabled = !removing) { onRemove() }
                     .semantics {
                         role = Role.Button
                         contentDescription = "$removeLabel，${card.name}"
                     }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.cardGap),
             ) {
                 Text(removeLabel, style = WenwenTokens.Typography.label, color = colors.textPrimary)
             }
@@ -649,7 +643,7 @@ private fun SavedPhoto(
                     painterResource(R.drawable.ic_dress),
                     contentDescription = contentDescription?.let { "$it，照片暂不可用" },
                     tint = colors.accentCamel,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(WenwenTokens.MyOutfits.placeholderIconSize),
                 )
             }
         }
