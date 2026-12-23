@@ -17,7 +17,7 @@ import {
   NOTIFY_SINGLETON_NAME, NOTIFY_MAX_CONNECTIONS,
   NOTIFY_PING, NOTIFY_PONG, NOTIFY_IDLE_MS,
 } from "../src/notify.js";
-import { createHandler, sweep, applyTimeRules, storeFromEnv, DEFAULTS } from "../src/index.js";
+import { createHandler, sweep, applyTimeRules, storeFromEnv, DEFAULTS, emitWorkAvailable } from "../src/index.js";
 import { MemoryStore } from "../src/store.js";
 
 const APP = "app-token-for-tests";
@@ -602,4 +602,56 @@ test("result, fail and cancel transitions do not broadcast", async () => {
     "/v1/requests/tryon-00000003/cancel", { method: "POST", token: APP }));
   assert.equal(cancelled.status, 200, await cancelled.clone().text());
   assert.equal(notify.broadcasts, 0);
+});
+
+
+// ------------------------------------------------- #497 regression
+
+test("upgrade forwards from the original request, preserving WS headers", async () => {
+  const seen = [];
+  const notify = notifyFromEnv({
+    NOTIFY_ENABLED: "1",
+    NOTIFY_DO: {
+      idFromName: (name) => ({ name }),
+      get: () => ({ fetch: async (req) => { seen.push(req); return new Response(null, { status: 200 }); } }),
+    },
+  });
+  await notify.upgrade(new Request(`${BASE}/v1/operator/notify?token=smuggled#frag`, {
+    headers: {
+      upgrade: "websocket",
+      connection: "Upgrade",
+      "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      "sec-websocket-version": "13",
+      authorization: `Bearer ${OPERATOR}`,
+    },
+  }));
+  const fwd = seen[0];
+  assert.equal(fwd.method, "GET");
+  assert.equal(fwd.headers.get("upgrade"), "websocket");
+  assert.equal(fwd.headers.get("sec-websocket-key"), "dGhlIHNhbXBsZSBub25jZQ==");
+  assert.equal(fwd.headers.get("sec-websocket-version"), "13");
+  assert.equal(fwd.headers.get("authorization"), null, "credential never reaches the DO");
+  assert.equal(new URL(fwd.url).search, "");
+  assert.equal(new URL(fwd.url).hash, "");
+});
+
+test("emitWorkAvailable with ctx hands broadcast to waitUntil, returns at once", async () => {
+  let release;
+  const hanging = { broadcast: () => new Promise((r) => { release = r; }) };
+  const waited = [];
+  const ctx = { waitUntil: (p) => waited.push(p) };
+  const started = Date.now();
+  await emitWorkAvailable(hanging, {}, started, ctx);
+  assert.ok(Date.now() - started < 200, "must not await the broadcast");
+  assert.equal(waited.length, 1);
+  release();
+  await waited[0];
+});
+
+test("emitWorkAvailable without ctx caps the wait on a hung broadcast", async () => {
+  const hanging = { broadcast: () => new Promise(() => {}) };
+  const started = Date.now();
+  await emitWorkAvailable(hanging, {}, started);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed >= 900 && elapsed < 2500, `capped wait, got ${elapsed}ms`);
 });

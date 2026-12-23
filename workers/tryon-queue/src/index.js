@@ -480,23 +480,46 @@ function terminalPatch(record, status, nowMs, extra = {}) {
  *  still discovers the job. Kill switch suppresses the wake-up too:
  *  paused means no new claims, so waking the watcher would only
  *  churn. Logs carry the event name and time only. */
-export async function emitWorkAvailable(notify, cfg, nowMs) {
+export const NOTIFY_BROADCAST_TIMEOUT_MS = 1000;
+
+export async function emitWorkAvailable(notify, cfg, nowMs, ctx = null) {
   if (!notify || cfg?.killSwitch) return;
-  try {
-    await notify.broadcast();
-  } catch {
-    console.log(JSON.stringify({
-      event: "notify_broadcast_failed",
-      at: new Date(nowMs).toISOString(),
-    }));
+  const task = (async () => {
+    try {
+      await notify.broadcast();
+    } catch {
+      console.log(JSON.stringify({
+        event: "notify_broadcast_failed",
+        at: new Date(nowMs).toISOString(),
+      }));
+    }
+  })();
+  // Non-blocking (#497): the broadcast is only a wake-up signal, so
+  // a slow or hung DO must never delay the business response (the
+  // 2026-12-23 cutover measured 3.4-6.7s creates while awaiting
+  // it). With an execution context, hand the task to waitUntil and
+  // return at once; without one (sweep/tests), cap the wait — the
+  // task keeps running in the background and the patrol fallback
+  // covers a lost event.
+  if (ctx && typeof ctx.waitUntil === "function") {
+    try {
+      ctx.waitUntil(task);
+      return;
+    } catch { /* stale ctx: fall through to the capped wait */ }
   }
+  let timer;
+  const cap = new Promise((resolve) => {
+    timer = setTimeout(resolve, NOTIFY_BROADCAST_TIMEOUT_MS);
+  });
+  await Promise.race([task, cap]);
+  clearTimeout(timer);
 }
 
 /** Apply time-based transitions to one record. Returns the fresh record.
  *  `notify` (optional) receives one work_available broadcast when a
  *  claimed record's lease recovery actually lands it back in queued;
  *  attempts-exhausted and expiry transitions never broadcast. */
-export async function applyTimeRules(store, record, nowMs, cfg, log, notify = null) {
+export async function applyTimeRules(store, record, nowMs, cfg, log, notify = null, ctx = null) {
   if (!record) return record;
   let current = record;
 
@@ -610,7 +633,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log, notify = nu
       // lazy recovery, list, claim-next and the scheduled sweep all
       // emit exactly once per recovered job and race losers emit
       // nothing.
-      await emitWorkAvailable(notify, cfg, nowMs);
+      await emitWorkAvailable(notify, cfg, nowMs, ctx);
       return updated;
     }
     return (await store.get(current.id)) ?? current;
@@ -1002,16 +1025,16 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!presented || !constantTimeEqual(a, b)) throw err.forbidden();
   }
 
-  async function getFresh(id, nowMs) {
+  async function getFresh(id, nowMs, ctx = null) {
     if (!ID_PATTERN.test(id)) throw err.notFound();
     const record = await store.get(id);
     if (!record) throw err.notFound();
-    return applyTimeRules(store, record, nowMs, cfg, log, notifier);
+    return applyTimeRules(store, record, nowMs, cfg, log, notifier, ctx);
   }
 
   // ------------------------------------------------------------ App routes
 
-  async function createRequest(request, nowMs) {
+  async function createRequest(request, nowMs, ctx = null) {
     requireQueueOpen();
     // Bounded streaming read before form parsing: ~16MB cap, enforced on
     // the actual bytes, not on a (possibly absent) Content-Length.
@@ -1211,7 +1234,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
       if (stored.contentHash !== contentHash) throw err.idConflict();
-      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log, notifier);
+      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log, notifier, ctx);
       return jsonResponse(200, publicView(fresh));
     }
     // Consent revocation racing this create: if consent is gone now,
@@ -1239,7 +1262,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     // queued record broadcasts: idempotent retries returned above,
     // and the consent-revocation race cancelled instead of reaching
     // here. Best-effort; failure keeps the 201.
-    await emitWorkAvailable(notifier, cfg, nowMs);
+    await emitWorkAvailable(notifier, cfg, nowMs, ctx);
     return jsonResponse(201, publicView(stored));
   }
 
@@ -1973,7 +1996,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     { method: "POST", seg: ["v1", "devices", "enroll"], role: "app", cls: "device",
       run: (req, _p, nowMs) => enrollDevice(req, nowMs) },
     { method: "POST", seg: ["v1", "requests"], role: "app", cls: "create",
-      run: (req, _p, nowMs) => createRequest(req, nowMs) },
+      run: (req, _p, nowMs, ctx) => createRequest(req, nowMs, ctx) },
     { method: "GET", seg: ["v1", "requests", ":id"], role: "app", cls: "poll",
       run: async (req, p, nowMs) => {
         const record = await getFresh(p.id, nowMs);
@@ -2048,7 +2071,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return null;
   }
 
-  return async function fetchHandler(request) {
+  return async function fetchHandler(request, ctx = null) {
     const nowMs = now();
     try {
       const url = new URL(request.url);
@@ -2072,7 +2095,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       }
       checkRateLimit(role, nowMs, matched?.route.cls ?? "unknown", rateKey);
       if (!matched) throw err.notFound();
-      return await matched.route.run(request, matched.params, nowMs);
+      return await matched.route.run(request, matched.params, nowMs, ctx);
     } catch (e) {
       if (e instanceof ApiError) return errorResponse(e);
       console.log(JSON.stringify({
@@ -2151,11 +2174,11 @@ function sweepConfigFromEnv(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const handler = productionHandler(env);
     if (!handler)
       return errorResponse(new ApiError(500, "internal_error", "队列未配置"));
-    return handler(request);
+    return handler(request, ctx);
   },
   async scheduled(_event, env, ctx) {
     const store = storeFromEnv(env);
