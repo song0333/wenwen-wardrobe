@@ -110,28 +110,28 @@ fun PhotoCropRotateContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(WenwenTokens.Radius.cardMedium)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(20.dp))
-            .padding(16.dp),
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardMedium)
+            .padding(WenwenTokens.Spacing.contentGap),
     ) {
         Text(
             "裁剪旋转",
             style = WenwenTokens.Typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = colors.textPrimary,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         Text(
             "拖动移动位置，双指缩放，框里看到的就是保存的样子",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(spec.frameAspect)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.productCardBackground)
                 .onSizeChanged { frameSize = it }
                 .pointerInput(editorKey, srcWidth, srcHeight) {
@@ -201,9 +201,9 @@ fun PhotoCropRotateContent(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
                         tint = colors.accentCamel,
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(WenwenTokens.Capture.photoCropRotateContentSize),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     Text(
                         "照片还在读取",
                         style = WenwenTokens.Typography.caption,
@@ -212,9 +212,9 @@ fun PhotoCropRotateContent(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf(3 to 4, 1 to 1, 4 to 3).forEach { (w, h) ->
@@ -244,7 +244,7 @@ fun PhotoCropRotateContent(
             )
         }
         if (errorText != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             Text(
                 errorText,
                 style = WenwenTokens.Typography.caption,
@@ -255,17 +255,17 @@ fun PhotoCropRotateContent(
             )
         }
         if (processing) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             Text(
                 "正在处理照片…",
                 style = WenwenTokens.Typography.caption,
                 color = colors.textSecondary,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FlowSecondaryButton(

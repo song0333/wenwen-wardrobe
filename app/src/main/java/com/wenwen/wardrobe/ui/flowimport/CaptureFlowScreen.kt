@@ -159,7 +159,7 @@ fun CaptureFlowScreen(
             )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-            .padding(bottom = navigationBarBottom + 16.dp),
+            .padding(bottom = navigationBarBottom + WenwenTokens.Capture.contentBottomPadding),
     ) {
         WenwenSecondaryHeader(
             title = "连拍录入",
@@ -237,7 +237,7 @@ fun CaptureFlowScreen(
                         }
                     }
                     if (!committing && permissionDenied && !cameraUnavailable) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                         if (cameraPermanentlyDenied) {
                             FlowSecondaryButton("去设置开启相机", onClick = {
                                 onOpenCameraSettings()
@@ -267,7 +267,7 @@ fun CaptureFlowScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(13.dp))
+                Spacer(Modifier.height(WenwenTokens.Capture.spacerHeight13))
                 Text(
                     if (shots.isEmpty()) {
                         "还没拍，先拍一件常穿的"
@@ -279,7 +279,7 @@ fun CaptureFlowScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(WenwenTokens.Capture.spacerHeight9))
                 ThumbnailRow(
                     shots = shots,
                     onRemove = { shot ->
@@ -301,7 +301,7 @@ fun CaptureFlowScreen(
                 // 质检软提示（Issue #336）：不阻塞识别，逐件明示，
                 // 可以继续确认，也可以移除这一件换图。
                 shots.filter { it.qualityWarning != null }.forEach { shot ->
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     QualityNoticeCard("${shot.label}：${shot.qualityWarning}")
                 }
                 // 近似图提示（Issue #337）：可能和已有照片同一件，
@@ -313,14 +313,14 @@ fun CaptureFlowScreen(
                     it.nearDuplicateWarning != null &&
                         it.id !in dismissedNearDuplicate
                 }.forEach { shot ->
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     QualityNoticeCard(
                         "${shot.label}：${shot.nearDuplicateWarning}",
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
                     ) {
                         Box(Modifier.weight(1f)) {
                             FlowSecondaryButton(
@@ -348,25 +348,25 @@ fun CaptureFlowScreen(
                 }
                 // 质检硬拦截：识别前挡下，原因明示，只能移除换图，不给重试。
                 shots.filter { it.qualityHardFailure }.forEach { shot ->
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     QualityNoticeCard(
                         "${shot.label}：${shot.failureReason ?: "这张照片用不了"}" +
                             "移除这一件后换一张。",
                     )
                 }
                 if (controller.hasFailure && onManualFillFailed != null) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     controller.failedShots.filterNot { it.qualityHardFailure }
                         .forEach { shot ->
                         FlowSecondaryButton(
                             text = "${shot.label}识别失败，手动填这一件",
                             onClick = { onManualFillFailed(shot) },
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     }
                 }
                 if (controller.failedShots.any { !it.qualityHardFailure }) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     FlowMessageCard(
                         "${controller.failedShots.count { !it.qualityHardFailure }} 件没识别成功，成功件已保留，只重试失败件。",
                         "只重试失败件",
@@ -380,7 +380,7 @@ fun CaptureFlowScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(WenwenTokens.Capture.spacerHeight28))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +454,7 @@ fun CaptureFlowScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.sectionGap))
                 FlowPrimaryButton(
                     text = if (committing) {
                         "正在进待确认…"
@@ -488,7 +488,7 @@ fun CaptureFlowScreen(
                     },
                 )
                 if (externalShots != null && controller.recognizingCount > 0) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     Text(
                         "还有 ${controller.recognizingCount} 件在处理，处理完就能确认",
                         style = WenwenTokens.Typography.caption,
@@ -499,7 +499,7 @@ fun CaptureFlowScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         FlowStatusText(notice ?: statusText)
     }
 }
@@ -512,7 +512,7 @@ fun CaptureFlowScreen(
 private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
     val colors = LocalWenwenColors.current
     Box(
-        Modifier.fillMaxWidth().height(378.dp)
+        Modifier.fillMaxWidth().height(WenwenTokens.Capture.latestShotPreviewHeight)
             .clip(WenwenTokens.Radius.cardLarge)
             .background(WenwenTokens.darkColors.surface)
             .semantics {
@@ -530,9 +530,9 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
                     painter = painterResource(R.drawable.ic_camera),
                     contentDescription = null,
                     tint = colors.accentCamel,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(WenwenTokens.Capture.latestShotPreviewSize),
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                 Text(
                     "还没拍，点快门打开系统相机",
                     style = WenwenTokens.Typography.caption,
@@ -558,9 +558,9 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
                         tint = colors.accentCamel,
-                        modifier = Modifier.size(64.dp),
+                        modifier = Modifier.size(WenwenTokens.Capture.latestShotPreviewSize),
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                     Text(
                         when (shot.status) {
                             ShotStatus.RECOGNIZING -> "最近一张 ${shot.label}，处理中"
@@ -602,7 +602,7 @@ private fun QualityNoticeCard(message: String) {
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 10.dp),
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.looseGap),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -623,22 +623,22 @@ private fun ThumbnailRow(
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
     ) {
         shots.takeLast(3).forEach { shot ->
             Box(
-                Modifier.weight(1f).height(80.dp)
+                Modifier.weight(1f).height(WenwenTokens.Capture.thumbnailRowHeight)
                     .clip(WenwenTokens.Radius.smallSurface)
                     .background(colors.productCardBackground),
             ) {
                 Column(
-                    Modifier.fillMaxSize().padding(top = 10.dp, bottom = 6.dp),
+                    Modifier.fillMaxSize().padding(top = WenwenTokens.Spacing.looseGap, bottom = WenwenTokens.Spacing.inlineGap),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     when (shot.status) {
                         ShotStatus.RECOGNIZING -> CircularProgressIndicator(
                             color = colors.accentCamel,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(WenwenTokens.Capture.thumbnailRowSize),
                         )
                         ShotStatus.FAILED -> Text(
                             "失败",
@@ -657,15 +657,15 @@ private fun ThumbnailRow(
                                     bitmap = bitmap,
                                     contentDescription = "${shot.label}的照片",
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(48.dp)
-                                        .clip(RoundedCornerShape(8.dp)),
+                                    modifier = Modifier.size(WenwenTokens.Capture.thumbnailRowSize48)
+                                        .clip(RoundedCornerShape(WenwenTokens.Capture.thumbnailRowCornerRadius)),
                                 )
                             } else {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_dress),
                                     contentDescription = null,
                                     tint = colors.accentCamel,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(WenwenTokens.Capture.thumbnailRowSize40),
                                 )
                             }
                         }
@@ -689,13 +689,13 @@ private fun ThumbnailRow(
                         "×",
                         style = WenwenTokens.Typography.body,
                         color = colors.textPrimary,
-                        modifier = Modifier.padding(end = 6.dp, top = 2.dp),
+                        modifier = Modifier.padding(end = WenwenTokens.Spacing.inlineGap, top = WenwenTokens.Spacing.microGap),
                     )
                 }
             }
         }
         Box(
-            Modifier.weight(1f).height(80.dp)
+            Modifier.weight(1f).height(WenwenTokens.Capture.thumbnailRowHeight)
                 .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.surface)
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface)
@@ -717,15 +717,15 @@ private fun ThumbnailRow(
 private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Box(
-        Modifier.size(56.dp)
+        Modifier.size(WenwenTokens.Capture.shutterButtonSize)
             .clip(CircleShape)
-            .border(2.dp, colors.textPrimary, CircleShape)
+            .border(WenwenTokens.Capture.shutterButtonBorder, colors.textPrimary, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "快门，拍一件" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(colors.accentPink),
+            Modifier.size(WenwenTokens.Capture.shutterButtonSize40).clip(CircleShape).background(colors.accentPink),
         )
     }
 }
@@ -779,7 +779,7 @@ private fun CaptureSummary(
                     style = WenwenTokens.Typography.caption,
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
             }
             if (onManualFillFailed != null) {
                 summary.failed.filterNot { it.qualityHardFailure }.forEach { shot ->
@@ -787,7 +787,7 @@ private fun CaptureSummary(
                         text = "${shot.label}手动填这一件",
                         onClick = { onManualFillFailed(shot) },
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 }
             }
             if (summary.failed.any { !it.qualityHardFailure }) {
