@@ -77,7 +77,6 @@ import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.myoutfits.MyOutfitsScreen
 import com.wenwen.wardrobe.ui.likes.LikesUiState
 import com.wenwen.wardrobe.ui.likes.likedOutfitId
-import com.wenwen.wardrobe.ui.likes.likedOutfitName
 import com.wenwen.wardrobe.ui.likes.likesUiState
 import com.wenwen.wardrobe.ui.likes.sameItemSet
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
@@ -1076,54 +1075,6 @@ fun WenwenApp(
                 AnalyticsEventName.SESSION_STARTED,
                 mapOf("entry" to "launcher"),
             )
-        }
-    }
-    // 今日/洗牌右滑喜欢整套落库（Issue #168）：已有同组单品的搭配只改
-    // 喜欢标记，收藏标记不动；没有才新建确定性 id 的喜欢搭配。
-    // liked=false 只来自洗牌心形/抽屉的明确取消喜欢；今日左滑只是
-    // 跳过和负向信号，不取消已保存的喜欢（codex 方案评审 P1）。
-    // 单品 id 为空或不在真实衣橱（演示牌组）不写真实库，不污染。
-    // 写入与洗牌共用 likeMutex 串行化，避免并发回调重复建套。
-    fun persistLike(itemIds: List<String>, firstItemName: String, liked: Boolean) {
-        val repository = outfitRepository ?: return
-        if (itemIds.isEmpty() || itemIds.any { it.isBlank() }) return
-        val realIds = roomItems?.map { it.id }?.toSet() ?: return
-        if (!realIds.containsAll(itemIds)) return
-        scope.launch {
-            try {
-                likeMutex.withLock {
-                    val existing = repository.observeOutfits().first()
-                        .firstOrNull { sameItemSet(it.itemIds, itemIds) }
-                    val updated = if (liked) {
-                        if (existing == null) {
-                            repository.upsertOutfit(
-                                Outfit(
-                                    id = likedOutfitId(itemIds),
-                                    name = likedOutfitName(firstItemName),
-                                    itemIds = itemIds,
-                                    isLiked = true,
-                                ),
-                            )
-                        } else {
-                            repository.updateLiked(existing.id, true)
-                        }
-                    } else if (existing?.isLiked == true) {
-                        repository.updateLiked(existing.id, false)
-                    } else {
-                        existing
-                    }
-                    // 写入时搭配已被删等情况返回空，不静默报成功。
-                    likesMessage = if (updated == null) {
-                        "喜欢没能存好，去喜欢页看看，可以再滑一次"
-                    } else {
-                        null
-                    }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                likesMessage = "喜欢没能存好，去喜欢页看看，可以再滑一次"
-            }
         }
     }
     // 06/16/17 真数据接线（Refs #57 线 C）：相册选图/系统相机拍照后逐张
@@ -4228,44 +4179,47 @@ fun WenwenApp(
         key = targetFrame.stateKey,
     ) {
     if (route == WenwenRoute.Today) {
-        Box(Modifier.fillMaxSize()) {
+        // 今日只洗牌（Issue #521）：根页内容换现有洗牌页原样，
+        // 与二级洗牌路由共用同一牌组、会话控制器与喜欢落库；
+        // 底栏由 TodayRouteContent 固定叠加不动。锁定抽屉从今日
+        // 压入当前 Tab 栈，返回落回今日根页。
         TodayRouteContent(
-            todayState = todayState,
-            isDemo = todayIsDemo,
+            shuffleState = if (shuffleState is ShuffleUiState.Content &&
+                activeShuffleController == null
+            ) {
+                ShuffleUiState.Loading
+            } else {
+                shuffleState
+            },
+            isDemo = demoSession,
+            shuffleController = activeShuffleController,
             onNavigate = {
                 navigateRoute(it)
             },
-            onOpenItem = ::openItem,
             onSelectTab = {
                 navigator.selectTab(it)
             },
+            onOpenLockDrawer = {
+                navigator.navigate(WenwenRoute.LockDrawer)
+            },
+            onToggleLikeOutfit = if (demoSession) {
+                null
+            } else {
+                { outfit, liked -> persistShuffleLike(outfit, liked) }
+            },
             onPreference = { outfit, liked ->
-                // 演示套滑动不写真实喜好分（评审 P1）：演示单品 id
-                // 不是真实衣橱单品，写进去只会污染后续真实推荐排序。
-                if (!todayIsDemo) {
+                // 演示套滑动不写真实喜好分：演示单品 id 不是真实
+                // 衣橱单品，写进去只会污染后续真实推荐排序。喜欢
+                // 落库走 persistShuffleLike，这里只记喜好分信号。
+                if (!demoSession) {
                     TodayPreferenceStore.record(context, outfit, liked)
-                    // 右滑喜欢整套落库进喜欢页（Issue #168）；左滑只是
-                    // 跳过，不取消已保存的喜欢。喜好分只喂排序不展示。
-                    // 今日卡片心形仍是内存切换，属 #169 今日线，本 PR
-                    // 只覆盖右滑与底部喜欢按钮。
-                    if (liked) {
-                        persistLike(
-                            itemIds = outfit.items.map { it.id },
-                            firstItemName = outfit.items.firstOrNull()?.name.orEmpty(),
-                            liked = true,
-                        )
-                    }
                 }
             },
             photoFileFor = photoFileFor,
-            tryOnPhotoFileFor = tryOnPhotoFileFor,
+            photoHashForItem = { id ->
+                roomItems?.firstOrNull { it.id == id }?.photoHash
+            },
             onRetry = { retryRoomItems() },
-            onToggleFavorite = { outfit, target ->
-                writeTodayOutfitFlag(outfit, favorite = target)
-            },
-            onToggleLike = { outfit, target ->
-                writeTodayOutfitFlag(outfit, liked = target)
-            },
             onOpenTryOn = { outfit -> openTryOn(outfit) },
             reduceMotion = reduceMotion,
             dateLine = dateLine,
@@ -4273,26 +4227,6 @@ fun WenwenApp(
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,
         )
-        // 今日右滑落库失败在本页明示（终审 P1）：卡片已推进，
-        // 不能只把失败提示留在喜欢页冒充已记下喜欢。
-        likesMessage?.let { message ->
-            val colors = LocalWenwenColors.current
-            Box(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.cardGap)
-                    .clip(WenwenTokens.Radius.cardSmall)
-                    .background(colors.iconBackground)
-                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.compactGap),
-            ) {
-                Text(
-                    message,
-                    style = WenwenTokens.Typography.caption,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-        }
     } else {
         WenwenShell(
             showsBottomBar = route.showsBottomBar,

@@ -17,9 +17,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.components.AddEntryDrawer
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
+import com.wenwen.wardrobe.ui.shuffle.ShuffleController
+import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
+import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.today.TodayOutfit
-import com.wenwen.wardrobe.ui.today.TodayScreen
-import com.wenwen.wardrobe.ui.today.TodayUiState
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import java.io.File
 
@@ -104,27 +105,33 @@ fun WenwenShell(
  * 今日页组装入口：今日路由渲染什么、传什么参数都在这里，
  * 与脚手架同文件进截图指纹。WenwenApp 只分发到这里，
  * 改今日页组装必触发今日页重截，改其他页面接线不触发。
+ * 今日只洗牌（Issue #521）：内容换现有洗牌页原样四宫格拼图、
+ * 卡内单品条与跳过/喜欢/锁定三圆，底栏不动；试穿次入口带
+ * 当前套，左右滑喜好信号保留。
  */
 @Composable
 fun TodayRouteContent(
     onNavigate: (WenwenRoute) -> Unit,
     onSelectTab: (WenwenRoute) -> Unit,
-    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
-    /** 宿主推荐管线产出的今日状态（Issue #132）；预览与截图用演示初值。 */
-    todayState: TodayUiState = TodayUiState.Loading,
+    /** 宿主洗牌牌组状态（Issue #521）；预览与截图用演示初值。 */
+    shuffleState: ShuffleUiState = ShuffleUiState.Loading,
     isDemo: Boolean = false,
-    /** 左右滑喜好回调，宿主持久化并喂后续推荐排序（Issue #137）。 */
+    /** 宿主上提的洗牌会话：进锁定抽屉再回来牌组、锁定、喜欢不重置。 */
+    shuffleController: ShuffleController? = null,
+    /** 锁定按钮入口：进锁定抽屉多件锁定，返回落回今日根页。 */
+    onOpenLockDrawer: (() -> Unit)? = null,
+    /** 喜欢或取消喜欢经宿主落库；为空只用于显式演示会话内存喜欢。 */
+    onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
+    /** 左右滑喜好信号，宿主持久化并喂后续推荐排序。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
     photoFileFor: (String) -> File? = { null },
-    tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    photoHashForItem: (String) -> String? = { null },
     onRetry: () -> Unit = {},
-    onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
-    onToggleLike: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
-    /** 进试穿带当前套（Issue #233）。 */
+    /** 进试穿带当前套（Issue #521）。 */
     onOpenTryOn: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.TryOn) },
     reduceMotion: Boolean = false,
     pendingCount: Int? = null,
-    /** 今日页日期行覆盖（Issue #387）：截图固定，生产为空走真实日期。 */
+    /** 今日页日期行覆盖：截图固定，生产为空走真实日期。 */
     dateLine: String? = null,
     onAddEntry: (AddEntry) -> Unit = {},
     contentAlpha: Float = 1f,
@@ -140,21 +147,23 @@ fun TodayRouteContent(
         onAddEntry = onAddEntry,
         contentAlpha = contentAlpha,
     ) {
-        TodayScreen(
+        ShuffleScreen(
+            onBack = {}, // 根页无返回箭头，二级洗牌页才用
             onNavigate = onNavigate,
-            onOpenItem = onOpenItem,
             modifier = Modifier.fillMaxSize(),
-            initialState = todayState,
+            initialState = shuffleState,
             isDemo = isDemo,
-            onPreference = onPreference,
-            photoFileFor = photoFileFor,
-            tryOnPhotoFileFor = tryOnPhotoFileFor,
+            initialController = shuffleController,
+            onOpenLockDrawer = onOpenLockDrawer,
             onRetry = onRetry,
-            onToggleFavorite = onToggleFavorite,
-            onToggleLike = onToggleLike,
-            onOpenTryOn = onOpenTryOn,
+            photoFileFor = photoFileFor,
+            photoHashForItem = photoHashForItem,
+            onToggleLikeOutfit = onToggleLikeOutfit,
             reduceMotion = reduceMotion,
+            embeddedInToday = true,
             dateLine = dateLine,
+            onOpenTryOn = onOpenTryOn,
+            onPreference = onPreference,
         )
     }
 }

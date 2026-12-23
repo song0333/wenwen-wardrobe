@@ -38,7 +38,7 @@ SCREENSHOT_RE = re.compile(
     r"|gradle\.properties$|gradle/wrapper/|gradle/libs\.versions\.toml$)")
 UI_RE = re.compile(
     r"^(app/src/main/java/com/wenwen/wardrobe/MainActivity\.kt$"
-    r"|app/src/main/java/com/wenwen/wardrobe/ui/(today|components|theme)/"
+    r"|app/src/main/java/com/wenwen/wardrobe/ui/(today|shuffle|components|theme)/"
     r"|app/src/main/java/com/wenwen/wardrobe/ui/navigation/(WenwenShell|WenwenRoute|RecommendationHost)\.kt$"
     r"|app/src/main/java/com/wenwen/wardrobe/domain/rules/RecommendationRules\.kt$"
     r"|app/src/main/java/com/wenwen/wardrobe/ui/match/MatchModels\.kt$"

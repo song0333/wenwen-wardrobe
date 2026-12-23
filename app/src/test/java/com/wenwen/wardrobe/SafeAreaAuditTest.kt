@@ -21,7 +21,7 @@ class SafeAreaAuditTest {
 
     /** 页面 -> 承担安全区的文件（相对 ui/）。 */
     private val pageSafeAreaFiles = mapOf(
-        "01 今日" to "today/TodayScreen.kt",
+        "01 今日" to "shuffle/ShuffleScreen.kt", // 今日只洗牌（Issue #521），安全区由洗牌页承担
         "02 衣橱" to "wardrobe/WardrobeScreen.kt",
         "03 搭配" to "match/MatchScreen.kt",
         "04 虚拟试穿" to "tryon/TryOnScreen.kt",

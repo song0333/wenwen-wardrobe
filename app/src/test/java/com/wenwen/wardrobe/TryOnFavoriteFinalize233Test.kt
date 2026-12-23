@@ -69,9 +69,9 @@ class TryOnFavoriteFinalize233Test {
     }
 
     @Test fun todayAndMatchOpenTryOnWithCurrentOutfitOnly() {
-        val today = source("ui/today/TodayScreen.kt")
+        val today = source("ui/shuffle/ShuffleScreen.kt")
         assertTrue("onOpenTryOn" in today)
-        assertTrue("controller.current.copy(" in today)
+        assertTrue("onOpenTryOn(controller.current)" in today)
         assertFalse(
             "今日不许再裸导航试穿丢当前套",
             "onFullscreenClick = { onNavigate(WenwenRoute.TryOn) }" in today,

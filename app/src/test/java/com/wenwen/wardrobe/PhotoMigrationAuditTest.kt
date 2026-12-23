@@ -29,7 +29,7 @@ class PhotoMigrationAuditTest {
     @Test fun migratedScreensHaveNoSynchronousDecode() {
         val root = uiSourceRoot()
         val files = listOf(
-            "today/TodayScreen.kt",
+            "shuffle/ShuffleScreen.kt",
             "flowimport/CaptureFlowScreen.kt",
             "flowimport/PendingConfirmScreen.kt",
             "tryon/TryOnScreen.kt",
@@ -57,7 +57,7 @@ class PhotoMigrationAuditTest {
         val tryOn = File(root, "tryon/TryOnScreen.kt").readText()
         assertTrue("试穿结果图须固定 72dp 槽位防跳行", ".size(72.dp)" in tryOn)
         // 今日页治假阶段已走共享缓存：锁住入口不退回其他加载实现。
-        val today = File(root, "today/TodayScreen.kt").readText()
+        val today = File(root, "shuffle/ShuffleScreen.kt").readText()
         assertTrue("今日页未走 rememberItemPhoto 共享入口", "rememberItemPhoto(" in today)
         val itemPhoto = File(root, "components/ItemPhoto.kt").readText()
         assertTrue(

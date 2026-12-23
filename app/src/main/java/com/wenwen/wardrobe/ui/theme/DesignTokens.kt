@@ -785,6 +785,9 @@ object WenwenTokens {
         val actionIconSize: Dp = 22.dp      // 操作圆钮图标本体
         val finishedIconHolderSize: Dp = 64.dp // 完成卡图标托底直径
         val finishedIconSize: Dp = 28.dp    // 完成卡星光图标本体
+        val heroAspect: Float = 0.675f      // 洗牌二级页 hero 宽高比（Issue #521 令牌化，数值不变）
+        val heroAspectRoot: Float = 0.85f   // 今日根页 hero 宽高比：带底栏时收窄高度，三圆首屏全露（Issue #521）
+        val tryOnPillHeight: Dp = 36.dp     // 今日根页试穿次入口胶囊高，热区外扩到 44（Issue #521）
     }
 
     // 单品横条组件几何（Issue #487 第三波 E3 第一片，零差异同值
