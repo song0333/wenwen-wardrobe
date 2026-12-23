@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -72,7 +71,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
@@ -310,7 +308,7 @@ private fun TodayHeader(
                         .height(WenwenTokens.Header.weatherCapsuleHeight)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.weatherCapsuleBackground)
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
@@ -537,7 +535,7 @@ private fun TodayOutfitSection(
                 onWeatherClick = onWeatherClick,
                 weatherNotice = weatherNotice,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.microGap))
         }
         TryOnHero(
             outfit = outfit,
@@ -559,12 +557,12 @@ private fun TodayOutfitSection(
                 }
             },
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.microGap))
         // 本套单品标题行（Issue #363）：收藏书签在右侧，热区
         // 48x48dp、本体距右 16dp（页边距），图标 24dp；标题与
         // 件数截断不挤压热区。收藏用书签不用爱心，与喜欢区分。
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -596,7 +594,7 @@ private fun TodayOutfitSection(
                         role = Role.Button
                         contentDescription = "查看搭配详情"
                     }
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.tinyGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -646,20 +644,20 @@ private fun TodayOutfitSection(
             photoFileFor = photoFileFor,
             onItemClick = { item -> onOpenItem(item.id) },
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         // 双按钮一行平分（Issue #363）：内容宽 329dp、间距 12dp，
         // 各 (329-12)/2=158.5dp（361dp 下约 158+159），高 48dp，
         // 等宽不随文字撑开；换一套描边次操作，就穿这套实心主操作。
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(WenwenTokens.Size.secondaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.surface.copy(alpha = if (swapEnabled) 1f else 0.45f))
+                    .background(colors.surface.copy(alpha = if (swapEnabled) 1f else WenwenTokens.Alpha.disabled))
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
                     .clickable(enabled = swapEnabled) { onSwap() }
                     .semantics {
@@ -670,13 +668,13 @@ private fun TodayOutfitSection(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_replace),
                         contentDescription = null,
                         tint = if (swapEnabled) colors.textPrimary else colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )
                     Text(
                         "换一套",
@@ -696,7 +694,7 @@ private fun TodayOutfitSection(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(WenwenTokens.Size.secondaryButtonHeight)
                     .graphicsLayer {
                         scaleX = confirmScale
                         scaleY = confirmScale
@@ -704,7 +702,7 @@ private fun TodayOutfitSection(
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
                         colors.primaryButton.copy(
-                            alpha = if (!controller.confirmed && !swapping) 1f else 0.45f,
+                            alpha = if (!controller.confirmed && !swapping) 1f else WenwenTokens.Alpha.disabled,
                         ),
                     )
                     .clickable(enabled = !controller.confirmed && !swapping && !toggleBusy) {
@@ -724,7 +722,7 @@ private fun TodayOutfitSection(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     Text(
                         if (controller.confirmed) "已确认，今天就穿这套" else "就穿这套",
@@ -738,7 +736,7 @@ private fun TodayOutfitSection(
                             painterResource(R.drawable.ic_arrow_right),
                             contentDescription = null,
                             tint = colors.onPrimaryButton,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                         )
                     }
                 }
@@ -768,7 +766,7 @@ private fun TodayOutfitSection(
             label = "todaySwipeHintAlpha",
         )
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (notice != null) {
@@ -809,7 +807,7 @@ private fun TodayOutfitSection(
             if (pendingUndo != null && controller.canUndoSwipe) {
                 Box(
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(WenwenTokens.Spacing.minTouchTarget)
                         .onFocusChanged { undoFocused = it.isFocused }
                         .semantics {
                             role = Role.Button
@@ -822,7 +820,7 @@ private fun TodayOutfitSection(
                             }
                         }
                         .clickable(enabled = !swapping && !toggleBusy) { onUndoSwipe() }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -841,10 +839,10 @@ private fun TodayOutfitSection(
                 style = WenwenTokens.Typography.label,
                 color = colors.textSecondary,
                 maxLines = 1,
-                modifier = Modifier.padding(start = 8.dp),
+                modifier = Modifier.padding(start = WenwenTokens.Spacing.compactGap),
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         YesterdayCard(
             wore = controller.yesterdayWore,
             onConfirm = {
@@ -885,7 +883,7 @@ private fun FavoriteBookmarkButton(
     }
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(WenwenTokens.Size.touchLarge)
             .clickable { onClick() }
             .semantics {
                 role = Role.Button
@@ -901,7 +899,7 @@ private fun FavoriteBookmarkButton(
             contentDescription = null,
             tint = if (favorited) colors.accentPink else colors.textPrimary,
             modifier = Modifier
-                .size(24.dp)
+                .size(WenwenTokens.Size.iconGrid)
                 .graphicsLayer {
                     scaleX = scale.value
                     scaleY = scale.value
@@ -918,13 +916,13 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(WenwenTokens.Today.yesterdayCardHeight)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.pageBackground)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.compactGap),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -949,7 +947,7 @@ private fun YesterdayCard(wore: Boolean?, onConfirm: (Boolean) -> Unit) {
                 painterResource(R.drawable.ic_check),
                 contentDescription = null,
                 tint = colors.textPrimary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
             )
             Text(
                 if (wore) "已记录：昨天穿了" else "已记录：昨天没穿",
@@ -992,7 +990,7 @@ private fun TryOnHero(
         with(density) { CARD_FLICK_VELOCITY_DP_PER_SEC.dp.toPx() }
     val flickMinDistancePx =
         with(density) { CARD_FLICK_MIN_DISTANCE_DP.dp.toPx() }
-    val flyOutPx = with(density) { 420.dp.toPx() }
+    val flyOutPx = with(density) { WenwenTokens.Today.flyOutDistance.toPx() }
     val scope = rememberCoroutineScope()
     var cardWidthPx by remember(outfit.id) { mutableIntStateOf(0) }
     // 速度采样只读观察（Issue #386）：Initial pass 记录
@@ -1028,21 +1026,21 @@ private fun TryOnHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(280.dp),
+            .height(WenwenTokens.Today.heroHeight),
     ) {
         // 叠卡背层：两层露边，颜色只用现有令牌，不加新点缀色。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                .padding(start = WenwenTokens.Spacing.contentGap, end = WenwenTokens.Spacing.contentGap, top = WenwenTokens.Spacing.cardGap)
                 .graphicsLayer { rotationZ = 2f }
                 .clip(WenwenTokens.Radius.cardSmall)
-                .background(colors.iconBackground.copy(alpha = 0.55f)),
+                .background(colors.iconBackground.copy(alpha = WenwenTokens.Alpha.stackBackLayer)),
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 8.dp, top = 6.dp)
+                .padding(start = WenwenTokens.Spacing.compactGap, end = WenwenTokens.Spacing.compactGap, top = WenwenTokens.Spacing.inlineGap)
                 .graphicsLayer { rotationZ = -1.5f }
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.productCardBackground)
@@ -1051,7 +1049,7 @@ private fun TryOnHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(268.dp)
+                .height(WenwenTokens.Today.heroCardHeight)
                 .onSizeChanged { cardWidthPx = it.width }
                 .graphicsLayer {
                     translationX = dragOffsetPx
@@ -1196,7 +1194,7 @@ private fun TryOnHero(
                     alpha = -progress,
                     rotation = -8f,
                     background = colors.accentCamel,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = WenwenTokens.Spacing.cardGap),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = WenwenTokens.Today.markerTopOffset, end = WenwenTokens.Spacing.cardGap),
                 )
             }
             if (progress > 0.02f) {
@@ -1206,27 +1204,27 @@ private fun TryOnHero(
                     alpha = progress,
                     rotation = 8f,
                     background = colors.accentPink,
-                    modifier = Modifier.align(Alignment.TopStart).padding(top = 52.dp, start = WenwenTokens.Spacing.cardGap),
+                    modifier = Modifier.align(Alignment.TopStart).padding(top = WenwenTokens.Today.markerTopOffset, start = WenwenTokens.Spacing.cardGap),
                 )
             }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
+                    .padding(WenwenTokens.Spacing.cardGap)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
-                        if (dark) colors.iconBackground.copy(alpha = 0.88f)
-                        else colors.pageBackground.copy(alpha = 0.88f),
+                        if (dark) colors.iconBackground.copy(alpha = WenwenTokens.Alpha.badgeBackground)
+                        else colors.pageBackground.copy(alpha = WenwenTokens.Alpha.badgeBackground),
                     )
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.badgeGap),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.badgeGap),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_ai_sparkle),
                     contentDescription = null,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(WenwenTokens.Today.badgeIconSize),
                 )
                 Text(
                     // 演示套可见标注（Issue #137 评审 P1）：不只写无障碍文案，
@@ -1248,15 +1246,15 @@ private fun TryOnHero(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.surface.copy(alpha = 0.94f))
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .background(colors.surface.copy(alpha = WenwenTokens.Alpha.overlayBackground))
+                        .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.looseGap)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     CircularProgressIndicator(
                         color = colors.textPrimary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )
                     Text(
                         "正在换一套…",
@@ -1286,67 +1284,67 @@ private fun TodayRealPhotoCollage(
         }
     }
     when (items.size) {
-        0, 1 -> Box(Modifier.fillMaxSize().padding(8.dp)) {
+        0, 1 -> Box(Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap)) {
             TodayItemPhoto(items.firstOrNull(), photoFileFor)
         }
         2 -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1f).fillMaxSize())
             cell(1, Modifier.weight(1f).fillMaxSize())
         }
         3 -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1.15f).fillMaxSize())
             Column(
                 modifier = Modifier.weight(1f).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(1, Modifier.weight(1f).fillMaxWidth())
                 cell(2, Modifier.weight(1f).fillMaxWidth())
             }
         }
         4 -> Column(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(0, Modifier.weight(1f).fillMaxSize())
                 cell(1, Modifier.weight(1f).fillMaxSize())
             }
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 cell(2, Modifier.weight(1f).fillMaxSize())
                 cell(3, Modifier.weight(1f).fillMaxSize())
             }
         }
         else -> Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
         ) {
             cell(0, Modifier.weight(1.15f).fillMaxSize())
             Column(
                 modifier = Modifier.weight(1f).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     cell(1, Modifier.weight(1f).fillMaxSize())
                     cell(2, Modifier.weight(1f).fillMaxSize())
                 }
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     cell(3, Modifier.weight(1f).fillMaxSize())
                     cell(4, Modifier.weight(1f).fillMaxSize())
@@ -1364,7 +1362,7 @@ private fun TodayItemPhoto(item: TodayItem?, photoFileFor: (String) -> File?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.productCardBackground),
         contentAlignment = Alignment.Center,
     ) {
@@ -1381,7 +1379,7 @@ private fun TodayItemPhoto(item: TodayItem?, photoFileFor: (String) -> File?) {
                     painterResource(R.drawable.ic_dress),
                     contentDescription = item?.let { "${it.name}照片暂不可用" },
                     tint = colors.accentCamel,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(WenwenTokens.Today.placeholderIconSize),
                 )
                 Text(
                     "暂无照片",
@@ -1412,16 +1410,16 @@ private fun SwipeMarker(
             }
             .clip(WenwenTokens.Radius.capsule)
             .background(background)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.inlineGap)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.badgeGap),
     ) {
         Icon(
             painterResource(iconRes),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconSmall),
         )
         Text(
             label,
@@ -1451,7 +1449,7 @@ private fun TodayItemStrip(
     val colors = LocalWenwenColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         items.forEachIndexed { index, item ->
             Column(
@@ -1467,15 +1465,15 @@ private fun TodayItemStrip(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(WenwenTokens.Today.stripThumbHeight)
+                        .clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.productCardBackground)
                         .then(
                             if (index == 0) {
                                 Modifier.border(
                                     1.dp,
                                     colors.textPrimary,
-                                    RoundedCornerShape(12.dp),
+                                    WenwenTokens.Radius.smallSurface,
                                 )
                             } else {
                                 Modifier
@@ -1497,8 +1495,8 @@ private fun TodayItemStrip(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(15.dp)
+                                .padding(WenwenTokens.Spacing.tinyGap)
+                                .size(WenwenTokens.Today.checkBadgeSize)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.accentPink),
                             contentAlignment = Alignment.Center,
@@ -1507,19 +1505,18 @@ private fun TodayItemStrip(
                                 painterResource(R.drawable.ic_check),
                                 contentDescription = null,
                                 tint = WenwenTokens.lightColors.textPrimary,
-                                modifier = Modifier.size(10.dp),
+                                modifier = Modifier.size(WenwenTokens.Size.iconMicro),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 // 单品短名一行（Issue #363）：4-6 字，超长省略，
                 // 不再叠详情第二行改卡高；详情进单品页与读屏文案。
                 Text(
                     todayShortItemName(item.name),
-                    style = WenwenTokens.Typography.label.copy(
+                    style = WenwenTokens.Typography.labelCompact.copy(
                         fontWeight = FontWeight.Medium,
-                        lineHeight = 13.sp,
                     ).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -1545,7 +1542,7 @@ private fun TodayLoadingCard() {
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(WenwenTokens.Size.touchLarge)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.iconBackground),
             contentAlignment = Alignment.Center,
@@ -1611,15 +1608,15 @@ private fun TodayErrorBanner(message: String, onRetry: () -> Unit) {
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.compactGap),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         Icon(
             painterResource(R.drawable.ic_info),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconLarge),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

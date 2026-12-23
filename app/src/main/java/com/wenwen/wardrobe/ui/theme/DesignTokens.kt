@@ -177,6 +177,15 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 小字紧凑行高语义档（Issue #485 第三波 E1）：今日单品短名
+        // 11sp/13sp 定版行高，同值承接裸 copy lineHeight，像素零变化；
+        // 与 labelLine（11/14）分名，行高不同不共用。
+        val labelCompact = TextStyle(   // 小字标签紧凑行高，11sp/13sp
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -230,6 +239,7 @@ object WenwenTokens {
         val weatherIconSize: Dp = 24.dp      // 天气图标视觉尺寸，与搜索图标同大小
         val weatherCapsuleHeight: Dp = 40.dp // 天气胶囊视觉高，沿现行口径
         val weatherTouchHeight: Dp = 48.dp   // 天气胶囊热区高，沿现行口径
+        val subtitleDotSize: Dp = 5.dp       // 一级副标题行粉点直径（Issue #485）
     }
 
     // ---------- 间距 ----------
@@ -241,6 +251,14 @@ object WenwenTokens {
         val sectionGap: Dp = 24.dp      // 区块间距
         val gridColumnGap: Dp = 10.dp   // 衣橱三列网格列间距
         val minTouchTarget: Dp = 44.dp  // 触摸目标下限，图标可小，可点区不小
+        // 小间距档位（Issue #485 第三波 E1，零差异同值承接裸值）：
+        // 间距与内距同取，数值沿已验基线，不为凑档改观感。
+        val microGap: Dp = 2.dp         // 微间隔：标题到大卡的贴合间距
+        val tinyGap: Dp = 4.dp          // 小间隔：图标文字贴合、短名上距
+        val badgeGap: Dp = 5.dp         // 角标间隔：胶囊内图标文字与上下内距
+        val inlineGap: Dp = 6.dp        // 行内间隔：按钮图标文字、叠卡背层顶距
+        val compactGap: Dp = 8.dp       // 紧凑间隔：拼图格距、行内元素距、上下内距
+        val looseGap: Dp = 10.dp        // 宽松小间隔：胶囊左右内距、抽屉行距
     }
 
     // ---------- 圆角 ----------
@@ -254,6 +272,7 @@ object WenwenTokens {
         // 套搜索语义错位，故正名为小面档，搜索框同取本档，数值不变。
         val smallSurface = RoundedCornerShape(12.dp) // 小面：搜索框、照片格、小控件，基准图实测约 12，不是胶囊全圆
         val capsule = RoundedCornerShape(50)        // 胶囊按钮，圆角取高度一半
+        val sheetTop = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) // 底部抽屉顶圆角（Issue #485）
     }
 
     // ---------- 组件尺寸 ----------
@@ -269,7 +288,44 @@ object WenwenTokens {
         val tabCapsuleHeight: Dp = 36.dp
         val iconGrid: Dp = 24.dp        // 图标绘制网格
         val iconSmall: Dp = 16.dp       // 图标小档（Issue #425 第三步片 0）：图标本体小尺寸，14dp 图标收敛目标，与 18/20/24 梯队对齐，父级触摸区不变
+        // 图标与触摸档位（Issue #485 第三波 E1，零差异同值承接）：
+        val iconMicro: Dp = 10.dp       // 图标微档：角标内勾选图标本体
+        val iconMedium: Dp = 18.dp      // 图标中档：按钮与行内图标本体
+        val iconLarge: Dp = 20.dp       // 图标大档：抽屉行与横幅图标本体
+        val touchLarge: Dp = 48.dp      // 主操作触摸档：收藏热区、标题行高、加载图标托底
         const val iconStrokeWidth: Float = 1.8f // 图标线宽，圆角线端
+    }
+
+    // 透明度语义档（Issue #485 第三波 E1，零差异同值承接散 alpha）：
+    // 不同语义不因数值相同共用（disabled 与 iconTintBackground 同为
+    // 0.45 分名登记，沿 Motion 组件时长分名口径）。演示图示内部
+    // 明暗 alpha 属图示绘制，不进令牌层，例外登记见 PR #485。
+    object Alpha {
+        const val disabled: Float = 0.45f          // 禁用态底色透明度：换一套/就穿这套不可点
+        const val iconTintBackground: Float = 0.45f // 图标托底浅染：抽屉行蜜桃粉托底
+        const val stackBackLayer: Float = 0.55f    // 叠卡背层露边透明度
+        const val badgeBackground: Float = 0.88f   // 大图角标胶囊底透明度，亮暗同值
+        const val overlayBackground: Float = 0.94f // 大图上浮层胶囊底透明度：换一套进行中
+    }
+
+    // 今日页组件几何（Issue #485 第三波 E1，零差异同值承接）：
+    // 大卡与组件特定尺寸语义命名，不散写裸值；数值沿 #363 定版。
+    object Today {
+        val heroHeight: Dp = 280.dp          // 试穿大卡外框高（#363 主卡预算 264-280）
+        val heroCardHeight: Dp = 268.dp      // 试穿大卡前面卡片高，背层底部露边
+        val yesterdayCardHeight: Dp = 88.dp  // 昨日卡紧凑高（#363 定版 80-96）
+        val stripThumbHeight: Dp = 60.dp     // 本套单品横条缩略图高
+        val markerTopOffset: Dp = 52.dp      // 拖动喜好标记距大卡顶边
+        val checkBadgeSize: Dp = 15.dp       // 单品横条首件勾选角标直径
+        val badgeIconSize: Dp = 13.dp        // 大图角标星光图标本体
+        val placeholderIconSize: Dp = 28.dp  // 缺图占位图标本体
+        val flyOutDistance: Dp = 420.dp      // 叠卡飞出位移，超出屏宽保证完全离场
+    }
+
+    // 加号抽屉组件几何（Issue #485 第三波 E1，零差异同值承接）。
+    object Drawer {
+        val rowMinHeight: Dp = 64.dp    // 抽屉入口行最小高，140% 字体随内容长高
+        val iconHolderSize: Dp = 36.dp  // 抽屉行图标托底直径
     }
 
     // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
@@ -294,6 +350,8 @@ object WenwenTokens {
         val addButtonProtrusion: Dp = 8.dp // 圆钮顶边高出栏体顶边
         val addIconSize: Dp = 24.dp     // 加号本体
         val addDotSize: Dp = 10.dp      // 待确认粉点直径
+        val ringBorderWidth: Dp = 2.dp  // 加号圆钮与粉点描边宽（Issue #485）
+        val dotOffset: Dp = 1.dp        // 待确认粉点外探偏移（Issue #485）
         const val slotCount: Int = 5    // 今日/衣橱/加号/搭配/设置
     }
 

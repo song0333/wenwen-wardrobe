@@ -46,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -347,7 +346,7 @@ fun WenwenBottomBar(
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(colors.bottomBarAdd)
-                    .border(2.dp, colors.bottomBarAddBorder, CircleShape),
+                    .border(WenwenTokens.BottomBar.ringBorderWidth, colors.bottomBarAddBorder, CircleShape),
             )
             Icon(
                 painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
@@ -359,11 +358,11 @@ fun WenwenBottomBar(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 1.dp, y = (-1).dp)
+                        .offset(x = WenwenTokens.BottomBar.dotOffset, y = -WenwenTokens.BottomBar.dotOffset)
                         .size(WenwenTokens.BottomBar.addDotSize)
                         .clip(CircleShape)
                         .background(colors.accentPink)
-                        .border(2.dp, colors.pageBackground, CircleShape),
+                        .border(WenwenTokens.BottomBar.ringBorderWidth, colors.pageBackground, CircleShape),
                 )
             }
         }

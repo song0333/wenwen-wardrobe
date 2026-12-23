@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,7 +32,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -105,7 +103,7 @@ fun AddEntryDrawer(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.pageBackground,
         scrimColor = colors.drawerScrim,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = WenwenTokens.Radius.sheetTop,
     ) {
         AddEntryDrawerContent(pendingCount, onEntrySelected, onDismiss)
     }
@@ -126,12 +124,12 @@ fun AddEntryDrawerContent(
     val colors = LocalWenwenColors.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .clip(WenwenTokens.Radius.sheetTop)
             .background(colors.pageBackground)
             .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-                .padding(bottom = 16.dp)
+                .padding(bottom = WenwenTokens.Spacing.contentGap)
                 .navigationBarsPadding(),
         ) {
             Row(
@@ -154,7 +152,7 @@ fun AddEntryDrawerContent(
                         .clip(WenwenTokens.Radius.capsule)
                         .semantics { contentDescription = "关闭添加菜单" }
                         .clickable(role = Role.Button, onClick = onDismiss)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.cardGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -164,12 +162,12 @@ fun AddEntryDrawerContent(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             addEntryRows(pendingCount).forEach { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp)
+                        .heightIn(min = WenwenTokens.Drawer.rowMinHeight)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.settingsSegmentTrack)
                         .semantics {
@@ -178,22 +176,22 @@ fun AddEntryDrawerContent(
                         .clickable(role = Role.Button) {
                             onEntrySelected(row.entry)
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.cardGap),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(WenwenTokens.Drawer.iconHolderSize)
                             .clip(CircleShape)
-                            .background(colors.accentPink.copy(alpha = 0.45f)),
+                            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.iconTintBackground)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painterResource(addEntryIconRes(row.entry)),
                             contentDescription = null,
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -214,10 +212,10 @@ fun AddEntryDrawerContent(
                         painterResource(R.drawable.ic_chevron_right),
                         contentDescription = null,
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             }
         }
     }
