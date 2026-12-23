@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,7 +48,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -254,11 +252,11 @@ fun MatchScreen(
                 color = colors.textSecondary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp)
+                    .padding(top = WenwenTokens.Spacing.tinyGap)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         when (state) {
             MatchUiState.Loading -> Column(
                 modifier = Modifier
@@ -290,7 +288,7 @@ fun MatchScreen(
                     onRetry = onRetry,
                 )
                 if (controller.selectedCount > 0) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                     MatchBuilderSection(
                         controller = controller,
                         isDemo = isDemo,
@@ -319,7 +317,7 @@ fun MatchScreen(
                         retryLabel = "重新读取",
                         onRetry = onRetry,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 }
                 MatchBuilderSection(
                     controller = controller,
@@ -370,7 +368,7 @@ private fun MatchHeader(
             tint = if (favorited) colors.accentPink else colors.textPrimary,
             onClick = onFavoriteClick,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
         HeaderIconButton(
             iconRes = R.drawable.ic_replace,
             description = "洗牌并刷新搭配，重搭整套，锁定的单品不动",
@@ -389,7 +387,7 @@ private fun HeaderIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(WenwenTokens.Size.touchLarge)
             .clickable { onClick() }
             .semantics { role = Role.Button; contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -398,7 +396,7 @@ private fun HeaderIconButton(
             painterResource(iconRes),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(WenwenTokens.Match.headerIconSize),
         )
     }
 }
@@ -454,7 +452,7 @@ private fun MatchBuilderSection(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 8.dp),
+                .padding(bottom = WenwenTokens.Spacing.compactGap),
         ) {
             PreviewCard(
                 controller = controller,
@@ -477,16 +475,14 @@ private fun MatchBuilderSection(
                     }
                 },
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             Row(
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "选择单品",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
+                    style = WenwenTokens.Typography.bodyLine.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.textPrimary,
@@ -497,7 +493,7 @@ private fun MatchBuilderSection(
                 val canRandom = controller.canRandomReplace
                 Box(
                     modifier = Modifier
-                        .height(48.dp)
+                        .height(WenwenTokens.Size.touchLarge)
                         .clickable {
                             onNotice(randomReplaceNotice(controller, saving))
                         }
@@ -513,7 +509,7 @@ private fun MatchBuilderSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(WenwenTokens.Size.capsuleHeight)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(
                                 if (canRandom) {
@@ -523,15 +519,12 @@ private fun MatchBuilderSection(
                                 },
                             )
                             .padding(horizontal = WenwenTokens.Spacing.contentGap)
-                            .alpha(if (canRandom) 1f else 0.45f),
+                            .alpha(if (canRandom) 1f else WenwenTokens.Alpha.disabled),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "随机换一件",
-                            style = WenwenTokens.Typography.body.copy(
-                                lineHeight = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = WenwenTokens.Typography.bodyTight,
                             color = colors.textPrimary,
                             maxLines = 1,
                         )
@@ -571,7 +564,7 @@ private fun MatchBuilderSection(
                     },
                 )
                 if (builderViewModel.pickerSlot == slot) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                     SlotPicker(
                         slot = slot,
                         options = controller.optionsOf(slot),
@@ -589,20 +582,18 @@ private fun MatchBuilderSection(
                     )
                 }
                 if (index < MatchSlot.entries.lastIndex) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 }
             }
         }
         if (notice != null) {
             Text(
                 notice,
-                style = WenwenTokens.Typography.caption.copy(
-                    lineHeight = 19.sp,
-                ),
+                style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
+                    .padding(top = WenwenTokens.Spacing.inlineGap)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -611,13 +602,11 @@ private fun MatchBuilderSection(
         // 140% 字体允许换行，不截断不遮挡按钮。
         Text(
             "AI 补全只填空位，不替换已选单品",
-            style = WenwenTokens.Typography.caption.copy(
-                fontSize = 13.5.sp,
-                lineHeight = 18.sp,
-            ).scaledContent(LocalContentFontScale.current),
+            style = WenwenTokens.Typography.captionNote
+                .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = WenwenTokens.Spacing.inlineGap),
         )
         val navigationBarBottom =
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -625,12 +614,13 @@ private fun MatchBuilderSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    top = 6.dp,
+                    top = WenwenTokens.Spacing.inlineGap,
                     bottom = navigationBarBottom +
                         WenwenTokens.BottomBar.height +
-                        WenwenTokens.BottomBar.bottomMargin + 8.dp,
+                        WenwenTokens.BottomBar.bottomMargin +
+                        WenwenTokens.Spacing.compactGap,
                 ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AiCompleteButton(
@@ -661,7 +651,7 @@ private fun SaveOutfitButton(
     val colors = LocalWenwenColors.current
     Row(
         modifier = modifier
-            .height(48.dp)
+            .height(WenwenTokens.Size.secondaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
@@ -687,19 +677,16 @@ private fun SaveOutfitButton(
             ),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(WenwenTokens.Match.saveIconSize),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
         Text(
             when (saveState) {
                 is MatchSaveState.Saved -> "已保存"
                 MatchSaveState.Saving -> "保存中…"
                 else -> "保存搭配"
             },
-            style = WenwenTokens.Typography.body.copy(
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.bodyTight,
             color = colors.textPrimary,
             maxLines = 1,
         )
@@ -740,16 +727,16 @@ private fun PreviewCard(
                     "${entryState.label}，当前搭配共 ${controller.selectedCount} 件"
                 }
             }
-            .padding(10.dp),
+            .padding(WenwenTokens.Spacing.looseGap),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(96.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(WenwenTokens.Match.previewHeight)) {
             FlatLayPreview(
                 controller = controller,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -757,10 +744,7 @@ private fun PreviewCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "当前搭配共 ${controller.selectedCount} 件",
-                    style = WenwenTokens.Typography.body.copy(
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyTight,
                     color = colors.textPrimary,
                     maxLines = 1,
                 )
@@ -771,45 +755,40 @@ private fun PreviewCard(
                         "还空着" + missing.joinToString("、") { it.label } +
                             "，不满五件也能保存"
                     },
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    ),
+                    style = WenwenTokens.Typography.captionRelaxed,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
             // 试穿入口（Issue #437）：预览条下方主按钮，热区 48dp，
             // 不压单品图，label 随真实状态变脸；未查看结果亮红点
             // （Issue #438），不改变按钮几何。
             Box {
             Box(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(WenwenTokens.Size.secondaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.primaryButton)
                     .clickable { onPreviewClick(entryState) }
                     .clearAndSetSemantics {}
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.contentGap),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_expand),
                         contentDescription = null,
                         tint = colors.onPrimaryButton,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                     )
                     Text(
                         entryState.label,
-                        style = WenwenTokens.Typography.body.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
+                        style = WenwenTokens.Typography.bodyLine.copy(
                             fontWeight = FontWeight.SemiBold,
                         ).scaledContent(LocalContentFontScale.current),
                         color = colors.onPrimaryButton,
@@ -822,7 +801,7 @@ private fun PreviewCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(8.dp)
+                        .size(WenwenTokens.Match.unseenDotSize)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.accentPink),
                 )
@@ -865,8 +844,8 @@ private fun FlatLayPreview(
             )
         } else {
             Row(
-                modifier = Modifier.fillMaxSize().padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.inlineGap),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
             ) {
                 MatchSlot.entries.forEach { slot ->
                     val item = controller.itemOf(slot)
@@ -876,7 +855,7 @@ private fun FlatLayPreview(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(WenwenTokens.Match.flatLayShape)
                             .background(garmentBoxColor())
                             .then(
                                 if (item == null) {
@@ -903,7 +882,7 @@ private fun FlatLayPreview(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             item != null -> Canvas(
-                                modifier = Modifier.fillMaxSize().padding(6.dp),
+                                modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.inlineGap),
                             ) {
                                 drawGarment(
                                     item.kind,
@@ -920,7 +899,7 @@ private fun FlatLayPreview(
                                 painterResource(R.drawable.ic_plus),
                                 contentDescription = null,
                                 tint = colors.textSecondary,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                             )
                         }
                     }
@@ -935,12 +914,18 @@ private fun Modifier.dashedBorder(
     color: androidx.compose.ui.graphics.Color,
 ): Modifier = drawBehind {
     drawRoundRect(
-        color = color.copy(alpha = 0.55f),
-        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+        color = color.copy(alpha = WenwenTokens.Alpha.dashedBorder),
+        cornerRadius = CornerRadius(
+            WenwenTokens.Match.flatLayCornerRadius.toPx(),
+            WenwenTokens.Match.flatLayCornerRadius.toPx(),
+        ),
         style = Stroke(
             width = 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(
-                floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
+                floatArrayOf(
+                    WenwenTokens.Match.dashOnLength.toPx(),
+                    WenwenTokens.Match.dashOffLength.toPx(),
+                ),
             ),
         ),
     )
@@ -970,9 +955,10 @@ private fun SlotRow(
 ) {
     val colors = LocalWenwenColors.current
     val rowHeight = when {
-        notApplicable -> 58.dp
-        slot == MatchSlot.ACCESSORY && item == null -> 58.dp
-        else -> 64.dp
+        notApplicable -> WenwenTokens.Match.slotRowCompactHeight
+        slot == MatchSlot.ACCESSORY && item == null ->
+            WenwenTokens.Match.slotRowCompactHeight
+        else -> WenwenTokens.Match.slotRowHeight
     }
     val entranceAlpha = rememberStaggeredEntranceAlpha(
         index = entranceIndex,
@@ -994,7 +980,10 @@ private fun SlotRow(
                 },
             )
             .clickable { onRowClick() }
-            .padding(start = 10.dp, end = 6.dp)
+            .padding(
+                    start = WenwenTokens.Spacing.looseGap,
+                    end = WenwenTokens.Spacing.inlineGap,
+                )
             .semantics {
                 role = Role.Button
                 contentDescription = when {
@@ -1009,8 +998,14 @@ private fun SlotRow(
     ) {
         Box(
             modifier = Modifier
-                .size(if (rowHeight == 58.dp) 44.dp else 52.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(
+                    if (rowHeight == WenwenTokens.Match.slotRowCompactHeight) {
+                        WenwenTokens.Match.slotThumbCompactSize
+                    } else {
+                        WenwenTokens.Match.slotThumbSize
+                    },
+                )
+                .clip(WenwenTokens.Radius.smallSurface)
                 .background(garmentBoxColor())
                 .then(
                     if (item == null) {
@@ -1036,7 +1031,7 @@ private fun SlotRow(
                     modifier = Modifier.fillMaxSize(),
                 )
                 item != null -> Canvas(
-                    modifier = Modifier.fillMaxSize().padding(6.dp),
+                    modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.inlineGap),
                 ) {
                     drawGarment(item.kind, garmentColor(item.colorTier))
                 }
@@ -1044,20 +1039,18 @@ private fun SlotRow(
                     painterResource(R.drawable.ic_plus),
                     contentDescription = null,
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Column(
             modifier = Modifier.weight(1f),
         ) {
             Text(
                 slot.label,
-                style = WenwenTokens.Typography.label.copy(
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.slotLabel
+                    .scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -1068,10 +1061,8 @@ private fun SlotRow(
                     item == null -> "未选择"
                     else -> item.name
                 },
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.bodyTight
+                    .scaledContent(LocalContentFontScale.current),
                 color = if (item == null) {
                     colors.textSecondary
                 } else {
@@ -1084,7 +1075,7 @@ private fun SlotRow(
         if (item != null) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(WenwenTokens.Size.touchLarge)
                     .clickable { onLockClick() }
                     .semantics {
                         role = Role.Button
@@ -1104,7 +1095,7 @@ private fun SlotRow(
                 )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(WenwenTokens.Match.lockButtonSize)
                         .graphicsLayer {
                             scaleX = lockScale
                             scaleY = lockScale
@@ -1114,7 +1105,7 @@ private fun SlotRow(
                             if (locked) colors.accentPink else colors.pageBackground,
                         )
                         .border(
-                            if (locked) 1.5.dp else 1.dp,
+                            if (locked) WenwenTokens.Match.lockBorderWidth else 1.dp,
                             if (locked) colors.accentCamel else colors.iconBackground,
                             WenwenTokens.Radius.capsule,
                         ),
@@ -1130,7 +1121,7 @@ private fun SlotRow(
                         } else {
                             colors.textPrimary
                         },
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
                     )
                 }
             }
@@ -1140,7 +1131,7 @@ private fun SlotRow(
                 painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
             )
         }
     }
@@ -1162,15 +1153,15 @@ private fun SlotPicker(
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(WenwenTokens.Spacing.cardGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         Text(
             "选${slot.label}",
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
             options.forEach { option ->
                 val isCurrent = option.id == currentId
                 Column(
@@ -1184,12 +1175,12 @@ private fun SlotPicker(
                                 if (isCurrent) "，当前已选" else ""
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
+                            .height(WenwenTokens.Match.pickerThumbHeight)
                             .clip(WenwenTokens.Radius.cardSmall)
                             .background(garmentBoxColor())
                             .then(
@@ -1210,7 +1201,7 @@ private fun SlotPicker(
                         } else if (isDemo && option.imageRes != null) {
                             Image(painterResource(option.imageRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         } else {
-                            Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                            Canvas(modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.inlineGap)) {
                                 drawGarment(option.kind, garmentColor(option.colorTier))
                             }
                         }
@@ -1218,8 +1209,8 @@ private fun SlotPicker(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(16.dp)
+                                    .padding(WenwenTokens.Spacing.tinyGap)
+                                    .size(WenwenTokens.Match.pickerCheckSize)
                                     .clip(WenwenTokens.Radius.capsule)
                                     .background(colors.primaryButton),
                                 contentAlignment = Alignment.Center,
@@ -1228,7 +1219,7 @@ private fun SlotPicker(
                                     painterResource(R.drawable.ic_check),
                                     contentDescription = null,
                                     tint = colors.onPrimaryButton,
-                                    modifier = Modifier.size(11.dp),
+                                    modifier = Modifier.size(WenwenTokens.Match.pickerCheckIconSize),
                                 )
                             }
                         }
@@ -1256,9 +1247,15 @@ private fun AiCompleteButton(
     val colors = LocalWenwenColors.current
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(WenwenTokens.Size.secondaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton.copy(alpha = if (completing) 0.4f else 1f))
+            .background(colors.primaryButton.copy(
+                    alpha = if (completing) {
+                        WenwenTokens.Alpha.disabledContainer
+                    } else {
+                        1f
+                    },
+                ))
             .clickable(enabled = !completing) { onClick() }
             .semantics {
                 role = Role.Button
@@ -1269,11 +1266,11 @@ private fun AiCompleteButton(
         if (completing) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 CircularProgressIndicator(
                     color = colors.onPrimaryButton,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                 )
                 Text(
                     "正在补全…",
@@ -1284,24 +1281,24 @@ private fun AiCompleteButton(
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_ai_sparkle),
                     contentDescription = null,
                     tint = colors.onPrimaryButton,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                 )
                 Text(
                     "AI 补全",
-                    style = WenwenTokens.Typography.body.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.aiCompleteLabel,
                     color = colors.onPrimaryButton,
                 )
                 Icon(
                     painterResource(R.drawable.ic_arrow_right),
                     contentDescription = null,
                     tint = colors.onPrimaryButton,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                 )
             }
         }
@@ -1322,7 +1319,7 @@ private fun MatchLoadingCard() {
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(WenwenTokens.Size.touchLarge)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.iconBackground),
             contentAlignment = Alignment.Center,
@@ -1385,15 +1382,18 @@ private fun MatchErrorBanner(
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(
+                horizontal = WenwenTokens.Spacing.contentGap,
+                vertical = WenwenTokens.Spacing.compactGap,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         Icon(
             painterResource(R.drawable.ic_info),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconLarge),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

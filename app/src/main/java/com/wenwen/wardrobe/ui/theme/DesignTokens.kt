@@ -310,6 +310,41 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 搭配字号语义档（Issue #487 第三波 E3 第一片，零差异同值
+        // 承接裸 copy）：按钮与部位行正文紧凑行高、提示与 AI 说明、
+        // 部位品类小字、AI 补全按钮字各按现值定版；13.5/18 说明不套
+        // 设置 rowTitle 半粗，11.5/15 不套 Header 副标题，17/22 不套
+        // 衬线二级标题。
+        val bodyTight = TextStyle(      // 搭配按钮与单品名，15sp/19sp 半粗
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val captionNotice = TextStyle(  // 搭配提示小字，13sp/19sp
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val captionNote = TextStyle(    // AI 说明小字，13.5sp/18sp
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val slotLabel = TextStyle(      // 部位品类小字，11.5sp/15sp
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val aiCompleteLabel = TextStyle( // AI 补全按钮字，17sp/22sp 半粗
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -445,6 +480,18 @@ object WenwenTokens {
         // 0.94；页码非当前点 0.55 与 stackBackLayer 同值分名。
         const val likeButtonBackground: Float = 0.95f // 详情大图喜欢圆钮底透明度
         const val pagerDotInactive: Float = 0.55f     // 轮播页码非当前点透明度
+        // 搭配/洗牌透明度档（Issue #487 第三波 E3 第一片，零差异
+        // 同值）：虚线框、洗牌卡片与单品卡阴影、主卡描边、hero
+        // 胶囊底、图示投影与图示本体各按语义分名，图示 0.88 不套
+        // badgeBackground。
+        const val dashedBorder: Float = 0.55f        // 空位虚线框描边透明度
+        const val cardShadow: Float = 0.28f          // 洗牌主卡驼色阴影透明度
+        const val itemShadow: Float = 0.22f          // 洗牌单品卡驼色阴影透明度
+        const val cardBorder: Float = 0.7f           // 洗牌主卡描边透明度
+        const val heroBadgeBackground: Float = 0.92f // 洗牌 hero 左上胶囊底透明度
+        const val shuffleLikeButtonBackground: Float = 0.92f // 洗牌 hero 喜欢圆钮底透明度，与胶囊同值分名
+        const val garmentShadow: Float = 0.08f       // 单品图示下方投影透明度
+        const val garmentIllustration: Float = 0.88f // 单品图示本体透明度
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -553,6 +600,61 @@ object WenwenTokens {
         val thumbBorderWidth: Dp = 2.dp    // 缩略图当前/封面描边宽
         val pagerDotActiveSize: Dp = 8.dp  // 轮播页码当前点直径
         val pagerDotInactiveSize: Dp = 6.dp // 轮播页码非当前点直径
+    }
+
+    // 搭配页组件几何（Issue #487 第三波 E3 第一片，零差异同值
+    // 承接）：预览条、五行部位、锁定钮、部位选择列表尺寸语义
+    // 命名，不散写裸值；通用间距与图标尺寸仍取 Spacing/Size。
+    object Match {
+        val headerIconSize: Dp = 24.dp      // 顶栏收藏与洗牌图标本体，不套图标绘制网格 iconGrid
+        val previewHeight: Dp = 96.dp       // 全宽预览拼图条高
+        val flatLayCornerRadius: Dp = 10.dp // 平铺五格与空位虚线框圆角半径
+        val flatLayShape = RoundedCornerShape(10.dp) // 平铺五格圆角，与虚线框同半径
+        val slotRowHeight: Dp = 64.dp       // 部位行标准高
+        val slotRowCompactHeight: Dp = 58.dp // 配饰空位与不适用行高
+        val slotThumbSize: Dp = 52.dp       // 部位行单品图边长，圆角取 Radius.smallSurface 12
+        val slotThumbCompactSize: Dp = 44.dp // 紧凑行单品图边长，不是触摸下限不套 minTouchTarget
+        val lockButtonSize: Dp = 34.dp      // 锁定圆钮直径，热区取 Size.touchLarge 48
+        val lockBorderWidth: Dp = 1.5.dp    // 锁定态锁钮描边宽，未锁 1.dp 发丝线例外
+        val lockIconSize: Dp = 22.dp        // 锁图标本体
+        val saveIconSize: Dp = 17.dp        // 保存搭配按钮书签图标本体
+        val pickerThumbHeight: Dp = 64.dp   // 部位选择列表单品图高，与部位行高同值分名
+        val pickerCheckSize: Dp = 16.dp     // 已选标记圆钮直径
+        val pickerCheckIconSize: Dp = 11.dp // 已选标记勾选图标本体
+        val unseenDotSize: Dp = 8.dp        // 试穿未查看红点直径
+        val dashOnLength: Dp = 6.dp         // 空位虚线框实线段长
+        val dashOffLength: Dp = 4.dp        // 空位虚线框间隔段长
+    }
+
+    // 洗牌页组件几何（Issue #487 第三波 E3 第一片，零差异同值
+    // 承接）：页面边距 16 与通用 pageMargin 20 的登记差异不整页
+    // 改宽；主卡、hero、单品条、操作圆钮尺寸语义命名。
+    object Shuffle {
+        val pageMargin: Dp = 16.dp          // 洗牌内容边距，单品卡宽预算定版
+        val actionRowHorizontalPadding: Dp = 24.dp // 三圆操作行左右内缩，中心对齐设计图
+        val backCardOffset: Dp = 10.dp      // 下一张背层下探偏移
+        val cardShadowElevation: Dp = 10.dp // 主卡阴影高度，透明度取 Alpha.cardShadow
+        val heroBadgeIconSize: Dp = 12.dp   // hero 左上胶囊星光图标本体
+        val likeButtonOffsetX: Dp = 4.dp    // 喜欢热区右探偏移
+        val likeButtonOffsetY: Dp = (-2).dp // 喜欢热区上探偏移
+        val likeCircleSize: Dp = 28.dp      // 喜欢圆钮直径，热区取 Size.touchLarge 48
+        val itemTextGap: Dp = 1.dp          // 单品名到详情间隔，非发丝线
+        val itemThumbHeight: Dp = 70.dp     // 单品条图高，圆角取 Radius.smallSurface 12
+        val itemShadowElevation: Dp = 3.dp  // 单品卡阴影高度，透明度取 Alpha.itemShadow
+        val lockBadgeSize: Dp = 16.dp       // 单品条锁定角标圆钮直径
+        val lockBadgeIconSize: Dp = 11.dp   // 锁定角标锁图标本体
+        val actionLabelGap: Dp = 5.dp       // 操作圆钮到标签间隔，不套角标 badgeGap
+        val actionButtonSize: Dp = 42.dp    // 跳过与锁定操作圆钮直径，喜欢取 Size.touchLarge 48
+        val actionIconSize: Dp = 22.dp      // 操作圆钮图标本体
+        val finishedIconHolderSize: Dp = 64.dp // 完成卡图标托底直径
+        val finishedIconSize: Dp = 28.dp    // 完成卡星光图标本体
+    }
+
+    // 单品横条组件几何（Issue #487 第三波 E3 第一片，零差异同值
+    // 承接）：今日、试穿、洗牌共用组件的小卡尺寸语义命名。
+    object ItemStrip {
+        val cardWidth: Dp = 60.dp   // 单品小卡宽
+        val imageHeight: Dp = 72.dp // 单品图高，圆角取 Radius.cardSmall 16
     }
 
     // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
