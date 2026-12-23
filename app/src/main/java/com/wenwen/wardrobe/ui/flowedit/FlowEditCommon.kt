@@ -72,7 +72,7 @@ internal fun FlowEditScaffold(
             )
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             // 键盘避让统一走共享 Modifier：收起为导航栏+16，与迁移前一致
-            .wenwenScrollableContent(bottomOccupied = 16.dp),
+            .wenwenScrollableContent(bottomOccupied = WenwenTokens.FlowEdit.scaffoldBottomOccupied),
     ) {
         WenwenSecondaryHeader(
             title = title, subtitle = subtitle, onBack = onBack,
@@ -94,7 +94,7 @@ internal fun FlowFieldLabel(text: String, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
     Text(
         text,
-        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        style = WenwenTokens.Typography.imageBadgeLine,
         color = colors.textSecondary,
         modifier = modifier,
     )
@@ -113,13 +113,13 @@ internal fun FlowFieldRow(
 ) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier.fillMaxWidth().height(52.dp)
+        modifier = modifier.fillMaxWidth().height(WenwenTokens.FlowEdit.fieldRowHeight)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
             .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -132,7 +132,7 @@ internal fun FlowFieldRow(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.align(Alignment.CenterEnd).size(18.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).size(WenwenTokens.FlowEdit.fieldRowIconSize),
         )
     }
 }
@@ -167,7 +167,7 @@ internal fun FlowPhotoPlaceholder(
                 label,
                 style = WenwenTokens.Typography.micro,
                 color = colors.textSecondary,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = WenwenTokens.Spacing.inlineGap),
                 maxLines = 1,
             )
         }

@@ -122,7 +122,7 @@ fun FinalizeScreen(
         }
         if (isDemo) {
             DemoBadge(
-                Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 20.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = WenwenTokens.Spacing.sectionGap, end = WenwenTokens.Spacing.pageMargin),
             )
         }
     }
@@ -225,22 +225,22 @@ private fun FinalizeContent(
                         }
                     },
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
                 FlowSecondaryButton(
                     text = "再换一套",
                     modifier = Modifier.weight(129f),
                     onClick = onReshuffle,
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             Text(
                 "确认后记入穿着记录，可在今日页纠正",
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                style = WenwenTokens.Typography.labelLarge,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().height(20.dp),
+                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Finalize.titleSpacerHeight),
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(WenwenTokens.Finalize.sectionSpacerHeight))
         },
     ) {
         // 预览 x55 w251 h408 居中（Issue #233）：拼本套真实单品照片，
@@ -252,17 +252,17 @@ private fun FinalizeContent(
                 val hasAnyPhoto = slots.any { !it.photoHash.isNullOrBlank() }
                 if (hasAnyPhoto) {
                     Column(
-                        modifier = Modifier.width(251.dp).height(408.dp)
+                        modifier = Modifier.width(WenwenTokens.Finalize.photoCardWidth).height(WenwenTokens.Finalize.photoCardHeight)
                             .clip(WenwenTokens.Radius.cardSmall)
                             .semantics {
                                 contentDescription = "本套单品照片，共 ${slots.size} 件"
                             },
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
                     ) {
                         slots.chunked(2).forEach { rowSlots ->
                             Row(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
                             ) {
                                 rowSlots.forEach { slot ->
                                     val bitmap = rememberItemPhoto(slot.photoHash, photoFileFor)
@@ -302,7 +302,7 @@ private fun FinalizeContent(
                             is TryOnState.Failed -> "预览没生成出来，先看平铺"
                             TryOnState.Timeout -> "生成超时，先看平铺"
                         },
-                        modifier = Modifier.width(251.dp).height(408.dp),
+                        modifier = Modifier.width(WenwenTokens.Finalize.photoCardWidth).height(WenwenTokens.Finalize.photoCardHeight),
                         iconSize = 72,
                     )
                 }
@@ -310,14 +310,14 @@ private fun FinalizeContent(
                     tryOnGenerator == null &&
                         controller.tryOn !is TryOnState.Ready &&
                         controller.tryOn !is TryOnState.Generating -> {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         Text(
                             "自动上身预览还没接好，先看本套单品。",
-                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            style = WenwenTokens.Typography.labelLarge,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 20.dp)
+                                .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                                 .semantics {
                                     liveRegion = LiveRegionMode.Polite
                                 },
@@ -325,7 +325,7 @@ private fun FinalizeContent(
                         if (slots.any { it.photoHash.isNullOrBlank() } &&
                             onMissingPhoto != null
                         ) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                             FlowChip(
                                 label = "去补照片",
                                 selected = false,
@@ -335,7 +335,7 @@ private fun FinalizeContent(
                     }
                     controller.tryOn is TryOnState.Failed ||
                         controller.tryOn == TryOnState.Timeout -> {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         FlowChip(
                             label = "重试生成",
                             selected = false,
@@ -346,7 +346,7 @@ private fun FinalizeContent(
                         )
                     }
                     controller.tryOn == TryOnState.FlatLay -> {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         FlowChip(
                             label = "生成上身预览",
                             selected = false,
@@ -361,7 +361,7 @@ private fun FinalizeContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         // AI 理由只给一句话；没有理由不造假，写核对提示（Issue #233）。
         Text(
             controller.aiReason.ifBlank { "就是这一套，逐件核对一下" },
@@ -369,9 +369,9 @@ private fun FinalizeContent(
                 fontWeight = FontWeight.SemiBold,
             ),
             color = colors.textPrimary,
-            modifier = Modifier.padding(start = 46.dp),
+            modifier = Modifier.padding(start = WenwenTokens.Finalize.contentStartPadding),
         )
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.chipGap))
         // 部位清单逐件核对，画面行高 28 与设计图一致。每行可点击热区
         // 以行中心计 44dp 上下溢出，相邻行以行间中线分区命中（行距 28
         // 时中间行有效带宽 28、首尾行向相邻空白各溢出 8dp），TalkBack
@@ -380,7 +380,7 @@ private fun FinalizeContent(
         // 首行上溢出热区条：占原间距 15dp 中的 8dp，几何不变、无语义节点。
         if (controller.slots.isNotEmpty()) {
             Box(
-                Modifier.fillMaxWidth().height(8.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.Finalize.dividerSpacerHeight)
                     .pointerInput(controller.confirmed) {
                         if (!controller.confirmed) {
                             detectTapGestures {
@@ -393,7 +393,7 @@ private fun FinalizeContent(
         }
         controller.slots.forEachIndexed { index, slot ->
             Row(
-                modifier = Modifier.fillMaxWidth().height(28.dp)
+                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Finalize.actionRowHeight)
                     .clickable(role = Role.Checkbox, enabled = !controller.confirmed) {
                         controller.toggleSlot(index)
                         refresh()
@@ -408,9 +408,9 @@ private fun FinalizeContent(
             ) {
                 Text(
                     slot.partLabel,
-                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    style = WenwenTokens.Typography.labelLarge,
                     color = colors.textSecondary,
-                    modifier = Modifier.width(46.dp),
+                    modifier = Modifier.width(WenwenTokens.Finalize.thumbWidth),
                 )
                 Text(
                     slot.itemName,
@@ -423,7 +423,7 @@ private fun FinalizeContent(
                 )
                 Box(
                     modifier = Modifier.width(WenwenTokens.Spacing.minTouchTarget)
-                        .height(28.dp),
+                        .height(WenwenTokens.Finalize.actionRowHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (slot.checked) {
@@ -431,7 +431,7 @@ private fun FinalizeContent(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(WenwenTokens.Finalize.checkIconSize),
                         )
                     }
                 }
@@ -441,7 +441,7 @@ private fun FinalizeContent(
         if (controller.slots.isNotEmpty()) {
             val lastIndex = controller.slots.lastIndex
             Box(
-                Modifier.fillMaxWidth().height(8.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.Finalize.dividerSpacerHeight)
                     .pointerInput(controller.confirmed, lastIndex) {
                         if (!controller.confirmed) {
                             detectTapGestures {
@@ -452,7 +452,7 @@ private fun FinalizeContent(
                     },
             )
         } else {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         }
         FlowStatusText(text = controller.message)
         if (controller.confirmed) {
