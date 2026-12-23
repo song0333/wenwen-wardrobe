@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -54,7 +53,7 @@ fun WenwenPrimaryHeader(
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             ) {
                 Text(
                     title,
@@ -70,12 +69,12 @@ fun WenwenPrimaryHeader(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.badgeGap),
             ) {
                 if (subtitleLeadingDot) {
                     Box(
                         Modifier
-                            .size(5.dp)
+                            .size(WenwenTokens.Header.subtitleDotSize)
                             .clip(CircleShape)
                             .background(colors.accentPink),
                     )

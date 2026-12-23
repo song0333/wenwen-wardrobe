@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -4209,10 +4208,10 @@ fun WenwenApp(
             Box(
                 Modifier.align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 12.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.cardGap)
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.iconBackground)
-                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 8.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.compactGap),
             ) {
                 Text(
                     message,
@@ -4376,13 +4375,13 @@ fun WenwenApp(
                             .fillMaxWidth()
                             .padding(
                                 horizontal = WenwenTokens.Spacing.pageMargin,
-                                vertical = 12.dp,
+                                vertical = WenwenTokens.Spacing.cardGap,
                             )
                             .clip(WenwenTokens.Radius.cardSmall)
                             .background(colors.iconBackground)
                             .padding(
                                 horizontal = WenwenTokens.Spacing.cardGap,
-                                vertical = 8.dp,
+                                vertical = WenwenTokens.Spacing.compactGap,
                             ),
                     ) {
                         Text(
@@ -6242,7 +6241,7 @@ fun WenwenApp(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(
                         horizontal = WenwenTokens.Spacing.pageMargin,
-                        vertical = 12.dp,
+                        vertical = WenwenTokens.Spacing.cardGap,
                     ),
             )
         }
