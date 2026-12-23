@@ -152,7 +152,7 @@ fun EditItemScreen(
         }
         if (isDemo) {
             DemoBadge(
-                Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 20.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = WenwenTokens.EditItem.editItemScreenTop, end = WenwenTokens.Spacing.pageMargin),
             )
         }
     }
@@ -326,7 +326,7 @@ private fun EditItemContent(
                             painter = painterResource(R.drawable.ic_more),
                             contentDescription = null,
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(WenwenTokens.EditItem.iconSize22),
                         )
                     }
                     DropdownMenu(
@@ -358,7 +358,7 @@ private fun EditItemContent(
                 text = "完成",
                 onClick = { submitNameDraft(); onDone() },
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(WenwenTokens.EditItem.spacerHeight32))
         },
     ) {
         if (controller.deleted) {
@@ -391,28 +391,23 @@ private fun EditItemContent(
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         Text(
             controller.item.name,
-            style = WenwenTokens.Typography.titleSmall.copy(
-                fontSize = 19.sp, lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.editTitleText,
             color = colors.textPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         Text(
             "${controller.item.categoryLabel} · ${headerSeasonLabel(controller.item)}",
-            style = WenwenTokens.Typography.caption.copy(
-                fontSize = 13.sp, lineHeight = 18.sp,
-            ),
+            style = WenwenTokens.Typography.captionRelaxed,
             color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
         ) {
             EditHeaderAction(
                 label = if (importingPhoto) "保存中…" else "换照片",
@@ -457,14 +452,14 @@ private fun EditItemContent(
 
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("名称")
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
         // 名称字段行内编辑，失焦或键盘完成即时生效，空名保留原名。
         Box(
-            Modifier.fillMaxWidth().height(52.dp)
+            Modifier.fillMaxWidth().height(WenwenTokens.EditItem.fieldHeight52)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -496,9 +491,9 @@ private fun EditItemContent(
 
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("品类")
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
         Row(
-            Modifier.fillMaxWidth().height(52.dp)
+            Modifier.fillMaxWidth().height(WenwenTokens.EditItem.fieldHeight52)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
@@ -506,7 +501,7 @@ private fun EditItemContent(
                 .semantics {
                     contentDescription = "品类，${controller.item.categoryLabel}，点开拉框更换"
                 }
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -519,14 +514,14 @@ private fun EditItemContent(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.EditItem.iconSize18),
             )
         }
 
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowFieldLabel("季节")
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+        Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap)) {
             listOf(
                 Season.SPRING to "春",
                 Season.SUMMER to "夏",
@@ -549,7 +544,7 @@ private fun EditItemContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         TagParamsSection(
             params = controller.item.tagParams,
             category = controller.item.category,
@@ -559,7 +554,7 @@ private fun EditItemContent(
             },
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         FlowStatusText(text = externalMessage ?: controller.message)
         if (controller.canUndo) {
             Box(
@@ -587,19 +582,17 @@ private fun EditItemContent(
     if (controller.deleted && showDeleteUndoBar) {
         Row(
             Modifier.align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 104.dp)
+                .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.EditItem.sheetVerticalPadding)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.chipSelected)
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = WenwenTokens.Spacing.contentGap, end = WenwenTokens.Spacing.compactGap, top = WenwenTokens.Spacing.compactGap, bottom = WenwenTokens.Spacing.compactGap)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "已删除「${controller.item.name}」",
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.sp, lineHeight = 18.sp,
-                ),
+                style = WenwenTokens.Typography.captionRelaxed,
                 color = colors.onChipSelected,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -619,7 +612,7 @@ private fun EditItemContent(
                         nameDraft = controller.item.name
                         refresh()
                     }
-                    .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 10.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.looseGap)
                     .semantics { contentDescription = "撤销删除" },
             )
         }
@@ -694,7 +687,7 @@ private fun EditHeaderAction(
 ) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier.height(48.dp)
+        modifier.height(WenwenTokens.EditItem.editHeaderActionHeight)
             .clip(WenwenTokens.Radius.capsule)
             .background(if (filled) colors.primaryButton else colors.surface)
             .border(
@@ -754,8 +747,8 @@ private fun EditPhotoCarousel(
     }
     val current = photos.getOrNull(currentIndex)
     Box(
-        Modifier.fillMaxWidth().height(240.dp)
-            .clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight)
+            .clip(WenwenTokens.Radius.cardMedium)
             .background(colors.productCardBackground)
             .semantics {
                 contentDescription = when {
@@ -790,28 +783,28 @@ private fun EditPhotoCarousel(
     ) {
         if (photos.isEmpty()) {
             Box(
-                Modifier.fillMaxWidth().height(240.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight)
                     .clickable(role = Role.Button, onClick = onTapEmpty)
                     .semantics { contentDescription = "还没有照片，点开换照片" },
                 contentAlignment = Alignment.Center,
             ) {
                 FlowPhotoPlaceholder(
                     label = "还没有照片",
-                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    modifier = Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight),
                     iconSize = 64,
                 )
             }
         } else {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth().height(240.dp),
+                modifier = Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight),
             ) { page ->
                 val photo = photos[page.coerceIn(0, photos.lastIndex)]
                 val bitmap = rememberItemPhoto(
                     photo.photoHash, photoFileFor, PhotoVariant.Main1600,
                 )
                 Box(
-                    Modifier.fillMaxWidth().height(240.dp),
+                    Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (bitmap != null) {
@@ -819,7 +812,7 @@ private fun EditPhotoCarousel(
                             bitmap = bitmap,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().height(240.dp),
+                            modifier = Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoCarouselHeight),
                         )
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -827,9 +820,9 @@ private fun EditPhotoCarousel(
                                 painter = painterResource(R.drawable.ic_dress),
                                 contentDescription = null,
                                 tint = colors.accentCamel,
-                                modifier = Modifier.size(48.dp),
+                                modifier = Modifier.size(WenwenTokens.EditItem.editPhotoCarouselSize),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                             Text(
                                 "这张照片暂不可用",
                                 style = WenwenTokens.Typography.caption,
@@ -845,43 +838,41 @@ private fun EditPhotoCarousel(
                     style = WenwenTokens.Typography.labelLine,
                     color = colors.onImageBadge,
                     modifier = Modifier.align(Alignment.TopStart)
-                        .padding(12.dp)
+                        .padding(WenwenTokens.Spacing.cardGap)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.imageBadgeBackground)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.miniGap),
                 )
             }
             if (photos.size > 1) {
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val caption = current?.caption?.takeIf { it.isNotBlank() }
                     if (caption != null) {
                         Text(
                             caption,
-                            style = WenwenTokens.Typography.caption.copy(
-                                fontSize = 12.sp, lineHeight = 16.sp,
-                            ),
+                            style = WenwenTokens.Typography.imageBadgeLine,
                             color = colors.onImageBadge,
                             maxLines = 1,
                             modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                                 .background(colors.imageBadgeBackground)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap)) {
                         photos.forEachIndexed { index, _ ->
                             Box(
-                                Modifier.size(if (index == currentIndex) 8.dp else 6.dp)
+                                Modifier.size(if (index == currentIndex) WenwenTokens.EditItem.editPhotoCarouselSize8 else WenwenTokens.EditItem.editPhotoCarouselSize6)
                                     .clip(WenwenTokens.Radius.capsule)
                                     .background(
                                         if (index == currentIndex) {
                                             colors.accentPink
                                         } else {
-                                            colors.onImageBadge.copy(alpha = 0.55f)
+                                            colors.onImageBadge.copy(alpha = WenwenTokens.Alpha.editPhotoCarouselAlpha)
                                         },
                                     ),
                             )
@@ -890,13 +881,11 @@ private fun EditPhotoCarousel(
                     Spacer(Modifier.weight(1f))
                     Text(
                         "${currentIndex + 1}/${photos.size}",
-                        style = WenwenTokens.Typography.caption.copy(
-                            fontSize = 12.sp, lineHeight = 16.sp,
-                        ),
+                        style = WenwenTokens.Typography.imageBadgeLine,
                         color = colors.onImageBadge,
                         modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                             .background(colors.imageBadgeBackground)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap)
                             .semantics {
                                 contentDescription =
                                     "第 ${currentIndex + 1} 张，共 ${photos.size} 张"
@@ -930,15 +919,15 @@ private fun EditPhotoStrip(
     var removeTarget by remember { mutableStateOf<ItemPhoto?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         FlowFieldLabel("角度图")
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
         Text(
             "${photos.size}/${EditItemController.MAX_PHOTOS} 张，长按照片可设封面",
-            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+            style = WenwenTokens.Typography.labelLarge,
             color = colors.textSecondary,
         )
     }
-    Spacer(Modifier.height(8.dp))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
         itemsIndexed(
             photos,
             key = { _, photo -> "photo:${photo.id}" },
@@ -946,8 +935,8 @@ private fun EditPhotoStrip(
         ) { index, photo ->
             var menuOpen by remember(photo.id) { mutableStateOf(false) }
             Box(
-                Modifier.size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.size(WenwenTokens.EditItem.editPhotoStripSize)
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .combinedClickable(
                         onClick = { preview = photo },
                         onLongClick = { menuOpen = true },
@@ -963,10 +952,10 @@ private fun EditPhotoStrip(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
+                    Modifier.size(WenwenTokens.EditItem.editPhotoStripSize56).clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.productCardBackground)
                         .border(
-                            width = 2.dp,
+                            width = WenwenTokens.EditItem.editPhotoStripWidth,
                             color = if (photo.isCover) {
                                 colors.accentPink
                             } else {
@@ -984,28 +973,26 @@ private fun EditPhotoStrip(
                             bitmap = thumb,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            modifier = Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoStripHeight),
                         )
                     } else {
                         Icon(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(WenwenTokens.EditItem.editPhotoStripSize24),
                         )
                     }
                     if (photo.isCover) {
                         Text(
                             "封面",
-                            style = WenwenTokens.Typography.caption.copy(
-                                fontSize = 10.sp, lineHeight = 13.sp,
-                            ),
+                            style = WenwenTokens.Typography.coverBadgeLabel,
                             color = colors.onImageBadge,
                             modifier = Modifier.align(Alignment.TopStart)
-                                .padding(4.dp)
+                                .padding(WenwenTokens.Spacing.tinyGap)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.imageBadgeBackground)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = WenwenTokens.Spacing.inlineGap, vertical = WenwenTokens.Spacing.microGap),
                         )
                     }
                 }
@@ -1061,14 +1048,14 @@ private fun EditPhotoStrip(
         }
         item(key = "add-photo", contentType = "edit-item:add-photo-cell") {
             Box(
-                Modifier.size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.size(WenwenTokens.EditItem.editPhotoStripSize)
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .clickable(role = Role.Button) { onAddPhoto() }
                     .semantics { contentDescription = "加照片" },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
-                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
+                    Modifier.size(WenwenTokens.EditItem.editPhotoStripSize56).clip(WenwenTokens.Radius.smallSurface)
                         .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -1077,7 +1064,7 @@ private fun EditPhotoStrip(
                         painter = painterResource(R.drawable.ic_plus),
                         contentDescription = null,
                         tint = colors.accentCamel,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(WenwenTokens.EditItem.editPhotoStripSize20),
                     )
                     Text(
                         "加照片",
@@ -1100,8 +1087,8 @@ private fun EditPhotoStrip(
                         photo.photoHash, photoFileFor, PhotoVariant.Main1600,
                     )
                     Box(
-                        Modifier.fillMaxWidth().height(300.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                        Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoStripHeight300)
+                            .clip(WenwenTokens.Radius.cardSmall)
                             .background(colors.productCardBackground),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1110,7 +1097,7 @@ private fun EditPhotoStrip(
                                 bitmap = bitmap,
                                 contentDescription = photo.caption ?: "角度图大图",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().height(300.dp),
+                                modifier = Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editPhotoStripHeight300),
                             )
                         } else {
                             Text(
@@ -1120,7 +1107,7 @@ private fun EditPhotoStrip(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                     Text(
                         buildString {
                             append(photo.kind.label())
@@ -1201,11 +1188,11 @@ internal fun EditCaptionDialog(
         text = {
             Column {
                 Box(
-                    Modifier.fillMaxWidth().height(52.dp)
+                    Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editCaptionDialogHeight)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.surface)
                         .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.contentGap),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     BasicTextField(
@@ -1220,15 +1207,15 @@ internal fun EditCaptionDialog(
                             .semantics { contentDescription = "角度说明" },
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "例如侧面、鞋底、平铺正面，最多 " +
                         "${EditItemController.MAX_CAPTION_LENGTH} 字",
-                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                    style = WenwenTokens.Typography.labelLarge,
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+                Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
                     listOf(
                         PhotoKind.FLAT, PhotoKind.WORN,
                         PhotoKind.DETAIL, PhotoKind.UNKNOWN,

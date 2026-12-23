@@ -65,7 +65,7 @@ internal fun FlowPrimaryButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        height = 52.dp,
+        height = WenwenTokens.Capture.flowPrimaryButtonHeight,
         contentPadding = PaddingValues(
             horizontal = WenwenTokens.Spacing.pageMargin,
         ),
@@ -121,23 +121,20 @@ internal fun FlowChip(
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(
-            modifier = Modifier.height(32.dp)
-                .clip(RoundedCornerShape(16.dp))
+            modifier = Modifier.height(WenwenTokens.Capture.flowChipHeight)
+                .clip(WenwenTokens.Radius.cardSmall)
                 .background(background)
                 .border(
                     1.dp,
                     if (selected) background else colors.iconBackground,
-                    RoundedCornerShape(16.dp),
+                    WenwenTokens.Radius.cardSmall,
                 )
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 label,
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ),
+                style = WenwenTokens.Typography.labelLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                 color = foreground,
                 maxLines = 1,
             )
@@ -150,7 +147,7 @@ internal fun FlowChip(
 internal fun FlowStatusText(text: String?, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 20.dp)
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = WenwenTokens.Capture.flowStatusTextMinHeight)
             .semantics { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center,
     ) {

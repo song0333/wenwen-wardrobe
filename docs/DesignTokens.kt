@@ -449,6 +449,14 @@ object WenwenTokens {
             fontWeight = FontWeight.SemiBold,
         )
 
+        // 字号语义档（Issue #488 第三波，零差异同值承接裸 copy）
+        val editTitleText = TextStyle( // 19sp/24sp SemiBold
+            fontSize = 19.sp,
+            lineHeight = 24.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+
     }
 
     // Header 几何（Issue #401 方案 C）：一级总高 64=顶距 8+内容 56，
@@ -562,6 +570,8 @@ object WenwenTokens {
         const val garmentIllustration: Float = 0.88f // 单品图示本体透明度
         // 透明度语义档（Issue #487 第三波，零差异同值承接散 alpha）
         const val styleTagChipAlpha: Float = 0.45f
+        // 透明度语义档（Issue #488 第三波，零差异同值承接散 alpha）
+        const val editPhotoCarouselAlpha: Float = 0.55f
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -923,5 +933,50 @@ object WenwenTokens {
         val pendingFormSize: Dp = 56.dp
         val pendingFormHeight48: Dp = 48.dp
         val pendingFormSize18: Dp = 18.dp
+    }
+
+    // Capture 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object Capture {
+        val contentBottomPadding: Dp = 16.dp
+        val spacerHeight13: Dp = 13.dp
+        val spacerHeight9: Dp = 9.dp
+        val spacerHeight28: Dp = 28.dp
+        val latestShotPreviewHeight: Dp = 378.dp
+        val latestShotPreviewSize: Dp = 64.dp
+        val thumbnailRowHeight: Dp = 80.dp
+        val thumbnailRowSize: Dp = 28.dp
+        val thumbnailRowSize48: Dp = 48.dp
+        val thumbnailRowCornerRadius: Dp = 8.dp
+        val thumbnailRowSize40: Dp = 40.dp
+        val shutterButtonSize: Dp = 56.dp
+        val shutterButtonBorder: Dp = 2.dp
+        val shutterButtonSize40: Dp = 40.dp
+        val photoCropRotateContentSize: Dp = 48.dp
+        val flowPrimaryButtonHeight: Dp = 52.dp
+        val flowChipHeight: Dp = 32.dp
+        val flowStatusTextMinHeight: Dp = 20.dp
+    }
+
+    // EditItem 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object EditItem {
+        val editItemScreenTop: Dp = 68.dp
+        val iconSize22: Dp = 22.dp
+        val spacerHeight32: Dp = 32.dp
+        val fieldHeight52: Dp = 52.dp
+        val iconSize18: Dp = 18.dp
+        val sheetVerticalPadding: Dp = 104.dp
+        val editHeaderActionHeight: Dp = 48.dp
+        val editPhotoCarouselHeight: Dp = 240.dp
+        val editPhotoCarouselSize: Dp = 48.dp
+        val editPhotoCarouselSize8: Dp = 8.dp
+        val editPhotoCarouselSize6: Dp = 6.dp
+        val editPhotoStripSize: Dp = 64.dp
+        val editPhotoStripSize56: Dp = 56.dp
+        val editPhotoStripWidth: Dp = 2.dp
+        val editPhotoStripHeight: Dp = 56.dp
+        val editPhotoStripSize24: Dp = 24.dp
+        val editPhotoStripSize20: Dp = 20.dp
+        val editPhotoStripHeight300: Dp = 300.dp
+        val editCaptionDialogHeight: Dp = 52.dp
     }
 }
