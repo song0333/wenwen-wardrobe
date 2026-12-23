@@ -4,16 +4,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
-import com.wenwen.wardrobe.ui.match.MatchUiState
-import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.SaveOutfitRequest
+import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,166 +26,160 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 03 搭配页 Issue #364 定版：顶栏双图标、五行全露、去假入口。 */
+/** 03 搭配页 Issue #520：五部位横滑带、扇形入口、底部唯一主按钮。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
 class MatchScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Issue #364：顶栏收藏在前洗牌在后，洗牌进 05 洗牌页，无更多无返回。 */
-    @Test fun headerDualIconsShuffleNavigates() {
-        var navigated: WenwenRoute? = null
+    private fun setMatch(
+        controller: MatchController = demoMatchController(),
+        onNavigate: (WenwenRoute) -> Unit = {},
+        onSaveOutfit: suspend (SaveOutfitRequest) -> SaveOutfitResult = {
+            SaveOutfitResult.Failure("演示数据不能保存，录入真实衣服后就能保存。")
+        },
+    ) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 MatchScreen(
-                    onNavigate = { navigated = it },
+                    onNavigate = onNavigate,
                     state = MatchUiState.Content(),
-                    controller = demoMatchController(),
+                    controller = controller,
                     isDemo = true,
-                    onSaveOutfit = {
-                        SaveOutfitResult.Failure(
-                            "演示数据不能保存，录入真实衣服后就能保存。",
-                        )
-                    },
+                    onSaveOutfit = onSaveOutfit,
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("更多操作").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("返回").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("打开搭配收藏").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("收藏本套搭配").assertIsDisplayed()
-        composeRule
-            .onNodeWithContentDescription("洗牌并刷新搭配，重搭整套，锁定的单品不动")
-            .assertIsDisplayed().performClick()
-        assertEquals(WenwenRoute.Shuffle, navigated)
     }
 
-    /** Issue #364：361x800 五行全露，配饰行完整在首屏，双按钮等宽。 */
-    @Test fun fiveRowsVisibleAndButtonsEqualWidth() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(
-                    onNavigate = {},
-                    state = MatchUiState.Content(),
-                    controller = demoMatchController(),
-                    isDemo = true,
-                )
-            }
-        }
-        listOf("上衣", "下装", "外套", "鞋", "配饰").forEach { label ->
+    /** Issue #520：顶栏次级三图标 AI 补全、洗牌未锁、收藏，无更多无返回。 */
+    @Test fun headerSecondaryIcons() {
+        setMatch()
+        composeRule.onNodeWithContentDescription("更多操作").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("返回").assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("收藏本套搭配").assertIsDisplayed()
+    }
+
+    /** Issue #520：361x800 五部位带全露，旧五格与五行重复消失。 */
+    @Test fun fiveBandsVisibleAndOldDuplicationGone() {
+        setMatch()
+        listOf("外套", "上衣", "下装", "鞋", "配饰").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
         composeRule.onNodeWithText("小号托特包").assertIsDisplayed()
-        composeRule.onNodeWithText("5 个部位").assertDoesNotExist()
-        composeRule.onNodeWithText("查看预览").assertDoesNotExist()
-        composeRule.onNodeWithText("预览效果").assertDoesNotExist()
+        composeRule.onNodeWithText("选择单品").assertDoesNotExist()
+        composeRule.onNodeWithText("随机换一件").assertDoesNotExist()
+        composeRule.onNodeWithText("保存搭配").assertDoesNotExist()
         composeRule.onNodeWithText("AI 补全只填空位，不替换已选单品")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText("长按单品滑选动作，横滑换件。")
             .assertIsDisplayed()
-        val density = composeRule.density
-        val ai = composeRule.onNodeWithContentDescription("AI 补全")
-            .fetchSemanticsNode().boundsInRoot
-        val save = composeRule.onNodeWithContentDescription("保存这套搭配")
-            .fetchSemanticsNode().boundsInRoot
-        with(density) {
-            assertEquals(158.5f, ai.width.toDp().value, 1f)
-            assertEquals(ai.width, save.width, 2f)
-            assertEquals(48f, ai.height.toDp().value, 1f)
-            assertEquals(12f, (save.left - ai.right).toDp().value, 1f)
-        }
-        val bookmark = composeRule.onNodeWithContentDescription("收藏本套搭配")
-            .fetchSemanticsNode().boundsInRoot
-        val shuffle = composeRule
-            .onNodeWithContentDescription("洗牌并刷新搭配，重搭整套，锁定的单品不动")
-            .fetchSemanticsNode().boundsInRoot
-        with(density) {
-            assertEquals(48f, bookmark.width.toDp().value, 1f)
-            assertEquals(48f, shuffle.height.toDp().value, 1f)
-            assertEquals(8f, (shuffle.left - bookmark.right).toDp().value, 1f)
-        }
+        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
+            .assertIsDisplayed()
     }
 
-    /**
-     * Issue #364：随机换一件在选择单品标题行，试穿入口在预览条下方主按钮，整卡同一入口，
-     * 双按钮常驻首屏。
-     */
-    @Test fun stickyActionsRandomAndTryOnReachable() {
-        var navigated: WenwenRoute? = null
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(
-                    onNavigate = { navigated = it },
-                    state = MatchUiState.Content(),
-                    controller = demoMatchController(),
-                    isDemo = true,
-                    onSaveOutfit = {
-                        SaveOutfitResult.Failure(
-                            "演示数据不能保存，录入真实衣服后就能保存。",
-                        )
-                    },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("AI 补全")
-            .assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("保存这套搭配")
-            .assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
+    /** Issue #520：骰子洗牌只换未锁部位，锁定上衣不动。 */
+    @Test fun diceShuffleKeepsLockedTop() {
+        val controller = demoMatchController()
+        val lockedTop = controller.itemOf(MatchSlot.TOP)
+        setMatch(controller = controller)
         composeRule
-            .onNodeWithContentDescription("随机换一件，只换已选未锁定的单品")
-            .assertIsDisplayed().performClick()
+            .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(lockedTop, controller.itemOf(MatchSlot.TOP))
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+    }
+
+    /** Issue #520：AI 补全顶栏次级入口只填空位。 */
+    @Test fun aiCompleteFillsEmptySlotOnly() {
+        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val topBefore = controller.itemOf(MatchSlot.TOP)
+        setMatch(controller = controller)
+        composeRule
+            .onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品")
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
+        assertTrue(controller.itemOf(MatchSlot.ACCESSORY) != null)
+    }
+
+    /** Issue #520：试穿主按钮带当前套进试穿页。 */
+    @Test fun tryOnPrimaryButtonNavigates() {
+        var navigated: WenwenRoute? = null
+        setMatch(onNavigate = { navigated = it })
         composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
             .assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
     }
 
-    /** Issue #165：保存失败不显示已保存，选择保留可重试。 */
-    @Test fun saveFailureKeepsSelectionAndDoesNotClaimSaved() {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(
-                    onNavigate = {},
-                    state = MatchUiState.Content(),
-                    controller = demoMatchController(),
-                    isDemo = true,
-                    onSaveOutfit = {
-                        SaveOutfitResult.Failure(
-                            "保存失败，当前选择还在，可以再试一次。",
-                        )
-                    },
-                )
+    /** Issue #520：横滑部位带滑停换件，锁定上衣不被横滑误改。 */
+    @Test fun swipeBandChangesItem() {
+        val controller = demoMatchController()
+        val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
+        setMatch(controller = controller)
+        composeRule
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue(controller.itemOf(MatchSlot.BOTTOM) != bottomBefore)
+    }
+
+    /** Issue #520：长按扇形滑选锁定松手执行，不误进选择器。 */
+    @Test fun longPressFanLockExecutes() {
+        val controller = demoMatchController()
+        setMatch(controller = controller)
+        composeRule.mainClock.autoAdvance = false
+        composeRule
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .performTouchInput {
+                down(center)
+                advanceEventTime(600)
+                // 滑向扇形上方偏左的锁定扇区再松手。
+                moveBy(Offset(-40f, -160f))
+                advanceEventTime(50)
+                up()
             }
-        }
-        composeRule.onNodeWithContentDescription("保存这套搭配")
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(controller.isLocked(MatchSlot.BOTTOM))
+    }
+
+    /** Issue #165/#520：保存收进顶栏收藏，失败不显示已保存，选择保留。 */
+    @Test fun saveFailureKeepsSelectionAndDoesNotClaimSaved() {
+        setMatch(
+            onSaveOutfit = {
+                SaveOutfitResult.Failure("保存失败，当前选择还在，可以再试一次。")
+            },
+        )
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("保存失败，当前选择还在，可以再试一次。")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("取消收藏").assertDoesNotExist()
         composeRule.onNodeWithText("针织打底").assertExists()
     }
 
-    /** Issue #235：配饰留空不满五件点保存能发起落库，不再拦选齐。 */
+    /** Issue #235/#520：配饰留空不满五件点收藏能发起落库。 */
     @Test fun partialOutfitSaveReachesHost() {
         var saveRequests = 0
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                MatchScreen(
-                    onNavigate = {},
-                    state = MatchUiState.Content(),
-                    controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
-                    isDemo = true,
-                    onSaveOutfit = {
-                        saveRequests++
-                        SaveOutfitResult.Failure(
-                            "演示数据不能保存，录入真实衣服后就能保存。",
-                        )
-                    },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("保存这套搭配")
+        setMatch(
+            controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
+            onSaveOutfit = {
+                saveRequests++
+                SaveOutfitResult.Failure("演示数据不能保存，录入真实衣服后就能保存。")
+            },
+        )
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(1, saveRequests)

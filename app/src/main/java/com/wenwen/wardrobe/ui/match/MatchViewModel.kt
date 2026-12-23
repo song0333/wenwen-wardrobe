@@ -40,54 +40,20 @@ class MatchViewModel {
 }
 
 /**
- * 搭配构建区状态（Issue #344）：AI 补全进行中与内联选择器展开
- * 部位，字段与初始值同拆分前逐一对应。协程取消时 completing
- * 不复位（无 finally），构建区销毁随组合丢弃，时机不变。
+ * 骰子洗牌未锁部位点击判定（Issue #520）：保存中短路优先；
+ * 换了几件如实报数，锁定的没动；一件没换时区分全锁定与
+ * 无备选，文案与扇形/顶栏入口一致。
  */
-class MatchBuilderViewModel {
-
-    var completing by mutableStateOf(false)
-
-    var pickerSlot by mutableStateOf<MatchSlot?>(null)
-
-    /** 点同一部位收起内联选择器，点别的部位切换展开。 */
-    fun togglePicker(slot: MatchSlot) {
-        pickerSlot = if (pickerSlot == slot) null else slot
-    }
-}
-
-/**
- * 随机换一件点击判定（Issue #344，拆分前在构建区点击回调）：
- * 保存中短路优先，不调用随机替换；成功、全锁定、无备选的
- * 判断顺序与文案逐字保留，锁定的单品永不参与替换。
- */
-fun randomReplaceNotice(controller: MatchController, saving: Boolean): String =
-    when {
-        saving -> "正在收藏，稍等一下再换。"
-        controller.randomReplaceOne() -> "已随机换一件，锁定的没动。"
+fun shuffleUnlockedNotice(controller: MatchController, saving: Boolean): String {
+    if (saving) return "正在收藏，稍等一下再洗牌。"
+    val changed = controller.shuffleUnlocked()
+    return when {
+        changed > 0 -> "已洗牌换了 $changed 件，锁定的没动。"
         controller.selectedCount > 0 &&
             controller.lockedCount == controller.selectedCount ->
-            "都锁定了，先取消一件的锁定再换。"
-        else -> "没有可换的单品，同部位要有备选才能换。"
+            "都锁定了，先取消一件的锁定再洗牌。"
+        else -> "没有可洗牌的单品，同部位要有备选才能换。"
     }
-
-/**
- * 锁定切换点击判定（Issue #344）：保存中先提示；空部位切换
- * 失败返回 null，调用方保持原提示不改；成功按新锁态生成文案。
- */
-fun toggleLockNotice(
-    controller: MatchController,
-    slot: MatchSlot,
-    saving: Boolean,
-): String? = when {
-    saving -> "正在收藏，稍等一下再改锁定。"
-    controller.toggleLock(slot) ->
-        if (controller.isLocked(slot)) {
-            "已锁定${slot.label}，随机换一件不会动它。"
-        } else {
-            "已取消锁定${slot.label}。"
-        }
-    else -> null
 }
 
 /**
@@ -102,7 +68,7 @@ fun completeNotice(outcome: MatchCompleteOutcome): String = when {
             outcome.missingSlots.joinToString("、") { it.label } +
             "还没有可补的单品。"
     outcome.missingSlots.isEmpty() ->
-        "已经选齐了，想换一件用随机换一件。"
+        "已经选齐了，想换一件横滑部位带或长按选动作。"
     else ->
         outcome.missingSlots.joinToString("、") { it.label } +
             "还没有可补的单品，先录入或手动挑选。"

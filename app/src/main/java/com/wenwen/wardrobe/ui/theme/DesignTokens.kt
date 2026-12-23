@@ -614,6 +614,9 @@ object WenwenTokens {
         const val tryOnDisplayAlpha: Float = 0.4f
         const val tryOnPrimaryButtonAlpha: Float = 0.45f
         const val tryOnPrimaryButtonTextAlpha: Float = 0.85f
+        // 搭配部位带露边透明度（Issue #520）：扇形遮罩复用
+        // drawerScrim 黑 32%，不另设 alpha 档。
+        const val fanPeekCard: Float = 0.55f         // 部位带相邻露边卡透明度，与 stackBackLayer 同值分名
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -747,6 +750,18 @@ object WenwenTokens {
         val unseenDotSize: Dp = 8.dp        // 试穿未查看红点直径
         val dashOnLength: Dp = 6.dp         // 空位虚线框实线段长
         val dashOffLength: Dp = 4.dp        // 空位虚线框间隔段长
+        // 部位横滑带与扇形菜单几何（Issue #520）：361dp 五带加顶栏
+        // 加底部主按钮加悬浮底栏的高度预算定版，带高含标签行与卡，
+        // 相邻露边由居中内距推导，不写死露边宽。
+        val bandLabelHeight: Dp = 20.dp     // 部位带标签行高（部位名加当前件名）
+        val bandCardWidth: Dp = 184.dp      // 部位带当前件大卡宽，相邻件两侧露边
+        val bandCardHeight: Dp = 80.dp      // 部位带大卡高，五带纵向预算定版
+        val bandGap: Dp = 6.dp              // 部位带之间纵向间隔，与 inlineGap 同值分名
+        val fanRadius: Dp = 96.dp           // 扇形菜单动作钮圆心到锚点半径
+        val fanButtonSize: Dp = 56.dp       // 扇形动作圆钮直径，滑选热区按扇区判定
+        val fanDeadZone: Dp = 36.dp         // 扇形中心死区半径，滑回死区松手取消
+        val fanIconSize: Dp = 22.dp         // 扇形动作图标本体，与 lockIconSize 同值分名
+        val fanLabelGap: Dp = 2.dp          // 扇形动作图标到标签间隔，与 microGap 同值分名
     }
 
     // 洗牌页组件几何（Issue #487 第三波 E3 第一片，零差异同值
@@ -838,6 +853,7 @@ object WenwenTokens {
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
         const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
         const val drawerDismissMs: Int = 160    // 锁定抽屉移出
+        const val fanLongPressMs: Int = 500    // 搭配扇形菜单长按触发时长（Issue #520 定版）
 
         // 普通转场曲线用标准缓出，组件特定曲线逐项登记在本层，
         // 页面不许自创。原 8 个未引用令牌

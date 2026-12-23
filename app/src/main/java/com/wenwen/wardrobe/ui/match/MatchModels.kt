@@ -33,6 +33,19 @@ enum class MatchSlot(val label: String, val category: Category) {
 }
 
 /**
+ * 搭配页部位带展示顺序（Issue #520）：外套、上衣、下装、鞋、配饰
+ * 自上而下按穿着层序排。枚举顺序不变，保存、试穿与缺口文案仍按
+ * 枚举序，只有页面展示走本表。
+ */
+val matchDisplaySlots: List<MatchSlot> = listOf(
+    MatchSlot.OUTERWEAR,
+    MatchSlot.TOP,
+    MatchSlot.BOTTOM,
+    MatchSlot.SHOES,
+    MatchSlot.ACCESSORY,
+)
+
+/**
  * 分类到搭配部位的唯一映射（Issue #165）：裙装归下装，包、配饰和
  * 其他归配饰，和衣橱筛选口径一致，真实单品不因分类在搭配池静默消失。
  */
@@ -533,6 +546,78 @@ class MatchController(
     }
 
     /**
+     * 幂等设锁（Issue #520 扇形「锁定」）：扇形滑选松手执行只表达
+     * 「锁上它」，已锁定时重复执行保持锁定，不像 toggleLock 反向
+     * 解锁。空部位（非亲手留空）与保存中拒绝，返回 false；
+     * 状态已是目标值时返回 true 且不产生变更。
+     */
+    fun setLocked(slot: MatchSlot, locked: Boolean): Boolean {
+        if (isSaving) return false
+        if (selections[slot] == null && slot !in explicitEmpty) return false
+        if ((slot in this.locked) == locked) return true
+        if (locked) this.locked.add(slot) else this.locked.remove(slot)
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
+        return true
+    }
+
+    /**
+     * 骰子洗牌未锁部位（Issue #520）：每个未锁定、已选且同部位有
+     * 备选的部位各随机换一件，锁定的与亲手留空的部位不动，
+     * 空位不回填（回填归 AI 补全）。下装洗到连衣裙与上衣互斥：
+     * 上衣已选时下装备选排除连衣裙；下装已选连衣裙时上衣本就
+     * 空着不参与。返回实际换掉的部位数，保存中返回 0。
+     * random 可注入种子供测试确定性复现。
+     */
+    fun shuffleUnlocked(random: Random = Random.Default): Int {
+        if (isSaving) return 0
+        var changed = 0
+        MatchSlot.entries.forEach { slot ->
+            if (slot in locked || slot in explicitEmpty) return@forEach
+            val current = selections[slot] ?: return@forEach
+            val alternatives = optionsOf(slot).filter { option ->
+                option.id != current.id &&
+                    !(slot == MatchSlot.BOTTOM &&
+                        selections[MatchSlot.TOP] != null &&
+                        option.category == Category.DRESS)
+            }
+            if (alternatives.isEmpty()) return@forEach
+            selections[slot] = alternatives.random(random)
+            changed++
+        }
+        if (changed > 0) {
+            userTouched = true
+            revision++
+            resetSaveAfterMutation()
+        }
+        return changed
+    }
+
+    /** 骰子洗牌是否有可换部位（Issue #520 顶栏置灰判定）。 */
+    val canShuffleUnlocked: Boolean
+        get() = !isSaving && MatchSlot.entries.any { slot ->
+            slot !in locked && slot !in explicitEmpty &&
+                selections[slot] != null && optionsOf(slot).size >= 2
+        }
+
+    /**
+     * 围绕它搭（Issue #520 扇形「围绕它」）：本件预锁定为锚点，
+     * 其余只补空位，已选单品不论锁定与否不换（与 AI 补全只填
+     * 空位的既有规则一致，不重搭已有未锁单品）。亲手留空的
+     * 部位不回填。保存中或本部位没选时不执行，返回未变更结果。
+     */
+    fun aroundSlot(slot: MatchSlot): MatchCompleteOutcome {
+        val item = selections[slot]
+        if (isSaving || item == null) {
+            return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
+        }
+        selectAndLock(item)
+        userTouched = true
+        return aiCompleteInternal(fail = false, fillFallback = true)
+    }
+
+    /**
      * 把某部位换成指定单品（亲手操作，锁定放行保持锁态，Issue #441）；新单品必须同部位；
      * 保存中不许换。成功返回 true，失败不改当前选择。
      */
@@ -540,6 +625,13 @@ class MatchController(
         if (isSaving) return false
         // 锁定只防随机/AI 自动改（Issue #441）：亲手换件放行且保持锁态。
         if (item.slot != slot) return false
+        // 连衣裙与上衣互斥（Issue #364/#520 终审 P1）：上衣已选时
+        // 下装不许换成连衣裙，下装已选连衣裙时上衣不许换入，
+        // 横滑、选择器、扇形换一件共用本守卫，不拼出叠穿。
+        if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS &&
+            selections[MatchSlot.TOP] != null
+        ) return false
+        if (slot == MatchSlot.TOP && dressSelected) return false
         selections[slot] = item
         explicitEmpty.remove(slot)
         userTouched = true
@@ -560,6 +652,16 @@ class MatchController(
         if (isSaving) return false
         val slot = item.slot
         if (selections[slot]?.id == item.id && slot in locked) return true
+        // 亲手用它搭以本件为准（Issue #520 终审 P1）：连衣裙与
+        // 上衣冲突时清空冲突部位，不拼出上衣加连衣裙叠穿。
+        if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS) {
+            selections[MatchSlot.TOP] = null
+            locked.remove(MatchSlot.TOP)
+        }
+        if (slot == MatchSlot.TOP && dressSelected) {
+            selections[MatchSlot.BOTTOM] = null
+            locked.remove(MatchSlot.BOTTOM)
+        }
         selections[slot] = item
         explicitEmpty.remove(slot)
         locked.add(slot)
@@ -574,9 +676,16 @@ class MatchController(
         if (isSaving) return false
         // 亲手轮换放行锁定部位并保持锁态（Issue #441）。
         val current = selections[slot] ?: return false
-        val options = optionsOf(slot)
+        // 连衣裙互斥（Issue #520 终审 P1）：上衣已选时下装轮换
+        // 跳过连衣裙候选，下装已选连衣裙时上衣不轮换。
+        if (slot == MatchSlot.TOP && dressSelected) return false
+        val options = optionsOf(slot).filterNot {
+            slot == MatchSlot.BOTTOM && it.category == Category.DRESS &&
+                selections[MatchSlot.TOP] != null
+        }
         if (options.size < 2) return false
         val index = options.indexOfFirst { it.id == current.id }
+        if (index < 0) return false
         val next = options[(index + 1).mod(options.size)]
         selections[slot] = next
         userTouched = true
@@ -768,7 +877,12 @@ class MatchController(
         }
         if (candidates.isEmpty()) return false
         val slot = candidates.random(random)
-        val alternatives = optionsOf(slot).filter { it.id != selections[slot]?.id }
+        // 连衣裙互斥（Issue #520）：随机换一件也不把连衣裙换到上衣下。
+        val alternatives = optionsOf(slot).filter {
+            it.id != selections[slot]?.id &&
+                !(slot == MatchSlot.BOTTOM && it.category == Category.DRESS &&
+                    selections[MatchSlot.TOP] != null)
+        }
         if (alternatives.isEmpty()) return false
         return replace(slot, alternatives.random(random))
     }
@@ -892,7 +1006,7 @@ val demoMatchPool: List<MatchItem> = listOf(
         colorTier = 1, imageRes = R.drawable.demo_item_shirt),
     MatchItem("bottom-trousers", MatchSlot.BOTTOM, "直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, imageRes = R.drawable.demo_item_trousers),
     MatchItem("bottom-jeans", MatchSlot.BOTTOM, "直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, imageRes = R.drawable.demo_alt_jeans),
-    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt),
+    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt, category = Category.DRESS),
     MatchItem("outer-coat", MatchSlot.OUTERWEAR, "羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, imageRes = R.drawable.demo_item_coat),
     MatchItem("outer-blazer", MatchSlot.OUTERWEAR, "深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, imageRes = R.drawable.demo_item_blazer),
     MatchItem("outer-cardigan", MatchSlot.OUTERWEAR, "针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, imageRes = R.drawable.demo_item_cardigan),

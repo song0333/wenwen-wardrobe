@@ -371,7 +371,9 @@ class MatchControllerTest {
             "top-knit" to WearSignal(count = 99, lastWornEpochDay = 20_000L),
         )
         assertTrue(controller.aiComplete().changed)
-        assertEquals("bottom-skirt", controller.itemOf(MatchSlot.BOTTOM)?.id)
+        // 上衣已选时连衣裙不进补全（Issue #520 互斥），穿着信号
+        // 在非裙装下装里排序，牛仔裤胜出。
+        assertEquals("bottom-jeans", controller.itemOf(MatchSlot.BOTTOM)?.id)
         assertEquals("bag-underarm", controller.itemOf(MatchSlot.ACCESSORY)?.id)
         assertEquals("top-knit", controller.itemOf(MatchSlot.TOP)?.id)
     }

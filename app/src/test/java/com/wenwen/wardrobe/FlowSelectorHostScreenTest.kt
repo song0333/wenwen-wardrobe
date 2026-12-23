@@ -33,19 +33,19 @@ class FlowSelectorHostScreenTest {
             WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
         }
         composeRule.onNodeWithContentDescription("搭配").performClick()
-        composeRule.onNodeWithText("选择单品").assertIsDisplayed()
+        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
     }
 
     @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
         launchToMatch()
         // 下装未锁定，点行进 18
-        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，点按替换")
+        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
             .performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
         // 回到 03 且下装已更新
-        composeRule.onNodeWithText("选择单品").assertIsDisplayed()
+        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("直筒牛仔裤").fetchSemanticsNodes().isNotEmpty(),
         )
@@ -54,22 +54,22 @@ class FlowSelectorHostScreenTest {
     @Test fun lockedSlotManualSelectorAllowed() {
         launchToMatch()
         // Issue #441：锁定只防自动改，亲手点锁定行进选择页换/留空/AI 挑
-        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定")
+        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，横滑换件，长按选动作")
             .performClick()
         composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
         composeRule.onNodeWithText("不穿这一件").assertIsDisplayed()
         composeRule.onNodeWithText("让 AI 挑一件").assertIsDisplayed()
     }
 
-    @Test fun shuffleLockDrawerAppliesAndReturns() {
+    @Test fun diceShuffleUnlockedStaysOnMatchPage() {
         launchToMatch()
+        // Issue #520：骰子在本页洗牌未锁部位，不再跳洗牌页；
+        // 演示上衣已锁定，洗牌后仍是针织打底且留在搭配页。
         composeRule
-            .onNodeWithContentDescription("洗牌并刷新搭配，重搭整套，锁定的单品不动")
+            .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
             .performClick()
-        composeRule.onNodeWithContentDescription("锁定这件单品：奶油开衫").performClick()
-        composeRule.onNodeWithText("锁定喜欢的单品").assertIsDisplayed()
-        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
-        // 整组应用成功回 05 洗牌
-        composeRule.onNodeWithText("滑动发现新组合").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("针织打底").assertIsDisplayed()
+        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
     }
 }

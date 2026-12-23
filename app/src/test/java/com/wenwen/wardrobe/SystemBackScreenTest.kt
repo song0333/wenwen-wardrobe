@@ -67,7 +67,7 @@ class SystemBackScreenTest {
             WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
         }
         composeRule.onNodeWithContentDescription("搭配").performClick()
-        composeRule.onNodeWithText("AI 补全").assertExists()
+        composeRule.onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品").assertExists()
         systemBack()
         assertFalse("搭配根页系统返回不许退出桌面", activity.isFinishing)
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
@@ -81,11 +81,11 @@ class SystemBackScreenTest {
         }
         composeRule.onNodeWithContentDescription("搭配").performClick()
         composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
-            .performScrollTo().performClick()
+            .performClick()
         composeRule.onNodeWithContentDescription("就穿这套").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
-        composeRule.onNodeWithText("AI 补全").assertExists()
+        composeRule.onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
