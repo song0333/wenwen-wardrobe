@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 试穿推送 notify 升级转发与广播非阻塞修复（Issue #497）
+
+- 改了什么：Worker notify upgrade 改以原始请求为 init 转发（删 authorization、清 query/hash），广播改 ctx.waitUntil 非阻塞、无 ctx 时 1 秒超时隔离，建单与状态转换不再被广播拖住。
+- 为什么改：2026-12-23 直接切换合成验证握手 500、建单 3.4-6.7 秒，手工拼请求丢升级语义且广播同步等待。
+- 影响页面：不涉及界面；试穿队列 Worker 推送链。合入不发版。
+- 谁确认：用户 2026-12-23 批准直接切换并批准克隆目录执行修复。
+- 关联 PR：本 PR（Closes #497）。
+
 ## 2026-12-23 第三波 E3 搭配/洗牌硬编码令牌收敛零差异第一片（Issue #487）
 
 - 改了什么：E3 第一片三文件（MatchScreen/ShuffleScreen/OutfitComponents）裸值零差异收敛，只补语义令牌改引用、数值不变；选择器与风格四文件留下一片，本片不碰。新增令牌：Typography.bodyTight 15/19 SemiBold、captionNotice 13/19、captionNote 13.5/18（不套 rowTitle 半粗）、slotLabel 11.5/15（不套 Header 副标题）、aiCompleteLabel 17/22 SemiBold（不套衬线二级标题）；Alpha.dashedBorder 0.55、cardShadow 0.28、itemShadow 0.22、cardBorder 0.7、heroBadgeBackground 0.92 与 shuffleLikeButtonBackground 0.92（同值分名）、garmentShadow 0.08、garmentIllustration 0.88（不套 badgeBackground）；Match 组件几何 headerIconSize 24（不套 iconGrid）、previewHeight 96、flatLayCornerRadius 10/flatLayShape、slotRowHeight 64、slotRowCompactHeight 58、slotThumbSize 52、slotThumbCompactSize 44（不套 minTouchTarget）、lockButtonSize 34、lockBorderWidth 1.5、lockIconSize 22、saveIconSize 17、pickerThumbHeight 64、pickerCheckSize 16、pickerCheckIconSize 11、unseenDotSize 8、dashOnLength 6、dashOffLength 4；Shuffle 组件几何 pageMargin 16、actionRowHorizontalPadding 24、backCardOffset 10、cardShadowElevation 10、heroBadgeIconSize 12、likeButtonOffsetX 4/likeButtonOffsetY -2、likeCircleSize 28、itemTextGap 1、itemThumbHeight 70、itemShadowElevation 3、lockBadgeSize 16、lockBadgeIconSize 11、actionLabelGap 5、actionButtonSize 42（diameter 改 Dp，喜欢取 touchLarge 48）、actionIconSize 22、finishedIconHolderSize 64、finishedIconSize 28；ItemStrip 组件几何 cardWidth 60、imageHeight 72。既有令牌承接：Spacing 小间距档与 cardGap/contentGap、Size.iconSmall/iconMedium/iconLarge/capsuleHeight/secondaryButtonHeight/touchLarge、Radius.smallSurface/capsule、Typography.bodyLine（半粗 copy 字重）/captionRelaxed/labelLarge/labelCompact、Alpha.disabled/disabledContainer/stackBackLayer。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 143、sp 19、alpha copy 13（另 .alpha 裸值 2 处一并收敛），改后 dp 8（1.dp 发丝线 Match 5 处、Shuffle 3 处）、sp 0、alpha 裸值 0，逐处例外登记在 PR 描述；离群改值本片不做，留改值清单后续单独 PR。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。

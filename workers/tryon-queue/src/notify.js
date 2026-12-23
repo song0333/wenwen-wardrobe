@@ -224,15 +224,19 @@ export function notifyFromEnv(env) {
     // query string is dropped too, so a credential smuggled into
     // the URL (?token=...) never reaches the DO or its logs.
     upgrade(request) {
-      const headers = new Headers(request.headers);
-      headers.delete("authorization");
       const url = new URL(request.url);
       url.search = "";
       url.hash = "";
-      return stub.fetch(new Request(url, {
-        method: request.method,
-        headers,
-      }));
+      // Forward with the original request as init (#497): the
+      // WebSocket upgrade semantics Cloudflare attaches to the
+      // incoming request do not survive a hand-built
+      // { method, headers } copy — the DO then sees a plain GET
+      // and the real-environment handshake 500s, while Node fakes
+      // stay green. Building from the original request preserves
+      // the upgrade; only the credential and query are stripped.
+      const forwarded = new Request(url, request);
+      forwarded.headers.delete("authorization");
+      return stub.fetch(forwarded);
     },
     async broadcast() {
       const response = await stub.fetch(new Request(

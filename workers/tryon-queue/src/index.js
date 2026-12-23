@@ -480,23 +480,46 @@ function terminalPatch(record, status, nowMs, extra = {}) {
  *  still discovers the job. Kill switch suppresses the wake-up too:
  *  paused means no new claims, so waking the watcher would only
  *  churn. Logs carry the event name and time only. */
-export async function emitWorkAvailable(notify, cfg, nowMs) {
+export const NOTIFY_BROADCAST_TIMEOUT_MS = 1000;
+
+export async function emitWorkAvailable(notify, cfg, nowMs, ctx = null) {
   if (!notify || cfg?.killSwitch) return;
-  try {
-    await notify.broadcast();
-  } catch {
-    console.log(JSON.stringify({
-      event: "notify_broadcast_failed",
-      at: new Date(nowMs).toISOString(),
-    }));
+  const task = (async () => {
+    try {
+      await notify.broadcast();
+    } catch {
+      console.log(JSON.stringify({
+        event: "notify_broadcast_failed",
+        at: new Date(nowMs).toISOString(),
+      }));
+    }
+  })();
+  // Non-blocking (#497): the broadcast is only a wake-up signal, so
+  // a slow or hung DO must never delay the business response (the
+  // 2026-12-23 cutover measured 3.4-6.7s creates while awaiting
+  // it). With an execution context, hand the task to waitUntil and
+  // return at once; without one (sweep/tests), cap the wait — the
+  // task keeps running in the background and the patrol fallback
+  // covers a lost event.
+  if (ctx && typeof ctx.waitUntil === "function") {
+    try {
+      ctx.waitUntil(task);
+      return;
+    } catch { /* stale ctx: fall through to the capped wait */ }
   }
+  let timer;
+  const cap = new Promise((resolve) => {
+    timer = setTimeout(resolve, NOTIFY_BROADCAST_TIMEOUT_MS);
+  });
+  await Promise.race([task, cap]);
+  clearTimeout(timer);
 }
 
 /** Apply time-based transitions to one record. Returns the fresh record.
  *  `notify` (optional) receives one work_available broadcast when a
  *  claimed record's lease recovery actually lands it back in queued;
  *  attempts-exhausted and expiry transitions never broadcast. */
-export async function applyTimeRules(store, record, nowMs, cfg, log, notify = null) {
+export async function applyTimeRules(store, record, nowMs, cfg, log, notify = null, ctx = null) {
   if (!record) return record;
   let current = record;
 
@@ -610,7 +633,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log, notify = nu
       // lazy recovery, list, claim-next and the scheduled sweep all
       // emit exactly once per recovered job and race losers emit
       // nothing.
-      await emitWorkAvailable(notify, cfg, nowMs);
+      await emitWorkAvailable(notify, cfg, nowMs, ctx);
       return updated;
     }
     return (await store.get(current.id)) ?? current;
@@ -635,7 +658,7 @@ export async function applyTimeRules(store, record, nowMs, cfg, log, notify = nu
   return current;
 }
 
-export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog, notify = null) {
+export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog, notify = null, ctx = null) {
   const summary = {
     scanned: 0, expired: 0, requeued: 0, attemptsExhausted: 0,
     pendingDeleted: 0, pendingRemaining: 0,
@@ -698,7 +721,7 @@ export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog, noti
   const candidates = await store.listSweepCandidates(nowMs, cfg);
   summary.scanned = candidates.length;
   for (const candidate of candidates) {
-    const after = await applyTimeRules(store, candidate, nowMs, cfg, log, notify);
+    const after = await applyTimeRules(store, candidate, nowMs, cfg, log, notify, ctx);
     if (after.status === "expired" && candidate.status !== "expired") summary.expired++;
     if (after.status === "queued" && candidate.status === "claimed") summary.requeued++;
     if (after.status === "failed" && candidate.status !== "failed")
@@ -1002,16 +1025,16 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!presented || !constantTimeEqual(a, b)) throw err.forbidden();
   }
 
-  async function getFresh(id, nowMs) {
+  async function getFresh(id, nowMs, ctx = null) {
     if (!ID_PATTERN.test(id)) throw err.notFound();
     const record = await store.get(id);
     if (!record) throw err.notFound();
-    return applyTimeRules(store, record, nowMs, cfg, log, notifier);
+    return applyTimeRules(store, record, nowMs, cfg, log, notifier, ctx);
   }
 
   // ------------------------------------------------------------ App routes
 
-  async function createRequest(request, nowMs) {
+  async function createRequest(request, nowMs, ctx = null) {
     requireQueueOpen();
     // Bounded streaming read before form parsing: ~16MB cap, enforced on
     // the actual bytes, not on a (possibly absent) Content-Length.
@@ -1211,7 +1234,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         store, writtenKeys.filter((k) => !kept.has(k)), null, nowMs,
       );
       if (stored.contentHash !== contentHash) throw err.idConflict();
-      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log, notifier);
+      const fresh = await applyTimeRules(store, stored, nowMs, cfg, log, notifier, ctx);
       return jsonResponse(200, publicView(fresh));
     }
     // Consent revocation racing this create: if consent is gone now,
@@ -1239,12 +1262,12 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     // queued record broadcasts: idempotent retries returned above,
     // and the consent-revocation race cancelled instead of reaching
     // here. Best-effort; failure keeps the 201.
-    await emitWorkAvailable(notifier, cfg, nowMs);
+    await emitWorkAvailable(notifier, cfg, nowMs, ctx);
     return jsonResponse(201, publicView(stored));
   }
 
-  async function downloadResult(id, nowMs) {
-    const record = await getFresh(id, nowMs);
+  async function downloadResult(id, nowMs, ctx = null) {
+    const record = await getFresh(id, nowMs, ctx);
     if (record.status !== "result_ready" || !record.result?.key)
       throw err.stateConflict("结果尚未就绪或已不可下载");
     const obj = await store.getObject(record.result.key);
@@ -1267,8 +1290,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     });
   }
 
-  async function ack(id, request, nowMs) {
-    const record = await getFresh(id, nowMs);
+  async function ack(id, request, nowMs, ctx = null) {
+    const record = await getFresh(id, nowMs, ctx);
     // Optional result hash: when the App sends the hash it verified
     // after decoding, it must match before the result is deleted.
     const bodyBytes = await readBodyBounded(request, 64 * 1024);
@@ -1303,8 +1326,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return jsonResponse(200, publicView((await store.get(id)) ?? updated));
   }
 
-  async function cancel(id, nowMs) {
-    const record = await getFresh(id, nowMs);
+  async function cancel(id, nowMs, ctx = null) {
+    const record = await getFresh(id, nowMs, ctx);
     if (record.status === "cancelled")
       return jsonResponse(200, publicView(record));
     if (TERMINAL.has(record.status))
@@ -1327,18 +1350,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
 
   // -------------------------------------------------------- Operator routes
 
-  async function listQueue(nowMs) {
+  async function listQueue(nowMs, ctx = null) {
     // Lazy expiry so the operator never sees (or claims) a stale request.
-    await sweep(store, nowMs, cfg, log, notifier);
+    await sweep(store, nowMs, cfg, log, notifier, ctx);
     const queued = await store.listQueued(50);
     return jsonResponse(200, {
       requests: queued.map((r) => publicView(r, { operator: true })),
     });
   }
 
-  async function claim(id, nowMs) {
+  async function claim(id, nowMs, ctx = null) {
     requireQueueOpen();
-    await getFresh(id, nowMs); // applies lease recovery / expiry first
+    await getFresh(id, nowMs, ctx); // applies lease recovery / expiry first
     // Fresh claim generation. The previous claimer's claimId (if any)
     // stops matching from this moment, even though the operator token is
     // the same: isolation is per claim, not per token holder.
@@ -1356,9 +1379,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
    *  store operation. Empty queue is 204, not an error: the watcher
    *  wakes on work_available and an empty answer just means another
    *  claimer won or the event was a duplicate. */
-  async function claimNext(nowMs) {
+  async function claimNext(nowMs, ctx = null) {
     requireQueueOpen();
-    await sweep(store, nowMs, cfg, log, notifier);
+    await sweep(store, nowMs, cfg, log, notifier, ctx);
     const claimId = crypto.randomUUID();
     const updated = await store.claimNext(
       claimId, now(), cfg.leaseMs, cfg.maxAttempts);
@@ -1375,14 +1398,14 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
    *  after the body transfer, and the store re-checks status +
    *  claimId + unexpired lease in the same atomic update, so an
    *  expired or superseded claim gets 409 and is never revived. */
-  async function renewLease(id, request, nowMs) {
+  async function renewLease(id, request, nowMs, ctx = null) {
     // No kill-switch check: pausing new work must not strand a claim
     // already being generated. Renewal only extends an existing
     // valid claim; create/claim/result stay blocked while paused.
     const body = await readJsonBody(request);
     rejectUnknownKeys(body, new Set(["claimId"]));
     const claimId = presentedClaimId(body?.claimId);
-    const record = await getFresh(id, nowMs);
+    const record = await getFresh(id, nowMs, ctx);
     requireCurrentClaim(record, claimId, now());
     const updated = await store.renewLease(id, claimId, now(), cfg.leaseMs);
     if (!updated) throw staleClaim();
@@ -1413,10 +1436,10 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     ) throw staleClaim();
   }
 
-  async function downloadInput(id, indexRaw, request, nowMs) {
+  async function downloadInput(id, indexRaw, request, nowMs, ctx = null) {
     // claimId travels in a header, never the URL (URLs get logged).
     const claimId = presentedClaimId(request.headers.get("x-claim-id"));
-    const record = await getFresh(id, nowMs);
+    const record = await getFresh(id, nowMs, ctx);
     requireCurrentClaim(record, claimId, now());
     const index = Number(indexRaw);
     const input = record.inputs.find((i) => i.index === index);
@@ -1441,9 +1464,9 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     });
   }
 
-  async function uploadResult(id, request, nowMs) {
+  async function uploadResult(id, request, nowMs, ctx = null) {
     requireQueueOpen();
-    const record = await getFresh(id, nowMs);
+    const record = await getFresh(id, nowMs, ctx);
     // Bounded streaming read before form parsing: ~9MB cap on actual
     // bytes, Content-Length or not. Over the cap: 413, nothing stored.
     const form = await readFormBounded(request, cfg.maxResultBodyBytes);
@@ -1541,8 +1564,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return jsonResponse(200, publicView((await store.get(id)) ?? updated, { operator: true }));
   }
 
-  async function fail(id, request, nowMs) {
-    const record = await getFresh(id, nowMs);
+  async function fail(id, request, nowMs, ctx = null) {
+    const record = await getFresh(id, nowMs, ctx);
     let body;
     try {
       const bytes = await readBodyBounded(request, 64 * 1024);
@@ -1973,34 +1996,34 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     { method: "POST", seg: ["v1", "devices", "enroll"], role: "app", cls: "device",
       run: (req, _p, nowMs) => enrollDevice(req, nowMs) },
     { method: "POST", seg: ["v1", "requests"], role: "app", cls: "create",
-      run: (req, _p, nowMs) => createRequest(req, nowMs) },
+      run: (req, _p, nowMs, ctx) => createRequest(req, nowMs, ctx) },
     { method: "GET", seg: ["v1", "requests", ":id"], role: "app", cls: "poll",
-      run: async (req, p, nowMs) => {
-        const record = await getFresh(p.id, nowMs);
+      run: async (req, p, nowMs, ctx) => {
+        const record = await getFresh(p.id, nowMs, ctx);
         await requireDeviceForRecord(req, record);
         await requireJobSecret(req, record);
         return jsonResponse(200, publicView(record));
       } },
     { method: "GET", seg: ["v1", "requests", ":id", "result"], role: "app", cls: "download",
-      run: async (req, p, nowMs) => {
-        const record = await getFresh(p.id, nowMs);
+      run: async (req, p, nowMs, ctx) => {
+        const record = await getFresh(p.id, nowMs, ctx);
         await requireDeviceForRecord(req, record);
         await requireJobSecret(req, record);
-        return downloadResult(p.id, nowMs);
+        return downloadResult(p.id, nowMs, ctx);
       } },
     { method: "POST", seg: ["v1", "requests", ":id", "ack"], role: "app", cls: "ack",
-      run: async (req, p, nowMs) => {
-        const record = await getFresh(p.id, nowMs);
+      run: async (req, p, nowMs, ctx) => {
+        const record = await getFresh(p.id, nowMs, ctx);
         await requireDeviceForRecord(req, record);
         await requireJobSecret(req, record);
-        return ack(p.id, req, nowMs);
+        return ack(p.id, req, nowMs, ctx);
       } },
     { method: "POST", seg: ["v1", "requests", ":id", "cancel"], role: "app", cls: "cancel",
-      run: async (req, p, nowMs) => {
-        const record = await getFresh(p.id, nowMs);
+      run: async (req, p, nowMs, ctx) => {
+        const record = await getFresh(p.id, nowMs, ctx);
         await requireDeviceForRecord(req, record);
         await requireJobSecret(req, record);
-        return cancel(p.id, nowMs);
+        return cancel(p.id, nowMs, ctx);
       } },
     { method: "POST", seg: ["v1", "consent"], role: "app", cls: "consent",
       run: (req, _p, nowMs) => grantConsent(req, nowMs) },
@@ -2013,7 +2036,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     { method: "POST", seg: ["v1", "markers", ":markerId", "revoke"], role: "app", cls: "marker",
       run: (req, p, nowMs) => revokeMarkerRoute(p.markerId, req, nowMs) },
     { method: "GET", seg: ["v1", "operator", "queue"], role: "operator", action: "read", cls: "operator",
-      run: (_req, _p, nowMs) => listQueue(nowMs) },
+      run: (_req, _p, nowMs, ctx) => listQueue(nowMs, ctx) },
     // Work-available WebSocket (#444 slice B): claim scope or master
     // token only. A read-only token must not learn try-on timing,
     // and the App never subscribes (completion discovery is the
@@ -2021,17 +2044,17 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     { method: "GET", seg: ["v1", "operator", "notify"], role: "operator", action: ["claim"], cls: "notify",
       run: (req) => notifyEndpoint(req) },
     { method: "POST", seg: ["v1", "operator", "claim-next"], role: "operator", action: "claim", cls: "operator",
-      run: (_req, _p, nowMs) => claimNext(nowMs) },
+      run: (_req, _p, nowMs, ctx) => claimNext(nowMs, ctx) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "claim"], role: "operator", action: "claim", cls: "operator",
-      run: (_req, p, nowMs) => claim(p.id, nowMs) },
+      run: (_req, p, nowMs, ctx) => claim(p.id, nowMs, ctx) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "renew"], role: "operator", action: "claim", cls: "operator",
-      run: (req, p, nowMs) => renewLease(p.id, req, nowMs) },
+      run: (req, p, nowMs, ctx) => renewLease(p.id, req, nowMs, ctx) },
     { method: "GET", seg: ["v1", "operator", "requests", ":id", "inputs", ":index"], role: "operator", action: "read", cls: "operator",
-      run: (req, p, nowMs) => downloadInput(p.id, p.index, req, nowMs) },
+      run: (req, p, nowMs, ctx) => downloadInput(p.id, p.index, req, nowMs, ctx) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "result"], role: "operator", action: "result", cls: "operator",
-      run: (req, p, nowMs) => uploadResult(p.id, req, nowMs) },
+      run: (req, p, nowMs, ctx) => uploadResult(p.id, req, nowMs, ctx) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "fail"], role: "operator", action: "result", cls: "operator",
-      run: (req, p, nowMs) => fail(p.id, req, nowMs) },
+      run: (req, p, nowMs, ctx) => fail(p.id, req, nowMs, ctx) },
   ];
 
   function matchRoute(method, seg) {
@@ -2048,7 +2071,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return null;
   }
 
-  return async function fetchHandler(request) {
+  return async function fetchHandler(request, ctx = null) {
     const nowMs = now();
     try {
       const url = new URL(request.url);
@@ -2072,7 +2095,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       }
       checkRateLimit(role, nowMs, matched?.route.cls ?? "unknown", rateKey);
       if (!matched) throw err.notFound();
-      return await matched.route.run(request, matched.params, nowMs);
+      return await matched.route.run(request, matched.params, nowMs, ctx);
     } catch (e) {
       if (e instanceof ApiError) return errorResponse(e);
       console.log(JSON.stringify({
@@ -2151,15 +2174,15 @@ function sweepConfigFromEnv(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const handler = productionHandler(env);
     if (!handler)
       return errorResponse(new ApiError(500, "internal_error", "队列未配置"));
-    return handler(request);
+    return handler(request, ctx);
   },
   async scheduled(_event, env, ctx) {
     const store = storeFromEnv(env);
     if (!store) return;
-    ctx.waitUntil(sweep(store, Date.now(), sweepConfigFromEnv(env), defaultLog, notifyFromEnv(env)));
+    ctx.waitUntil(sweep(store, Date.now(), sweepConfigFromEnv(env), defaultLog, notifyFromEnv(env), ctx));
   },
 };
