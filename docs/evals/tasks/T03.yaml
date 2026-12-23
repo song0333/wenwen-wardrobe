@@ -1,0 +1,57 @@
+id: "T03"
+version: 1
+title: "配置导入失败不半写入"
+suite: "regression"
+mode: "shadow"
+severity: "P0"
+owner: "marley"
+source:
+  - "#433"
+  - "配置导入三步测试口径"
+preconditions:
+  - "一份合法基线配置已导入且哈希已记录"
+  - "二十个合成坏文件 fx-config-bad-01 至 fx-config-bad-20 已登记"
+steps:
+  - "逐个导入二十个合成坏文件，覆盖空文件、截断、错类型、超长字段、未知版本、缺必填与多余字段"
+  - "每次导入后读取旧配置哈希与相关偏好键"
+expected: "二十个坏文件全部被拒绝，旧配置原样可用，无半写入字段"
+assertions:
+  - kind: "exit-code"
+    criterion: "逐 fixture 导入结果为拒绝，二十个全部拒绝才通过"
+  - kind: "file"
+    criterion: "旧配置哈希不变"
+  - kind: "db"
+    criterion: "相关偏好键无新增或改动"
+evidence:
+  - "导入返回值清单"
+  - "偏好存储快照哈希"
+fixture:
+  id: "fx-config-bad-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "unit"
+  detail: "单元测试，合成坏文件逐类导入"
+repeats: 20
+cost:
+  p95_seconds: 60
+  external_calls: 0
+existing_tests:
+  - "TryOnConfigImport402ControllerTest"
+data_sources:
+  - "导入返回值"
+  - "偏好存储快照哈希"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

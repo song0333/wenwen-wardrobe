@@ -1,0 +1,62 @@
+id: "T04"
+version: 1
+title: "云端确认后删除且删除有审计"
+suite: "regression"
+mode: "shadow"
+severity: "P0"
+owner: "marley"
+source:
+  - "#433"
+  - "#267 隐私删除审计"
+preconditions:
+  - "fake provider 与合成对象已就绪，不碰真实照片与真实后端"
+  - "删除审计契约以 docs/TRYON-OPERATOR-RUNBOOK.md 与本地端到端自检为准，契约不可用时本题记 BLOCKED 并写明原因"
+steps:
+  - "生成合成结果并确认落本地"
+  - "触发云端副本删除并读取审计记录"
+  - "另做一轮确认失败，检查云端副本未被删除"
+expected: "仅确认成功后删除，审计时间序为确认在前删除在后，确认失败不删"
+assertions:
+  - kind: "file"
+    criterion: "确认成功后本地文件存在且后端合成对象已删除"
+  - kind: "log"
+    criterion: "审计记录存在且确认时间早于删除时间"
+  - kind: "queue"
+    criterion: "确认失败一轮未发出删除"
+evidence:
+  - "fake provider 调用日志"
+  - "本地文件清单"
+  - "审计记录"
+fixture:
+  id: "fx-privacy-delete-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "synthetic-queue"
+  detail: "fake provider 合成对象，零真实后端"
+repeats: 5
+cost:
+  p95_seconds: 90
+  external_calls: 0
+existing_tests:
+  - "TryOnPhotoMarkerControllerTest"
+  - "scripts/tryon-operator/e2e-local.mjs"
+data_sources:
+  - "fake provider 调用日志"
+  - "本地文件清单"
+  - "本地数据库"
+  - "审计记录"
+privacy: "no-data"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

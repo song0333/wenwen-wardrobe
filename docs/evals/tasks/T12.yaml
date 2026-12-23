@@ -1,0 +1,60 @@
+id: "T12"
+version: 1
+title: "升级拒绝降级与同号覆盖"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#433"
+  - "docs/UPDATE-CHANNEL.md 拒绝降级定版"
+preconditions:
+  - "合成清单三份，低号、同号、包名或证书不符各一"
+  - "签名使用测试夹具，不碰真实密钥"
+  - "设备层侧载为可选加强证据，缺设备记未验证不记失败"
+steps:
+  - "逐份喂入三份合成清单"
+  - "读取更新模块返回值与拒绝原因分类"
+  - "比对本地数据哈希"
+expected: "三份清单全部被拒绝且原因分类正确，数据不被破坏，提示文案平静"
+assertions:
+  - kind: "exit-code"
+    criterion: "三份清单全部拒绝且拒绝原因分类正确"
+  - kind: "db"
+    criterion: "本地数据哈希不变"
+evidence:
+  - "更新模块返回值"
+  - "数据库哈希"
+  - "可选 adb 安装输出"
+fixture:
+  id: "fx-update-downgrade-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "unit"
+  detail: "单元测试清单层为主，设备层可选"
+repeats: 3
+cost:
+  p95_seconds: 60
+  external_calls: 0
+existing_tests:
+  - "UpdateManifestTest"
+  - "UpdateSourceTest"
+  - "UpdatePromptPolicyTest"
+data_sources:
+  - "更新模块返回值"
+  - "本地数据库哈希"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

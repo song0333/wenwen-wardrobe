@@ -25,6 +25,7 @@
 - DEV-ACCEPTANCE-PROCESS.md：开发与验收流程定版，设计冻结到真机验收五步、分类容差、基准更新、并行规则与 PR 九步总流程（第九节）
 - ELEMENT-CONTRACT-361x800.md：十五页元素契约，361x800 长期唯一坐标系，过渡期共同窗口和 812 换算方法
 - ci-spec.md：CI 流水线、门禁、测试和视觉基线流程
+- evals/README.md：Eval 影子回归集（Issue #433），12 张任务卡、任务卡与报告 schema、fixture 登记与基线引用，影子运行不拦合入、不新增必需 CI
 - IMPLEMENTATION-PLAN-DETAILED.md：实施计划，批次和逐 PR 目标依赖验收
 - TEST-PLAN.md：测试计划，三层面门禁和覆盖率阈值
 - DEVICE-SELF-CHECK.md：真机自检清单和性能冒烟，双机分工、TalkBack、字体放大、毛玻璃降级、发版前真机抽检、记录模板。脚本在 tools/device-smoke.sh

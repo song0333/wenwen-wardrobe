@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 Eval 影子回归集任务卡与 schema 冻结（Issue #433 PR1）
+
+- 改了什么：新增 docs/evals/（README、task-card 与 report 两份 JSON Schema、T01 至 T12 十二张回归任务卡、fixtures 登记表、baselines 引用与审批方式），新增 scripts/eval-validate.py 标准库校验器与自测，ci.yml 既有 Python 自测清单加一行。截图题引用 catalog 全集，不写死基准张数；真实图片与凭据零入仓。
+- 为什么改：把已知高风险场景登记成可复现任务卡，先冻结题目与判卷规则，影子运行只出报告、不拦合入、不新增第六项必需 CI；运行器与过程指标后续 PR 按此契约落地。
+- 影响页面：无界面影响，流程与测试契约。合入不发版。
+- 谁确认：用户 2026-12-23 批准执行 Eval #433 PR1；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #509、Refs #433）。
+
 ## 2026-12-23 阶段五试点三组件价值判定（Issue #391）
 
 - 改了什么：新增 docs/issue-391-component-pilot.md，登记 LoadingIndicator 与 ButtonGroup 两项试点结论：试穿长等待不采纳 LoadingIndicator（官方定位 5 秒内短等待、默认 48dp 与 361dp 状态行几何冲突、持续形变不增加状态信息），衣橱筛选不采纳 ButtonGroup（多数选项组超过抽屉 335dp 可用宽、标准组溢出隐藏选项、连接式换行只剩视觉差异且与筛选方案 A 冲突）。不改生产界面与令牌数值。

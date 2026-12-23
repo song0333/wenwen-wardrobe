@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task-card.schema.json",
+  "title": "Wenwen Wardrobe Eval task card",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "title", "suite", "mode", "severity", "owner", "source", "preconditions", "steps", "expected", "assertions", "evidence", "fixture", "environment", "repeats", "cost", "existing_tests", "data_sources", "privacy", "failure_attribution", "retirement", "changelog"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^T[0-9]{2}$"},
+    "version": {"type": "integer", "minimum": 1},
+    "title": {"type": "string", "minLength": 1},
+    "suite": {"enum": ["regression", "capability"]},
+    "mode": {"enum": ["shadow", "gate-candidate", "retired"]},
+    "severity": {"enum": ["P0", "P1", "P2"]},
+    "owner": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+    "source": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "preconditions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "steps": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "expected": {"type": "string", "minLength": 1},
+    "assertions": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["kind", "criterion"],
+        "properties": {
+          "kind": {"enum": ["db", "queue", "ui-bounds", "screenshot", "log", "exit-code", "file"]},
+          "criterion": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "evidence": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "fixture": {
+      "type": "object", "additionalProperties": false, "required": ["id", "version", "kind"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^fx-[a-z0-9][a-z0-9-]*$"},
+        "version": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["synthetic", "recorded-anonymized", "none"]}
+      }
+    },
+    "environment": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "detail"],
+      "properties": {
+        "kind": {"enum": ["unit", "screenshot", "worker-node", "synthetic-queue", "device", "manual"]},
+        "detail": {"type": "string", "minLength": 1}
+      }
+    },
+    "repeats": {"type": "integer", "minimum": 1, "maximum": 100},
+    "cost": {
+      "type": "object", "additionalProperties": false, "required": ["p95_seconds", "external_calls"],
+      "properties": {
+        "p95_seconds": {"type": "integer", "minimum": 1, "maximum": 3600},
+        "external_calls": {"type": "integer", "minimum": 0}
+      }
+    },
+    "existing_tests": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "data_sources": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "privacy": {"enum": ["synthetic-only", "authorized-anonymized", "no-data"]},
+    "failure_attribution": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["product", "env", "fixture", "judge", "flaky", "unknown"]}
+    },
+    "retirement": {"type": "string", "minLength": 1},
+    "changelog": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["date", "change", "reason", "confirmed_by"],
+        "properties": {
+          "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "change": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1},
+          "confirmed_by": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+        }
+      }
+    }
+  }
+}

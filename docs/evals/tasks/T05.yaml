@@ -1,0 +1,64 @@
+id: "T05"
+version: 1
+title: "二十件衣物批量确认记录正确"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#433"
+  - "#300 录入分流口径 docs/ENTRY-MEASURE-300.md"
+preconditions:
+  - "合成二十件待确认衣物，高置信 ready 与需核对混合"
+  - "其中一件故意写入失败，两件季节缺失"
+  - "真实二十件样本测量是 #300 手工课题，不进本题自动判卷"
+steps:
+  - "打开待确认总览"
+  - "一键批量确认 ready 件"
+  - "读取入库记录、待确认队列与跳过构成文案"
+expected: "入库数等于 ready 数且无重复，失败件留队列不破坏其他项，季节缺失件留队列并明示跳过构成"
+assertions:
+  - kind: "db"
+    criterion: "入库数等于 ready 数且重复 id 数等于 0"
+  - kind: "db"
+    criterion: "写入失败件仍在待确认且其余项不受影响"
+  - kind: "ui-bounds"
+    criterion: "跳过构成文案与实际跳过构成一致"
+evidence:
+  - "本地数据库查询结果"
+  - "待确认队列快照"
+  - "总览界面状态"
+fixture:
+  id: "fx-intake-batch20-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "unit"
+  detail: "单元测试，合成二十件分布见 fixture 登记表"
+repeats: 3
+cost:
+  p95_seconds: 60
+  external_calls: 0
+existing_tests:
+  - "PendingOverviewControllerTest"
+  - "PendingBatchSeasonTest"
+  - "FlowImportControllerTest"
+  - "IntakePipelineTest"
+data_sources:
+  - "本地数据库"
+  - "待确认队列快照"
+  - "总览界面状态"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

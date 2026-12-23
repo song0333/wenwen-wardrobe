@@ -315,6 +315,7 @@ jobs:
           python3 scripts/test-sync-artifacts.py
           python3 scripts/test-affected-screenshots.py
           python3 scripts/test-ci-metrics.py
+          python3 scripts/test-eval-validate.py
       - name: Test entry measure script
         # 20 件样本测量计数自测（Issue #300）：合成夹具只验算术，
         # 不代表真机达成，口径见 docs/ENTRY-MEASURE-300.md。
