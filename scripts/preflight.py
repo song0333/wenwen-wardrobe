@@ -179,6 +179,11 @@ def main():
         blocked.append(("HEAD_CHANGED", f"工作区有 {len(dirty)} 处未提交改动，"
                         "receipt 无法绑定确切 SHA；先提交或 stash"))
     # Layer 0：秒级静态检查，口径与 CI Screenshot tests job 一致
+    if not run_check("token-audit", "ASSERTION_FAILURE",
+                     ["python3", "scripts/token-audit.py"], results):
+        blocked.append(("ASSERTION_FAILURE",
+                        "硬编码裸值回潮：ui/theme 外 dp/sp/alpha 须引用令牌，"
+                        "例外口径见 docs/TOKEN-AUDIT.md"))
     if scope["screenshot"] or scope["hotspot"]:
         if not run_check("screenshot-baseline-manifest --check", "ARTIFACT_SET",
                          ["python3", "scripts/screenshot-baseline-manifest.py", "--check"], results):
