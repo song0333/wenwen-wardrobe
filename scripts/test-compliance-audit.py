@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""compliance-audit 自测（Issue #480）：机器锚点解析与豁免判定。"""
+"""compliance-audit 自测（Issue #480/#506）：锚点、豁免与证据图链接。"""
 import importlib.util, sys
 from pathlib import Path
 spec = importlib.util.spec_from_file_location(
@@ -21,5 +21,28 @@ eq("stale-head-blocked", m.audit_pr(H, anchor(head="b"*40), code)[0], False)
 eq("no-anchor-blocked", m.audit_pr(H, "已预检 profile=code head=" + H, code)[0], False)
 eq("wrong-profile-blocked", m.audit_pr(H, anchor(p="docs"), code)[0], False)
 eq("docs-exempt-pass", m.audit_pr(H, anchor(g="exempt", l="exempt", t="exempt", p="hotspot-full"), docs)[0], True)
+# --- 证据图链接（#506）：注入假 HTTP/解析，不打网络 ---
+B = "b" * 40
+def img(ref): return f"![改后](https://raw.githubusercontent.com/song0333/wenwen-wardrobe/{ref}/app/src/test/screenshots/x-light.png)"
+ok200 = lambda url: 200
+never = lambda repo, ref: (_ for _ in ()).throw(AssertionError("不应解析"))
+eq("img-head-sha-pass", m.audit_images(H, B, img(H[:12]), http_status=ok200, resolve=never)[0], [])
+eq("img-base-sha-pass", m.audit_images(H, B, img(B[:12]), http_status=ok200, resolve=never)[0], [])
+eq("img-fabricated-sha-blocked",
+   len(m.audit_images(H, B, img(H[:7] + "12345"), http_status=ok200, resolve=never)[0]), 1)
+eq("img-404-blocked",
+   len(m.audit_images(H, B, img(H[:12]), http_status=lambda u: 404, resolve=never)[0]), 1)
+eq("img-429-warn-not-blocked",
+   m.audit_images(H, B, img(H[:12]), http_status=lambda u: 429, resolve=never)[0], [])
+def boom(url): raise TimeoutError("t")
+r = m.audit_images(H, B, img(H[:12]), http_status=boom, resolve=never)
+eq("img-network-warn-not-blocked", (r[0], len(r[1])), ([], 1))
+eq("img-unknown-commit-blocked",
+   len(m.audit_images(H, B, img("c" * 12), http_status=ok200, resolve=lambda repo, ref: False)[0]), 1)
+eq("img-resolvable-commit-pass",
+   m.audit_images(H, B, img("c" * 12), http_status=ok200, resolve=lambda repo, ref: True)[0], [])
+eq("img-in-audit-pr-blocked",
+   m.audit_pr(H, anchor() + " " + img(H[:7] + "99999"), code, base=B,
+              http_status=ok200, resolve=never)[0], False)
 print("FAILURES:", fails) if fails else print("all compliance-audit self-tests PASS")
 sys.exit(1 if fails else 0)
