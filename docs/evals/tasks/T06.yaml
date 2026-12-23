@@ -1,0 +1,61 @@
+id: "T06"
+version: 1
+title: "推荐锁定后替换只换目标部位"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#433"
+  - "AGENTS.md 锁定替换定版"
+preconditions:
+  - "合成衣橱每部位至少三件"
+  - "合成推荐 provider 使用固定种子"
+steps:
+  - "在搭配中锁定一至两件"
+  - "随机换一件或用 AI 补全空位"
+  - "刷新后重读组合并与数据库比对"
+expected: "锁定项保留，只替换目标部位，刷新后组合一致"
+assertions:
+  - kind: "db"
+    criterion: "锁定 id 不变"
+  - kind: "db"
+    criterion: "被换部位 id 变化且属同部位，其余部位不变"
+  - kind: "db"
+    criterion: "重读数据库与界面组合一致"
+evidence:
+  - "推荐结构化结果"
+  - "数据库查询结果"
+fixture:
+  id: "fx-match-lock-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "unit"
+  detail: "单元测试，不同种子重复"
+repeats: 10
+cost:
+  p95_seconds: 60
+  external_calls: 0
+existing_tests:
+  - "MatchControllerTest"
+  - "ShuffleControllerTest"
+  - "RecommendationRulesTest"
+  - "ExcludeRecommendation342Test"
+data_sources:
+  - "推荐结构化结果"
+  - "本地数据库"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

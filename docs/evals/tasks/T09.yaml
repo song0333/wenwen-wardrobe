@@ -1,0 +1,63 @@
+id: "T09"
+version: 1
+title: "快速切 Tab 不闪屏"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#433"
+  - "历史事故：切 Tab 闪屏"
+preconditions:
+  - "合成衣橱数据装满四页，空态与满态各一轮"
+  - "仓内无 androidTest 源码，不新建仪器测试框架"
+  - "设备不可用时记 BLOCKED，不记 PASS"
+steps:
+  - "四 Tab 快速轮切十轮"
+  - "连点当前 Tab 回栈根"
+  - "设置根页返回回今日"
+  - "抽帧检查序列截图并读取 logcat"
+expected: "无空白页、旧页面闪现与未捕获异常，最终落点页正确"
+assertions:
+  - kind: "screenshot"
+    criterion: "序列截图抽帧无空白页与旧页闪现"
+  - kind: "log"
+    criterion: "logcat 无 FATAL 与未捕获异常"
+  - kind: "ui-bounds"
+    criterion: "最终落点页正确"
+evidence:
+  - "序列截图"
+  - "logcat 片段"
+  - "tools/device-smoke.sh 输出"
+fixture:
+  id: "fx-tab-switch-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "device"
+  detail: "模拟器或真机，空态与满态各一轮"
+repeats: 10
+cost:
+  p95_seconds: 90
+  external_calls: 0
+existing_tests:
+  - "NavigationTest"
+  - "tools/device-smoke.sh"
+data_sources:
+  - "序列截图"
+  - "logcat"
+  - "设备冒烟脚本输出"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"

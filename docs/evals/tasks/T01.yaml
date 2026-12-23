@@ -1,0 +1,64 @@
+id: "T01"
+version: 1
+title: "同一试穿请求连续提交只产生一个任务"
+suite: "regression"
+mode: "shadow"
+severity: "P0"
+owner: "marley"
+source:
+  - "#433"
+  - "历史事故：无防重复"
+preconditions:
+  - "合成搭配已就绪，上装二件下装三件均为合成单品"
+  - "合成队列使用假 provider 且立即成功"
+  - "每日额度计数初始值已记录"
+steps:
+  - "以同一幂等键连续提交同一试穿请求"
+  - "模拟网络抖动后以同一幂等键重发"
+  - "等待队列处理完成并读取队列快照与本地结果"
+expected: "只产生一个队列任务和一个结果，额度只增加一次"
+assertions:
+  - kind: "queue"
+    criterion: "队列中该幂等键的任务数等于 1"
+  - kind: "db"
+    criterion: "本地结果行数等于 1"
+  - kind: "queue"
+    criterion: "每日额度计数只增加 1"
+evidence:
+  - "队列快照"
+  - "本地数据库查询结果"
+  - "额度计数前后值"
+fixture:
+  id: "fx-tryon-dup-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "synthetic-queue"
+  detail: "单元重复与合成队列，假 provider，零真实云端调用"
+repeats: 25
+cost:
+  p95_seconds: 90
+  external_calls: 0
+existing_tests:
+  - "TryOnStateIdempotency420ControllerTest"
+  - "TryOnSemiAutoControllerTest"
+  - "workers/tryon-queue/test/queue.test.js"
+  - "workers/tryon-queue/test/lease-hardening.test.js"
+data_sources:
+  - "队列快照"
+  - "本地数据库"
+  - "Worker store"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-23"
+    change: "首版冻结"
+    reason: "Eval #433 PR1 登记首批回归题"
+    confirmed_by: "marley"
