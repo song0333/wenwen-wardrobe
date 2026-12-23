@@ -710,7 +710,19 @@ fun WenwenApp(
     // 只收五件套（Issue #232，少件套只进今日页），凑不齐五件
     // 诚实空状态引导录入，不回退演示牌组。演示会话才用演示牌组。
     val shuffleSeason = seasonOfMonth(LocalDate.now().monthValue)
-    val realShuffleDeck = remember(roomItems, demoSession, shuffleSeason) {
+    // 回到今日 Tab 时重建牌组，让本轮左右滑喜好分进后续排序
+    // （Issue #521 终审）：滑动当下不重洗当前牌组，离开再回来
+    // 才按新喜好分重排，控制器 reconcile 保游标/锁定/喜欢。
+    var shuffleDeckEpoch by remember { mutableIntStateOf(0) }
+    var wasOnToday by remember { mutableStateOf(true) }
+    LaunchedEffect(navigator.current) {
+        val onToday = navigator.current == WenwenRoute.Today
+        if (onToday && !wasOnToday) shuffleDeckEpoch++
+        wasOnToday = onToday
+    }
+    val realShuffleDeck = remember(
+        roomItems, demoSession, shuffleSeason, shuffleDeckEpoch,
+    ) {
         if (demoSession) {
             emptyList()
         } else {
