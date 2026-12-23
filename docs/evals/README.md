@@ -110,3 +110,41 @@ review（codex 终审、Marley 验证、真机三状态）与 screenshot_delta
 python3 scripts/eval-validate.py docs/evals/tasks/
 python3 scripts/test-eval-validate.py
 ```
+
+## 影子运行器（PR2）
+
+`scripts/eval-run.py` 读任务卡，调用卡上登记的既有测试与脚本，出
+JSON 加 Markdown 报告。只报告：退出码恒为 0，参数错误或任务卡校验
+失败才退出 2 并明说不是评测失败；不新增 CI job、不自动评论 PR、
+不自动发版、不推分支。运行器本身不在 CI 里跑评测，影子期在本地、
+tona 或巡检时手工触发，自测 `scripts/test-eval-run.py` 挂既有
+Screenshot tests job 的 Python 自测清单。
+
+```bash
+# 受影响题（默认）：按改动路径映射，映射不到回退全量并在输出注明
+python3 scripts/eval-run.py --base origin/main --head HEAD
+# 手工选题与全量
+python3 scripts/eval-run.py --tasks T01,T07
+python3 scripts/eval-run.py --all
+# 只汇总既有 CI 结论、不本地执行（巡检用）
+python3 scripts/eval-run.py --collect-only --pr <PR号>
+# 输出 .eval/<head短SHA>/report.json 与 report.md，--out 可改目录
+```
+
+适配器分工：gradle-test 跑卡上单测类并解析 JUnit XML（无单测失败
+记录的 gradle 非零退出判环境 BLOCKED，不误报产品 FAIL）；worker-node
+跑 `node --test`；screenshot 查 catalog 张数与 manifest 校验；
+synthetic-queue 跑 tryon-operator 本地端到端（MemoryStore 假
+provider），环境里有真实后端凭据指向时拒绝执行记 BLOCKED；
+device-manual 只产待填清单记 NOT_RUN（U），真机验后用
+`--fill <json>` 回填，条目须带 status、device、at、evidence，
+缺一仍记 U。受影响题映射写死在运行器并有自测，宁多跑不漏跑。
+
+报告 Markdown 首行是机器锚点
+`eval-report: head=<全SHA> base=<全SHA> manifest=<哈希短> R=<x/y> C=<x/y> U=<n> blocked=<n> flaky=<n> red=<0|1>`，
+其后依次是结论、逐题表、截图预期与实际、五项 CI 链接、评审三状态、
+未验证项。JSON 为真源，生成后自检过 report.schema。
+
+止损：影子增量耗时超过五项 CI 总耗时 10% 或超过 3 分钟，退回只跑
+受影响题；非产品误报率超过 2% 的题降观察；单题 p95 超过卡上
+cost.p95_seconds 两倍截断记 BLOCKED 并归因 env。
