@@ -6,7 +6,10 @@ import com.wenwen.wardrobe.ui.gesture.cardSwipeDirection
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 
 /** 洗牌页状态互斥，判定在宿主，界面只负责显示。 */
@@ -87,6 +90,13 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         private set
     var skippedCount: Int = 0
         private set
+    /**
+     * 牌组同步序号（Issue #521 终审）：宿主在 effect 里 reconcile
+     * 换牌组时递增，界面读它触发重组，不留旧卡画面与新牌组错位。
+     */
+    var deckRevision: Int by mutableIntStateOf(0)
+        private set
+
     var consecutiveSkips: Int = 0
         private set
     var finished: Boolean = false
@@ -336,6 +346,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         }
         finished = wasFinished && currentIndex >= outfits.lastIndex
         clampSelectedSlot()
+        deckRevision++
     }
 
     /** 是否全新会话：宿主进程重建新建 controller 时为真，进抽屉回来为假。 */

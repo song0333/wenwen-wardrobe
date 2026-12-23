@@ -327,6 +327,9 @@ private fun ShuffleDeck(
             }
         }
     }
+    // 宿主 effect 里 reconcile 换牌组后靠序号触发重组（#521 终审），
+    // 不留旧卡画面与控制器新牌组错位。
+    val deckRevision = controller.deckRevision
     // 牌组页面状态迁 ShuffleViewModel（Issue #344）：仍以
     // initialFinished 为 key 持有，整组重置时机与拆分前一致；
     // 卡宽测量仍留组合函数。
