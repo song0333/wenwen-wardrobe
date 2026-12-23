@@ -57,6 +57,10 @@ token = "ghp_" + "A" * 36
 check("credential-shaped string caught",
       any("credential-shaped" in e for e in bad_card_errors(
           lambda t: t.replace("历史事故：无防重复", token))))
+escaped_token = "ghp_" + chr(92) + "u0041" + "B" * 24
+check("escaped credential-shaped string caught",
+      any("credential-shaped" in e for e in bad_card_errors(
+          lambda t: t.replace("历史事故：无防重复", escaped_token))))
 check("yaml anchor rejected",
       any("unsupported YAML" in e for e in bad_card_errors(
           lambda t: t.replace('owner: "marley"', "owner: &owner marley"))))

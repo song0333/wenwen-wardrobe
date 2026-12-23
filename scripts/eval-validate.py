@@ -236,16 +236,40 @@ def test_class_index(repo_root):
     return names
 
 
+def _credential_hits(value, hits):
+    """Collect credential patterns in decoded strings (keys and values).
+
+    Scanning only the raw text is bypassable: a double-quoted scalar may
+    carry JSON unicode escapes (for example ghp_\\u0041...) that decode
+    into a credential-shaped string after the raw scan has passed.
+    """
+    if isinstance(value, str):
+        for pattern in TOKEN_PATTERNS:
+            if pattern.search(value):
+                hits.add(pattern.pattern)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _credential_hits(key, hits)
+            _credential_hits(item, hits)
+    elif isinstance(value, list):
+        for item in value:
+            _credential_hits(item, hits)
+
+
 def validate_card(path, repo_root, schema, fixtures, classes):
     errors = []
     raw = Path(path).read_text(encoding="utf-8")
-    for pattern in TOKEN_PATTERNS:
-        if pattern.search(raw):
-            errors.append(f"{path}: credential-shaped string matched {pattern.pattern!r}")
+    hits = {pattern.pattern for pattern in TOKEN_PATTERNS if pattern.search(raw)}
     try:
         card = parse_yaml_subset(raw)
     except YamlError as exc:
-        return None, [f"{path}: {exc}"]
+        errors.extend(
+            f"{path}: credential-shaped string matched {hit!r}" for hit in sorted(hits))
+        errors.append(f"{path}: {exc}")
+        return None, errors
+    _credential_hits(card, hits)
+    errors.extend(
+        f"{path}: credential-shaped string matched {hit!r}" for hit in sorted(hits))
     validate_schema(card, schema, schema, Path(path).name, errors)
     if errors:
         return card, errors
