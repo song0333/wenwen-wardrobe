@@ -85,7 +85,7 @@ class PhotoMigrationAuditTest {
         val root = uiSourceRoot()
         val expectations = mapOf(
             "flowselector/ItemSelectorScreen.kt" to listOf(
-                "PhotoVariant.List600", "key = { \"item-selector:item:${it.id}\" }",
+                "PhotoVariant.List600", "key = { \"item-selector:item:\${it.id}\" }",
             ),
             "flowselector/LockDrawerScreen.kt" to listOf("PhotoVariant.Thumbnail200", "key = { it.id }"),
             "myoutfits/MyOutfitsScreen.kt" to listOf(
