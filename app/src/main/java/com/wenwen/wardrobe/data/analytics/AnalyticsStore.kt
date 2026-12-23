@@ -346,6 +346,23 @@ open class AnalyticsLogger(
             .put("count", events.size)
             .put("events", array)
             .put("daily_aggregates", aggregateArray)
+            .put(
+                "tryon_report",
+                TryOnTelemetryReports.build(
+                    events.map { event ->
+                        TryOnTelemetrySample(
+                            eventName = event.eventName,
+                            tsMs = event.tsMs,
+                            props = runCatching {
+                                val json = JSONObject(event.props)
+                                json.keys().asSequence().associateWith {
+                                    json.opt(it)
+                                }
+                            }.getOrDefault(emptyMap()),
+                        )
+                    },
+                ).toJson(),
+            )
             .toString(2)
     }
 

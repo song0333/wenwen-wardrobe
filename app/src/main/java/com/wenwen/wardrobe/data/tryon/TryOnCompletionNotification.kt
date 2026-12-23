@@ -116,12 +116,16 @@ object TryOnCompletionLogic {
 }
 
 /**
- * 完成通知埋点预留接口（Issue #446）：事件名与口径归 #445 统一，
- * 本片只留 shown/clicked 两个挂点，默认不记录，不自创一套事件。
+ * 完成通知埋点接口（Issue #446 预留、#445 接线）：无参入口保留
+ * 兼容，无任务关联的通知不进任务级点击率分母；任务级入口只在
+ * 通知确实带记录 id 时调用，shown 口径为本地通知已发出
+ * （notify 成功返回，非 OS 展示确认），见 docs/TRYON-TELEMETRY.md。
  */
 interface TryOnNotificationAnalytics {
     fun onShown()
     fun onClicked()
+    fun onShown(recordId: String, attempt: Int) = onShown()
+    fun onClicked(recordId: String, attempt: Int) = onClicked()
 
     companion object {
         val NONE: TryOnNotificationAnalytics = object : TryOnNotificationAnalytics {
