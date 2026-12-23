@@ -111,7 +111,8 @@ class LazyListBaselineTest {
         val root = uiSourceRoot()
         val expectations = mapOf(
             "wardrobe/WardrobeScreen.kt" to listOf(
-                "LazyVerticalGrid", "\"wardrobe:item:${'$'}{it.id}\"",
+                // Issue #522 双列瀑布流，稳定 key 口径不变。
+                "LazyVerticalStaggeredGrid", "\"wardrobe:item:${'$'}{it.id}\"",
                 "WenwenLazyContentType.ITEM_CARD", "\"wardrobe:loading\"",
                 "\"wardrobe:skeleton:${'$'}index\"",
             ),
