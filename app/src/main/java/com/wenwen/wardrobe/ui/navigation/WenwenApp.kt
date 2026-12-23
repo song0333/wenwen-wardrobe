@@ -3865,7 +3865,7 @@ fun WenwenApp(
         }
     LaunchedEffect(route, tryOnSemiAuto) {
         if (demoSession) return@LaunchedEffect
-        if (route == WenwenRoute.TryOn) {
+        if (WenwenRoute.TryOn == route) {
             // 回试穿页结束本轮监听，下次离开重新起 10 分钟窗口。
             tryOnWatchDeadlineMillis = 0L
             return@LaunchedEffect
@@ -3905,7 +3905,7 @@ fun WenwenApp(
     LaunchedEffect(
         appForeground, route, resumeCheckSeq, tryOnBannerCheckSeq,
     ) {
-        if (demoSession || !appForeground || route == WenwenRoute.TryOn) {
+        if (demoSession || !appForeground || WenwenRoute.TryOn == route) {
             return@LaunchedEffect
         }
         val ready = withContext(Dispatchers.IO) {

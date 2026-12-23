@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import com.wenwen.wardrobe.data.settings.ExternalOpenRouteRequest
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
 import com.wenwen.wardrobe.data.tryon.TryOnNotificationAnalytics
@@ -34,7 +35,7 @@ import org.junit.Test
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class TryOnCompletion446Test {
+class TryOnCompletion446ControllerTest {
 
     private class FakeCipher : SecretCipher {
         override fun encrypt(plain: String): String = plain
@@ -360,5 +361,120 @@ class TryOnCompletion446Test {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun watcherRefreshDoesNotPollutePageBackoff() {
+        val dir = Files.createTempDirectory("tryon-446-watcher").toFile()
+        try {
+            val store = TryOnSemiAutoStore(dir, FakeCipher())
+            val controller = TryOnSemiAutoController(
+                store = store,
+                queueStore = TryOnQueueStore(dir),
+            )
+            store.upsertRecord(record("tryon-00000001", TryOnRemoteState.QUEUED))
+            // 未配置队列时刷新失败；watcher 模式不计入页内退避，
+            // 回试穿页轮询间隔不被顶长。
+            val outcomes = controller.refreshAll(
+                nowMillis = 2_000_000L,
+                trackPollBackoff = false,
+            )
+            assertTrue(outcomes.isNotEmpty())
+            assertEquals(20_000L, controller.nextPollDelayMillis())
+            // 页内模式照常计退避。
+            controller.refreshAll(nowMillis = 2_000_000L)
+            assertEquals(40_000L, controller.nextPollDelayMillis())
+            // 手动刷新清退避。
+            controller.refreshAll(nowMillis = 2_000_000L, manual = true)
+            assertTrue(controller.nextPollDelayMillis() >= 20_000L)
+            // 无活动单时刷新为空，不报错。
+            val emptyDir = Files.createTempDirectory("tryon-446-empty").toFile()
+            try {
+                val empty = TryOnSemiAutoController(
+                    store = TryOnSemiAutoStore(emptyDir, FakeCipher()),
+                    queueStore = TryOnQueueStore(emptyDir),
+                )
+                assertTrue(
+                    empty.refreshAll(2_000_000L, trackPollBackoff = false)
+                        .isEmpty(),
+                )
+                assertTrue(empty.activeRecords().isEmpty())
+                assertTrue(empty.records().isEmpty())
+                assertTrue(empty.unseenDoneIds().isEmpty())
+            } finally {
+                emptyDir.deleteRecursively()
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun ledgerEdgeCasesAndDeepLinkRequest() {
+        val dir = Files.createTempDirectory("tryon-446-ledger").toFile()
+        try {
+            val store = TryOnSemiAutoStore(dir, FakeCipher())
+            store.markDoneUnseen("")
+            store.markDoneSeen("")
+            store.markDoneSeen("tryon-00000009")
+            assertTrue(store.loadUnseenDoneIds().isEmpty())
+            store.markDoneUnseen("tryon-00000001")
+            store.markDoneUnseen("tryon-00000002")
+            store.markDoneSeen("tryon-00000001")
+            assertEquals(setOf("tryon-00000002"), store.loadUnseenDoneIds())
+            assertTrue(store.markDoneNotified("tryon-00000002"))
+            assertEquals(
+                setOf("tryon-00000002"),
+                TryOnSemiAutoStore(dir, FakeCipher()).loadNotifiedDoneIds(),
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+        val request = ExternalOpenRouteRequest(
+            requestId = 42L,
+            route = NotificationOpenRoute.TRYON,
+            tryOnRecordId = "tryon-00000001",
+            tryOnOutfitId = "outfit-1",
+        )
+        assertEquals(42L, request.requestId)
+        assertEquals("tryon", request.route)
+        assertEquals("tryon-00000001", request.tryOnRecordId)
+        assertEquals("outfit-1", request.tryOnOutfitId)
+        assertEquals(request, request.copy())
+        assertEquals(
+            null,
+            ExternalOpenRouteRequest(1L, NotificationOpenRoute.UPDATE)
+                .tryOnRecordId,
+        )
+        assertEquals(null, NotificationOpenRoute.parse(""))
+        assertEquals(null, NotificationOpenRoute.parse("TRYON"))
+    }
+
+    @Test fun logicBoundaryBranches() {
+        assertEquals(5_000L, TryOnCompletionLogic.nextDelayMillis(-3, 0L))
+        assertEquals(5_000L, TryOnCompletionLogic.nextDelayMillis(0, -1L))
+        assertEquals(60_000L, TryOnCompletionLogic.nextDelayMillis(100, 0L))
+        assertFalse(TryOnCompletionLogic.watchExpired(1_000L, 999L))
+        // 多单混合：只有新完成且有本地结果的那条弹。
+        val records = listOf(
+            record("tryon-00000001", TryOnRemoteState.DONE),
+            record("tryon-00000002", TryOnRemoteState.DONE),
+            record("tryon-00000003", TryOnRemoteState.FAILED),
+        )
+        val result = TryOnCompletionLogic.newlyCompleted(
+            unseenBefore = setOf("tryon-00000002"),
+            records = records,
+            unseenAfter = records.map { it.id }.toSet(),
+            notifiedIds = emptySet(),
+            hasLocalResult = { it == "tryon-00000001" },
+        )
+        assertEquals(listOf("tryon-00000001"), result.map { it.id })
+        assertTrue(
+            TryOnCompletionLogic.newlyCompleted(
+                unseenBefore = emptySet(),
+                records = emptyList(),
+                unseenAfter = emptySet(),
+                notifiedIds = emptySet(),
+                hasLocalResult = { true },
+            ).isEmpty(),
+        )
     }
 }
