@@ -100,6 +100,18 @@ class ItemDetailController(initial: ItemDetailData = ItemDetailData()) {
  */
 data class DetailPhotoRemoval(val promotedCoverId: String?)
 
+/**
+ * 详情加载中先显的大图信息（Issue #390）：宿主已知单品时传入，
+ * 加载态先按大图几何显同哈希列表档缓存图接住衣橱网格飞来的
+ * 共享转场，内容到达后同几何换高清图。只在衣橱来源传入，
+ * 其他来源加载态维持原样只有提示卡。
+ */
+data class LoadingSharedHero(
+    val itemId: String,
+    val name: String,
+    val photoHash: String?,
+)
+
 sealed interface ItemDetailUiState {
     data object Loading : ItemDetailUiState
     data class Error(val message: String) : ItemDetailUiState

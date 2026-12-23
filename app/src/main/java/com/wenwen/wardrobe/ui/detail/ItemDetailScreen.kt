@@ -76,6 +76,9 @@ import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import java.io.File
 import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.WenwenSharedTransition
+import com.wenwen.wardrobe.ui.navigation.rememberSharedItemBoundsModifier
+import com.wenwen.wardrobe.ui.navigation.rememberSharedItemImageModifier
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
@@ -142,8 +145,28 @@ fun ItemDetailScreen(
     onRemovePhoto: (suspend (ItemPhoto) -> DetailPhotoRemoval?)? = null,
     /** 撤销删照片：宿主恢复成功返回 true，撤销条才收起。 */
     onRestorePhoto: (suspend (ItemPhoto, String?) -> Boolean)? = null,
+    /**
+     * 衣橱到详情共享转场上下文（Issue #390）：只有衣橱来源由
+     * 宿主传入，大图挂共享 modifier；为空时不挂，布局不变。
+     */
+    sharedTransition: WenwenSharedTransition? = null,
+    /** 共享转场匹配的单品 id，宿主按导航参数传入，加载态也可用。 */
+    sharedItemId: String? = null,
+    /** 加载态先显的大图信息，衣橱来源且宿主已知单品时传入。 */
+    loadingSharedHero: LoadingSharedHero? = null,
 ) {
     val colors = LocalWenwenColors.current
+    // 共享 modifier 在页面顶层按单品 id 建一次（Issue #390）：
+    // 加载态大图与内容态大图共用同一组，加载转内容不重挂、
+    // 不重启飞行动画。无转场上下文时两组都是空 modifier。
+    val sharedHeroItemId = sharedItemId
+        ?: (initialState as? ItemDetailUiState.Content)?.data?.id
+    val sharedBoundsModifier = rememberSharedItemBoundsModifier(
+        sharedTransition, sharedHeroItemId, WenwenTokens.Radius.cardLarge,
+    )
+    val sharedImageModifier = rememberSharedItemImageModifier(
+        sharedTransition, sharedHeroItemId,
+    )
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var statusText by remember { mutableStateOf<String?>(null) }
@@ -186,7 +209,55 @@ fun ItemDetailScreen(
                 IconButton(R.drawable.ic_more, "更多") { showMore = !showMore }
             }
             when (val state = initialState) {
-                ItemDetailUiState.Loading -> MessageCard("正在读取单品…")
+                ItemDetailUiState.Loading -> {
+                    // 衣橱来源加载态先显大图几何接住共享转场
+                    // （Issue #390）：同哈希列表档缓存图与网格同
+                    // 缓存键同步命中，内容到达后同几何换高清图；
+                    // 无大图信息时维持原样只有提示卡。
+                    val hero = loadingSharedHero
+                    if (hero != null && sharedTransition != null) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height(WenwenTokens.ItemDetail.heroHeight),
+                        ) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .then(sharedBoundsModifier)
+                                    .clip(WenwenTokens.Radius.cardLarge)
+                                    .background(colors.productCardBackground),
+                            ) {
+                                val cachedBitmap = rememberItemPhoto(
+                                    hero.photoHash, photoFileFor,
+                                )
+                                if (cachedBitmap != null) {
+                                    Image(
+                                        bitmap = cachedBitmap,
+                                        contentDescription = hero.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                            .then(sharedImageModifier),
+                                    )
+                                } else {
+                                    Column(
+                                        Modifier.align(Alignment.Center),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_dress),
+                                            contentDescription = "${hero.name}照片暂不可用",
+                                            tint = colors.accentCamel,
+                                            modifier = Modifier.size(
+                                                WenwenTokens.Size.missingPhotoIconSize,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+                    }
+                    MessageCard("正在读取单品…")
+                }
                 is ItemDetailUiState.Error -> MessageCard(state.message)
                 is ItemDetailUiState.Content -> {
                     val controller = remember(state) { ItemDetailController(state.data) }
@@ -225,6 +296,9 @@ fun ItemDetailScreen(
                         // 多图轮播（Issue #270）：大图高不变，缩略图条在卡下；
                         // 单图走下面原版式，不显页码与缩略图条。
                         DetailMultiPhoto(
+                            sharedBoundsModifier = sharedBoundsModifier,
+                            sharedTransition = sharedTransition,
+                            sharedItemId = sharedHeroItemId,
                             data = data,
                             photoFileFor = photoFileFor,
                             isDemo = isDemo,
@@ -244,31 +318,46 @@ fun ItemDetailScreen(
                             },
                         )
                         } else {
-                        // 大图卡
+                        // 大图卡。共享转场两组（Issue #390）：内层容器
+                        // sharedBounds 加图片 sharedElement，演示徽标与
+                        // 喜欢按钮留在共享子树外随本页淡入，不跟着飞。
                         Box(
-                            Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.heroHeight)
+                            Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.heroHeight),
+                        ) {
+                        Box(
+                            Modifier.fillMaxSize()
+                                .then(sharedBoundsModifier)
                                 .clip(WenwenTokens.Radius.cardLarge)
                                 .background(colors.productCardBackground),
                         ) {
                             // 大图真显示（Issue #239）：真实单品按哈希解码
                             // 本机照片（MAIN 档采样），演示单品显演示图；
                             // 没照片或文件暂不可用诚实占位，不拿演示图顶替。
-                            val photoBitmap = rememberItemPhoto(
+                            // MAIN 档未命中时先用同哈希列表档缓存图
+                            // （Issue #390）：与衣橱网格同缓存键同步命中，
+                            // 接住共享转场，高清图到达后同几何直接替换。
+                            val mainBitmap = rememberItemPhoto(
                                 data.photoHash, photoFileFor, PhotoVariant.Main1600,
                             )
+                            val listBitmap = rememberItemPhoto(
+                                data.photoHash, photoFileFor,
+                            )
+                            val photoBitmap = mainBitmap ?: listBitmap
                             when {
                                 photoBitmap != null -> Image(
                                     bitmap = photoBitmap,
                                     contentDescription = data.name,
                                     // 用户裁决 2026-12-18：大图完整显示，不裁下摆
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize()
+                                        .then(sharedImageModifier),
                                 )
                                 data.imageRes != null -> Image(
                                     painter = painterResource(data.imageRes),
                                     contentDescription = data.name,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize()
+                                        .then(sharedImageModifier),
                                 )
                                 else -> Column(
                                     Modifier.align(Alignment.Center),
@@ -292,6 +381,7 @@ fun ItemDetailScreen(
                                     )
                                 }
                             }
+                        }
                             if (isDemo) {
                                 DemoBadge(
                                     Modifier.align(Alignment.TopStart)
@@ -926,6 +1016,10 @@ private fun DetailTitleBlock(data: ItemDetailData) {
 @Composable
 private fun DetailMultiPhoto(
     data: ItemDetailData,
+    /** 共享转场容器组 modifier（Issue #390），页面顶层建好传入。 */
+    sharedBoundsModifier: Modifier = Modifier,
+    sharedTransition: WenwenSharedTransition? = null,
+    sharedItemId: String? = null,
     photoFileFor: (String) -> File?,
     isDemo: Boolean,
     reduceMotion: Boolean,
@@ -940,6 +1034,7 @@ private fun DetailMultiPhoto(
         initialPage = photos.indexOfFirst { it.isCover }.coerceAtLeast(0),
         pageCount = { photos.size },
     )
+    val coverIndex = photos.indexOfFirst { it.isCover }.coerceAtLeast(0)
     val currentIndex = pagerState.currentPage.coerceIn(0, photos.lastIndex)
     val current = photos[currentIndex]
     fun goTo(index: Int) {
@@ -952,10 +1047,11 @@ private fun DetailMultiPhoto(
             }
         }
     }
+    // 共享转场（Issue #390）：轮播容器挂 sharedBounds，封面页
+    // 图片挂 sharedElement；徽标、喜欢按钮、页码行留在共享
+    // 子树外。滑到非封面页后图片组停挂，返回降级淡入。
     Box(
         Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.heroHeight)
-            .clip(WenwenTokens.Radius.cardLarge)
-            .background(colors.productCardBackground)
             .semantics {
                 contentDescription = "照片轮播，第 ${currentIndex + 1} 张，共 ${photos.size} 张" +
                     (current.caption?.takeIf { it.isNotBlank() }?.let { "，$it" } ?: "") +
@@ -977,10 +1073,28 @@ private fun DetailMultiPhoto(
                 }
             },
     ) {
+        Box(
+            Modifier.fillMaxSize()
+                .then(sharedBoundsModifier)
+                .clip(WenwenTokens.Radius.cardLarge)
+                .background(colors.productCardBackground),
+        ) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             val photo = photos[page]
-            val bitmap = rememberItemPhoto(
+            val mainBitmap = rememberItemPhoto(
                 photo.photoHash, photoFileFor, PhotoVariant.Main1600,
+            )
+            // 封面页 MAIN 未命中先用列表档缓存图接共享转场，
+            // 与单图同口径（Issue #390）；非封面页不额外解码。
+            val listBitmap = if (page == coverIndex) {
+                rememberItemPhoto(photo.photoHash, photoFileFor)
+            } else {
+                null
+            }
+            val bitmap = mainBitmap ?: listBitmap
+            val sharedImageModifier = rememberSharedItemImageModifier(
+                sharedTransition, sharedItemId,
+                enabled = page == coverIndex && currentIndex == coverIndex,
             )
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (bitmap != null) {
@@ -988,7 +1102,7 @@ private fun DetailMultiPhoto(
                         bitmap = bitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(sharedImageModifier),
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1007,6 +1121,7 @@ private fun DetailMultiPhoto(
                     }
                 }
             }
+        }
         }
         if (isDemo) {
             DemoBadge(

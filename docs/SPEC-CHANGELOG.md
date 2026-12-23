@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 衣橱到详情共享转场（Issue #390）
+
+- 改了什么：衣橱网格卡片图片到单品详情大图一条链共享转场，容器组 sharedBounds（圆角 OverlayClip、RemeasureToBounds）加图片组 sharedElement，匹配键为单品 id 加来源加组别，标题组不做；底栏随退出帧淡出退场；详情大图 MAIN 档未命中先用同哈希列表档缓存图接转场，加载态衣橱来源先显大图几何；多图只封面页共享、滑到非封面返回降级淡入；预测返回提交、减少动效、异来源进详情一律降级原有淡入或直切。动效规格经 WenwenMotion.sharedTransitionSpec 取 durationStandard，不新增令牌。网格 Crop 与详情 Fit 两个已定版 contentScale 都不改。
+- 为什么改：共享元素此前为零，网格点进详情整页切换；单链先行验证降级安全，不达标可整段撤回不影响详情功能。
+- 影响页面：衣橱网格、单品详情（含多图轮播与加载态）；静态布局与截图基准不变。合入不发版，真机录屏与中间帧验收追加集中清单 #467。
+- 谁确认：用户 2026-12-23 批准执行 #390；codex 方案评审（AxonHub）加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #390）。
+
 ## 2026-12-23 Eval 过程记录指标（Issue #433 PR3）
 
 - 改了什么：新增 scripts/eval-process.py 与自测（单 PR 与区间过程指标、影子统计、队列卫生、退出条件对照表，拿不到记 unknown 不估算），新增 docs/evals/process/README.md 指标字典与 #433 清理样本，ci.yml 既有 Python 自测清单加一行，INDEX 同步。

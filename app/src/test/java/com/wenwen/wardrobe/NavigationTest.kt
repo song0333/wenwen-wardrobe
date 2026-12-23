@@ -4,6 +4,10 @@ import com.wenwen.wardrobe.ui.navigation.WenwenNavEntry
 import com.wenwen.wardrobe.ui.navigation.WenwenNavState
 import com.wenwen.wardrobe.ui.navigation.WenwenNavigator
 import com.wenwen.wardrobe.ui.navigation.BackGestureGuard
+import com.wenwen.wardrobe.ui.navigation.SharedItemGroup
+import com.wenwen.wardrobe.ui.navigation.SharedItemKey
+import com.wenwen.wardrobe.ui.navigation.SharedItemOrigin
+import com.wenwen.wardrobe.ui.navigation.WenwenTransitionTarget
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
 import com.wenwen.wardrobe.ui.navigation.wenwenSaveableStateKey
 import com.wenwen.wardrobe.ui.navigation.SavedOutfitSegment
@@ -914,5 +918,47 @@ class NavigationTest {
         // v2 编解码保留分段
         val roundTrip = WenwenNavState.decodeOrDefault(restored.encode())
         assertEquals(restored, roundTrip)
+    }
+
+    // Issue #390 共享转场资格矩阵：只有衣橱 Tab 内根页与详情互转
+    @Test fun sharedItemTransitionOnlyWardrobeChain() {
+        fun target(tab: WenwenRoute, route: WenwenRoute, itemId: String? = null) =
+            WenwenTransitionTarget(tab, WenwenNavEntry(route, itemId = itemId))
+        val wardrobe = target(WenwenRoute.Wardrobe, WenwenRoute.Wardrobe)
+        val detail = target(WenwenRoute.Wardrobe, WenwenRoute.ItemDetail, "coat")
+        // 正向与普通返回都共享
+        assertTrue(WenwenTransitions.isSharedItemTransition(wardrobe, detail, false, false))
+        assertTrue(WenwenTransitions.isSharedItemTransition(detail, wardrobe, false, false))
+        // 首帧、减少动效、预测返回提交降级
+        assertFalse(WenwenTransitions.isSharedItemTransition(null, detail, false, false))
+        assertFalse(WenwenTransitions.isSharedItemTransition(wardrobe, detail, true, false))
+        assertFalse(WenwenTransitions.isSharedItemTransition(detail, wardrobe, false, true))
+        // 异来源进详情不共享：今日、搭配 Tab 栈内详情
+        val todayDetail = target(WenwenRoute.Today, WenwenRoute.ItemDetail, "coat")
+        val today = target(WenwenRoute.Today, WenwenRoute.Today)
+        assertFalse(WenwenTransitions.isSharedItemTransition(today, todayDetail, false, false))
+        assertFalse(WenwenTransitions.isSharedItemTransition(wardrobe, todayDetail, false, false))
+        // 详情进编辑、根页切 Tab 不共享
+        val edit = target(WenwenRoute.Wardrobe, WenwenRoute.EditItem, "coat")
+        assertFalse(WenwenTransitions.isSharedItemTransition(detail, edit, false, false))
+        val match = target(WenwenRoute.Match, WenwenRoute.Match)
+        assertFalse(WenwenTransitions.isSharedItemTransition(wardrobe, match, false, false))
+        // 详情缺单品 id 不共享，同页不共享
+        val detailNoId = target(WenwenRoute.Wardrobe, WenwenRoute.ItemDetail)
+        assertFalse(WenwenTransitions.isSharedItemTransition(wardrobe, detailNoId, false, false))
+        assertFalse(WenwenTransitions.isSharedItemTransition(wardrobe, wardrobe, false, false))
+    }
+
+    // Issue #390 匹配键：id 加来源加组别，两组不碰撞、异件不串
+    @Test fun sharedItemKeyDistinguishesGroupAndItem() {
+        val bounds = SharedItemKey("coat", SharedItemOrigin.WARDROBE_GRID, SharedItemGroup.BOUNDS)
+        val image = SharedItemKey("coat", SharedItemOrigin.WARDROBE_GRID, SharedItemGroup.IMAGE)
+        assertEquals(bounds, bounds.copy())
+        assertFalse(bounds == image)
+        assertFalse(
+            image == SharedItemKey(
+                "dress", SharedItemOrigin.WARDROBE_GRID, SharedItemGroup.IMAGE,
+            ),
+        )
     }
 }
