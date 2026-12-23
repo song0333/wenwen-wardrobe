@@ -770,7 +770,13 @@ private fun SlotBand(
     val explicitEmpty = controller.isExplicitEmpty(slot)
     val notApplicable = slot == MatchSlot.TOP &&
         controller.dressSelected && item == null
-    val options = controller.optionsOf(slot)
+    // 连衣裙互斥（Issue #520 终审 P1）：上衣已选时下装带不展示
+    // 连衣裙候选页，横滑不到叠穿组合；controller.replace 另有守卫。
+    val options = controller.optionsOf(slot).filterNot {
+        slot == MatchSlot.BOTTOM &&
+            it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
+            controller.itemOf(MatchSlot.TOP) != null
+    }
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
         options.isEmpty() -> listOf(BandPage.Empty)
@@ -791,6 +797,19 @@ private fun SlotBand(
     // 滚动才把 pageKey 写回 controller。
     var programmaticTarget by remember(slot) { mutableStateOf<Int?>(null) }
     var userScrolled by remember(slot) { mutableStateOf(false) }
+    // 外部选中变化发生在用户滑动期间时（Issue #520 终审 P1）：
+    // 滑停不回写旧页覆盖 AI/洗牌/选择器/候选池的新选择，
+    // 改走程序同步到最新选中页。
+    var externalChangeDuringScroll by remember(slot) { mutableStateOf(false) }
+    var lastSelectedIndex by remember(slot) { mutableStateOf(selectedIndex) }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex != lastSelectedIndex &&
+            pagerState.isScrollInProgress && programmaticTarget == null
+        ) {
+            externalChangeDuringScroll = true
+        }
+        lastSelectedIndex = selectedIndex
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
             if (scrolling && programmaticTarget == null) {
@@ -798,7 +817,7 @@ private fun SlotBand(
             }
         }
     }
-    LaunchedEffect(selectedIndex, pages.size) {
+    LaunchedEffect(selectedIndex, pages.size, pagerState.isScrollInProgress) {
         if (!pagerState.isScrollInProgress &&
             pagerState.currentPage != selectedIndex
         ) {
@@ -814,6 +833,10 @@ private fun SlotBand(
         snapshotFlow { pagerState.settledPage }.collect { settled ->
             if (!userScrolled) return@collect
             userScrolled = false
+            if (externalChangeDuringScroll) {
+                externalChangeDuringScroll = false
+                return@collect
+            }
             if (saving || notApplicable) return@collect
             when (val page = pages.getOrNull(settled)) {
                 is BandPage.Item -> {

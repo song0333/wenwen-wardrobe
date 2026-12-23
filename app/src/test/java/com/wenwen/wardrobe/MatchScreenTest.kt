@@ -4,7 +4,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
@@ -116,6 +119,38 @@ class MatchScreenTest {
         composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
             .assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
+    }
+
+    /** Issue #520：横滑部位带滑停换件，锁定上衣不被横滑误改。 */
+    @Test fun swipeBandChangesItem() {
+        val controller = demoMatchController()
+        val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
+        setMatch(controller = controller)
+        composeRule
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue(controller.itemOf(MatchSlot.BOTTOM) != bottomBefore)
+    }
+
+    /** Issue #520：长按扇形滑选锁定松手执行，不误进选择器。 */
+    @Test fun longPressFanLockExecutes() {
+        val controller = demoMatchController()
+        setMatch(controller = controller)
+        composeRule.mainClock.autoAdvance = false
+        composeRule
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .performTouchInput {
+                down(center)
+                advanceEventTime(600)
+                // 滑向扇形上方偏左的锁定扇区再松手。
+                moveBy(Offset(-40f, -160f))
+                advanceEventTime(50)
+                up()
+            }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(controller.isLocked(MatchSlot.BOTTOM))
     }
 
     /** Issue #165/#520：保存收进顶栏收藏，失败不显示已保存，选择保留。 */

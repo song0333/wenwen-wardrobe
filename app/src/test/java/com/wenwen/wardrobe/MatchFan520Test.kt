@@ -216,6 +216,39 @@ class MatchFan520Test {
         assertNull(controller.itemOf(MatchSlot.ACCESSORY))
     }
 
+    @Test fun manualReplaceAndRotateNeverPutDressUnderTop() {
+        val controller = demoMatchController()
+        val dress = controller.optionsOf(MatchSlot.BOTTOM)
+            .first { it.category == Category.DRESS }
+        // 上衣已选时横滑/选择器换连衣裙被守卫拒绝，选择不变。
+        val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
+        assertFalse(controller.replace(MatchSlot.BOTTOM, dress))
+        assertEquals(bottomBefore, controller.itemOf(MatchSlot.BOTTOM))
+        // 扇形换一件轮换多次也永不落到连衣裙。
+        repeat(6) {
+            controller.rotate(MatchSlot.BOTTOM)
+            assertFalse(
+                controller.itemOf(MatchSlot.BOTTOM)?.category == Category.DRESS,
+            )
+        }
+        // 清空上衣后连衣裙可换入，随后上衣换入被拒绝。
+        controller.clearSlot(MatchSlot.TOP)
+        assertTrue(controller.replace(MatchSlot.BOTTOM, dress))
+        val top = controller.optionsOf(MatchSlot.TOP).first()
+        assertFalse(controller.replace(MatchSlot.TOP, top))
+        assertFalse(controller.rotate(MatchSlot.TOP))
+    }
+
+    @Test fun selectAndLockDressClearsConflictingTop() {
+        val controller = demoMatchController()
+        val dress = controller.optionsOf(MatchSlot.BOTTOM)
+            .first { it.category == Category.DRESS }
+        assertTrue(controller.selectAndLock(dress))
+        assertEquals(dress, controller.itemOf(MatchSlot.BOTTOM))
+        assertNull(controller.itemOf(MatchSlot.TOP))
+        assertTrue(controller.isLocked(MatchSlot.BOTTOM))
+    }
+
     @Test fun lockedStateSurvivesSavedStateRestore() {
         val controller = demoMatchController()
         controller.setLocked(MatchSlot.BOTTOM, locked = true)

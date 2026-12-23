@@ -625,6 +625,13 @@ class MatchController(
         if (isSaving) return false
         // 锁定只防随机/AI 自动改（Issue #441）：亲手换件放行且保持锁态。
         if (item.slot != slot) return false
+        // 连衣裙与上衣互斥（Issue #364/#520 终审 P1）：上衣已选时
+        // 下装不许换成连衣裙，下装已选连衣裙时上衣不许换入，
+        // 横滑、选择器、扇形换一件共用本守卫，不拼出叠穿。
+        if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS &&
+            selections[MatchSlot.TOP] != null
+        ) return false
+        if (slot == MatchSlot.TOP && dressSelected) return false
         selections[slot] = item
         explicitEmpty.remove(slot)
         userTouched = true
@@ -645,6 +652,16 @@ class MatchController(
         if (isSaving) return false
         val slot = item.slot
         if (selections[slot]?.id == item.id && slot in locked) return true
+        // 亲手用它搭以本件为准（Issue #520 终审 P1）：连衣裙与
+        // 上衣冲突时清空冲突部位，不拼出上衣加连衣裙叠穿。
+        if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS) {
+            selections[MatchSlot.TOP] = null
+            locked.remove(MatchSlot.TOP)
+        }
+        if (slot == MatchSlot.TOP && dressSelected) {
+            selections[MatchSlot.BOTTOM] = null
+            locked.remove(MatchSlot.BOTTOM)
+        }
         selections[slot] = item
         explicitEmpty.remove(slot)
         locked.add(slot)
@@ -659,9 +676,16 @@ class MatchController(
         if (isSaving) return false
         // 亲手轮换放行锁定部位并保持锁态（Issue #441）。
         val current = selections[slot] ?: return false
-        val options = optionsOf(slot)
+        // 连衣裙互斥（Issue #520 终审 P1）：上衣已选时下装轮换
+        // 跳过连衣裙候选，下装已选连衣裙时上衣不轮换。
+        if (slot == MatchSlot.TOP && dressSelected) return false
+        val options = optionsOf(slot).filterNot {
+            slot == MatchSlot.BOTTOM && it.category == Category.DRESS &&
+                selections[MatchSlot.TOP] != null
+        }
         if (options.size < 2) return false
         val index = options.indexOfFirst { it.id == current.id }
+        if (index < 0) return false
         val next = options[(index + 1).mod(options.size)]
         selections[slot] = next
         userTouched = true
@@ -977,7 +1001,7 @@ val demoMatchPool: List<MatchItem> = listOf(
         colorTier = 1, imageRes = R.drawable.demo_item_shirt),
     MatchItem("bottom-trousers", MatchSlot.BOTTOM, "直筒西裤", "浅灰", GarmentKind.BOTTOM, colorTier = 2, imageRes = R.drawable.demo_item_trousers),
     MatchItem("bottom-jeans", MatchSlot.BOTTOM, "直筒牛仔裤", "深蓝", GarmentKind.BOTTOM, colorTier = 3, imageRes = R.drawable.demo_alt_jeans),
-    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt),
+    MatchItem("bottom-skirt", MatchSlot.BOTTOM, "针织半裙", "奶白", GarmentKind.DRESS, colorTier = 1, imageRes = R.drawable.demo_alt_cream_skirt, category = Category.DRESS),
     MatchItem("outer-coat", MatchSlot.OUTERWEAR, "羊绒大衣", "驼色", GarmentKind.COAT, colorTier = 0, imageRes = R.drawable.demo_item_coat),
     MatchItem("outer-blazer", MatchSlot.OUTERWEAR, "深灰西装", "深灰", GarmentKind.COAT, colorTier = 3, imageRes = R.drawable.demo_item_blazer),
     MatchItem("outer-cardigan", MatchSlot.OUTERWEAR, "针织开衫", "奶白", GarmentKind.COAT, colorTier = 1, imageRes = R.drawable.demo_item_cardigan),
