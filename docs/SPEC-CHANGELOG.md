@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 第三波 E3 选择器/风格硬编码令牌收敛零差异第二片（Issue #487）
+
+- 改了什么：E3 第二片四文件（LockDrawerScreen/ItemSelectorScreen/FlowSelectorCommon/StyleScreen）裸值零差异收敛，只补语义令牌改引用、数值不变，E3 七文件至此收完。新增 Typography 档 changeLikeText/changeLikeText13p5/lockRowText/lockRowText10p5/sectionTitleText/styleTagChipText/summaryCardText，Alpha.styleTagChipAlpha 0.45（与 disabled 同值分名），Selector 与 Style 组件几何按现值承接；既有 Spacing/Radius/Size 档位复用。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 99、sp 33、alpha 1，改后 dp 7（1.dp 发丝线 6 处、0.dp 1 处）、sp 0、alpha 0，例外逐处登记在 PR 描述；离群改值不做，留改值清单。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
+- 为什么改：第三波全部硬编码统一令牌（父项 #324），零差异与改值严格分开。
+- 影响页面：锁定抽屉、单品选择器、风格页；数值不变，视觉零差异。合入不发版。
+- 谁确认：用户 2026-12-23 批准继续在 tona 上跑预检及后续流程（第三波串行推进）；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #487、Refs #324）。
+
 ## 2026-12-23 试穿推送 notify 升级转发与广播非阻塞修复（Issue #497）
 
 - 改了什么：Worker notify upgrade 改以原始请求为 init 转发（删 authorization、清 query/hash），广播改 ctx.waitUntil 非阻塞、无 ctx 时 1 秒超时隔离，建单与状态转换不再被广播拖住。

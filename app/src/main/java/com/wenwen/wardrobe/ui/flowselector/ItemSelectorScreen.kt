@@ -196,7 +196,7 @@ fun ItemSelectorScreen(
             )
             .padding(horizontal = WenwenTokens.Spacing.pageMargin)
             // 键盘避让统一走共享 Modifier：收起为导航栏+48，与原底部 Spacer 一致
-            .wenwenScrollableContent(bottomOccupied = 48.dp),
+            .wenwenScrollableContent(bottomOccupied = WenwenTokens.Selector.bumpBottomOccupied),
     ) {
         WenwenSecondaryHeader(
             title = "换一件$targetSlotLabel",
@@ -209,7 +209,7 @@ fun ItemSelectorScreen(
             onQueryChange = { controller.updateQuery(it); bump() },
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
             modifier = Modifier.fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         ) {
@@ -222,7 +222,7 @@ fun ItemSelectorScreen(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         when (val s = state) {
             SelectorUiState.Loading -> {
                 SelectorMessageCard(
@@ -249,8 +249,8 @@ fun ItemSelectorScreen(
                     // 第一行两个特殊格（Issue #441）：留空与 AI 挑，
                     // 搭配条不加叉号，入口只在这里。
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Selector.bumpSpacedBy),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = WenwenTokens.Spacing.cardGap),
                     ) {
                         if (onLeaveEmpty != null) {
                             SelectorSpecialCell(
@@ -298,21 +298,21 @@ fun ItemSelectorScreen(
                 if (aiPickReason != null) {
                     Text(
                         aiPickReason.orEmpty(),
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        style = WenwenTokens.Typography.labelLarge,
                         color = colors.textSecondary,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = WenwenTokens.Spacing.compactGap),
                         textAlign = TextAlign.Center,
                     )
                     SelectorSecondaryButton(text = "回搭配看看", onClick = onBack)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 }
                 if (s.warning != null) {
                     Text(
                         s.warning,
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        style = WenwenTokens.Typography.labelLarge,
                         color = colors.textSecondary,
                         modifier = Modifier.fillMaxWidth()
-                            .padding(bottom = 8.dp),
+                            .padding(bottom = WenwenTokens.Spacing.compactGap),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -342,10 +342,10 @@ fun ItemSelectorScreen(
                         },
                         onAction = { controller.clearFilters(); bump() },
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     if (wardrobeEmpty || slotEmpty) {
                         SelectorSecondaryButton(text = "去录入衣服", onClick = onGoImport)
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                     }
                     SelectorSecondaryButton(text = "去衣橱看看", onClick = onGoWardrobe)
                     Spacer(Modifier.weight(1f))
@@ -370,8 +370,8 @@ fun ItemSelectorScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         state = gridState,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Selector.bumpSpacedBy),
+                        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Selector.bumpSpacedBy22),
                         modifier = Modifier.weight(1f),
                     ) {
                         items(
@@ -401,7 +401,7 @@ fun ItemSelectorScreen(
                             ) {
                                 Text(
                                     "没有合适的？去衣橱看看",
-                                    style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                                    style = WenwenTokens.Typography.labelLarge,
                                     color = colors.textSecondary,
                                 )
                             }
@@ -446,7 +446,7 @@ private fun SelectorSpecialCell(
             .background(colors.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -458,7 +458,7 @@ private fun SelectorSpecialCell(
             )
             Text(
                 subtitle,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                style = WenwenTokens.Typography.labelLarge,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -489,22 +489,19 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.sp,
-                    color = colors.textPrimary,
-                ),
+                textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.accentCamel),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {}),
                 modifier = Modifier.weight(1f)
                     .height(WenwenTokens.Spacing.minTouchTarget)
-                    .padding(top = 7.dp)
+                    .padding(top = WenwenTokens.Spacing.chipGap)
                     .semantics { contentDescription = "搜索名称或颜色" },
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
                         Text(
                             "搜索名称或颜色",
-                            style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp),
+                            style = WenwenTokens.Typography.caption,
                             color = colors.textSecondary,
                         )
                     }
@@ -520,7 +517,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 ) {
                     Text(
                         "清空",
-                        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                        style = WenwenTokens.Typography.labelLarge,
                         color = colors.textSecondary,
                     )
                 }
@@ -551,12 +548,12 @@ private fun SelectorCard(
             },
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().height(130.dp)
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Selector.selectorCardHeight)
                 .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.productCardBackground)
                 .then(
                     if (selected) {
-                        Modifier.border(1.5.dp, colors.accentCamel, WenwenTokens.Radius.smallSurface)
+                        Modifier.border(WenwenTokens.Selector.selectorCardBorder, colors.accentCamel, WenwenTokens.Radius.smallSurface)
                     } else {
                         Modifier
                     },
@@ -578,7 +575,7 @@ private fun SelectorCard(
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> GarmentPlaceholder(
-                    Modifier.size(56.dp).align(Alignment.Center),
+                    Modifier.size(WenwenTokens.Selector.selectorCardSize).align(Alignment.Center),
                 )
             }
             if (item.imageFailed) {
@@ -586,7 +583,7 @@ private fun SelectorCard(
                     "图片没加载出来",
                     style = WenwenTokens.Typography.nano,
                     color = colors.textSecondary,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = WenwenTokens.Spacing.inlineGap),
                 )
             }
             Text(
@@ -598,7 +595,7 @@ private fun SelectorCard(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    .fillMaxWidth().padding(horizontal = WenwenTokens.Spacing.tinyGap, vertical = WenwenTokens.Spacing.tinyGap),
             )
             if (selected) {
                 Icon(
@@ -606,25 +603,21 @@ private fun SelectorCard(
                     contentDescription = null,
                     tint = colors.accentCamel,
                     modifier = Modifier.align(Alignment.TopEnd)
-                        .padding(6.dp).size(16.dp),
+                        .padding(WenwenTokens.Spacing.inlineGap).size(WenwenTokens.Selector.selectorCardSize16),
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         Text(
             item.name,
-            style = WenwenTokens.Typography.caption.copy(
-                fontSize = 13.5.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            ).scaledContent(LocalContentFontScale.current),
+            style = WenwenTokens.Typography.lockRowText.scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             item.statusLine,
-            style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp)
+            style = WenwenTokens.Typography.lockRowText10p5
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,

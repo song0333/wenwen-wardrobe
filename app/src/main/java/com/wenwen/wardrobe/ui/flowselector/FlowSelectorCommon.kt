@@ -117,23 +117,20 @@ internal fun SelectorChip(
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(
-            modifier = Modifier.height(32.dp)
-                .clip(RoundedCornerShape(16.dp))
+            modifier = Modifier.height(WenwenTokens.Selector.selectorChipHeight)
+                .clip(WenwenTokens.Radius.cardSmall)
                 .background(background)
                 .border(
                     1.dp,
                     if (selected) background else colors.iconBackground,
-                    RoundedCornerShape(16.dp),
+                    WenwenTokens.Radius.cardSmall,
                 )
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 label,
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ),
+                style = WenwenTokens.Typography.labelLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                 color = foreground,
                 maxLines = 1,
             )
@@ -146,7 +143,7 @@ internal fun SelectorChip(
 internal fun SelectorStatusText(text: String?, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 20.dp)
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = WenwenTokens.Selector.selectorStatusTextMinHeight)
             .semantics { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center,
     ) {

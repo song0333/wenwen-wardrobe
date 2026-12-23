@@ -124,7 +124,7 @@ fun LockDrawerScreen(
     // 抽屉跟手位移与结算（Issue #386）：offset 只作用绘制变换，
     // 不改布局几何；关闭动画视为已提交，防重复拖动与重复退出。
     val density = LocalDensity.current
-    val drawerHeightPx = with(density) { 270.dp.toPx() }
+    val drawerHeightPx = with(density) { WenwenTokens.Selector.lockDrawerScreenSize.toPx() }
     val dismissThresholdPx =
         with(density) { DRAWER_DISMISS_DISTANCE_DP.dp.toPx() }
     val dismissVelocityPxPerSec =
@@ -295,7 +295,7 @@ fun LockDrawerScreen(
         ) {
             WenwenSecondaryHeader(title = "洗牌", subtitle = "左右滑换一套", onBack = onBack, isDemo = isDemo)
             Box(
-                Modifier.fillMaxWidth().height(378.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.Selector.changeLikeHeight)
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
@@ -303,16 +303,16 @@ fun LockDrawerScreen(
                 // 不再拿假预览占半屏；一件没有才显示占位图标。
                 val previewItems = contentItems.orEmpty()
                 if (previewItems.isEmpty()) {
-                    GarmentPlaceholder(Modifier.size(72.dp).align(Alignment.Center))
+                    GarmentPlaceholder(Modifier.size(WenwenTokens.Selector.changeLikeSize).align(Alignment.Center))
                 } else {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap),
+                        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
                     ) {
                         previewItems.chunked(2).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
                             ) {
                                 rowItems.forEach { item ->
                                     val bitmap = rememberItemPhoto(
@@ -328,7 +328,7 @@ fun LockDrawerScreen(
                                                 contentDescription = item.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()
-                                                    .clip(RoundedCornerShape(10.dp)),
+                                                    .clip(RoundedCornerShape(WenwenTokens.Selector.changeLikeCornerRadius)),
                                             )
                                         } else if (isDemo && item.imageRes != null) {
                                             Image(
@@ -336,10 +336,10 @@ fun LockDrawerScreen(
                                                 contentDescription = item.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()
-                                                    .clip(RoundedCornerShape(10.dp)),
+                                                    .clip(RoundedCornerShape(WenwenTokens.Selector.changeLikeCornerRadius)),
                                             )
                                         } else {
-                                            GarmentPlaceholder(Modifier.size(48.dp))
+                                            GarmentPlaceholder(Modifier.size(WenwenTokens.Selector.changeLikeSize48))
                                         }
                                     }
                                 }
@@ -356,9 +356,9 @@ fun LockDrawerScreen(
                     },
                     style = WenwenTokens.Typography.micro,
                     color = colors.textSecondary,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = WenwenTokens.Spacing.inlineGap),
                 )
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Box(Modifier.align(Alignment.TopEnd).padding(WenwenTokens.Spacing.compactGap)) {
                     SelectorChip(
                         label = if (likedSnapshot) "已喜欢" else "喜欢",
                         selected = likedSnapshot,
@@ -375,27 +375,24 @@ fun LockDrawerScreen(
                 }
                 if (likedSnapshot) {
                     Row(
-                        Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
+                        Modifier.align(Alignment.BottomStart).padding(start = WenwenTokens.Spacing.cardGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             "已喜欢这套",
-                            style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                            style = WenwenTokens.Typography.labelLarge,
                             color = colors.textSecondary,
                         )
                         Box(
                             Modifier.height(WenwenTokens.Spacing.minTouchTarget)
                                 .clickable(role = Role.Button) { changeLike(false, afterUndo = true) }
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = WenwenTokens.Spacing.compactGap)
                                 .semantics { contentDescription = "撤销喜欢，回到原卡" },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 "撤销",
-                                style = WenwenTokens.Typography.caption.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style = WenwenTokens.Typography.changeLikeText,
                                 color = colors.accentCamel,
                             )
                         }
@@ -405,10 +402,7 @@ fun LockDrawerScreen(
             Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             Text(
                 outfitName,
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.changeLikeText13p5,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -419,14 +413,14 @@ fun LockDrawerScreen(
         // 底部抽屉：y530 起高 270，贴底，顶圆角 24；
         // 跟手位移只走绘制变换，静止为零不改几何。
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(WenwenTokens.Selector.changeLikeHeight270)
                 .graphicsLayer { translationY = drawerOffsetPx }
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = WenwenTokens.Selector.changeLikeTopCornerRadius, topEnd = WenwenTokens.Selector.changeLikeTopCornerRadius))
                 .background(colors.pageBackground)
                 .border(
                     1.dp,
                     colors.iconBackground,
-                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    RoundedCornerShape(topStart = WenwenTokens.Selector.changeLikeTopCornerRadius, topEnd = WenwenTokens.Selector.changeLikeTopCornerRadius),
                 )
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin),
         ) {
@@ -436,7 +430,7 @@ fun LockDrawerScreen(
             // 正常松手可确定性区分（draggable 无 onDragCancel，
             // 靠交互流区分有竞态），速度由只读观察器采样。
             Box(
-                Modifier.fillMaxWidth().height(44.dp)
+                Modifier.fillMaxWidth().height(WenwenTokens.Selector.changeLikeHeight44)
                     .observePointerVelocity(velocityState)
                     .pointerInput(dismissThresholdPx, reduceMotion) {
                         detectVerticalDragGestures(
@@ -482,29 +476,24 @@ fun LockDrawerScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
-                    Modifier.padding(top = 8.dp).size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                    Modifier.padding(top = WenwenTokens.Spacing.compactGap).size(width = WenwenTokens.Selector.changeLikeWidth, height = WenwenTokens.Spacing.tinyGap)
+                        .clip(RoundedCornerShape(WenwenTokens.Selector.changeLikeCornerRadius2))
                         .background(colors.textSecondary),
                 )
             }
-            Spacer(Modifier.height((-24).dp))
+            Spacer(Modifier.height(WenwenTokens.Selector.changeLikeHeightNeg24))
             Text(
                 "锁定喜欢的单品",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.headerSecondaryTitle,
                 color = colors.textPrimary,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
                 "锁定后洗牌只换其他部位，可多件",
-                style = WenwenTokens.Typography.labelLine.copy(fontSize = 10.5.sp),
+                style = WenwenTokens.Typography.rowDescription,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.microGap))
             when (val s = state) {
                 LockUiState.Loading -> {
                     SelectorMessageCard(message = "正在打开锁定抽屉…", actionText = null, onAction = {})
@@ -555,7 +544,7 @@ fun LockDrawerScreen(
             if (statusText != null) {
                 SelectorStatusText(statusText)
             } else {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
             }
             SelectorPrimaryButton(
                 text = "按锁定继续洗牌",
@@ -571,7 +560,7 @@ fun LockDrawerScreen(
                 },
             )
             // 抽屉高固定 270dp 顶边不动；底部留白至少导航栏高加 12dp，手势条不压按钮
-            Spacer(Modifier.height(maxOf(36.dp, navigationBarBottom + 12.dp)))
+            Spacer(Modifier.height(maxOf(WenwenTokens.Selector.changeLikeMaxOf, navigationBarBottom + WenwenTokens.Selector.changeLikeSize12)))
         }
     }
 }
@@ -587,7 +576,7 @@ private fun LockRow(
 ) {
     val colors = LocalWenwenColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().height(50.dp)
+        modifier = Modifier.fillMaxWidth().height(WenwenTokens.Selector.changeLikeHeight50)
             .semantics(mergeDescendants = true) {
                 selected = locked
                 contentDescription = if (locked) {
@@ -600,8 +589,8 @@ private fun LockRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+            Modifier.size(WenwenTokens.Selector.lockRowSize)
+                .clip(RoundedCornerShape(WenwenTokens.Selector.lockRowCornerRadius))
                 .background(colors.productCardBackground),
             contentAlignment = Alignment.Center,
         ) {
@@ -620,7 +609,7 @@ private fun LockRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                else -> GarmentPlaceholder(Modifier.size(26.dp))
+                else -> GarmentPlaceholder(Modifier.size(WenwenTokens.Selector.lockRowSize26))
             }
             if (item.imageFailed) {
                 Text(
@@ -631,22 +620,18 @@ private fun LockRow(
                 )
             }
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(WenwenTokens.Selector.lockRowSize12))
         Column(Modifier.weight(1f)) {
             Text(
                 item.name,
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.lockRowText,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 item.slotLabel,
-                style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+                style = WenwenTokens.Typography.lockRowText10p5,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -658,28 +643,25 @@ private fun LockRow(
                 ),
                 contentDescription = null,
                 tint = colors.accentCamel,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(WenwenTokens.Selector.lockRowSize16),
             )
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(WenwenTokens.Selector.lockRowSize6))
             // 胶囊只作视觉，整行是唯一可切换控件，避免嵌套可点击重复触发
             Box(
-                Modifier.height(32.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.height(WenwenTokens.Selector.lockRowHeight)
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .background(if (locked) colors.chipSelected else colors.surface)
                     .border(
                         1.dp,
                         if (locked) colors.chipSelected else colors.iconBackground,
-                        RoundedCornerShape(16.dp),
+                        WenwenTokens.Radius.cardSmall,
                     )
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = WenwenTokens.Spacing.contentGap),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (locked) "已锁定" else "锁定",
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 12.sp,
-                        fontWeight = if (locked) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
+                    style = WenwenTokens.Typography.labelLarge.copy(fontWeight = if (locked) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (locked) colors.onChipSelected else colors.textPrimary,
                     maxLines = 1,
                 )

@@ -381,6 +381,48 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 字号语义档（Issue #487 第三波，零差异同值承接裸 copy）
+        val changeLikeText = TextStyle( // 12sp SemiBold
+            fontSize = 12.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val changeLikeText13p5 = TextStyle( // 13.5sp SemiBold
+            fontSize = 13.5.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val lockRowText = TextStyle( // 13.5sp/16sp SemiBold
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val lockRowText10p5 = TextStyle( // 10.5sp/13sp Normal
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val sectionTitleText = TextStyle( // 17.5sp/22sp Medium
+            fontSize = 17.5.sp,
+            lineHeight = 22.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Medium,
+        )
+        val styleTagChipText = TextStyle( // 15sp/18sp Normal
+            fontSize = 15.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val summaryCardText = TextStyle( // 13.5sp/19sp Normal
+            fontSize = 13.5.sp,
+            lineHeight = 19.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+
     }
 
     // Header 几何（Issue #401 方案 C）：一级总高 64=顶距 8+内容 56，
@@ -492,6 +534,8 @@ object WenwenTokens {
         const val shuffleLikeButtonBackground: Float = 0.92f // 洗牌 hero 喜欢圆钮底透明度，与胶囊同值分名
         const val garmentShadow: Float = 0.08f       // 单品图示下方投影透明度
         const val garmentIllustration: Float = 0.88f // 单品图示本体透明度
+        // 透明度语义档（Issue #487 第三波，零差异同值承接散 alpha）
+        const val styleTagChipAlpha: Float = 0.45f
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -739,5 +783,59 @@ object WenwenTokens {
             dampingRatio = 0.7f,
             stiffness = 400f,
         )
+    }
+
+    // Selector 组件几何（Issue #487 第三波，零差异同值承接裸值）
+    object Selector {
+        val lockDrawerScreenSize: Dp = 270.dp
+        val changeLikeTopCornerRadius: Dp = 24.dp
+        val changeLikeHeight: Dp = 378.dp
+        val changeLikeSize: Dp = 72.dp
+        val changeLikeCornerRadius: Dp = 10.dp
+        val changeLikeSize48: Dp = 48.dp
+        val changeLikeHeight270: Dp = 270.dp
+        val changeLikeHeight44: Dp = 44.dp
+        val changeLikeWidth: Dp = 36.dp
+        val changeLikeCornerRadius2: Dp = 2.dp
+        val changeLikeHeightNeg24: Dp = -24.dp
+        val changeLikeMaxOf: Dp = 36.dp
+        val changeLikeSize12: Dp = 12.dp
+        val changeLikeHeight50: Dp = 50.dp
+        val lockRowSize: Dp = 40.dp
+        val lockRowCornerRadius: Dp = 8.dp
+        val lockRowSize26: Dp = 26.dp
+        val lockRowSize12: Dp = 12.dp
+        val lockRowSize16: Dp = 16.dp
+        val lockRowSize6: Dp = 6.dp
+        val lockRowHeight: Dp = 32.dp
+        val bumpBottomOccupied: Dp = 48.dp
+        val bumpSpacedBy: Dp = 9.dp
+        val bumpSpacedBy22: Dp = 22.dp
+        val selectorCardHeight: Dp = 130.dp
+        val selectorCardBorder: Dp = 1.5.dp
+        val selectorCardSize: Dp = 56.dp
+        val selectorCardSize16: Dp = 16.dp
+        val selectorChipHeight: Dp = 32.dp
+        val selectorStatusTextMinHeight: Dp = 20.dp
+    }
+
+    // Style 组件几何（Issue #487 第三波，零差异同值承接裸值）
+    object Style {
+        val styleScreenHorizontal: Dp = 13.dp
+        val styleScreenSize: Dp = 16.dp
+        val styleScreenParentMargin: Dp = 13.dp
+        val styleLoadingTop: Dp = 48.dp
+        val styleLoadingSize: Dp = 28.dp
+        val sectionSpacerSize: Dp = 28.dp
+        val sectionSpacerSize33: Dp = 33.dp
+        val sectionSpacerSize54: Dp = 54.dp
+        val sectionSpacerHeight: Dp = 38.dp
+        val styleTagChipHorizontal: Dp = 18.dp
+        val swatchColorHeight: Dp = 18.dp
+        val categoryRowWidth: Dp = 49.dp
+        val categoryRowHeight: Dp = 4.dp
+        val categoryRowWidth45: Dp = 45.dp
+        val summaryCardHorizontal: Dp = 17.dp
+        val summaryCardHeight: Dp = 13.dp
     }
 }
