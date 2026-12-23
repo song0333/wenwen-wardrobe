@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -67,7 +66,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import kotlinx.coroutines.delay
@@ -178,7 +176,7 @@ fun ItemDetailScreen(
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
-                .padding(bottom = navigationBarBottom + 8.dp),
+                .padding(bottom = navigationBarBottom + WenwenTokens.Spacing.compactGap),
         ) {
             WenwenSecondaryHeader(
                 title = "单品详情",
@@ -203,7 +201,7 @@ fun ItemDetailScreen(
                             "「${data.name}」已删除。已保存的搭配不会被删，" +
                                 "收藏里会提示移除。",
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                         PrimaryButton("撤销删除") {
                             if (!actionBusy) {
                                 actionBusy = true
@@ -217,7 +215,7 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         SecondaryAction(
                             R.drawable.ic_chevron_left, "返回衣橱",
                             Modifier.fillMaxWidth(),
@@ -248,8 +246,8 @@ fun ItemDetailScreen(
                         } else {
                         // 大图卡
                         Box(
-                            Modifier.fillMaxWidth().height(282.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                            Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.heroHeight)
+                                .clip(WenwenTokens.Radius.cardLarge)
                                 .background(colors.productCardBackground),
                         ) {
                             // 大图真显示（Issue #239）：真实单品按哈希解码
@@ -280,9 +278,9 @@ fun ItemDetailScreen(
                                         painter = painterResource(R.drawable.ic_dress),
                                         contentDescription = "${data.name}照片暂不可用",
                                         tint = colors.accentCamel,
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                                     )
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                                     Text(
                                         if (data.photoHash == null) {
                                             "还没有照片，去编辑里换一张"
@@ -297,11 +295,11 @@ fun ItemDetailScreen(
                             if (isDemo) {
                                 DemoBadge(
                                     Modifier.align(Alignment.TopStart)
-                                        .padding(start = 12.dp, top = 12.dp),
+                                        .padding(start = WenwenTokens.Spacing.cardGap, top = WenwenTokens.Spacing.cardGap),
                                 )
                             }
                             Box(
-                                Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                Modifier.align(Alignment.TopEnd).padding(WenwenTokens.Spacing.compactGap)
                                     .size(WenwenTokens.Spacing.minTouchTarget)
                                     .toggleable(value = data.liked, role = Role.Switch) {
                                         statusText = if (controller.toggleLiked()) {
@@ -316,8 +314,8 @@ fun ItemDetailScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
-                                    Modifier.size(36.dp).clip(WenwenTokens.Radius.capsule)
-                                        .background(colors.pageBackground.copy(alpha = 0.95f)),
+                                    Modifier.size(WenwenTokens.ItemDetail.likeButtonSize).clip(WenwenTokens.Radius.capsule)
+                                        .background(colors.pageBackground.copy(alpha = WenwenTokens.Alpha.likeButtonBackground)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -327,21 +325,21 @@ fun ItemDetailScreen(
                                         ),
                                         contentDescription = null,
                                         tint = colors.accentPink,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                                     )
                                 }
                             }
                         }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         DetailTitleBlock(data)
                         // 方案 A 核心表格：只显已保存字段，没填不占行。
                         if (data.coreFields.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                             DetailFieldTable(data.coreFields)
                         }
                         if (data.moreFields.isNotEmpty()) {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                             var moreExpanded by remember(data.id) {
                                 mutableStateOf(false)
                             }
@@ -353,7 +351,7 @@ fun ItemDetailScreen(
                                     .clickable(role = Role.Button) {
                                         moreExpanded = !moreExpanded
                                     }
-                                    .padding(horizontal = 12.dp)
+                                    .padding(horizontal = WenwenTokens.Spacing.cardGap)
                                     .semantics {
                                         contentDescription =
                                             if (moreExpanded) "收起更多参数" else "展开更多参数"
@@ -362,9 +360,7 @@ fun ItemDetailScreen(
                             ) {
                                 Text(
                                     "更多参数",
-                                    style = WenwenTokens.Typography.body.copy(
-                                        lineHeight = 20.sp,
-                                    ),
+                                    style = WenwenTokens.Typography.bodyLine,
                                     color = colors.textPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -372,12 +368,12 @@ fun ItemDetailScreen(
                                     painter = painterResource(R.drawable.ic_chevron_right),
                                     contentDescription = null,
                                     tint = colors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(WenwenTokens.Size.iconMedium)
                                         .rotate(if (moreExpanded) 270f else 90f),
                                 )
                             }
                             if (moreExpanded) {
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                                 DetailFieldTable(data.moreFields)
                             }
                         }
@@ -386,15 +382,12 @@ fun ItemDetailScreen(
                             Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                             Text(
                                 "常搭组合",
-                                style = WenwenTokens.Typography.titleSmall.copy(
-                                    fontSize = 17.sp, lineHeight = 23.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style = WenwenTokens.Typography.sectionTitle,
                                 color = colors.textPrimary,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                             run {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
                                     data.combos.forEach { combo ->
                                         Column(
                                             Modifier.weight(1f)
@@ -405,8 +398,8 @@ fun ItemDetailScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
                                             Row(
-                                                Modifier.fillMaxWidth().height(110.dp)
-                                                    .clip(RoundedCornerShape(16.dp))
+                                                Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.comboCardHeight)
+                                                    .clip(WenwenTokens.Radius.cardSmall)
                                                     .background(colors.productCardBackground),
                                             ) {
                                                 ComboPhoto(
@@ -422,12 +415,10 @@ fun ItemDetailScreen(
                                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                                 )
                                             }
-                                            Spacer(Modifier.height(4.dp))
+                                            Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                                             Text(
                                                 combo.label,
-                                                style = WenwenTokens.Typography.caption.copy(
-                                                    lineHeight = 17.sp,
-                                                ),
+                                                style = WenwenTokens.Typography.captionCompact,
                                                 color = colors.textPrimary,
                                             )
                                         }
@@ -459,7 +450,7 @@ fun ItemDetailScreen(
                                         "已恢复参与推荐"
                                     }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap)
                                 .semantics {
                                     contentDescription = "暂不参与推荐"
                                 },
@@ -468,21 +459,17 @@ fun ItemDetailScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "暂不参与推荐",
-                                    style = WenwenTokens.Typography.body.copy(
-                                        lineHeight = 20.sp,
-                                    ),
+                                    style = WenwenTokens.Typography.bodyLine,
                                     color = colors.textPrimary,
                                 )
                                 Text(
                                     "打开后今日推荐和洗牌都不会选它",
-                                    style = WenwenTokens.Typography.caption.copy(
-                                        lineHeight = 16.sp,
-                                    ),
+                                    style = WenwenTokens.Typography.captionDense,
                                     color = colors.textSecondary,
                                 )
                             }
                             Box(
-                                Modifier.size(width = 44.dp, height = 26.dp)
+                                Modifier.size(width = WenwenTokens.ItemDetail.switchWidth, height = WenwenTokens.ItemDetail.switchHeight)
                                     .clip(WenwenTokens.Radius.capsule)
                                     .background(
                                         if (data.excludeFromRecommendation) {
@@ -491,7 +478,7 @@ fun ItemDetailScreen(
                                             colors.bottomBarBorder
                                         },
                                     )
-                                    .padding(3.dp),
+                                    .padding(WenwenTokens.Spacing.miniGap),
                                 contentAlignment = if (
                                     data.excludeFromRecommendation
                                 ) {
@@ -501,7 +488,7 @@ fun ItemDetailScreen(
                                 },
                             ) {
                                 Box(
-                                    Modifier.size(20.dp)
+                                    Modifier.size(WenwenTokens.ItemDetail.switchThumbSize)
                                         .clip(WenwenTokens.Radius.capsule)
                                         .background(colors.pageBackground),
                                 )
@@ -532,29 +519,29 @@ fun ItemDetailScreen(
         (externalMessage ?: statusText)?.let { text ->
             Text(
                 text,
-                style = WenwenTokens.Typography.caption.copy(lineHeight = 16.sp),
+                style = WenwenTokens.Typography.captionDense,
                 color = colors.onChipSelected,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(
                         bottom = navigationBarBottom +
-                            if (pendingUndoPhoto != null) 156.dp else 100.dp,
+                            if (pendingUndoPhoto != null) WenwenTokens.ItemDetail.statusBottomOffsetWithUndo else WenwenTokens.ItemDetail.statusBottomOffset,
                     )
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.chipSelected)
-                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 6.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.inlineGap)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (showMore) {
             Column(
                 Modifier.align(Alignment.TopEnd)
-                    .padding(top = 52.dp, end = WenwenTokens.Spacing.pageMargin)
-                    .clip(RoundedCornerShape(16.dp))
+                    .padding(top = WenwenTokens.ItemDetail.menuTopOffset, end = WenwenTokens.Spacing.pageMargin)
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.settingsCardSurface)
-                    .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp),
+                    .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+                    .padding(vertical = WenwenTokens.Spacing.inlineGap),
             ) {
                 // 复制一件进草稿（Issue #339）：真实单品才显，
                 // 已删除态不显；忙状态拦同一次连点建两份草稿，
@@ -564,7 +551,7 @@ fun ItemDetailScreen(
                 ) {
                     Text(
                         "复制一件",
-                        style = WenwenTokens.Typography.body.copy(lineHeight = 20.sp),
+                        style = WenwenTokens.Typography.bodyLine,
                         color = colors.textPrimary,
                         modifier = Modifier.clickable(role = Role.Button) {
                             showMore = false
@@ -575,19 +562,19 @@ fun ItemDetailScreen(
                                     actionBusy = false
                                 }
                             }
-                        }.padding(horizontal = 20.dp, vertical = 12.dp)
+                        }.padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.cardGap)
                             .semantics { contentDescription = "复制一件" },
                     )
                 }
                 Text(
                     "删除单品",
-                    style = WenwenTokens.Typography.body.copy(lineHeight = 20.sp),
+                    style = WenwenTokens.Typography.bodyLine,
                     color = colors.textPrimary,
                     modifier = Modifier.clickable(role = Role.Button) {
                         // 先确认再删（信任批 P0-7），取消什么都不发生。
                         showMore = false
                         confirmDeleteItem = true
-                    }.padding(horizontal = 20.dp, vertical = 12.dp)
+                    }.padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.cardGap)
                         .semantics { contentDescription = "删除单品" },
                 )
             }
@@ -597,10 +584,10 @@ fun ItemDetailScreen(
         pendingUndoPhoto?.let { (photo, promotedCoverId) ->
             Row(
                 Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = navigationBarBottom + 100.dp)
+                    .padding(bottom = navigationBarBottom + WenwenTokens.ItemDetail.undoBarBottomOffset)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.chipSelected)
-                    .padding(start = WenwenTokens.Spacing.cardGap, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                    .padding(start = WenwenTokens.Spacing.cardGap, end = WenwenTokens.Spacing.inlineGap, top = WenwenTokens.Spacing.inlineGap, bottom = WenwenTokens.Spacing.inlineGap)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -610,18 +597,14 @@ fun ItemDetailScreen(
                     } else {
                         "已删一张照片"
                     },
-                    style = WenwenTokens.Typography.caption.copy(
-                        lineHeight = 16.sp,
-                    ),
+                    style = WenwenTokens.Typography.captionDense,
                     color = colors.onChipSelected,
                     maxLines = 1,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "撤销",
-                    style = WenwenTokens.Typography.caption.copy(
-                        lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.captionDense.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.onChipSelected,
                     modifier = Modifier
                         .clip(WenwenTokens.Radius.capsule)
@@ -637,21 +620,19 @@ fun ItemDetailScreen(
                                 }
                             }
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.inlineGap)
                         .semantics { contentDescription = "撤销删除照片" },
                 )
                 Text(
                     "关闭",
-                    style = WenwenTokens.Typography.caption.copy(
-                        lineHeight = 16.sp,
-                    ),
+                    style = WenwenTokens.Typography.captionDense,
                     color = colors.onChipSelected,
                     modifier = Modifier
                         .clip(WenwenTokens.Radius.capsule)
                         .clickable(role = Role.Button) {
                             if (!actionBusy) pendingUndoPhoto = null
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.inlineGap)
                         .semantics { contentDescription = "关闭撤销提示" },
                 )
             }
@@ -754,8 +735,8 @@ private fun DetailFieldTable(fields: List<DetailField>) {
     val colors = LocalWenwenColors.current
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, colors.bottomBarBorder, RoundedCornerShape(18.dp)),
+            .clip(WenwenTokens.ItemDetail.fieldTableShape)
+            .border(1.dp, colors.bottomBarBorder, WenwenTokens.ItemDetail.fieldTableShape),
     ) {
         fields.forEachIndexed { index, field ->
             if (index > 0) {
@@ -767,20 +748,18 @@ private fun DetailFieldTable(fields: List<DetailField>) {
             Row(Modifier.fillMaxWidth()) {
                 Text(
                     field.label,
-                    style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp),
+                    style = WenwenTokens.Typography.captionRelaxed,
                     color = colors.textSecondary,
-                    modifier = Modifier.width(82.dp)
+                    modifier = Modifier.width(WenwenTokens.ItemDetail.fieldLabelWidth)
                         .background(colors.surface)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap),
                 )
                 Text(
                     field.value,
-                    style = WenwenTokens.Typography.body.copy(
-                        lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                    ).scaledContent(LocalContentFontScale.current),
+                    style = WenwenTokens.Typography.bodyLine.copy(fontWeight = FontWeight.SemiBold).scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.ItemDetail.fieldValueVerticalPadding),
                 )
             }
         }
@@ -815,7 +794,7 @@ private fun ComboPhoto(
                 painter = painterResource(R.drawable.ic_dress),
                 contentDescription = null,
                 tint = colors.accentCamel,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(WenwenTokens.ItemDetail.comboPlaceholderIconSize),
             )
         }
     }
@@ -839,7 +818,7 @@ private fun IconButton(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(WenwenTokens.ItemDetail.moreIconSize),
         )
     }
 }
@@ -858,17 +837,15 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            style = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.SemiBold, lineHeight = 20.sp,
-            ),
+            style = WenwenTokens.Typography.bodyLine.copy(fontWeight = FontWeight.SemiBold),
             color = colors.onPrimaryButton,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Icon(
             painter = painterResource(R.drawable.ic_arrow_right),
             contentDescription = null,
             tint = colors.onPrimaryButton,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconMedium),
         )
     }
 }
@@ -892,12 +869,12 @@ private fun SecondaryAction(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = colors.textPrimary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconMedium),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
         Text(
             label,
-            style = WenwenTokens.Typography.caption.copy(lineHeight = 17.sp),
+            style = WenwenTokens.Typography.captionCompact,
             color = colors.textPrimary,
         )
     }
@@ -908,12 +885,12 @@ private fun MessageCard(message: String) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardLarge)
-            .background(colors.surface).padding(horizontal = 20.dp, vertical = 28.dp),
+            .background(colors.surface).padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.ItemDetail.messageCardVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             message,
-            style = WenwenTokens.Typography.body.copy(lineHeight = 22.sp),
+            style = WenwenTokens.Typography.bodyRelaxed,
             color = colors.textPrimary,
             textAlign = TextAlign.Center,
         )
@@ -926,15 +903,13 @@ private fun DetailTitleBlock(data: ItemDetailData) {
     val colors = LocalWenwenColors.current
     Text(
         data.name,
-        style = WenwenTokens.Typography.titleLarge.copy(
-            fontSize = 26.sp, lineHeight = 32.sp,
-        ).scaledContent(LocalContentFontScale.current),
+        style = WenwenTokens.Typography.detailTitle.scaledContent(LocalContentFontScale.current),
         color = colors.textPrimary,
         modifier = Modifier.semantics { heading() },
     )
     Text(
         data.meta,
-        style = WenwenTokens.Typography.caption.copy(lineHeight = 18.sp)
+        style = WenwenTokens.Typography.captionRelaxed
             .scaledContent(LocalContentFontScale.current),
         color = colors.textSecondary,
     )
@@ -978,8 +953,8 @@ private fun DetailMultiPhoto(
         }
     }
     Box(
-        Modifier.fillMaxWidth().height(282.dp)
-            .clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().height(WenwenTokens.ItemDetail.heroHeight)
+            .clip(WenwenTokens.Radius.cardLarge)
             .background(colors.productCardBackground)
             .semantics {
                 contentDescription = "照片轮播，第 ${currentIndex + 1} 张，共 ${photos.size} 张" +
@@ -1021,9 +996,9 @@ private fun DetailMultiPhoto(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                         Text(
                             "这张照片暂不可用，长按下方缩略图可删",
                             style = WenwenTokens.Typography.caption,
@@ -1035,11 +1010,11 @@ private fun DetailMultiPhoto(
         }
         if (isDemo) {
             DemoBadge(
-                Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp),
+                Modifier.align(Alignment.TopStart).padding(start = WenwenTokens.Spacing.cardGap, top = WenwenTokens.Spacing.cardGap),
             )
         }
         Box(
-            Modifier.align(Alignment.TopEnd).padding(8.dp)
+            Modifier.align(Alignment.TopEnd).padding(WenwenTokens.Spacing.compactGap)
                 .size(WenwenTokens.Spacing.minTouchTarget)
                 .toggleable(value = data.liked, role = Role.Switch) { onToggleLiked() }
                 .semantics {
@@ -1048,8 +1023,8 @@ private fun DetailMultiPhoto(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(36.dp).clip(WenwenTokens.Radius.capsule)
-                    .background(colors.pageBackground.copy(alpha = 0.95f)),
+                Modifier.size(WenwenTokens.ItemDetail.likeButtonSize).clip(WenwenTokens.Radius.capsule)
+                    .background(colors.pageBackground.copy(alpha = WenwenTokens.Alpha.likeButtonBackground)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1058,41 +1033,39 @@ private fun DetailMultiPhoto(
                     ),
                     contentDescription = null,
                     tint = colors.accentPink,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                 )
             }
         }
         // 底部一行：caption 左、页码点中、当前/总数右，互不挤压。
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.looseGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val caption = current.caption?.takeIf { it.isNotBlank() }
             if (caption != null) {
                 Text(
                     caption,
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 12.sp, lineHeight = 16.sp,
-                    ),
+                    style = WenwenTokens.Typography.imageBadgeLine,
                     color = colors.onImageBadge,
                     maxLines = 1,
                     modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                         .background(colors.imageBadgeBackground)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
                 )
             }
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap)) {
                 photos.forEachIndexed { index, _ ->
                     Box(
-                        Modifier.size(if (index == currentIndex) 8.dp else 6.dp)
+                        Modifier.size(if (index == currentIndex) WenwenTokens.ItemDetail.pagerDotActiveSize else WenwenTokens.ItemDetail.pagerDotInactiveSize)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(
                                 if (index == currentIndex) {
                                     colors.accentPink
                                 } else {
-                                    colors.onImageBadge.copy(alpha = 0.55f)
+                                    colors.onImageBadge.copy(alpha = WenwenTokens.Alpha.pagerDotInactive)
                                 },
                             ),
                     )
@@ -1101,21 +1074,19 @@ private fun DetailMultiPhoto(
             Spacer(Modifier.weight(1f))
             Text(
                 "${currentIndex + 1}/${photos.size}",
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 12.sp, lineHeight = 16.sp,
-                ),
+                style = WenwenTokens.Typography.pagerLine,
                 color = colors.onImageBadge,
                 modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                     .background(colors.imageBadgeBackground)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap)
                     .semantics {
                         contentDescription = "第 ${currentIndex + 1} 张，共 ${photos.size} 张"
                     },
             )
         }
     }
-    Spacer(Modifier.height(8.dp))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
         itemsIndexed(
             photos,
             key = { _, photo -> "photo:${photo.id}" },
@@ -1124,16 +1095,16 @@ private fun DetailMultiPhoto(
             var menuOpen by remember(photo.id) { mutableStateOf(false) }
             val isCurrent = index == currentIndex
             Box(
-                Modifier.size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.size(WenwenTokens.ItemDetail.thumbOuterSize)
+                    .clip(WenwenTokens.Radius.cardSmall)
                     .border(
-                        width = 2.dp,
+                        width = WenwenTokens.ItemDetail.thumbBorderWidth,
                         color = if (isCurrent) {
                             colors.accentCamel
                         } else {
                             colors.pageBackground
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = WenwenTokens.Radius.cardSmall,
                     )
                     .combinedClickable(
                         onClick = { goTo(index) },
@@ -1156,10 +1127,10 @@ private fun DetailMultiPhoto(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(56.dp).clip(WenwenTokens.Radius.smallSurface)
+                    Modifier.size(WenwenTokens.ItemDetail.thumbInnerSize).clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.productCardBackground)
                         .border(
-                            width = 2.dp,
+                            width = WenwenTokens.ItemDetail.thumbBorderWidth,
                             color = if (photo.isCover) {
                                 colors.accentPink
                             } else {
@@ -1184,21 +1155,19 @@ private fun DetailMultiPhoto(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.iconGrid),
                         )
                     }
                     if (photo.isCover) {
                         Text(
                             "封面",
-                            style = WenwenTokens.Typography.caption.copy(
-                                fontSize = 10.sp, lineHeight = 13.sp,
-                            ),
+                            style = WenwenTokens.Typography.coverBadgeLabel,
                             color = colors.onImageBadge,
                             modifier = Modifier.align(Alignment.TopStart)
-                                .padding(4.dp)
+                                .padding(WenwenTokens.Spacing.tinyGap)
                                 .clip(WenwenTokens.Radius.capsule)
                                 .background(colors.imageBadgeBackground)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = WenwenTokens.Spacing.inlineGap, vertical = WenwenTokens.Spacing.microGap),
                         )
                     }
                 }

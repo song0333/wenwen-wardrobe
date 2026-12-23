@@ -257,6 +257,59 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
         )
+        // 单品详情字号语义档（Issue #486 第三波 E2 第二片，零差异
+        // 同值承接裸 copy）：正文与说明行高、常搭区标题、单品名、
+        // 封面标与页码各按现值定版；半粗处保留 copy(fontWeight)，
+        // 不另设档。页码 12/16 与 imageBadgeLine 同值分名，语义
+        // 是轮播页码不是图片标注胶囊。
+        val bodyLine = TextStyle(       // 正文定版行高，15sp/20sp
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val bodyRelaxed = TextStyle(    // 状态卡正文，15sp/22sp
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val captionDense = TextStyle(   // 说明紧凑行高，13sp/16sp
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val captionRelaxed = TextStyle( // 说明宽松行高，13sp/18sp
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val sectionTitle = TextStyle(   // 详情区块标题，17sp/23sp 半粗
+            fontSize = 17.sp,
+            lineHeight = 23.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val detailTitle = TextStyle(    // 单品名，26sp/32sp 衬线半粗
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val coverBadgeLabel = TextStyle( // 封面标，10sp/13sp
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val pagerLine = TextStyle(      // 轮播页码，12sp/16sp，与图片标注同值分名
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -387,6 +440,11 @@ object WenwenTokens {
         const val disabledContainer: Float = 0.4f   // 主按钮禁用底色透明度，文字保持原色
         const val demoBadgeBackground: Float = 0.35f // 演示角标蜜桃粉浅染底
         const val removeButtonBackground: Float = 0.35f // 收藏卡移除按钮蜜桃粉浅染底（Issue #486，与演示角标同值分名）
+        // 单品详情透明度档（Issue #486 第三波 E2 第二片，零差异
+        // 同值）：喜欢圆钮底近不透明 0.95 不套 overlayBackground
+        // 0.94；页码非当前点 0.55 与 stackBackLayer 同值分名。
+        const val likeButtonBackground: Float = 0.95f // 详情大图喜欢圆钮底透明度
+        const val pagerDotInactive: Float = 0.55f     // 轮播页码非当前点透明度
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -467,6 +525,34 @@ object WenwenTokens {
         val itemThumbHeight: Dp = 52.dp // 卡内单品小图高
         val itemThumbRadius = RoundedCornerShape(8.dp) // 卡内单品小图圆角
         val placeholderIconSize: Dp = 28.dp // 缺图占位图标本体，与 Today.placeholderIconSize 同值分名
+    }
+
+    // 单品详情组件几何（Issue #486 第三波 E2 第二片，零差异同值
+    // 承接）：大图/常搭卡/开关/浮层偏移/字段表/缩略图条尺寸语义
+    // 命名，不散写裸值；通用间距与图标尺寸仍取 Spacing/Size。
+    // 状态条与撤销条底距同为 100 分名，语义不同不共用。
+    object ItemDetail {
+        val heroHeight: Dp = 282.dp        // 大图卡高，单图与多图轮播同值
+        val likeButtonSize: Dp = 36.dp     // 大图右上喜欢圆钮直径，热区取 minTouchTarget 44
+        val comboCardHeight: Dp = 110.dp   // 常搭组合卡图高，圆角取 Radius.cardSmall 16
+        val switchWidth: Dp = 44.dp        // 暂不参与推荐开关宽，不是触摸下限不套 minTouchTarget
+        val switchHeight: Dp = 26.dp       // 开关高，圆角取 Radius.capsule 全圆
+        val switchThumbSize: Dp = 20.dp    // 开关钮直径，不是图标不套 iconLarge
+        val statusBottomOffset: Dp = 100.dp // 状态条距底偏移（导航栏 inset 之外）
+        val statusBottomOffsetWithUndo: Dp = 156.dp // 有照片撤销条时状态条上移避让
+        val undoBarBottomOffset: Dp = 100.dp // 照片撤销条距底偏移，与状态条同值分名
+        val menuTopOffset: Dp = 52.dp      // 更多菜单距顶偏移，贴二级顶栏下沿
+        val fieldLabelWidth: Dp = 82.dp    // 字段表左列字段名宽
+        val fieldTableShape = RoundedCornerShape(18.dp) // 字段表圆角，无既有 18 档
+        val fieldValueVerticalPadding: Dp = 9.dp // 字段值上下内距，离群值零差异承接不改值
+        val comboPlaceholderIconSize: Dp = 28.dp // 常搭卡缺图占位图标本体
+        val moreIconSize: Dp = 22.dp       // 顶栏更多图标本体，热区取 minTouchTarget 44
+        val messageCardVerticalPadding: Dp = 28.dp // 状态卡上下内距
+        val thumbOuterSize: Dp = 64.dp     // 缩略图条外框边长，圆角取 Radius.cardSmall 16
+        val thumbInnerSize: Dp = 56.dp     // 缩略图内图边长，圆角取 Radius.smallSurface 12
+        val thumbBorderWidth: Dp = 2.dp    // 缩略图当前/封面描边宽
+        val pagerDotActiveSize: Dp = 8.dp  // 轮播页码当前点直径
+        val pagerDotInactiveSize: Dp = 6.dp // 轮播页码非当前点直径
     }
 
     // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
