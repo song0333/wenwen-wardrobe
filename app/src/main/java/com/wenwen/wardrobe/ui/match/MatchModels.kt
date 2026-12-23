@@ -877,7 +877,12 @@ class MatchController(
         }
         if (candidates.isEmpty()) return false
         val slot = candidates.random(random)
-        val alternatives = optionsOf(slot).filter { it.id != selections[slot]?.id }
+        // 连衣裙互斥（Issue #520）：随机换一件也不把连衣裙换到上衣下。
+        val alternatives = optionsOf(slot).filter {
+            it.id != selections[slot]?.id &&
+                !(slot == MatchSlot.BOTTOM && it.category == Category.DRESS &&
+                    selections[MatchSlot.TOP] != null)
+        }
         if (alternatives.isEmpty()) return false
         return replace(slot, alternatives.random(random))
     }
