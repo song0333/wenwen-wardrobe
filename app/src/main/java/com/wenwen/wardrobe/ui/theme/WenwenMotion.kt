@@ -74,6 +74,22 @@ object WenwenMotion {
     }
 
     /**
+     * 衣橱到详情共享转场（Issue #390）：与页面淡入同档
+     * durationStandard 标准缓出，容器与图片飞行和页面淡入
+     * 同节奏落位。不用弹簧，落点时间确定、圆角不回弹。
+     * 减少动效时宿主根本不启动共享转场，这里 snap 兜底。
+     */
+    fun <T> sharedTransitionSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.durationStandard,
+                easing = WenwenTokens.Motion.easingStandard,
+            )
+        }
+
+    /**
      * 今日提示淡入淡出（standard fastEffects 档）：240ms 沿用原
      * tween 默认曲线，数值曲线零变化。减少动效时静态切换。
      */

@@ -109,6 +109,9 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.navigation.WenwenSharedTransition
+import com.wenwen.wardrobe.ui.navigation.rememberSharedItemBoundsModifier
+import com.wenwen.wardrobe.ui.navigation.rememberSharedItemImageModifier
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -178,6 +181,11 @@ fun WardrobeScreen(
     reduceMotion: Boolean = false,
     /** 只有 Preview/截图显式注入收起态时为 true，生产恒 false。 */
     initialSearchCollapsed: Boolean = false,
+    /**
+     * 衣橱到详情共享转场上下文（Issue #390）：宿主在衣橱 Tab 内
+     * 传入，网格图片挂共享 modifier；为空时不挂，静态布局不变。
+     */
+    sharedTransition: WenwenSharedTransition? = null,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -703,6 +711,7 @@ fun WardrobeScreen(
                             contentType = { WenwenLazyContentType.ITEM_CARD },
                         ) { entry ->
                             WardrobeItemCell(
+                                sharedTransition = sharedTransition,
                                 entry = entry,
                                 isDemo = isDemo,
                                 photoFileFor = photoFileFor,
@@ -1502,6 +1511,7 @@ private fun WardrobeChip(
 @Composable
 private fun WardrobeItemCell(
     entry: WardrobeEntry,
+    sharedTransition: WenwenSharedTransition? = null,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
     onClick: () -> Unit,
@@ -1551,27 +1561,42 @@ private fun WardrobeItemCell(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Box(modifier = Modifier.padding(bottom = WenwenTokens.Spacing.badgeGap)) {
+            // 共享转场两组（Issue #390）：内层容器 sharedBounds 加
+            // 图片 sharedElement，角标留在共享子树外随本页淡出，
+            // 不跟着飞。外层只定几何，静态尺寸圆角与改前一致。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.81f)
+                    .aspectRatio(0.81f),
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        rememberSharedItemBoundsModifier(
+                            sharedTransition, entry.id, WenwenTokens.Radius.cardSmall,
+                        ),
+                    )
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.productCardBackground),
             ) {
                 val photoBitmap = rememberItemPhoto(entry.photoHash, photoFileFor)
+                val sharedImageModifier = rememberSharedItemImageModifier(
+                    sharedTransition, entry.id,
+                )
                 when {
                     photoBitmap != null -> Image(
                         bitmap = photoBitmap,
                         contentDescription = "${entry.name}的照片",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(sharedImageModifier),
                     )
                     // 演示图只在显式演示态用，生产条目不拿演示衣服冒充照片。
                     isDemo && entry.imageRes != null -> Image(
                         painter = painterResource(entry.imageRes),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(sharedImageModifier),
                     )
                     else -> Box(
                         modifier = Modifier.fillMaxSize(),
@@ -1585,6 +1610,7 @@ private fun WardrobeItemCell(
                         )
                     }
                 }
+            }
                 // 多图张数角标（Issue #270）：右下小胶囊，单图不显。
                 if (entry.photoCount > 1) {
                     Text(

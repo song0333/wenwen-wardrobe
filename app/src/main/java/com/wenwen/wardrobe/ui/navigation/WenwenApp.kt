@@ -22,7 +22,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -61,6 +72,7 @@ import com.wenwen.wardrobe.domain.repository.WearRecordRepository
 import com.wenwen.wardrobe.ui.detail.DetailPhotoRemoval
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
+import com.wenwen.wardrobe.ui.detail.LoadingSharedHero
 import com.wenwen.wardrobe.ui.detail.ItemDetailUiState
 import com.wenwen.wardrobe.ui.myoutfits.MyOutfitsScreen
 import com.wenwen.wardrobe.ui.likes.LikesUiState
@@ -259,6 +271,7 @@ private sealed interface SelectorContext {
  * 导航宿主。四 Tab、中间加号抽屉和二级页进出、返回规则、底栏显隐都在这里接线。
  * 页面内容先占位，后续批次逐页替换，路由和底栏规则不变。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun WenwenApp(
     appearance: AppearanceMode = AppearanceMode.System,
@@ -384,17 +397,6 @@ fun WenwenApp(
             NotificationOpenRoute.UPDATE ->
                 navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
             NotificationOpenRoute.TRYON -> pendingTryOnOpen = request
-        }
-    }
-    SideEffect {
-        if (pendingHolderRemoval.isNotEmpty()) {
-            val currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
-                stack.map { wenwenSaveableStateKey(tab, it) }
-            }.toSet()
-            (pendingHolderRemoval - currentKeys).forEach {
-                saveableStateHolder.removeState(it)
-            }
-            pendingHolderRemoval = emptySet()
         }
     }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
@@ -4119,8 +4121,12 @@ fun WenwenApp(
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
     // 页面可保存状态按 Tab 加路由加参数隔离（Issue #183）：
     // 切 Tab 回来滚动与筛选还在，栈移除后由 onChanged 清理。
-    // 单页淡入：不用 AnimatedContent 双页同场，避免退出页与进入页
-    // 同时组合导致状态与节点重复（Issue #194 测试证据）。
+    // 页面切换以单页淡入为主（Issue #194）：AnimatedContent 常驻
+    // 承载内容，但只有衣橱到详情共享转场（Issue #390）才给
+    // 淡入淡出规格，其余切换规格为无动画、退出页立即移除，
+    // 不重演双页同场的状态与节点重复。共享链源帧在导航前已在
+    // 同一宿主内，图片才能飞；底栏在退出帧内随淡出退场，
+    // 底栏是悬浮叠加不占布局，退场不推挤网格与大图坐标。
     val frame = WenwenTransitionTarget(navState.activeTab, navState.currentEntry)
     // Issue #389 试点：页面淡入 spec 只走令牌层映射函数，
     // 页面不散用主题动效方案。
@@ -4135,8 +4141,16 @@ fun WenwenApp(
         )
         val predictiveCommit = suppressNextFade
         suppressNextFade = false
+        // 共享转场期间不叠内容淡入（Issue #390）：页面淡入淡出
+        // 由 AnimatedContent 承担，共享图片在 overlay 不淡，
+        // 再叠 enterAlpha 会双重淡化非共享内容。
+        val sharedTransition = WenwenTransitions.isSharedItemTransition(
+            prevFrame, frame, reduceMotion, predictiveCommit,
+        )
         prevFrame = frame
-        if (WenwenTransitions.shouldFade(kind, reduceMotion, predictiveCommit)) {
+        if (!sharedTransition &&
+            WenwenTransitions.shouldFade(kind, reduceMotion, predictiveCommit)
+        ) {
             enterAlpha.snapTo(0f)
             enterAlpha.animateTo(1f, WenwenMotion.pageEnterSpec(motionScheme, reduceMotion))
         } else {
@@ -4144,16 +4158,78 @@ fun WenwenApp(
         }
     }
     val contentAlpha = WenwenTransitions.contentAlpha(enterAlpha.value, backProgress, reduceMotion)
+    // 预测返回提交标记在组合期读出供 transitionSpec 捕获
+    // （Issue #390）：提交帧与标记同轮到达，规格判定为降级直切，
+    // 不在手势缩放后再飞一次。
+    val predictiveCommitForSpec = suppressNextFade
+    val pageTransition = updateTransition(frame, label = "wenwenPage")
+    // holder 状态清理等转场结束（Issue #390 终审 P1）：共享转场
+    // 期间退出帧仍在组合，它的 SaveableStateProvider 还活着，
+    // 此时 removeState 会被退出帧离开组合时重新保存回来（如详情
+    // 轮播页码复活）。isRunning 在组合期读出订阅变化，转场落稳
+    // 后重组再清理；非共享切换规格为无动画，清理时机与改前一致。
+    val pageTransitionRunning = pageTransition.isRunning
+    SideEffect {
+        if (!pageTransitionRunning && pendingHolderRemoval.isNotEmpty()) {
+            val currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
+                stack.map { wenwenSaveableStateKey(tab, it) }
+            }.toSet()
+            (pendingHolderRemoval - currentKeys).forEach {
+                saveableStateHolder.removeState(it)
+            }
+            pendingHolderRemoval = emptySet()
+        }
+    }
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+    val sharedScope = this
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             val scale = WenwenTransitions.predictiveScale(backProgress, reduceMotion)
             scaleX = scale
             scaleY = scale
-        },
+        }.then(
+            // 共享转场 280ms 内拦截触摸（Issue #390）：防快速连点
+            // 把目标帧改成第三页，共享键与源图不确定；系统返回
+            // 不受影响，动画结束自动放行。
+            if (pageTransition.isRunning) {
+                Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            },
+        ),
     ) {
-    val route = frame.entry.route
+    pageTransition.AnimatedContent(
+        contentKey = { it.stateKey },
+        transitionSpec = {
+            if (WenwenTransitions.isSharedItemTransition(
+                    initialState, targetState, reduceMotion, predictiveCommitForSpec,
+                )
+            ) {
+                ContentTransform(
+                    fadeIn(WenwenMotion.pageEnterSpec(motionScheme, reduceMotion)),
+                    fadeOut(WenwenMotion.pageEnterSpec(motionScheme, reduceMotion)),
+                    sizeTransform = null,
+                )
+            } else {
+                ContentTransform(
+                    EnterTransition.None, ExitTransition.None, sizeTransform = null,
+                )
+            }
+        },
+        contentAlignment = Alignment.TopStart,
+        modifier = Modifier.fillMaxSize(),
+    ) { targetFrame ->
+    val route = targetFrame.entry.route
+    val sharedTransition = WenwenSharedTransition(sharedScope, this, reduceMotion)
     saveableStateHolder.SaveableStateProvider(
-        key = frame.stateKey,
+        key = targetFrame.stateKey,
     ) {
     if (route == WenwenRoute.Today) {
         Box(Modifier.fillMaxSize()) {
@@ -4224,7 +4300,7 @@ fun WenwenApp(
     } else {
         WenwenShell(
             showsBottomBar = route.showsBottomBar,
-            selectedTab = frame.tab,
+            selectedTab = targetFrame.tab,
             onSelectTab = {
                 navigator.selectTab(it)
             },
@@ -4402,6 +4478,9 @@ fun WenwenApp(
                     state = wardrobeState,
                     // 减少动效与底栏同口径，胶囊收放直接切换（Issue #255）。
                     reduceMotion = reduceMotion,
+                    // 衣橱到详情共享转场（Issue #390）：网格图片挂
+                    // 共享 modifier，异 Tab 不渲染本页不会错配。
+                    sharedTransition = sharedTransition,
                     isDemo = false,
                     onRetry = { retryRoomItems() },
                     deleteState = wardrobeDeleteController.state,
@@ -4713,7 +4792,7 @@ fun WenwenApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (route == WenwenRoute.ItemDetail) {
-                val itemId = frame.entry.itemId
+                val itemId = targetFrame.entry.itemId
                 val resolution = resolveItem(itemId, roomItems, demoStore)
                 // 多图照片组（Issue #270）：真实单品观察照片流，首帧
                 // 到达前先加载，不先闪单图版式再跳多图；演示单图。
@@ -4937,6 +5016,24 @@ fun WenwenApp(
                         null
                     },
                     isDemo = resolution is ItemResolution.Demo,
+                    // 共享转场只认衣橱来源（Issue #390）：详情在
+                    // 衣橱 Tab 栈内才挂共享 modifier，今日、搭配、
+                    // 收藏来源不传，降级原有淡入。加载态大图信息
+                    // 同口径，宿主已知单品时先显缓存图接转场。
+                    sharedTransition = sharedTransition.takeIf {
+                        targetFrame.tab == WenwenRoute.Wardrobe
+                    },
+                    sharedItemId = itemId,
+                    loadingSharedHero = (resolution as? ItemResolution.Persisted)
+                        ?.takeIf { targetFrame.tab == WenwenRoute.Wardrobe }
+                        ?.let { persisted ->
+                            LoadingSharedHero(
+                                itemId = persisted.item.id,
+                                name = persisted.item.name,
+                                photoHash = persisted.item.photoHash
+                                    .takeIf { it.isNotBlank() },
+                            )
+                        },
                     onUseInOutfit = { id ->
                         // 用它搭一套默认锁定本件（信任批 P0-3）：
                         // 候选池优先、Room 最新数据回退，与衣橱
@@ -5813,7 +5910,7 @@ fun WenwenApp(
                     )
                 }
             } else if (route == WenwenRoute.EditItem) {
-                val itemId = frame.entry.itemId
+                val itemId = targetFrame.entry.itemId
                 val rawResolution = resolveItem(itemId, roomItems, demoStore)
                 // 来源固定：真实单品删除后从观察列表消失，同 id 演示单品不能
                 // 顶上来切换来源，否则撤销删除只改演示会话、真实单品仍删着。
@@ -5932,7 +6029,7 @@ fun WenwenApp(
                     externalMessage = editExternalMessage,
                 )
             } else if (route == WenwenRoute.Finalize) {
-                val outfitId = frame.entry.outfitId
+                val outfitId = targetFrame.entry.outfitId
                 val resolution = resolveOutfit(outfitId, roomOutfits, roomItems, demoStore)
                 val finalizeState = when (resolution) {
                     OutfitResolution.Loading -> FinalizeUiState.Loading
@@ -6215,6 +6312,8 @@ fun WenwenApp(
                 )
             } else error("未接线路由：$route")
         }
+    }
+    }
     }
     }
     }

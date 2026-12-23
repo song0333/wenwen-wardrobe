@@ -67,6 +67,29 @@ object WenwenTransitions {
         kind == TransitionKind.STACK && !reduceMotion && !predictiveCommit
 
     /**
+     * 是否走衣橱网格到详情共享转场（Issue #390）：只有衣橱 Tab 内
+     * 衣橱根页与单品详情互转才共享，详情须带单品 id。切 Tab、
+     * 今日或收藏等异来源进详情、详情进编辑、减少动效、预测返回
+     * 提交（手势缩放已表意，提交后再飞一次是重复动画）一律降级
+     * 为原有淡入或直切。首帧没有上一帧不共享。
+     */
+    fun isSharedItemTransition(
+        prev: WenwenTransitionTarget?,
+        next: WenwenTransitionTarget,
+        reduceMotion: Boolean,
+        predictiveCommit: Boolean,
+    ): Boolean {
+        if (prev == null || reduceMotion || predictiveCommit) return false
+        if (prev.tab != WenwenRoute.Wardrobe || next.tab != WenwenRoute.Wardrobe) return false
+        val prevRoute = prev.entry.route
+        val nextRoute = next.entry.route
+        val pair = setOf(prevRoute, nextRoute)
+        if (pair != setOf(WenwenRoute.Wardrobe, WenwenRoute.ItemDetail)) return false
+        val detailEntry = if (nextRoute == WenwenRoute.ItemDetail) next.entry else prev.entry
+        return !detailEntry.itemId.isNullOrBlank()
+    }
+
+    /**
      * 内容最终不透明度单一控制源：预测返回手势阶段只由进度驱动，
      * 不与进入淡入叠乘；其余阶段用进入淡入值。
      */
