@@ -29,11 +29,19 @@ class ShuffleTryOnSavedStateTest {
         id = id,
         weatherLine = "测试",
         reason = "测试理由。",
-        items = (0..4).map { slot ->
+        // 五件部位各异，与真实牌组一致：锁定按部位存（Issue #307），
+        // 全标同一部位会让锁一个部位派生出全部下标（Issue #514）。
+        items = listOf(
+            GarmentKind.COAT,
+            GarmentKind.TOP,
+            GarmentKind.BOTTOM,
+            GarmentKind.SHOES,
+            GarmentKind.BAG,
+        ).mapIndexed { slot, kind ->
             TodayItem(
                 name = "$prefix-$slot",
                 detail = "米白",
-                kind = GarmentKind.TOP,
+                kind = kind,
                 id = "$prefix-item-$slot",
             )
         },
