@@ -60,7 +60,7 @@ class RecommendationHostScreenTest {
         val wears = FakeWearRecordRepository()
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WenwenApp(wearRecordRepository = wears)
+                WenwenApp(demoSession = true, wearRecordRepository = wears)
             }
         }
         composeRule.onNodeWithText("奶油开衫").assertIsDisplayed()
