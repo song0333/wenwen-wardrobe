@@ -1261,7 +1261,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
-      "sha256": "0d55c101863f6c6ddc64cc21a936976b517d9c4d93ab6e5cf1f58e49690f9aa3",
+      "sha256": "8d1279e786625d38ccf54c54d02973b8b8e6aa74d6afd61ecaf04409bcf4360e",
       "width": 361,
       "height": 800
     },
@@ -1276,7 +1276,7 @@
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
       "correction": "冻结纠正：差 175819px（60.9%），旧图为更早版式加 12月20日，与现行版式及 scaffold-dark 不一致",
-      "sha256": "f9bbcd66e4a78d65cbdacb4a536de3b504f22897f4d002e5536c0d4c01a3a72f",
+      "sha256": "97902a73ef2f6b5a8bba0c5ca08c0b726e44453bad242bd72e6f00525927341e",
       "width": 361,
       "height": 800
     },
