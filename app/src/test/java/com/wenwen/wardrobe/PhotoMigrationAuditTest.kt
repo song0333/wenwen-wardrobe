@@ -55,7 +55,7 @@ class PhotoMigrationAuditTest {
             assertTrue("$rel 档位应为 $variant", variant in source)
         }
         val tryOn = File(root, "tryon/TryOnScreen.kt").readText()
-        assertTrue("试穿结果图须固定 72dp 槽位防跳行", ".size(72.dp)" in tryOn)
+        assertTrue("试穿结果图须走 Main1600 全屏档", "variant = PhotoVariant.Main1600" in tryOn)
         // 今日页治假阶段已走共享缓存：锁住入口不退回其他加载实现。
         val today = File(root, "shuffle/ShuffleScreen.kt").readText()
         assertTrue("今日页未走 rememberItemPhoto 共享入口", "rememberItemPhoto(" in today)
