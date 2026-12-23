@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
@@ -80,7 +79,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenBottomContentPadding
 import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
@@ -488,8 +486,8 @@ fun WardrobeScreen(
                     },
                 )
                 if (pendingCount > 0) {
-                    Spacer(Modifier.height(10.dp))
-                    Box(Modifier.padding(start = 13.dp, end = 13.dp)) {
+                    Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+                    Box(Modifier.padding(start = WenwenTokens.Wardrobe.pageMargin, end = WenwenTokens.Wardrobe.pageMargin)) {
                         WardrobePendingBanner(
                             pendingCount = pendingCount,
                             onClick = { onNavigate(WenwenRoute.PendingConfirm) },
@@ -505,7 +503,7 @@ fun WardrobeScreen(
                     appliedFilterCount = appliedFilterCount,
                     onFilterClick = {},
                     enabled = false,
-                    modifier = Modifier.padding(start = 13.dp, end = 13.dp),
+                    modifier = Modifier.padding(start = WenwenTokens.Wardrobe.pageMargin, end = WenwenTokens.Wardrobe.pageMargin),
                 )
                 is WardrobeUiState.Content -> WardrobeSearchAndFilters(
                     query = query,
@@ -524,7 +522,7 @@ fun WardrobeScreen(
                         if (focused) searchCollapsed = false
                         downwardPx = 0f
                     },
-                    modifier = Modifier.padding(start = 13.dp, end = 13.dp),
+                    modifier = Modifier.padding(start = WenwenTokens.Wardrobe.pageMargin, end = WenwenTokens.Wardrobe.pageMargin),
                 )
                 else -> Unit
             }
@@ -533,8 +531,8 @@ fun WardrobeScreen(
                 state = gridState,
                 modifier = Modifier.weight(1f).nestedScroll(searchNestedScroll),
                 contentPadding = PaddingValues(
-                    start = 13.dp,
-                    end = 13.dp,
+                    start = WenwenTokens.Wardrobe.pageMargin,
+                    end = WenwenTokens.Wardrobe.pageMargin,
                     // 搜索筛选常驻层与网格首项之间保留原结构项间距 14；
                     // 空/错误态无搜索层，标题下 14 已由 Spacer 给出。
                     top = if (uiState is WardrobeUiState.Content ||
@@ -542,17 +540,17 @@ fun WardrobeScreen(
                     ) {
                         // 展开态搜索行与网格间距 14；收起后标题下 Spacer
                         // 已给 14，这里随收起进度收到 0 不叠加（Issue #361）。
-                        (14f * (1f - collapseProgress)).dp
+                        WenwenTokens.Wardrobe.searchGridGap * (1f - collapseProgress)
                     } else {
                         0.dp
                     },
                     // 收起为底栏留白 92+导航栏；键盘打开改取 ime+16，不留底栏空洞
                     bottom = wenwenBottomContentPadding(
                         bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
-                        imeBottomSpacing = 16.dp,
+                        imeBottomSpacing = WenwenTokens.Spacing.contentGap,
                     ),
                 ),
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Wardrobe.gridColumnGap),
                 verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
             ) {
             when (val state = uiState) {
@@ -569,9 +567,9 @@ fun WardrobeScreen(
                         ) {
                             CircularProgressIndicator(
                                 color = colors.textSecondary,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                             )
-                            Spacer(Modifier.size(8.dp))
+                            Spacer(Modifier.size(WenwenTokens.Spacing.compactGap))
                             Text(
                                 "正在整理衣橱",
                                 style = WenwenTokens.Typography.caption,
@@ -786,7 +784,7 @@ fun WardrobeScreen(
                         end = WenwenTokens.Spacing.pageMargin,
                         bottom = wenwenBottomContentPadding(
                             bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
-                            imeBottomSpacing = 16.dp,
+                            imeBottomSpacing = WenwenTokens.Spacing.contentGap,
                         ),
                     )
                     .fillMaxWidth()
@@ -794,7 +792,7 @@ fun WardrobeScreen(
                     .background(colors.primaryButton)
                     .padding(
                         horizontal = WenwenTokens.Spacing.pageMargin,
-                        vertical = 8.dp,
+                        vertical = WenwenTokens.Spacing.compactGap,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
@@ -836,7 +834,7 @@ fun WardrobeScreen(
                         end = WenwenTokens.Spacing.pageMargin,
                         bottom = wenwenBottomContentPadding(
                             bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
-                            imeBottomSpacing = 16.dp,
+                            imeBottomSpacing = WenwenTokens.Spacing.contentGap,
                         ),
                     ),
             )
@@ -869,8 +867,8 @@ private fun WardrobeHeader(
         // 双图标各 48x48dp 热区并排，展开态整段不占宽，标题不被压缩热区。
         Box(
             modifier = Modifier.size(
-                width = (96f * searchCollapseProgress).dp,
-                height = 48.dp,
+                width = WenwenTokens.Size.touchLarge * 2 * searchCollapseProgress,
+                height = WenwenTokens.Size.touchLarge,
             ),
         ) {
             if (searchCollapseProgress > 0.5f) {
@@ -894,12 +892,12 @@ private fun WardrobeHeader(
 private fun HeaderSearchButton(onSearchClick: () -> Unit = {}) {
     val colors = LocalWenwenColors.current
     Box(
-        modifier = Modifier.size(48.dp).clickable { onSearchClick() }
+        modifier = Modifier.size(WenwenTokens.Size.touchLarge).clickable { onSearchClick() }
             .semantics { role = Role.Button; contentDescription = "搜索" },
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(
-            modifier = Modifier.size(27.dp).clip(WenwenTokens.Radius.capsule)
+            modifier = Modifier.size(WenwenTokens.Wardrobe.headerIconButtonSize).clip(WenwenTokens.Radius.capsule)
                 .background(colors.pageBackground)
                 .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
             contentAlignment = Alignment.Center,
@@ -908,7 +906,7 @@ private fun HeaderSearchButton(onSearchClick: () -> Unit = {}) {
                 painterResource(R.drawable.ic_search),
                 contentDescription = null,
                 tint = colors.textPrimary,
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(WenwenTokens.Wardrobe.headerSearchIconSize),
             )
         }
     }
@@ -929,7 +927,7 @@ private fun WardrobeFilterIconButton(
     val colors = LocalWenwenColors.current
     val darkTheme = LocalWenwenDarkTheme.current
     Box(
-        modifier = Modifier.size(48.dp)
+        modifier = Modifier.size(WenwenTokens.Size.touchLarge)
             .clickable(enabled = enabled) { onClick() }
             .semantics {
                 role = Role.Button
@@ -951,25 +949,22 @@ private fun WardrobeFilterIconButton(
                     },
                 ),
                 contentDescription = null,
-                modifier = Modifier.size(27.dp)
+                modifier = Modifier.size(WenwenTokens.Wardrobe.headerIconButtonSize)
                     .clip(WenwenTokens.Radius.capsule)
                     .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
             )
             if (appliedCount > 0) {
                 Box(
-                    modifier = Modifier.offset(x = 7.dp, y = (-5).dp)
-                        .heightIn(min = 16.dp)
+                    modifier = Modifier.offset(x = WenwenTokens.Wardrobe.filterBadgeOffsetX, y = WenwenTokens.Wardrobe.filterBadgeOffsetY)
+                        .heightIn(min = WenwenTokens.Wardrobe.filterBadgeMinHeight)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.primaryButton)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.tinyGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "$appliedCount",
-                        style = WenwenTokens.Typography.label.copy(
-                            fontSize = 10.sp, lineHeight = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style = WenwenTokens.Typography.badgeLabel,
                         color = colors.onPrimaryButton,
                         maxLines = 1,
                     )
@@ -999,15 +994,15 @@ private fun WardrobeSearchAndFilters(
     val colors = LocalWenwenColors.current
     Box(
         modifier = modifier.fillMaxWidth()
-            .height((48.dp) * (1f - collapseProgress))
+            .height((WenwenTokens.Size.touchLarge) * (1f - collapseProgress))
             .clipToBounds(),
     ) {
         if (collapseProgress < 1f) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge)
                     .graphicsLayer { alpha = 1f - collapseProgress },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
             ) {
                 Row(
                     modifier = Modifier.weight(1f)
@@ -1015,21 +1010,21 @@ private fun WardrobeSearchAndFilters(
                         .clip(WenwenTokens.Radius.smallSurface)
                         .background(colors.surface)
                         .semantics { contentDescription = "搜索框" }
-                        .padding(start = WenwenTokens.Spacing.cardGap, end = 2.dp),
+                        .padding(start = WenwenTokens.Spacing.cardGap, end = WenwenTokens.Spacing.microGap),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_search),
                         contentDescription = null,
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
                             Text(
                                 "搜索单品、颜色、标签",
-                                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+                                style = WenwenTokens.Typography.captionCompact,
                                 color = colors.textSecondary,
                                 maxLines = 1,
                             )
@@ -1082,7 +1077,7 @@ private fun WardrobeSearchAndFilters(
                                 painterResource(R.drawable.ic_skip),
                                 contentDescription = null,
                                 tint = colors.textSecondary,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                             )
                         }
                     }
@@ -1113,14 +1108,14 @@ private fun WardrobeAppliedChipsRow(
     onClearAll: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
     ) {
         Row(
             modifier = Modifier.weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (category != WardrobeFilter.ALL) {
@@ -1229,8 +1224,8 @@ internal fun WardrobeFilterDrawerContent(
         onDraftChange(draft.copy(paramFilter = next))
     Column(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 13.dp)
-            .padding(bottom = 20.dp),
+            .padding(horizontal = WenwenTokens.Wardrobe.pageMargin)
+            .padding(bottom = WenwenTokens.Spacing.pageMargin),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1251,16 +1246,16 @@ internal fun WardrobeFilterDrawerContent(
                 color = colors.textSecondary,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
         Column(
             modifier = Modifier.heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
         ) {
             DrawerSectionTitle("品类")
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
             ) {
                 WardrobeFilter.entries.forEach { item ->
                     WardrobeChip(
@@ -1272,8 +1267,8 @@ internal fun WardrobeFilterDrawerContent(
             }
             DrawerSectionTitle("季节")
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
             ) {
                 listOf(
                     Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER,
@@ -1298,8 +1293,8 @@ internal fun WardrobeFilterDrawerContent(
             }
             DrawerSectionTitle("色系")
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
             ) {
                 ColorFamily.entries.forEach { family ->
                     val selected = param.colorFamily == family
@@ -1340,8 +1335,8 @@ internal fun WardrobeFilterDrawerContent(
                 val selectedKey = draftParamSelectedKey(param, field)
                 DrawerSectionTitle(title)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
+                    verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
                 ) {
                     options.forEach { option ->
                         val selected = option.key == selectedKey
@@ -1362,8 +1357,8 @@ internal fun WardrobeFilterDrawerContent(
             }
             DrawerSectionTitle("排序")
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
+                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
             ) {
                 WardrobeSort.entries.forEach { item ->
                     WardrobeChip(
@@ -1374,9 +1369,9 @@ internal fun WardrobeFilterDrawerContent(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WardrobeChip(
@@ -1403,7 +1398,7 @@ private fun DrawerSectionTitle(title: String) {
             fontWeight = FontWeight.SemiBold,
         ),
         color = colors.accentCamel,
-        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+        modifier = Modifier.padding(top = WenwenTokens.Spacing.looseGap, bottom = WenwenTokens.Spacing.microGap),
     )
 }
 
@@ -1486,7 +1481,7 @@ private fun WardrobeChip(
     ) {
         Box(
             modifier = Modifier
-                .height(30.dp)
+                .height(WenwenTokens.Wardrobe.chipHeight)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(background)
                 .border(1.dp, if (selected) background else colors.iconBackground, WenwenTokens.Radius.capsule)
@@ -1495,7 +1490,7 @@ private fun WardrobeChip(
         ) {
             Text(
                 label,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
+                style = WenwenTokens.Typography.captionCompact.copy(fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
                 color = foreground,
                 maxLines = 1,
             )
@@ -1555,7 +1550,7 @@ private fun WardrobeItemCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Box(modifier = Modifier.padding(bottom = 5.dp)) {
+        Box(modifier = Modifier.padding(bottom = WenwenTokens.Spacing.badgeGap)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1586,7 +1581,7 @@ private fun WardrobeItemCell(
                             painterResource(R.drawable.ic_dress),
                             contentDescription = "${entry.name}照片暂不可用",
                             tint = colors.accentCamel,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                         )
                     }
                 }
@@ -1597,10 +1592,10 @@ private fun WardrobeItemCell(
                         style = WenwenTokens.Typography.labelLine,
                         color = colors.onImageBadge,
                         modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(6.dp)
+                            .padding(WenwenTokens.Spacing.inlineGap)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(colors.imageBadgeBackground)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.miniGap)
                             .semantics {
                                 contentDescription = "共 ${entry.photoCount} 张照片"
                             },
@@ -1640,7 +1635,7 @@ private fun WardrobeItemCell(
         }
         Text(
             entry.name,
-            style = WenwenTokens.Typography.caption.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+            style = WenwenTokens.Typography.itemName
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
@@ -1649,8 +1644,8 @@ private fun WardrobeItemCell(
         )
         Text(
             entry.detail,
-            modifier = Modifier.offset(y = (-1).dp),
-            style = WenwenTokens.Typography.label.copy(fontSize = 11.sp, lineHeight = 13.sp)
+            modifier = Modifier.offset(y = WenwenTokens.Wardrobe.detailTopOffset),
+            style = WenwenTokens.Typography.labelCompact
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,
@@ -1665,7 +1660,7 @@ private fun WardrobeSkeletonCell() {
     val colors = LocalWenwenColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
     ) {
         Box(
             modifier = Modifier
@@ -1801,22 +1796,22 @@ private fun WardrobePendingBanner(pendingCount: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
             .clickable { onClick() }
-            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = 12.dp)
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.cardGap)
             .semantics {
                 role = Role.Button
                 contentDescription = "有 $pendingCount 件待确认，点按去核对"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
         Icon(
             painterResource(R.drawable.ic_info),
             contentDescription = null,
             tint = colors.accentCamel,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(WenwenTokens.Size.iconMedium),
         )
         Text(
             "有 $pendingCount 件待确认，去核对标签",
@@ -1830,7 +1825,7 @@ private fun WardrobePendingBanner(pendingCount: Int, onClick: () -> Unit) {
             painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(WenwenTokens.Wardrobe.pendingChevronSize),
         )
     }
 }
@@ -1856,7 +1851,7 @@ private fun WardrobeDeleteBar(
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.primaryButton)
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.compactGap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
@@ -1898,7 +1893,7 @@ private fun DeleteBarAction(label: String, description: String, onClick: () -> U
         modifier = Modifier
             .height(WenwenTokens.Spacing.minTouchTarget)
             .clickable { onClick() }
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = WenwenTokens.Spacing.compactGap)
             .semantics {
                 role = Role.Button
                 contentDescription = description
@@ -1923,7 +1918,7 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.iconBackground)
-            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 8.dp),
+            .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.compactGap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
@@ -1938,7 +1933,7 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
                 modifier = Modifier
                     .height(WenwenTokens.Spacing.minTouchTarget)
                     .clickable { onRetry() }
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = WenwenTokens.Spacing.compactGap)
                     .semantics {
                         role = Role.Button
                         contentDescription = "重新读取衣橱"
