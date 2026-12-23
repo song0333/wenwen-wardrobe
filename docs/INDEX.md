@@ -35,6 +35,7 @@
 - UPDATE-CHANNEL.md：公开更新渠道、签名清单和应用内一键升级流程
 - visual-baseline.md：视觉基线流程
 - issue-391-component-pilot.md：LoadingIndicator 与 ButtonGroup 价值判定结论（Issue #391，两项 1.0 前不进主线）
+- evals/README.md：最小 Eval harness 影子回归集、12 张任务卡与 runner 口径（Issue #433）
 - REPO-STRUCTURE.md：仓库目录结构
 - AGENTS.md：仓内协作约定，入仓放根目录
 
