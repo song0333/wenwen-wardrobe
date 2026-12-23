@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -124,7 +122,7 @@ internal fun SettingsDetailScaffold(
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .padding(
                     top = 0.dp,
-                    bottom = if (primaryButtonText != null) 140.dp else 32.dp,
+                    bottom = if (primaryButtonText != null) WenwenTokens.Settings.scaffoldBottomPaddingWithButton else WenwenTokens.Settings.scaffoldBottomPadding,
                 ),
         ) {
             WenwenSecondaryHeader(title = title, subtitle = subtitle, onBack = onBack)
@@ -136,12 +134,12 @@ internal fun SettingsDetailScaffold(
                     .padding(
                         start = WenwenTokens.Spacing.pageMargin,
                         end = WenwenTokens.Spacing.pageMargin,
-                        bottom = 48.dp,
+                        bottom = WenwenTokens.Settings.primaryButtonBottomMargin,
                     )
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .height(WenwenTokens.Settings.primaryButtonHeight)
+                    .clip(WenwenTokens.Radius.capsule)
                     .background(
-                        colors.primaryButton.copy(alpha = if (primaryButtonEnabled) 1f else 0.4f),
+                        colors.primaryButton.copy(alpha = if (primaryButtonEnabled) 1f else WenwenTokens.Alpha.disabledContainer),
                     )
                     .clickable(
                         enabled = primaryButtonEnabled,
@@ -202,7 +200,7 @@ internal fun SettingsCardRow(
         else -> Modifier
     }
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp)
+        modifier.fillMaxWidth().heightIn(min = WenwenTokens.Settings.cardRowMinHeight)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.settingsCardSurface)
             .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
@@ -211,30 +209,26 @@ internal fun SettingsCardRow(
                 contentDescription = "$title，$description"
                 if (selected != null) this.selected = selected
             }
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.compactGap)
+            .alpha(if (enabled) 1f else WenwenTokens.Alpha.disabled),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {
             leadingContent()
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(WenwenTokens.Spacing.cardGap))
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.rowTitle,
                     color = colors.textPrimary,
                     overflow = TextOverflow.Visible,
                 )
                 if (showDot) {
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
                     Box(
-                        Modifier.size(7.dp).clip(RoundedCornerShape(50))
+                        Modifier.size(WenwenTokens.Settings.dotSize).clip(WenwenTokens.Radius.capsule)
                             .background(colors.accentPink)
                             .semantics { contentDescription = "有待处理提醒" },
                     )
@@ -242,7 +236,7 @@ internal fun SettingsCardRow(
             }
             Text(
                 description,
-                style = WenwenTokens.Typography.labelLine.copy(fontSize = 10.5.sp),
+                style = WenwenTokens.Typography.rowDescription,
                 color = colors.textSecondary,
                 overflow = TextOverflow.Visible,
             )
@@ -250,15 +244,15 @@ internal fun SettingsCardRow(
         if (switchChecked != null) {
             // 契约开关 44x24，蜜桃开、surface 底关，整行是触摸目标
             Box(
-                Modifier.size(width = 44.dp, height = 24.dp)
+                Modifier.size(width = WenwenTokens.Settings.switchWidth, height = WenwenTokens.Settings.switchHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(if (switchChecked) colors.accentPink else colors.settingsSegmentTrack)
-                    .padding(2.dp),
+                    .padding(WenwenTokens.Spacing.microGap),
             ) {
                 Box(
                     Modifier.align(
                         if (switchChecked) Alignment.CenterEnd else Alignment.CenterStart,
-                    ).size(20.dp).clip(WenwenTokens.Radius.capsule)
+                    ).size(WenwenTokens.Settings.switchThumbSize).clip(WenwenTokens.Radius.capsule)
                         .background(colors.settingsSwitchThumb),
                 )
             }
@@ -267,14 +261,14 @@ internal fun SettingsCardRow(
                 painter = painterResource(R.drawable.ic_check),
                 contentDescription = null,
                 tint = colors.accentCamel,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(WenwenTokens.Size.iconLarge),
             )
         } else if (showChevron) {
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
             )
         }
     }
@@ -290,7 +284,7 @@ internal fun SettingsFootnote(text: String) {
     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
     Text(
         text,
-        style = WenwenTokens.Typography.label.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
+        style = WenwenTokens.Typography.settingsFootnote,
         color = LocalWenwenColors.current.textSecondary,
     )
 }
@@ -301,7 +295,7 @@ internal fun SettingsStatusText(text: String) {
     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
     Text(
         text,
-        style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp, lineHeight = 17.sp),
+        style = WenwenTokens.Typography.bodyCompact,
         color = LocalWenwenColors.current.textPrimary,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
@@ -320,23 +314,23 @@ internal fun SettingsSmallButton(
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = text }
-            .alpha(if (enabled) 1f else 0.45f),
+            .alpha(if (enabled) 1f else WenwenTokens.Alpha.disabled),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp))
+            Modifier.heightIn(min = WenwenTokens.Settings.smallButtonMinHeight).clip(WenwenTokens.Settings.smallButtonRadius)
                 .background(if (filled) colors.chipSelected else colors.surface)
                 .border(
                     1.dp,
                     if (filled) colors.chipSelected else colors.bottomBarBorder,
-                    RoundedCornerShape(16.dp),
+                    WenwenTokens.Settings.smallButtonRadius,
                 )
-                .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = 6.dp),
+                .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.inlineGap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text,
-                style = WenwenTokens.Typography.caption.copy(fontSize = 12.sp),
+                style = WenwenTokens.Typography.labelLarge,
                 color = if (filled) colors.onChipSelected else colors.textPrimary,
                 maxLines = 1,
             )

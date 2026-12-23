@@ -186,6 +186,44 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 设置/共享组件字号语义档（Issue #490 第三波 E5，零差异同值
+        // 承接裸 copy）：行标题与说明、脚注、状态正文、小按钮与弹窗
+        // 正文行高各按 23-29 契约现值定版，不为凑档改字号行高。
+        val rowTitle = TextStyle(       // 设置卡行标题，13.5sp/18sp 半粗
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val rowDescription = TextStyle( // 设置卡行说明，10.5sp/14sp
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val settingsFootnote = TextStyle( // 设置页脚注，10.5sp/15sp
+            fontSize = 10.5.sp,
+            lineHeight = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val bodyCompact = TextStyle(    // 状态提示与长文正文，12sp/17sp
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val labelLarge = TextStyle(     // 小按钮文字，12sp
+            fontSize = 12.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val captionLine = TextStyle(    // 说明定版行高，13sp/20sp（升级弹窗正文）
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
         val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
             fontSize = 9.5.sp,
             fontFamily = FontFamily.SansSerif,
@@ -306,6 +344,35 @@ object WenwenTokens {
         const val stackBackLayer: Float = 0.55f    // 叠卡背层露边透明度
         const val badgeBackground: Float = 0.88f   // 大图角标胶囊底透明度，亮暗同值
         const val overlayBackground: Float = 0.94f // 大图上浮层胶囊底透明度：换一套进行中
+        // 设置/共享组件透明度档（Issue #490 第三波 E5，零差异同值）：
+        // 主按钮禁用只降底色 0.4，与整行禁用 disabled 0.45 分名；
+        // 演示角标蜜桃粉浅染 0.35。
+        const val disabledContainer: Float = 0.4f   // 主按钮禁用底色透明度，文字保持原色
+        const val demoBadgeBackground: Float = 0.35f // 演示角标蜜桃粉浅染底
+    }
+
+    // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
+    // 承接）：数值沿 09 设置页与 23-29 契约现值，组件特定尺寸
+    // 语义命名，不散写裸值；通用间距与图标尺寸仍取 Spacing/Size。
+    object Settings {
+        val pageMargin: Dp = 12.dp          // 09 设置内容卡边距，Header 边距 16 的登记差异
+        val headerContentGap: Dp = 27.dp    // 09 Header 到首个分组间距
+        val groupGap: Dp = 22.dp            // 09 分组之间间距
+        val groupTitleHeight: Dp = 17.dp    // 09 分组标题行高
+        val scaffoldBottomPadding: Dp = 32.dp // 详情页无主按钮时内容底部留白
+        val scaffoldBottomPaddingWithButton: Dp = 140.dp // 有悬浮主按钮时内容底部留白，防遮挡
+        val primaryButtonBottomMargin: Dp = 48.dp // 详情页悬浮主按钮底距（800 视口契约）
+        val primaryButtonHeight: Dp = 52.dp // 详情页悬浮主按钮高，圆角取 capsule 全圆
+        val cardRowMinHeight: Dp = 64.dp    // 设置卡行最小高，140% 字体随内容长高
+        val dotSize: Dp = 7.dp              // 设置卡行待处理粉点直径
+        val switchWidth: Dp = 44.dp         // 契约开关宽，整行是触摸目标
+        val switchHeight: Dp = 24.dp        // 契约开关高
+        val switchThumbSize: Dp = 20.dp     // 开关钮直径
+        val smallButtonMinHeight: Dp = 32.dp // 展开区小按钮视觉胶囊最小高，触摸区补 44
+        val smallButtonRadius = RoundedCornerShape(16.dp) // 小按钮圆角，高随内容长高不取全圆
+        val timeValueWidth: Dp = 48.dp      // 提醒时间步进数值宽，防位数跳动
+        val progressHeight: Dp = 4.dp       // 下载进度条高，圆角取 capsule 全圆
+        val feedbackInputHeight: Dp = 64.dp // 反馈输入框高
     }
 
     // 今日页组件几何（Issue #485 第三波 E1，零差异同值承接）：

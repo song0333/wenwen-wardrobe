@@ -51,6 +51,12 @@
 | label | 11sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
 | labelLine | 11sp/行高14 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） |
 | labelCompact | 11sp/行高13 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） |
+| rowTitle | 13.5sp/行高18 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） |
+| rowDescription | 10.5sp/行高14 | Normal | 无衬线 | 设置卡行说明（Issue #490） |
+| settingsFootnote | 10.5sp/行高15 | Normal | 无衬线 | 设置页脚注（Issue #490） |
+| bodyCompact | 12sp/行高17 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） |
+| labelLarge | 12sp | Normal | 无衬线 | 小按钮文字（Issue #490） |
+| captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） |
 | micro | 9.5sp | Normal | 无衬线 | 设计图小字 |
 | nano | 9sp | Normal | 无衬线 | 设计图更小字 |
 | headerPrimaryTitle | 24sp/行高30 | SemiBold | 衬线 | 一级 Header 标题左对齐（Issue #401 方案 C） |
@@ -70,7 +76,7 @@ Header 几何（Issue #401 方案 C，用户 2026-12-21 定版，令牌对象 We
 
 ## 组件尺寸
 
-primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconSmall 16（Issue #425 第三步片 0 图标小档，14dp 图标收敛目标）、iconMicro 10、iconMedium 18、iconLarge 20、touchLarge 48（Issue #485 图标与触摸档位）、iconStrokeWidth 1.8 圆头，单位 dp。今日组件几何 WenwenTokens.Today（Issue #485）：heroHeight 280、heroCardHeight 268、yesterdayCardHeight 88、stripThumbHeight 60、markerTopOffset 52、checkBadgeSize 15、badgeIconSize 13、placeholderIconSize 28、flyOutDistance 420。抽屉组件几何 WenwenTokens.Drawer：rowMinHeight 64、iconHolderSize 36。底栏描边 ringBorderWidth 2、粉点偏移 dotOffset 1。透明度语义档 WenwenTokens.Alpha（Issue #485）：disabled 0.45、iconTintBackground 0.45（同值分名）、stackBackLayer 0.55、badgeBackground 0.88、overlayBackground 0.94；演示图示内部明暗 alpha 属图示绘制不进令牌层，例外逐处登记在 PR。searchFieldHeight/smallSurface 33/12，设计图实测，PR #18 已改齐。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。
+primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconSmall 16（Issue #425 第三步片 0 图标小档，14dp 图标收敛目标）、iconMicro 10、iconMedium 18、iconLarge 20、touchLarge 48（Issue #485 图标与触摸档位）、iconStrokeWidth 1.8 圆头，单位 dp。今日组件几何 WenwenTokens.Today（Issue #485）：heroHeight 280、heroCardHeight 268、yesterdayCardHeight 88、stripThumbHeight 60、markerTopOffset 52、checkBadgeSize 15、badgeIconSize 13、placeholderIconSize 28、flyOutDistance 420。抽屉组件几何 WenwenTokens.Drawer：rowMinHeight 64、iconHolderSize 36。底栏描边 ringBorderWidth 2、粉点偏移 dotOffset 1。透明度语义档 WenwenTokens.Alpha（Issue #485）：disabled 0.45、iconTintBackground 0.45（同值分名）、stackBackLayer 0.55、badgeBackground 0.88、overlayBackground 0.94；设置/共享档（Issue #490）：disabledContainer 0.4（主按钮禁用底色，与整行禁用 0.45 分名）、demoBadgeBackground 0.35（演示角标浅染）。设置组件几何 WenwenTokens.Settings（Issue #490）：pageMargin 12、headerContentGap 27、groupGap 22、groupTitleHeight 17、scaffoldBottomPadding 32、scaffoldBottomPaddingWithButton 140、primaryButtonBottomMargin 48、primaryButtonHeight 52（圆角 capsule）、cardRowMinHeight 64、dotSize 7、switchWidth 44、switchHeight 24、switchThumbSize 20、smallButtonMinHeight 32、smallButtonRadius 16、timeValueWidth 48、progressHeight 4（圆角 capsule）、feedbackInputHeight 64，单位 dp；演示图示内部明暗 alpha 属图示绘制不进令牌层，例外逐处登记在 PR。searchFieldHeight/smallSurface 33/12，设计图实测，PR #18 已改齐。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。
 
 底栏 D2 加方案 A 定版（Issue #291）：栏高 64、底距 12、栏体总占用 76 不压缩，左右内缩 16，圆角 28，底栏图标本体 22，内容底部留白 92，单位 dp。四 Tab 五槽位均分栏宽，中间加号圆钮 56、凸起 8、加号本体 24、待确认粉点 10。选中态滑动药丸 56x52、圆角 26、滑动 160ms 跨加号淡出、按下缩放 0.95、选中放大 1.04、无 ripple、切换轻震动；只留药丸，蜜桃粉短线已移除（D5）。阴影用手工均匀阴影层，不用 Modifier.shadow（阴影透过半透明玻璃会留亮白横带，test.12 实测）；下移 3、模糊 6，亮色黑 8%、暗色黑 6%（Issue #145 真机反馈灰影过重，原下移 6、模糊 10、黑 16%）。只有 01 今日、02 衣橱、03 搭配、09 设置四个根页带底栏，二级页无底栏。
 

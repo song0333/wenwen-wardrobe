@@ -182,9 +182,9 @@ fun BackupSettingsScreen(
                     SettingsSmallButton("合并恢复", filled = true, onClick = {
                         onRestoreMerge(state.restoreConflicts)
                     })
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                     SettingsSmallButton("覆盖恢复", onClick = { confirmOverwrite = true })
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                     SettingsSmallButton("取消预览", onClick = onCancelRestorePreview)
                 }
             }
@@ -221,7 +221,7 @@ fun BackupSettingsScreen(
                         SettingsSmallButton("找回", filled = true, onClick = {
                             onRestoreRecycleItem(item.id)
                         })
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                         SettingsSmallButton("彻底删除", onClick = { purgeTarget = item })
                     }
                     SettingsRowGap()
@@ -377,16 +377,14 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
         Modifier.fillMaxWidth()
             .background(colors.settingsCardSurface, WenwenTokens.Radius.cardSmall)
             .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.cardGap),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             // 视觉标签与百分比只给眼睛看：滑杆 contentDescription/stateDescription
             // 已播报名称与当前值，重复节点会让 TalkBack 连读三遍（Issue #122b）。
             Text(
                 "内容字体大小",
-                style = WenwenTokens.Typography.caption.copy(
-                    fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.rowTitle,
                 color = colors.textPrimary,
                 modifier = Modifier.clearAndSetSemantics {},
             )
@@ -408,7 +406,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
                 activeTrackColor = colors.accentCamel,
                 inactiveTrackColor = colors.settingsSegmentTrack,
             ),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge)
                 .semantics {
                     contentDescription = "内容字体大小"
                     stateDescription = "$normalized%"
@@ -423,7 +421,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             Spacer(Modifier.weight(2f))
             Text("140%", style = WenwenTokens.Typography.label, color = colors.textSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         val contentScale = LocalContentFontScale.current
         Text(
             "米白针织开衫",

@@ -82,7 +82,7 @@ fun SettingsScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = WenwenTokens.Settings.pageMargin)
             .padding(bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding),
     ) {
         // 一级共享 Header：边距 16，内容卡片边距保留 12 登记差异，
@@ -91,10 +91,10 @@ fun SettingsScreen(
             title = "设置",
             subtitle = "外观 · 提醒 · 更新",
             modifier = Modifier.padding(
-                horizontal = WenwenTokens.Header.sideMargin - 12.dp,
+                horizontal = WenwenTokens.Header.sideMargin - WenwenTokens.Settings.pageMargin,
             ),
         )
-        Spacer(Modifier.height(27.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.headerContentGap))
 
         // 外观三档与减少动效开关只在 27 主题外观页，09 不再内嵌第二套（Issue #239）。
         Group("外观") {
@@ -105,7 +105,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.ThemeSettings) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         // 我的风格从衣橱网格移入设置（Issue #236），衣橱只管单品本身。
         Group("我的风格") {
@@ -116,7 +116,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.Style) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         // 每日提醒开关与时间只在 23 提醒页，09 只报摘要进二级页。
         Group("提醒") {
@@ -127,7 +127,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.ReminderSettings) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         // 备份、恢复、存储、回收站都在 26 页，09 只留一个入口，不四行同去一页。
         Group("数据") {
@@ -139,7 +139,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         Group("应用更新") {
             ValueRow("当前版本", version, demoValue = screenshotFixture != null)
@@ -152,7 +152,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.UpdateSettings) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         Group("关于") {
             ValueRow(
@@ -162,7 +162,7 @@ fun SettingsScreen(
                 onClick = { onNavigate(WenwenRoute.AboutSettings) },
             )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
         Group("更多设置") {
             ValueRow(
@@ -190,14 +190,14 @@ private fun Group(title: String, content: @Composable () -> Unit) {
             title,
             style = WenwenTokens.Typography.caption,
             color = colors.textSecondary,
-            modifier = Modifier.padding(start = 12.dp).height(17.dp),
+            modifier = Modifier.padding(start = WenwenTokens.Settings.pageMargin).height(WenwenTokens.Settings.groupTitleHeight),
         )
         Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         Column(
             Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.settingsCardSurface)
                 .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = WenwenTokens.Spacing.contentGap),
         ) { content() }
     }
 }
@@ -241,12 +241,12 @@ private fun ValueRow(
             )
         }
         if (chevron) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.Size.iconMedium),
             )
         }
     }

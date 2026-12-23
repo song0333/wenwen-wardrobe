@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 第三波 E5 设置/共享组件硬编码令牌收敛零差异（Issue #490）
+
+- 改了什么：E5 六文件（SettingsScreen/SettingsDetailCommon/ReminderUpdateAboutScreens/BackupThemeNotificationPrivacyScreens/SharedComponents/UpdateDialog）裸值零差异收敛，只补语义令牌改引用、数值不变。新增令牌：Typography.rowTitle 13.5/18 SemiBold、rowDescription 10.5/14、settingsFootnote 10.5/15、bodyCompact 12/17、labelLarge 12、captionLine 13/20；Alpha.disabledContainer 0.4（主按钮禁用底色，与整行禁用 disabled 0.45 分名）、demoBadgeBackground 0.35；Settings 组件几何 pageMargin 12、headerContentGap 27、groupGap 22、groupTitleHeight 17、scaffoldBottomPadding 32、scaffoldBottomPaddingWithButton 140、primaryButtonBottomMargin 48、primaryButtonHeight 52、cardRowMinHeight 64、dotSize 7、switchWidth 44、switchHeight 24、switchThumbSize 20、smallButtonMinHeight 32、smallButtonRadius 16、timeValueWidth 48、progressHeight 4、feedbackInputHeight 64。既有令牌承接：Spacing 小间距档与 cardGap/contentGap、Size.iconMedium/iconLarge/touchLarge、Radius.capsule（52 高主按钮原圆角 26 与 4 高进度条原圆角 2 均为半高全圆，同值）、Alpha.disabled 0.45（整行/小按钮禁用两处 .alpha 裸值一并收敛）；caption.copy(fontSize=13.sp) 四处与 caption 本体同值，删冗余 copy。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 71、sp 17、alpha copy 3，改后 dp 9（1.dp 发丝线 5 处、0.dp 3 处、UpdateDialog 正文 heightIn 上限 320dp 1 处）、sp 0、alpha copy 裸值 0，逐处例外登记在 PR 描述；离群改值本片不做，留改值清单后续单独 PR。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
+- 为什么改：第三波全部硬编码统一令牌（父项 #324），先零差异片把数值锁进语义令牌，改值与零差异严格分开，避免改观感混进收敛 PR。
+- 影响页面：09 设置、23-29 设置详情、共享组件、升级弹窗；数值不变，视觉零差异。合入不发版。
+- 谁确认：用户 2026-12-23 确认第三波 1.0 前推进并批准执行 E5；映射表与终审经 codex 独立会话。
+- 关联 PR：本 PR（Closes #490、Refs #324）。
+
 ## 2026-12-23 第三波 E1 今日/导航/底栏硬编码令牌收敛零差异（Issue #485）
 
 - 改了什么：E1 七文件（TodayScreen/TodayArtwork/WenwenApp/WenwenBottomBar/WenwenPrimaryHeader/AddEntryDrawer/WenwenInsets）裸值零差异收敛，只补语义令牌改引用、数值不变。新增令牌：Typography.labelCompact 11/13；Spacing 小间距 microGap 2、tinyGap 4、badgeGap 5、inlineGap 6、compactGap 8、looseGap 10；Radius.sheetTop 28；Size.iconMicro 10、iconMedium 18、iconLarge 20、touchLarge 48；Alpha.disabled 0.45、iconTintBackground 0.45（同值分名）、stackBackLayer 0.55、badgeBackground 0.88、overlayBackground 0.94；Today 组件几何 heroHeight 280、heroCardHeight 268、yesterdayCardHeight 88、stripThumbHeight 60、markerTopOffset 52、checkBadgeSize 15、badgeIconSize 13、placeholderIconSize 28、flyOutDistance 420；Drawer.rowMinHeight 64、iconHolderSize 36；Header.subtitleDotSize 5；BottomBar.ringBorderWidth 2、dotOffset 1。既有令牌承接：cardGap 12、contentGap 16、minTouchTarget 44、secondaryButtonHeight 48、iconGrid 24、iconSmall 16、smallSurface 12。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 111、sp 1、alpha 15，改后 dp 6（1.dp 发丝线 5 处、0.dp 1 处）、sp 0、字面 alpha 8 处全在 TodayArtwork 演示图示内部明暗（另 1 处变量 alpha），逐处例外登记在 PR 描述；离群改值本片不做，留改值清单后续单独 PR。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
