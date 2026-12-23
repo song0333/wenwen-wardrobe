@@ -1248,7 +1248,7 @@ internal fun WardrobeFilterDrawerContent(
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
         Column(
-            modifier = Modifier.heightIn(max = 520.dp)
+            modifier = Modifier.heightIn(max = WenwenTokens.Wardrobe.filterDrawerMaxHeight)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
         ) {

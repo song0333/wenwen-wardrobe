@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 第三波 E6 全仓扫描与例外登记收口（Issue #491）
+
+- 改了什么：全仓复跑审计 ui/theme 外裸值，违规清零；heightIn 上限最后两处收敛（Wardrobe.filterDrawerMaxHeight 520、Update.notesMaxHeight 320，数值不变）；新增 scripts/token-audit.py 与自测防回潮，例外与行为常量口径登记 docs/TOKEN-AUDIT.md（1.dp 发丝线 58、0.dp 10、图示 alpha 8、alpha 公式 4、delay 业务时序 9、aspectRatio 4）。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
+- 为什么改：第三波收口（父项 #324），裸值归零或例外逐处登记。
+- 影响页面：衣橱筛选抽屉、升级弹窗限高引用；数值不变。合入不发版。
+- 谁确认：用户 2026-12-23 批准继续推进；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #491、Refs #324）。
+
 ## 2026-12-23 第三波 E4b 试穿硬编码令牌收敛零差异（Issue #489）
 
 - 改了什么：E4b 六文件（TryOnConfigImportUi/TryOnScreen/TryOnResultFullscreen/TryOnStatusZone/PersonPhotoPreview/TryOnSemiAutoUi）裸值零差异收敛，数值不变。新增 TryOn 组件几何与字号/透明度档按现值承接。扫描计数：改前 dp 96、sp 28、alpha 4，改后 dp 4（1.dp 发丝线）、sp 0、alpha 0。截图基准不重录。

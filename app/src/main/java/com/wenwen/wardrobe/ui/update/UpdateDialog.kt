@@ -124,7 +124,7 @@ fun UpdateDialogCard(
             // 容器带语义说明可滚动；短日志不撑高。
             Column(
                 Modifier
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = WenwenTokens.Update.notesMaxHeight)
                     .verticalScroll(rememberScrollState())
                     .semantics { contentDescription = "升级详情，可上下滑动看全文" },
             ) {

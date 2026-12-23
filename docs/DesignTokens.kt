@@ -675,6 +675,7 @@ object WenwenTokens {
         val chipHeight: Dp = 30.dp          // 筛选胶囊视觉高，触摸区外层补 minTouchTarget 44
         val detailTopOffset: Dp = (-1).dp   // 网格单品副信息上移贴合单品名
         val pendingChevronSize: Dp = 15.dp  // 待确认横幅右箭头本体
+        val filterDrawerMaxHeight: Dp = 520.dp // 筛选抽屉内容限高（Issue #491 E6）
     }
 
     // 长按预览组件几何（Issue #486 第三波 E2 第一片，零差异同值）。
@@ -1083,5 +1084,10 @@ object WenwenTokens {
         val statusIconSize: Dp = 18.dp
         val personPhotoPreviewDialogHeight: Dp = 320.dp
         val tryOnConsentContentMax: Dp = 420.dp
+    }
+
+    // Update 组件几何（Issue #491 第三波 E6，零差异同值承接）
+    object Update {
+        val notesMaxHeight: Dp = 320.dp // 升级详情正文滚动容器限高
     }
 }
