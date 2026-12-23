@@ -198,16 +198,15 @@ class FavoritesHostScreenTest {
         setHost(items, outfits)
         waitForText("我的搭配")
         composeRule.onNodeWithContentDescription("我的搭配").performClick()
-        // 试穿页展示所选收藏套的真实单品，不拿今日搭配顶替；
-        // 两件套分解视图不崩。
+        // 试穿页单线展示所选收藏套（Issue #525）：确认区加单品条，
+        // 不拿今日搭配顶替，两件套不崩。
         waitForText("还没配置好，配好就能生成试穿图")
         composeRule.onNodeWithText("直筒裤").assertExists()
         composeRule.onAllNodesWithText("奶白针织").fetchSemanticsNodes()
             .isNotEmpty().let { assertTrue(it) }
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
-        // 切到上身段：没有上身图拼本套真实单品网格，
-        // 不画图示冒充试穿（Issue #233），标题胶囊已删除（#420 片 2）。
-        composeRule.onNodeWithText("上身").performClick()
+        // 无分段切换（Issue #525）：没有上身图不冒充试穿，
+        // 状态区直接给去配置主动作。
         waitForText("去配置")
     }
 

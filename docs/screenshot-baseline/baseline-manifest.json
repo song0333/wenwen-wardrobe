@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 192,
-  "coreGateCount": 64,
+  "expectedImageCount": 190,
+  "coreGateCount": 62,
   "environment": {
     "sdk": 34,
     "qualifiers": "en-rUS-w361dp-h800dp-port-mdpi",
@@ -1742,6 +1742,32 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/tryon-confirm-dark.png",
+      "producer": "ScreenshotTest.tryOnConfirmDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "issue-525",
+      "sha256": "bdb4c3b4f1d68051656b3ef8a2f9efdb5bfd0fc62578bebb263752f40d2d5cf4",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-confirm-light.png",
+      "producer": "ScreenshotTest.tryOnConfirmLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "issue-525",
+      "sha256": "63eb8b6ee5ea8aab53c4598e1999385faa14755a9f638bc9ddab88a86100ec95",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/tryon-consent-dark.png",
       "producer": "ScreenshotTest.tryOnConsentDialogDark",
       "group": "试穿",
@@ -1778,7 +1804,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "73c23db4de32154eda314e9d6bb005bedbb0a738f0e29b9a7bbb8ac9ebb2b987",
+      "sha256": "ce6fa11ee74aadbb629a258cf508dba466f7ed065de2c7ae7b9bae01eace0c0b",
       "width": 361,
       "height": 800
     },
@@ -1791,7 +1817,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "825f434bd425b304175c96b26e86fe94e54ff40f330a69464e4e06c6ac81c30f",
+      "sha256": "88c4554981f1394c0066f40fe652bbd0de2e07628771fa8227d5585756e53728",
       "width": 361,
       "height": 800
     },
@@ -1803,7 +1829,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "7b516156159c541934d8cf51107425a62eafade518d4a0f18644700e64a16bf1",
+      "sha256": "447d38f3d29fe4a4475f5632ad3347a01cf8f1e46abc127cbf36190eb0987e04",
       "width": 361,
       "height": 800
     },
@@ -1815,7 +1841,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "2e0d7aac77e418593751c8a91a487b7ba40c53c3870ff4f83b9a3e339fd85900",
+      "sha256": "0b497902601cbc6b0d39620e4b71f85e7829d310105c28e2f9ee26844e519dd0",
       "width": 361,
       "height": 800
     },
@@ -1842,65 +1868,13 @@
       "height": 800
     },
     {
-      "path": "app/src/test/screenshots/tryon-exploded-dark.png",
-      "producer": "ScreenshotTest.tryOnExplodedDark",
-      "group": "试穿",
-      "theme": "dark",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing",
-      "sha256": "ca7fa0955b2c3b426ffbdb1a224c2dff53500ecec038aad9e59bdf8c5c55a19c",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded-light.png",
-      "producer": "ScreenshotTest.tryOnExplodedLight",
-      "group": "试穿",
-      "theme": "light",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing",
-      "sha256": "2be44068aa61d1383e0a094627afdbd1ddbc431bc114a5754e3bb895b1d94185",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded4-dark.png",
-      "producer": "ScreenshotTest.tryOnExploded4Dark",
-      "group": "试穿",
-      "theme": "dark",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing",
-      "sha256": "d5698e1075c846f5f3bb2531fb12bff57b59c809c6ebfb9caddeba97c7fdd21d",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/tryon-exploded4-light.png",
-      "producer": "ScreenshotTest.tryOnExploded4Light",
-      "group": "试穿",
-      "theme": "light",
-      "riskTags": [
-        "core-gate"
-      ],
-      "origin": "existing",
-      "sha256": "73647e797f10cdf179131d09cd78a750c680e8809511d8bef3c4f7b2403ee0ef",
-      "width": 361,
-      "height": 800
-    },
-    {
       "path": "app/src/test/screenshots/tryon-failed-dark.png",
       "producer": "ScreenshotTest.tryOnFailedDark",
       "group": "试穿",
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "1ae332c693d6af74446e53f3a0757b2e48c9e0846e5d98cf86a43e9c8a6fd7ae",
+      "sha256": "aaf4f0eca4a58fc3100ab58ffc4c2fea44fe9b9b9181d01e1c02de2957725e32",
       "width": 361,
       "height": 800
     },
@@ -1911,7 +1885,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "e9703090382f1e8858bb5d24613e5419b5b14483b9f9276bb177c31d0def197f",
+      "sha256": "a6dbcd1d4e6c68cad88f47ef6fea37279abc4e83f2ba16922a00ceb06f20ab95",
       "width": 361,
       "height": 800
     },
@@ -1950,7 +1924,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "d9946283220b65c2e591379fb7b86d83559cb1fa672c48535c43adf305efaad6",
+      "sha256": "e431af697aaf74c8a319da842134afa74f9948a93c3abde9aba814a2be830daa",
       "width": 361,
       "height": 800
     },
@@ -1965,7 +1939,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "807774cb684f5696cf7df1c7f0e2aea40320c2e701b1fcbcb517902271b53f70",
+      "sha256": "524ba7c86c9b6e71640f794eec6715e6f887f3db3104319d36fdd42acffc38a4",
       "width": 361,
       "height": 800
     },
@@ -2001,7 +1975,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "8717e57b2d20919290ac67fb9cbc1563d7d61517a81eeb603d04fa1756e0e8ae",
+      "sha256": "1427dda214cb3dbac11952e382f07b37531d0fd2d3f1c3271a66716bbe6ed705",
       "width": 361,
       "height": 800
     },
@@ -2013,7 +1987,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "6bec50203955a01ba5c129edc8e9e56eddbf799b3524627a6343e4960f70858a",
+      "sha256": "8440034dc00b645e172bad0162b1f4658e3b39fef4fdaec9fbe9eaff9e7fdcb6",
       "width": 361,
       "height": 800
     },
@@ -2049,7 +2023,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "f245a6ec4f04da3022d2bb549c22689e3ab68cc0e39a7c56ce8e257d5e45abe8",
+      "sha256": "e3e050530c666e54d9fc5f0c8ce3097488b505f4fb989e968011346fcb7d548a",
       "width": 361,
       "height": 800
     },
@@ -2061,7 +2035,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "dc10b99b0807df449e1c72ab50ff8e55d569df5eae288babf299af5ee31923f3",
+      "sha256": "d97cc7143bc62b2605df824d7fd40abfa0bbae8c85569539548cf7523af80dc4",
       "width": 361,
       "height": 800
     },

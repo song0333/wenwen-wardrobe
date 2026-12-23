@@ -11,20 +11,15 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 
-/** 试穿页两段（Issue #368）：上身看真人效果，分解看单品网格。图层段已整合进分解。 */
-enum class TryOnViewMode(val label: String) {
-    ON_BODY("上身"),
-    EXPLODED("分解"),
-}
-
 /**
- * 搭配页试穿入口状态（Issue #437）：label 与落地 tab 严格一致。
- * 只认真实结果文件与真实请求记录，不用乐观标记冒充已完成。
+ * 搭配页试穿入口状态（Issue #437）：label 只认真实结果文件与
+ * 真实请求记录，不用乐观标记冒充已完成。试穿页单线（Issue #525）：
+ * 确认→生成中→上身大图，入口不再带落地分段。
  */
-enum class TryOnEntryState(val label: String, val landing: TryOnViewMode) {
-    TRY_THIS("试穿这套", TryOnViewMode.EXPLODED),
-    GENERATING("生成中·看进度", TryOnViewMode.EXPLODED),
-    VIEW_RESULT("看上身效果", TryOnViewMode.ON_BODY),
+enum class TryOnEntryState(val label: String) {
+    TRY_THIS("试穿这套"),
+    GENERATING("生成中·看进度"),
+    VIEW_RESULT("看上身效果"),
 }
 
 fun tryOnEntryState(hasResult: Boolean, hasActiveRecord: Boolean): TryOnEntryState =
@@ -34,8 +29,8 @@ fun tryOnEntryState(hasResult: Boolean, hasActiveRecord: Boolean): TryOnEntrySta
         else -> TryOnEntryState.TRY_THIS
     }
 
-/** 旧保存态图层段名（Issue #368）：恢复时映射到分解，不崩不丢搭配。 */
-const val LEGACY_LAYERS_SEGMENT: String = "LAYERS"
+/** 旧保存态单线归一值（Issue #525）：旧分段值一律归一到它，不崩不丢搭配。 */
+const val TRY_ON_SINGLE_LINE_SEGMENT: String = "ON_BODY"
 
 /** 外到内排序档位：外层、内搭与连衣裙、下装、鞋履、配饰，缺失品类排最后。 */
 fun tryOnLayerOrder(category: Category?): Int = when (category) {
@@ -47,12 +42,12 @@ fun tryOnLayerOrder(category: Category?): Int = when (category) {
     Category.OTHER, null -> 5
 }
 
-/** 分解排列按外到内，同层保持搭配原序（稳定排序）。 */
+/** 单品条排列按外到内，同层保持搭配原序（稳定排序）。 */
 fun sortedTryOnItems(items: List<TodayItem>): List<TodayItem> =
     items.sortedBy { tryOnLayerOrder(it.category) }
 
 /**
- * 分解格稳定 key（Issue #385）：有业务 id 用 id；演示单品 id 可为空，
+ * 单品条稳定 key（Issue #385）：有业务 id 用 id；演示单品 id 可为空，
  * 用内容身份（名称/细节/种类/品类/照片哈希）兜底，不用排序后下标，
  * 重排后同一件仍是同一个 key。内容完全相同的多件按原序出现次序区分，
  * 它们彼此不可分辨，次序只保证 key 唯一。返回值与入参同序同长。
@@ -74,23 +69,6 @@ fun tryOnItemKeys(items: List<TodayItem>): List<String> {
         seen[base] = occurrence + 1
         if (occurrence == 0) base else "$base#$occurrence"
     }
-}
-
-/**
- * 单品自适应网格行规则（Issue #420 片 2）：返回值是每行件数。
- * 1 件大图、2 件并排、3 件有外层上 1 下 2 无外层上 2 下 1、
- * 4 件 2x2、5 件上 2 下 3、6 件 3x2；7 件以上返回空，
- * 页面改走展示区内滚动小图网格，主按钮与状态区固定底部。
- */
-fun tryOnGridRows(itemCount: Int, hasOuter: Boolean): List<Int> = when {
-    itemCount <= 0 -> emptyList()
-    itemCount == 1 -> listOf(1)
-    itemCount == 2 -> listOf(2)
-    itemCount == 3 -> if (hasOuter) listOf(1, 2) else listOf(2, 1)
-    itemCount == 4 -> listOf(2, 2)
-    itemCount == 5 -> listOf(2, 3)
-    itemCount == 6 -> listOf(3, 3)
-    else -> emptyList()
 }
 
 /** 主按钮文案与可用态，只认状态契约。 */
@@ -144,7 +122,7 @@ fun tryOnStatusZoneModel(
         return TryOnStatusZoneModel(
             statusText = if (legacySlowHint) "还在生成，稍等一下…" else "生成中",
             primary = TryOnPrimaryAction(
-                "生成中…", "好了会切到上身图给你看", false,
+                "生成中…", "好了会显示上身图", false,
             ),
             showCancel = true,
             activeDot = true,
@@ -166,7 +144,7 @@ fun tryOnStatusZoneModel(
         null, TryOnPagePhase.READY -> TryOnStatusZoneModel(
             statusText = "可以生成这套的上身效果",
             primary = TryOnPrimaryAction(
-                "上身试穿", "好了会切到上身图给你看", true,
+                "开始试穿", "好了会显示上身图", true,
             ),
         )
         TryOnPagePhase.NOT_CONFIGURED -> TryOnStatusZoneModel(
@@ -182,7 +160,7 @@ fun tryOnStatusZoneModel(
         TryOnPagePhase.NOT_CONSENTED -> TryOnStatusZoneModel(
             statusText = state.statusLabel,
             primary = TryOnPrimaryAction(
-                "上身试穿", "先看清照片会发到哪里", true,
+                "开始试穿", "先看清照片会发到哪里", true,
             ),
         )
         TryOnPagePhase.NO_PERSON_PHOTO -> TryOnStatusZoneModel(
@@ -208,7 +186,7 @@ fun tryOnStatusZoneModel(
             TryOnStatusZoneModel(
                 statusText = "已发送，排队中",
                 primary = TryOnPrimaryAction(
-                    "排队中…", "好了会切到上身图给你看", false,
+                    "排队中…", "好了会显示上身图", false,
                 ),
                 showCancel = true,
                 showRefresh = true,
@@ -219,7 +197,7 @@ fun tryOnStatusZoneModel(
         TryOnPagePhase.GENERATING -> TryOnStatusZoneModel(
             statusText = "生成中",
             primary = TryOnPrimaryAction(
-                "生成中…", "好了会切到上身图给你看", false,
+                "生成中…", "好了会显示上身图", false,
             ),
             showCancel = true,
             showRefresh = true,
@@ -265,7 +243,7 @@ fun tryOnStatusZoneModel(
             TryOnStatusZoneModel(
                 statusText = "已取消",
                 primary = TryOnPrimaryAction(
-                    "上身试穿", "可以重新发送", state.canSubmitNew,
+                    "开始试穿", "可以重新发送", state.canSubmitNew,
                 ),
             )
         }
@@ -283,7 +261,7 @@ fun tryOnCanCancel(state: TryOnPageState?): Boolean =
 
 /**
  * 试穿图生成状态。定版口径：30 秒提示仍在生成，60 秒超时转失败。
- * 生成失败保留分解视图和已选单品，不丢搭配；取消回到生成前状态。
+ * 生成失败保留确认区和已选单品，不丢搭配；取消回到生成前状态。
  */
 sealed interface TryOnGenerationState {
     /** 已有试穿图，可以直接看上身效果。 */
@@ -295,7 +273,7 @@ sealed interface TryOnGenerationState {
         val showSlowHint: Boolean get() = elapsedSeconds >= SLOW_HINT_SECONDS
     }
 
-    /** 生成失败。界面保留分解视图，并给重试入口。 */
+    /** 生成失败。界面保留确认区与单品条，并给重试入口。 */
     data class Failed(val message: String) : TryOnGenerationState
 
     companion object {
@@ -310,9 +288,8 @@ sealed interface TryOnUiState {
 
     data class Content(
         val outfits: List<TodayOutfit>,
-        /** 没有本人照片时用默认模特图，并提示可以上传，上传不挡使用。 */
+        /** 没有本人照片时确认区诚实占位，并提示可以上传，上传不挡使用。 */
         val hasPersonalPhoto: Boolean = false,
-        val initialMode: TryOnViewMode = TryOnViewMode.ON_BODY,
         val initialGeneration: TryOnGenerationState = TryOnGenerationState.Ready,
     ) : TryOnUiState
 }
@@ -320,29 +297,26 @@ sealed interface TryOnUiState {
 /**
  * 试穿页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 就穿这套和换一套的规则与今日页一致，复用 TodayController。
- * 真人试穿只在定版时生成：分段切换只换大图区，不重新生成；
- * 换一套不自动生成新试穿图，先看分解，点就穿这套定版后才生成。
+ * 试穿单线（Issue #525）：确认→生成中→上身大图，无分段切换；
+ * 换一套不自动生成新试穿图，先确认单品，点就穿这套定版后才生成。
  */
 class TryOnController(
     outfits: List<TodayOutfit>,
-    initialMode: TryOnViewMode = TryOnViewMode.ON_BODY,
     initialGeneration: TryOnGenerationState = TryOnGenerationState.Ready,
 ) {
     private val today = TodayController(outfits)
 
-    var mode: TryOnViewMode = initialMode
-        private set
     var generation: TryOnGenerationState = initialGeneration
         private set
 
     /**
      * 当前套有没有试穿图。Ready 只表示没在生成，不等于有图：
-     * 换套后回到 Ready 但新套还没生成，手动切到上身段定版也不能跳过生成。
+     * 换套后回到 Ready 但新套还没生成，定版也不能跳过生成。
      * 初始 Ready 表示初始套已有图；生成成功才置真，取消和失败不改变它。
      */
     private var hasTryOnImage: Boolean = initialGeneration is TryOnGenerationState.Ready
 
-    /** 真正发起生成的次数。分段切换和换一套都不该让它增加。 */
+    /** 真正发起生成的次数。换一套不该让它增加。 */
     var generationCount: Int = 0
         private set
 
@@ -356,21 +330,15 @@ class TryOnController(
     val canSwap: Boolean get() = today.canSwap
     val isGenerating: Boolean get() = generation is TryOnGenerationState.Generating
 
-    /** 切换上身、分解。只换大图区，单品横条不变，也不重新生成。 */
-    fun selectMode(mode: TryOnViewMode) {
-        this.mode = mode
-    }
-
     /**
      * 换下一套。规则和今日页一致：换完提示就这几套并保留当前套，
-     * 已确认后不能再换。换套不自动生成试穿图，回到分解先看单品，
+     * 已确认后不能再换。换套不自动生成试穿图，回到确认区先看单品，
      * 等点就穿这套定版时再生成。
      */
     fun swap(): Boolean {
         if (isGenerating) return false
         val swapped = today.advance()
         if (swapped) {
-            mode = TryOnViewMode.EXPLODED
             generation = TryOnGenerationState.Ready
             hasTryOnImage = false
         }
@@ -406,33 +374,30 @@ class TryOnController(
     }
 
     /**
-     * 推进生成计时。满 60 秒转失败，并切到分解视图保留单品。
+     * 推进生成计时。满 60 秒转失败，保留确认区与单品。
      * 离开页面后生成完成或失败，回来直接显示结果，状态存在这里不丢。
      */
     fun advanceGeneration(seconds: Int) {
         val current = generation as? TryOnGenerationState.Generating ?: return
         val elapsed = current.elapsedSeconds + seconds
         generation = if (elapsed >= TryOnGenerationState.TIMEOUT_SECONDS) {
-            mode = TryOnViewMode.EXPLODED
-            TryOnGenerationState.Failed("生成超时，先看分解图，稍后再重试。")
+            TryOnGenerationState.Failed("生成超时，先看本套单品，稍后再重试。")
         } else {
             TryOnGenerationState.Generating(elapsedSeconds = elapsed)
         }
     }
 
-    /** 生成完成。回到上身段看真人效果。 */
+    /** 生成完成。单线直接显示上身大图。 */
     fun completeGeneration() {
         if (!isGenerating) return
         hasTryOnImage = true
         generation = TryOnGenerationState.Ready
-        mode = TryOnViewMode.ON_BODY
     }
 
-    /** 生成失败。保留分解视图和已选单品，给重试入口。 */
-    fun failGeneration(message: String = "试穿图没生成成功，先看分解图。") {
+    /** 生成失败。保留确认区和已选单品，给重试入口。 */
+    fun failGeneration(message: String = "试穿图没生成成功，先看本套单品。") {
         if (!isGenerating) return
         generation = TryOnGenerationState.Failed(message)
-        mode = TryOnViewMode.EXPLODED
     }
 
     /** 取消生成，回到生成前的状态，旧图保留。 */
@@ -441,9 +406,9 @@ class TryOnController(
         generation = TryOnGenerationState.Ready
     }
 
-    /** 保存分段与生成状态快照（Issue #188），生成中只记种类不记计时。 */
+    /** 保存生成状态快照（Issue #188），生成中只记种类不记计时。 */
     fun snapshot(): TryOnSavedState = TryOnSavedState(
-        segment = mode.name,
+        segment = TRY_ON_SINGLE_LINE_SEGMENT,
         outfitId = current.id.takeIf { it.isNotBlank() },
         outfitItemIds = current.items.map { it.id }.filter { it.isNotBlank() }.toSet(),
         generationKind = when (generation) {
@@ -455,16 +420,13 @@ class TryOnController(
     )
 
     /**
-     * 从快照恢复（Issue #188）：分段原样恢复；生成中进程被杀后没有任务在跑，
-     * 落可重试失败态并切分解视图，不恢复成永久转圈；手动队列请求状态以
-     * 队列存储为准，本快照不双写。套 id 对不上当前套时只恢复分段。
+     * 从快照恢复（Issue #188）：旧分段值已在 validated 归一单线，
+     * 这里不解释分段；生成中进程被杀后没有任务在跑，落可重试失败态，
+     * 不恢复成永久转圈；手动队列请求状态以队列存储为准，本快照不双写。
+     * 套 id 对不上当前套时不恢复生成状态。
      */
     fun restoreSavedState(saved: TryOnSavedState) {
         val valid = saved.validated() ?: return
-        mode = when (valid.segment) {
-            LEGACY_LAYERS_SEGMENT -> TryOnViewMode.EXPLODED
-            else -> TryOnViewMode.entries.firstOrNull { it.name == valid.segment } ?: mode
-        }
         if (valid.outfitId != null && valid.outfitId != current.id) return
         if (valid.outfitId == null && valid.outfitItemIds.isNotEmpty() &&
             valid.outfitItemIds != current.items.map { it.id }.toSet()
@@ -472,15 +434,14 @@ class TryOnController(
         when (valid.generationKind) {
             TryOnSavedState.KIND_GENERATING -> {
                 generation = TryOnGenerationState.Failed(
-                    "上次生成中断了，先看分解图，点重试再生成。",
+                    "上次生成中断了，先看本套单品，点重试再生成。",
                 )
-                mode = TryOnViewMode.EXPLODED
             }
             TryOnSavedState.KIND_FAILED -> {
                 generation = TryOnGenerationState.Failed(
-                    valid.failureMessage ?: "试穿图没生成成功，先看分解图。",
+                    valid.failureMessage?.replace("先看分解图", "先看本套单品")
+                    ?: "试穿图没生成成功，先看本套单品。",
                 )
-                mode = TryOnViewMode.EXPLODED
             }
             else -> Unit
         }
@@ -494,12 +455,13 @@ class TryOnController(
 }
 
 /**
- * 试穿可保存状态（Issue #188）。只存分段、套 id 与生成种类；
+ * 试穿可保存状态（Issue #188）。segment 只为兼容旧保存态的
+ * 位置与 schema 保留（Issue #525），值恒归一单线、不再解释；
  * 生成中不持久化为加载中，恢复映射可重试失败；手动队列不双写。
  */
 data class TryOnSavedState(
     val schemaVersion: Int = 1,
-    val segment: String = TryOnViewMode.ON_BODY.name,
+    val segment: String = TRY_ON_SINGLE_LINE_SEGMENT,
     val outfitId: String? = null,
     val outfitItemIds: Set<String> = emptySet(),
     val generationKind: String = KIND_READY,
@@ -514,15 +476,11 @@ data class TryOnSavedState(
     }
 }
 
-/** 恢复校验：未知 schema 整份回退；未知分段回上身，未知种类回就绪。 */
+/** 恢复校验：未知 schema 整份回退；旧分段值恒归一单线，未知种类回就绪。 */
 fun TryOnSavedState.validated(): TryOnSavedState? {
     if (schemaVersion != 1) return null
     return copy(
-        segment = when (segment) {
-            LEGACY_LAYERS_SEGMENT -> TryOnViewMode.EXPLODED.name
-            else -> TryOnViewMode.entries.firstOrNull { it.name == segment }?.name
-                ?: TryOnViewMode.ON_BODY.name
-        },
+        segment = TRY_ON_SINGLE_LINE_SEGMENT,
         outfitId = outfitId?.takeIf { it.isNotBlank() },
         outfitItemIds = outfitItemIds.filter { it.isNotBlank() }.toSet(),
         generationKind = generationKind.takeIf {
@@ -561,3 +519,65 @@ val TryOnSavedStateSaver: Saver<TryOnSavedState, Any> = listSaver(
         }.getOrNull() ?: TryOnSavedState()
     },
 )
+
+/**
+ * 结果未查看红点边沿（Issue #438/#525 终审）：只在完成记录对应
+ * 的图片 bitmap 实际显示时记 seen。进页已完成记一次；换套到已有
+ * 结果的套不记，且跨解码等待保留换套身份，bitmap 迟到也不误清；
+ * 同套新完成（身份不同于换套时已存在的候选）记一次。
+ * candidateKey 是当前套已完成记录身份（不看 bitmap），
+ * visibleKey 是该身份图片已实际显示时的同一身份，否则为空。
+ */
+class TryOnResultSeenTracker {
+    private var initialized = false
+    private var previousOutfitId: String? = null
+    private var lastSeenKey: String? = null
+    private var suppressedKey: String? = null
+    private var suppressPending = false
+
+    /**
+     * 返回需要记 seen 的身份，无则返回空。sourceExists 是当前套
+     * 已有结果图来源（已保存照片或导入结果）：换套时来源已在但
+     * 记录身份异步未到，先挂 suppressPending，身份晚到仍抑制。
+     */
+    fun onFrame(
+        outfitId: String,
+        candidateKey: String?,
+        visibleKey: String?,
+        sourceExists: Boolean = false,
+    ): String? {
+        if (!initialized) {
+            initialized = true
+            previousOutfitId = outfitId
+            if (visibleKey != null) {
+                lastSeenKey = visibleKey
+                return visibleKey
+            }
+            return null
+        }
+        if (previousOutfitId != outfitId) {
+            previousOutfitId = outfitId
+            // 换套进入：该套已存在的完成身份不记 seen，bitmap
+            // 迟到时凭 suppressedKey 继续抑制；新完成身份不同则记。
+            suppressedKey = candidateKey
+            suppressPending = sourceExists && candidateKey == null
+            if (visibleKey != null) {
+                lastSeenKey = visibleKey
+            }
+            return null
+        }
+        if (suppressPending && candidateKey != null) {
+            suppressedKey = candidateKey
+            suppressPending = false
+        }
+        if (visibleKey == null || visibleKey == lastSeenKey) return null
+        if (visibleKey == suppressedKey) {
+            lastSeenKey = visibleKey
+            suppressedKey = null
+            return null
+        }
+        lastSeenKey = visibleKey
+        suppressedKey = null
+        return visibleKey
+    }
+}

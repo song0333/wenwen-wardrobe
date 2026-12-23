@@ -4,15 +4,14 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.tryon.TryOnSavedState
-import com.wenwen.wardrobe.ui.tryon.tryOnGridRows
 import com.wenwen.wardrobe.ui.tryon.sortedTryOnItems
 import com.wenwen.wardrobe.ui.tryon.tryOnItemKeys
 import com.wenwen.wardrobe.ui.tryon.validated
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Issue #368 分解排序与 #420 片 2 自适应网格行规则、旧保存态映射。 */
-class TryOnExploded368ControllerTest {
+/** Issue #368 单品排序（#525 起供底部单品条）、稳定 key、旧保存态单线归一。 */
+class TryOnExploded368ControllerTest { // 类名保留，CI 白名单与历史引用不断
 
     private fun item(name: String, category: Category?, warmth: Int? = null) = TodayItem(
         name = name,
@@ -36,8 +35,7 @@ class TryOnExploded368ControllerTest {
             listOf("蓝灰长款连帽羽绒服", "浅蓝条纹长袖衬衫", "深蓝阔腿牛仔长裤", "黑色乐福鞋"),
             sorted.map { it.name },
         )
-        // 分类胶囊已按 #420 片 2 减法删除，排序仍按外到内。
-        assertEquals(listOf(2, 2), tryOnGridRows(sorted.size, hasOuter = true))
+        // 单品条排序按外到内（Issue #525）。
     }
 
     @Test fun stableKeysSurviveReorderAndBlankIds() {
@@ -64,21 +62,6 @@ class TryOnExploded368ControllerTest {
         )
     }
 
-    @Test fun gridRowsByCount() {
-        // Issue #420 片 2：1 大图、2 并排、3 上1下2 或上2下1、
-        // 4 件 2x2、5 件上2下3、6 件 3x2、7 件以上区内滚动。
-        assertEquals(listOf(1), tryOnGridRows(1, hasOuter = false))
-        assertEquals(listOf(2), tryOnGridRows(2, hasOuter = true))
-        assertEquals(listOf(1, 2), tryOnGridRows(3, hasOuter = true))
-        assertEquals(listOf(2, 1), tryOnGridRows(3, hasOuter = false))
-        assertEquals(listOf(2, 2), tryOnGridRows(4, hasOuter = true))
-        assertEquals(listOf(2, 3), tryOnGridRows(5, hasOuter = true))
-        assertEquals(listOf(2, 3), tryOnGridRows(5, hasOuter = false))
-        assertEquals(listOf(3, 3), tryOnGridRows(6, hasOuter = true))
-        assertEquals(emptyList<Int>(), tryOnGridRows(7, hasOuter = true))
-        assertEquals(emptyList<Int>(), tryOnGridRows(0, hasOuter = false))
-    }
-
     @Test fun multiOuterStableOrder() {
         val items = listOf(
             item("衬衫", Category.TOP),
@@ -90,8 +73,10 @@ class TryOnExploded368ControllerTest {
 
     }
 
-    @Test fun legacyLayersSegmentMapsToExploded() {
-        val validated = TryOnSavedState(segment = "LAYERS").validated()
-        assertEquals("EXPLODED", validated?.segment)
+    @Test fun legacySegmentsNormalizeToSingleLine() {
+        // Issue #525：旧图层/分解保存态一律归一单线，不崩不丢搭配。
+        assertEquals("ON_BODY", TryOnSavedState(segment = "LAYERS").validated()?.segment)
+        assertEquals("ON_BODY", TryOnSavedState(segment = "EXPLODED").validated()?.segment)
+        assertEquals("ON_BODY", TryOnSavedState(segment = "ON_BODY").validated()?.segment)
     }
 }

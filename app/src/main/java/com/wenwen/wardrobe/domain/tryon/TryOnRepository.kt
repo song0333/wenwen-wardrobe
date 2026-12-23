@@ -40,6 +40,6 @@ object UnavailableTryOnRepository : TryOnRepository {
         request: TryOnGenerationRequest,
     ): TryOnGenerationResult = TryOnGenerationResult.Failure(
         reason = TryOnFailureReason.UNAVAILABLE,
-        message = "这次没生成成功，先看本套单品。可以用上身试穿发到队列，或手动发给 Marley 生成。",
+        message = "这次没生成成功，先看本套单品。可以用开始试穿发到队列，或手动发给 Marley 生成。",
     )
 }
