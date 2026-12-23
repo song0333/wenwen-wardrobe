@@ -1744,7 +1744,7 @@ private fun TryOnItemCell(
             val photoBitmap = if (useDemoPhoto) {
                 null
             } else {
-                rememberItemPhoto(item.photoHash, photoFileFor)
+                rememberItemPhoto(item.photoHash, photoFileFor, PhotoVariant.List600)
             }
             if (useDemoPhoto) {
                 Image(
