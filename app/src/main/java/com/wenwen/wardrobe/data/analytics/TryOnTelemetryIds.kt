@@ -54,12 +54,29 @@ object TryOnTelemetryIds {
         return taskId
     }
 
-    /** 已有映射才返回，不为已清理的旧记录新造关联。 */
-    fun existingTaskId(context: Context, recordId: String): String? {
+    /**
+     * 已有且未过 30 天保留期的映射才返回，不为已清理的旧记录
+     * 新造关联；过期映射顺手删除（Issue #445）。
+     */
+    fun existingTaskId(
+        context: Context,
+        recordId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): String? {
         if (recordId.isBlank()) return null
-        val stored = context.getSharedPreferences(
+        val prefs = context.getSharedPreferences(
             AnalyticsPrefs.PREFS_NAME, Context.MODE_PRIVATE,
-        ).getString(KEY_PREFIX + recordId, null) ?: return null
-        return stored.substringBefore("|").takeIf { it.isNotBlank() }
+        )
+        val key = KEY_PREFIX + recordId
+        val stored = prefs.getString(key, null) ?: return null
+        val parts = stored.split("|")
+        val ts = parts.getOrNull(1)?.toLongOrNull()
+        if (parts.size != 2 || ts == null ||
+            nowMillis - ts > RETENTION_MS
+        ) {
+            prefs.edit().remove(key).apply()
+            return null
+        }
+        return parts[0].takeIf { it.isNotBlank() }
     }
 }

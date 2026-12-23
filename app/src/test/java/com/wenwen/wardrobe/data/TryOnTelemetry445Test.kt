@@ -171,9 +171,16 @@ class TryOnTelemetry445Test {
         assertEquals(first, again)
         assertNotEquals(first, other)
         assertNotEquals("tryon-ab12cd34", first)
-        assertEquals(first, TryOnTelemetryIds.existingTaskId(context, "tryon-ab12cd34"))
-        assertNull(TryOnTelemetryIds.existingTaskId(context, "tryon-00000000"))
+        assertEquals(first, TryOnTelemetryIds.existingTaskId(context, "tryon-ab12cd34", now))
+        assertNull(TryOnTelemetryIds.existingTaskId(context, "tryon-00000000", now))
         assertNull(TryOnTelemetryIds.taskIdFor(context, "", now))
+        // 过 30 天保留期的映射不再返回，过期即删。
+        val day = 24L * 60 * 60 * 1000
+        assertNull(
+            TryOnTelemetryIds.existingTaskId(
+                context, "tryon-ab12cd34", now + 31 * day,
+            ),
+        )
     }
 
     @Test fun detailFoldsIntoDailyAggregateAfterSevenDays() = runBlocking {

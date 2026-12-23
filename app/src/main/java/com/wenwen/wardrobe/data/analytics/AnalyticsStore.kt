@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.withTransaction
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -125,6 +127,23 @@ abstract class AnalyticsDatabase : RoomDatabase() {
     companion object {
         const val VERSION = 2
         const val NAME = "wenwen-analytics.db"
+
+        /** v1 到 v2 只加日聚合表，保留已有详细事件（Issue #445）。 */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS " +
+                        "`analytics_daily_aggregates` (" +
+                        "`day_utc` TEXT NOT NULL, " +
+                        "`event_name` TEXT NOT NULL, " +
+                        "`group_key` TEXT NOT NULL, " +
+                        "`count` INTEGER NOT NULL, " +
+                        "`duration_sum_ms` INTEGER NOT NULL, " +
+                        "`duration_count` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`day_utc`, `event_name`, `group_key`))",
+                )
+            }
+        }
     }
 }
 
@@ -156,7 +175,8 @@ open class AnalyticsLogger(
             context.applicationContext,
             AnalyticsDatabase::class.java,
             AnalyticsDatabase.NAME,
-        ).fallbackToDestructiveMigration(dropAllTables = true).build()
+        ).addMigrations(AnalyticsDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigration(dropAllTables = true).build()
     },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -278,17 +298,24 @@ open class AnalyticsLogger(
     suspend fun exportJson(): String {
         // 从未开启过不建库，导出空清单；存在性检查在锁内，
         // 与异步写入串行，不漏排队中的事件。
-        val events = runCatching {
+        // 明细与聚合在同一把锁内读同一快照，导出期间写入与清理
+        // 不串进半截结果（Issue #445）。
+        val (events, aggregates) = runCatching {
             mutex.withLock {
                 if (database == null &&
                     !context.getDatabasePath(AnalyticsDatabase.NAME).exists()
                 ) {
-                    emptyList()
+                    emptyList<AnalyticsEventEntity>() to
+                        emptyList<AnalyticsDailyAggregateEntity>()
                 } else {
-                    db().analyticsDao().all()
+                    val dao = db().analyticsDao()
+                    dao.all() to dao.aggregates()
                 }
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(
+            emptyList<AnalyticsEventEntity>() to
+                emptyList<AnalyticsDailyAggregateEntity>(),
+        )
         val array = JSONArray()
         events.forEach { event ->
             array.put(
@@ -300,17 +327,6 @@ open class AnalyticsLogger(
                     .put("props", JSONObject(event.props)),
             )
         }
-        val aggregates = runCatching {
-            mutex.withLock {
-                if (database == null &&
-                    !context.getDatabasePath(AnalyticsDatabase.NAME).exists()
-                ) {
-                    emptyList()
-                } else {
-                    db().analyticsDao().aggregates()
-                }
-            }
-        }.getOrDefault(emptyList())
         val aggregateArray = JSONArray()
         aggregates.forEach { aggregate ->
             aggregateArray.put(
