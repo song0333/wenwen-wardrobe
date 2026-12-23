@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 186,
+  "expectedImageCount": 190,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1944,6 +1944,30 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/tryon-notification-ask-dark.png",
+      "producer": "ScreenshotTest.tryOnNotificationAskDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#446）：完成通知权限说明弹窗",
+      "sha256": "e02ad8f0d8ec5a61d06e5c53992d81a49b57a34739250b6454859b78dd359ae0",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-notification-ask-light.png",
+      "producer": "ScreenshotTest.tryOnNotificationAskLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#446）：完成通知权限说明弹窗",
+      "sha256": "ae0997902c05b5325625ed7ae08092e384525b30885ec3c76ca92a06e2ecfc6c",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/tryon-queued-dark.png",
       "producer": "ScreenshotTest.tryOnQueuedDark",
       "group": "试穿",
@@ -1964,6 +1988,30 @@
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
       "sha256": "6bec50203955a01ba5c129edc8e9e56eddbf799b3524627a6343e4960f70858a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-ready-banner-dark.png",
+      "producer": "ScreenshotTest.tryOnReadyBannerDark",
+      "group": "试穿",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#446）：回 App 试穿就绪横幅",
+      "sha256": "c04c1366ac0e022858f1756d70413eb446a912f791bbcd256b52be338aa5a374",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-ready-banner-light.png",
+      "producer": "ScreenshotTest.tryOnReadyBannerLight",
+      "group": "试穿",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#446）：回 App 试穿就绪横幅",
+      "sha256": "6ce4a9de11a4988c1ae0a8577f9aa30730bc7d69705dfe5e39d8713c6a31425b",
       "width": 361,
       "height": 800
     },
