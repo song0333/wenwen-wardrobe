@@ -179,7 +179,7 @@ class WardrobeLongPressPreviewScreenTest {
         ).performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("更多操作").performClick()
-        composeRule.onNodeWithText("用它搭").assertIsDisplayed()
+        composeRule.onNodeWithText("查看详情").assertIsDisplayed()
         composeRule.onNodeWithText("编辑").assertIsDisplayed()
         composeRule.onNodeWithText("删除").performClick()
         composeRule.onNodeWithText("删除这件？").assertIsDisplayed()
