@@ -21,9 +21,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 生产宿主推荐接线实证（Issue #132）：WenwenApp 持续观察穿着仓储，
- * 构造推荐请求产出今日套。经仓储写一条针织打底的穿着记录后，
- * 今日首套上衣按后台信号换成条纹衬衫，不是只测纯函数排序。
+ * 生产宿主接线实证（Issue #132/#521）：今日根页只洗牌后，今日首卡是
+ * 洗牌牌组第一套；穿着记录仍被宿主观察供搭配信号，但不再重排
+ * 今日首卡（每日推荐展示随旧今日页退役，见 SPEC-CHANGELOG #521）。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,25 +56,22 @@ class RecommendationHostScreenTest {
         }
     }
 
-    @Test fun recordingWearReordersTodayFirstOutfitInHost() {
+    @Test fun recordingWearKeepsTodayShuffleFirstCardInHost() {
         val wears = FakeWearRecordRepository()
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WenwenApp(wearRecordRepository = wears)
+                WenwenApp(demoSession = true, wearRecordRepository = wears)
             }
         }
-        composeRule.onNodeWithText("针织打底").assertIsDisplayed()
+        composeRule.onNodeWithText("奶油开衫").assertIsDisplayed()
 
         runBlocking {
             wears.addWearRecord(WearRecord(itemId = "top-knit", wornDate = 20_000L))
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("条纹衬衫")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("条纹衬衫").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("奶油开衫").assertIsDisplayed()
         assertTrue(
-            composeRule.onAllNodesWithText("针织打底")
+            composeRule.onAllNodesWithText("条纹衬衫")
                 .fetchSemanticsNodes().isEmpty(),
         )
     }

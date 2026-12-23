@@ -64,10 +64,8 @@ class ProductionDemoIsolationTest {
     @Test fun honestProductionDefaults() {
         val root = sourceRoot()
         val expectations = mapOf(
-            "ui/today/TodayScreen.kt" to
-                "initialState: TodayUiState = TodayUiState.Loading",
             "ui/navigation/WenwenShell.kt" to
-                "todayState: TodayUiState = TodayUiState.Loading",
+                "shuffleState: ShuffleUiState = ShuffleUiState.Loading",
             "ui/imports/ImportScreen.kt" to
                 "initialState: ImportUiState = ImportUiState.Loading",
             "ui/flowimport/CaptureFlowScreen.kt" to
@@ -118,7 +116,6 @@ class ProductionDemoIsolationTest {
     @Test fun previewAndScreenshotDemoIsExplicit() {
         val root = sourceRoot()
         val previewExpectations = mapOf(
-            "ui/today/TodayScreen.kt" to "demoDailyOutfits",
             "ui/imports/ImportScreen.kt" to "demoImportState",
             "ui/style/StyleScreen.kt" to "demoStyleProfile",
             "ui/flowimport/CaptureFlowScreen.kt" to "demoCaptureState",
@@ -144,7 +141,7 @@ class ProductionDemoIsolationTest {
             "initialState = demoImportState",
             "StyleUiState.Content(demoStyleProfile)",
             "ItemDetailUiState.Content(ItemDetailData())",
-            "initialState = state, isDemo = true",
+            "shuffleState = state,",
         ).forEach { expected ->
             assertTrue("截图演示应显式传参：$expected", expected in screenshot)
         }

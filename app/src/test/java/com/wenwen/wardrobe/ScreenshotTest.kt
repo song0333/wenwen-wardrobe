@@ -64,8 +64,7 @@ import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.toDetailData
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
-import com.wenwen.wardrobe.ui.today.TodayScreen
-import com.wenwen.wardrobe.ui.today.TodayUiState
+import com.wenwen.wardrobe.ui.navigation.TodayRouteContent
 import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Waistline
@@ -202,12 +201,12 @@ class ScreenshotTest {
     }
 
     @Test fun scaffoldLight() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true, dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-light.png")
     }
 
     @Test fun scaffoldDark() {
-        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp(dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
+        composeRule.setContent { WenwenWardrobeTheme(darkTheme = true) { WenwenApp(demoSession = true, dateLine = ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE) } }
         capture("src/test/screenshots/scaffold-dark.png")
     }
 
@@ -1133,19 +1132,23 @@ MyOutfitsShot(
         }
     }
 
+    // 今日只洗牌（Issue #521）：今日组走正式组装入口 TodayRouteContent，
+    // 洗牌内容加底栏同屏，361x800 亮暗。
     @Composable
-    private fun TodayWithBottomBar(state: TodayUiState) {
-        Scaffold(
-            bottomBar = { WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {}) },
-        ) { padding ->
-            TodayScreen(onNavigate = {}, initialState = state, isDemo = true, dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE, modifier = Modifier.padding(padding))
-        }
+    private fun TodayWithBottomBar(state: ShuffleUiState, isDemo: Boolean = true) {
+        TodayRouteContent(
+            onNavigate = {},
+            onSelectTab = {},
+            shuffleState = state,
+            isDemo = isDemo,
+            dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
+        )
     }
 
     @Test fun todayContentLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+                TodayWithBottomBar(ShuffleUiState.Content(demoShuffleOutfits))
             }
         }
         capture("src/test/screenshots/today-content-light.png")
@@ -1154,7 +1157,7 @@ MyOutfitsShot(
     @Test fun todayContentDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+                TodayWithBottomBar(ShuffleUiState.Content(demoShuffleOutfits))
             }
         }
         capture("src/test/screenshots/today-content-dark.png")
@@ -1163,7 +1166,7 @@ MyOutfitsShot(
     @Test fun todayEmptyLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TodayWithBottomBar(TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12))
+                TodayWithBottomBar(ShuffleUiState.Empty(availableCount = 12), isDemo = false)
             }
         }
         capture("src/test/screenshots/today-empty-light.png")
@@ -1172,7 +1175,7 @@ MyOutfitsShot(
     @Test fun todayEmptyDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TodayWithBottomBar(TodayUiState.Empty(missingLabels = listOf("下装"), wardrobeCount = 12))
+                TodayWithBottomBar(ShuffleUiState.Empty(availableCount = 12), isDemo = false)
             }
         }
         capture("src/test/screenshots/today-empty-dark.png")
@@ -1181,7 +1184,7 @@ MyOutfitsShot(
     @Test fun todayLoadingLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TodayWithBottomBar(TodayUiState.Loading)
+                TodayWithBottomBar(ShuffleUiState.Loading, isDemo = false)
             }
         }
         capture("src/test/screenshots/today-loading-light.png")
@@ -1190,7 +1193,7 @@ MyOutfitsShot(
     @Test fun todayLoadingDark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
-                TodayWithBottomBar(TodayUiState.Loading)
+                TodayWithBottomBar(ShuffleUiState.Loading, isDemo = false)
             }
         }
         capture("src/test/screenshots/today-loading-dark.png")
@@ -1200,10 +1203,8 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TodayWithBottomBar(
-                    TodayUiState.Error(
-                        message = "先看上一套，网络好了再重试。",
-                        retainedOutfit = demoTodayOutfits.first(),
-                    ),
+                    ShuffleUiState.Error(message = "衣橱没读出来，请再试一次。"),
+                    isDemo = false,
                 )
             }
         }
@@ -1214,10 +1215,8 @@ MyOutfitsShot(
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TodayWithBottomBar(
-                    TodayUiState.Error(
-                        message = "先看上一套，网络好了再重试。",
-                        retainedOutfit = demoTodayOutfits.first(),
-                    ),
+                    ShuffleUiState.Error(message = "衣橱没读出来，请再试一次。"),
+                    isDemo = false,
                 )
             }
         }
@@ -1258,20 +1257,18 @@ MyOutfitsShot(
         )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
-                Scaffold(
-                    bottomBar = {
-                        WenwenBottomBar(selectedTab = WenwenRoute.Today, onSelectTab = {})
+                TodayRouteContent(
+                    onNavigate = {},
+                    onSelectTab = {},
+                    shuffleState = ShuffleUiState.Content(listOf(outfit)),
+                    isDemo = false,
+                    dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
+                    photoFileFor = { photoFile },
+                    photoHashForItem = { id ->
+                        outfit.items.firstOrNull { it.id == id }?.photoHash
                     },
-                ) { padding ->
-                    TodayScreen(
-                        onNavigate = {},
-                        initialState = TodayUiState.Content(listOf(outfit)),
-                        isDemo = false,
-                        dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
-                        photoFileFor = { photoFile },
-                        modifier = Modifier.padding(padding),
-                    )
-                }
+                    onToggleLikeOutfit = { _, _ -> true },
+                )
             }
         }
         // 三件有照片 IO 解码完成再截（下装/包无照片，大卡加横条共 4 处占位），避免占位竞态
@@ -3228,7 +3225,7 @@ MyOutfitsShot(
     @Test fun todayFont140Light() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
-                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+                TodayWithBottomBar(ShuffleUiState.Content(demoShuffleOutfits))
             }
         }
         capture("src/test/screenshots/today-font140-light.png")
@@ -3237,7 +3234,7 @@ MyOutfitsShot(
     @Test fun todayFont140Dark() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
-                TodayWithBottomBar(TodayUiState.Content(demoTodayOutfits))
+                TodayWithBottomBar(ShuffleUiState.Content(demoShuffleOutfits))
             }
         }
         capture("src/test/screenshots/today-font140-dark.png")

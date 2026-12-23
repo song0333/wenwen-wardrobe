@@ -11,7 +11,7 @@ import argparse, json, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGE_DIRS = {
-    "today": "今日", "shuffle": "搭配", "wardrobe": "衣橱", "detail": "衣橱",
+    "today": "今日", "shuffle": ("今日", "搭配"),  # 今日只洗牌 #521 "wardrobe": "衣橱", "detail": "衣橱",
     "favorites": "搭配", "likes": "搭配", "match": "搭配", "myoutfits": "搭配",
     "flowselector": "搭配", "tryon": "试穿", "imports": "录入", "museimport": "录入",
     "flowimport": "录入", "flowedit": "录入", "tagparams": "录入",
@@ -34,7 +34,8 @@ def affected(changed):
             full = True; continue
         parts = p.split("/")
         if len(parts) > 7 and parts[7] == "ui" and parts[8] in PAGE_DIRS:
-            groups.add(PAGE_DIRS[parts[8]])
+            mapped = PAGE_DIRS[parts[8]]
+            groups.update(mapped if isinstance(mapped, tuple) else (mapped,))
         elif p.startswith("app/src/main/"):
             full = True  # domain/data 等共享逻辑，保守全量
     return full, groups

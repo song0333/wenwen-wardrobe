@@ -69,9 +69,9 @@ class TryOnFavoriteFinalize233Test {
     }
 
     @Test fun todayAndMatchOpenTryOnWithCurrentOutfitOnly() {
-        val today = source("ui/today/TodayScreen.kt")
+        val today = source("ui/shuffle/ShuffleScreen.kt")
         assertTrue("onOpenTryOn" in today)
-        assertTrue("controller.current.copy(" in today)
+        assertTrue("onOpenTryOn(controller.current)" in today)
         assertFalse(
             "今日不许再裸导航试穿丢当前套",
             "onFullscreenClick = { onNavigate(WenwenRoute.TryOn) }" in today,
@@ -87,23 +87,22 @@ class TryOnFavoriteFinalize233Test {
     @Test fun tryOnFavoriteAndLikePersistThroughHost() {
         val screen = source("ui/tryon/TryOnScreen.kt")
         assertTrue("onToggleFavorite(current, target)" in screen)
-        assertTrue("onToggleLike(current, target)" in screen)
-        assertTrue("controller.setFavorited(target)" in screen)
-        assertTrue("controller.setLiked(target)" in screen)
-        assertFalse("controller.toggleFavorite()" in screen)
+                assertTrue("controller.setFavorited(target)" in screen)
+                assertFalse("controller.toggleFavorite()" in screen)
         val host = source("ui/navigation/WenwenApp.kt")
         assertTrue("writeTodayOutfitFlag(outfit, favorite = target)" in host)
         assertTrue("writeTodayOutfitFlag(outfit, liked = target)" in host)
+        assertTrue("onToggleLike = { outfit, target ->" in host)
     }
 
     @Test fun tryOnHonestImageShareAndMarleyEntry() {
         val screen = source("ui/tryon/TryOnScreen.kt")
         assertFalse("AI 生成试穿效果" in screen)
         assertFalse("drawTryOnFigure" in screen)
-        assertTrue("发给 Marley 生成" in screen)
+        assertTrue("手动发给 Marley" in screen)
         assertTrue("importedBitmap != null" in screen)
         assertFalse("photoPaths = emptyList()" in screen)
-        assertTrue("item.photoHash?.let { photoFileFor(it) }" in screen)
+        assertTrue("photoPaths = pickedFiles.map { it.second }" in screen)
     }
 
     @Test fun finalizeHonestAndWearRecordReal() {

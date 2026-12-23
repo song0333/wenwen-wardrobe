@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = [
     "app/src/main/java/com/wenwen/wardrobe/MainActivity.kt",
     "app/src/main/java/com/wenwen/wardrobe/ui/today",
+    # 今日只洗牌（Issue #521）：今日根页渲染洗牌页，洗牌包进指纹
+    "app/src/main/java/com/wenwen/wardrobe/ui/shuffle",
     "app/src/main/java/com/wenwen/wardrobe/ui/components",
     "app/src/main/java/com/wenwen/wardrobe/ui/theme",
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenShell.kt",

@@ -92,7 +92,10 @@ import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.today.drawGarment
 import com.wenwen.wardrobe.ui.today.garmentColor
+import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
+import com.wenwen.wardrobe.ui.today.openWeatherApp
+import com.wenwen.wardrobe.ui.today.todayDateLine
 import kotlinx.coroutines.launch
 
 /**
@@ -137,6 +140,22 @@ fun ShuffleScreen(
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
     /** 应用内减少动效开关（Issue #239），与系统动画缩放任一开启即关自动结算动画，滑动入口保留。 */
     reduceMotion: Boolean = false,
+    /**
+     * 今日根页宿主模式（Issue #521）：今日只洗牌，根页复用本页
+     * 四宫格拼图、卡内单品条与跳过/喜欢/锁定三圆，底栏由宿主
+     * WenwenShell 叠加不动。根页无返回箭头，标题今日穿搭加真实
+     * 日期与查看天气入口，hero 收窄让三圆首屏全露不被底栏压。
+     * 二级洗牌路由保持原样。
+     */
+    embeddedInToday: Boolean = false,
+    /** 今日根页日期行覆盖：截图固定，生产为空走真实日期。 */
+    dateLine: String? = null,
+    /** 查看天气跳转；为空走本地天气应用，返回 false 时明说没找到。 */
+    onOpenWeather: (() -> Boolean)? = null,
+    /** 试穿带当前套（Issue #521）：为空不显示试穿次入口。 */
+    onOpenTryOn: ((TodayOutfit) -> Unit)? = null,
+    /** 左右滑喜好信号（Issue #521）：跳过 liked=false、喜欢 liked=true，宿主记喜好分。 */
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     val navigationBarBottom =
@@ -154,12 +173,28 @@ fun ShuffleScreen(
             .verticalScroll(rememberScrollState())
             // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
             .padding(horizontal = WenwenTokens.Shuffle.pageMargin)
-            // 纵向预算 361x800：顶2+顶栏52+间距8+主卡约582+间距14+三圆67
-            // +间距14+滑动提示14+底留白12 约765，三圆标签提示全露
-            .padding(bottom = navigationBarBottom + WenwenTokens.Spacing.cardGap),
+            // 纵向预算 361x800 二级页约765，三圆标签提示全露。
+            // 今日根页：一级头64+间距8+主卡约489（hero 宽309/0.85 约363）
+            // +间距16+三圆67+间距16+提示试穿行44，内容底约704，
+            // 底栏顶边724，三圆与试穿行首屏全露不被压（Issue #521）。
+            .padding(
+                bottom = navigationBarBottom + if (embeddedInToday) {
+                    WenwenTokens.BottomBar.contentBottomPadding
+                } else {
+                    WenwenTokens.Spacing.cardGap
+                },
+            ),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap),
     ) {
-        WenwenSecondaryHeader(title = "洗牌搭配", subtitle = "滑动发现新组合", onBack = onBack, isDemo = isDemo, parentMargin = WenwenTokens.Shuffle.pageMargin)
+        if (embeddedInToday) {
+            TodayShuffleHeader(
+                subtitle = dateLine ?: todayDateLine(java.time.LocalDate.now()),
+                isDemo = isDemo,
+                onOpenWeather = onOpenWeather,
+            )
+        } else {
+            WenwenSecondaryHeader(title = "洗牌搭配", subtitle = "滑动发现新组合", onBack = onBack, isDemo = isDemo, parentMargin = WenwenTokens.Shuffle.pageMargin)
+        }
         when (val state = initialState) {
             ShuffleUiState.Loading -> ShuffleLoadingCard()
             is ShuffleUiState.Empty -> ShuffleEmptyCard(
@@ -184,6 +219,74 @@ fun ShuffleScreen(
                 photoHashForItem = photoHashForItem,
                 onToggleLikeOutfit = onToggleLikeOutfit,
                 reduceMotion = reduceMotion,
+                embeddedInToday = embeddedInToday,
+                onOpenTryOn = onOpenTryOn,
+                onPreference = onPreference,
+            )
+        }
+    }
+}
+
+/**
+ * 今日根页头（Issue #521）：一级共享 Header，标题今日穿搭、
+ * 副标题真实日期带粉点、右侧查看天气胶囊，与原今日页同口径；
+ * 没找到天气应用时在顶栏下明说。不显示写死的假温度。
+ */
+@Composable
+private fun TodayShuffleHeader(
+    subtitle: String,
+    isDemo: Boolean,
+    onOpenWeather: (() -> Boolean)?,
+) {
+    val colors = LocalWenwenColors.current
+    val context = LocalContext.current
+    var weatherNotice by remember { mutableStateOf<String?>(null) }
+    Column {
+        WenwenPrimaryHeader(
+            title = "今日穿搭",
+            subtitle = subtitle,
+            isDemo = isDemo,
+            subtitleLeadingDot = true,
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(WenwenTokens.Header.weatherTouchHeight)
+                    .clickable {
+                        val opened = onOpenWeather?.invoke() ?: openWeatherApp(context)
+                        weatherNotice = if (opened) {
+                            null
+                        } else {
+                            "这台手机没找到天气应用，看不了天气。"
+                        }
+                    }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "查看天气，打开本地天气应用"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(WenwenTokens.Header.weatherCapsuleHeight)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.weatherCapsuleBackground)
+                        .padding(horizontal = WenwenTokens.Spacing.looseGap),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_weather_capsule),
+                        contentDescription = null,
+                        modifier = Modifier.size(WenwenTokens.Header.weatherIconSize),
+                    )
+                }
+            }
+        }
+        weatherNotice?.let { notice ->
+            Text(
+                notice,
+                style = WenwenTokens.Typography.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
@@ -202,6 +305,9 @@ private fun ShuffleDeck(
     photoHashForItem: (String) -> String? = { null },
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
     reduceMotion: Boolean = false,
+    embeddedInToday: Boolean = false,
+    onOpenTryOn: ((TodayOutfit) -> Unit)? = null,
+    onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     // Issue #188：游标、锁定、喜欢/跳过计数进程被杀后恢复。
@@ -221,6 +327,9 @@ private fun ShuffleDeck(
             }
         }
     }
+    // 宿主 effect 里 reconcile 换牌组后靠序号触发重组（#521 终审），
+    // 不留旧卡画面与控制器新牌组错位。
+    val deckRevision = controller.deckRevision
     // 牌组页面状态迁 ShuffleViewModel（Issue #344）：仍以
     // initialFinished 为 key 持有，整组重置时机与拆分前一致；
     // 卡宽测量仍留组合函数。
@@ -256,6 +365,7 @@ private fun ShuffleDeck(
     fun applyDecision(decision: SwipeDecision) {
         when (decision) {
             SwipeDecision.SKIP -> {
+                onPreference(controller.current, false)
                 controller.skip()
                 viewModel.notice = shuffleSkipNotice(controller.showLockHint)
                 viewModel.bumpVersion()
@@ -264,6 +374,7 @@ private fun ShuffleDeck(
                 val persist = onToggleLikeOutfit
                 if (persist == null) {
                     // 显式演示会话内存喜欢，不报落库成功
+                    onPreference(controller.current, true)
                     controller.like()
                     viewModel.notice = "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
                     viewModel.bumpVersion()
@@ -282,6 +393,7 @@ private fun ShuffleDeck(
                         }
                         viewModel.likeBusy = false
                         if (ok) {
+                            onPreference(outfitToLike, true)
                             controller.likeOutfit(outfitToLike)
                             viewModel.notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
                         } else {
@@ -454,6 +566,7 @@ private fun ShuffleDeck(
                 ShuffleCard(
                     outfit = outfit,
                     isDemo = isDemo,
+                    embeddedInToday = embeddedInToday,
                     photoFileFor = photoFileFor,
                     photoHashForItem = photoHashForItem,
                     selectedSlot = controller.selectedSlot,
@@ -575,17 +688,63 @@ private fun ShuffleDeck(
                 },
             )
         }
-        Text(
-            viewModel.notice ?: "左滑跳过 · 右滑喜欢",
-            style = WenwenTokens.Typography.labelLine,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        if (onOpenTryOn != null) {
+            // 今日根页试穿次入口（Issue #521）：与滑动提示同一行，
+            // 不加第四个圆、不做第二个主按钮；试穿只带当前选定一套。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    viewModel.notice ?: "左滑跳过 · 右滑喜欢",
+                    style = WenwenTokens.Typography.labelLine,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Box(
+                    modifier = Modifier
+                        .height(WenwenTokens.Spacing.minTouchTarget)
+                        .clickable { onOpenTryOn(controller.current) }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "试穿这套，带当前搭配进试穿"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(WenwenTokens.Shuffle.tryOnPillHeight)
+                            .clip(WenwenTokens.Radius.capsule)
+                            .background(colors.iconBackground)
+                            .padding(horizontal = WenwenTokens.Spacing.contentGap),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "试穿这套",
+                            style = WenwenTokens.Typography.labelLarge,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        } else {
+            Text(
+                viewModel.notice ?: "左滑跳过 · 右滑喜欢",
+                style = WenwenTokens.Typography.labelLine,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
@@ -598,6 +757,7 @@ private fun ShuffleDeck(
 private fun ShuffleCard(
     outfit: TodayOutfit,
     isDemo: Boolean,
+    embeddedInToday: Boolean = false,
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
     selectedSlot: Int,
@@ -642,6 +802,7 @@ private fun ShuffleCard(
         ShuffleHeroPhoto(
             outfit = outfit,
             isDemo = isDemo,
+            embeddedInToday = embeddedInToday,
             photoFileFor = photoFileFor,
             photoHashForItem = photoHashForItem,
             liked = liked,
@@ -664,6 +825,7 @@ private fun ShuffleCard(
 private fun ShuffleHeroPhoto(
     outfit: TodayOutfit,
     isDemo: Boolean,
+    embeddedInToday: Boolean = false,
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
     liked: Boolean,
@@ -680,7 +842,13 @@ private fun ShuffleHeroPhoto(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.675f)
+            .aspectRatio(
+                if (embeddedInToday) {
+                    WenwenTokens.Shuffle.heroAspectRoot
+                } else {
+                    WenwenTokens.Shuffle.heroAspect
+                },
+            )
             .clip(WenwenTokens.Radius.cardLarge)
             .background(
                 Brush.verticalGradient(
