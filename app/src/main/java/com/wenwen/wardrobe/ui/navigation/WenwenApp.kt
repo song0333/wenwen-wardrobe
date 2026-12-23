@@ -339,12 +339,8 @@ fun WenwenApp(
                 recordId, attempt, trigger = "notification",
                 offPage = true,
             )
-            // 深链落地上身即结果可见（Issue #445）。
-            tryOnTelemetry.record(
-                AnalyticsEventName.TRYON_VISIBLE,
-                recordId, attempt, trigger = "notification",
-                offPage = true,
-            )
+            // visible 不在此记：深链可能回搭配页，落地上身确定后
+            // 才记（Issue #445 终审）。
         }
     }
     // 导航状态可保存（Issue #183、#291）：四 Tab 独立栈，进程被杀恢复上次
@@ -4032,6 +4028,16 @@ fun WenwenApp(
             }
         if (outfit != null) {
             openTryOn(outfit, TryOnViewMode.ON_BODY)
+            // 深链确实落地上身才记 visible（Issue #445）。
+            pending.tryOnRecordId?.let { recordId ->
+                tryOnTelemetry.record(
+                    AnalyticsEventName.TRYON_VISIBLE,
+                    recordId,
+                    tryOnSemiAuto.recordFor(recordId)?.attempt ?: 1,
+                    trigger = "notification",
+                    offPage = true,
+                )
+            }
         } else {
             navigator.selectTab(WenwenRoute.Match)
         }

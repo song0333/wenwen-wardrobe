@@ -338,15 +338,35 @@ object TryOnTelemetryReports {
                 firstOk(events, "tryon_visible") == null &&
                 !isFailure(events)
         }
-        val missingStageCounts = listOf(
-            "tryon_download_done", "tryon_visible", "tryon_ack",
-            "tryon_notification_shown",
-        ).associateWith { stage ->
-            tasks.count { events ->
+        // 逐阶段缺失：upload 以 click 为分母，其余以 enqueued 为
+        // 分母；notification_shown 只对离页完成任务有期望，不把
+        // 页内完成算缺失（Issue #445 终审）。
+        val missingStageCounts = mapOf(
+            "tryon_upload_done" to tasks.count { events ->
+                firstOk(events, "tryon_click") != null &&
+                    firstOk(events, "tryon_upload_done") == null &&
+                    !isFailure(events)
+            },
+            "tryon_download_done" to tasks.count { events ->
                 firstOk(events, "tryon_enqueued") != null &&
-                    firstOk(events, stage) == null
-            }
-        }
+                    firstOk(events, "tryon_download_done") == null &&
+                    !isFailure(events)
+            },
+            "tryon_visible" to tasks.count { events ->
+                firstOk(events, "tryon_enqueued") != null &&
+                    firstOk(events, "tryon_visible") == null &&
+                    !isFailure(events)
+            },
+            "tryon_ack" to tasks.count { events ->
+                firstOk(events, "tryon_download_done") != null &&
+                    firstOk(events, "tryon_ack") == null
+            },
+            "tryon_notification_shown" to tasks.count { events ->
+                firstOk(events, "tryon_visible")
+                    ?.props?.get("off_page") == true &&
+                    firstOk(events, "tryon_notification_shown") == null
+            },
+        )
 
         return TryOnTelemetryReport(
             taskCount = tasks.size,
