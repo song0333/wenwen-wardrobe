@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 第三波 E4a 录入/待确认硬编码令牌收敛零差异第一片（Issue #488）
+
+- 改了什么：E4a 第一片两文件（ImportScreen/PendingConfirmScreen）裸值零差异收敛，只补语义令牌改引用、数值不变；其余九文件留后续片。新增 Import 与 PendingConfirm 组件几何、Typography 字号档按现值承接，既有 Spacing/Radius/Size 复用。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 169、sp 16、alpha 0，改后 dp 9（1.dp 发丝线 8 处、0.dp 1 处）、sp 0、alpha 0。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
+- 为什么改：第三波全部硬编码统一令牌（父项 #324），零差异与改值严格分开，离群改值留改值清单。
+- 影响页面：录入页、待确认页；数值不变。合入不发版。
+- 谁确认：用户 2026-12-23 批准继续在 tona 上跑预检及后续流程；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Refs #488、Refs #324）。
+
 ## 2026-12-23 第三波 E3 选择器/风格硬编码令牌收敛零差异第二片（Issue #487）
 
 - 改了什么：E3 第二片四文件（LockDrawerScreen/ItemSelectorScreen/FlowSelectorCommon/StyleScreen）裸值零差异收敛，只补语义令牌改引用、数值不变，E3 七文件至此收完。新增 Typography 档 changeLikeText/changeLikeText13p5/lockRowText/lockRowText10p5/sectionTitleText/styleTagChipText/summaryCardText，Alpha.styleTagChipAlpha 0.45（与 disabled 同值分名），Selector 与 Style 组件几何按现值承接；既有 Spacing/Radius/Size 档位复用。DesignTokens.kt 与 docs 镜像、DESIGN-TOKENS.md 同步。扫描计数：改前 dp 99、sp 33、alpha 1，改后 dp 7（1.dp 发丝线 6 处、0.dp 1 处）、sp 0、alpha 0，例外逐处登记在 PR 描述；离群改值不做，留改值清单。截图基准不重录，零差异由 Screenshot tests 与 replay 裁判。
