@@ -90,6 +90,14 @@ def audit_images(head, base, body, repo="song0333/wenwen-wardrobe",
                     continue
                 if r is None:
                     warnings.append(f"证据图提交解析网络错误，未拦截: {url}")
+        else:
+            # 非十六进制 ref（分支名等）也须可解析为提交（终审 P1）
+            r = resolve(f"{owner}/{name}", ref)
+            if r is False:
+                problems.append(f"证据图链接 ref 不可解析: {url}")
+                continue
+            if r is None:
+                warnings.append(f"证据图 ref 解析网络错误，未拦截: {url}")
         status = None
         for attempt in range(2):
             try:

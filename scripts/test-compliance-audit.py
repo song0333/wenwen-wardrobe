@@ -44,5 +44,9 @@ eq("img-resolvable-commit-pass",
 eq("img-in-audit-pr-blocked",
    m.audit_pr(H, anchor() + " " + img(H[:7] + "99999"), code, base=B,
               http_status=ok200, resolve=never)[0], False)
+eq("img-branch-ref-unresolvable-blocked",
+   len(m.audit_images(H, B, img("no-such-branch"), http_status=ok200, resolve=lambda repo, ref: False)[0]), 1)
+eq("img-branch-ref-resolvable-pass",
+   m.audit_images(H, B, img("main"), http_status=ok200, resolve=lambda repo, ref: True)[0], [])
 print("FAILURES:", fails) if fails else print("all compliance-audit self-tests PASS")
 sys.exit(1 if fails else 0)
