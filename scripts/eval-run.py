@@ -35,7 +35,9 @@ CI_KEYS = {
     "Screenshot tests": "screenshot_tests", "Build": "build",
     "Screenshot replay": "screenshot_replay",
 }
-REAL_BACKEND_ENV = re.compile(r"(SUPABASE|TRYON|CLOUDFLARE).*(URL|KEY|TOKEN|SECRET)", re.I)
+REAL_BACKEND_ENV = re.compile(
+    r"^(APP_TOKEN|OPERATOR_TOKEN|TRYON_QUEUE_BASE)$"
+    r"|(SUPABASE|TRYON|CLOUDFLARE).*(URL|KEY|TOKEN|SECRET|BASE)", re.I)
 
 
 def _load_validator():
@@ -321,8 +323,8 @@ def run_task(card, root, max_repeats=1, adapter_fn=None):
 def apply_fill(trials, fill):
     """Apply device/manual backfill; incomplete entries stay NOT_RUN (U)."""
     for trial in trials:
-        entry = (fill or {}).get(trial["task_id"])
-        if not entry or trial["status"] != "NOT_RUN":
+        entry = fill.get(trial["task_id"]) if isinstance(fill, dict) else None
+        if not isinstance(entry, dict) or trial["status"] != "NOT_RUN":
             continue
         if entry.get("status") not in ("PASS", "FAIL") or not entry.get("device") \
                 or not entry.get("at") or not entry.get("evidence"):
@@ -363,9 +365,12 @@ def collect_ci(root, pr_number):
     links = {key: None for key in CI_KEYS.values()}
     if not pr_number:
         return links
-    p = subprocess.run(["gh", "pr", "view", str(pr_number), "--json",
-                        "statusCheckRollup"], cwd=root, text=True,
-                       capture_output=True, timeout=60)
+    try:
+        p = subprocess.run(["gh", "pr", "view", str(pr_number), "--json",
+                            "statusCheckRollup"], cwd=root, text=True,
+                           capture_output=True, timeout=60)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return links
     if p.returncode != 0:
         return links
     try:
@@ -509,6 +514,8 @@ def main(argv=None):
     if args.fill:
         try:
             fill = json.loads(Path(args.fill).read_text(encoding="utf-8"))
+            if not isinstance(fill, dict):
+                raise ValueError("fill top level must be an object")
         except (OSError, ValueError) as exc:
             print(f"eval-run: bad --fill file {exc}; usage error, not an eval failure")
             return 2

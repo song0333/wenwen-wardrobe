@@ -107,6 +107,22 @@ combined = er._combine([er._result("BLOCKED", ["b"], "env", "x"),
 check("combine FAIL over BLOCKED", combined["status"] == "FAIL")
 
 check("unknown task exits 2", er.main(["--tasks", "T99"]) == 2)
+for key in ("APP_TOKEN", "OPERATOR_TOKEN", "TRYON_QUEUE_BASE",
+            "SUPABASE_URL", "TRYON_API_KEY"):
+    check(f"real backend env {key} caught", bool(er.REAL_BACKEND_ENV.search(key)))
+import os
+os.environ["APP_TOKEN"] = "dummy"
+blocked = er.synthetic_adapter(cards["T04"], ROOT, 1)
+del os.environ["APP_TOKEN"]
+check("synthetic refuses real credential env", blocked["status"] == "BLOCKED")
+check("collect_ci without gh returns nulls",
+      er.collect_ci(Path("/nonexistent-eval-root"), 513)
+      == {k: None for k in er.CI_KEYS.values()})
+bad_fill = [er.run_task(cards["T09"], ROOT, adapter_fn=fake({"T09": "NOT_RUN"}))]
+er.apply_fill(bad_fill, ["not", "a", "dict"])
+check("non-object fill stays U", bad_fill[0]["status"] == "NOT_RUN")
+er.apply_fill(bad_fill, {"T09": "not-a-dict"})
+check("non-object fill entry stays U", bad_fill[0]["status"] == "NOT_RUN")
 
 print(f"test-eval-run: {'OK' if not FAILURES else str(len(FAILURES)) + ' failure(s)'}")
 sys.exit(1 if FAILURES else 0)
