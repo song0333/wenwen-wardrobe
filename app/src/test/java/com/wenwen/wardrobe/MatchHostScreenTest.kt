@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
@@ -178,8 +179,8 @@ class MatchHostScreenTest {
     fun hostSavePersistsFavoriteOutfit() {
         val outfits = setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
-        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
-        composeRule.onNodeWithContentDescription("保存这套搭配")
+        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -191,7 +192,7 @@ class MatchHostScreenTest {
         assertEquals(5, saved.itemIds.size)
         assertTrue(saved.itemIds.all { it.startsWith("r-") })
         waitForText("已收藏，可在收藏里查看。")
-        composeRule.onNodeWithContentDescription("搭配已保存").assertExists()
+        composeRule.onNodeWithContentDescription("取消收藏").assertExists()
     }
 
     @Test
@@ -199,19 +200,19 @@ class MatchHostScreenTest {
         val outfits = FakeOutfitRepository().apply { failNextUpsert = true }
         setHost(FakeItemRepository(realItems()), outfits)
         waitForText("我的针织衫")
-        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
-        composeRule.onNodeWithContentDescription("保存这套搭配")
+        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertIsDisplayed()
             .performClick()
         waitForText("保存失败，当前选择还在，可以再试一次。")
-        composeRule.onNodeWithContentDescription("搭配已保存").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("取消收藏").assertDoesNotExist()
         assertTrue(outfits.outfits.value.isEmpty())
         // 选择原样保留
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithText("我的直筒裤").assertExists()
 
-        // 保存常驻底栏上方（Issue #235），首屏直接可见可点，不用滚动。
-        composeRule.onNodeWithContentDescription("保存这套搭配")
+        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -227,19 +228,25 @@ class MatchHostScreenTest {
     fun hostSelectorSubmitRealItemKeepsSelectionAndLock() {
         setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
-        // 锁定上衣，再进下装选择器换真实牛仔裤
-        composeRule.onNodeWithContentDescription("上衣未锁定，双击锁定").performClick()
-        composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，点按替换")
+        // 扇形自定义动作锁定上衣（Issue #520），再进下装选择器换真实牛仔裤
+        val topNode = composeRule
+            .onNodeWithContentDescription("上衣，我的针织衫，未锁定，横滑换件，长按选动作")
+            .fetchSemanticsNode()
+        composeRule.runOnIdle {
+            topNode.config[SemanticsActions.CustomActions]
+                .first { it.label == "锁定" }.action()
+        }
+        composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，横滑换件，长按选动作")
             .performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
 
-        waitForText("选择单品")
+        waitForText("横滑换件，长按选动作")
         composeRule.onNodeWithText("我的牛仔裤").assertExists()
         composeRule.onNodeWithText("我的针织衫").assertExists()
-        composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定")
+        composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")
             .assertExists()
     }
 
@@ -253,7 +260,7 @@ class MatchHostScreenTest {
             composeRule.onAllNodesWithText("我的乐福鞋")
                 .fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithText("未选择").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("还没有鞋").fetchSemanticsNodes().isNotEmpty())
         composeRule.onAllNodesWithContentDescription("演示数据")
             .fetchSemanticsNodes().isEmpty()
     }

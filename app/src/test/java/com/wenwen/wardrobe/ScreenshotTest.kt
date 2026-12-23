@@ -50,6 +50,10 @@ import com.wenwen.wardrobe.ui.flowedit.DEMO_MISSING_ITEM_OUTFIT_ID
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.WardrobeItem
+import com.wenwen.wardrobe.ui.match.FanAction
+import com.wenwen.wardrobe.ui.match.FanDirection
+import com.wenwen.wardrobe.ui.match.FanMenuOverlay
+import com.wenwen.wardrobe.ui.match.FanMenuState
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
@@ -2099,6 +2103,41 @@ MyOutfitsShot(
         capture("src/test/screenshots/match-empty-wardrobe-dark.png")
     }
 
+
+    // Issue #520 扇形展开态：纯展示 overlay 摆在搭配页上录制，
+    // 锚点取下装带中心、高亮锁定，亮暗同定义。
+    private fun setMatchFan(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(Modifier.fillMaxSize()) {
+                    MatchWithBottomBar(MatchUiState.Content())
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    FanMenuOverlay(
+                        state = FanMenuState(
+                            slot = MatchSlot.BOTTOM,
+                            anchor = androidx.compose.ui.geometry.Offset(
+                                with(density) { 180.dp.toPx() },
+                                with(density) { 412.dp.toPx() },
+                            ),
+                            direction = FanDirection.UP,
+                            highlighted = FanAction.LOCK,
+                        ),
+                        locked = false,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun matchFanLight() {
+        setMatchFan(darkTheme = false)
+        capture("src/test/screenshots/match-fan-light.png")
+    }
+
+    @Test fun matchFanDark() {
+        setMatchFan(darkTheme = true)
+        capture("src/test/screenshots/match-fan-dark.png")
+    }
 
     @Test fun flowImportCaptureLight() {
         composeRule.setContent {
