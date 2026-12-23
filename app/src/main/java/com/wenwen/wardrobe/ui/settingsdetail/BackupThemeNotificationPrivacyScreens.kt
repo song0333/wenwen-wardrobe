@@ -1108,6 +1108,7 @@ private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
     var count by remember { mutableStateOf(0) }
     var confirmEnable by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmExport by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(expanded, enabled) {
         if (expanded) count = logger.count()
@@ -1145,22 +1146,46 @@ private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
             title = "导出体验日志",
             description = "JSON 文件，分享给谁由你决定",
             showChevron = true,
-            onClick = {
-                scope.launch {
-                    val json = withContext(Dispatchers.IO) {
-                        logger.exportJson()
-                    }
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_TEXT, json)
-                        putExtra(Intent.EXTRA_SUBJECT, "文文衣橱体验日志")
-                    }
-                    context.startActivity(
-                        Intent.createChooser(intent, "导出体验日志"),
-                    )
-                }
-            },
+            onClick = { confirmExport = true },
         )
+        if (confirmExport) {
+            AlertDialog(
+                onDismissRequest = { confirmExport = false },
+                title = { Text("导出体验日志？") },
+                text = {
+                    Text(
+                        "日志含试穿各阶段耗时与随机任务编号，不含照片、" +
+                            "衣服名称和搜索词。导出后分享给谁由你决定，" +
+                            "离开本机后无法撤回。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmExport = false
+                        scope.launch {
+                            val json = withContext(Dispatchers.IO) {
+                                logger.exportJson()
+                            }
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_TEXT, json)
+                                putExtra(
+                                    Intent.EXTRA_SUBJECT, "文文衣橱体验日志",
+                                )
+                            }
+                            context.startActivity(
+                                Intent.createChooser(intent, "导出体验日志"),
+                            )
+                        }
+                    }) { Text("同意导出") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmExport = false }) {
+                        Text("不导出")
+                    }
+                },
+            )
+        }
         SettingsCardRow(
             title = "清除体验日志",
             description = "只删日志，开关状态不变",

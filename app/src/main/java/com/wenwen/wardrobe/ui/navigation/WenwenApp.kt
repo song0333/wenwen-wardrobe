@@ -186,6 +186,8 @@ import com.wenwen.wardrobe.data.photo.importFromUriWithQuality
 import com.wenwen.wardrobe.data.analytics.AnalyticsEvent
 import com.wenwen.wardrobe.data.analytics.AnalyticsEventName
 import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
+import com.wenwen.wardrobe.data.analytics.AnalyticsTryOnTelemetrySink
+import com.wenwen.wardrobe.data.analytics.TryOnTelemetrySink
 import com.wenwen.wardrobe.data.photo.nearDuplicateWarningFor
 import com.wenwen.wardrobe.ui.flowimport.BatchConfirmUndoResult
 import com.wenwen.wardrobe.ui.flowimport.CameraAccess
@@ -313,6 +315,33 @@ fun WenwenApp(
     ) {
         if (demoSession) return
         analyticsLogger?.log(AnalyticsEvent(name, props, durationMs))
+    }
+    // 试穿全链路埋点（Issue #445）：演示会话不注入，记录失败静默。
+    val tryOnTelemetry: TryOnTelemetrySink =
+        if (demoSession || analyticsLogger == null) {
+            TryOnTelemetrySink.NONE
+        } else {
+            AnalyticsTryOnTelemetrySink(context, analyticsLogger)
+        }
+    val tryOnNotificationAnalytics = object : TryOnNotificationAnalytics {
+        override fun onShown() = Unit
+        override fun onClicked() = Unit
+        override fun onShown(recordId: String, attempt: Int) {
+            tryOnTelemetry.record(
+                AnalyticsEventName.TRYON_NOTIFICATION_SHOWN,
+                recordId, attempt, trigger = "notification",
+                offPage = true,
+            )
+        }
+        override fun onClicked(recordId: String, attempt: Int) {
+            tryOnTelemetry.record(
+                AnalyticsEventName.TRYON_NOTIFICATION_CLICKED,
+                recordId, attempt, trigger = "notification",
+                offPage = true,
+            )
+            // visible 不在此记：深链可能回搭配页，落地上身确定后
+            // 才记（Issue #445 终审）。
+        }
     }
     // 导航状态可保存（Issue #183、#291）：四 Tab 独立栈，进程被杀恢复上次
     // Tab 与二级页；恢复数据损坏回今日根页。initialEntry 只在没有
@@ -2545,6 +2574,7 @@ fun WenwenApp(
             store = TryOnSemiAutoStore(context.filesDir),
             queueStore = TryOnQueueStore(context.filesDir),
             resultWriteback = tryOnResultWriteback::writebackBlocking,
+            telemetry = tryOnTelemetry,
             imageValidator = { file ->
                 runCatching {
                     val bounds = android.graphics.BitmapFactory.Options()
@@ -3854,7 +3884,10 @@ fun WenwenApp(
                     tryOnSemiAuto.markDoneNotified(recordId)
                 }
                 if (posted) {
-                    TryOnNotificationAnalytics.NONE.onShown()
+                    tryOnNotificationAnalytics.onShown(
+                        recordId,
+                        tryOnSemiAuto.recordFor(recordId)?.attempt ?: 1,
+                    )
                     tryOnBannerShownIds = tryOnBannerShownIds + recordId
                 } else {
                     bannerCheckNeeded = true
@@ -3931,7 +3964,12 @@ fun WenwenApp(
         val pending = pendingTryOnOpen ?: return@LaunchedEffect
         if (roomOutfits == null || roomItems == null) return@LaunchedEffect
         pendingTryOnOpen = null
-        TryOnNotificationAnalytics.NONE.onClicked()
+        pending.tryOnRecordId?.let { recordId ->
+            tryOnNotificationAnalytics.onClicked(
+                recordId,
+                tryOnSemiAuto.recordFor(recordId)?.attempt ?: 1,
+            )
+        }
         if (tryOnReadyBanner?.first == pending.tryOnRecordId) {
             tryOnReadyBanner = null
         }
@@ -3990,6 +4028,16 @@ fun WenwenApp(
             }
         if (outfit != null) {
             openTryOn(outfit, TryOnViewMode.ON_BODY)
+            // 深链确实落地上身才记 visible（Issue #445）。
+            pending.tryOnRecordId?.let { recordId ->
+                tryOnTelemetry.record(
+                    AnalyticsEventName.TRYON_VISIBLE,
+                    recordId,
+                    tryOnSemiAuto.recordFor(recordId)?.attempt ?: 1,
+                    trigger = "notification",
+                    offPage = true,
+                )
+            }
         } else {
             navigator.selectTab(WenwenRoute.Match)
         }

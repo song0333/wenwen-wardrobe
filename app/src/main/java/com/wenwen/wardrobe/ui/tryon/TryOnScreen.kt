@@ -247,6 +247,24 @@ fun TryOnScreen(
             manualQueueVm.queueNotice = null
         }
     }
+    // 结果可见埋点（Issue #445）：DONE 且结果图已落本机、页面正在
+    // 展示时记一次，进程内去重，重复组合不重复记。
+    val visibleRecordedIds = remember { mutableSetOf<String>() }
+    LaunchedEffect(
+        semiAutoVm.pageState?.record?.id,
+        semiAutoVm.pageState?.record?.state,
+    ) {
+        val semi = semiAuto ?: return@LaunchedEffect
+        val record = semiAutoVm.pageState?.record
+            ?: return@LaunchedEffect
+        if (record.state == TryOnRemoteState.DONE &&
+            record.id !in visibleRecordedIds &&
+            withContext(Dispatchers.IO) { semi.hasLocalResult(record.id) }
+        ) {
+            visibleRecordedIds.add(record.id)
+            semi.recordVisible(record)
+        }
+    }
     fun reloadSemi() {
         val semi = semiAuto ?: return
         queueScope.launch {
