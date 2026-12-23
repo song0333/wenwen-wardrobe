@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 Eval 过程记录指标（Issue #433 PR3）
+
+- 改了什么：新增 scripts/eval-process.py 与自测（单 PR 与区间过程指标、影子统计、队列卫生、退出条件对照表，拿不到记 unknown 不估算），新增 docs/evals/process/README.md 指标字典与 #433 清理样本，ci.yml 既有 Python 自测清单加一行，INDEX 同步。
+- 为什么改：影子期只记录只诊断，不打分不排行不门禁；为影子期满后是否升级门禁候选留可核对的过程证据，升级须用户批准。
+- 影响页面：无界面影响，流程与测试契约。合入不发版。
+- 谁确认：用户 2026-12-23 定版 Eval 三拆路线；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #515、Refs #433）。
+
 ## 2026-12-23 Eval 影子运行器与报告（Issue #433 PR2）
 
 - 改了什么：新增 scripts/eval-run.py 影子运行器与自测（受影响题映射、gradle/worker/screenshot/synthetic/device/gh-ci 适配器、JSON 加 Markdown 报告与首行机器锚点、设备回填），ci.yml 既有 Python 自测清单加一行，.gitignore 加 .eval/，docs/evals/README.md 补运行器用法与止损线。借鉴已关闭 #510 的 runner 素材，按 PR1 冻结的 YAML 任务卡与 report schema 适配。
