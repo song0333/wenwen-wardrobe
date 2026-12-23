@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-23 第三波 E4b 试穿硬编码令牌收敛零差异（Issue #489）
+
+- 改了什么：E4b 六文件（TryOnConfigImportUi/TryOnScreen/TryOnResultFullscreen/TryOnStatusZone/PersonPhotoPreview/TryOnSemiAutoUi）裸值零差异收敛，数值不变。新增 TryOn 组件几何与字号/透明度档按现值承接。扫描计数：改前 dp 96、sp 28、alpha 4，改后 dp 4（1.dp 发丝线）、sp 0、alpha 0。截图基准不重录。
+- 为什么改：第三波统一令牌（父项 #324），零差异与改值分开。
+- 影响页面：试穿页、全屏结果、状态区、人物照预览、配置导入；数值不变。合入不发版。
+- 谁确认：用户 2026-12-23 批准继续推进；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #489、Refs #324）。
+
 ## 2026-12-23 第三波 E4a 确认/标签/Muse导入硬编码令牌收敛零差异第三片（Issue #488）
 
 - 改了什么：E4a 第三片五文件（FinalizeScreen/FlowEditCommon/TagParamsComponents/MuseImportComponents/MuseImportPreview）裸值零差异收敛，数值不变，E4a 十一文件至此收完。新增 Finalize/TagParams/MuseImport 组件几何与字号/透明度档按现值承接。扫描计数：改前 dp 82、sp 5、alpha 1，改后 dp 4（1.dp 发丝线 3 处、0.dp 1 处）、sp 0、alpha 0。截图基准不重录。

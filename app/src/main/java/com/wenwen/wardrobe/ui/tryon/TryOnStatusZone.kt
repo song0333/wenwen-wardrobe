@@ -70,7 +70,7 @@ internal fun TryOnStatusZone(
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(WenwenTokens.TryOn.statusDotSize)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
                         if (model.activeDot) {
@@ -80,7 +80,7 @@ internal fun TryOnStatusZone(
                         },
                     ),
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(WenwenTokens.Spacing.compactGap))
             Box(modifier = Modifier.weight(1f)) {
                 if (model.waitingStartMillis != null) {
                     ElapsedStatusText(
@@ -92,7 +92,7 @@ internal fun TryOnStatusZone(
                     Text(
                         model.statusText,
                         style = WenwenTokens.Typography.body
-                            .copy(lineHeight = 18.sp)
+                            .copy(lineHeight = WenwenTokens.TryOn.statusTextLineHeight)
                             .scaledContent(LocalContentFontScale.current),
                         color = colors.textPrimary,
                         maxLines = 4,
@@ -119,7 +119,7 @@ internal fun TryOnStatusZone(
                         painter = painterResource(R.drawable.ic_update),
                         contentDescription = null,
                         tint = colors.textPrimary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(WenwenTokens.TryOn.statusIconSize),
                     )
                 }
             }
@@ -133,19 +133,19 @@ internal fun TryOnStatusZone(
                             role = Role.Button
                             contentDescription = "取消这次生成"
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = WenwenTokens.Spacing.compactGap),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "取消",
-                        style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp),
+                        style = WenwenTokens.Typography.styleTagChipText,
                         color = colors.textSecondary,
                         maxLines = 1,
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         TryOnPrimaryButton(action = model.primary, onClick = onPrimary)
         if (model.showManualSend && onManualSend != null) {
             Box(
@@ -171,7 +171,7 @@ internal fun TryOnStatusZone(
             }
         }
         if (transientNotice != null) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(WenwenTokens.Spacing.tinyGap))
             Text(
                 transientNotice,
                 style = WenwenTokens.Typography.labelLine
@@ -211,7 +211,7 @@ private fun ElapsedStatusText(
     Text(
         statusText + " · " +
             TryOnPageStates.elapsedLabel(startMillis, nowMillis),
-        style = WenwenTokens.Typography.body.copy(lineHeight = 18.sp)
+        style = WenwenTokens.Typography.styleTagChipText
             .scaledContent(LocalContentFontScale.current),
         color = colors.textPrimary,
         maxLines = 4,
@@ -236,7 +236,7 @@ internal fun TryOnPrimaryButton(
                 if (action.enabled) {
                     colors.accentCamel
                 } else {
-                    colors.accentCamel.copy(alpha = 0.45f)
+                    colors.accentCamel.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha)
                 },
             )
             .clickable(enabled = action.enabled) { onClick() }
@@ -250,10 +250,7 @@ internal fun TryOnPrimaryButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 action.label,
-                style = WenwenTokens.Typography.body.copy(
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.tryOnPrimaryButtonText.scaledContent(LocalContentFontScale.current),
                 color = WenwenTokens.lightColors.onPrimaryButton,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -262,7 +259,7 @@ internal fun TryOnPrimaryButton(
                 action.subtitle,
                 style = WenwenTokens.Typography.labelLine
                     .scaledContent(LocalContentFontScale.current),
-                color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = 0.85f),
+                color = WenwenTokens.lightColors.onPrimaryButton.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonTextAlpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
