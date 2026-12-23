@@ -19,16 +19,16 @@ private fun MuseImportPreviewContent() {
     val colors = LocalWenwenColors.current
     Column(
         Modifier.fillMaxSize().background(colors.pageBackground)
-            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = 20.dp),
+            .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.pageMargin),
     ) {
         MuseImportFilterBar(
             MuseImportCounts(all = 3, lowConfidence = 2, missingRequired = 1, conflict = 0),
             MuseImportFilter.ALL,
             {},
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
         MuseAttentionBadge(lowConfidenceCount = 2, missingRequiredCount = 1, hasConflict = false)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.sectionGap))
         MuseImportSummaryView(
             title = "都处理完了",
             detail = "已入库 2 件，已删除 1 件。",

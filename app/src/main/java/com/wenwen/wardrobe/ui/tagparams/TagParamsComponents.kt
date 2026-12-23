@@ -614,7 +614,7 @@ fun TagParamsSection(
             )
         } else {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.looseGap),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 capsules.forEach { spec ->
@@ -650,7 +650,7 @@ fun TagParamsSection(
                 style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
                 color = colors.textPrimary,
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(WenwenTokens.TagParams.sectionSpacerSize))
             Text(
                 buildString {
                     append("已填 $filledMore 项")
@@ -669,7 +669,7 @@ fun TagParamsSection(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WenwenTokens.TagParams.sectionIconSize),
             )
         }
         if (expanded) {
@@ -682,14 +682,14 @@ fun TagParamsSection(
                 )
             }
             specs.groupBy { it.group }.forEach { (group, groupSpecs) ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     group,
                     style = WenwenTokens.Typography.caption
                         .copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accentCamel,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 groupSpecs.forEach { spec ->
                     val softBanned = spec.hasSoftBannedValue(category, current)
                     ParamRow(
@@ -709,7 +709,7 @@ fun TagParamsSection(
             // pairsWithShoes 只存不编辑（Issue #349）：鞋与其他品类已有值
             // 不静默丢弃，露行告警并给清除入口，改具体值不在本片范围。
             if (hasPairsWithShoesSoftValue(category, current)) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Row(
                     Modifier.fillMaxWidth()
                         .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
@@ -744,7 +744,7 @@ fun TagParamsSection(
                 }
             }
             if (current.secondaryColors.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     "辅色 · " + current.secondaryColors.joinToString("、") { it.name },
                     style = WenwenTokens.Typography.caption,
@@ -752,7 +752,7 @@ fun TagParamsSection(
                 )
             }
             if (current.stylingTips.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 Text(
                     "穿法提示 · " + current.stylingTips.joinToString("；"),
                     style = WenwenTokens.Typography.caption,
@@ -829,7 +829,7 @@ private fun ParamRow(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(WenwenTokens.TagParams.paramRowSize),
         )
     }
 }
@@ -918,8 +918,8 @@ internal fun ParamOptionSheetContent(
     }
     Column(
         Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap)
+            .padding(bottom = WenwenTokens.Spacing.contentGap),
     ) {
         SheetHeader(
             title = title,
@@ -931,11 +931,11 @@ internal fun ParamOptionSheetContent(
             },
         )
         if (options.size > 12) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             SheetSearchField(query = query, onQueryChange = { query = it })
         }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+        LazyColumn(Modifier.heightIn(max = WenwenTokens.TagParams.paramOptionSheetContentMax)) {
             if (!multi) {
                 item(
                     key = "tag-params:unset",
@@ -964,7 +964,7 @@ internal fun ParamOptionSheetContent(
             }
         }
         if (limitHint) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             Text(
                 "最多选择 $maxSelect 个${title.removePrefix("适合")}",
                 style = WenwenTokens.Typography.caption
@@ -975,7 +975,7 @@ internal fun ParamOptionSheetContent(
                 },
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         SheetActionBar(
             confirmText = "完成（${picked.size}）",
             onCancel = onDismiss,
@@ -1002,7 +1002,7 @@ private fun SheetHeader(title: String, countText: String, subtitle: String) {
             Modifier.clip(RoundedCornerShape(50))
                 .background(colors.surface)
                 .border(1.dp, colors.iconBackground, RoundedCornerShape(50))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap)
                 .semantics { contentDescription = countText },
         ) {
             Text(
@@ -1014,7 +1014,7 @@ private fun SheetHeader(title: String, countText: String, subtitle: String) {
             )
         }
     }
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
     Text(
         subtitle,
         style = WenwenTokens.Typography.caption,
@@ -1032,7 +1032,7 @@ private fun SheetActionBar(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap)) {
         WenwenSecondaryButton(
             text = "取消",
             onClick = onCancel,
@@ -1042,7 +1042,7 @@ private fun SheetActionBar(
             text = confirmText,
             onClick = onConfirm,
             modifier = Modifier.weight(1f),
-            height = 48.dp,
+            height = WenwenTokens.TagParams.sheetActionBarHeight,
         )
     }
 }
@@ -1052,15 +1052,15 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(WenwenTokens.TagParams.optionRowHeight)
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(if (selected) colors.surface else colors.pageBackground)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 this.selected = selected
                 contentDescription = if (selected) "$label，已选" else label
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = WenwenTokens.Spacing.cardGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1075,7 +1075,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
         )
         if (selected) {
             Box(
-                Modifier.size(24.dp)
+                Modifier.size(WenwenTokens.TagParams.optionRowSize)
                     .clip(CircleShape)
                     .background(colors.accentCamel),
                 contentAlignment = Alignment.Center,
@@ -1084,7 +1084,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
                     painter = painterResource(R.drawable.ic_check),
                     contentDescription = null,
                     tint = colors.onBottomBarAdd,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(WenwenTokens.TagParams.optionCheckIconSize),
                 )
             }
         }
@@ -1096,10 +1096,10 @@ private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(WenwenTokens.TagParams.sheetSearchFieldHeight)
+            .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, RoundedCornerShape(12.dp))
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface)
             .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1171,18 +1171,18 @@ internal fun CategorySubcategorySheetContent(
     val pickedCount = if (pickedCategory == null) 0 else 1
     Column(
         Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
+            .padding(horizontal = WenwenTokens.Spacing.contentGap)
+            .padding(bottom = WenwenTokens.Spacing.contentGap),
     ) {
         SheetHeader(
             title = "品类",
             countText = "已选 $pickedCount/1",
             subtitle = "选一个，点完成才保存",
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         SheetSearchField(query = query, onQueryChange = { query = it })
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.heightIn(max = 460.dp)) {
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+        LazyColumn(Modifier.heightIn(max = WenwenTokens.TagParams.categorySubcategorySheetContentMax)) {
             Category.entries.forEach { category ->
                 val subs = Subcategory.ofCategory(category).filter {
                     query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) ||
@@ -1198,7 +1198,7 @@ internal fun CategorySubcategorySheetContent(
                             style = WenwenTokens.Typography.caption
                                 .copy(fontWeight = FontWeight.SemiBold),
                             color = colors.accentCamel,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(top = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.microGap),
                         )
                     }
                     item(
@@ -1233,7 +1233,7 @@ internal fun CategorySubcategorySheetContent(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
         SheetActionBar(
             confirmText = "完成（$pickedCount）",
             onCancel = onDismiss,

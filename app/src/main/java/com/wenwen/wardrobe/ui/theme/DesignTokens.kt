@@ -572,6 +572,8 @@ object WenwenTokens {
         const val styleTagChipAlpha: Float = 0.45f
         // 透明度语义档（Issue #488 第三波，零差异同值承接散 alpha）
         const val editPhotoCarouselAlpha: Float = 0.55f
+        // 透明度语义档（Issue #488 第三波，零差异同值承接散 alpha）
+        const val museAttentionBadgeAlpha: Float = 0.35f
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -978,5 +980,39 @@ object WenwenTokens {
         val editPhotoStripSize20: Dp = 20.dp
         val editPhotoStripHeight300: Dp = 300.dp
         val editCaptionDialogHeight: Dp = 52.dp
+    }
+
+    // Finalize 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object Finalize {
+        val titleSpacerHeight: Dp = 20.dp
+        val sectionSpacerHeight: Dp = 26.dp
+        val photoCardWidth: Dp = 251.dp
+        val photoCardHeight: Dp = 408.dp
+        val contentStartPadding: Dp = 46.dp
+        val dividerSpacerHeight: Dp = 8.dp
+        val actionRowHeight: Dp = 28.dp
+        val thumbWidth: Dp = 46.dp
+        val checkIconSize: Dp = 18.dp
+    }
+
+    // FlowEdit 共享组件几何（Issue #488 第三波，FlowEditCommon 与编辑/确认页共用）
+    object FlowEdit {
+        val scaffoldBottomOccupied: Dp = 16.dp
+        val fieldRowHeight: Dp = 52.dp
+        val fieldRowIconSize: Dp = 18.dp
+    }
+
+    // TagParams 组件几何（Issue #488 第三波，零差异同值承接裸值）
+    object TagParams {
+        val sectionSpacerSize: Dp = 8.dp
+        val sectionIconSize: Dp = 18.dp
+        val paramRowSize: Dp = 16.dp
+        val paramOptionSheetContentMax: Dp = 420.dp
+        val sheetActionBarHeight: Dp = 48.dp
+        val optionRowHeight: Dp = 56.dp
+        val optionRowSize: Dp = 24.dp
+        val optionCheckIconSize: Dp = 16.dp
+        val sheetSearchFieldHeight: Dp = 44.dp
+        val categorySubcategorySheetContentMax: Dp = 460.dp
     }
 }

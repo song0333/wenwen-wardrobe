@@ -39,7 +39,7 @@ fun MuseImportFilterBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.compactGap)) {
         MuseImportFilter.entries.forEach { filter ->
             val count = when (filter) {
                 MuseImportFilter.ALL -> counts.all
@@ -89,9 +89,9 @@ fun MuseAttentionBadge(
     Box(
         modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.accentPink.copy(alpha = 0.35f))
+            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.museAttentionBadgeAlpha))
             .semantics { contentDescription = parts.joinToString("，") }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
     ) {
         Text(parts.joinToString(" · "), style = WenwenTokens.Typography.label, color = colors.textPrimary)
     }
@@ -114,9 +114,9 @@ fun MuseImportSummaryView(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = WenwenTokens.Typography.titleSmall, color = colors.textPrimary)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         Text(detail, style = WenwenTokens.Typography.body, color = colors.textSecondary)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(WenwenTokens.Spacing.pageMargin))
         if (primaryLabel != null && onPrimary != null) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Size.primaryButtonHeight)
@@ -133,7 +133,7 @@ fun MuseImportSummaryView(
             }
         }
         if (secondaryLabel != null && onSecondary != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             Box(
                 Modifier.fillMaxWidth()
                     .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
