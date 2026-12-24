@@ -26,11 +26,11 @@ class TokenTest {
         assertEquals(92f, WenwenTokens.BottomBar.contentBottomPadding.value)
     }
     @Test fun bottomBarShadowStaysLight() {
-        // Issue #145：胶囊下方灰影过重，下移 3dp、模糊 6dp、
-        // 亮黑 8% 暗黑 6%，栏高底距总占用不变
+        // Issue #145：胶囊下方灰影过重，下移 3dp、模糊 6dp；
+        // #551 亮黑 8% 调淡 5%，暗黑 6% 评估保留，栏高底距不变
         assertEquals(3f, WenwenTokens.BottomBar.shadowOffsetY.value)
         assertEquals(6f, WenwenTokens.BottomBar.shadowBlur.value)
-        assertEquals(0x14 / 255f, WenwenTokens.lightColors.bottomBarShadow.alpha, 0.001f)
+        assertEquals(0x0D / 255f, WenwenTokens.lightColors.bottomBarShadow.alpha, 0.001f)
         assertEquals(0x0F / 255f, WenwenTokens.darkColors.bottomBarShadow.alpha, 0.001f)
         assertEquals(64f, WenwenTokens.BottomBar.height.value)
         assertEquals(12f, WenwenTokens.BottomBar.bottomMargin.value)
