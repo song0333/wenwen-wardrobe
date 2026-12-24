@@ -71,7 +71,7 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
 import com.wenwen.wardrobe.ui.notice.LocalTopNotice
 import com.wenwen.wardrobe.ui.notice.TopNoticeController
-import com.wenwen.wardrobe.ui.notice.TopNoticeHost
+import com.wenwen.wardrobe.ui.notice.FallbackTopNoticeHost
 import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -156,15 +156,8 @@ fun MyOutfitsScreen(
     val providedNotice = LocalTopNotice.current
     val fallbackNotice = remember { TopNoticeController() }
     val topNotice = providedNotice ?: fallbackNotice
-    if (providedNotice == null && fallbackNotice.current != null) {
-        androidx.compose.ui.window.Popup(
-            alignment = androidx.compose.ui.Alignment.TopCenter,
-            properties = androidx.compose.ui.window.PopupProperties(
-                focusable = false,
-            ),
-        ) {
-            TopNoticeHost(fallbackNotice)
-        }
+    if (providedNotice == null) {
+        FallbackTopNoticeHost(fallbackNotice)
     }
     val undoText = viewModel.undoNoticeFor(
         segment, favoriteUndoNotice, likeUndoNotice,

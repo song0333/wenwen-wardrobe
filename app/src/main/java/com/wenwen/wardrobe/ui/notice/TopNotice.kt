@@ -36,6 +36,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -201,14 +209,33 @@ fun ForwardTopNotice(
     LaunchedEffect(key) {
         if (!text.isNullOrBlank()) controller.show(text, kind)
     }
-    if (provided == null && fallback.current != null) {
-        androidx.compose.ui.window.Popup(
-            alignment = Alignment.TopCenter,
-            properties = androidx.compose.ui.window.PopupProperties(
-                focusable = false,
-            ),
+    if (provided == null) {
+        FallbackTopNoticeHost(fallback)
+    }
+}
+
+
+/**
+ * 无宿主注入时的兜底：零尺寸占位不进布局，按自身在根中的
+ * 位置反向偏移，把胶囊锚回屏幕顶部；不建 Popup 第二根，
+ * 截图与触摸都不受影响。
+ */
+@Composable
+fun FallbackTopNoticeHost(controller: TopNoticeController) {
+    var rootY by androidx.compose.runtime.remember { mutableStateOf(0f) }
+    val density = LocalDensity.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    Box(
+        modifier = Modifier
+            .size(0.dp)
+            .onGloballyPositioned { rootY = it.positionInRoot().y },
+    ) {
+        Box(
+            modifier = Modifier
+                .requiredWidth(screenWidth)
+                .offset(y = with(density) { -rootY.toDp() }),
         ) {
-            TopNoticeHost(fallback)
+            TopNoticeHost(controller)
         }
     }
 }
