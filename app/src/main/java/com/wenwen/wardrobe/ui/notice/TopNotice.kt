@@ -97,8 +97,8 @@ class TopNoticeQueue {
         text: String,
         kind: TopNoticeKind = TopNoticeKind.INFO,
         actionLabel: String? = null,
-        onAction: (() -> Unit)? = null,
         actionContentDescription: String? = null,
+        onAction: (() -> Unit)? = null,
     ): Boolean {
         if (text.isBlank()) return false
         val cur = current
@@ -156,10 +156,10 @@ class TopNoticeController {
         text: String,
         kind: TopNoticeKind = TopNoticeKind.INFO,
         actionLabel: String? = null,
-        onAction: (() -> Unit)? = null,
         actionContentDescription: String? = null,
+        onAction: (() -> Unit)? = null,
     ) {
-        if (queue.show(text, kind, actionLabel, onAction, actionContentDescription)) {
+        if (queue.show(text, kind, actionLabel, actionContentDescription, onAction)) {
             current = queue.current
             pulseSeq = queue.pulseSeq
             timerSeq++
