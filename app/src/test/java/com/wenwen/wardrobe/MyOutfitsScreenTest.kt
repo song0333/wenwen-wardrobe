@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -262,7 +263,9 @@ class MyOutfitsScreenTest {
             .performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("奶白针织日常预览").assertExists()
         composeRule.onNodeWithContentDescription("试穿，奶白针织日常").assertExists()
-        composeRule.onNodeWithContentDescription("移除收藏，奶白针织日常").performClick()
+        // 卡上爱心与预览移除同名语义，预览按钮是第二个节点
+        composeRule.onAllNodesWithContentDescription("移除收藏，奶白针织日常")[1]
+            .performClick()
         assertEquals("outfit-knit-daily", removed)
     }
 
