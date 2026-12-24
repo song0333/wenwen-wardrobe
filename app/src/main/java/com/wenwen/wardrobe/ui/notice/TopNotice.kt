@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -69,6 +70,7 @@ data class TopNoticeItem(
     val kind: TopNoticeKind,
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
+    val actionContentDescription: String? = null,
 ) {
     val durationMs: Long
         get() = when {
@@ -96,6 +98,7 @@ class TopNoticeQueue {
         kind: TopNoticeKind = TopNoticeKind.INFO,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
+        actionContentDescription: String? = null,
     ): Boolean {
         if (text.isBlank()) return false
         val cur = current
@@ -107,7 +110,7 @@ class TopNoticeQueue {
             pulseSeq++
             return true
         }
-        val item = TopNoticeItem(nextSeq++, text, kind, actionLabel, onAction)
+        val item = TopNoticeItem(nextSeq++, text, kind, actionLabel, onAction, actionContentDescription)
         return when {
             cur == null -> {
                 current = item
@@ -154,8 +157,9 @@ class TopNoticeController {
         kind: TopNoticeKind = TopNoticeKind.INFO,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
+        actionContentDescription: String? = null,
     ) {
-        if (queue.show(text, kind, actionLabel, onAction)) {
+        if (queue.show(text, kind, actionLabel, onAction, actionContentDescription)) {
             current = queue.current
             pulseSeq = queue.pulseSeq
             timerSeq++
@@ -178,7 +182,8 @@ class TopNoticeController {
     }
 }
 
-val LocalTopNotice = staticCompositionLocalOf { TopNoticeController() }
+/** 为空表示无宿主注入（单页预览/测试）：转发组件自带宿主兜底。 */
+val LocalTopNotice = staticCompositionLocalOf<TopNoticeController?> { null }
 
 /**
  * 页面已有 notice 状态转发到统一通道：状态非空即投递。
@@ -190,9 +195,14 @@ fun ForwardTopNotice(
     kind: TopNoticeKind = TopNoticeKind.INFO,
     key: Any? = text,
 ) {
-    val controller = LocalTopNotice.current
+    val provided = LocalTopNotice.current
+    val fallback = androidx.compose.runtime.remember { TopNoticeController() }
+    val controller = provided ?: fallback
     LaunchedEffect(key) {
         if (!text.isNullOrBlank()) controller.show(text, kind)
+    }
+    if (provided == null) {
+        TopNoticeHost(fallback)
     }
 }
 
@@ -334,6 +344,11 @@ fun TopNoticeHost(
                                 .clickable {
                                     showing.onAction?.invoke()
                                     controller.dismiss(showing.seq)
+                                }
+                                .semantics {
+                                    contentDescription =
+                                        showing.actionContentDescription
+                                            ?: showing.actionLabel.orEmpty()
                                 }
                                 .padding(
                                     horizontal = WenwenTokens.Spacing.cardGap,

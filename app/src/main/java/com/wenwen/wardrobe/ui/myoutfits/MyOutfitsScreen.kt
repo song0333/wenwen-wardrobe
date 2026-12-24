@@ -70,6 +70,8 @@ import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
 import com.wenwen.wardrobe.ui.notice.LocalTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeController
+import com.wenwen.wardrobe.ui.notice.TopNoticeHost
 import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -151,7 +153,12 @@ fun MyOutfitsScreen(
         ),
         kind = TopNoticeKind.ERROR,
     )
-    val topNotice = LocalTopNotice.current
+    val providedNotice = LocalTopNotice.current
+    val fallbackNotice = remember { TopNoticeController() }
+    val topNotice = providedNotice ?: fallbackNotice
+    if (providedNotice == null) {
+        TopNoticeHost(fallbackNotice)
+    }
     val undoText = viewModel.undoNoticeFor(
         segment, favoriteUndoNotice, likeUndoNotice,
     )
@@ -160,6 +167,10 @@ fun MyOutfitsScreen(
             topNotice.show(
                 undoText,
                 actionLabel = "撤销",
+                actionContentDescription = when (segment) {
+                    SavedOutfitSegment.Favorites -> "撤销移除收藏"
+                    SavedOutfitSegment.Likes -> "撤销移除喜欢"
+                },
                 onAction = when (segment) {
                     SavedOutfitSegment.Favorites -> onUndoRemoveFavorite
                     SavedOutfitSegment.Likes -> onUndoRemoveLike
