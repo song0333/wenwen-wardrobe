@@ -16,7 +16,6 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -140,6 +139,7 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
@@ -299,11 +299,7 @@ fun WardrobeScreen(
                     viewModel.pendingSpringVelocity = 0f
                     collapseAnimatable.animateTo(
                         targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = 1f,
-                            stiffness = WenwenTokens.Motion
-                                .searchSpringStiffness.toFloat(),
-                        ),
+                        animationSpec = WenwenMotion.searchCollapseSpec(),
                         initialVelocity = velocity,
                     )
                 }

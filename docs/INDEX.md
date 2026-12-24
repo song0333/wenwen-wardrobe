@@ -28,6 +28,7 @@
 - evals/README.md：Eval 影子回归集（Issue #433），12 张任务卡、任务卡与报告 schema、fixture 登记与基线引用、影子运行器 scripts/eval-run.py 用法与报告锚点、过程指标 evals/process/README.md，影子运行不拦合入、不新增必需 CI
 - IMPLEMENTATION-PLAN-DETAILED.md：实施计划，批次和逐 PR 目标依赖验收
 - TEST-PLAN.md：测试计划，三层面门禁和覆盖率阈值
+- COVERAGE-BASELINE.md：覆盖率基线冻结（B0，Issue #559），门禁与全量分子分母、七条主流程基线、排除清单、CI 与本地一致命令
 - DEVICE-SELF-CHECK.md：真机自检清单和性能冒烟，双机分工、TalkBack、字体放大、毛玻璃降级、发版前真机抽检、记录模板。脚本在 tools/device-smoke.sh
 - EMULATOR-SCREENSHOT-SPEC.md：本地手动整屏截图规范，含状态栏导航栏、亮暗对比、固定配置；不进 CI
 - PROJECT-CONTROL.md：整体把控，进度、功能状态、发版和风险

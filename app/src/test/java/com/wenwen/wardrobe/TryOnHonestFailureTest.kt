@@ -169,9 +169,30 @@ class TryOnHonestFailureTest {
 
     @Test fun screenshotTryOnHelperOptsIntoDemoExplicitly() {
         val screenshot = File(testRoot(), "ScreenshotTest.kt").readText()
+        // helper 的 isDemo 无默认值，调用点不显式声明就编译不过；
+        // 旧断言找单行字面量，helper 改多行后陈旧失效（Issue #560）。
+        val helper = screenshot.substringAfter("private fun TryOn(")
+            .substringBefore("TryOnScreen(")
         assertTrue(
-            "截图测试演示必须显式 isDemo=true",
-            "initialState = state, isDemo = true" in screenshot,
+            "截图 TryOn helper 的 isDemo 必须无默认值",
+            "isDemo: Boolean," in helper &&
+                "isDemo: Boolean =" !in helper,
+        )
+        assertTrue(
+            "演示套截图必须显式 isDemo=true",
+            "TryOn(TryOnUiState.Content(demoTodayOutfits), isDemo = true)" in
+                screenshot,
+        )
+        assertTrue(
+            "真实确认套截图必须显式 isDemo=false",
+            "TryOn(TryOnUiState.Content(tryOnConfirmOutfits()), isDemo = false)" in
+                screenshot,
+        )
+        // helper 内部把声明原样传给生产屏，不许改写成演示。
+        assertTrue(
+            "helper 必须原样传 isDemo",
+            "initialState = state," in screenshot &&
+                "isDemo = isDemo," in screenshot,
         )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -112,7 +113,10 @@ class WardrobeFilterOneRowTest {
         composeRule.onNodeWithContentDescription("筛选").performClick()
         composeRule.onNodeWithContentDescription("上衣").performClick()
         composeRule.onNodeWithContentDescription("春").performClick()
-        composeRule.onNodeWithContentDescription("按名称").performClick()
+        // 排序在抽屉滚动区最下方，先滚进可视区再点：直接点屏外节点
+        // 落点会误触底部按钮行，抽屉被关掉后找不到「应用」。
+        composeRule.onNodeWithContentDescription("按名称")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText("应用").performClick()
         // 角标含品类加季节共 2 项，排序不混进数量，单独胶囊摘要。
         composeRule.onNodeWithContentDescription("筛选，已应用 2 项")

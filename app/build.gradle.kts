@@ -123,3 +123,17 @@ kover {
 }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+// 全量 JVM 单测口径（Issue #560 B1）：CI 与本地同一命令跑全部单测，
+// 只显式排除两个截图类（截图走 Screenshot replay 双遍复录门禁，
+// 不在 Test job 渲染）。排除靠 -PexcludeScreenshotTests 属性门控，
+// recordRoborazziDebug 不带该属性，复录与长按/字体基准步不受影响。
+// 新增排除类须单独审查登记 docs/COVERAGE-BASELINE.md，不许扩大名单消失败。
+if (project.hasProperty("excludeScreenshotTests")) {
+    tasks.withType<Test>().configureEach {
+        filter {
+            excludeTestsMatching("com.wenwen.wardrobe.ScreenshotTest")
+            excludeTestsMatching("com.wenwen.wardrobe.AsyncPhotoScreenshotTest")
+        }
+    }
+}

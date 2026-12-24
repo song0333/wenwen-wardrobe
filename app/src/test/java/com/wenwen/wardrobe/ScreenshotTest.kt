@@ -1381,12 +1381,14 @@ MyOutfitsShot(
         }
     }
 
+    // isDemo 无默认值：每个截图调用点必须显式声明演示或真实，
+    // 防演示套被默认塞进真实口径（Issue #560 诚实失败门禁）。
     @Composable
     private fun TryOn(
         state: TryOnUiState,
+        isDemo: Boolean,
         pageState: TryOnPageState? = null,
         optimistic: TryOnOptimisticState? = null,
-        isDemo: Boolean = true,
     ) {
         TryOnScreen(
             onBack = {},
@@ -1422,14 +1424,14 @@ MyOutfitsShot(
 
     @Test fun tryOnContentLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Content(demoTodayOutfits)) }
+            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Content(demoTodayOutfits), isDemo = true) }
         }
         capture("src/test/screenshots/tryon-content-light.png")
     }
 
     @Test fun tryOnContentDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Content(demoTodayOutfits)) }
+            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Content(demoTodayOutfits), isDemo = true) }
         }
         capture("src/test/screenshots/tryon-content-dark.png")
     }
@@ -1630,6 +1632,7 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
                     TryOnUiState.Content(demoTodayOutfits),
+                    isDemo = true,
                     pageState = tryOnShotState(
                         TryOnPagePhase.RESULT_READY,
                         TryOnRemoteState.DONE,
@@ -1645,6 +1648,7 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
                     TryOnUiState.Content(demoTodayOutfits),
+                    isDemo = true,
                     pageState = tryOnShotState(
                         TryOnPagePhase.RESULT_READY,
                         TryOnRemoteState.DONE,
@@ -1662,6 +1666,7 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOn(
                     TryOnUiState.Content(demoTodayOutfits),
+                    isDemo = true,
                     pageState = tryOnShotState(
                         TryOnPagePhase.RESULT_READY,
                         TryOnRemoteState.DONE,
@@ -1681,6 +1686,7 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOn(
                     TryOnUiState.Content(demoTodayOutfits),
+                    isDemo = true,
                     pageState = tryOnShotState(
                         TryOnPagePhase.RESULT_READY,
                         TryOnRemoteState.DONE,
@@ -1697,14 +1703,14 @@ MyOutfitsShot(
 
     @Test fun tryOnEmptyLight() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Empty) }
+            WenwenWardrobeTheme(darkTheme = false) { TryOn(TryOnUiState.Empty, isDemo = true) }
         }
         capture("src/test/screenshots/tryon-empty-light.png")
     }
 
     @Test fun tryOnEmptyDark() {
         composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Empty) }
+            WenwenWardrobeTheme(darkTheme = true) { TryOn(TryOnUiState.Empty, isDemo = true) }
         }
         capture("src/test/screenshots/tryon-empty-dark.png")
     }

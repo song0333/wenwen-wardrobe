@@ -346,13 +346,20 @@ class MuseImportDataTest {
 
     @Test fun paramOnlyLowConfidenceSortedToTop() = runBlocking {
         val (service, store) = service()
+        // 两件都逐字段给置信度（含 colorFamily）：缺字段置信度按契约
+        // 兜底 0.5，两件都会落入拿不准档，测不出「只有参数低」。
         val high = JSONObject()
             .put("name", 0.95).put("category", 0.98).put("seasons", 0.95)
-            .put("subcategory", 0.95).put("warmth", 0.95)
+            .put("subcategory", 0.95).put("colorFamily", 0.95)
+            .put("warmth", 0.95)
+        val paramLow = JSONObject()
+            .put("name", 0.95).put("category", 0.98).put("seasons", 0.95)
+            .put("subcategory", 0.95).put("colorFamily", 0.95)
+            .put("warmth", 0.6)
         val bytes = buildPackage(
             items = listOf(
                 itemJson("item-001", name = "高置信件", confidence = high),
-                itemJson("item-002", name = "参数拿不准件"),
+                itemJson("item-002", name = "参数拿不准件", confidence = paramLow),
             ),
             photos = mapOf(
                 "photos/item-001.jpg" to jpeg(1),
