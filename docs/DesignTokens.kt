@@ -2,7 +2,6 @@ package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -597,6 +596,7 @@ object WenwenTokens {
         const val cardBorder: Float = 0.7f           // 洗牌主卡描边透明度
         const val heroBadgeBackground: Float = 0.92f // 洗牌 hero 左上胶囊底透明度
         const val shuffleLikeButtonBackground: Float = 0.92f // 洗牌 hero 喜欢圆钮底透明度，与胶囊同值分名
+        const val shuffleIslandBackground: Float = 0.92f // 玻璃浮岛近不透明底（Issue #536，不上 Backdrop 模糊，与 hero 胶囊同值分名）
         const val garmentShadow: Float = 0.08f       // 单品图示下方投影透明度
         const val garmentIllustration: Float = 0.88f // 单品图示本体透明度
         // 透明度语义档（Issue #487 第三波，零差异同值承接散 alpha）
@@ -805,7 +805,6 @@ object WenwenTokens {
     // 改宽；主卡、hero、单品条、操作圆钮尺寸语义命名。
     object Shuffle {
         val pageMargin: Dp = 16.dp          // 洗牌内容边距，单品卡宽预算定版
-        val actionRowHorizontalPadding: Dp = 24.dp // 三圆操作行左右内缩，中心对齐设计图
         val backCardOffset: Dp = 10.dp      // 下一张背层下探偏移
         val cardShadowElevation: Dp = 10.dp // 主卡阴影高度，透明度取 Alpha.cardShadow
         val heroBadgeIconSize: Dp = 12.dp   // hero 左上胶囊星光图标本体
@@ -815,16 +814,32 @@ object WenwenTokens {
         val itemTextGap: Dp = 1.dp          // 单品名到详情间隔，非发丝线
         val itemThumbHeight: Dp = 70.dp     // 单品条图高，圆角取 Radius.smallSurface 12
         val itemShadowElevation: Dp = 3.dp  // 单品卡阴影高度，透明度取 Alpha.itemShadow
-        val lockBadgeSize: Dp = 16.dp       // 单品条锁定角标圆钮直径
+        val lockBadgeSize: Dp = 16.dp       // 单品条锁定角标直径，只显示不可点（Issue #536）
         val lockBadgeIconSize: Dp = 11.dp   // 锁定角标锁图标本体
-        val actionLabelGap: Dp = 5.dp       // 操作圆钮到标签间隔，不套角标 badgeGap
-        val actionButtonSize: Dp = 42.dp    // 跳过与锁定操作圆钮直径，喜欢取 Size.touchLarge 48
-        val actionIconSize: Dp = 22.dp      // 操作圆钮图标本体
+        val selectedBorderWidth: Dp = 2.dp  // 单品条选中描边宽，表选中与锁角标分工（Issue #536）
+        val longPressCancelDistance: Dp = 8.dp // 长按横移取消阈值，超了转卡片横滑（Issue #536）
+        val pressRingSize: Dp = 36.dp       // 长按环形进度直径，居中压单品图（Issue #536）
+        val pressRingStroke: Dp = 3.dp      // 长按环形进度描边宽（Issue #536）
+        val actionIconSize: Dp = 22.dp      // 浮岛圆钮图标本体
+        // 玻璃浮岛三按钮（Issue #536 用户定版 C1）：跳过/喜欢
+        // 52 圆钮加试穿 170x64 主色胶囊，岛内边距与间距使
+        // 三钮总宽贴合 361 视口内容宽 329。
+        val islandButtonSize: Dp = 52.dp    // 跳过/喜欢玻璃圆钮直径
+        val islandTryOnWidth: Dp = 170.dp   // 试穿主色胶囊宽
+        val islandTryOnHeight: Dp = 64.dp   // 试穿主色胶囊高
+        val islandPaddingH: Dp = 12.dp      // 浮岛左右内距
+        val islandPaddingV: Dp = 8.dp       // 浮岛上下内距，岛高 80
+        val islandGap: Dp = 12.dp           // 浮岛三钮间距
+        val islandCornerRadius: Dp = 40.dp  // 浮岛圆角，半高全圆
+        val islandShadowElevation: Dp = 6.dp // 浮岛阴影高度，透明度取 Alpha.cardShadow
+        val noticePaddingH: Dp = 16.dp      // 状态浮层左右内距（Issue #536）
+        val noticePaddingV: Dp = 8.dp       // 状态浮层上下内距（Issue #536）
+        val noticeBottomGap: Dp = 8.dp      // 状态浮层与浮岛顶边间距（Issue #536）
+        val noticeHeight: Dp = 36.dp        // 状态浮层预留槽高，防压浮岛上沿（Issue #536 真机反馈）
         val finishedIconHolderSize: Dp = 64.dp // 完成卡图标托底直径
         val finishedIconSize: Dp = 28.dp    // 完成卡星光图标本体
         val heroAspect: Float = 0.675f      // 洗牌二级页 hero 宽高比（Issue #521 令牌化，数值不变）
-        val heroAspectRoot: Float = 0.85f   // 今日根页 hero 宽高比：带底栏时收窄高度，三圆首屏全露（Issue #521）
-        val tryOnPillHeight: Dp = 36.dp     // 今日根页试穿次入口胶囊高，热区外扩到 44（Issue #521）
+        val heroAspectRoot: Float = 0.85f   // 今日根页 hero 宽高比：带底栏时收窄高度，浮岛首屏全露（Issue #521/#536）
     }
 
     // 单品横条组件几何（Issue #487 第三波 E3 第一片，零差异同值
@@ -890,7 +905,14 @@ object WenwenTokens {
         const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
         const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
-        const val drawerDismissMs: Int = 160    // 锁定抽屉移出
+        const val shuffleLongPressMs: Int = 520 // 单品条长按锁定触发（Issue #536）
+        const val shuffleRingDelayMs: Int = 200 // 长按环形进度起环延迟（Issue #536）
+        const val shuffleHeartJumpMs: Int = 220 // 浮岛爱心跳时长（Issue #536）
+        const val shuffleNoticeMs: Int = 2400   // 状态浮层停留（Issue #536）
+        const val shuffleNoticeErrorMs: Int = 4000 // 错误浮层停留更久不丢（Issue #536）
+        const val shufflePressScaleCircle: Float = 0.96f  // 浮岛圆钮按压缩放（Issue #536）
+        const val shufflePressScaleCapsule: Float = 0.98f // 试穿胶囊按压缩放（Issue #536）
+        const val shuffleHeartJumpPeak: Float = 1.25f     // 爱心跳峰值缩放（Issue #536）
         const val fanLongPressMs: Int = 420    // 搭配扇形菜单长按触发（Issue #534，500 改 420）
         const val fanEnterMs: Int = 220        // 扇形展开 easeOutCubic（Issue #534）
         const val fanExitMs: Int = 180         // 扇形收回（Issue #534）
@@ -914,12 +936,11 @@ object WenwenTokens {
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         // 扇形展开专用 easeOutCubic（Issue #534），不扩散到普通转场。
         val easingEaseOutCubic: Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
-        // 锁定抽屉移出专用曲线，沿用既有 FastOutLinearIn，不扩散。
-        val easingDrawerDismiss: Easing = FastOutLinearInEasing
-        // 锁定抽屉未达阈值回弹弹簧，沿用既有阻尼 1、刚度 600。
-        val springDrawerRebound: SpringSpec<Float> = SpringSpec(
-            dampingRatio = 1f,
-            stiffness = 600f,
+        // 浮岛按压弹簧回弹（Issue #536）：只动 transform 缩放，
+        // 阻尼 0.7 刚度 400 与 expressive 反馈同档分名。
+        val springShufflePress: SpringSpec<Float> = SpringSpec(
+            dampingRatio = 0.7f,
+            stiffness = 400f,
         )
         // expressive 反馈预设：只给锁定/喜欢/确认成功轻弹，
         // Issue #348 接生产，经 WenwenMotion.expressiveFeedbackSpec
@@ -935,7 +956,6 @@ object WenwenTokens {
 
     // Selector 组件几何（Issue #487 第三波，零差异同值承接裸值）
     object Selector {
-        val lockDrawerScreenSize: Dp = 270.dp
         val changeLikeTopCornerRadius: Dp = 24.dp
         val changeLikeHeight: Dp = 378.dp
         val changeLikeSize: Dp = 72.dp

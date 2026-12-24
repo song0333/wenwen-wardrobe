@@ -4,9 +4,7 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowselector.DemoSelectorFilters
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerController
 import com.wenwen.wardrobe.ui.flowselector.SelectorItem
-import com.wenwen.wardrobe.ui.flowselector.demoLockItems
 import com.wenwen.wardrobe.ui.flowselector.demoSelectorItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,53 +101,9 @@ class FlowSelectorControllerTest {
         assertTrue(c.statusMessage!!.contains("先选一件"))
     }
 
-    @Test fun lockMultiToggleUnlockImmediate() {
-        val c = LockDrawerController(demoLockItems(), setOf("coat-camel"))
-        assertTrue(c.toggle("knit-cream"))
-        assertEquals(setOf("coat-camel", "knit-cream"), c.lockedIds)
-        assertTrue(c.toggle("coat-camel"))
-        assertEquals(setOf("knit-cream"), c.lockedIds)
-        assertFalse(c.toggle("unknown"))
-    }
 
-    @Test fun noCombinationHintAndApplyBlocked() {
-        val c = LockDrawerController(
-            demoLockItems(),
-            initialLockedIds = setOf("coat-camel", "knit-cream", "jeans-straight"),
-            canCombine = { it.size < 3 },
-        )
-        assertFalse(c.combinable)
-        assertTrue(c.noCombinationHint!!.contains("解锁一件"))
-        var called = false
-        assertFalse(c.apply { called = true; true })
-        assertFalse(called)
-        c.toggle("knit-cream")
-        assertTrue(c.combinable)
-        assertNull(c.noCombinationHint)
-    }
 
-    @Test fun applyFailureKeepsChecksNoPartialSave() {
-        val c = LockDrawerController(demoLockItems(), setOf("coat-camel"))
-        c.toggle("knit-cream")
-        assertFalse(c.apply { false })
-        assertEquals(setOf("coat-camel", "knit-cream"), c.lockedIds)
-        assertEquals(setOf("coat-camel"), c.appliedLockedIds)
-        assertTrue(c.statusMessage!!.contains("保留"))
-        assertFalse(c.apply { throw IllegalStateException("boom") })
-        assertEquals(setOf("coat-camel"), c.appliedLockedIds)
-        assertTrue(c.apply { it == setOf("coat-camel", "knit-cream") })
-        assertEquals(setOf("coat-camel", "knit-cream"), c.appliedLockedIds)
-    }
 
-    @Test fun likeUndoReturnsToCardKeepsLocks() {
-        val c = LockDrawerController(demoLockItems(), setOf("coat-camel", "jeans-straight"))
-        c.like()
-        assertTrue(c.liked)
-        c.undoLike()
-        assertFalse(c.liked)
-        assertEquals(setOf("coat-camel", "jeans-straight"), c.lockedIds)
-        assertTrue(c.statusMessage!!.contains("原卡"))
-    }
 
     @Test fun targetLockedManualSelectAndSubmitAllowed() {
         // Issue #441：锁定只防自动改，亲手选件提交放行，锁态宿主保持
@@ -165,16 +119,4 @@ class FlowSelectorControllerTest {
         assertEquals("top-shirt-stripe", c.submit(demoSelectorItems())?.selectedId)
     }
 
-    @Test fun lockDrawerSyncsExternalState() {
-        val c = LockDrawerController(
-            items = demoLockItems(),
-            initialLockedIds = setOf(demoLockItems().first().id),
-            initialLiked = false,
-        )
-        val second = demoLockItems()[1].id
-        c.syncExternalState(setOf(second, "missing"), liked = true)
-        assertEquals(setOf(second), c.lockedIds)
-        assertEquals(setOf(second), c.appliedLockedIds)
-        assertTrue(c.liked)
-    }
 }

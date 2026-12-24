@@ -129,15 +129,15 @@
 
 ### 01 今日页
 
-来源：Issue #521 定版数值（2026-12-24，今日只洗牌）。x 按 361dp 宽、左右边距 16dp、内容宽 329dp，y 为流式顺序累计参考值，截图量测见 PR 数值清单。旧今日大卡、双按钮、昨日卡行随旧页退役。
+来源：Issue #521 定版数值（2026-12-24，今日只洗牌）、Issue #536 玻璃浮岛（2026-12-24）。x 按 361dp 宽、左右边距 16dp、内容宽 329dp，y 为流式顺序累计参考值，截图量测见 PR 数值清单。旧今日大卡、双按钮、昨日卡行随旧页退役。
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01 今日 | 一级 Header（标题加日期） | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 headerPrimarySubtitle 11.5/15sp 带粉点 | 不适用 | textPrimary、textSecondary、accentPink | 1dp | 否 | Issue #521 | 根页无返回箭头 |
 | 01 今日 | 天气图标胶囊热区 | 右对齐 | Header 内居中 | 44 | 48 | 无文字，TalkBack 查看天气 | 生成位图图标 24 | weatherCapsuleBackground 浅粉亮暗同值、驼棕线、蜜桃粉点 | 1dp | 否 | Issue #401 | 视觉胶囊高 40、距右 16 |
 | 01 今日 | 洗牌主卡（hero 加单品条） | 16 | 72 | 329 | 约 489 | 单品名 labelLine | 喜欢圆钮 28 | surface、pageBackground | 1dp | 否 | Issue #521 | hero 宽 309、宽高比 0.85 高约 363，单品条图高 70 |
-| 01 今日 | 跳过/喜欢/锁定三圆 | 内缩 24 | 约 577 | 281 | 67 | 标签 labelLine 11/14sp | skip/like/lock 22 | iconBackground、primaryButton、accentPink | 1dp | 否 | Issue #521 | 跳过锁定直径 42、喜欢 48，热区 48 |
-| 01 今日 | 滑动提示加试穿这套行 | 16 | 约 660 | 329 | 44 | labelLine、labelLarge | 不适用 | textSecondary、iconBackground、textPrimary | 1dp | 否 | Issue #521 | 试穿胶囊高 36、热区 44，内容底约 704 |
+| 01 今日 | 玻璃浮岛三按钮 | 16 | 约 577 | 329 | 80 | 试穿 labelLarge 15sp 半粗 | skip/like 22 | surface 0.92、iconBackground、primaryButton、accentPink | 1dp | 否 | Issue #536 | 跳过/喜欢圆钮 52、试穿胶囊 170x64、岛内距 12/8、间距 12、圆角 40 |
+| 01 今日 | 状态浮层（浮岛上方） | 居中 | 约 533 | 自适应 | 约 36 | labelLine 13sp | 不适用 | primaryButton、onPrimaryButton | 1dp | 否 | Issue #536 | 左右滑小字已删不补；浮层底距浮岛顶 8，错误停留 4000ms |
 | 01 今日 | 底栏 | 16 | 724 | 329 | 64 | 标签待量测 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 已定版 | DesignTokens.kt BottomBar 令牌锚底重算 |
 
 ### 02 衣橱页

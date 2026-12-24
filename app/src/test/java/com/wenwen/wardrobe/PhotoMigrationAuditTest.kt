@@ -87,7 +87,6 @@ class PhotoMigrationAuditTest {
             "flowselector/ItemSelectorScreen.kt" to listOf(
                 "PhotoVariant.List600", "key = { \"item-selector:item:\${it.id}\" }",
             ),
-            "flowselector/LockDrawerScreen.kt" to listOf("PhotoVariant.Thumbnail200", "key = { it.id }"),
             "myoutfits/MyOutfitsScreen.kt" to listOf(
                 "PhotoVariant.List600", "PhotoVariant.Thumbnail200", "key(item.id)",
             ),

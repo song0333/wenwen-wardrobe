@@ -34,7 +34,6 @@ class SafeAreaAuditTest {
         "16 连拍录入" to "flowimport/CaptureFlowScreen.kt",
         "17 待确认" to "flowimport/PendingConfirmScreen.kt",
         "18 单品选择器" to "flowselector/ItemSelectorScreen.kt",
-        "19 锁定抽屉" to "flowselector/LockDrawerScreen.kt",
         "20 编辑/21 定版" to "flowedit/FlowEditCommon.kt",
         "23-29 设置二级" to "settingsdetail/SettingsDetailCommon.kt",
     )

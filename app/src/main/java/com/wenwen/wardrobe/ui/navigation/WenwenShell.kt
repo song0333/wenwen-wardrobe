@@ -116,10 +116,8 @@ fun TodayRouteContent(
     /** 宿主洗牌牌组状态（Issue #521）；预览与截图用演示初值。 */
     shuffleState: ShuffleUiState = ShuffleUiState.Loading,
     isDemo: Boolean = false,
-    /** 宿主上提的洗牌会话：进锁定抽屉再回来牌组、锁定、喜欢不重置。 */
+    /** 宿主上提的洗牌会话：切页再回来牌组、锁定、喜欢不重置。 */
     shuffleController: ShuffleController? = null,
-    /** 锁定按钮入口：进锁定抽屉多件锁定，返回落回今日根页。 */
-    onOpenLockDrawer: (() -> Unit)? = null,
     /** 喜欢或取消喜欢经宿主落库；为空只用于显式演示会话内存喜欢。 */
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
     /** 左右滑喜好信号，宿主持久化并喂后续推荐排序。 */
@@ -133,6 +131,8 @@ fun TodayRouteContent(
     pendingCount: Int? = null,
     /** 今日页日期行覆盖：截图固定，生产为空走真实日期。 */
     dateLine: String? = null,
+    /** 状态浮层初值：截图固定浮层态，生产为空（Issue #536）。 */
+    initialNotice: String? = null,
     onAddEntry: (AddEntry) -> Unit = {},
     contentAlpha: Float = 1f,
 ) {
@@ -154,7 +154,6 @@ fun TodayRouteContent(
             initialState = shuffleState,
             isDemo = isDemo,
             initialController = shuffleController,
-            onOpenLockDrawer = onOpenLockDrawer,
             onRetry = onRetry,
             photoFileFor = photoFileFor,
             photoHashForItem = photoHashForItem,
@@ -162,6 +161,7 @@ fun TodayRouteContent(
             reduceMotion = reduceMotion,
             embeddedInToday = true,
             dateLine = dateLine,
+            initialNotice = initialNotice,
             onOpenTryOn = onOpenTryOn,
             onPreference = onPreference,
         )

@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe
 
-import com.wenwen.wardrobe.ui.flowselector.lockDrawerDismissDecision
 import com.wenwen.wardrobe.ui.gesture.cardRotationDegrees
 import com.wenwen.wardrobe.ui.gesture.cardSwipeDirection
 import com.wenwen.wardrobe.ui.shuffle.SwipeDecision
@@ -91,21 +90,4 @@ class GestureFeel386Test {
         assertEquals(0f, cardRotationDegrees(100f, 0f), 0.001f)
     }
 
-    @Test fun drawerDismissByDisplacementOrFling() {
-        fun drawer(offset: Float, velocity: Float): Boolean =
-            lockDrawerDismissDecision(offset, velocity, 72f, 800f, 12f)
-        assertTrue(drawer(72f, 0f))
-        assertTrue(drawer(200f, 0f))
-        // 位移达标后强向上也不否决（与卡片语义不同）
-        assertTrue(drawer(80f, -1000f))
-        assertFalse(drawer(71f, 0f))
-        // 轻扫双等号
-        assertTrue(drawer(12f, 800f))
-        assertFalse(drawer(11f, 2000f))
-        assertFalse(drawer(40f, 799f))
-        // 向上速度不触发轻扫分支
-        assertFalse(drawer(60f, -1000f))
-        assertFalse(drawer(0f, 5000f))
-        assertFalse(lockDrawerDismissDecision(100f, 0f, 0f, 800f, 12f))
-    }
 }

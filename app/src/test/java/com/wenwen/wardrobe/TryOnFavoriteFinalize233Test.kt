@@ -71,7 +71,7 @@ class TryOnFavoriteFinalize233Test {
     @Test fun todayAndMatchOpenTryOnWithCurrentOutfitOnly() {
         val today = source("ui/shuffle/ShuffleScreen.kt")
         assertTrue("onOpenTryOn" in today)
-        assertTrue("onOpenTryOn(controller.current)" in today)
+        assertTrue("onOpenTryOn?.invoke(controller.current)" in today)
         assertFalse(
             "今日不许再裸导航试穿丢当前套",
             "onFullscreenClick = { onNavigate(WenwenRoute.TryOn) }" in today,
@@ -115,8 +115,8 @@ class TryOnFavoriteFinalize233Test {
         // 定版前先落库，解析真实搭配后穿着记录写真实仓储。
         assertTrue("repository.upsertOutfit(" in host)
         assertTrue("outfitId = persistedId" in host)
-        val lock = source("ui/flowselector/LockDrawerScreen.kt")
-        assertTrue("整套预览 · 共" in lock)
-        assertTrue("rememberItemPhoto(" in lock)
+        // 锁定抽屉已随长按锁定删除（Issue #536），整套预览归洗牌卡
+        val shuffle = source("ui/shuffle/ShuffleScreen.kt")
+        assertTrue("rememberItemPhoto(" in shuffle)
     }
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 190,
+  "expectedImageCount": 192,
   "coreGateCount": 62,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
@@ -605,22 +605,6 @@
     {
       "path": "app/src/test/screenshots/likes-light.png",
       "producer": "ScreenshotTest.likesLight",
-      "group": "搭配",
-      "theme": "light",
-      "riskTags": [],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/lock-real-dark.png",
-      "producer": "ScreenshotTest.lockRealDark",
-      "group": "搭配",
-      "theme": "dark",
-      "riskTags": [],
-      "origin": "existing"
-    },
-    {
-      "path": "app/src/test/screenshots/lock-real-light.png",
-      "producer": "ScreenshotTest.lockRealLight",
       "group": "搭配",
       "theme": "light",
       "riskTags": [],
@@ -1285,6 +1269,46 @@
         "async"
       ],
       "origin": "existing",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
+    },
+    {
+      "path": "app/src/test/screenshots/today-locked-selected-dark.png",
+      "producer": "ScreenshotTest.todayLockedSelectedDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
+    },
+    {
+      "path": "app/src/test/screenshots/today-locked-selected-light.png",
+      "producer": "ScreenshotTest.todayLockedSelectedLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
+    },
+    {
+      "path": "app/src/test/screenshots/today-notice-dark.png",
+      "producer": "ScreenshotTest.todayNoticeDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
+    },
+    {
+      "path": "app/src/test/screenshots/today-notice-light.png",
+      "producer": "ScreenshotTest.todayNoticeLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日"
     },
     {

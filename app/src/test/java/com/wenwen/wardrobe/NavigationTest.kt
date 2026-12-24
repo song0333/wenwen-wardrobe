@@ -21,10 +21,10 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentySixRoutesAndFourTabs() {
-        // 25 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294），
-        // 更新日志二级页为第 26 个路由（Issue #400）
-        assertEquals(26, WenwenRoute.entries.size)
+    @Test fun twentyFiveRoutesAndFourTabs() {
+        // 24 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294），
+        // 锁定抽屉路由随长按锁定删除（Issue #536）
+        assertEquals(25, WenwenRoute.entries.size)
         assertEquals(
             listOf(
                 WenwenRoute.Today, WenwenRoute.Wardrobe,
@@ -47,7 +47,7 @@ class NavigationTest {
             WenwenRoute.MyOutfits, WenwenRoute.Favorites,
             WenwenRoute.Style, WenwenRoute.Likes,
             WenwenRoute.CaptureFlow, WenwenRoute.PendingConfirm,
-            WenwenRoute.ItemSelector, WenwenRoute.LockDrawer,
+            WenwenRoute.ItemSelector,
             WenwenRoute.EditItem, WenwenRoute.Finalize,
             WenwenRoute.ReminderSettings, WenwenRoute.UpdateSettings,
             WenwenRoute.UpdateChangelog,
