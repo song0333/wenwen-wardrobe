@@ -17,6 +17,8 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSavedState
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchIntent
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchScrub
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeViewModel
 import com.wenwen.wardrobe.ui.wardrobe.clearFilterField
@@ -65,9 +67,7 @@ class WardrobeViewModel345Test {
         assertFalse(viewModel.manualSearchExpanded)
         assertFalse(viewModel.searchFocused)
         assertFalse(viewModel.pendingSearchFocus)
-        assertNull(viewModel.expandedCapsuleRect)
-        assertEquals(0f, viewModel.headerActionsRightPx, 0f)
-        assertEquals(0f, viewModel.headerActionsTopPx, 0f)
+        assertEquals(WardrobeSearchIntent.NONE, viewModel.searchIntent)
         assertFalse(viewModel.filterDrawerOpen)
         assertEquals(WardrobeFilterDraft(), viewModel.filterDraft)
         assertEquals(0, viewModel.controller.totalCount)
@@ -208,18 +208,23 @@ class WardrobeViewModel345Test {
         assertTrue(viewModel.searchFocused)
     }
 
-    @Test fun scrubTargetClearsManualOnlyWhenFullyCollapsed() {
+    @Test fun scrubClearsManualOnlyWhenFullyCollapsed() {
         val viewModel = viewModel()
         viewModel.manualSearchExpanded = true
-        viewModel.applyScrubTarget(0.5f)
+        viewModel.applyScrub(WardrobeSearchScrub(0.5f, -24f))
         assertEquals(0.5f, viewModel.searchTargetProgress, 0f)
         assertTrue(viewModel.manualSearchExpanded)
-        viewModel.applyScrubTarget(1f)
+        // 手动擦洗收起记用户收起意图，取消待到顶展开（Issue #544）。
+        assertEquals(
+            WardrobeSearchIntent.USER_COLLAPSED, viewModel.searchIntent,
+        )
+        viewModel.applyScrub(WardrobeSearchScrub(1f, -24f))
         assertEquals(1f, viewModel.searchTargetProgress, 0f)
         assertFalse(viewModel.manualSearchExpanded)
         viewModel.manualSearchExpanded = true
-        viewModel.applyScrubTarget(0f)
-        assertTrue(viewModel.manualSearchExpanded)
+        viewModel.applyScrub(WardrobeSearchScrub(0f, 24f))
+        assertFalse(viewModel.manualSearchExpanded)
+        assertEquals(WardrobeSearchIntent.NONE, viewModel.searchIntent)
     }
 
     @Test fun openFilterDrawerCopiesAppliedState() {
