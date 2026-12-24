@@ -31,11 +31,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
@@ -165,7 +165,7 @@ fun WardrobeScreen(
     pendingCount: Int = 0,
     /** 长按编辑入口，宿主接 EditItem 路由；未接线时菜单不显编辑项。 */
     onEditItem: ((String) -> Unit)? = null,
-    /** 长按用它搭入口，宿主把单品带进搭配页；未接线时菜单不显该项。 */
+    /** 长按围绕它搭配入口，宿主把单品预锁定带进搭配页；未接线时菜单不显该项。 */
     onUseInOutfit: ((String) -> Unit)? = null,
     /** 宿主动作失败提示（如用它搭未生效），页面只显示，不静默失败。 */
     actionMessage: String? = null,
@@ -231,7 +231,7 @@ fun WardrobeScreen(
     val hasWarning = (uiState as? WardrobeUiState.Content)?.warning != null
     // 网格状态只用本页锚点恢复，不叠 rememberLazyGridState 的内置恢复，
     // 两个恢复来源不互相覆盖（Issue #186）。
-    val gridState = remember { LazyGridState() }
+    val gridState = remember { LazyStaggeredGridState() }
     val scope = rememberCoroutineScope()
     // 搜索胶囊收放（Issue #255）：状态只在本页，不进保存态；
     // 恢复页面默认展开，靠用户下滑再收。点圆钮展开后待聚焦一次。
@@ -534,8 +534,10 @@ fun WardrobeScreen(
                 )
                 else -> Unit
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+            // 双列错落瀑布流（Issue #522）：卡片图高按品类与衣长
+            // 定高，搜索胶囊与筛选行常驻网格外不随滚动抖动。
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
                 state = gridState,
                 modifier = Modifier.weight(1f).nestedScroll(searchNestedScroll),
                 contentPadding = PaddingValues(
@@ -559,14 +561,14 @@ fun WardrobeScreen(
                     ),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Wardrobe.gridColumnGap),
-                verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+                verticalItemSpacing = WenwenTokens.Spacing.cardGap,
             ) {
             when (val state = uiState) {
                 WardrobeUiState.Loading -> {
                     item(
                         key = "wardrobe:loading",
                         contentType = "wardrobe:loading-row",
-                        span = { GridItemSpan(maxLineSpan) },
+                        span = StaggeredGridItemSpan.FullLine,
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -589,13 +591,13 @@ fun WardrobeScreen(
                         count = 6,
                         key = { index -> "wardrobe:skeleton:$index" },
                         contentType = { "wardrobe:skeleton-cell" },
-                    ) { WardrobeSkeletonCell() }
+                    ) { index -> WardrobeSkeletonCell(index) }
                 }
                 WardrobeUiState.Empty -> {
                     item(
                         key = "wardrobe:empty",
                         contentType = "wardrobe:empty-row",
-                        span = { GridItemSpan(maxLineSpan) },
+                        span = StaggeredGridItemSpan.FullLine,
                     ) {
                         WardrobeGuideCard(
                             title = "衣橱还是空的",
@@ -609,7 +611,7 @@ fun WardrobeScreen(
                     item(
                         key = "wardrobe:error",
                         contentType = "wardrobe:error-row",
-                        span = { GridItemSpan(maxLineSpan) },
+                        span = StaggeredGridItemSpan.FullLine,
                     ) {
                         WardrobeGuideCard(
                             title = "没能读出衣橱",
@@ -624,7 +626,7 @@ fun WardrobeScreen(
                         item(
                             key = "wardrobe:warning",
                             contentType = "wardrobe:warning-row",
-                            span = { GridItemSpan(maxLineSpan) },
+                            span = StaggeredGridItemSpan.FullLine,
                         ) {
                             WardrobeWarningBar(
                                 warning = warning,
@@ -639,7 +641,7 @@ fun WardrobeScreen(
                         item(
                             key = "wardrobe:selected-capsules",
                             contentType = "wardrobe:selected-capsules-row",
-                            span = { GridItemSpan(maxLineSpan) },
+                            span = StaggeredGridItemSpan.FullLine,
                         ) {
                             WardrobeAppliedChipsRow(
                                 category = activeFilter,
@@ -676,7 +678,7 @@ fun WardrobeScreen(
                         item(
                             key = "wardrobe:no-results",
                             contentType = "wardrobe:no-results-row",
-                            span = { GridItemSpan(maxLineSpan) },
+                            span = StaggeredGridItemSpan.FullLine,
                         ) {
                             WardrobeNoResult(
                                 reason = emptyReason
@@ -1548,7 +1550,7 @@ private fun WardrobeItemCell(
                         add(CustomAccessibilityAction("编辑") { onEdit(); true })
                     }
                     if (onUseInOutfit != null) {
-                        add(CustomAccessibilityAction("用它搭") {
+                        add(CustomAccessibilityAction("围绕它搭配") {
                             onUseInOutfit(); true
                         })
                     }
@@ -1557,7 +1559,7 @@ private fun WardrobeItemCell(
                     })
                 }
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Box(modifier = Modifier.padding(bottom = WenwenTokens.Spacing.badgeGap)) {
@@ -1567,7 +1569,7 @@ private fun WardrobeItemCell(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.81f),
+                    .aspectRatio(wardrobeWaterfallAspectRatio(entry)),
             ) {
             Box(
                 modifier = Modifier
@@ -1666,32 +1668,27 @@ private fun WardrobeItemCell(
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            entry.detail,
-            modifier = Modifier.offset(y = WenwenTokens.Wardrobe.detailTopOffset),
-            style = WenwenTokens.Typography.labelCompact
-                .scaledContent(LocalContentFontScale.current),
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Start,
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = WenwenTokens.Spacing.microGap),
         )
     }
 }
 
 @Composable
-private fun WardrobeSkeletonCell() {
+private fun WardrobeSkeletonCell(index: Int = 0) {
     val colors = LocalWenwenColors.current
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.81f)
+                // 骨架与瀑布流同错落口径，加载完成不整屏跳高。
+                .aspectRatio(
+                    listOf(0.72f, 0.88f, 0.78f, 0.68f, 1.05f, 0.95f)[index % 6],
+                )
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface),
         )

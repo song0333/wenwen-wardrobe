@@ -75,6 +75,9 @@ class WardrobeLongPressPreviewScreenTest {
         composeRule.onNodeWithText("正面").assertIsDisplayed()
         composeRule.onNodeWithText("连帽").assertIsDisplayed()
         composeRule.onNodeWithText("多余标签").assertDoesNotExist()
+        // 围绕它搭配是主按钮（Issue #522），查看详情收进更多。
+        composeRule.onNodeWithText("围绕它搭配").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.onNodeWithText("查看详情").performClick()
         assertEquals("a", opened)
     }
@@ -152,6 +155,9 @@ class WardrobeLongPressPreviewScreenTest {
         )
         card.performTouchInput { longClick() }
         composeRule.waitForIdle()
+        // 围绕它搭配是主按钮（Issue #522），查看详情收进更多。
+        composeRule.onNodeWithText("围绕它搭配").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.onNodeWithText("查看详情").performClick()
         composeRule.waitForIdle()
         card.performTouchInput { longClick() }
@@ -179,7 +185,7 @@ class WardrobeLongPressPreviewScreenTest {
         ).performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("更多操作").performClick()
-        composeRule.onNodeWithText("用它搭").assertIsDisplayed()
+        composeRule.onNodeWithText("查看详情").assertIsDisplayed()
         composeRule.onNodeWithText("编辑").assertIsDisplayed()
         composeRule.onNodeWithText("删除").performClick()
         composeRule.onNodeWithText("删除这件？").assertIsDisplayed()

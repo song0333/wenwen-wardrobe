@@ -77,8 +77,8 @@ data class WardrobeEntry(
     val photoCount: Int = 1,
 ) {
     /**
-     * 图下第二行：品类·季节·颜色（Issue #236 网格信息补全）。
-     * 季节或颜色为空就不写该段，不伪造信息；尺码已随减法删除。
+     * 品类·季节·颜色摘要。瀑布流卡片只留图加短名（Issue #522），
+     * 本摘要只在长按预览里显示；季节或颜色为空就不写该段。
      */
     val detail: String
         get() = listOf(
@@ -88,6 +88,31 @@ data class WardrobeEntry(
                 .takeIf { it.isNotEmpty() },
             colorName.takeIf { it.isNotBlank() },
         ).filterNotNull().joinToString(" · ")
+}
+
+/**
+ * 瀑布流卡片图宽高比（Issue #522）：按品类定高错落，长款更长、
+ * 鞋包接近方图；只由品类与衣长决定，不随照片加载或筛选变化，
+ * 滚动时卡片高度不跳。照片居中裁切，详情看全图。
+ */
+fun wardrobeWaterfallAspectRatio(entry: WardrobeEntry): Float {
+    val base = when (entry.category) {
+        Category.DRESS -> 0.68f
+        Category.OUTERWEAR -> 0.72f
+        Category.BOTTOM -> 0.78f
+        Category.TOP -> 0.88f
+        Category.SHOES -> 1.05f
+        Category.BAG -> 0.95f
+        Category.ACCESSORY -> 1.00f
+        Category.OTHER -> 0.85f
+    }
+    val lengthAdjust = when (entry.tagParams?.length) {
+        GarmentLength.LONG, GarmentLength.ANKLE -> -0.08f
+        GarmentLength.MIDI, GarmentLength.KNEE -> -0.04f
+        GarmentLength.SHORT, GarmentLength.MINI -> 0.10f
+        else -> 0f
+    }
+    return (base + lengthAdjust).coerceIn(0.60f, 1.15f)
 }
 
 /** 衣橱页四种状态互斥，判定在数据层，界面只负责显示。 */

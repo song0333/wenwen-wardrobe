@@ -57,9 +57,10 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 /**
- * 衣橱长按预览（Issue #292）：居中大卡浮层，松手保留，
- * 左右滑多图；查看详情为主按钮，用它搭/编辑/删除收进更多，
- * 删除红色最后、二次确认，确认后走既有删除撤销条。
+ * 衣橱长按预览（Issue #292/#522）：居中大卡浮层，松手保留，
+ * 左右滑多图；围绕它搭配为主按钮（进搭配页预锁定本件并补空位），
+ * 查看详情/编辑/删除收进更多，删除红色最后、二次确认，
+ * 确认后走既有删除撤销条。点卡片本身进详情。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -184,15 +185,13 @@ internal fun WardrobeLongPressPreview(
                         expanded = moreOpen,
                         onDismissRequest = { moreOpen = false },
                     ) {
-                        if (onUseInOutfit != null) {
-                            DropdownMenuItem(
-                                text = { Text("用它搭") },
-                                onClick = {
-                                    moreOpen = false
-                                    onUseInOutfit()
-                                },
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("查看详情") },
+                            onClick = {
+                                moreOpen = false
+                                onOpenDetail()
+                            },
+                        )
                         if (onEdit != null) {
                             DropdownMenuItem(
                                 text = { Text("编辑") },
@@ -354,11 +353,19 @@ internal fun WardrobeLongPressPreview(
                 }
             }
             Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
-            WenwenPrimaryButton(
-                text = "查看详情",
-                onClick = onOpenDetail,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (onUseInOutfit != null) {
+                WenwenPrimaryButton(
+                    text = "围绕它搭配",
+                    onClick = onUseInOutfit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                WenwenPrimaryButton(
+                    text = "查看详情",
+                    onClick = onOpenDetail,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
     if (embeddedForScreenshot) {

@@ -4455,8 +4455,8 @@ fun WenwenApp(
                         itemPhotoRepository?.getPhotos(itemId).orEmpty()
                     },
                     // Issue #236：待确认横幅读真实队列，长按编辑直达编辑页，
-                    // 用它搭把单品带进搭配页对应部位（锁定部位先解锁再换，
-                    // 这是用户亲手选的件），再切搭配 Tab。
+                    // 围绕它搭配把单品预锁定带进搭配页并补空位
+                    // （Issue #522），再切搭配 Tab。
                     pendingCount = intakeQueue.size,
                     actionMessage = wardrobeActionMessage,
                     onDismissActionMessage = { wardrobeActionMessage = null },
@@ -4465,31 +4465,25 @@ fun WenwenApp(
                         navigator.navigate(WenwenRoute.EditItem, itemId = id)
                     },
                     onUseInOutfit = { id ->
-                        // 候选池与 Room 可能短暂不同步，回退最新 roomItems
-                        // 转换（codex 评审 P2）；替换未生效不切页，不静默失败。
+                        // 围绕它搭配（Issue #522）：候选池与 Room 可能
+                        // 短暂不同步，回退最新 roomItems 转换；本件
+                        // 预锁定为锚点并只补空位（已选不换、亲手
+                        // 留空不回填，与搭配页扇形「围绕它」同口径）。
+                        // 保存中未生效不切页，不静默失败。
                         val item = matchController.poolItems
                             .firstOrNull { it.id == id }
                             ?: roomItems?.firstOrNull { it.id == id }
                                 ?.toMatchItem()
-                        if (item == null) {
-                            wardrobeActionMessage =
+                        when {
+                            item == null -> wardrobeActionMessage =
                                 "这件衣服还没同步好，稍后再试。"
-                        } else {
-                            val wasLocked = matchController.isLocked(item.slot)
-                            val unlocked = !wasLocked ||
-                                matchController.toggleLock(item.slot)
-                            if (unlocked &&
-                                matchController.replace(item.slot, item)
-                            ) {
+                            matchController.selectAndLock(item) -> {
+                                matchController.aroundSlot(item.slot)
                                 wardrobeActionMessage = null
                                 navigator.navigate(WenwenRoute.Match)
-                            } else {
-                                if (wasLocked && unlocked) {
-                                    matchController.toggleLock(item.slot)
-                                }
-                                wardrobeActionMessage =
-                                    "搭配正在保存，这件没能换上，稍后再试。"
                             }
+                            else -> wardrobeActionMessage =
+                                "搭配正在保存，这件没能换上，稍后再试。"
                         }
                     },
                 )
