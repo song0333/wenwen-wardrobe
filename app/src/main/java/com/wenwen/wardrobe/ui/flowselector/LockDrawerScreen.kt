@@ -402,7 +402,7 @@ fun LockDrawerScreen(
             Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
             Text(
                 outfitName,
-                style = WenwenTokens.Typography.changeLikeText13p5,
+                style = WenwenTokens.Typography.outfitNameText,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -631,7 +631,7 @@ private fun LockRow(
             )
             Text(
                 item.slotLabel,
-                style = WenwenTokens.Typography.lockRowText10p5,
+                style = WenwenTokens.Typography.lockRowSubText,
                 color = colors.textSecondary,
                 maxLines = 1,
             )

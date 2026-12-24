@@ -40,49 +40,49 @@
 
 ## 字号
 
-字体按照设计图来多少就是多少，最小字体没有限制（2026-12-18 用户推翻 D1 11sp 下限）。跟随系统字体，不内置字体文件。标题衬线中文，衬线不支持时用粗体大字号替代并真机复核；正文无衬线。
+字号三档收敛（Issue #524，用户 2026-12-23 定版，替代逐页取值）：全仓只许 24/15/13sp 三档，标题 24、正文与按钮 15、说明与标签 13；次级与区块标题归 15 档，层级靠字重、衬线、颜色、行高与间距区分，不新增第四档。选档规则：旧值小于 14 归 13，14 至 19.5 归 15，大于 19.5 归 24（最近档，边界并列归中档）；行高按原比例缩放四舍五入，字号未变档行高不动。55 个语义档分布 24 档 3 个、15 档 18 个、13 档 34 个，语义名保留同值分名；changeLikeText13p5 改名 outfitNameText、lockRowText10p5 改名 lockRowSubText。空间不足改容器布局，不回退小字号。token-audit 与 TokenTest 机器拦截第四档。跟随系统字体，不内置字体文件。标题衬线中文，正文无衬线。
 
 | 令牌名 | 字号 | 字重 | 字体 | 用途 |
 |---|---|---|---|---|
-| titleLarge | 28sp | SemiBold | 衬线 | 页面标题 |
-| titleSmall | 17sp | Medium | 无衬线 | 卡片标题、单品名 |
+| titleLarge | 24sp | SemiBold | 衬线 | 页面标题 |
+| titleSmall | 15sp | Medium | 无衬线 | 卡片标题、单品名 |
 | body | 15sp | Normal | 无衬线 | 按钮文字、列表主信息 |
 | caption | 13sp | Normal | 无衬线 | 颜色尺码、状态说明 |
-| label | 11sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
-| labelLine | 11sp/行高14 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） |
-| labelCompact | 11sp/行高13 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） |
-| rowTitle | 13.5sp/行高18 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） |
-| rowDescription | 10.5sp/行高14 | Normal | 无衬线 | 设置卡行说明（Issue #490） |
-| settingsFootnote | 10.5sp/行高15 | Normal | 无衬线 | 设置页脚注（Issue #490） |
-| bodyCompact | 12sp/行高17 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） |
-| labelLarge | 12sp | Normal | 无衬线 | 小按钮文字（Issue #490） |
+| label | 13sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
+| labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） |
+| labelCompact | 13sp/行高15 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） |
+| rowTitle | 13sp/行高17 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） |
+| rowDescription | 13sp/行高17 | Normal | 无衬线 | 设置卡行说明（Issue #490） |
+| settingsFootnote | 13sp/行高19 | Normal | 无衬线 | 设置页脚注（Issue #490） |
+| bodyCompact | 13sp/行高18 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） |
+| labelLarge | 13sp | Normal | 无衬线 | 小按钮文字（Issue #490） |
 | captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） |
 | captionCompact | 13sp/行高17 | Normal | 无衬线 | 搜索占位与筛选胶囊（Issue #486） |
 | itemName | 13sp/行高16 | Medium | 无衬线 | 网格单品名（Issue #486） |
-| badgeLabel | 10sp/行高12 | SemiBold | 无衬线 | 筛选计数角标（Issue #486） |
-| imageBadgeLine | 12sp/行高16 | Normal | 无衬线 | 预览页码与照片说明标注（Issue #486） |
-| outfitCardTitle | 19sp | Bold | 无衬线 | 收藏卡名（Issue #486） |
+| badgeLabel | 13sp/行高16 | SemiBold | 无衬线 | 筛选计数角标（Issue #486） |
+| imageBadgeLine | 13sp/行高17 | Normal | 无衬线 | 预览页码与照片说明标注（Issue #486） |
+| outfitCardTitle | 15sp | Bold | 无衬线 | 收藏卡名（Issue #486） |
 | bodyLine | 15sp/行高20 | Normal | 无衬线 | 正文定版行高（Issue #486 E2 第二片，半粗处 copy 字重） |
 | bodyRelaxed | 15sp/行高22 | Normal | 无衬线 | 详情状态卡正文（Issue #486） |
 | captionDense | 13sp/行高16 | Normal | 无衬线 | 说明紧凑行高（Issue #486） |
 | captionRelaxed | 13sp/行高18 | Normal | 无衬线 | 说明宽松行高，字段名与单品 meta（Issue #486） |
-| sectionTitle | 17sp/行高23 | SemiBold | 无衬线 | 详情区块标题（Issue #486） |
-| detailTitle | 26sp/行高32 | SemiBold | 衬线 | 单品名（Issue #486） |
-| coverBadgeLabel | 10sp/行高13 | Normal | 无衬线 | 缩略图封面标（Issue #486） |
-| pagerLine | 12sp/行高16 | Normal | 无衬线 | 轮播页码，与 imageBadgeLine 同值分名（Issue #486） |
+| sectionTitle | 15sp/行高20 | SemiBold | 无衬线 | 详情区块标题（Issue #486） |
+| detailTitle | 24sp/行高30 | SemiBold | 衬线 | 单品名（Issue #486） |
+| coverBadgeLabel | 13sp/行高17 | Normal | 无衬线 | 缩略图封面标（Issue #486） |
+| pagerLine | 13sp/行高17 | Normal | 无衬线 | 轮播页码，与 imageBadgeLine 同值分名（Issue #486） |
 | bodyTight | 15sp/行高19 | SemiBold | 无衬线 | 搭配按钮与部位单品名（Issue #487） |
 | captionNotice | 13sp/行高19 | Normal | 无衬线 | 搭配提示小字（Issue #487） |
-| captionNote | 13.5sp/行高18 | Normal | 无衬线 | AI 说明小字，不套 rowTitle 半粗（Issue #487） |
-| slotLabel | 11.5sp/行高15 | Normal | 无衬线 | 部位品类小字，不套 Header 副标题（Issue #487） |
-| aiCompleteLabel | 17sp/行高22 | SemiBold | 无衬线 | AI 补全按钮字，不套衬线二级标题（Issue #487） |
-| micro | 9.5sp | Normal | 无衬线 | 设计图小字 |
-| nano | 9sp | Normal | 无衬线 | 设计图更小字 |
+| captionNote | 13sp/行高17 | Normal | 无衬线 | AI 说明小字，不套 rowTitle 半粗（Issue #487） |
+| slotLabel | 13sp/行高17 | Normal | 无衬线 | 部位品类小字，不套 Header 副标题（Issue #487） |
+| aiCompleteLabel | 15sp/行高19 | SemiBold | 无衬线 | AI 补全按钮字，不套衬线二级标题（Issue #487） |
+| micro | 13sp | Normal | 无衬线 | 设计图小字 |
+| nano | 13sp | Normal | 无衬线 | 设计图更小字 |
 | headerPrimaryTitle | 24sp/行高30 | SemiBold | 衬线 | 一级 Header 标题左对齐（Issue #401 方案 C） |
-| headerPrimarySubtitle | 11.5sp/行高15 | Normal | 无衬线 | 一级 Header 副标题一行 |
-| headerSecondaryTitle | 17sp/行高22 | SemiBold | 衬线 | 二级标题栏标题居中 |
-| headerSecondarySubtitle | 10.5sp/行高14 | Normal | 无衬线 | 二级标题栏副题居中 |
+| headerPrimarySubtitle | 13sp/行高17 | Normal | 无衬线 | 一级 Header 副标题一行 |
+| headerSecondaryTitle | 15sp/行高19 | SemiBold | 衬线 | 二级标题栏标题居中 |
+| headerSecondarySubtitle | 13sp/行高17 | Normal | 无衬线 | 二级标题栏副题居中 |
 
-行高口径：基础字号令牌除 labelLine（11/14 定版行高，Issue #425 第三步片 0）外没有 lineHeight，契约表里的行高是各 PR 实测记录，不许引用成定版行高；Header 四档（headerPrimaryTitle 等，Issue #401）行高已定版并写进令牌（30/15/22/14sp），以令牌值为准。逐页量测如实登记字号、行高、字重、衬线无衬线；字形高不等于字号。逐页按设计图字号取值并登记，字形差异按 D4 登记。
+行高口径：语义档行高写进令牌为准（#524 后 Header 四档 30/17/19/17sp）；契约表里的行高是各 PR 实测记录，不许引用成定版行高。逐页量测如实登记字号档、行高、字重、衬线无衬线；字形高不等于字号。
 
 ## 间距与圆角
 
@@ -94,7 +94,7 @@ Header 几何（Issue #401 方案 C，用户 2026-12-21 定版，令牌对象 We
 
 ## 组件尺寸
 
-primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconSmall 16（Issue #425 第三步片 0 图标小档，14dp 图标收敛目标）、iconMicro 10、iconMedium 18、iconLarge 20、touchLarge 48（Issue #485 图标与触摸档位）、iconStrokeWidth 1.8 圆头，单位 dp。今日组件几何 WenwenTokens.Today（Issue #485）：heroHeight 280、heroCardHeight 268、yesterdayCardHeight 88、stripThumbHeight 60、markerTopOffset 52、checkBadgeSize 15、badgeIconSize 13、placeholderIconSize 28、flyOutDistance 420。抽屉组件几何 WenwenTokens.Drawer：rowMinHeight 64、iconHolderSize 36。底栏描边 ringBorderWidth 2、粉点偏移 dotOffset 1。透明度语义档 WenwenTokens.Alpha（Issue #485）：disabled 0.45、iconTintBackground 0.45（同值分名）、stackBackLayer 0.55、badgeBackground 0.88、overlayBackground 0.94；设置/共享档（Issue #490）：disabledContainer 0.4（主按钮禁用底色，与整行禁用 0.45 分名）、demoBadgeBackground 0.35（演示角标浅染）。设置组件几何 WenwenTokens.Settings（Issue #490）：pageMargin 12、headerContentGap 27、groupGap 22、groupTitleHeight 17、scaffoldBottomPadding 32、scaffoldBottomPaddingWithButton 140、primaryButtonBottomMargin 48、primaryButtonHeight 52（圆角 capsule）、cardRowMinHeight 64、dotSize 7、switchWidth 44、switchHeight 24、switchThumbSize 20、smallButtonMinHeight 32、smallButtonRadius 16、timeValueWidth 48、progressHeight 4（圆角 capsule）、feedbackInputHeight 64，单位 dp；演示图示内部明暗 alpha 属图示绘制不进令牌层，例外逐处登记在 PR。衣橱/收藏档（Issue #486 第三波 E2 第一片）：Size.missingPhotoIconSize 40（衣橱网格与长按预览缺图图标共用）；Alpha.removeButtonBackground 0.35（收藏卡移除按钮粉底，与 demoBadgeBackground 同值分名，演示角标仍取 demoBadgeBackground）；Wardrobe 组件几何 pageMargin 13（搜索/网格/抽屉内容边距，Header 16 登记差异）、gridColumnGap 11、searchGridGap 14（随收起进度乘系数）、headerIconButtonSize 27、headerSearchIconSize 17、filterBadgeOffsetX 7/filterBadgeOffsetY -5/filterBadgeMinHeight 16、chipHeight 30、detailTopOffset -1、pendingChevronSize 15；WardrobePreview 组件几何 photoHeight 340、actionIconSize 22、tagMinHeight 32；MyOutfits 组件几何 stateVerticalPadding 32、coverWidth 104、coverHeight 168、itemThumbWidth 42、itemThumbHeight 52、itemThumbRadius 8、placeholderIconSize 28（与 Today.placeholderIconSize 同值分名），单位 dp。单品详情档（Issue #486 第三波 E2 第二片）：Alpha.likeButtonBackground 0.95（喜欢圆钮底，不套 overlayBackground 0.94）、Alpha.pagerDotInactive 0.55（页码非当前点，与 stackBackLayer 同值分名）；ItemDetail 组件几何 heroHeight 282、likeButtonSize 36、comboCardHeight 110、switchWidth 44（开关自身宽，不套 minTouchTarget）、switchHeight 26、switchThumbSize 20、statusBottomOffset 100、statusBottomOffsetWithUndo 156、undoBarBottomOffset 100（与状态条同值分名）、menuTopOffset 52、fieldLabelWidth 82、fieldTableShape 圆角 18、fieldValueVerticalPadding 9（离群值零差异承接不改值）、comboPlaceholderIconSize 28、moreIconSize 22、messageCardVerticalPadding 28、thumbOuterSize 64、thumbInnerSize 56、thumbBorderWidth 2、pagerDotActiveSize 8、pagerDotInactiveSize 6，单位 dp。搭配/洗牌档（Issue #487 第三波 E3 第一片）：Alpha.dashedBorder 0.55（空位虚线）、cardShadow 0.28/itemShadow 0.22（洗牌主卡/单品卡阴影）、cardBorder 0.7、heroBadgeBackground 0.92 与 shuffleLikeButtonBackground 0.92（同值分名，codex 方案裁决）、garmentShadow 0.08、garmentIllustration 0.88（不套 badgeBackground）；Match 组件几何 headerIconSize 24（不套 iconGrid 绘制网格）、previewHeight 96、flatLayCornerRadius 10/flatLayShape 圆角 10、slotRowHeight 64、slotRowCompactHeight 58、slotThumbSize 52、slotThumbCompactSize 44（不套 minTouchTarget）、lockButtonSize 34、lockBorderWidth 1.5、lockIconSize 22、saveIconSize 17、pickerThumbHeight 64（与行高同值分名）、pickerCheckSize 16、pickerCheckIconSize 11、unseenDotSize 8、dashOnLength 6、dashOffLength 4；Shuffle 组件几何 pageMargin 16（与通用 20 登记差异）、actionRowHorizontalPadding 24、backCardOffset 10、cardShadowElevation 10、heroBadgeIconSize 12、likeButtonOffsetX 4/likeButtonOffsetY -2、likeCircleSize 28、itemTextGap 1（非发丝线）、itemThumbHeight 70、itemShadowElevation 3、lockBadgeSize 16、lockBadgeIconSize 11、actionLabelGap 5（不套 badgeGap）、actionButtonSize 42（喜欢取 touchLarge 48，diameter 改 Dp）、actionIconSize 22、finishedIconHolderSize 64、finishedIconSize 28；ItemStrip 组件几何 cardWidth 60、imageHeight 72，单位 dp。searchFieldHeight/smallSurface 33/12，设计图实测，PR #18 已改齐。选择器/风格档（Issue #487 第三波 E3 第二片）：Alpha.styleTagChipAlpha 0.45（风格标签字色透明度，与 disabled 同值分名）；Selector 组件几何与 Style 组件几何按现值同值承接（抽屉/选择器/风格页尺寸、间距、圆角），Typography 新增 changeLikeText 12 半粗、changeLikeText13p5 13.5 半粗、lockRowText 13.5/16 半粗、lockRowText10p5 10.5/13、sectionTitleText 17.5/22 衬线中粗、styleTagChipText 15/18、summaryCardText 13.5/19，单位 dp/sp，数值不变。录入/待确认档（Issue #488 第三波 E4a 第一片）：Import 与 PendingConfirm 组件几何按现值同值承接，Typography 新增字号档同值承接裸 copy，单位 dp/sp，数值不变。连拍/编辑档（Issue #488 第三波 E4a 第二片）：Capture 与 EditItem 组件几何按现值同值承接，单位 dp/sp，数值不变。确认/标签档（Issue #488 第三波 E4a 第三片）：Finalize、TagParams、MuseImport 组件几何按现值同值承接，单位 dp/sp，数值不变。试穿档（Issue #489 第三波 E4b）：TryOn 组件几何按现值同值承接，单位 dp/sp，数值不变。E6 收口档（Issue #491）：Wardrobe.filterDrawerMaxHeight 520、Update.notesMaxHeight 320，例外登记见 docs/TOKEN-AUDIT.md。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。搭配部位带与扇形档（Issue #520）：Match.bandLabelHeight 20、bandCardWidth 184、bandCardHeight 80、bandGap 6、fanRadius 96、fanButtonSize 56、fanDeadZone 36、fanIconSize 22、fanLabelGap 2，单位 dp；Alpha.fanPeekCard 0.55（相邻露边卡，与 stackBackLayer 同值分名）；Motion.fanLongPressMs 500；扇形遮罩复用 drawerScrim 黑 32%。试穿单线档（Issue #525）：TryOn.itemStripHeight 82、itemStripCellWidth 60，单位 dp；删 tryOnSegmentedHeight、segmentedItemHeight 与 Alpha.tryOnSegmentedAlpha（分段控件已删）。今日只洗牌档（Issue #521）：Shuffle.heroAspect 0.675（二级洗牌页，数值不变令牌化）、heroAspectRoot 0.85（今日根页带底栏收窄）、tryOnPillHeight 36，单位 dp。
+primaryButtonHeight 56、secondaryButtonHeight 48、capsuleHeight 36（可点区补足 44）、segmentedHeight 40、iconGrid 24、iconSmall 16（Issue #425 第三步片 0 图标小档，14dp 图标收敛目标）、iconMicro 10、iconMedium 18、iconLarge 20、touchLarge 48（Issue #485 图标与触摸档位）、iconStrokeWidth 1.8 圆头，单位 dp。今日组件几何 WenwenTokens.Today（Issue #485）：heroHeight 280、heroCardHeight 268、yesterdayCardHeight 88、stripThumbHeight 60、markerTopOffset 52、checkBadgeSize 15、badgeIconSize 13、placeholderIconSize 28、flyOutDistance 420。抽屉组件几何 WenwenTokens.Drawer：rowMinHeight 64、iconHolderSize 36。底栏描边 ringBorderWidth 2、粉点偏移 dotOffset 1。透明度语义档 WenwenTokens.Alpha（Issue #485）：disabled 0.45、iconTintBackground 0.45（同值分名）、stackBackLayer 0.55、badgeBackground 0.88、overlayBackground 0.94；设置/共享档（Issue #490）：disabledContainer 0.4（主按钮禁用底色，与整行禁用 0.45 分名）、demoBadgeBackground 0.35（演示角标浅染）。设置组件几何 WenwenTokens.Settings（Issue #490）：pageMargin 12、headerContentGap 27、groupGap 22、groupTitleHeight 17、scaffoldBottomPadding 32、scaffoldBottomPaddingWithButton 140、primaryButtonBottomMargin 48、primaryButtonHeight 52（圆角 capsule）、cardRowMinHeight 64、dotSize 7、switchWidth 44、switchHeight 24、switchThumbSize 20、smallButtonMinHeight 32、smallButtonRadius 16、timeValueWidth 48、progressHeight 4（圆角 capsule）、feedbackInputHeight 64，单位 dp；演示图示内部明暗 alpha 属图示绘制不进令牌层，例外逐处登记在 PR。衣橱/收藏档（Issue #486 第三波 E2 第一片）：Size.missingPhotoIconSize 40（衣橱网格与长按预览缺图图标共用）；Alpha.removeButtonBackground 0.35（收藏卡移除按钮粉底，与 demoBadgeBackground 同值分名，演示角标仍取 demoBadgeBackground）；Wardrobe 组件几何 pageMargin 13（搜索/网格/抽屉内容边距，Header 16 登记差异）、gridColumnGap 11、searchGridGap 14（随收起进度乘系数）、headerIconButtonSize 27、headerSearchIconSize 17、filterBadgeOffsetX 7/filterBadgeOffsetY -5/filterBadgeMinHeight 16、chipHeight 30、detailTopOffset -1、pendingChevronSize 15；WardrobePreview 组件几何 photoHeight 340、actionIconSize 22、tagMinHeight 32；MyOutfits 组件几何 stateVerticalPadding 32、coverWidth 104、coverHeight 168、itemThumbWidth 42、itemThumbHeight 52、itemThumbRadius 8、placeholderIconSize 28（与 Today.placeholderIconSize 同值分名），单位 dp。单品详情档（Issue #486 第三波 E2 第二片）：Alpha.likeButtonBackground 0.95（喜欢圆钮底，不套 overlayBackground 0.94）、Alpha.pagerDotInactive 0.55（页码非当前点，与 stackBackLayer 同值分名）；ItemDetail 组件几何 heroHeight 282、likeButtonSize 36、comboCardHeight 110、switchWidth 44（开关自身宽，不套 minTouchTarget）、switchHeight 26、switchThumbSize 20、statusBottomOffset 100、statusBottomOffsetWithUndo 156、undoBarBottomOffset 100（与状态条同值分名）、menuTopOffset 52、fieldLabelWidth 82、fieldTableShape 圆角 18、fieldValueVerticalPadding 9（离群值零差异承接不改值）、comboPlaceholderIconSize 28、moreIconSize 22、messageCardVerticalPadding 28、thumbOuterSize 64、thumbInnerSize 56、thumbBorderWidth 2、pagerDotActiveSize 8、pagerDotInactiveSize 6，单位 dp。搭配/洗牌档（Issue #487 第三波 E3 第一片）：Alpha.dashedBorder 0.55（空位虚线）、cardShadow 0.28/itemShadow 0.22（洗牌主卡/单品卡阴影）、cardBorder 0.7、heroBadgeBackground 0.92 与 shuffleLikeButtonBackground 0.92（同值分名，codex 方案裁决）、garmentShadow 0.08、garmentIllustration 0.88（不套 badgeBackground）；Match 组件几何 headerIconSize 24（不套 iconGrid 绘制网格）、previewHeight 96、flatLayCornerRadius 10/flatLayShape 圆角 10、slotRowHeight 64、slotRowCompactHeight 58、slotThumbSize 52、slotThumbCompactSize 44（不套 minTouchTarget）、lockButtonSize 34、lockBorderWidth 1.5、lockIconSize 22、saveIconSize 17、pickerThumbHeight 64（与行高同值分名）、pickerCheckSize 16、pickerCheckIconSize 11、unseenDotSize 8、dashOnLength 6、dashOffLength 4；Shuffle 组件几何 pageMargin 16（与通用 20 登记差异）、actionRowHorizontalPadding 24、backCardOffset 10、cardShadowElevation 10、heroBadgeIconSize 12、likeButtonOffsetX 4/likeButtonOffsetY -2、likeCircleSize 28、itemTextGap 1（非发丝线）、itemThumbHeight 70、itemShadowElevation 3、lockBadgeSize 16、lockBadgeIconSize 11、actionLabelGap 5（不套 badgeGap）、actionButtonSize 42（喜欢取 touchLarge 48，diameter 改 Dp）、actionIconSize 22、finishedIconHolderSize 64、finishedIconSize 28；ItemStrip 组件几何 cardWidth 60、imageHeight 72，单位 dp。searchFieldHeight/smallSurface 33/12，设计图实测，PR #18 已改齐。选择器/风格档（Issue #487 第三波 E3 第二片）：Alpha.styleTagChipAlpha 0.45（风格标签字色透明度，与 disabled 同值分名）；Selector 组件几何与 Style 组件几何按现值同值承接（抽屉/选择器/风格页尺寸、间距、圆角），Typography 语义档 changeLikeText 13 半粗、outfitNameText 13 半粗（原 changeLikeText13p5，#524 改名）、lockRowText 13/15 半粗、lockRowSubText 13/16（原 lockRowText10p5，#524 改名）、sectionTitleText 15/19 衬线中粗、styleTagChipText 15/18、summaryCardText 13/18，单位 dp/sp。录入/待确认档（Issue #488 第三波 E4a 第一片）：Import 与 PendingConfirm 组件几何按现值同值承接，Typography 新增字号档同值承接裸 copy，单位 dp/sp，数值不变。连拍/编辑档（Issue #488 第三波 E4a 第二片）：Capture 与 EditItem 组件几何按现值同值承接，单位 dp/sp，数值不变。确认/标签档（Issue #488 第三波 E4a 第三片）：Finalize、TagParams、MuseImport 组件几何按现值同值承接，单位 dp/sp，数值不变。试穿档（Issue #489 第三波 E4b）：TryOn 组件几何按现值同值承接，单位 dp/sp，数值不变。E6 收口档（Issue #491）：Wardrobe.filterDrawerMaxHeight 520、Update.notesMaxHeight 320，例外登记见 docs/TOKEN-AUDIT.md。tabIconSize 24 与 tabCapsule 64x36 是旧形态兼容值，现版底栏不用。搭配部位带与扇形档（Issue #520）：Match.bandLabelHeight 20、bandCardWidth 184、bandCardHeight 80、bandGap 6、fanRadius 96、fanButtonSize 56、fanDeadZone 36、fanIconSize 22、fanLabelGap 2，单位 dp；Alpha.fanPeekCard 0.55（相邻露边卡，与 stackBackLayer 同值分名）；Motion.fanLongPressMs 500；扇形遮罩复用 drawerScrim 黑 32%。试穿单线档（Issue #525）：TryOn.itemStripHeight 82、itemStripCellWidth 60，单位 dp；删 tryOnSegmentedHeight、segmentedItemHeight 与 Alpha.tryOnSegmentedAlpha（分段控件已删）。今日只洗牌档（Issue #521）：Shuffle.heroAspect 0.675（二级洗牌页，数值不变令牌化）、heroAspectRoot 0.85（今日根页带底栏收窄）、tryOnPillHeight 36，单位 dp。
 
 底栏 D2 加方案 A 定版（Issue #291）：栏高 64、底距 12、栏体总占用 76 不压缩，左右内缩 16，圆角 28，底栏图标本体 22，内容底部留白 92，单位 dp。四 Tab 五槽位均分栏宽，中间加号圆钮 56、凸起 8、加号本体 24、待确认粉点 10。选中态滑动药丸 56x52、圆角 26、滑动 160ms 跨加号淡出、按下缩放 0.95、选中放大 1.04、无 ripple、切换轻震动；只留药丸，蜜桃粉短线已移除（D5）。阴影用手工均匀阴影层，不用 Modifier.shadow（阴影透过半透明玻璃会留亮白横带，test.12 实测）；下移 3、模糊 6，亮色黑 8%、暗色黑 6%（Issue #145 真机反馈灰影过重，原下移 6、模糊 10、黑 16%）。只有 01 今日、02 衣橱、03 搭配、09 设置四个根页带底栏，二级页无底栏。
 

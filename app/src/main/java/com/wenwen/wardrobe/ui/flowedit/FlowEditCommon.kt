@@ -39,7 +39,7 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 20/21/22 二级流程共用件（Issue #87）。几何按 docs/FLOW-DESIGN-SPEC.md
- * 元素契约与设计图实测：页边距 20，标题衬线 19sp 居中，副题 10.5sp，
+ * 元素契约与设计图实测：页边距 20，标题衬线 15sp 居中，副题 13sp（#524 三档），
  * 主按钮高 52 圆角 26，胶囊视觉高 32 圆角 16，卡片圆角 14。
  * 标题栏、主按钮、胶囊、状态提示复用 flowimport 包 internal 共用件，
  * 本文件只补三页特有的页壳、字段行与照片占位。颜色只引用 DesignTokens。

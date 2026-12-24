@@ -47,9 +47,9 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 /**
  * 18/19 二级流程共用件。几何按 docs/FLOW-DESIGN-SPEC.md 元素契约与
  * design-package/v20261218-flow 设计图实测（361x800）：
- * 页边距 20，标题衬线 19sp 居中，副题 10.5sp，返回热区 44，
- * 主按钮 18 页高 52 圆角 26、19 页高 48，胶囊视觉高 32 圆角 16 字 12sp。
- * 颜色只引用 DesignTokens，字体以七档令牌为基底按契约字号 copy。
+ * 页边距 20，标题衬线 15sp 居中，副题 13sp（#524 三档），返回热区 44，
+ * 主按钮 18 页高 52 圆角 26、19 页高 48，胶囊视觉高 32 圆角 16 字 13sp。
+ * 颜色只引用 DesignTokens，字体以三档令牌为基底（#524）。
  * 与 ui/flowimport 的内部件同口径，本包独立实现，不改共享组件。
  */
 
