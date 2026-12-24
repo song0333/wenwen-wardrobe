@@ -541,7 +541,9 @@ fun AboutSettingsScreen(
         )
         if (expanded == "licenses") {
             SettingsStatusText(
-                "AndroidX Compose 2024.09、Material 3、Room 2.6.1、Core 1.13.1、" +
+                "文文衣橱本身按 GNU 通用公共许可证第 3 版（GPL-3.0）开源，" +
+                    "源代码与许可全文见仓库 LICENSE。第三方组件 AndroidX Compose " +
+                    "2026.12.00、Material 3、Room 2.8.5、Core 1.13.1、" +
                     "Activity 1.9.2、Kotlin 标准库与协程 1.8.1，均按 " +
                     "Apache License 2.0 使用：保留版权与许可声明、注明修改、" +
                     "不提供担保。许可全文：apache.org/licenses/LICENSE-2.0",
