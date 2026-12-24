@@ -36,14 +36,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -223,18 +223,23 @@ fun ForwardTopNotice(
 @Composable
 fun FallbackTopNoticeHost(controller: TopNoticeController) {
     var rootY by androidx.compose.runtime.remember { mutableStateOf(0f) }
-    val density = LocalDensity.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val density = LocalDensity.current
+    val widthPx = with(density) { screenWidth.roundToPx() }
     Box(
         modifier = Modifier
-            .size(0.dp)
-            .onGloballyPositioned { rootY = it.positionInRoot().y },
+            .onGloballyPositioned { rootY = it.positionInRoot().y }
+            .layout { measurable, _ ->
+                val placeable = measurable.measure(
+                    Constraints(maxWidth = widthPx, maxHeight = Constraints.Infinity),
+                )
+                // 占位零高不进布局，胶囊按根坐标锚回屏幕顶部。
+                layout(0, 0) {
+                    placeable.placeRelative(0, -rootY.toInt())
+                }
+            }
     ) {
-        Box(
-            modifier = Modifier
-                .requiredWidth(screenWidth)
-                .offset(y = with(density) { -rootY.toDp() }),
-        ) {
+        Box(modifier = Modifier.requiredWidth(screenWidth)) {
             TopNoticeHost(controller)
         }
     }
