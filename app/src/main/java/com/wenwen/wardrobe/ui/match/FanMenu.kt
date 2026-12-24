@@ -149,9 +149,14 @@ class CriticalSpring(val responseSec: Double) {
     var velocity: Double = 0.0
         private set
 
-    fun snap(target: Double) {
+    fun snapTo(target: Double) {
         value = target
         velocity = 0.0
+    }
+
+    /** 松手吸附继承甩动速度（Issue #255 搜索胶囊吸附）。 */
+    fun inheritVelocity(newVelocity: Double) {
+        velocity = newVelocity
     }
 
     fun step(target: Double, dtSec: Double) {
@@ -566,9 +571,9 @@ private fun FanMenuOverlayContent(
                 window.sweepEnd,
             )
             if (reduceMotion || indicatorOpacity < 0.05f) {
-                lead.snap(phi); trail.snap(phi)
+                lead.snapTo(phi); trail.snapTo(phi)
             }
-            if (reduceMotion || labelOpacity < 0.05f) labelSpring.snap(phi)
+            if (reduceMotion || labelOpacity < 0.05f) labelSpring.snapTo(phi)
             labelIndex = highlightedIndex
             if (reduceMotion) {
                 leadPhi = phi.toFloat(); trailPhi = phi.toFloat()

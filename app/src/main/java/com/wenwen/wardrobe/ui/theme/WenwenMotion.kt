@@ -128,10 +128,6 @@ object WenwenMotion {
         easing = WenwenTokens.Motion.easingStandard,
     )
 
-    /** 衣橱搜索胶囊收放 180ms 默认曲线，减少动效静态切换。 */
-    fun searchCapsuleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
-        if (reduceMotion) snap() else tween(WenwenTokens.Motion.searchCapsuleMs)
-
     /** 扇形展开 220ms easeOutCubic（Issue #534）；减少动效直切。 */
     fun fanEnterSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
         if (reduceMotion) {

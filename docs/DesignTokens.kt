@@ -619,7 +619,7 @@ object WenwenTokens {
         const val fanSpotlightOuter: Float = 0.1f
         const val fanDialShadow: Float = 0.18f      // 弧形底盘投影，随展开进度乘系数
         const val fanIndicatorShadow: Float = 0.35f // 高亮胶囊投影，随胶囊不透明度乘系数
-        const val searchCapsuleBackground: Float = 0.5f // 搜索胶囊灰底（Issue #255 预登记，收尾渐隐到 0）
+        const val searchCapsuleBackground: Float = 0.5f // 搜索胶囊灰底（Issue #255，收尾渐隐到 0）
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -674,7 +674,6 @@ object WenwenTokens {
         val gridColumnGap: Dp = 11.dp       // 三列网格列间距，与横条 gridColumnGap 10 分名
         val searchGridGap: Dp = 14.dp       // 展开搜索行到网格首项间距，随收起进度乘系数收到 0
         val headerIconButtonSize: Dp = 27.dp // 收起态搜索/筛选圆钮直径，热区取 touchLarge 48
-        val headerSearchIconSize: Dp = 17.dp // 收起态搜索圆钮放大镜本体
         val filterBadgeOffsetX: Dp = 7.dp   // 筛选计数角标右探偏移
         val filterBadgeOffsetY: Dp = (-5).dp // 筛选计数角标上探偏移
         val filterBadgeMinHeight: Dp = 16.dp // 筛选计数角标最小高，140% 字体随内容长高
@@ -682,7 +681,7 @@ object WenwenTokens {
         val detailTopOffset: Dp = (-1).dp   // 网格单品副信息上移贴合单品名
         val pendingChevronSize: Dp = 15.dp  // 待确认横幅右箭头本体
         val filterDrawerMaxHeight: Dp = 520.dp // 筛选抽屉内容限高（Issue #491 E6）
-        // 搜索胶囊完整版几何（Issue #255，#534 先登记令牌、#255 消费）：
+        // 搜索胶囊完整版几何（Issue #255 消费，#534 预登记）：
         // 胶囊高 40 全胶囊圆角 20，图标展开 20 落位 24，头部擦洗区 48。
         val searchCapsuleHeight: Dp = 40.dp
         val searchCapsuleRadius: Dp = 20.dp
@@ -891,7 +890,6 @@ object WenwenTokens {
         const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
         const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
-        const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
         const val drawerDismissMs: Int = 160    // 锁定抽屉移出
         const val fanLongPressMs: Int = 420    // 搭配扇形菜单长按触发（Issue #534，500 改 420）
         const val fanEnterMs: Int = 220        // 扇形展开 easeOutCubic（Issue #534）
@@ -904,7 +902,7 @@ object WenwenTokens {
         const val fanLabelResponseSec: Double = 0.22
         const val fanIndicatorFadeSec: Double = 0.10 // 高亮胶囊淡入淡出秒
         const val fanLabelFadeSec: Double = 0.09     // 标签药丸淡入淡出秒
-        // 搜索头部弹簧（Issue #255 预登记）：临界阻尼刚度 500，
+        // 搜索头部弹簧（Issue #255 消费）：临界阻尼刚度 500，
         // 周期由 2π/√500 推导，吸附继承松手速度。
         const val searchSpringStiffness: Double = 500.0
 
