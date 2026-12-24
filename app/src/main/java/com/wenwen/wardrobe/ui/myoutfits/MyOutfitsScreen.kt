@@ -156,7 +156,7 @@ fun MyOutfitsScreen(
     val providedNotice = LocalTopNotice.current
     val fallbackNotice = remember { TopNoticeController() }
     val topNotice = providedNotice ?: fallbackNotice
-    if (providedNotice == null) {
+    if (providedNotice == null && fallbackNotice.current != null) {
         androidx.compose.ui.window.Popup(
             alignment = androidx.compose.ui.Alignment.TopCenter,
             properties = androidx.compose.ui.window.PopupProperties(

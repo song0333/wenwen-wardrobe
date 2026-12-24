@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -202,7 +201,7 @@ fun ForwardTopNotice(
     LaunchedEffect(key) {
         if (!text.isNullOrBlank()) controller.show(text, kind)
     }
-    if (provided == null) {
+    if (provided == null && fallback.current != null) {
         androidx.compose.ui.window.Popup(
             alignment = Alignment.TopCenter,
             properties = androidx.compose.ui.window.PopupProperties(
@@ -253,10 +252,12 @@ fun TopNoticeHost(
         delay(WenwenTokens.Motion.topNoticePulseMs.toLong())
         pulseScale = 1f
     }
+    // 只占胶囊自身高度，绝不铺满全屏拦截下方触摸。
     Box(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .zIndex(WenwenTokens.TopNotice.zIndex),
+        contentAlignment = Alignment.TopCenter,
     ) {
         AnimatedVisibility(
             visible = item != null,
@@ -280,7 +281,6 @@ fun TopNoticeHost(
                 )
             },
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(
                     top = WenwenTokens.TopNotice.anchorTop,
