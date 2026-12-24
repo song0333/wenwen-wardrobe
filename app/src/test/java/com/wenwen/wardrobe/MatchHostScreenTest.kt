@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -247,6 +248,21 @@ class MatchHostScreenTest {
         composeRule.onNodeWithText("我的牛仔裤").assertExists()
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")
+            .assertExists()
+        // Issue #539：已锁定时扇形动作改「解锁」，点选真正解锁。
+        val lockedTopNode = composeRule
+            .onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")
+            .fetchSemanticsNode()
+        val labels = lockedTopNode.config[SemanticsActions.CustomActions]
+            .map { it.label }
+        assertTrue("解锁" in labels)
+        assertFalse("锁定" in labels)
+        composeRule.runOnIdle {
+            lockedTopNode.config[SemanticsActions.CustomActions]
+                .first { it.label == "解锁" }.action()
+        }
+        waitForText("已解锁上衣，洗牌和 AI 补全可以换它。")
+        composeRule.onNodeWithContentDescription("上衣，我的针织衫，未锁定，横滑换件，长按选动作")
             .assertExists()
     }
 
