@@ -63,7 +63,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -236,12 +235,13 @@ fun WardrobeScreen(
     var sortName by rememberSaveable { mutableStateOf(WardrobeSort.RECENT.name) }
     val sort = WardrobeSort.entries.firstOrNull { it.name == sortName }
         ?: WardrobeSort.RECENT
-    val controller = remember { WardrobeController(entries) }
-    controller.setSort(sort)
+    val viewModel = remember {
+        WardrobeViewModel(initialSearchCollapsed, entries)
+    }
+    val controller = viewModel.controller
     // Room 发射换数据不重建控制器；保存态是唯一真源，控制器每轮按它派生，
     // 恢复条件先定，结果集再重算，空结果不闪旧列表。
-    controller.updateEntries(entries)
-    controller.restoreSavedState(savedState)
+    viewModel.syncController(entries, sort, savedState)
     val query = savedState.query
     // 可见列表在组合作用域里算，保存态变化必重算；放进网格 DSL 里算会漏刷新
     val visibleEntries = controller.visibleEntries
@@ -253,18 +253,8 @@ fun WardrobeScreen(
     // 两个恢复来源不互相覆盖（Issue #186）。
     val gridState = remember { LazyStaggeredGridState() }
     val scope = rememberCoroutineScope()
-    // 搜索胶囊完整版（Issue #255）：目标进度由网格真实位置驱动，
-    // 显示进度经临界阻尼弹簧跟随；状态只在本页，不进保存态。
-    // 点图标深处原地展开置 manualExpanded，下滑擦洗收回后清除。
-    var searchTargetProgress by remember {
-        mutableFloatStateOf(if (initialSearchCollapsed) 1f else 0f)
-    }
-    var collapseProgress by remember {
-        mutableFloatStateOf(if (initialSearchCollapsed) 1f else 0f)
-    }
-    var manualSearchExpanded by remember { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
-    var pendingSearchFocus by remember { mutableStateOf(false) }
+    // 搜索胶囊状态在 WardrobeViewModel（Issue #345），弹簧与焦点
+    // 请求器是执行器，仍在本页 remember，初值口径不变。
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
@@ -278,50 +268,44 @@ fun WardrobeScreen(
                 kotlin.math.sqrt(WenwenTokens.Motion.searchSpringStiffness),
         ).apply { snapTo(if (initialSearchCollapsed) 1.0 else 0.0) }
     }
-    // 飞行矩形两端根坐标：展开整行胶囊与标题行图标格实测，
-    // 同坐标系插值，不写死偏移（Issue #255）。
-    var expandedCapsuleRect by remember { mutableStateOf<WardrobeSearchRect?>(null) }
-    var headerActionsRightPx by remember { mutableFloatStateOf(0f) }
-    var headerActionsTopPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(searchTargetProgress, reduceMotion) {
+    LaunchedEffect(viewModel.searchTargetProgress, reduceMotion) {
         if (reduceMotion) {
-            searchSpring.snapTo(searchTargetProgress.toDouble())
-            collapseProgress = searchTargetProgress
+            searchSpring.snapTo(viewModel.searchTargetProgress.toDouble())
+            viewModel.collapseProgress = viewModel.searchTargetProgress
             return@LaunchedEffect
         }
         var lastNanos = withFrameNanos { it }
-        while (!searchSpring.settledAt(searchTargetProgress.toDouble())) {
+        while (!searchSpring.settledAt(viewModel.searchTargetProgress.toDouble())) {
             val now = withFrameNanos { it }
             val dt = ((now - lastNanos) / 1_000_000_000.0).coerceIn(0.0, 0.05)
             lastNanos = now
-            searchSpring.step(searchTargetProgress.toDouble(), dt)
-            collapseProgress = searchSpring.value.toFloat().coerceIn(0f, 1f)
+            searchSpring.step(viewModel.searchTargetProgress.toDouble(), dt)
+            viewModel.collapseProgress =
+                searchSpring.value.toFloat().coerceIn(0f, 1f)
         }
-        searchSpring.snapTo(searchTargetProgress.toDouble())
-        collapseProgress = searchTargetProgress
+        searchSpring.snapTo(viewModel.searchTargetProgress.toDouble())
+        viewModel.collapseProgress = viewModel.searchTargetProgress
     }
     // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。
     // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
-    LaunchedEffect(collapseProgress, pendingSearchFocus) {
-        if (pendingSearchFocus && collapseProgress == 0f &&
+    LaunchedEffect(viewModel.collapseProgress, viewModel.pendingSearchFocus) {
+        if (viewModel.pendingSearchFocus && viewModel.collapseProgress == 0f &&
             uiState is WardrobeUiState.Content
         ) {
-            pendingSearchFocus = false
+            viewModel.pendingSearchFocus = false
             searchFocusRequester.requestFocus()
             keyboardController?.show()
         }
     }
     val latestSearchEnabled by rememberUpdatedState(uiState is WardrobeUiState.Content)
-    val latestSearchFocused by rememberUpdatedState(searchFocused)
-    val latestPendingFocus by rememberUpdatedState(pendingSearchFocus)
-    val latestManualExpanded by rememberUpdatedState(manualSearchExpanded)
+    val latestSearchFocused by rememberUpdatedState(viewModel.searchFocused)
+    val latestPendingFocus by rememberUpdatedState(viewModel.pendingSearchFocus)
+    val latestManualExpanded by rememberUpdatedState(viewModel.manualSearchExpanded)
     // 离开内容态（加载/空/错误）取消待聚焦并复位收起，
     // 不留残留请求回内容态抢焦点，圆钮也不在无搜索态出现。
     LaunchedEffect(uiState is WardrobeUiState.Content) {
         if (uiState !is WardrobeUiState.Content) {
-            pendingSearchFocus = false
-            manualSearchExpanded = false
-            searchTargetProgress = 0f
+            viewModel.onLeaveContent()
         }
     }
     // 位置驱动跟手擦洗（Issue #255）：onPreScroll 在网格头 48dp
@@ -336,7 +320,7 @@ fun WardrobeScreen(
             ): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 val result = wardrobeSearchScrub(
-                    currentTarget = searchTargetProgress,
+                    currentTarget = viewModel.searchTargetProgress,
                     deltaYPx = available.y,
                     headerPx = searchHeaderPx,
                     gridAtTop = gridState.firstVisibleItemIndex == 0 &&
@@ -348,16 +332,13 @@ fun WardrobeScreen(
                     enabled = latestSearchEnabled,
                 )
                 if (result.consumedYPx != 0f) {
-                    searchTargetProgress = result.targetProgress
-                    if (result.targetProgress >= 1f) {
-                        manualSearchExpanded = false
-                    }
+                    viewModel.applyScrubTarget(result.targetProgress)
                 }
                 return Offset(0f, result.consumedYPx)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val progress = searchTargetProgress
+                val progress = viewModel.searchTargetProgress
                 if (!latestSearchEnabled || latestSearchFocused ||
                     latestPendingFocus || progress <= 0f || progress >= 1f
                 ) {
@@ -366,7 +347,7 @@ fun WardrobeScreen(
                 val thresholdPx = with(density) {
                     WARDROBE_SEARCH_FLING_THRESHOLD_DP.dp.toPx()
                 }
-                searchTargetProgress = wardrobeSearchSnapTarget(
+                viewModel.searchTargetProgress = wardrobeSearchSnapTarget(
                     progress = progress,
                     velocityYPxPerSec = available.y,
                     flingThresholdPxPerSec = thresholdPx,
@@ -378,7 +359,9 @@ fun WardrobeScreen(
                             .coerceIn(-8.0, 8.0),
                     )
                 }
-                if (searchTargetProgress >= 1f) manualSearchExpanded = false
+                if (viewModel.searchTargetProgress >= 1f) {
+                    viewModel.manualSearchExpanded = false
+                }
                 // 不消费甩动量：网格继续惯性，位置真相随后校正目标。
                 return Velocity.Zero
             }
@@ -398,12 +381,12 @@ fun WardrobeScreen(
                 return@collect
             }
             if (index == 0 && offset == 0) {
-                manualSearchExpanded = false
+                viewModel.manualSearchExpanded = false
             } else if (!latestManualExpanded &&
                 (index > 0 || offset > searchHeaderPx) &&
-                searchTargetProgress < 1f
+                viewModel.searchTargetProgress < 1f
             ) {
-                searchTargetProgress = 1f
+                viewModel.searchTargetProgress = 1f
             }
         }
     }
@@ -414,40 +397,34 @@ fun WardrobeScreen(
         scrollToTop: Boolean = true,
         expand: Boolean = true,
     ) {
-        if (expand) {
-            manualSearchExpanded = false
-            searchTargetProgress = 0f
-        }
+        if (expand) viewModel.expandSearch()
         savedState = next
         if (scrollToTop) {
             scrollAnchor = WardrobeScrollAnchor()
             scope.launch { gridState.scrollToItem(0) }
         }
     }
-    // 筛选抽屉草稿态（Issue #361）：打开复制已应用，应用一次提交回顶展开，
-    // 取消、点外、返回丢弃并回到原滚动位置与原收展态，重置只清草稿。
-    var filterDrawerOpen by remember { mutableStateOf(false) }
-    var filterDraft by remember { mutableStateOf(WardrobeFilterDraft()) }
+    // 筛选抽屉草稿态在 WardrobeViewModel（Issue #345）：打开复制
+    // 已应用，应用一次提交回顶展开，取消、点外、返回丢弃并回到原
+    // 滚动位置与原收展态，重置只清草稿。保存态与排序写回本页
+    // rememberSaveable 委托，写入顺序与拆分前一致。
     val appliedFilterCount = wardrobeAppliedFilterCount(
         activeFilter, controller.paramFilter,
     )
     val hasAppliedChips = appliedFilterCount > 0 || sort != WardrobeSort.RECENT
     fun openFilterDrawer() {
-        filterDraft = WardrobeFilterDraft(activeFilter, controller.paramFilter, sort)
-        filterDrawerOpen = true
+        viewModel.openFilterDrawer(activeFilter, controller.paramFilter, sort)
     }
     fun applyFilterDraft() {
-        val draft = filterDraft
-        filterDrawerOpen = false
-        sortName = draft.sort.name
-        updateSavedState(
-            wardrobeSavedStateOf(query, draft.category, draft.paramFilter),
-        )
+        val commit = viewModel.applyFilterDraft(query)
+        sortName = commit.sort.name
+        updateSavedState(commit.savedState)
     }
     fun clearAppliedFilters() {
-        sortName = WardrobeSort.RECENT.name
+        val commit = viewModel.clearAppliedFilters(query)
+        sortName = commit.sort.name
         updateSavedState(
-            wardrobeSavedStateOf(query, WardrobeFilter.ALL, WardrobeParamFilter()),
+            commit.savedState,
             scrollToTop = false,
             expand = false,
         )
@@ -483,26 +460,12 @@ fun WardrobeScreen(
         val request = externalFilterRequest ?: return@LaunchedEffect
         if (request.first <= consumedFilterSeq) return@LaunchedEffect
         consumedFilterSeq = request.first
-        if (filterDrawerOpen) {
-            // 抽屉打开时外部新值同步已应用与草稿品类，不回顶不关抽屉，
-            // 取消也不会把外部入口的效果撤掉（Issue #361）。
-            filterDraft = filterDraft.copy(category = request.second)
-            updateSavedState(
-                savedState.copy(
-                    category = request.second
-                        .takeIf { it != WardrobeFilter.ALL }?.name,
-                ),
-                scrollToTop = false,
-                expand = false,
-            )
-        } else {
-            updateSavedState(
-                savedState.copy(
-                    category = request.second
-                        .takeIf { it != WardrobeFilter.ALL }?.name,
-                ),
-            )
-        }
+        val result = viewModel.onExternalFilterRequest(request, savedState)
+        updateSavedState(
+            result.savedState,
+            scrollToTop = result.scrollToTop,
+            expand = result.expand,
+        )
     }
     // 首次真实内容到达才恢复滚动：加载期不消费锚点，临时空列表不覆盖它。
     // 进详情返回或切 Tab 回来时组合重建，恢复重新执行一次；同一组合内
@@ -569,14 +532,14 @@ fun WardrobeScreen(
                             }
                     },
                     isDemo = isDemo,
-                    searchCollapseProgress = collapseProgress,
+                    searchCollapseProgress = viewModel.collapseProgress,
                     appliedFilterCount = appliedFilterCount,
                     onFilterClick = {
                         if (uiState is WardrobeUiState.Content) openFilterDrawer()
                     },
                     onActionsPositioned = { rightPx, topPx ->
-                        headerActionsRightPx = rightPx
-                        headerActionsTopPx = topPx
+                        viewModel.headerActionsRightPx = rightPx
+                        viewModel.headerActionsTopPx = topPx
                     },
                 )
                 if (pendingCount > 0) {
@@ -607,16 +570,11 @@ fun WardrobeScreen(
                     appliedFilterCount = appliedFilterCount,
                     onFilterClick = { openFilterDrawer() },
                     enabled = true,
-                    collapseProgress = collapseProgress,
-                    onCapsulePositioned = { expandedCapsuleRect = it },
+                    collapseProgress = viewModel.collapseProgress,
+                    onCapsulePositioned = { viewModel.expandedCapsuleRect = it },
                     focusRequester = searchFocusRequester,
                     onSearchFocusChanged = { focused ->
-                        searchFocused = focused
-                        // 获得焦点立即保证展开；失焦后靠位置擦洗收。
-                        if (focused) {
-                            manualSearchExpanded = false
-                            searchTargetProgress = 0f
-                        }
+                        viewModel.onSearchFocusChanged(focused)
                     },
                     modifier = Modifier.padding(start = WenwenTokens.Wardrobe.pageMargin, end = WenwenTokens.Wardrobe.pageMargin),
                 )
@@ -638,7 +596,7 @@ fun WardrobeScreen(
                     ) {
                         // 展开态搜索行与网格间距 14；收起后标题下 Spacer
                         // 已给 14，这里随收起进度收到 0 不叠加（Issue #361）。
-                        WenwenTokens.Wardrobe.searchGridGap * (1f - collapseProgress)
+                        WenwenTokens.Wardrobe.searchGridGap * (1f - viewModel.collapseProgress)
                     } else {
                         0.dp
                     },
@@ -822,9 +780,9 @@ fun WardrobeScreen(
         // 飞行胶囊壳（Issue #255）：展开整行矩形与标题行图标格
         // 同根坐标插值一镜到底；飞行途中只放图标与淡出提示/原词，
         // 不放活输入框。落稳标题行后点它原地展开聚焦原词。
-        if (uiState is WardrobeUiState.Content && collapseProgress > 0f) {
-            val startRect = expandedCapsuleRect
-            if (startRect != null && headerActionsRightPx > 0f) {
+        if (uiState is WardrobeUiState.Content && viewModel.collapseProgress > 0f) {
+            val startRect = viewModel.expandedCapsuleRect
+            if (startRect != null && viewModel.headerActionsRightPx > 0f) {
                 val slotPx = with(density) { WenwenTokens.Size.touchLarge.toPx() }
                 val capsuleHeightPx = with(density) {
                     WenwenTokens.Wardrobe.searchCapsuleHeight.toPx()
@@ -833,9 +791,9 @@ fun WardrobeScreen(
                     (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed * 2 +
                         WenwenTokens.Wardrobe.searchIconCollapsedSize).toPx()
                 }
-                val endLeft = headerActionsRightPx - slotPx * 2 +
+                val endLeft = viewModel.headerActionsRightPx - slotPx * 2 +
                     (slotPx - collapsedWidthPx) / 2f
-                val endTop = headerActionsTopPx +
+                val endTop = viewModel.headerActionsTopPx +
                     (slotPx - capsuleHeightPx) / 2f
                 val rect = wardrobeSearchRectLerp(
                     startRect,
@@ -845,16 +803,16 @@ fun WardrobeScreen(
                         right = endLeft + collapsedWidthPx,
                         bottom = endTop + capsuleHeightPx,
                     ),
-                    collapseProgress,
+                    viewModel.collapseProgress,
                 )
                 val iconSize = WenwenTokens.Wardrobe.searchIconExpandedSize +
                     (WenwenTokens.Wardrobe.searchIconCollapsedSize -
                         WenwenTokens.Wardrobe.searchIconExpandedSize) *
-                    collapseProgress
+                    viewModel.collapseProgress
                 val iconLeft = WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded +
                     (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed -
                         WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded) *
-                    collapseProgress
+                    viewModel.collapseProgress
                 Box(
                     modifier = Modifier
                         .offset {
@@ -875,17 +833,15 @@ fun WardrobeScreen(
                         .background(
                             colors.iconBackground.copy(
                                 alpha = wardrobeSearchBackgroundAlpha(
-                                    collapseProgress,
+                                    viewModel.collapseProgress,
                                     WenwenTokens.Alpha.searchCapsuleBackground,
                                 ),
                             ),
                         )
                         .then(
-                            if (collapseProgress >= 1f) {
+                            if (viewModel.collapseProgress >= 1f) {
                                 Modifier.clickable {
-                                    manualSearchExpanded = true
-                                    pendingSearchFocus = true
-                                    searchTargetProgress = 0f
+                                    viewModel.onCollapsedSearchClicked()
                                 }.semantics {
                                     role = Role.Button
                                     contentDescription = "搜索"
@@ -898,7 +854,7 @@ fun WardrobeScreen(
                     Icon(
                         painterResource(R.drawable.ic_search),
                         contentDescription = null,
-                        tint = if (collapseProgress >= 1f) {
+                        tint = if (viewModel.collapseProgress >= 1f) {
                             colors.textPrimary
                         } else {
                             colors.textSecondary
@@ -908,7 +864,7 @@ fun WardrobeScreen(
                             .padding(start = iconLeft)
                             .size(iconSize),
                     )
-                    val hintAlpha = wardrobeSearchHintAlpha(collapseProgress)
+                    val hintAlpha = wardrobeSearchHintAlpha(viewModel.collapseProgress)
                     if (hintAlpha > 0f) {
                         Text(
                             query.ifEmpty { "搜索单品、颜色、标签" },
@@ -936,12 +892,12 @@ fun WardrobeScreen(
                 }
             }
         }
-        if (filterDrawerOpen) {
+        if (viewModel.filterDrawerOpen) {
             WardrobeFilterDrawer(
-                draft = filterDraft,
-                onDraftChange = { filterDraft = it },
+                draft = viewModel.filterDraft,
+                onDraftChange = { viewModel.filterDraft = it },
                 onApply = { applyFilterDraft() },
-                onDismiss = { filterDrawerOpen = false },
+                onDismiss = { viewModel.dismissFilterDrawer() },
             )
         }
         previewEntry?.let { entry ->
@@ -1417,23 +1373,6 @@ private fun activeFilterChips(filter: WardrobeParamFilter): List<Pair<String, St
         filter.occasion?.let { add(TagParamField.OCCASIONS to "场合·${it.label}") }
         filter.formality?.let { add(TagParamField.FORMALITY to "正式度·$it") }
     }
-
-private fun clearFilterField(
-    filter: WardrobeParamFilter,
-    field: String,
-): WardrobeParamFilter = when (field) {
-    TagParamField.SEASONS -> filter.copy(seasons = emptySet())
-    TagParamField.COLOR_FAMILY -> filter.copy(colorFamily = null)
-    TagParamField.SUBCATEGORY -> filter.copy(subcategory = null)
-    TagParamField.PATTERN -> filter.copy(pattern = null)
-    TagParamField.LENGTH -> filter.copy(length = null)
-    TagParamField.SILHOUETTE -> filter.copy(silhouette = null)
-    TagParamField.WARMTH -> filter.copy(warmth = null)
-    TagParamField.STYLE_TAGS -> filter.copy(styleTag = null)
-    TagParamField.OCCASIONS -> filter.copy(occasion = null)
-    TagParamField.FORMALITY -> filter.copy(formality = null)
-    else -> filter
-}
 
 /**
  * 筛选底部抽屉（Issue #361）：品类、季节、色系、参数、排序全部进抽屉
