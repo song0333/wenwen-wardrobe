@@ -116,7 +116,8 @@ class TopNoticeQueue {
                 current = item
                 true
             }
-            item.priority > cur.priority -> {
+            item.priority >= cur.priority -> {
+                // 同级后到替换（fluxdo 定时替换），低级才排队。
                 current = item
                 true
             }
@@ -202,7 +203,14 @@ fun ForwardTopNotice(
         if (!text.isNullOrBlank()) controller.show(text, kind)
     }
     if (provided == null) {
-        TopNoticeHost(fallback)
+        androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopCenter,
+            properties = androidx.compose.ui.window.PopupProperties(
+                focusable = false,
+            ),
+        ) {
+            TopNoticeHost(fallback)
+        }
     }
 }
 

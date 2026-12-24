@@ -157,7 +157,14 @@ fun MyOutfitsScreen(
     val fallbackNotice = remember { TopNoticeController() }
     val topNotice = providedNotice ?: fallbackNotice
     if (providedNotice == null) {
-        TopNoticeHost(fallbackNotice)
+        androidx.compose.ui.window.Popup(
+            alignment = androidx.compose.ui.Alignment.TopCenter,
+            properties = androidx.compose.ui.window.PopupProperties(
+                focusable = false,
+            ),
+        ) {
+            TopNoticeHost(fallbackNotice)
+        }
     }
     val undoText = viewModel.undoNoticeFor(
         segment, favoriteUndoNotice, likeUndoNotice,
