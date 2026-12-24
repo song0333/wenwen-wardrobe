@@ -762,7 +762,185 @@ fun wardrobeSearchSnapTarget(
     else -> 0f
 }
 
-/** 胶囊矩形（根坐标像素），矩形插值纯函数用，不依赖界面类型。 */
+/**
+ * 搜索收展意图（Issue #544）：快甩到顶展开不能只靠布尔标记，
+ * 手动展开、手动收起、待到顶展开与无意图分开，位置校正不覆盖
+ * 用户意图。聚焦与程序滚动不产生意图。
+ */
+enum class WardrobeSearchIntent {
+    NONE,
+    USER_EXPANDED,
+    USER_COLLAPSED,
+    FLING_EXPAND_WHEN_TOP,
+}
+
+/** 搜索手势状态：目标进度、深处手动展开标记与当前意图。 */
+data class WardrobeSearchGestureState(
+    val targetProgress: Float,
+    val manualExpanded: Boolean,
+    val intent: WardrobeSearchIntent,
+)
+
+/**
+ * 擦洗结果落到手势状态（Issue #544）：实际消费收起方向是手动
+ * 收起，取消待到顶展开，保留手动收起；消费展开方向是手动展开
+ * 进行中，清意图；未消费不改意图。
+ */
+fun wardrobeSearchOnScrub(
+    state: WardrobeSearchGestureState,
+    scrub: WardrobeSearchScrub,
+): WardrobeSearchGestureState = when {
+    scrub.consumedYPx < 0f -> state.copy(
+        targetProgress = scrub.targetProgress,
+        manualExpanded = if (scrub.targetProgress >= 1f) {
+            false
+        } else {
+            state.manualExpanded
+        },
+        intent = WardrobeSearchIntent.USER_COLLAPSED,
+    )
+    scrub.consumedYPx > 0f -> state.copy(
+        targetProgress = scrub.targetProgress,
+        manualExpanded = false,
+        intent = WardrobeSearchIntent.NONE,
+    )
+    else -> state
+}
+
+/**
+ * 用户反向拖动（Issue #544）：待到顶展开惯性途中用户抓住网格
+ * 朝深处拖，即使擦洗未消费（已收满）也取消待展开，保留手动
+ * 收起，不让位置校正随后自动展开。
+ */
+fun wardrobeSearchOnUserCollapseDrag(
+    state: WardrobeSearchGestureState,
+): WardrobeSearchGestureState =
+    if (state.intent == WardrobeSearchIntent.FLING_EXPAND_WHEN_TOP) {
+        state.copy(intent = WardrobeSearchIntent.USER_COLLAPSED)
+    } else {
+        state
+    }
+
+/**
+ * 松手甩动落到手势状态（Issue #544）：朝顶快甩记待到顶展开，
+ * 收起态也记方向，半程先吸附展开且深处校正不打回；朝深处快甩
+ * 是手动收起；慢甩半程按过半吸附。聚焦或禁用不记意图。
+ */
+fun wardrobeSearchOnFling(
+    state: WardrobeSearchGestureState,
+    velocityYPxPerSec: Float,
+    flingThresholdPxPerSec: Float,
+    isFocused: Boolean,
+    enabled: Boolean,
+): WardrobeSearchGestureState {
+    if (!enabled || isFocused) return state
+    val half = state.targetProgress > 0f && state.targetProgress < 1f
+    return when {
+        velocityYPxPerSec >= flingThresholdPxPerSec -> state.copy(
+            targetProgress = if (half) 0f else state.targetProgress,
+            intent = WardrobeSearchIntent.FLING_EXPAND_WHEN_TOP,
+        )
+        velocityYPxPerSec <= -flingThresholdPxPerSec -> state.copy(
+            targetProgress = if (half) 1f else state.targetProgress,
+            manualExpanded = if (half) false else state.manualExpanded,
+            intent = WardrobeSearchIntent.USER_COLLAPSED,
+        )
+        half -> {
+            val snap = wardrobeSearchSnapTarget(
+                state.targetProgress, velocityYPxPerSec, flingThresholdPxPerSec,
+            )
+            state.copy(
+                targetProgress = snap,
+                manualExpanded = if (snap >= 1f) false else state.manualExpanded,
+                intent = if (snap >= 1f) {
+                    WardrobeSearchIntent.USER_COLLAPSED
+                } else {
+                    WardrobeSearchIntent.NONE
+                },
+            )
+        }
+        else -> state
+    }
+}
+
+/**
+ * 网格真实位置校正（Issue #544）：回顶清深处手动展开标记，待到
+ * 顶展开在此兑现展开；深处非手动展开、非待到顶展开时目标收起，
+ * 手动收起与手动展开意图不被位置校正覆盖。
+ */
+fun wardrobeSearchOnPosition(
+    state: WardrobeSearchGestureState,
+    atTop: Boolean,
+    deep: Boolean,
+): WardrobeSearchGestureState = when {
+    atTop -> state.copy(
+        targetProgress = if (
+            state.intent == WardrobeSearchIntent.FLING_EXPAND_WHEN_TOP
+        ) {
+            0f
+        } else {
+            state.targetProgress
+        },
+        manualExpanded = false,
+        intent = WardrobeSearchIntent.NONE,
+    )
+    deep && !state.manualExpanded &&
+        state.intent != WardrobeSearchIntent.FLING_EXPAND_WHEN_TOP &&
+        state.intent != WardrobeSearchIntent.USER_EXPANDED &&
+        state.targetProgress < 1f ->
+        state.copy(targetProgress = 1f)
+    else -> state
+}
+
+/**
+ * 用户滚动停止吸附（Issue #544）：半拖停住松手无甩动也按过半
+ * 收齐，与甩动吸附幂等；待到顶展开惯性未到顶时恢复收起不欠
+ * 展开，深处手动展开则按过半吸附。程序滚动与锚点恢复没有用户
+ * session，不触发吸附；聚焦期间不吸附收起。
+ */
+fun wardrobeSearchOnScrollSettled(
+    state: WardrobeSearchGestureState,
+    atTop: Boolean,
+    userSession: Boolean,
+    isFocused: Boolean,
+    enabled: Boolean,
+): WardrobeSearchGestureState {
+    if (!enabled || isFocused || !userSession) return state
+    if (state.intent == WardrobeSearchIntent.FLING_EXPAND_WHEN_TOP) {
+        return if (atTop) {
+            state.copy(
+                targetProgress = 0f,
+                manualExpanded = false,
+                intent = WardrobeSearchIntent.NONE,
+            )
+        } else if (state.manualExpanded) {
+            val snap = wardrobeSearchSnapTarget(state.targetProgress, 0f, 1f)
+            state.copy(
+                targetProgress = snap,
+                manualExpanded = snap < 1f,
+                intent = WardrobeSearchIntent.USER_EXPANDED,
+            )
+        } else {
+            state.copy(
+                targetProgress = 1f,
+                intent = WardrobeSearchIntent.NONE,
+            )
+        }
+    }
+    if (state.targetProgress <= 0f || state.targetProgress >= 1f) return state
+    val snap = wardrobeSearchSnapTarget(state.targetProgress, 0f, 1f)
+    return state.copy(
+        targetProgress = snap,
+        manualExpanded = if (snap >= 1f) false else state.manualExpanded,
+        intent = if (snap >= 1f) {
+            WardrobeSearchIntent.USER_COLLAPSED
+        } else {
+            state.intent
+        },
+    )
+}
+
+/** 胶囊矩形（宿主局部坐标像素），矩形插值纯函数用，不依赖界面类型。 */
 data class WardrobeSearchRect(
     val left: Float,
     val top: Float,

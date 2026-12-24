@@ -9,12 +9,14 @@
  * 搜索胶囊位置驱动收起、矩形插值飞行、临界阻尼弹簧跟随与松手
  * 吸附机制移植自 fluxdo（Lingyan000/fluxdo，GPL-3.0）源文件
  * lib/pages/topics_page.dart、lib/widgets/common/search_capsule.dart、
- * lib/utils/motion_springs.dart，弹簧积分复用 FanMenu.kt 移植的
- * CriticalSpring；真输入框规则与 Compose 绘制层为本项目自写。
+ * lib/utils/motion_springs.dart；真输入框规则与 Compose 绘制层
+ * 为本项目自写，显示进度由常驻 Animatable 临界阻尼弹簧驱动。
  * 来源登记见仓库根 THIRD-PARTY-NOTICES。
  */
 package com.wenwen.wardrobe.ui.wardrobe
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -62,6 +64,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +72,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,8 +91,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.painterResource
@@ -127,7 +130,6 @@ import com.wenwen.wardrobe.ui.tagparams.paramSpec
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
-import com.wenwen.wardrobe.ui.match.CriticalSpring
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenSharedTransition
 import com.wenwen.wardrobe.ui.navigation.rememberSharedItemBoundsModifier
@@ -139,6 +141,8 @@ import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 // 搜索胶囊完整版（Issue #255）：位置驱动跟手擦洗、矩形插值飞行、
@@ -205,6 +209,11 @@ fun WardrobeScreen(
      * 传入，网格图片挂共享 modifier；为空时不挂，静态布局不变。
      */
     sharedTransition: WenwenSharedTransition? = null,
+    /**
+     * 安全区 inset 注入 seam（Issue #544）：生产恒 null 走
+     * safeDrawing，测试注入固定状态栏 inset 量飞行落点。
+     */
+    safeDrawingInsetsOverride: WindowInsets? = null,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -261,46 +270,63 @@ fun WardrobeScreen(
     val searchHeaderPx = with(density) {
         WenwenTokens.Wardrobe.searchHeaderHeight.toPx()
     }
-    // 弹簧周期由刚度推导：response = 2π/√stiffness（令牌 500）。
-    val searchSpring = remember {
-        CriticalSpring(
-            2.0 * kotlin.math.PI /
-                kotlin.math.sqrt(WenwenTokens.Motion.searchSpringStiffness),
-        ).apply { snapTo(if (initialSearchCollapsed) 1.0 else 0.0) }
+    // 显示进度单一控制源（Issue #544）：Animatable 常驻，单收集器
+    // 按目标重定向临界阻尼弹簧（刚度令牌 500），擦洗只改目标不
+    // 直接写 Animatable，每目标变化不再重启 LaunchedEffect；甩动
+    // 初速度在目标变更前登记、收集器消费一次。reduce-motion 直切。
+    val collapseAnimatable = remember {
+        Animatable(if (initialSearchCollapsed) 1f else 0f)
     }
-    LaunchedEffect(viewModel.searchTargetProgress, reduceMotion) {
-        if (reduceMotion) {
-            searchSpring.snapTo(viewModel.searchTargetProgress.toDouble())
-            viewModel.collapseProgress = viewModel.searchTargetProgress
-            return@LaunchedEffect
+    LaunchedEffect(collapseAnimatable) {
+        snapshotFlow { collapseAnimatable.value }.collect { value ->
+            viewModel.collapseProgress = value.coerceIn(0f, 1f)
         }
-        var lastNanos = withFrameNanos { it }
-        while (!searchSpring.settledAt(viewModel.searchTargetProgress.toDouble())) {
-            val now = withFrameNanos { it }
-            val dt = ((now - lastNanos) / 1_000_000_000.0).coerceIn(0.0, 0.05)
-            lastNanos = now
-            searchSpring.step(viewModel.searchTargetProgress.toDouble(), dt)
-            viewModel.collapseProgress =
-                searchSpring.value.toFloat().coerceIn(0f, 1f)
-        }
-        searchSpring.snapTo(viewModel.searchTargetProgress.toDouble())
-        viewModel.collapseProgress = viewModel.searchTargetProgress
     }
-    // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。
-    // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
-    LaunchedEffect(viewModel.collapseProgress, viewModel.pendingSearchFocus) {
-        if (viewModel.pendingSearchFocus && viewModel.collapseProgress == 0f &&
-            uiState is WardrobeUiState.Content
-        ) {
-            viewModel.pendingSearchFocus = false
-            searchFocusRequester.requestFocus()
-            keyboardController?.show()
-        }
+    LaunchedEffect(collapseAnimatable, reduceMotion) {
+        snapshotFlow { viewModel.searchTargetProgress }
+            .collectLatest { target ->
+                if (reduceMotion) {
+                    collapseAnimatable.snapTo(target)
+                } else {
+                    val velocity = viewModel.pendingSpringVelocity
+                    viewModel.pendingSpringVelocity = 0f
+                    collapseAnimatable.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = 1f,
+                            stiffness = WenwenTokens.Motion
+                                .searchSpringStiffness.toFloat(),
+                        ),
+                        initialVelocity = velocity,
+                    )
+                }
+            }
     }
     val latestSearchEnabled by rememberUpdatedState(uiState is WardrobeUiState.Content)
     val latestSearchFocused by rememberUpdatedState(viewModel.searchFocused)
     val latestPendingFocus by rememberUpdatedState(viewModel.pendingSearchFocus)
     val latestManualExpanded by rememberUpdatedState(viewModel.manualSearchExpanded)
+    // 有搜索词也可收起（Issue #361）：词继续生效，点放大镜展开聚焦原词。
+    // 展开落稳、真输入框回组合后再聚焦弹键盘，飞行途中不抢焦点。
+    // snapshotFlow 收集落稳事件，不随进度逐帧重启 effect（Issue #544）。
+    LaunchedEffect(viewModel) {
+        snapshotFlow {
+            Triple(
+                viewModel.pendingSearchFocus,
+                viewModel.collapseProgressState.value,
+                latestSearchEnabled,
+            )
+        }.collect { (pending, progress, isContent) ->
+            if (pending && progress == 0f && isContent) {
+                viewModel.pendingSearchFocus = false
+                searchFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
+    // 用户滚动 session（Issue #544）：用户输入开启，滚动停止处理
+    // 一次松手吸附后关闭；程序化回顶与锚点恢复不开 session。
+    var userScrollSession by remember { mutableStateOf(false) }
     // 离开内容态（加载/空/错误）取消待聚焦并复位收起，
     // 不留残留请求回内容态抢焦点，圆钮也不在无搜索态出现。
     LaunchedEffect(uiState is WardrobeUiState.Content) {
@@ -311,7 +337,8 @@ fun WardrobeScreen(
     // 位置驱动跟手擦洗（Issue #255）：onPreScroll 在网格头 48dp
     // 内消费滚动量驱动目标进度，消费量与头部收缩等额对冲防网格
     // 跳；深处上滑不消费不冒出，回顶后才擦洗展开。程序化回顶与
-    // 锚点恢复不走用户输入源，不额外驱动。松手吸附在 onPreFling。
+    // 锚点恢复不走用户输入源，不额外驱动。松手吸附在 onPreFling
+    // 与滚动停止处理（Issue #544）。
     val searchNestedScroll = remember(gridState, searchHeaderPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(
@@ -319,6 +346,14 @@ fun WardrobeScreen(
                 source: NestedScrollSource,
             ): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y != 0f && latestSearchEnabled) {
+                    userScrollSession = true
+                }
+                if (available.y < 0f && latestSearchEnabled &&
+                    !latestSearchFocused && !latestPendingFocus
+                ) {
+                    viewModel.onUserCollapseDrag()
+                }
                 val result = wardrobeSearchScrub(
                     currentTarget = viewModel.searchTargetProgress,
                     deltaYPx = available.y,
@@ -332,61 +367,72 @@ fun WardrobeScreen(
                     enabled = latestSearchEnabled,
                 )
                 if (result.consumedYPx != 0f) {
-                    viewModel.applyScrubTarget(result.targetProgress)
+                    viewModel.applyScrub(result)
                 }
                 return Offset(0f, result.consumedYPx)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val progress = viewModel.searchTargetProgress
                 if (!latestSearchEnabled || latestSearchFocused ||
-                    latestPendingFocus || progress <= 0f || progress >= 1f
+                    latestPendingFocus
                 ) {
                     return Velocity.Zero
                 }
+                userScrollSession = true
                 val thresholdPx = with(density) {
                     WARDROBE_SEARCH_FLING_THRESHOLD_DP.dp.toPx()
                 }
-                viewModel.searchTargetProgress = wardrobeSearchSnapTarget(
-                    progress = progress,
+                val targetBefore = viewModel.searchTargetProgress
+                // 吸附继承松手速度：进度速度 = -vy / 头部高。速度在
+                // 目标变更前登记，动画收集器消费一次（Issue #544）。
+                // 朝顶快甩记待到顶展开，收起态也不再直接 return。
+                if (!reduceMotion && searchHeaderPx > 0f) {
+                    viewModel.pendingSpringVelocity =
+                        (-available.y / searchHeaderPx)
+                            .coerceIn(-8f, 8f)
+                }
+                viewModel.onSearchFling(
                     velocityYPxPerSec = available.y,
                     flingThresholdPxPerSec = thresholdPx,
+                    enabled = latestSearchEnabled,
                 )
-                // 吸附继承松手速度：进度速度 = -vy / 头部高。
-                if (!reduceMotion && searchHeaderPx > 0f) {
-                    searchSpring.inheritVelocity(
-                        (-available.y / searchHeaderPx).toDouble()
-                            .coerceIn(-8.0, 8.0),
-                    )
-                }
-                if (viewModel.searchTargetProgress >= 1f) {
-                    viewModel.manualSearchExpanded = false
+                if (viewModel.searchTargetProgress == targetBefore) {
+                    viewModel.pendingSpringVelocity = 0f
                 }
                 // 不消费甩动量：网格继续惯性，位置真相随后校正目标。
                 return Velocity.Zero
             }
         }
     }
-    // 网格真实位置校正（Issue #255）：深处（含锚点恢复落深处、
-    // 惯性甩入深处）目标收起；真实回顶清手动展开标记。聚焦与
-    // 待聚焦、深处手动展开期间不校正，有词可收词不参与。
+    // 网格真实位置校正与松手吸附（Issue #255/#544）：深处（含锚点
+    // 恢复落深处、惯性甩入深处）目标收起；惯性回顶兑现待到顶展
+    // 开；用户滚动停止时半程吸附收齐、待展开未到顶恢复收起。
+    // 聚焦与待聚焦期间不校正，有词可收词不参与。
     LaunchedEffect(gridState) {
         snapshotFlow {
-            gridState.firstVisibleItemIndex to
-                gridState.firstVisibleItemScrollOffset
-        }.collect { (index, offset) ->
+            Triple(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+                gridState.isScrollInProgress,
+            )
+        }.collect { (index, offset, scrolling) ->
             if (!latestSearchEnabled || latestSearchFocused ||
                 latestPendingFocus
             ) {
                 return@collect
             }
-            if (index == 0 && offset == 0) {
-                viewModel.manualSearchExpanded = false
-            } else if (!latestManualExpanded &&
-                (index > 0 || offset > searchHeaderPx) &&
-                viewModel.searchTargetProgress < 1f
-            ) {
-                viewModel.searchTargetProgress = 1f
+            val atTop = index == 0 && offset == 0
+            viewModel.onSearchPosition(
+                atTop = atTop,
+                deep = index > 0 || offset > searchHeaderPx,
+            )
+            if (!scrolling && userScrollSession) {
+                userScrollSession = false
+                viewModel.onSearchScrollSettled(
+                    atTop = atTop,
+                    userSession = true,
+                    enabled = latestSearchEnabled,
+                )
             }
         }
     }
@@ -509,15 +555,35 @@ fun WardrobeScreen(
         }
     }
 
+    // 飞行共同宿主坐标（Issue #544）：根内容 Column 作宿主，展开
+    // 胶囊与标题动作槽报告 LayoutCoordinates，壳用宿主
+    // localPositionOf 转换放置，测量与放置同系，状态栏 inset
+    // 只算一次。坐标对象身份不变不写状态，飞行中不逐帧写矩形。
+    var flightHostCoordinates by remember {
+        mutableStateOf<LayoutCoordinates?>(null)
+    }
+    var capsuleCoordinates by remember {
+        mutableStateOf<LayoutCoordinates?>(null)
+    }
+    var headerActionsCoordinates by remember {
+        mutableStateOf<LayoutCoordinates?>(null)
+    }
     Box(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                (safeDrawingInsetsOverride ?: WindowInsets.safeDrawing)
+                    .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             ),
     ) {
         // 常驻层（Issue #255）：标题、搜索、筛选提出网格，
         // 间距逐段对齐原网格结构项，展开态与原基准零差异。
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
+                if (flightHostCoordinates !== coordinates) {
+                    flightHostCoordinates = coordinates
+                }
+            },
+        ) {
             Column {
                 WardrobeHeader(
                     subtitle = when (uiState) {
@@ -532,14 +598,15 @@ fun WardrobeScreen(
                             }
                     },
                     isDemo = isDemo,
-                    searchCollapseProgress = viewModel.collapseProgress,
+                    searchCollapseProgressState = viewModel.collapseProgressState,
                     appliedFilterCount = appliedFilterCount,
                     onFilterClick = {
                         if (uiState is WardrobeUiState.Content) openFilterDrawer()
                     },
-                    onActionsPositioned = { rightPx, topPx ->
-                        viewModel.headerActionsRightPx = rightPx
-                        viewModel.headerActionsTopPx = topPx
+                    onActionsCoordinates = { coordinates ->
+                        if (headerActionsCoordinates !== coordinates) {
+                            headerActionsCoordinates = coordinates
+                        }
                     },
                 )
                 if (pendingCount > 0) {
@@ -570,8 +637,12 @@ fun WardrobeScreen(
                     appliedFilterCount = appliedFilterCount,
                     onFilterClick = { openFilterDrawer() },
                     enabled = true,
-                    collapseProgress = viewModel.collapseProgress,
-                    onCapsulePositioned = { viewModel.expandedCapsuleRect = it },
+                    collapseProgressState = viewModel.collapseProgressState,
+                    onCapsuleCoordinates = { coordinates ->
+                        if (capsuleCoordinates !== coordinates) {
+                            capsuleCoordinates = coordinates
+                        }
+                    },
                     focusRequester = searchFocusRequester,
                     onSearchFocusChanged = { focused ->
                         viewModel.onSearchFocusChanged(focused)
@@ -579,6 +650,32 @@ fun WardrobeScreen(
                     modifier = Modifier.padding(start = WenwenTokens.Wardrobe.pageMargin, end = WenwenTokens.Wardrobe.pageMargin),
                 )
                 else -> Unit
+            }
+            // 网格顶部间距静态补偿（Issue #544）：contentPadding.top
+            // 恒 0，展开态搜索行与网格间距 14 由 layout 阶段读进度
+            // 的间隔节点给出，收起收到 0 不与标题下 Spacer 叠加；
+            // 空/错误态无搜索层，标题下 14 已由 Spacer 给出。
+            if (uiState is WardrobeUiState.Content ||
+                uiState is WardrobeUiState.Loading
+            ) {
+                val progressState = viewModel.collapseProgressState
+                Spacer(
+                    Modifier.layout { measurable, constraints ->
+                        val gapPx = (
+                            WenwenTokens.Wardrobe.searchGridGap.toPx() *
+                                (1f - progressState.value)
+                            ).roundToInt()
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minHeight = gapPx,
+                                maxHeight = gapPx,
+                            ),
+                        )
+                        layout(placeable.width, gapPx) {
+                            placeable.place(0, 0)
+                        }
+                    },
+                )
             }
             // 双列错落瀑布流（Issue #522）：卡片图高按品类与衣长
             // 定高，搜索胶囊与筛选行常驻网格外不随滚动抖动。
@@ -589,17 +686,7 @@ fun WardrobeScreen(
                 contentPadding = PaddingValues(
                     start = WenwenTokens.Wardrobe.pageMargin,
                     end = WenwenTokens.Wardrobe.pageMargin,
-                    // 搜索筛选常驻层与网格首项之间保留原结构项间距 14；
-                    // 空/错误态无搜索层，标题下 14 已由 Spacer 给出。
-                    top = if (uiState is WardrobeUiState.Content ||
-                        uiState is WardrobeUiState.Loading
-                    ) {
-                        // 展开态搜索行与网格间距 14；收起后标题下 Spacer
-                        // 已给 14，这里随收起进度收到 0 不叠加（Issue #361）。
-                        WenwenTokens.Wardrobe.searchGridGap * (1f - viewModel.collapseProgress)
-                    } else {
-                        0.dp
-                    },
+                    top = 0.dp,
                     // 收起为底栏留白 92+导航栏；键盘打开改取 ime+16，不留底栏空洞
                     bottom = wenwenBottomContentPadding(
                         bottomOccupied = WenwenTokens.BottomBar.contentBottomPadding,
@@ -777,120 +864,19 @@ fun WardrobeScreen(
             }
             }
         }
-        // 飞行胶囊壳（Issue #255）：展开整行矩形与标题行图标格
-        // 同根坐标插值一镜到底；飞行途中只放图标与淡出提示/原词，
-        // 不放活输入框。落稳标题行后点它原地展开聚焦原词。
-        if (uiState is WardrobeUiState.Content && viewModel.collapseProgress > 0f) {
-            val startRect = viewModel.expandedCapsuleRect
-            if (startRect != null && viewModel.headerActionsRightPx > 0f) {
-                val slotPx = with(density) { WenwenTokens.Size.touchLarge.toPx() }
-                val capsuleHeightPx = with(density) {
-                    WenwenTokens.Wardrobe.searchCapsuleHeight.toPx()
-                }
-                val collapsedWidthPx = with(density) {
-                    (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed * 2 +
-                        WenwenTokens.Wardrobe.searchIconCollapsedSize).toPx()
-                }
-                val endLeft = viewModel.headerActionsRightPx - slotPx * 2 +
-                    (slotPx - collapsedWidthPx) / 2f
-                val endTop = viewModel.headerActionsTopPx +
-                    (slotPx - capsuleHeightPx) / 2f
-                val rect = wardrobeSearchRectLerp(
-                    startRect,
-                    WardrobeSearchRect(
-                        left = endLeft,
-                        top = endTop,
-                        right = endLeft + collapsedWidthPx,
-                        bottom = endTop + capsuleHeightPx,
-                    ),
-                    viewModel.collapseProgress,
-                )
-                val iconSize = WenwenTokens.Wardrobe.searchIconExpandedSize +
-                    (WenwenTokens.Wardrobe.searchIconCollapsedSize -
-                        WenwenTokens.Wardrobe.searchIconExpandedSize) *
-                    viewModel.collapseProgress
-                val iconLeft = WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded +
-                    (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed -
-                        WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded) *
-                    viewModel.collapseProgress
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                rect.left.toInt(),
-                                rect.top.toInt(),
-                            )
-                        }
-                        .size(
-                            width = with(density) { rect.width.toDp() },
-                            height = with(density) { rect.height.toDp() },
-                        )
-                        .clip(
-                            RoundedCornerShape(
-                                WenwenTokens.Wardrobe.searchCapsuleRadius,
-                            ),
-                        )
-                        .background(
-                            colors.iconBackground.copy(
-                                alpha = wardrobeSearchBackgroundAlpha(
-                                    viewModel.collapseProgress,
-                                    WenwenTokens.Alpha.searchCapsuleBackground,
-                                ),
-                            ),
-                        )
-                        .then(
-                            if (viewModel.collapseProgress >= 1f) {
-                                Modifier.clickable {
-                                    viewModel.onCollapsedSearchClicked()
-                                }.semantics {
-                                    role = Role.Button
-                                    contentDescription = "搜索"
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                        tint = if (viewModel.collapseProgress >= 1f) {
-                            colors.textPrimary
-                        } else {
-                            colors.textSecondary
-                        },
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = iconLeft)
-                            .size(iconSize),
-                    )
-                    val hintAlpha = wardrobeSearchHintAlpha(viewModel.collapseProgress)
-                    if (hintAlpha > 0f) {
-                        Text(
-                            query.ifEmpty { "搜索单品、颜色、标签" },
-                            style = if (query.isEmpty()) {
-                                WenwenTokens.Typography.captionCompact
-                            } else {
-                                WenwenTokens.Typography.body
-                            },
-                            color = (if (query.isEmpty()) {
-                                colors.textSecondary
-                            } else {
-                                colors.textPrimary
-                            }).copy(alpha = hintAlpha),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(
-                                    start = iconLeft + iconSize +
-                                        WenwenTokens.Spacing.compactGap,
-                                    end = WenwenTokens.Spacing.cardGap,
-                                ),
-                        )
-                    }
-                }
-            }
+        // 飞行胶囊壳（Issue #255/#544）：展开整行矩形与标题行图标
+        // 格在共同宿主局部坐标插值一镜到底，状态栏 inset 只算一
+        // 次；飞行途中只放图标与淡出提示/原词，不放活输入框。
+        // 落稳标题行后点它原地展开聚焦原词。进度只驱动本浮层。
+        if (uiState is WardrobeUiState.Content) {
+            WardrobeSearchFlightShell(
+                progressState = viewModel.collapseProgressState,
+                hostCoordinates = flightHostCoordinates,
+                capsuleCoordinates = capsuleCoordinates,
+                headerActionsCoordinates = headerActionsCoordinates,
+                query = query,
+                onCollapsedClick = { viewModel.onCollapsedSearchClicked() },
+            )
         }
         if (viewModel.filterDrawerOpen) {
             WardrobeFilterDrawer(
@@ -1015,6 +1001,141 @@ fun WardrobeScreen(
 }
 
 /**
+ * 搜索飞行胶囊壳（Issue #255/#544）：进度只驱动本浮层。展开矩形
+ * 与标题行图标格经共同宿主 localPositionOf 转到宿主局部坐标，
+ * 测量与放置同系，状态栏 inset 只算一次，落点不再恒低。坐标
+ * 对象由宿主 remember 持有，身份不变不写状态；飞行中两端位置
+ * 恒定，矩形不逐帧回写。飞行途中只放图标与淡出提示/原词，
+ * 落稳标题行后点它原地展开聚焦原词。
+ */
+@Composable
+private fun WardrobeSearchFlightShell(
+    progressState: State<Float>,
+    hostCoordinates: LayoutCoordinates?,
+    capsuleCoordinates: LayoutCoordinates?,
+    headerActionsCoordinates: LayoutCoordinates?,
+    query: String,
+    onCollapsedClick: () -> Unit,
+) {
+    val progress = progressState.value
+    if (progress <= 0f) return
+    val host = hostCoordinates?.takeIf { it.isAttached } ?: return
+    val capsule = capsuleCoordinates?.takeIf { it.isAttached } ?: return
+    val actions = headerActionsCoordinates?.takeIf { it.isAttached }
+        ?: return
+    val colors = LocalWenwenColors.current
+    val density = LocalDensity.current
+    val capsulePos = host.localPositionOf(capsule, Offset.Zero)
+    val startRect = WardrobeSearchRect(
+        left = capsulePos.x,
+        top = capsulePos.y,
+        right = capsulePos.x + capsule.size.width,
+        bottom = capsulePos.y + capsule.size.height,
+    )
+    val actionsPos = host.localPositionOf(actions, Offset.Zero)
+    val actionsRight = actionsPos.x + actions.size.width
+    val slotPx = with(density) { WenwenTokens.Size.touchLarge.toPx() }
+    val capsuleHeightPx = with(density) {
+        WenwenTokens.Wardrobe.searchCapsuleHeight.toPx()
+    }
+    val collapsedWidthPx = with(density) {
+        (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed * 2 +
+            WenwenTokens.Wardrobe.searchIconCollapsedSize).toPx()
+    }
+    val endLeft = actionsRight - slotPx * 2 +
+        (slotPx - collapsedWidthPx) / 2f
+    val endTop = actionsPos.y + (slotPx - capsuleHeightPx) / 2f
+    val rect = wardrobeSearchRectLerp(
+        startRect,
+        WardrobeSearchRect(
+            left = endLeft,
+            top = endTop,
+            right = endLeft + collapsedWidthPx,
+            bottom = endTop + capsuleHeightPx,
+        ),
+        progress,
+    )
+    val iconSize = WenwenTokens.Wardrobe.searchIconExpandedSize +
+        (WenwenTokens.Wardrobe.searchIconCollapsedSize -
+            WenwenTokens.Wardrobe.searchIconExpandedSize) * progress
+    val iconLeft = WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded +
+        (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed -
+            WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded) * progress
+    Box(
+        modifier = Modifier
+            .offset {
+                IntOffset(rect.left.roundToInt(), rect.top.roundToInt())
+            }
+            .size(
+                width = with(density) { rect.width.toDp() },
+                height = with(density) { rect.height.toDp() },
+            )
+            .clip(
+                RoundedCornerShape(
+                    WenwenTokens.Wardrobe.searchCapsuleRadius,
+                ),
+            )
+            .background(
+                colors.iconBackground.copy(
+                    alpha = wardrobeSearchBackgroundAlpha(
+                        progress,
+                        WenwenTokens.Alpha.searchCapsuleBackground,
+                    ),
+                ),
+            )
+            .then(
+                if (progress >= 1f) {
+                    Modifier.clickable { onCollapsedClick() }.semantics {
+                        role = Role.Button
+                        contentDescription = "搜索"
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            tint = if (progress >= 1f) {
+                colors.textPrimary
+            } else {
+                colors.textSecondary
+            },
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = iconLeft)
+                .size(iconSize),
+        )
+        val hintAlpha = wardrobeSearchHintAlpha(progress)
+        if (hintAlpha > 0f) {
+            Text(
+                query.ifEmpty { "搜索单品、颜色、标签" },
+                style = if (query.isEmpty()) {
+                    WenwenTokens.Typography.captionCompact
+                } else {
+                    WenwenTokens.Typography.body
+                },
+                color = (if (query.isEmpty()) {
+                    colors.textSecondary
+                } else {
+                    colors.textPrimary
+                }).copy(alpha = hintAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(
+                        start = iconLeft + iconSize +
+                            WenwenTokens.Spacing.compactGap,
+                        end = WenwenTokens.Spacing.cardGap,
+                    ),
+            )
+        }
+    }
+}
+
+/**
  * 衣橱顶栏（Issue #401 方案 C）：一级共享 Header，边距 16、标题
  * 24sp；搜索行与网格内容边距保留 13 登记为有意差异。收起后
  * 搜索胶囊飞入标题行左图标格（壳在根层绘制，Issue #255），
@@ -1025,11 +1146,11 @@ fun WardrobeScreen(
 private fun WardrobeHeader(
     subtitle: String,
     isDemo: Boolean,
-    /** 收起进度：0 展开不占位，1 搜索与筛选双图标进标题行。 */
-    searchCollapseProgress: Float = 0f,
+    /** 收起进度 State：0 展开不占位，1 双图标进标题行，延迟读取。 */
+    searchCollapseProgressState: State<Float>? = null,
     appliedFilterCount: Int = 0,
     onFilterClick: () -> Unit = {},
-    onActionsPositioned: (rightPx: Float, topPx: Float) -> Unit = { _, _ -> },
+    onActionsCoordinates: (LayoutCoordinates) -> Unit = {},
 ) {
     WenwenPrimaryHeader(
         title = "我的衣橱",
@@ -1038,19 +1159,30 @@ private fun WardrobeHeader(
         modifier = Modifier.padding(horizontal = WenwenTokens.Header.sideMargin),
     ) {
         // 双格各 48x48dp 热区并排，展开态整段不占宽；左格留给
-        // 飞行胶囊落位，右格筛选图标随进度淡入。
+        // 飞行胶囊落位，右格筛选图标随进度淡入。槽宽在 layout
+        // 阶段读进度 State，只 relayout 本槽不重组标题行（#544）。
         Box(
-            modifier = Modifier.size(
-                width = WenwenTokens.Size.touchLarge * 2 * searchCollapseProgress,
-                height = WenwenTokens.Size.touchLarge,
-            ).onGloballyPositioned { coordinates ->
-                val pos = coordinates.positionInRoot()
-                onActionsPositioned(
-                    pos.x + coordinates.size.width,
-                    pos.y,
+            modifier = Modifier.layout { measurable, constraints ->
+                val progress = searchCollapseProgressState?.value ?: 0f
+                val widthPx = (
+                    WenwenTokens.Size.touchLarge.toPx() * 2f * progress
+                    ).roundToInt()
+                val heightPx = WenwenTokens.Size.touchLarge.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = widthPx,
+                        maxWidth = widthPx,
+                        minHeight = heightPx,
+                        maxHeight = heightPx,
+                    ),
                 )
+                layout(widthPx, heightPx) { placeable.place(0, 0) }
+            }.onGloballyPositioned { coordinates ->
+                onActionsCoordinates(coordinates)
             },
         ) {
+            val searchCollapseProgress =
+                searchCollapseProgressState?.value ?: 0f
             if (searchCollapseProgress > 0f) {
                 Box(
                     modifier = Modifier.align(Alignment.TopEnd)
@@ -1146,16 +1278,39 @@ private fun WardrobeSearchAndFilters(
     appliedFilterCount: Int,
     onFilterClick: () -> Unit,
     enabled: Boolean,
-    collapseProgress: Float = 0f,
-    onCapsulePositioned: (WardrobeSearchRect) -> Unit = {},
+    collapseProgressState: State<Float>? = null,
+    onCapsuleCoordinates: (LayoutCoordinates) -> Unit = {},
     focusRequester: FocusRequester? = null,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    // 行高在 layout 阶段读进度 State（Issue #544），只 relayout
+    // 本行；内层小子树读进度切真输入框与筛选钮淡出。
+    val collapseProgress = collapseProgressState?.value ?: 0f
     Box(
         modifier = modifier.fillMaxWidth()
-            .height(WenwenTokens.Wardrobe.searchHeaderHeight * (1f - collapseProgress))
+            .layout { measurable, constraints ->
+                val progress = collapseProgressState?.value ?: 0f
+                val heightPx = (
+                    WenwenTokens.Wardrobe.searchHeaderHeight.toPx() *
+                        (1f - progress)
+                    ).roundToInt()
+                // 子行恒按展开高测量，胶囊占位几何不随行高收缩
+                // 漂移，飞行起点两端恒定（Issue #544）；外层只
+                // 改变占位高并裁剪。
+                val fullHeightPx = WenwenTokens.Wardrobe
+                    .searchHeaderHeight.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minHeight = fullHeightPx,
+                        maxHeight = fullHeightPx,
+                    ),
+                )
+                layout(placeable.width, heightPx.coerceAtLeast(0)) {
+                    placeable.place(0, 0)
+                }
+            }
             .clipToBounds(),
     ) {
         // 占位恒组合测飞行起点：收起态行高 0 裁剪，矩形仍可测。
@@ -1166,21 +1321,14 @@ private fun WardrobeSearchAndFilters(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
             ) {
-                // 胶囊占位恒测根坐标作飞行起点；展开态画真胶囊，
-                // 飞行中透明让位根层壳，尺寸不随进度变。
+                // 胶囊占位恒组合报告坐标作飞行起点（宿主局部转换
+                // 在壳内做，Issue #544）；展开态画真胶囊，飞行中
+                // 透明让位飞行壳，尺寸不随进度变。
                 Box(
                     modifier = Modifier.weight(1f)
                         .height(WenwenTokens.Wardrobe.searchCapsuleHeight)
                         .onGloballyPositioned { coordinates ->
-                            val pos = coordinates.positionInRoot()
-                            onCapsulePositioned(
-                                WardrobeSearchRect(
-                                    left = pos.x,
-                                    top = pos.y,
-                                    right = pos.x + coordinates.size.width,
-                                    bottom = pos.y + coordinates.size.height,
-                                ),
-                            )
+                            onCapsuleCoordinates(coordinates)
                         }
                         .then(
                             if (collapseProgress == 0f) {

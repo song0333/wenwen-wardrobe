@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe.ui.wardrobe
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,20 +53,43 @@ class WardrobeViewModel(
     var searchTargetProgress by mutableFloatStateOf(
         if (initialSearchCollapsed) 1f else 0f,
     )
-    var collapseProgress by mutableFloatStateOf(
+
+    /**
+     * 显示进度 State（Issue #544）：页面主体不读值，标题槽宽、
+     * 搜索行高与网格间距在 layout 阶段读，飞行壳小子树读，
+     * 逐帧不连带整页重组。写入只走 Screen 的 Animatable 收集器。
+     */
+    private val collapseProgressMutable = mutableFloatStateOf(
         if (initialSearchCollapsed) 1f else 0f,
     )
+    val collapseProgressState: State<Float> = collapseProgressMutable
+    var collapseProgress by collapseProgressMutable
 
     /** 点图标深处原地展开标记，下滑擦洗收回后清除。 */
     var manualSearchExpanded by mutableStateOf(false)
     var searchFocused by mutableStateOf(false)
     var pendingSearchFocus by mutableStateOf(false)
 
-    // 飞行矩形两端根坐标：展开整行胶囊与标题行图标格实测，
-    // 同坐标系插值，不写死偏移（Issue #255）。
-    var expandedCapsuleRect by mutableStateOf<WardrobeSearchRect?>(null)
-    var headerActionsRightPx by mutableFloatStateOf(0f)
-    var headerActionsTopPx by mutableFloatStateOf(0f)
+    /** 搜索收展意图（Issue #544），转移纯函数在 WardrobeModels。 */
+    var searchIntent by mutableStateOf(WardrobeSearchIntent.NONE)
+
+    /**
+     * 甩动继承的弹簧初速度（进度/秒，Issue #544）：松手吸附时在
+     * 目标变更前登记，Screen 动画收集器消费一次，不进组合状态。
+     */
+    var pendingSpringVelocity: Float = 0f
+
+    private fun gestureState() = WardrobeSearchGestureState(
+        targetProgress = searchTargetProgress,
+        manualExpanded = manualSearchExpanded,
+        intent = searchIntent,
+    )
+
+    private fun applyGestureState(state: WardrobeSearchGestureState) {
+        searchTargetProgress = state.targetProgress
+        manualSearchExpanded = state.manualExpanded
+        searchIntent = state.intent
+    }
 
     // 筛选抽屉草稿态（Issue #361）：打开复制已应用，应用一次提交，
     // 取消、点外、返回丢弃，重置只清草稿不清搜索词。
@@ -75,6 +99,7 @@ class WardrobeViewModel(
     /** 主动改搜索或筛选时展开搜索：清手动展开标记，目标回展开。 */
     fun expandSearch() {
         manualSearchExpanded = false
+        searchIntent = WardrobeSearchIntent.NONE
         searchTargetProgress = 0f
     }
 
@@ -87,6 +112,7 @@ class WardrobeViewModel(
     /** 收起态点放大镜原地展开：展开落稳后由 Screen 聚焦原词。 */
     fun onCollapsedSearchClicked() {
         manualSearchExpanded = true
+        searchIntent = WardrobeSearchIntent.USER_EXPANDED
         pendingSearchFocus = true
         searchTargetProgress = 0f
     }
@@ -98,13 +124,59 @@ class WardrobeViewModel(
     fun onLeaveContent() {
         pendingSearchFocus = false
         manualSearchExpanded = false
+        searchIntent = WardrobeSearchIntent.NONE
         searchTargetProgress = 0f
     }
 
-    /** 擦洗收满清手动展开标记，目标进度由手势判定算好传入。 */
-    fun applyScrubTarget(targetProgress: Float) {
-        searchTargetProgress = targetProgress
-        if (targetProgress >= 1f) manualSearchExpanded = false
+    /** 擦洗结果落状态：手动收起取消待到顶展开（Issue #544）。 */
+    fun applyScrub(scrub: WardrobeSearchScrub) {
+        applyGestureState(wardrobeSearchOnScrub(gestureState(), scrub))
+    }
+
+    /** 用户反向拖动取消待到顶展开（Issue #544）。 */
+    fun onUserCollapseDrag() {
+        applyGestureState(wardrobeSearchOnUserCollapseDrag(gestureState()))
+    }
+
+    /** 松手甩动落状态：朝顶快甩记待到顶展开（Issue #544）。 */
+    fun onSearchFling(
+        velocityYPxPerSec: Float,
+        flingThresholdPxPerSec: Float,
+        enabled: Boolean,
+    ) {
+        applyGestureState(
+            wardrobeSearchOnFling(
+                state = gestureState(),
+                velocityYPxPerSec = velocityYPxPerSec,
+                flingThresholdPxPerSec = flingThresholdPxPerSec,
+                isFocused = searchFocused || pendingSearchFocus,
+                enabled = enabled,
+            ),
+        )
+    }
+
+    /** 网格真实位置校正：回顶兑现待展开，深处收起（Issue #544）。 */
+    fun onSearchPosition(atTop: Boolean, deep: Boolean) {
+        applyGestureState(
+            wardrobeSearchOnPosition(gestureState(), atTop, deep),
+        )
+    }
+
+    /** 用户滚动停止吸附，半拖松手收齐（Issue #544）。 */
+    fun onSearchScrollSettled(
+        atTop: Boolean,
+        userSession: Boolean,
+        enabled: Boolean,
+    ) {
+        applyGestureState(
+            wardrobeSearchOnScrollSettled(
+                state = gestureState(),
+                atTop = atTop,
+                userSession = userSession,
+                isFocused = searchFocused || pendingSearchFocus,
+                enabled = enabled,
+            ),
+        )
     }
 
     /** 打开筛选抽屉：草稿复制已应用的品类、参数与排序。 */
