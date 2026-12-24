@@ -245,8 +245,7 @@ import com.wenwen.wardrobe.ui.style.StyleScreen
 import com.wenwen.wardrobe.ui.style.styleUiState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
-import com.wenwen.wardrobe.ui.today.TodayUiState
-import com.wenwen.wardrobe.ui.today.demoDailyOutfits
+import com.wenwen.wardrobe.ui.today.TodayViewModel
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteController
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
@@ -435,9 +434,9 @@ fun WenwenApp(
     // isLiked 落库（Issue #168），双列表独立，都不再读移除偏好；
     // 旧偏好只在清空全部数据时一并清掉。
     // 05 洗牌与 19 锁定抽屉共享同一会话：牌组、锁定、喜欢不重置。
-    // 演示牌组只在显式演示会话用；生产真实牌组在 roomItems 到达后
-    // 由推荐管线产出并 reconcile，见下方 shuffleState（Issue #166）。
-    val demoShuffleController = remember { ShuffleController(demoShuffleOutfits) }
+    // 演示与真实控制器所有权在 TodayViewModel（Issue #343），
+    // 生产真实牌组在 roomItems 到达后由推荐管线产出并 reconcile，
+    // 见下方 shuffleState（Issue #166）。
     // 20 编辑与 21 定版宿主接线（Issue #126 线 A）：路由带单品或搭配 id，
     // 宿主按 id 解析数据。本地库有真实数据读本地库并回写本地库；
     // 本地库没有且是已知演示 id 读演示会话（带演示徽标，只改内存，
@@ -449,17 +448,12 @@ fun WenwenApp(
     // 今日推荐由宿主推荐管线产出（Issue #132）：初值演示套，
     // 穿着记录发射后按后台信号重排；真实单品不足时回退演示套
     // 显示穿搭卡（Issue #137），不整卡消失。
-    var todayState by remember {
-        // 生产首帧未到显示加载，不先闪演示套冒充真实推荐（Issue #169）
-        mutableStateOf<TodayUiState>(
-            if (itemRepository == null) {
-                TodayUiState.Content(demoDailyOutfits)
-            } else {
-                TodayUiState.Loading
-            },
-        )
+    // 今日专属状态迁 TodayViewModel（Issue #343）：状态持有类加
+    // mutableStateOf，宿主无 key remember 持有，初值只认创建时
+    // itemRepository 是否为空，推荐与 Room 管线仍在宿主转发结果。
+    val todayViewModel = remember {
+        TodayViewModel(hasItemRepository = itemRepository != null)
     }
-    var todayIsDemo by remember { mutableStateOf(itemRepository == null) }
     // 今日收藏/爱心、右滑喜欢、洗牌喜欢共用一把锁串行化
     // （Issue #169 复评 P2）：跨入口同一套不建成两行。
     val likeMutex = remember { Mutex() }
@@ -474,10 +468,6 @@ fun WenwenApp(
     // 失败后旧订阅已结束，不重订重试只是视觉动作。
     var wardrobeReloadKey by remember { mutableIntStateOf(0) }
     var wardrobeRefreshing by remember { mutableStateOf(false) }
-    // 今日错误态恢复序号（Issue #169 终审 P1）：重试重读成功但
-    // 单品列表与旧列表相等时 roomItems 不产生状态变化，推荐
-    // 协程不会重启；成功发射时递增此序号显式触发今日重算。
-    var todayReloadKey by remember { mutableIntStateOf(0) }
     // 全量搭配首次读取失败（复评 P1）：记失败并可重订，
     // 今日进错误态可重试，不永久加载。
     var outfitLoadFailed by remember { mutableStateOf(false) }
@@ -525,7 +515,7 @@ fun WenwenApp(
                 wardrobeRefreshing = false
                 // 重读成功才恢复今日页：错误态时显式触发推荐重算，
                 // 列表相等也不停在错误态（Issue #169 终审 P1）。
-                if (todayState is TodayUiState.Error) todayReloadKey++
+                todayViewModel.onItemsCollected()
             }
         } catch (error: CancellationException) {
             throw error
@@ -710,15 +700,11 @@ fun WenwenApp(
     // 回到今日 Tab 时重建牌组，让本轮左右滑喜好分进后续排序
     // （Issue #521 终审）：滑动当下不重洗当前牌组，离开再回来
     // 才按新喜好分重排，控制器 reconcile 保游标/锁定/喜欢。
-    var shuffleDeckEpoch by remember { mutableIntStateOf(0) }
-    var wasOnToday by remember { mutableStateOf(true) }
     LaunchedEffect(navigator.current) {
-        val onToday = navigator.current == WenwenRoute.Today
-        if (onToday && !wasOnToday) shuffleDeckEpoch++
-        wasOnToday = onToday
+        todayViewModel.onRouteChanged(navigator.current == WenwenRoute.Today)
     }
     val realShuffleDeck = remember(
-        roomItems, demoSession, shuffleSeason, shuffleDeckEpoch,
+        roomItems, demoSession, shuffleSeason, todayViewModel.shuffleDeckEpoch,
     ) {
         if (demoSession) {
             emptyList()
@@ -739,14 +725,12 @@ fun WenwenApp(
             } ?: emptyList()
         }
     }
-    var realShuffleController by remember {
-        mutableStateOf<ShuffleController?>(null)
-    }
     LaunchedEffect(realShuffleDeck, roomItems, demoSession) {
         if (!demoSession && realShuffleDeck.isNotEmpty()) {
-            val existing = realShuffleController
+            val existing = todayViewModel.realShuffleController
             if (existing == null) {
-                realShuffleController = ShuffleController(realShuffleDeck)
+                todayViewModel.realShuffleController =
+                    ShuffleController(realShuffleDeck)
             } else {
                 existing.reconcileOutfits(
                     realShuffleDeck,
@@ -757,8 +741,10 @@ fun WenwenApp(
     }
     // 洗牌喜欢状态以 Room 已存标记为准（重进页面、Room 发射后恢复），
     // 不只靠本次会话记忆；爱心与完成页计数都从这里同步。
-    LaunchedEffect(realShuffleController, roomOutfits, roomItems, demoSession) {
-        val controller = realShuffleController
+    LaunchedEffect(
+        todayViewModel.realShuffleController, roomOutfits, roomItems, demoSession,
+    ) {
+        val controller = todayViewModel.realShuffleController
         val items = roomItems
         val outfits = roomOutfits
         if (!demoSession && controller != null && items != null && outfits != null) {
@@ -824,7 +810,7 @@ fun WenwenApp(
         }
     }
     val activeShuffleController =
-        if (demoSession) demoShuffleController else realShuffleController
+        todayViewModel.activeShuffleController(demoSession)
     /**
      * 洗牌喜欢落库（Issue #166）：同一组合固定搭配 id，喜欢与撤销
      * 只改 isLiked 标记，与收藏双列表不合并；已有记录保留收藏标记。
@@ -894,12 +880,8 @@ fun WenwenApp(
             // 首次读取失败记失败（复评 P1）：今日守卫等 roomOutfits，
             // 不记失败会永久加载；重试递增 outfitReloadKey 真重订。
             outfitLoadFailed = true
-            if (roomOutfits == null && todayState !is TodayUiState.Error) {
-                todayState = TodayUiState.Error(
-                    message = "本地搭配没读出来，点重试重新读取。",
-                    retainedOutfit = null,
-                )
-                todayIsDemo = false
+            if (roomOutfits == null) {
+                todayViewModel.applyOutfitLoadFailure()
             }
         }
     }
@@ -2567,7 +2549,10 @@ fun WenwenApp(
     // 已保存搭配首帧到达也触发一次重算（复评）：否则收藏/喜欢/
     // 试穿图初值要等穿着流下次发射才回填。之后收藏回写只改
     // roomOutfits 内容不改 loaded 布尔，不重洗本轮牌组。
-    LaunchedEffect(wearRecordRepository, roomItems, roomOutfits == null, todayReloadKey) {
+    LaunchedEffect(
+        wearRecordRepository, roomItems, roomOutfits == null,
+        todayViewModel.reloadKey,
+    ) {
         // 真实数据首帧未到时先不产出，避免演示套闪一下再切真实套。
         if (itemRepository != null && roomItems == null) return@LaunchedEffect
         if (outfitRepository != null && roomOutfits == null) return@LaunchedEffect
@@ -2602,8 +2587,7 @@ fun WenwenApp(
             if (!wardrobeLoadFailedNow) {
                 val display = todayDisplayFor(host, isDemo)
                 // 缺部位态随 uiState 传入（Issue #232），不再只传套列表
-                todayState = display.uiState
-                todayIsDemo = display.isDemo
+                todayViewModel.applyRecommendation(display.uiState, display.isDemo)
             }
         }
     }
@@ -2611,12 +2595,7 @@ fun WenwenApp(
     // 上一套真实套，重试重订 Room 真重读，不塞演示套冒充恢复。
     LaunchedEffect(wardrobeLoadFailed) {
         if (wardrobeLoadFailed && itemRepository != null) {
-            val retained = (todayState as? TodayUiState.Content)
-                ?.outfits?.firstOrNull()?.takeIf { !todayIsDemo }
-            todayState = TodayUiState.Error(
-                message = "衣橱读不出来了，刚才那套还在，重新读取试试。",
-                retainedOutfit = retained,
-            )
+            todayViewModel.applyWardrobeLoadFailure()
         }
     }
     val settingsPrefs = remember {
@@ -4272,9 +4251,9 @@ fun WenwenApp(
                 // 照片直接上身大图，没有进搭配确认诚实提示生成。
                 val selectedOutfit = tryOnSelectedOutfit
                 val tryOnIsDemo = demoSession ||
-                    (selectedOutfit == null && todayIsDemo)
+                    (selectedOutfit == null && todayViewModel.isDemo)
                 val tryOnOutfits = selectedOutfit?.let { listOf(it) }
-                    ?: (todayState as? TodayUiState.Content)?.outfits.orEmpty()
+                    ?: todayViewModel.tryOnFallbackOutfits
                 TryOnScreen(
                     onBack = {
                         requestSystemBack()
