@@ -846,6 +846,42 @@ MyOutfitsShot(
         capture("src/test/screenshots/wardrobe-content-collapsed-dark.png")
     }
 
+    // 搜索胶囊飞行中间帧（Issue #549）：进度 0.5 注入，提示半透明、
+    // 筛选钮单图标飞行中段、灰底尾段插值，交接闪帧回归基准。
+    @Test fun wardrobeSearchMidflightLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchProgress = 0.5f,
+                    initialParamFilter = WardrobeParamFilter(
+                        seasons = setOf(Season.SPRING),
+                        colorFamily = ColorFamily.BEIGE_BROWN,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-search-midflight-light.png")
+    }
+
+    @Test fun wardrobeSearchMidflightDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchProgress = 0.5f,
+                    initialParamFilter = WardrobeParamFilter(
+                        seasons = setOf(Season.SPRING),
+                        colorFamily = ColorFamily.BEIGE_BROWN,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-search-midflight-dark.png")
+    }
+
     // 生产真实态（Issue #164）：真实条目加照片文件、缺图占位，无演示徽标。
     @Test fun wardrobeRealLight() {
         setWardrobeReal(darkTheme = false)
@@ -967,6 +1003,7 @@ MyOutfitsShot(
         photoFileFor: (String) -> java.io.File? = { null },
         initialSearchCollapsed: Boolean = false,
         initialParamFilter: WardrobeParamFilter = WardrobeParamFilter(),
+        initialSearchProgress: Float? = null,
     ) {
         // 与生产宿主同一脚手架：底栏悬浮叠加，内容铺满整屏（Issue #164）。
         WenwenShell(
@@ -981,9 +1018,11 @@ MyOutfitsShot(
                 initialParamFilter = initialParamFilter,
                 isDemo = isDemo,
                 photoFileFor = photoFileFor,
-                // 收起态基准直接落终态，不依赖动画时序。
-                reduceMotion = initialSearchCollapsed,
+                // 收起态/中间帧基准直接落注入进度，不依赖动画时序。
+                reduceMotion = initialSearchCollapsed ||
+                    initialSearchProgress != null,
                 initialSearchCollapsed = initialSearchCollapsed,
+                initialSearchProgress = initialSearchProgress,
                 modifier = Modifier.fillMaxSize(),
             )
         }

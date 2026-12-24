@@ -967,15 +967,40 @@ fun wardrobeSearchRectLerp(
     )
 }
 
-/** 提示文字先淡：进度前 35% 淡完，灰底后隐。 */
+/** 交接曲线平滑步进（Issue #549）：端点斜率归零，无硬切断。 */
+private fun wardrobeSearchSmoothStep(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/**
+ * 提示文字先淡（Issue #549）：斜坡放宽到进度前 55% 并平滑步进，
+ * 旧 35% 线性斜坡被弹簧一帧跨过，提示像突然出现/消失；灰底后隐。
+ */
 fun wardrobeSearchHintAlpha(progress: Float): Float =
-    (1f - progress.coerceIn(0f, 1f) / 0.35f).coerceIn(0f, 1f)
+    1f - wardrobeSearchSmoothStep(progress.coerceIn(0f, 1f) / 0.55f)
 
 /** 灰底后隐：进度后 35% 才从登记 alpha 渐隐到 0。 */
 fun wardrobeSearchBackgroundAlpha(progress: Float, baseAlpha: Float): Float {
     val tail = ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
     return baseAlpha * (1f - tail)
 }
+
+/**
+ * 飞行图标 tint 插值比例（Issue #549）：与灰底尾段同区间
+ * 0.65..1 平滑步进，0 为展开灰、1 为收起黑，落点不再一帧变色。
+ */
+fun wardrobeSearchIconTintFraction(progress: Float): Float =
+    wardrobeSearchSmoothStep(
+        (progress.coerceIn(0f, 1f) - 0.65f) / 0.35f,
+    )
+
+/**
+ * 飞行清空钮视觉 alpha（Issue #549）：有词时外壳画清空钮副本，
+ * 进度前 25% 平滑淡出，展开交接真输入框时清空钮不突然出现。
+ */
+fun wardrobeSearchClearAlpha(progress: Float): Float =
+    1f - wardrobeSearchSmoothStep(progress.coerceIn(0f, 1f) / 0.25f)
 
 /**
  * 筛选抽屉草稿（Issue #361）：打开时复制已应用的品类、参数与排序，

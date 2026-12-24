@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 192,
+  "expectedImageCount": 194,
   "coreGateCount": 62,
   "environment": {
     "sdk": 34,
@@ -2429,6 +2429,28 @@
       "riskTags": [],
       "origin": "existing",
       "sha256": "6ea453ea0a115191a9745cb636e16f69faaac3351e20152417f5104e7ea87570",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-search-midflight-dark.png",
+      "producer": "ScreenshotTest.wardrobeSearchMidflightDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "4c5b45397b10fc50d0ab4f121b513a607ee38c68b832d09e0127a4796e52d62b",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-search-midflight-light.png",
+      "producer": "ScreenshotTest.wardrobeSearchMidflightLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "51e49baba01436d5676ecadea69d5e686a3baa324e828a02ca04daebb9f3c65d",
       "width": 361,
       "height": 800
     }

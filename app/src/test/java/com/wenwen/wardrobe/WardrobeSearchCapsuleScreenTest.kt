@@ -15,7 +15,9 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeScrollAnchor
 import com.wenwen.wardrobe.ui.wardrobe.resolveWardrobeScrollTarget
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchRect
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchBackgroundAlpha
+import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchClearAlpha
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchHintAlpha
+import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchIconTintFraction
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchProgressForPosition
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchRectLerp
 import com.wenwen.wardrobe.ui.wardrobe.wardrobeSearchScrub
@@ -131,9 +133,39 @@ class WardrobeSearchCapsuleScreenTest {
         assertEquals(60f, mid.top, 0f)
         // 提示先淡完、灰底后隐。
         assertEquals(1f, wardrobeSearchHintAlpha(0f), 0f)
-        assertEquals(0f, wardrobeSearchHintAlpha(0.35f), 0f)
+        assertEquals(0f, wardrobeSearchHintAlpha(0.55f), 0f)
         assertEquals(0.5f, wardrobeSearchBackgroundAlpha(0.65f, 0.5f), 0f)
         assertEquals(0f, wardrobeSearchBackgroundAlpha(1f, 0.5f), 0f)
+    }
+
+    @Test
+    fun handoffCurvesAreContinuousAtEndpoints() {
+        // 交接曲线连续（Issue #549）：提示/清空 alpha 与图标 tint
+        // 比例端点精确命中旧值，密集采样无单点跳变，单调不回头。
+        assertEquals(1f, wardrobeSearchHintAlpha(0f), 0f)
+        assertEquals(0f, wardrobeSearchHintAlpha(1f), 0f)
+        assertEquals(0.5f, wardrobeSearchHintAlpha(0.275f), 0.001f)
+        assertEquals(1f, wardrobeSearchClearAlpha(0f), 0f)
+        assertEquals(0f, wardrobeSearchClearAlpha(0.25f), 0f)
+        assertEquals(0f, wardrobeSearchIconTintFraction(0.65f), 0f)
+        assertEquals(0.5f, wardrobeSearchIconTintFraction(0.825f), 0.001f)
+        assertEquals(1f, wardrobeSearchIconTintFraction(1f), 0f)
+        var prevHint = 1f
+        var prevClear = 1f
+        var prevTint = 0f
+        for (i in 0..1000) {
+            val p = i / 1000f
+            val hint = wardrobeSearchHintAlpha(p)
+            val clear = wardrobeSearchClearAlpha(p)
+            val tint = wardrobeSearchIconTintFraction(p)
+            assertTrue(hint in 0f..1f && clear in 0f..1f && tint in 0f..1f)
+            assertTrue("hint jump at $p", prevHint - hint in 0f..0.01f)
+            assertTrue("clear jump at $p", prevClear - clear in 0f..0.01f)
+            assertTrue("tint jump at $p", tint - prevTint in 0f..0.01f)
+            prevHint = hint
+            prevClear = clear
+            prevTint = tint
+        }
     }
 
     @Test
