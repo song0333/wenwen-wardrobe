@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
 import com.wenwen.wardrobe.domain.model.Season
@@ -81,7 +82,6 @@ import com.wenwen.wardrobe.ui.tagparams.categoryLabel
 import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
-import com.wenwen.wardrobe.ui.flowimport.FlowStatusText
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -555,7 +555,7 @@ private fun EditItemContent(
         )
 
         Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
-        FlowStatusText(text = externalMessage ?: controller.message)
+        ForwardTopNoticeAuto(externalMessage ?: controller.message)
         if (controller.canUndo) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)

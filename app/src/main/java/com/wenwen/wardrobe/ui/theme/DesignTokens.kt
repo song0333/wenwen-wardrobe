@@ -728,8 +728,6 @@ object WenwenTokens {
         val switchWidth: Dp = 44.dp        // 暂不参与推荐开关宽，不是触摸下限不套 minTouchTarget
         val switchHeight: Dp = 26.dp       // 开关高，圆角取 Radius.capsule 全圆
         val switchThumbSize: Dp = 20.dp    // 开关钮直径，不是图标不套 iconLarge
-        val statusBottomOffset: Dp = 100.dp // 状态条距底偏移（导航栏 inset 之外）
-        val statusBottomOffsetWithUndo: Dp = 156.dp // 有照片撤销条时状态条上移避让
         val undoBarBottomOffset: Dp = 100.dp // 照片撤销条距底偏移，与状态条同值分名
         val menuTopOffset: Dp = 52.dp      // 更多菜单距顶偏移，贴二级顶栏下沿
         val fieldLabelWidth: Dp = 82.dp    // 字段表左列字段名宽
@@ -832,14 +830,22 @@ object WenwenTokens {
         val islandGap: Dp = 12.dp           // 浮岛三钮间距
         val islandCornerRadius: Dp = 40.dp  // 浮岛圆角，半高全圆
         val islandShadowElevation: Dp = 6.dp // 浮岛阴影高度，透明度取 Alpha.cardShadow
-        val noticePaddingH: Dp = 16.dp      // 状态浮层左右内距（Issue #536）
-        val noticePaddingV: Dp = 8.dp       // 状态浮层上下内距（Issue #536）
-        val noticeBottomGap: Dp = 8.dp      // 状态浮层与浮岛顶边间距（Issue #536）
-        val noticeHeight: Dp = 36.dp        // 状态浮层预留槽高，防压浮岛上沿（Issue #536 真机反馈）
         val finishedIconHolderSize: Dp = 64.dp // 完成卡图标托底直径
         val finishedIconSize: Dp = 28.dp    // 完成卡星光图标本体
         val heroAspect: Float = 0.675f      // 洗牌二级页 hero 宽高比（Issue #521 令牌化，数值不变）
         val heroAspectRoot: Float = 0.85f   // 今日根页 hero 宽高比：带底栏时收窄高度，浮岛首屏全露（Issue #521/#536）
+    }
+
+    // 顶部浮层通知几何（Issue #547，用户确认 A 方案）：锚点在
+    // 状态栏加标题行（顶距 8 加内容 56）之下 12dp，不占布局、
+    // 不预留槽；z 序高于底栏与扇形/抽屉，低于更新弹窗。
+    object TopNotice {
+        val anchorTop: Dp = 76.dp          // 状态栏下起算：标题行 64 加间距 12
+        val sideMargin: Dp = 16.dp         // 浮层左右边距
+        val paddingH: Dp = 16.dp           // 胶囊左右内距
+        val paddingV: Dp = 8.dp            // 胶囊上下内距
+        val shadowElevation: Dp = 6.dp     // 胶囊阴影高度
+        const val zIndex: Float = 40f      // z 序：内容<底栏<扇形/抽屉<浮层<弹窗
     }
 
     // 单品横条组件几何（Issue #487 第三波 E3 第一片，零差异同值
@@ -908,8 +914,11 @@ object WenwenTokens {
         const val shuffleLongPressMs: Int = 520 // 单品条长按锁定触发（Issue #536）
         const val shuffleRingDelayMs: Int = 200 // 长按环形进度起环延迟（Issue #536）
         const val shuffleHeartJumpMs: Int = 220 // 浮岛爱心跳时长（Issue #536）
-        const val shuffleNoticeMs: Int = 2400   // 状态浮层停留（Issue #536）
-        const val shuffleNoticeErrorMs: Int = 4000 // 错误浮层停留更久不丢（Issue #536）
+        const val topNoticeMs: Int = 2400      // 顶部浮层普通停留（Issue #547）
+        const val topNoticeErrorMs: Int = 4000 // 顶部浮层错误停留更久不丢（Issue #547）
+        const val topNoticeActionMs: Int = 5000 // 带动作浮层停留（撤销/查看，Issue #547）
+        const val topNoticePulseMs: Int = 120  // 重复触发脉冲单段（Issue #547）
+        const val topNoticePulseScale: Float = 1.04f // 重复触发脉冲峰值（Issue #547）
         const val shufflePressScaleCircle: Float = 0.96f  // 浮岛圆钮按压缩放（Issue #536）
         const val shufflePressScaleCapsule: Float = 0.98f // 试穿胶囊按压缩放（Issue #536）
         const val shuffleHeartJumpPeak: Float = 1.25f     // 爱心跳峰值缩放（Issue #536）
@@ -1086,7 +1095,6 @@ object WenwenTokens {
         val photoCropRotateContentSize: Dp = 48.dp
         val flowPrimaryButtonHeight: Dp = 52.dp
         val flowChipHeight: Dp = 32.dp
-        val flowStatusTextMinHeight: Dp = 20.dp
     }
 
     // EditItem 组件几何（Issue #488 第三波，零差异同值承接裸值）

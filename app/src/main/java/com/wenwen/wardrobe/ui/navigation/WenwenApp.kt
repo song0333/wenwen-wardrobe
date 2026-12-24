@@ -58,6 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.notice.TopNoticeController
 import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -115,7 +116,6 @@ import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnManualQueueController
 import com.wenwen.wardrobe.ui.tryon.TryOnResultWriteback
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
-import com.wenwen.wardrobe.ui.tryon.TryOnReadyBanner
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
@@ -312,6 +312,7 @@ fun WenwenApp(
     dateLine: String? = null,
 ) {
     val context = LocalContext.current
+    val topNoticeController = remember { TopNoticeController() }
     // 本地埋点（Issue #156 A2）：演示会话不记录，业务成功后才发，
     // 写失败由日志器静默丢弃不影响业务。
     fun logAnalytics(
@@ -4216,6 +4217,7 @@ fun WenwenApp(
             pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,
+            topNoticeController = topNoticeController,
         )
     } else {
         WenwenShell(
@@ -4228,6 +4230,7 @@ fun WenwenApp(
             pendingCount = if (intakeQueueLoadFailed) null else intakeQueue.size,
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,
+            topNoticeController = topNoticeController,
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(
@@ -6136,33 +6139,25 @@ fun WenwenApp(
     }
     }
     }
-    // 试穿就绪横幅（Issue #446）：回 App 发现未查看完成结果时
-    // 盖在当前页顶部一次，点开直达上身，关掉只留入口红点。
-    tryOnReadyBanner?.let { (recordId, outfitId) ->
-        Box(
-            Modifier.fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
-            TryOnReadyBanner(
-                onOpen = {
-                    tryOnReadyBanner = null
-                    pendingTryOnOpen = ExternalOpenRouteRequest(
-                        requestId = TryOnCompletionLogic.nextRequestId(
-                            System.currentTimeMillis(),
-                        ),
-                        route = NotificationOpenRoute.TRYON,
-                        tryOnRecordId = recordId,
-                        tryOnOutfitId = outfitId,
-                    )
-                },
-                onDismiss = { tryOnReadyBanner = null },
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(
-                        horizontal = WenwenTokens.Spacing.pageMargin,
-                        vertical = WenwenTokens.Spacing.cardGap,
+    // 试穿就绪提示（Issue #446 并入 #547）：走顶部浮层带
+    // 「查看」动作，5 秒自动退场只留入口红点，不盖标题行。
+    LaunchedEffect(tryOnReadyBanner) {
+        val banner = tryOnReadyBanner ?: return@LaunchedEffect
+        topNoticeController.show(
+            "试穿图好了，点开看上身效果",
+            actionLabel = "查看",
+            onAction = {
+                tryOnReadyBanner = null
+                pendingTryOnOpen = ExternalOpenRouteRequest(
+                    requestId = TryOnCompletionLogic.nextRequestId(
+                        System.currentTimeMillis(),
                     ),
-            )
-        }
+                    route = NotificationOpenRoute.TRYON,
+                    tryOnRecordId = banner.first,
+                    tryOnOutfitId = banner.second,
+                )
+            },
+        )
     }
     // 升级弹窗盖在当前页之上（Issue #157）：标题版本号，
     // 正文升级详情；稍后同版本不再自动弹，立即更新走现有链路。

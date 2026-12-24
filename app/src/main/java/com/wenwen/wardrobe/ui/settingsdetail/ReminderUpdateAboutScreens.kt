@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.update.UpdateSourceConfig
 import com.wenwen.wardrobe.update.UpdateSourceKind
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -288,7 +289,7 @@ fun UpdateSettingsScreen(
             showChevron = true,
             onClick = { pickingSource = true },
         )
-        state.updateSourceNotice?.let { SettingsStatusText(it) }
+        ForwardTopNoticeAuto(state.updateSourceNotice)
         SettingsRowGap()
         // Issue #230 用户真机反馈：检查更新只保留底部主按钮，不再重复选项行。
         // Issue #400 方案 A：日志全文进二级页独立滚动，本页只留入口，
@@ -612,11 +613,11 @@ fun AboutSettingsScreen(
             }
             when (state.feedbackResult) {
                 SettingsOperationResult.COMPLETED ->
-                    SettingsStatusText("反馈已记录在本机，谢谢。")
+                    ForwardTopNoticeAuto("反馈已记录在本机，谢谢。")
                 SettingsOperationResult.IN_PROGRESS ->
                     SettingsStatusText("反馈发送中…")
                 SettingsOperationResult.FAILED ->
-                    SettingsStatusText("反馈没记录上，可重试。")
+                    ForwardTopNoticeAuto("反馈没记录上，可重试。")
                 SettingsOperationResult.NOT_WIRED ->
                     SettingsStatusText("反馈入口未接线，尚未发送。")
                 SettingsOperationResult.IDLE -> Unit

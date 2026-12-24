@@ -142,26 +142,6 @@ internal fun FlowChip(
     }
 }
 
-/** 状态提示行。liveRegion 播报，不抢焦点。 */
-@Composable
-internal fun FlowStatusText(text: String?, modifier: Modifier = Modifier) {
-    val colors = LocalWenwenColors.current
-    Box(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = WenwenTokens.Capture.flowStatusTextMinHeight)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (text != null) {
-            Text(
-                text,
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
 /** 整页消息卡：加载、失败、权限拒绝、空状态共用。失败保留输入，只重试。 */
 @Composable
 internal fun FlowMessageCard(

@@ -21,8 +21,18 @@ import androidx.compose.runtime.setValue
  */
 class MatchViewModel {
 
-    /** 页面临时提示，保存与取消收藏结果都走它。 */
-    var notice by mutableStateOf<String?>(null)
+    /** 页面临时提示，保存与取消收藏结果都走它；顶部浮层转发（#547）。 */
+    var notice: String? by mutableStateOf<String?>(null)
+        private set
+
+    /** 提示序号：同文案重复赋值也递增，浮层据此脉冲不重播。 */
+    var noticeSeq by mutableIntStateOf(0)
+        private set
+
+    fun showNotice(text: String?) {
+        notice = text
+        if (text != null) noticeSeq++
+    }
 
     /** 取消收藏进行中，期间收藏按钮与改搭配入口冻结。 */
     var unfavoriting by mutableStateOf(false)

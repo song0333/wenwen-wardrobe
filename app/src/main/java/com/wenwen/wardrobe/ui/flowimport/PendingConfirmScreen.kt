@@ -56,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.data.photo.PhotoEditSpec
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
@@ -703,7 +704,7 @@ fun PendingConfirmScreen(
             }
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
-        FlowStatusText(statusText)
+        ForwardTopNoticeAuto(statusText)
         if (showBatchAction) {
             Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             FlowPrimaryButton(

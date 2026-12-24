@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -253,7 +254,7 @@ fun CaptureFlowScreen(
                     Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 }
                 if ((initialState as? CaptureUiState.Content)?.draftRestored == true) {
-                    FlowStatusText("草稿已恢复，接着上次的拍")
+                    ForwardTopNoticeAuto("草稿已恢复，接着上次的拍")
                 }
                 LatestShotPreview(
                     shot = shots.lastOrNull(),
@@ -500,7 +501,7 @@ fun CaptureFlowScreen(
             }
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
-        FlowStatusText(notice ?: statusText)
+        ForwardTopNoticeAuto(notice ?: statusText)
     }
 }
 

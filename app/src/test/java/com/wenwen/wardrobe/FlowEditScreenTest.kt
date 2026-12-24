@@ -91,8 +91,9 @@ class FlowEditScreenTest {
         composeRule.onNodeWithContentDescription("单品名称")
             .performTextReplacement("米白开衫")
         composeRule.onNodeWithContentDescription("单品名称").performImeAction()
+        // 顶部浮层胶囊不占布局，无需滚动即可见（#547）。
         composeRule.onNodeWithText("已改名为「米白开衫」，可撤销")
-            .performScrollTo().assertIsDisplayed()
+            .assertIsDisplayed()
     }
 
     @Test fun editDeleteNeedsConfirmAndCanUndo() {

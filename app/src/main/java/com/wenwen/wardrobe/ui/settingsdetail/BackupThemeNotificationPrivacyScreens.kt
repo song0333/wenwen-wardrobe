@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.data.analytics.AnalyticsPrefs
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
@@ -188,9 +189,7 @@ fun BackupSettingsScreen(
                     SettingsSmallButton("取消预览", onClick = onCancelRestorePreview)
                 }
             }
-            if (state.restoreMessage != null) {
-                SettingsStatusText(state.restoreMessage)
-            }
+            ForwardTopNoticeAuto(state.restoreMessage)
             if (state.undoRestoreAvailable) {
                 Row {
                     SettingsSmallButton("撤销上次恢复", onClick = onUndoRestore)
@@ -578,9 +577,7 @@ fun PrivacySettingsScreen(
             enabled = state.clearAllStep != ClearAllStep.DONE,
             onClick = { apply(controller.requestClearAll()) },
         )
-        if (state.clearAllMessage != null) {
-            SettingsStatusText(state.clearAllMessage)
-        }
+        ForwardTopNoticeAuto(state.clearAllMessage)
         SettingsFootnote("清空前建议先备份；导出不含账号凭据。")
     }
     if (confirmExport) {

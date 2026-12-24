@@ -138,7 +138,7 @@ class Shuffle536Test {
             .assertIsDisplayed()
         // 浮层短暂停留后消失
         composeRule.mainClock.advanceTimeBy(
-            WenwenTokens.Motion.shuffleNoticeMs.toLong() + 500,
+            WenwenTokens.Motion.topNoticeMs.toLong() + 500,
         )
         composeRule.waitForIdle()
         composeRule
@@ -251,14 +251,14 @@ class Shuffle536Test {
             .assertIsDisplayed()
         // 普通浮层时长过后错误浮层仍在
         composeRule.mainClock.advanceTimeBy(
-            WenwenTokens.Motion.shuffleNoticeMs.toLong() + 500,
+            WenwenTokens.Motion.topNoticeMs.toLong() + 500,
         )
         composeRule.waitForIdle()
         composeRule
             .onNodeWithText("喜欢没存上，这套还在，可以再试一次。")
             .assertIsDisplayed()
         composeRule.mainClock.advanceTimeBy(
-            WenwenTokens.Motion.shuffleNoticeErrorMs.toLong(),
+            WenwenTokens.Motion.topNoticeErrorMs.toLong(),
         )
         composeRule.waitForIdle()
         composeRule
