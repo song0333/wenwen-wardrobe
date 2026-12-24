@@ -124,8 +124,8 @@ class HeaderScreenTest {
         val titleCenter = (title.left + title.right) / 2
         assertTrue("标题居中 $titleCenter 应约 180.5dp", titleCenter in 178.dp..183.dp)
         assertTrue(
-            "内容顶 ${content.top} 应约 83dp（顶距8+标题行44+副题行高17+后距14，#524 三档）",
-            content.top in 82.dp..84.dp,
+            "内容顶 ${content.top} 应约 85dp（顶距8+标题行44+副题实测19+后距14，#524 三档副题13/17）",
+            content.top in 84.dp..86.dp,
         )
     }
 }
