@@ -1215,7 +1215,6 @@ private fun WardrobeSearchFlightShell(
         ) {
             WardrobeFilterIconButton(
                 appliedCount = appliedFilterCount,
-                onClick = {},
                 enabled = false,
                 interactive = false,
                 visualAlignment = Alignment.Center,
@@ -1300,7 +1299,7 @@ private fun WardrobeHeader(
 @Composable
 private fun WardrobeFilterIconButton(
     appliedCount: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     visualAlignment: Alignment = Alignment.TopCenter,
     /** 飞行视觉副本（Issue #549）：不可点、不进语义树。 */
@@ -1311,7 +1310,7 @@ private fun WardrobeFilterIconButton(
     Box(
         modifier = Modifier.size(WenwenTokens.Size.touchLarge)
             .then(
-                if (interactive) {
+                if (interactive && onClick != null) {
                     Modifier.clickable(enabled = enabled) { onClick() }
                         .semantics {
                             role = Role.Button
