@@ -175,7 +175,8 @@ fun WenwenBottomBar(
             val barWidth = maxWidth
             // 手工均匀阴影：下移加模糊，内部 alpha 均匀，不留横带。
             // Issue #145 真机反馈胶囊下方灰影过重：下移 6 改 3dp、模糊
-            // 10 改 6dp、黑 16% 改亮 8% 暗 6%，数值在底栏令牌里。
+            // 10 改 6dp、黑 16% 改亮 8% 暗 6%；#551 亮色再调淡到
+            // 5%，暗色评估保留 6%，数值在底栏令牌里。
             Box(
                 modifier = Modifier
                     .matchParentSize()

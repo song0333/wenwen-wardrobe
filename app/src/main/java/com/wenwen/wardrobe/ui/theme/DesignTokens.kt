@@ -88,7 +88,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFFFFFFF),
         bottomBarAddBorder = Color(0xFFFFFFFF),
         drawerScrim = Color(0x52000000),
-        bottomBarShadow = Color(0x14000000),     // 黑 8%，原 16% 灰影过重
+        bottomBarShadow = Color(0x0D000000),     // 黑 5%，8% 仍偏重再调淡（Issue #551）
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
         stateSelected = Color(0xFF000000),
@@ -123,7 +123,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFF3EDE4),
         bottomBarAddBorder = Color(0xFFF3EDE4),
         drawerScrim = Color(0x52000000),
-        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗底再压一档防脏灰带
+        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗色同步评估保留：暖黑底黑影本就弱，再淡失落地感（Issue #551）
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),
         stateSelected = Color(0xFFB98A5E),
