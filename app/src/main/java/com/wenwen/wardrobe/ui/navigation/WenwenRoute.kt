@@ -24,7 +24,7 @@ enum class WenwenRoute(
     Import("录入衣服", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
     Settings("设置", isTab = true, showsBottomBar = true),
-    MyOutfits("搭配收藏", isTab = false, showsBottomBar = false),
+    MyOutfits("心动搭配", isTab = false, showsBottomBar = false),
     // 旧双路由只作入口兼容别名（Issue #294）：navigate 时映射到
     // MyOutfits 对应分段，栈里不出现这两个路由，旧保存态解码同样映射。
     Favorites("收藏", isTab = false, showsBottomBar = false),

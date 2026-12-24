@@ -201,9 +201,11 @@ class LikesHostScreenTest {
             composeRule.onAllNodesWithText("我的大衣搭配")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        // 部分单品已删也进试穿，只带未删的我的大衣一件。
+        // 点卡进详情，详情点试穿；部分单品已删也进试穿，
+        // 只带未删的我的大衣一件（Issue #523）。
         composeRule.onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
             .performClick()
+        composeRule.onNodeWithContentDescription("试穿，我的大衣搭配").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("还没配置好，配好就能生成试穿图")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -225,6 +227,7 @@ class LikesHostScreenTest {
         }
         composeRule.onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
             .performClick()
+        composeRule.onNodeWithContentDescription("试穿，我的大衣搭配").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("这套单品都已删除，没法试穿，可以移除喜欢")
                 .fetchSemanticsNodes().isNotEmpty()

@@ -177,7 +177,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "67c3ee339b93b938f25eebd036305a2d584a2e5e454cbff61e24c4df06e68ed1",
+      "sha256": "32da7342e6b45449c73109f53bd69bc8fe3140e1af77fdb687ea7b5be4c185c2",
       "width": 361,
       "height": 800
     },
@@ -188,7 +188,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "13f3301dc7280155f9c6917068c296e257e449368443130151bfb9882123ca2b",
+      "sha256": "f09a5d85916721d8bc54d39337bc6a0a18dfe8672dc13fea131266844f602892",
       "width": 361,
       "height": 800
     },
@@ -200,7 +200,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "冻结纠正：旧图与现行渲染差 465px（0.2%），light 过期未随暗色批次更新",
-      "sha256": "7aae4be69886582569f5eeb4387bd5522a39ab1e43cf9850acffe57a6335151c",
+      "sha256": "6a6d413277e01581f25c0ca26ce61686194414d2ebd8073c1732a4c091d2a681",
       "width": 361,
       "height": 800
     },
@@ -211,7 +211,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "24946b01d6cb5299625250bbdbd878fdcf07f9e57d62d1b94faa43a772d76d4b",
+      "sha256": "6d1a4efa9c089be2e88bf0b5cffe5c3943a3cb5e309a4d815d5a39f951f4a37f",
       "width": 361,
       "height": 800
     },
@@ -222,7 +222,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "5f32c364d243dc1b31daabd8b84ef8563da2ef4c91310e1a204b4e131883a045",
+      "sha256": "e4ff38c63bcfe0d97ce76ec5199333311788cb12c66679a306248262ad214add",
       "width": 361,
       "height": 800
     },
@@ -233,7 +233,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "6897f7a425f21dab17e3a939b37ef218b513241b194920ce934b46226daf2b6f",
+      "sha256": "6252c4cb10b52f02172b9210e3db85bf8bcc97ca670734ca38017bd7c877fc5d",
       "width": 361,
       "height": 800
     },
@@ -811,7 +811,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "1592df89682e4c65a3853948f7c2a14ff35a4f13767ee3303a48bdd2a5cb248f",
+      "sha256": "1a11d0250ad11bc8f0e1bea7ada3441c09082a691ccdab6c5d9ddaa91a541ba5",
       "width": 361,
       "height": 800
     },
@@ -822,7 +822,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "a54393eed4c2746d3247ad4051cb34710ef144207a968e2f1a28e82e198c22ac",
+      "sha256": "88f92a5ca2a31754e95140d4f54d3479ead7c705c235bc968e19e0f23da9a5d2",
       "width": 361,
       "height": 800
     },

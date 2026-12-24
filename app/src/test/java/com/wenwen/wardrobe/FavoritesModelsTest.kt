@@ -53,6 +53,17 @@ class FavoritesModelsTest {
     }
 
     @Test
+    fun coverFallsBackToOuterwearPhoto() {
+        // 封面回退（Issue #523）：无试穿图时外套图优先于首件单品图。
+        val top = item("a", "奶白针织")
+        val coat = item("b", "驼色大衣").copy(category = Category.OUTERWEAR)
+        val entry = outfit().toFavoriteEntry(
+            listOf(top, coat).associateBy { it.id }, ZoneId.of("UTC"),
+        )
+        assertEquals("hash-b", entry.coverPhotoHash)
+    }
+
+    @Test
     fun aiReasonWinsOverItemNames() {
         val items = listOf(item("a", "奶白针织"))
         val entry = outfit(itemIds = listOf("a"), aiReason = "奶白配浅灰，清爽柔软")

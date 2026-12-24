@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
 import com.wenwen.wardrobe.ui.favorites.FavoriteOutfitEntry
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
@@ -26,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 搭配收藏单页双分段（Issue #294）：统一标题顺序卡片，双列表不合并。 */
+/** 心动搭配单页双分段（Issue #294/#523）：改名、吸顶分段、瀑布流卡，双列表不合并。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -97,16 +100,18 @@ class MyOutfitsScreenTest {
 
     @Test fun favoritesSegmentUnifiedHeaderNoSceneFilter() {
         setScreen()
-        composeRule.onNodeWithText("搭配收藏").assertExists()
+        composeRule.onNodeWithText("心动搭配").assertExists()
         composeRule.onNodeWithText("收藏 3 套 · 喜欢 2 套").assertExists()
-        composeRule.onNodeWithText("收藏搭配").assertExists()
-        composeRule.onNodeWithText("喜欢的搭配").assertExists()
+        composeRule.onNodeWithText("收藏的").assertExists()
+        composeRule.onNodeWithText("喜欢的").assertExists()
         composeRule.onNodeWithText("驼色大衣通勤").assertExists()
         composeRule.onNodeWithText("演示数据").assertExists()
         // 场景假筛选已删除
         composeRule.onNodeWithText("全部").assertDoesNotExist()
         composeRule.onNodeWithText("约会").assertDoesNotExist()
-        assertEquals(true, composeRule.onAllNodesWithText("已收藏").fetchSemanticsNodes().isNotEmpty())
+        // 卡上只留封面、短标题、日期、爱心：已收藏状态字与单品名堆叠退役（Issue #523）
+        composeRule.onNodeWithText("已收藏").assertDoesNotExist()
+        composeRule.onNodeWithText("AI：驼色配浅灰，干练显气色").assertDoesNotExist()
     }
 
     @Test fun segmentSwitchStaysOnSamePage() {
@@ -132,12 +137,12 @@ class MyOutfitsScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("喜欢的搭配，共 2 套").performClick()
-        composeRule.onNodeWithText("搭配收藏").assertExists()
+        composeRule.onNodeWithContentDescription("喜欢的，共 2 套").performClick()
+        composeRule.onNodeWithText("心动搭配").assertExists()
         composeRule.onNodeWithText("收藏 3 套 · 喜欢 2 套").assertExists()
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
-        assertEquals(true, composeRule.onAllNodesWithText("已喜欢").fetchSemanticsNodes().isNotEmpty())
-        composeRule.onNodeWithContentDescription("收藏搭配，共 3 套").performClick()
+        composeRule.onNodeWithText("已喜欢").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("收藏的，共 3 套").performClick()
         composeRule.onNodeWithText("驼色大衣通勤").assertExists()
     }
 
@@ -206,7 +211,11 @@ class MyOutfitsScreenTest {
         assertEquals("liked-2", removed)
         // 不做乐观删除
         composeRule.onNodeWithText("针织开衫搭配").assertExists()
+        // 点卡进详情不直跳试穿，详情里点试穿才打开（Issue #523）
         composeRule.onNodeWithContentDescription("羊绒大衣搭配").performClick()
+        assertEquals(null, opened)
+        composeRule.onNodeWithContentDescription("羊绒大衣搭配详情").assertExists()
+        composeRule.onNodeWithContentDescription("试穿，羊绒大衣搭配").performClick()
         assertEquals("liked-1", opened)
         composeRule.onNodeWithContentDescription("撤销移除喜欢").performClick()
         assertEquals(true, undone)
@@ -234,6 +243,30 @@ class MyOutfitsScreenTest {
         composeRule.onNodeWithText("收藏没读出来，请再试一次").assertExists()
         composeRule.onNodeWithText("重新读取").performClick()
         assertEquals(1, favoriteRetries)
+    }
+
+
+    @Test fun tapCardOpensDetailWithItems() {
+        setScreen()
+        composeRule.onNodeWithContentDescription("驼色大衣通勤，有单品已删除，可移除收藏")
+            .performClick()
+        composeRule.onNodeWithContentDescription("驼色大衣通勤详情").assertExists()
+        // 详情单品条：演示单品名在详情里出现，卡上不堆叠
+        composeRule.onNodeWithText("驼色大衣").assertExists()
+        composeRule.onNodeWithContentDescription("试穿，驼色大衣通勤").assertExists()
+    }
+
+    @Test fun longPressOpensPreviewWithTryOnAndRemove() {
+        var removed: String? = null
+        setScreen(onRemoveFavorite = { removed = it })
+        composeRule.onNodeWithContentDescription("奶白针织日常")
+            .performTouchInput { longClick() }
+        composeRule.onNodeWithContentDescription("奶白针织日常预览").assertExists()
+        composeRule.onNodeWithContentDescription("试穿，奶白针织日常").assertExists()
+        // 卡上爱心与预览移除同名语义，预览按钮是第二个节点
+        composeRule.onAllNodesWithContentDescription("移除收藏，奶白针织日常")[1]
+            .performClick()
+        assertEquals("outfit-knit-daily", removed)
     }
 
     @Test fun loadingAndRemoveFailureKeepCard() {

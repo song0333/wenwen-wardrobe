@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.favorites
 
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import java.time.Instant
@@ -94,7 +95,12 @@ fun Outfit.toFavoriteEntry(
         name = name,
         dateLabel = favoriteDateLabel(this, zoneId),
         detailLine = detail,
+        // 封面回退（Issue #523）：试穿图优先，无则外套图，
+        // 再无才第一件有图单品，不编造封面。
         coverPhotoHash = tryOnPhotoHash?.takeIf { it.isNotBlank() }
+            ?: present.firstOrNull {
+                it.category == Category.OUTERWEAR && it.photoHash.isNotBlank()
+            }?.photoHash
             ?: present.firstNotNullOfOrNull { it.photoHash.takeIf { hash -> hash.isNotBlank() } },
         items = thumbs,
         missingItemCount = itemIds.size - present.size,

@@ -687,15 +687,21 @@ object WenwenTokens {
         val tagMinHeight: Dp = 32.dp    // 预览标签胶囊最小高，140% 字体随内容长高
     }
 
-    // 搭配收藏组件几何（Issue #486 第三波 E2 第一片，零差异同值
+    // 心动搭配组件几何（Issue #486 第三波 E2 第一片零差异承接，#523 瀑布流改档
     // 承接）：封面与单品小图尺寸语义命名，不散写裸值。
     object MyOutfits {
         val stateVerticalPadding: Dp = 32.dp // 加载/空态上下留白
-        val coverWidth: Dp = 104.dp     // 收藏卡封面图宽，圆角取 Radius.smallSurface 12
-        val coverHeight: Dp = 168.dp    // 收藏卡封面图高
-        val itemThumbWidth: Dp = 42.dp  // 卡内单品小图宽
-        val itemThumbHeight: Dp = 52.dp // 卡内单品小图高
-        val itemThumbRadius = RoundedCornerShape(8.dp) // 卡内单品小图圆角
+        // 心动搭配双列瀑布流（Issue #523）：封面宽高比三档错落，
+        // 按搭配 id 哈希确定性定高，不随照片加载跳高。
+        val coverAspectTall: Float = 0.72f   // 高封面档
+        val coverAspectMedium: Float = 0.84f // 中封面档
+        val coverAspectShort: Float = 0.96f  // 矮封面档
+        val previewCoverAspect: Float = 0.72f // 长按大图预览封面
+        val detailCoverAspect: Float = 0.92f  // 详情浮层封面，给单品条留高
+        val detailItemWidth: Dp = 56.dp  // 详情单品条单格宽
+        val itemThumbWidth: Dp = 42.dp  // 详情单品小图宽
+        val itemThumbHeight: Dp = 52.dp // 详情单品小图高
+        val itemThumbRadius = RoundedCornerShape(8.dp) // 单品小图圆角
         val placeholderIconSize: Dp = 28.dp // 缺图占位图标本体，与 Today.placeholderIconSize 同值分名
     }
 
