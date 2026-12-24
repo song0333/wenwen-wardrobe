@@ -2,10 +2,12 @@ package com.wenwen.wardrobe
 
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.ColorFamily
+import com.wenwen.wardrobe.domain.model.GarmentLength
 import com.wenwen.wardrobe.domain.model.ItemTagParams
 import com.wenwen.wardrobe.domain.model.Occasion
 import com.wenwen.wardrobe.domain.model.Pattern
 import com.wenwen.wardrobe.domain.model.Season
+import com.wenwen.wardrobe.domain.model.Silhouette
 import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
@@ -363,6 +365,8 @@ class WardrobeViewModel345Test {
             colorFamily = ColorFamily.PINK,
             subcategory = Subcategory.CARDIGAN,
             pattern = Pattern.SOLID,
+            length = GarmentLength.LONG,
+            silhouette = Silhouette.A_LINE,
             warmth = 2,
             styleTag = StyleTag.GENTLE,
             occasion = Occasion.DAILY,
@@ -379,6 +383,10 @@ class WardrobeViewModel345Test {
             clearFilterField(full, TagParamField.SUBCATEGORY).subcategory,
         )
         assertNull(clearFilterField(full, TagParamField.PATTERN).pattern)
+        assertNull(clearFilterField(full, TagParamField.LENGTH).length)
+        assertNull(
+            clearFilterField(full, TagParamField.SILHOUETTE).silhouette,
+        )
         assertNull(clearFilterField(full, TagParamField.WARMTH).warmth)
         assertNull(
             clearFilterField(full, TagParamField.STYLE_TAGS).styleTag,
