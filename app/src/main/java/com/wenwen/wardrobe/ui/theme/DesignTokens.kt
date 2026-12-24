@@ -612,6 +612,14 @@ object WenwenTokens {
         // 搭配部位带露边透明度（Issue #520）：扇形遮罩复用
         // drawerScrim 黑 32%，不另设 alpha 档。
         const val fanPeekCard: Float = 0.55f         // 部位带相邻露边卡透明度，与 stackBackLayer 同值分名
+        // 扇形聚光压暗三档（Issue #534，fluxdo 对齐）：圆心最暗、
+        // 半程居中、外缘最淡，暗色再乘 Motion.fanDarkScrimBoost。
+        const val fanSpotlightInner: Float = 0.5f
+        const val fanSpotlightMid: Float = 0.36f
+        const val fanSpotlightOuter: Float = 0.1f
+        const val fanDialShadow: Float = 0.18f      // 弧形底盘投影，随展开进度乘系数
+        const val fanIndicatorShadow: Float = 0.35f // 高亮胶囊投影，随胶囊不透明度乘系数
+        const val searchCapsuleBackground: Float = 0.5f // 搜索胶囊灰底（Issue #255 预登记，收尾渐隐到 0）
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -674,6 +682,15 @@ object WenwenTokens {
         val detailTopOffset: Dp = (-1).dp   // 网格单品副信息上移贴合单品名
         val pendingChevronSize: Dp = 15.dp  // 待确认横幅右箭头本体
         val filterDrawerMaxHeight: Dp = 520.dp // 筛选抽屉内容限高（Issue #491 E6）
+        // 搜索胶囊完整版几何（Issue #255，#534 先登记令牌、#255 消费）：
+        // 胶囊高 40 全胶囊圆角 20，图标展开 20 落位 24，头部擦洗区 48。
+        val searchCapsuleHeight: Dp = 40.dp
+        val searchCapsuleRadius: Dp = 20.dp
+        val searchIconExpandedSize: Dp = 20.dp
+        val searchIconCollapsedSize: Dp = 24.dp
+        val searchIconLeftPaddingExpanded: Dp = 16.dp
+        val searchIconLeftPaddingCollapsed: Dp = 10.dp
+        val searchHeaderHeight: Dp = 48.dp // 瀑布流头跟手擦洗区间，与收起阈值同值分名
     }
 
     // 长按预览组件几何（Issue #486 第三波 E2 第一片，零差异同值）。
@@ -758,11 +775,30 @@ object WenwenTokens {
         val bandCardWidth: Dp = 184.dp      // 部位带当前件大卡宽，相邻件两侧露边
         val bandCardHeight: Dp = 80.dp      // 部位带大卡高，五带纵向预算定版
         val bandGap: Dp = 6.dp              // 部位带之间纵向间隔，与 inlineGap 同值分名
-        val fanRadius: Dp = 96.dp           // 扇形菜单动作钮圆心到锚点半径
-        val fanButtonSize: Dp = 56.dp       // 扇形动作圆钮直径，滑选热区按扇区判定
-        val fanDeadZone: Dp = 36.dp         // 扇形中心死区半径，滑回死区松手取消
-        val fanIconSize: Dp = 22.dp         // 扇形动作图标本体，与 lockIconSize 同值分名
-        val fanLabelGap: Dp = 2.dp          // 扇形动作图标到标签间隔，与 microGap 同值分名
+        // 扇形菜单 fluxdo 对齐几何（Issue #534，用户 2026-12-24 确认）：
+        // 半径 92、钮 48、死区 18（参数化，真机 A/B 可调）、端项到水平线。
+        val fanRadius: Dp = 92.dp           // 扇形菜单动作钮圆心到锚点半径
+        val fanButtonSize: Dp = 48.dp       // 扇形动作钮直径，滑选热区按扇区判定
+        val fanDeadZone: Dp = 18.dp         // 扇形中心死区半径，滑回死区松手取消
+        val fanIconSize: Dp = 24.dp         // 扇形动作图标本体，高亮再放大 Motion.fanIconHighlightScale
+        val fanIndicatorSize: Dp = 54.dp    // 高亮胶囊粗细，比底盘窄露一圈底盘
+        val fanDialPadding: Dp = 8.dp       // 弧形底盘在动作钮内外两侧各留宽度
+        val fanLabelGap: Dp = 8.dp          // 标签药丸与高亮胶囊外沿间距
+        val fanLabelPaddingH: Dp = 14.dp    // 标签药丸横向内距
+        val fanLabelPaddingV: Dp = 8.dp     // 标签药丸纵向内距
+        val fanSpotlightReach: Dp = 220.dp  // 聚光半径在扇形半径外延伸距离
+        val fanPressRingSize: Dp = 40.dp    // 长按等待环形进度直径
+        val fanPressRingStroke: Dp = 3.dp   // 长按等待环形进度描边宽
+        val fanPressAreaInflate: Dp = 6.dp  // 按压卡死区外扩，倾斜窗口下防弹出误高亮端项
+        val fanEdgeMargin: Dp = 8.dp        // 窗口求解动作项到屏幕安全区边距
+        val fanMinArcPerItem: Dp = 56.dp    // 相邻动作圆心最小弧长（钮 48 加间隙 8）
+        val fanMaxRadius: Dp = 260.dp       // 窗口求解半径补偿上限
+        const val fanLabelMaxTilt: Float = 1.0f     // 标签方向最大偏角弧度，端项斜向外摆
+        const val fanMaxTilt: Float = 2.0f          // 窗口单侧最大偏角弧度，允许越水平线一点
+        const val fanCollapsedRadiusFactor: Float = 0.55f // 展开起点半径比例
+        const val fanRevealScaleStart: Float = 0.4f // 展开起点缩放，落位 1
+        const val fanIconHighlightScale: Float = 1.06f // 高亮图标放大 6%
+        const val fanDarkScrimBoost: Float = 1.25f  // 暗色聚光加深系数
     }
 
     // 洗牌页组件几何（Issue #487 第三波 E3 第一片，零差异同值
@@ -857,7 +893,20 @@ object WenwenTokens {
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
         const val searchCapsuleMs: Int = 180    // 衣橱搜索胶囊收放
         const val drawerDismissMs: Int = 160    // 锁定抽屉移出
-        const val fanLongPressMs: Int = 500    // 搭配扇形菜单长按触发时长（Issue #520 定版）
+        const val fanLongPressMs: Int = 420    // 搭配扇形菜单长按触发（Issue #534，500 改 420）
+        const val fanEnterMs: Int = 220        // 扇形展开 easeOutCubic（Issue #534）
+        const val fanExitMs: Int = 180         // 扇形收回（Issue #534）
+        // 临界阻尼双弹簧周期秒（Issue #534，用户裁决直接移植 fluxdo
+        // _CriticalSpring 积分算法，不用 Compose 弹簧近似）：领先端快、
+        // 尾随端慢拉成胶囊，标签药丸独立跟随。
+        const val fanLeadResponseSec: Double = 0.13
+        const val fanTrailResponseSec: Double = 0.30
+        const val fanLabelResponseSec: Double = 0.22
+        const val fanIndicatorFadeSec: Double = 0.10 // 高亮胶囊淡入淡出秒
+        const val fanLabelFadeSec: Double = 0.09     // 标签药丸淡入淡出秒
+        // 搜索头部弹簧（Issue #255 预登记）：临界阻尼刚度 500，
+        // 周期由 2π/√500 推导，吸附继承松手速度。
+        const val searchSpringStiffness: Double = 500.0
 
         // 普通转场曲线用标准缓出，组件特定曲线逐项登记在本层，
         // 页面不许自创。原 8 个未引用令牌
@@ -865,6 +914,8 @@ object WenwenTokens {
         // sparkleLoop（无星光调用点）、easingSine（生产只用标准缓出）
         // 已从运行时令牌删除，登记见 SPEC-CHANGELOG；手势弹簧归 #386。
         val easingStandard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        // 扇形展开专用 easeOutCubic（Issue #534），不扩散到普通转场。
+        val easingEaseOutCubic: Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
         // 锁定抽屉移出专用曲线，沿用既有 FastOutLinearIn，不扩散。
         val easingDrawerDismiss: Easing = FastOutLinearInEasing
         // 锁定抽屉未达阈值回弹弹簧，沿用既有阻尼 1、刚度 600。

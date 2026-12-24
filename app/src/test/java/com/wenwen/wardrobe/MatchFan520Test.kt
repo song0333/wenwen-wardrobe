@@ -3,7 +3,13 @@ package com.wenwen.wardrobe
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.ui.match.FanAction
 import com.wenwen.wardrobe.ui.match.FanDirection
+import com.wenwen.wardrobe.ui.match.CriticalSpring
 import com.wenwen.wardrobe.ui.match.FanGeometry
+import com.wenwen.wardrobe.ui.match.FanPhase
+import com.wenwen.wardrobe.ui.match.fanPhaseAt
+import com.wenwen.wardrobe.ui.match.fanSessionAccepts
+import com.wenwen.wardrobe.ui.match.fanShouldExecute
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchController
@@ -44,94 +50,252 @@ class MatchFan520Test {
         assertEquals(MatchSlot.TOP, MatchSlot.entries.first())
     }
 
-    @Test fun fanSectorsUpwardFromLeftToRight() {
-        // 四扇区中心角（自正右逆时针）：157.5/112.5/67.5/22.5。
-        listOf(157.5, 112.5, 67.5, 22.5).forEachIndexed { index, degrees ->
+    @Test fun fanSectorsUpwardEndItemsOnHorizontalLine() {
+        // 端项均匀排布到水平线（Issue #534）：四项偏角
+        // -90/-30/30/90 度，自正右逆时针为 180/120/60/0 度。
+        listOf(180.0, 120.0, 60.0, 0.0).forEachIndexed { index, degrees ->
             val (x, y) = offsetAt(degrees)
             assertEquals(
                 index,
-                FanGeometry.sectorIndex(x, y, FanDirection.UP, deadZonePx = 36f),
+                FanGeometry.sectorIndex(x, y, FanDirection.UP, deadZonePx = 18f),
             )
         }
         assertEquals(
             listOf("换一件", "锁定", "围绕它", "不穿"),
             FanAction.entries.map { it.label },
         )
+        // 令牌定版：半径 92、钮 48、死区 18、长按 420（#534）。
+        assertEquals(92f, WenwenTokens.Match.fanRadius.value, 0.01f)
+        assertEquals(48f, WenwenTokens.Match.fanButtonSize.value, 0.01f)
+        assertEquals(18f, WenwenTokens.Match.fanDeadZone.value, 0.01f)
+        assertEquals(420, WenwenTokens.Motion.fanLongPressMs)
+        assertEquals(220, WenwenTokens.Motion.fanEnterMs)
+        assertEquals(180, WenwenTokens.Motion.fanExitMs)
     }
 
     @Test fun fanSectorsDownwardMirrorUpward() {
-        listOf(157.5, 112.5, 67.5, 22.5).forEachIndexed { index, degrees ->
+        listOf(180.0, 120.0, 60.0, 0.0).forEachIndexed { index, degrees ->
             val (x, y) = offsetAt(degrees)
             assertEquals(
                 index,
-                FanGeometry.sectorIndex(x, -y, FanDirection.DOWN, deadZonePx = 36f),
+                FanGeometry.sectorIndex(x, -y, FanDirection.DOWN, deadZonePx = 18f),
             )
         }
     }
 
-    @Test fun fanDeadZoneAndBackSideCancel() {
-        // 死区内松手取消。
-        assertNull(FanGeometry.sectorIndex(0f, -20f, FanDirection.UP, 36f))
-        assertNull(FanGeometry.sectorIndex(10f, 10f, FanDirection.DOWN, 36f))
+    @Test fun fanDeadZoneParameterizedAndBackSideCancel() {
+        // 死区 18 参数化：17 内取消、越过死区可命中端项。
+        assertNull(FanGeometry.sectorIndex(0f, -17f, FanDirection.UP, 18f))
+        assertEquals(3, FanGeometry.sectorIndex(19f, 0f, FanDirection.UP, 18f))
+        assertNull(FanGeometry.sectorIndex(10f, 10f, FanDirection.DOWN, 18f))
+        // 手指还停在按压卡上不误高亮端项。
+        assertNull(
+            FanGeometry.sectorIndex(
+                100f, 0f, FanDirection.UP, 18f, onPressArea = true,
+            ),
+        )
         // 滑到半圆背面取消，不误触发对面动作。
-        assertNull(FanGeometry.sectorIndex(0f, 100f, FanDirection.UP, 36f))
-        assertNull(FanGeometry.sectorIndex(0f, -100f, FanDirection.DOWN, 36f))
+        assertNull(FanGeometry.sectorIndex(0f, 100f, FanDirection.UP, 18f))
+        assertNull(FanGeometry.sectorIndex(0f, -100f, FanDirection.DOWN, 18f))
+        // 超窗钳制到端项，不越界。
+        val (x, y) = offsetAt(200.0)
+        assertEquals(0, FanGeometry.sectorIndex(x, y, FanDirection.UP, 18f))
     }
 
     @Test fun fanActionOffsetsMatchSectorCenters() {
         FanAction.entries.forEachIndexed { index, _ ->
             val offset = FanGeometry.actionOffset(
-                index, FanAction.entries.size, FanDirection.UP, radiusPx = 96f,
+                index, FanAction.entries.size, FanDirection.UP, radiusPx = 92f,
             )
             assertEquals(
                 index,
                 FanGeometry.sectorIndex(
-                    offset.x, offset.y, FanDirection.UP, deadZonePx = 36f,
+                    offset.x, offset.y, FanDirection.UP, deadZonePx = 18f,
                 ),
             )
             val down = FanGeometry.actionOffset(
-                index, FanAction.entries.size, FanDirection.DOWN, radiusPx = 96f,
+                index, FanAction.entries.size, FanDirection.DOWN, radiusPx = 92f,
             )
             assertEquals(
                 index,
                 FanGeometry.sectorIndex(
-                    down.x, down.y, FanDirection.DOWN, deadZonePx = 36f,
+                    down.x, down.y, FanDirection.DOWN, deadZonePx = 18f,
                 ),
             )
-            assertTrue("朝下扇形动作钮在锚点下方", down.y > 0f)
-            assertTrue("朝上扇形动作钮在锚点上方", offset.y < 0f)
+            // 端项落在水平线：纵偏移为 0。
+            if (index == 0 || index == FanAction.entries.lastIndex) {
+                assertEquals(0f, offset.y, 0.01f)
+                assertEquals(0f, down.y, 0.01f)
+            } else {
+                assertTrue("朝下扇形动作钮在锚点下方", down.y > 0f)
+                assertTrue("朝上扇形动作钮在锚点上方", offset.y < 0f)
+            }
         }
     }
 
     @Test fun fanDirectionFlipsNearTop() {
-        // 顶部带锚点上方放不下半径加钮半宽，朝下展开。
         assertEquals(
             FanDirection.DOWN,
             FanGeometry.directionFor(
-                anchorY = 150f, radiusPx = 96f,
-                buttonHalfPx = 28f, topSafePx = 72f,
+                anchorY = 150f, radiusPx = 92f,
+                buttonHalfPx = 29f, topSafePx = 72f,
             ),
         )
         assertEquals(
             FanDirection.UP,
             FanGeometry.directionFor(
-                anchorY = 500f, radiusPx = 96f,
-                buttonHalfPx = 28f, topSafePx = 72f,
+                anchorY = 500f, radiusPx = 92f,
+                buttonHalfPx = 29f, topSafePx = 72f,
             ),
         )
     }
 
-    @Test fun fanAnchorClampedInsideViewport() {
-        val clamped = FanGeometry.clampAnchorX(
-            anchorX = 20f, radiusPx = 96f, buttonHalfPx = 28f,
-            viewportWidthPx = 361f, edgeMarginPx = 8f,
+    @Test fun fanWindowRotatesNearEdgeWithoutMovingAnchor() {
+        // 361dp 宽、锚点贴左边缘：窗口旋转/收窄，锚点不动，
+        // 四项完整落在安全区内（项半宽 29 加边距 8）。
+        val window = FanGeometry.solveWindow(
+            itemCount = 4,
+            anchorX = 40f, anchorY = 412f,
+            screenWidthPx = 361f, screenHeightPx = 800f,
+            direction = FanDirection.UP,
+            baseRadiusPx = 92f, itemHalfPx = 29f, edgeMarginPx = 8f,
+            minArcPerItemPx = 56f, maxRadiusPx = 260f, maxTilt = 2.0,
+            safeTopPx = 72f, safeBottomPx = 76f,
         )
-        assertEquals(132f, clamped, 0.01f)
-        val centered = FanGeometry.clampAnchorX(
-            anchorX = 180f, radiusPx = 96f, buttonHalfPx = 28f,
-            viewportWidthPx = 200f, edgeMarginPx = 8f,
+        FanAction.entries.forEachIndexed { index, _ ->
+            val offset = FanGeometry.actionOffset(
+                index, 4, FanDirection.UP, window.radiusPx,
+                window.sweepStart, window.sweepEnd,
+            )
+            val x = 40f + offset.x
+            val y = 412f + offset.y
+            assertTrue("项 $index 左不出屏 x=$x", x - 29f >= 8f - 0.01f)
+            assertTrue("项 $index 右不出屏 x=$x", x + 29f <= 361f - 8f + 0.01f)
+            assertTrue("项 $index 上不出屏 y=$y", y - 29f >= 72f + 8f - 0.01f)
+            assertTrue("项 $index 下不出屏 y=$y", y + 29f <= 800f - 76f - 8f + 0.01f)
+        }
+        // 屏幕中部完整半圆，端项到水平线。
+        val centered = FanGeometry.solveWindow(
+            itemCount = 4,
+            anchorX = 180f, anchorY = 412f,
+            screenWidthPx = 361f, screenHeightPx = 800f,
+            direction = FanDirection.UP,
+            baseRadiusPx = 92f, itemHalfPx = 29f, edgeMarginPx = 8f,
+            minArcPerItemPx = 56f, maxRadiusPx = 260f, maxTilt = 2.0,
+            safeTopPx = 72f, safeBottomPx = 76f,
         )
-        assertEquals(100f, centered, 0.01f)
+        assertEquals(92f, centered.radiusPx, 0.01f)
+        assertEquals(-Math.PI / 2, centered.sweepStart, 1e-9)
+        assertEquals(Math.PI / 2, centered.sweepEnd, 1e-9)
+        // 顶带朝下、底栏占用下恒有解。
+        val downward = FanGeometry.solveWindow(
+            itemCount = 4,
+            anchorX = 180f, anchorY = 220f,
+            screenWidthPx = 361f, screenHeightPx = 800f,
+            direction = FanDirection.DOWN,
+            baseRadiusPx = 92f, itemHalfPx = 29f, edgeMarginPx = 8f,
+            minArcPerItemPx = 56f, maxRadiusPx = 260f, maxTilt = 2.0,
+            safeTopPx = 72f, safeBottomPx = 76f,
+        )
+        assertTrue(downward.sweepEnd > downward.sweepStart)
+    }
+
+    @Test fun criticalSpringPortSettlesWithoutOvershoot() {
+        // fluxdo _CriticalSpring 移植：领先 0.13s 比尾随 0.30s
+        // 先到位，临界阻尼不过冲，settled 判定与原文件一致。
+        val lead = CriticalSpring(0.13)
+        val trail = CriticalSpring(0.30)
+        lead.snap(-1.0); trail.snap(-1.0)
+        var leadSettledAt = -1
+        var trailSettledAt = -1
+        for (frame in 1..240) {
+            lead.step(1.0, 1.0 / 60.0)
+            trail.step(1.0, 1.0 / 60.0)
+            assertTrue("临界阻尼不过冲", lead.value <= 1.0 + 1e-9)
+            assertTrue("临界阻尼不过冲", trail.value <= 1.0 + 1e-9)
+            if (leadSettledAt < 0 && lead.settledAt(1.0)) leadSettledAt = frame
+            if (trailSettledAt < 0 && trail.settledAt(1.0)) trailSettledAt = frame
+        }
+        assertTrue("领先端先到位", leadSettledAt in 1 until trailSettledAt)
+        // 大步长细分不发散。
+        val coarse = CriticalSpring(0.13)
+        coarse.step(1.0, 0.5)
+        assertTrue(coarse.value.isFinite() && coarse.value <= 1.0 + 1e-9)
+        // 目标改向保留速度。
+        val redirect = CriticalSpring(0.22)
+        repeat(10) { redirect.step(1.0, 1.0 / 60.0) }
+        val velocityBefore = redirect.velocity
+        redirect.step(-1.0, 0.0)
+        assertEquals(velocityBefore, redirect.velocity, 1e-12)
+    }
+
+    @Test fun fanLabelCenterClampsInsideViewport() {
+        val center = FanGeometry.labelCenter(
+            itemCenter = androidx.compose.ui.geometry.Offset(40f, 320f),
+            labelPhi = -Math.PI / 2,
+            direction = FanDirection.UP,
+            clearancePx = 35f,
+            labelSize = androidx.compose.ui.unit.IntSize(64, 32),
+            viewportSize = androidx.compose.ui.unit.IntSize(361, 800),
+            pressRect = null,
+            marginPx = 12f,
+            safeTopPx = 0f,
+            safeBottomPx = 0f,
+        )
+        assertTrue(center.x - 32f >= 12f - 0.01f)
+        assertTrue(center.y - 16f >= 12f - 0.01f)
+        // 朝下改放按压卡正上方。
+        val above = FanGeometry.labelCenter(
+            itemCenter = androidx.compose.ui.geometry.Offset(180f, 312f),
+            labelPhi = 0.0,
+            direction = FanDirection.DOWN,
+            clearancePx = 35f,
+            labelSize = androidx.compose.ui.unit.IntSize(64, 32),
+            viewportSize = androidx.compose.ui.unit.IntSize(361, 800),
+            pressRect = androidx.compose.ui.geometry.Rect(88f, 140f, 272f, 220f),
+            marginPx = 12f,
+            safeTopPx = 0f,
+            safeBottomPx = 0f,
+        )
+        assertEquals(180f, above.x, 0.01f)
+        assertEquals(140f - 12f - 16f, above.y, 0.01f)
+    }
+
+    @Test fun fanDirectionCountsEdgeMargin() {
+        // 终审 P1 例：anchorY=193、半径 92、项半宽 29、顶安全
+        // 72、边距 8，端项中心 101 越过安全下限 109，必须翻转。
+        assertEquals(
+            FanDirection.DOWN,
+            FanGeometry.directionFor(
+                anchorY = 193f, radiusPx = 92f, buttonHalfPx = 29f,
+                topSafePx = 72f, edgeMarginPx = 8f,
+            ),
+        )
+        assertEquals(
+            FanDirection.UP,
+            FanGeometry.directionFor(
+                anchorY = 201f, radiusPx = 92f, buttonHalfPx = 29f,
+                topSafePx = 72f, edgeMarginPx = 8f,
+            ),
+        )
+    }
+
+    @Test fun fanGestureRaceDecisions() {
+        // 展开中抬手取消、收回中禁止执行、Open 有高亮才执行。
+        assertFalse(fanShouldExecute(FanPhase.Opening, FanAction.LOCK))
+        assertFalse(fanShouldExecute(FanPhase.Closing, FanAction.LOCK))
+        assertFalse(fanShouldExecute(FanPhase.Executing, FanAction.LOCK))
+        assertFalse(fanShouldExecute(FanPhase.Open, null))
+        assertTrue(fanShouldExecute(FanPhase.Open, FanAction.LOCK))
+        // 展开时长边界与 reduce-motion 直切。
+        assertEquals(FanPhase.Opening, fanPhaseAt(219, 220, false))
+        assertEquals(FanPhase.Open, fanPhaseAt(220, 220, false))
+        assertEquals(FanPhase.Open, fanPhaseAt(0, 220, true))
+        // 新按压覆盖旧收回动画，旧 session 迟到更新拒绝。
+        assertTrue(fanSessionAccepts(null, 100L))
+        assertTrue(fanSessionAccepts(100L, 200L))
+        assertTrue(fanSessionAccepts(200L, 200L))
+        assertFalse(fanSessionAccepts(200L, 100L))
     }
 
     @Test fun shuffleUnlockedKeepsLockedAndExplicitEmpty() {
