@@ -9,7 +9,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import com.wenwen.wardrobe.ui.flowselector.DemoSelectorFilters
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
@@ -212,12 +211,12 @@ class LockUnify550Test {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription(
+        val node = composeRule.onNodeWithContentDescription(
             "${item.name}，${item.detail}，已选中，长按锁定",
-        ).performSemanticsAction(SemanticsActions.CustomActions) { actions ->
-            val lock = actions.first { it.label == "锁定" }
-            assertTrue(lock.action())
-        }
+        ).fetchSemanticsNode()
+        val lock = node.config[SemanticsActions.CustomActions]
+            .first { it.label == "锁定" }
+        assertTrue(lock.action())
         assertTrue(0 in controller.lockedSlots)
     }
 }
