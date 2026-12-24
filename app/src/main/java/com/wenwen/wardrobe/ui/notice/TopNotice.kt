@@ -36,14 +36,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -222,26 +214,15 @@ fun ForwardTopNotice(
  */
 @Composable
 fun FallbackTopNoticeHost(controller: TopNoticeController) {
-    var rootY by androidx.compose.runtime.remember { mutableStateOf(0f) }
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val density = LocalDensity.current
-    val widthPx = with(density) { screenWidth.roundToPx() }
-    Box(
-        modifier = Modifier
-            .onGloballyPositioned { rootY = it.positionInRoot().y }
-            .layout { measurable, _ ->
-                val placeable = measurable.measure(
-                    Constraints(maxWidth = widthPx, maxHeight = Constraints.Infinity),
-                )
-                // 占位零高不进布局，胶囊按根坐标锚回屏幕顶部。
-                layout(0, 0) {
-                    placeable.placeRelative(0, -rootY.toInt())
-                }
-            }
+    // 只在有条目时建 Popup，窗口高度只含胶囊区，不挡下方触摸。
+    if (controller.current == null) return
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopCenter,
+        properties = androidx.compose.ui.window.PopupProperties(
+            focusable = false,
+        ),
     ) {
-        Box(modifier = Modifier.requiredWidth(screenWidth)) {
-            TopNoticeHost(controller)
-        }
+        TopNoticeHost(controller)
     }
 }
 

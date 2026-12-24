@@ -192,7 +192,8 @@ class ScreenshotTest {
     @After fun restoreScreenshotEnvironment() = ScreenshotBaselineEnvironment.restore()
 
     private fun capture(filePath: String) {
-        composeRule.onRoot().captureRoboImage(
+        // 顶部浮层兜底 Popup 会建第二根，截图取主根。
+        composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0].captureRoboImage(
             filePath = filePath,
             roborazziOptions = RoborazziOptions(
                 compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
