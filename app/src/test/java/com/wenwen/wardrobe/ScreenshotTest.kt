@@ -1833,6 +1833,9 @@ MyOutfitsShot(
                     onBack = {},
                     initialState = SelectorUiState.Content(items),
                     targetSlotLabel = "上衣",
+                    // 锁态行进基准（Issue #550）：已锁定态独立行
+                    targetLocked = true,
+                    onToggleTargetLock = { true },
                     initialSelectedId = "real-top",
                     filters = selectorFiltersFor(items, "上衣"),
                     isDemo = false,

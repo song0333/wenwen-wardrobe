@@ -70,9 +70,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -607,8 +609,15 @@ private fun ShuffleDeck(
                         viewModel.bumpVersion()
                     },
                     onItemLongPress = { slot ->
-                        // 落库期间不改锁定，等写入结果（与原锁定钮同口径）
-                        if (!viewModel.likeBusy && !viewModel.animating) {
+                        // 落库/动画期间不改锁定（与原锁定钮同口径），
+                        // 忙时浮层明说不静默（Issue #550）。
+                        val busyNotice = shuffleLockBusyNotice(
+                            viewModel.likeBusy, viewModel.animating,
+                        )
+                        if (busyNotice != null) {
+                            viewModel.showNotice(busyNotice)
+                            null
+                        } else {
                             val item = controller.current.items[slot]
                             val locked = controller.toggleLockSlot(slot)
                             viewModel.showNotice(
@@ -1279,8 +1288,9 @@ private fun ShuffleCollageCell(
  * 长按 520ms 一步锁定/解锁，200ms 起环形进度压图居中，
  * 横移超 8dp 取消转卡片横滑、竖移超 8dp 取消转页面竖滑，
  * 提前松手取消；触发震动锁定重（LongPress）、解锁轻
- * （TextHandleMove）。锁角标常驻只显示不可点，与选中描边
- * 分工可同时存在。手势旁观等待不消费事件（与扇形 #534
+ * （TextHandleMove）。锁角标常驻可点按一步解锁（Issue #550，
+ * 44dp 热区包 16dp 视觉），与选中描边分工可同时存在。
+ * 手势旁观等待不消费事件（与扇形 #534
  * 同模式），触发后消费移动与抬起防卡片横滑和误点选中。
  */
 @Composable
@@ -1428,12 +1438,22 @@ private fun ShuffleItemStrip(
                             if (slot == selectedSlot) append("，已选中")
                             append(
                                 if (locked) {
-                                    "，长按取消锁定"
+                                    "，长按或点锁角标取消锁定"
                                 } else {
                                     "，长按锁定"
                                 },
                             )
                         }
+                        // 读屏等价入口（Issue #550 L7）：与搭配
+                        // 自定义动作同口径，不依赖长按手势。
+                        customActions = listOf(
+                            CustomAccessibilityAction(
+                                if (locked) "解锁" else "锁定",
+                            ) {
+                                onItemLongPress(slot)
+                                true
+                            },
+                        )
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(WenwenTokens.Shuffle.itemTextGap),
@@ -1502,21 +1522,46 @@ private fun ShuffleItemStrip(
                         }
                     }
                     if (locked) {
+                        // 角标点按一步解锁（Issue #550）：44dp
+                        // 热区包 16dp 视觉圆且不越缩略图边界，
+                        // 视觉位置不变；短按只解锁不选中，长按
+                        // 仍走单品条旁观切换，横移取消照常。
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(WenwenTokens.Spacing.tinyGap)
-                                .size(WenwenTokens.Shuffle.lockBadgeSize)
-                                .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.primaryButton),
-                            contentAlignment = Alignment.Center,
+                                .size(WenwenTokens.Spacing.minTouchTarget)
+                                .clickable {
+                                    val nowLocked = onItemLongPress(slot)
+                                    if (nowLocked != null) {
+                                        haptic.performHapticFeedback(
+                                            HapticFeedbackType.TextHandleMove,
+                                        )
+                                    }
+                                }
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription =
+                                        "${item.name}已锁定，点按解锁"
+                                },
+                            contentAlignment = Alignment.TopEnd,
                         ) {
-                            Icon(
-                                painterResource(R.drawable.ic_lock),
-                                contentDescription = null,
-                                tint = colors.onPrimaryButton,
-                                modifier = Modifier.size(WenwenTokens.Shuffle.lockBadgeIconSize),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(WenwenTokens.Spacing.tinyGap)
+                                    .size(WenwenTokens.Shuffle.lockBadgeSize)
+                                    .clip(WenwenTokens.Radius.capsule)
+                                    .background(colors.primaryButton),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_lock),
+                                    contentDescription = null,
+                                    tint = colors.onPrimaryButton,
+                                    modifier = Modifier.size(
+                                        WenwenTokens.Shuffle.lockBadgeIconSize,
+                                    ),
+                                )
+                            }
                         }
                     }
                     if (pressSlot == slot && ringProgress > 0f) {

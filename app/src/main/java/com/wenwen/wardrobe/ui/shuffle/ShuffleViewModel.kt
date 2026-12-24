@@ -78,6 +78,17 @@ fun shuffleSkipNotice(showLockHint: Boolean): String? =
         null
     }
 
+/**
+ * 忙时长按锁定提示（Issue #550）：落库与动画期间长按不再
+ * 静默无反应，走顶部浮层明说等什么；同文案重复触发只
+ * 脉冲重置时序（#547 单通道），不刷屏。
+ */
+fun shuffleLockBusyNotice(likeBusy: Boolean, animating: Boolean): String? = when {
+    likeBusy -> "正在保存，完成后再锁定。"
+    animating -> "等当前动画结束后再锁定。"
+    else -> null
+}
+
 /** 锁定切换提示（Issue #344）：按切换后的锁态生成，文案逐字保留。 */
 fun shuffleLockNotice(locked: Boolean, itemName: String): String =
     if (locked) {

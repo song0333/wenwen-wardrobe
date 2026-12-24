@@ -4457,6 +4457,10 @@ fun WenwenApp(
                                 matchController.aroundSlot(item.slot)
                                 wardrobeActionMessage = null
                                 navigator.navigate(WenwenRoute.Match)
+                                // 隐式锁定到达明示（Issue #550）。
+                                topNoticeController.show(
+                                    "已锁定${item.name}，洗牌和 AI 补全不会动它，点锁角标可解锁。",
+                                )
                             }
                             else -> wardrobeActionMessage =
                                 "搭配正在保存，这件没能换上，稍后再试。"
@@ -4987,6 +4991,10 @@ fun WenwenApp(
                             matchController.selectAndLock(item) -> {
                                 detailExternalMessage = null
                                 navigator.navigate(WenwenRoute.Match)
+                                // 隐式锁定到达明示（Issue #550）。
+                                topNoticeController.show(
+                                    "已锁定${item.name}，洗牌和 AI 补全不会动它，点锁角标可解锁。",
+                                )
                             }
                             else -> detailExternalMessage =
                                 "搭配正在保存，这件没能换上，稍后再试。"
@@ -5654,6 +5662,14 @@ fun WenwenApp(
                                 .toSet(),
                             initialSelectedId = matchController.itemOf(slot)?.id,
                             targetLocked = matchController.isLocked(slot),
+                            // 选择器内直接锁/解（Issue #550）：宿主
+                            // controller 是唯一权威，保存中拒绝。
+                            onToggleTargetLock = { desired ->
+                                matchController.setLocked(slot, desired)
+                            },
+                            targetLockAvailable =
+                                matchController.itemOf(slot) != null ||
+                                    matchController.isExplicitEmpty(slot),
                             filters = selectorFiltersFor(selectorItems, slot.label),
                             isDemo = demoSession,
                             savedDraft = if (demoSession) null else selectorDrafts[slot.name],
@@ -5689,6 +5705,15 @@ fun WenwenApp(
                                     selectorDrafts = selectorDrafts - slot.name
                                     selectorSlotName = null
                                     requestSystemBack()
+                                    // 亲手换件锁态保留在部位上，明示
+                                    // 不让用户不知情（Issue #550）。
+                                    if (item != null &&
+                                        matchController.isLocked(slot)
+                                    ) {
+                                        topNoticeController.show(
+                                            "已换上${item.name}，${slot.label}仍锁定，点锁角标可解锁。",
+                                        )
+                                    }
                                 }
                                 ok
                             },
@@ -5700,6 +5725,11 @@ fun WenwenApp(
                                     selectorDrafts = selectorDrafts - slot.name
                                     selectorSlotName = null
                                     requestSystemBack()
+                                    if (matchController.isLocked(slot)) {
+                                        topNoticeController.show(
+                                            "已留空，${slot.label}仍锁定，AI 补全不会填，点锁角标可解锁。",
+                                        )
+                                    }
                                 }
                                 ok
                             },

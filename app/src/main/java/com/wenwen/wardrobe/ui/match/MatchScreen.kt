@@ -578,16 +578,8 @@ private fun MatchBuilderSection(
                         "${slot.label}已换成${controller.itemOf(slot)?.name}。"
                     else -> "${slot.label}没有备选，同部位要有别的单品才能换。"
                 }
-                FanAction.LOCK -> when {
-                    item == null && !controller.isExplicitEmpty(slot) ->
-                        "${slot.label}还没有单品，先选一件再锁定。"
-                    controller.isLocked(slot) &&
-                        controller.setLocked(slot, locked = false) ->
-                        "已解锁${slot.label}，洗牌和 AI 补全可以换它。"
-                    controller.setLocked(slot, locked = true) ->
-                        "已锁定${slot.label}，洗牌和 AI 补全不会动它。"
-                    else -> "${slot.label}暂时锁不上，再试一次。"
-                }
+                // 扇形与角标共用统一锁命令（Issue #550）。
+                FanAction.LOCK -> toggleMatchLockNotice(controller, slot)
                 FanAction.AROUND -> when {
                     item == null -> "${slot.label}还没有单品，先选一件再围绕它搭。"
                     else -> {
@@ -777,7 +769,7 @@ private sealed interface BandPage {
  * pageKey 双向同步，用户滑停才回写 controller，程序同步
  * （AI 补全、洗牌、选择器回写、扇形动作）只消费不回写，
  * 不产生回写循环。长按扇形手势在带容器上旁观：未越过
- * touch slop 前不消费事件，横滑与竖滑照常；长按 500ms
+ * touch slop 前不消费事件，横滑与竖滑照常；长按 420ms
  * 成功后接管并消费后续移动与抬起，点按选择器不误触发。
  */
 @Composable
@@ -1186,14 +1178,8 @@ private fun SlotBand(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (locked) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = "${slot.label}已锁定",
-                    tint = colors.accentPink,
-                    modifier = Modifier.size(WenwenTokens.Size.iconSmall),
-                )
-            }
+            // 锁定标记只留卡角标加描边（Issue #550 去三重标记），
+            // 角标可点解锁，锁态语义在卡与角标节点上。
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         BoxWithConstraintsBandPager(
@@ -1210,6 +1196,7 @@ private fun SlotBand(
             photoFileFor = photoFileFor,
             onCardClick = onCardClick,
             onFanAction = onFanAction,
+            onToggleLock = { onFanAction(FanAction.LOCK) },
         )
     }
     pressRing?.let { (position, ringProgress) ->
@@ -1250,6 +1237,7 @@ private fun BoxWithConstraintsBandPager(
     photoFileFor: (String) -> File?,
     onCardClick: () -> Unit,
     onFanAction: (FanAction) -> Unit,
+    onToggleLock: () -> Unit,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
@@ -1291,13 +1279,16 @@ private fun BoxWithConstraintsBandPager(
                         photoFileFor = photoFileFor,
                         onCardClick = onCardClick,
                         onFanAction = onFanAction,
+                        onToggleLock = onToggleLock,
                     )
                     BandPage.Empty -> BandEmptyCard(
                         slot = slot,
                         explicitEmpty = explicitEmpty,
                         notApplicable = notApplicable,
                         hasOptions = hasOptions,
+                        locked = locked && explicitEmpty,
                         onCardClick = onCardClick,
+                        onToggleLock = onToggleLock,
                     )
                 }
             }
@@ -1316,6 +1307,7 @@ private fun BandItemCard(
     photoFileFor: (String) -> File?,
     onCardClick: () -> Unit,
     onFanAction: (FanAction) -> Unit,
+    onToggleLock: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     Box(
@@ -1385,22 +1377,37 @@ private fun BandItemCard(
             }
         }
         if (locked) {
+            // 角标点按一步解锁（Issue #550）：48dp 热区包
+            // 34dp 视觉圆，视觉位置与改前一致；短按只解锁
+            // 不进选择器，横滑与长按扇形旁观照常（移动超
+            // slop 时 clickable 自行取消）。
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(WenwenTokens.Spacing.compactGap)
-                    .size(WenwenTokens.Match.lockButtonSize)
-                    .clip(CircleShape)
-                    .background(colors.accentPink)
-                    .clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
+                    .size(WenwenTokens.Size.touchLarge)
+                    .clickable { onToggleLock() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "${slot.label}已锁定，点按解锁"
+                    },
+                contentAlignment = Alignment.TopEnd,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = WenwenTokens.lightColors.textPrimary,
-                    modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
-                )
+                Box(
+                    modifier = Modifier
+                        .padding(WenwenTokens.Spacing.compactGap)
+                        .size(WenwenTokens.Match.lockBadgeSize)
+                        .clip(CircleShape)
+                        .background(colors.accentPink)
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_lock),
+                        contentDescription = null,
+                        tint = WenwenTokens.lightColors.textPrimary,
+                        modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
+                    )
+                }
             }
         }
     }
@@ -1416,7 +1423,9 @@ private fun BandEmptyCard(
     explicitEmpty: Boolean,
     notApplicable: Boolean,
     hasOptions: Boolean,
+    locked: Boolean = false,
     onCardClick: () -> Unit,
+    onToggleLock: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val title = when {
@@ -1427,10 +1436,12 @@ private fun BandEmptyCard(
     }
     val caption = when {
         notApplicable -> "连衣裙已覆盖上衣"
+        explicitEmpty && locked -> "已锁定留空，AI 补全不会填"
         explicitEmpty -> "AI 补全不会填这里"
         !hasOptions -> "点按去挑选"
         else -> "滑到这里留空这一部位"
     }
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1471,6 +1482,39 @@ private fun BandEmptyCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    if (locked) {
+        // 亲手留空又锁定的空位同样给可点角标（Issue #550），
+        // 不让锁态只存在于扇形与选择器副标题里。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(WenwenTokens.Size.touchLarge)
+                .clickable { onToggleLock() }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "${slot.label}已锁定留空，点按解锁"
+                },
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(WenwenTokens.Spacing.compactGap)
+                    .size(WenwenTokens.Match.lockBadgeSize)
+                    .clip(CircleShape)
+                    .background(colors.accentPink)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = WenwenTokens.lightColors.textPrimary,
+                    modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
+                )
+            }
+        }
+    }
     }
 }
 
