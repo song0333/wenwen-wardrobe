@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-24 搜索胶囊 fluxdo 完整版（Issue #255）
+
+- 改了什么：衣橱搜索从 180ms 布尔收起（累计下滑满 48dp 原地淡出缩高、双圆钮过半淡入）重做为 fluxdo 完整版。位置驱动：瀑布流头 48dp 内 onPreScroll 跟手擦洗，进度以网格真实位置为真相，深处上滑不冒出、回顶才展开，累计增量不再作真相；消费量与头部收缩等额对冲防网格跳；胶囊矩形插值一镜到底飞入标题行图标格（展开整行与落位格 onGloballyPositioned 根坐标同坐标系实测，不写死偏移），提示先淡、灰底后隐，图标 20 长到 24；显示进度经临界阻尼弹簧跟随（刚度 500，复用 #534 移植 CriticalSpring），松手吸附按速度与过半定落点并继承松手速度；胶囊高 33 改 40 全胶囊圆角 20（#534 预登记令牌本 PR 消费），灰底登记 alpha 0.5。真输入框规则保留：聚焦不收、有词可收（#361）、飞行途中只放壳（图标加淡出提示/原词）无活输入框、落稳聚焦弹键盘、点图标深处原地展开恢复原词；筛选已选胶囊行常驻不联动，筛选图标随进度进标题行；不做跨页 Hero；reduce-motion 直切。旧 searchCapsuleMs/searchCapsuleSpec 与 headerSearchIconSize 令牌退役删除，DESIGN-TOKENS 与 docs/DesignTokens.kt 镜像同步；WardrobeScreen.kt、WardrobeModels.kt 文件头补 GPL 与 fluxdo 来源声明，THIRD-PARTY-NOTICES 已登记搜索参考范围。截图基准 wardrobe-content 与 wardrobe-content-collapsed 亮暗重录。合入不发版，与扇形 #534、今日 #536 一起发 test 版；真机验证点追加集中清单 #467。
+- 为什么改：用户 2026-12-24 确认扇形与搜索 fluxdo 对齐细化方案开工，搜索有词可收保留现状；原布尔收起无跟手、无飞行，手感与 fluxdo 差距明显。
+- 影响页面：02 衣橱页搜索胶囊与标题行动作格。
+- 谁确认：用户 2026-12-24 确认细化方案与裁决（弹簧移植、死区 18、搜索有词可收）；codex 细化方案讨论加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #255、Refs #534 #467）。
+
 ## 2026-12-24 扇形菜单 fluxdo 对齐（Issue #534）
 
 - 改了什么：搭配页长按扇形菜单按 fluxdo 对齐细化方案重做。长按 500 改 420ms，等待期旁观不消费加环形进度，超 slop/抬手放行横竖滑；锚点从卡中心改贴当前卡上沿/下沿根坐标不挪锚点，贴边靠窗口旋转/收窄求解防出屏（移植 fluxdo solveRadialFanWindow）；半径 96 改 92、钮 56 改 48、死区 36 改 18（参数化，真机 A/B 可调），端项均匀排布到水平线，扇区判定改极轴偏角加按压卡死区加背面死区；展开 220ms easeOutCubic（半径 0.55 倍长大、缩放 0.4 到 1、聚光压暗三档、弧形底盘），收回 180ms；高亮改临界阻尼双弹簧胶囊（领先 0.13s、尾随 0.30s，弹簧积分按用户裁决直接移植 fluxdo _CriticalSpring，不用 Compose 弹簧近似）加图标放大 6%，标签从钮内改外置药丸 0.22s 弹簧跟随；五态状态机 Idle 到 Opening 到 Open 到 Closing 到 Executing，展开中抬手取消、收回中禁止执行、执行震动、死区松手不震、新按压覆盖旧收回动画；reduce-motion 直切；Canvas/graphicsLayer 隔离重组。令牌登记见 DESIGN-TOKENS.md 扇形档，搜索胶囊令牌（胶囊高 40 圆角 20、图标 20 到 24、头部 48、弹簧刚度 500）同 PR 预登记供 #255 消费。新增 THIRD-PARTY-NOTICES 登记 fluxdo 来源与移植范围，FanMenu.kt 文件头保留 GPL 版权/许可声明。截图基准 match-fan 亮暗重录。合入不发版，与搜索胶囊 #255 一起发 test 版；真机验证点追加集中清单 #467。

@@ -205,7 +205,7 @@ class MatchFan520Test {
         // 先到位，临界阻尼不过冲，settled 判定与原文件一致。
         val lead = CriticalSpring(0.13)
         val trail = CriticalSpring(0.30)
-        lead.snap(-1.0); trail.snap(-1.0)
+        lead.snapTo(-1.0); trail.snapTo(-1.0)
         var leadSettledAt = -1
         var trailSettledAt = -1
         for (frame in 1..240) {

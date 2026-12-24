@@ -1,3 +1,18 @@
+/*
+ * Copyright (C) 2026 song0333
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * 搜索胶囊位置驱动收起、矩形插值飞行、松手吸附机制移植自
+ * fluxdo（Lingyan000/fluxdo，GPL-3.0）源文件
+ * lib/pages/topics_page.dart、lib/widgets/common/search_capsule.dart、
+ * lib/utils/motion_springs.dart，参数与判定口径与原文件一致；
+ * 真输入框规则与 Compose 绘制层为本项目自写。来源登记见仓库根
+ * THIRD-PARTY-NOTICES。
+ */
 package com.wenwen.wardrobe.ui.wardrobe
 
 import androidx.annotation.DrawableRes
@@ -673,30 +688,116 @@ fun resolveWardrobeScrollTarget(
 }
 
 /**
- * 搜索与筛选下滑收起阈值（dp），页面换算成像素累计（Issue #255/#361）。
- * 收起要累计下滑满 48dp，展开只在真实回顶时发生，两头留缓冲，
- * 临界位置来回拖动不闪跳、不带动列表跳位。
+ * 搜索胶囊头部擦洗区间（dp），页面换算成像素（Issue #255）。
+ * 进度以瀑布流真实位置为真相：只在网格头 48dp 内跟手擦洗，
+ * 深处上滑不冒出、回顶才展开，累计增量不作真相。
  */
 const val WARDROBE_SEARCH_COLLAPSE_THRESHOLD_DP: Float = 48f
 
-/**
- * 累计用户下滑距离：向列表后部滚动（consumedY 为负）累加，反向清零。
- * 程序化回顶与锚点恢复不走嵌套滚动，不会被误计成下滑。
- */
-fun wardrobeSearchDownwardAccumulation(currentPx: Float, consumedYPx: Float): Float =
-    if (consumedYPx < 0f) currentPx - consumedYPx else 0f
+/** 松手吸附快甩阈值（dp/秒）：超过按方向定落点，否则过半定。 */
+const val WARDROBE_SEARCH_FLING_THRESHOLD_DP: Float = 400f
+
+/** 网格真实滚动位置换算收起进度：0/24/48dp 对应 0/0.5/1。 */
+fun wardrobeSearchProgressForPosition(scrollPx: Float, headerPx: Float): Float =
+    if (headerPx <= 0f) 0f else (scrollPx / headerPx).coerceIn(0f, 1f)
+
+/** 一次跟手擦洗的结果：新目标进度与实际消费的滚动量（像素，带符号）。 */
+data class WardrobeSearchScrub(val targetProgress: Float, val consumedYPx: Float)
 
 /**
- * 是否收起搜索与筛选行（Issue #361）：累计下滑达阈值、没在聚焦输入、
- * 内容态三条同时满足才收。有搜索词也可收起，词与搜索条件继续生效，
- * 点放大镜展开聚焦原词；聚焦或键盘打开时不因普通滚动强制收起。
+ * 头部跟手擦洗（Issue #255）：下滑（deltaY 为负）在网格头区间内
+ * 消费滚动量收起胶囊，消费量与头部收缩等额对冲，网格不跳；
+ * 上滑只在网格真实回顶后消费展开，深处上滑不冒出。点图标在
+ * 深处原地展开（manualExpanded）后下滑仍可擦洗收回。聚焦或
+ * 待聚焦期间不收，有搜索词可收（词不参与判定，Issue #361）。
  */
-fun wardrobeSearchShouldCollapse(
-    accumulatedDownPx: Float,
-    thresholdPx: Float,
+fun wardrobeSearchScrub(
+    currentTarget: Float,
+    deltaYPx: Float,
+    headerPx: Float,
+    gridAtTop: Boolean,
+    gridInHead: Boolean,
+    manualExpanded: Boolean,
     isFocused: Boolean,
     enabled: Boolean,
-): Boolean = enabled && !isFocused && accumulatedDownPx >= thresholdPx
+): WardrobeSearchScrub {
+    if (!enabled || isFocused || headerPx <= 0f || deltaYPx == 0f) {
+        return WardrobeSearchScrub(currentTarget, 0f)
+    }
+    return if (deltaYPx < 0f) {
+        if (currentTarget >= 1f || (!gridInHead && !manualExpanded)) {
+            WardrobeSearchScrub(currentTarget, 0f)
+        } else {
+            val consume = minOf(-deltaYPx, (1f - currentTarget) * headerPx)
+            WardrobeSearchScrub(
+                (currentTarget + consume / headerPx).coerceIn(0f, 1f),
+                -consume,
+            )
+        }
+    } else {
+        if (currentTarget <= 0f || !gridAtTop) {
+            WardrobeSearchScrub(currentTarget, 0f)
+        } else {
+            val consume = minOf(deltaYPx, currentTarget * headerPx)
+            WardrobeSearchScrub(
+                (currentTarget - consume / headerPx).coerceIn(0f, 1f),
+                consume,
+            )
+        }
+    }
+}
+
+/**
+ * 松手吸附落点（Issue #255）：快甩按方向定落点，慢放按过半定，
+ * 吸附弹簧继承松手速度（速度换算在页面层）。
+ */
+fun wardrobeSearchSnapTarget(
+    progress: Float,
+    velocityYPxPerSec: Float,
+    flingThresholdPxPerSec: Float,
+): Float = when {
+    velocityYPxPerSec <= -flingThresholdPxPerSec -> 1f
+    velocityYPxPerSec >= flingThresholdPxPerSec -> 0f
+    progress >= 0.5f -> 1f
+    else -> 0f
+}
+
+/** 胶囊矩形（根坐标像素），矩形插值纯函数用，不依赖界面类型。 */
+data class WardrobeSearchRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+}
+
+/** 胶囊从整行矩形飞入标题行图标格的矩形插值，一镜到底。 */
+fun wardrobeSearchRectLerp(
+    start: WardrobeSearchRect,
+    end: WardrobeSearchRect,
+    progress: Float,
+): WardrobeSearchRect {
+    val p = progress.coerceIn(0f, 1f)
+    fun lerp(a: Float, b: Float) = a + (b - a) * p
+    return WardrobeSearchRect(
+        left = lerp(start.left, end.left),
+        top = lerp(start.top, end.top),
+        right = lerp(start.right, end.right),
+        bottom = lerp(start.bottom, end.bottom),
+    )
+}
+
+/** 提示文字先淡：进度前 35% 淡完，灰底后隐。 */
+fun wardrobeSearchHintAlpha(progress: Float): Float =
+    (1f - progress.coerceIn(0f, 1f) / 0.35f).coerceIn(0f, 1f)
+
+/** 灰底后隐：进度后 35% 才从登记 alpha 渐隐到 0。 */
+fun wardrobeSearchBackgroundAlpha(progress: Float, baseAlpha: Float): Float {
+    val tail = ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
+    return baseAlpha * (1f - tail)
+}
 
 /**
  * 筛选抽屉草稿（Issue #361）：打开时复制已应用的品类、参数与排序，

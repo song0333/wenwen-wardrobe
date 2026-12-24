@@ -90,8 +90,8 @@ class MotionMapping389Test {
             WenwenTokens.Motion.easingStandard,
             tweenOf(WenwenMotion.shuffleCardSettleSpec()).easing,
         )
-        assertEquals(180, tweenOf(WenwenMotion.searchCapsuleSpec(false)).durationMillis)
-        assertTrue(WenwenMotion.searchCapsuleSpec(true) is SnapSpec<*>)
+        // 搜索胶囊改临界阻尼弹簧刚度 500（Issue #255），旧 180ms 退役。
+        assertEquals(500.0, WenwenTokens.Motion.searchSpringStiffness, 0.0)
         assertEquals(160, tweenOf(WenwenMotion.drawerDismissSpec()).durationMillis)
         assertEquals(FastOutLinearInEasing, tweenOf(WenwenMotion.drawerDismissSpec()).easing)
         val rebound = WenwenMotion.drawerReboundSpec()
