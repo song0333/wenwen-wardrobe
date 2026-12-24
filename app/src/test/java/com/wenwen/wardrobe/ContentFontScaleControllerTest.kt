@@ -62,8 +62,8 @@ class ContentFontScaleControllerTest {
     @Test fun contentBaselineIsFifteenAndUiTokensUnchanged() {
         // 内容正文基准 15sp（fluxdo 14-15 口径）；界面小字令牌不随滑杆改值。
         assertEquals(15f, WenwenTokens.Typography.body.fontSize.value, 0.001f)
-        assertEquals(11f, WenwenTokens.Typography.label.fontSize.value, 0.001f)
-        assertEquals(9f, WenwenTokens.Typography.nano.fontSize.value, 0.001f)
+        assertEquals(13f, WenwenTokens.Typography.label.fontSize.value, 0.001f)
+        assertEquals(13f, WenwenTokens.Typography.nano.fontSize.value, 0.001f)
     }
 
     @Test fun backupSettingsFontFieldDefaultsToNullForOldBackups() {

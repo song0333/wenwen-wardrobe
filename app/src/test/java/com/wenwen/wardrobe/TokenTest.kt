@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,16 +47,16 @@ class TokenTest {
 
     @Test fun headerTokensSchemeC() {
         // Issue #401 方案 C： 一级 24sp 左对齐总高 64（8+56），
-        // 二级 17sp 居中顶栏 52（8+44），边距 16，返回 22/44，
+        // 二级 15sp 居中顶栏 52（8+44，#524 三档），边距 16，返回 22/44，
         // 天气图标 24、胶囊视觉 40 热区 48，胶囊底亮暗同浅粉。
         assertEquals(24f, WenwenTokens.Typography.headerPrimaryTitle.fontSize.value)
         assertEquals(30f, WenwenTokens.Typography.headerPrimaryTitle.lineHeight.value)
-        assertEquals(11.5f, WenwenTokens.Typography.headerPrimarySubtitle.fontSize.value)
-        assertEquals(15f, WenwenTokens.Typography.headerPrimarySubtitle.lineHeight.value)
-        assertEquals(17f, WenwenTokens.Typography.headerSecondaryTitle.fontSize.value)
-        assertEquals(22f, WenwenTokens.Typography.headerSecondaryTitle.lineHeight.value)
-        assertEquals(10.5f, WenwenTokens.Typography.headerSecondarySubtitle.fontSize.value)
-        assertEquals(14f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
+        assertEquals(13f, WenwenTokens.Typography.headerPrimarySubtitle.fontSize.value)
+        assertEquals(17f, WenwenTokens.Typography.headerPrimarySubtitle.lineHeight.value)
+        assertEquals(15f, WenwenTokens.Typography.headerSecondaryTitle.fontSize.value)
+        assertEquals(19f, WenwenTokens.Typography.headerSecondaryTitle.lineHeight.value)
+        assertEquals(13f, WenwenTokens.Typography.headerSecondarySubtitle.fontSize.value)
+        assertEquals(17f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
         assertEquals(8f, WenwenTokens.Header.topInset.value)
         assertEquals(16f, WenwenTokens.Header.sideMargin.value)
         assertEquals(64f, (WenwenTokens.Header.topInset +
@@ -72,8 +73,8 @@ class TokenTest {
             WenwenTokens.lightColors.weatherCapsuleBackground,
             WenwenTokens.darkColors.weatherCapsuleBackground,
         )
-        // titleLarge 不全局改值冒充统一，内容标题继续 28sp
-        assertEquals(28f, WenwenTokens.Typography.titleLarge.fontSize.value)
+        // titleLarge 三档收敛归标题档 24sp（#524）
+        assertEquals(24f, WenwenTokens.Typography.titleLarge.fontSize.value)
     }
 
     @Test fun tokenSlice0TiersKeepValues() {
@@ -82,18 +83,18 @@ class TokenTest {
         // lineHeight=14 裸 copy；smallSurface 是 searchField 正名
         // 同值 12dp；contentGap 16dp 与 iconSmall 16dp 是 14dp
         // 间距/图标收敛目标档，本片不替换页面调用处。
-        assertEquals(11f, WenwenTokens.Typography.labelLine.fontSize.value)
-        assertEquals(14f, WenwenTokens.Typography.labelLine.lineHeight.value)
+        assertEquals(13f, WenwenTokens.Typography.labelLine.fontSize.value)
+        assertEquals(17f, WenwenTokens.Typography.labelLine.lineHeight.value)
         assertEquals(FontFamily.SansSerif, WenwenTokens.Typography.labelLine.fontFamily)
         assertEquals(FontWeight.Normal, WenwenTokens.Typography.labelLine.fontWeight)
-        assertEquals(11f, WenwenTokens.Typography.label.fontSize.value)
+        assertEquals(13f, WenwenTokens.Typography.label.fontSize.value)
         assertEquals(RoundedCornerShape(12.dp), WenwenTokens.Radius.smallSurface)
         assertEquals(16f, WenwenTokens.Spacing.contentGap.value)
         assertEquals(12f, WenwenTokens.Spacing.cardGap.value)
         assertEquals(16f, WenwenTokens.Size.iconSmall.value)
         // 末片删档后 14 档不存在（编译期保证），保留语义令牌不删
         assertEquals(14f, WenwenTokens.Header.secondarySubtitleGap.value)
-        assertEquals(14f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
+        assertEquals(17f, WenwenTokens.Typography.headerSecondarySubtitle.lineHeight.value)
     }
 
     @Test fun bottomBarComponentDurationsKeepBaseline() {
@@ -101,5 +102,17 @@ class TokenTest {
         // 沿用 test.33 真机基线，不为凑五档改 200。
         assertEquals(160, WenwenTokens.Motion.bottomBarPillMs)
         assertEquals(160, WenwenTokens.Motion.bottomBarPressMs)
+    }
+
+    @Test fun typographyFontSizesAreThreeTiers() {
+        // Issue #524 字号三档收敛：反射枚举 Typography 全部 TextStyle
+        // 语义档，字号只许 24/15/13，分布 3/18/34 共 55 档；新增语义
+        // 档须有意改本断言与迁移登记，不许静默加档。
+        val styles = WenwenTokens.Typography::class.java.declaredFields
+            .filter { it.type == TextStyle::class.java }
+            .map { it.isAccessible = true; it.get(WenwenTokens.Typography) as TextStyle }
+        assertEquals(55, styles.size)
+        val bySize = styles.groupingBy { it.fontSize.value }.eachCount()
+        assertEquals(mapOf(24f to 3, 15f to 18, 13f to 34), bySize)
     }
 }

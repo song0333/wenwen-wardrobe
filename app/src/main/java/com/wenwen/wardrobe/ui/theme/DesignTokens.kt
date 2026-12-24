@@ -139,15 +139,21 @@ object WenwenTokens {
 
     // ---------- 字号 ----------
 
-    // 字号按设计图逐页取值，最小字号没有限制（2026-12-18 用户推翻 D1 11sp 下限）。标题衬线中文，正文无衬线。跟随系统字体，不内置字体文件。
+    // 字号三档收敛（Issue #524，用户 2026-12-23 定版，替代逐页取值）：
+    // 全仓只许 24/15/13 三档，标题 24、正文与按钮 15、说明与标签 13；
+    // 次级/区块标题归 15 档，层级靠字重、衬线、颜色、行高与间距区分，
+    // 不新增第四档。选档规则：旧值小于 14 归 13，14 至 19.5 归 15，
+    // 大于 19.5 归 24（最近档，边界并列归中档）；行高按原比例缩放。
+    // 空间不足改容器布局，不回退小字号。标题衬线中文，正文无衬线。
+    // 跟随系统字体，不内置字体文件。token-audit 机器拦截第四档。
     object Typography {
         val titleLarge = TextStyle(     // 页面标题，例如今日搭配、我的衣橱
-            fontSize = 28.sp,
+            fontSize = 24.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
         )
         val titleSmall = TextStyle(     // 卡片标题、单品名
-            fontSize = 17.sp,
+            fontSize = 15.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Medium,
         )
@@ -162,60 +168,53 @@ object WenwenTokens {
             fontWeight = FontWeight.Normal,
         )
         val label = TextStyle(          // 角标、图片内标注、Tab 标签
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 小字定版行高语义档（Issue #425 第三步片 0，第二步映射锁定）：
-        // 现行 lineHeight=14.sp 裸 copy 共 22 处，基底字号 10.5/11sp，
-        // 14 行高比 1.27-1.33 是中文小字定版行高，收敛改 13 过紧、
-        // 改 15 全线移位，故同值入语义档、第三步逐片删裸 copy 取本档，
-        // 像素零变化。不改 label 本体，避免波及无定版行高的 label 调用者
-        // 与 Material labelSmall 槽位。基底 10.5sp 处取本档时 copy 字号。
-        val labelLine = TextStyle(      // 小字标签定版行高，11sp/14sp
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        // 小字紧凑行高语义档（Issue #485 第三波 E1）：今日单品短名
-        // 11sp/13sp 定版行高，同值承接裸 copy lineHeight，像素零变化；
-        // 与 labelLine（11/14）分名，行高不同不共用。
-        val labelCompact = TextStyle(   // 小字标签紧凑行高，11sp/13sp
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        // 设置/共享组件字号语义档（Issue #490 第三波 E5，零差异同值
-        // 承接裸 copy）：行标题与说明、脚注、状态正文、小按钮与弹窗
-        // 正文行高各按 23-29 契约现值定版，不为凑档改字号行高。
-        val rowTitle = TextStyle(       // 设置卡行标题，13.5sp/18sp 半粗
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-        )
-        val rowDescription = TextStyle( // 设置卡行说明，10.5sp/14sp
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        val settingsFootnote = TextStyle( // 设置页脚注，10.5sp/15sp
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        val bodyCompact = TextStyle(    // 状态提示与长文正文，12sp/17sp
-            fontSize = 12.sp,
+        // 小字定版行高语义档（Issue #425 入档，#524 三档收敛改 13/17）。
+        val labelLine = TextStyle(      // 小字标签定版行高，13sp/17sp
+            fontSize = 13.sp,
             lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val labelLarge = TextStyle(     // 小按钮文字，12sp
-            fontSize = 12.sp,
+        // 小字紧凑行高语义档（Issue #485 入档，#524 改 13/15）：
+        // 今日单品短名，与 labelLine 分名，行高不同不共用。
+        val labelCompact = TextStyle(   // 小字标签紧凑行高，13sp/15sp
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        // 设置/共享组件字号语义档（Issue #490 第三波 E5，语义分名承接裸 copy）：行标题与说明、脚注、状态正文、小按钮与弹窗
+        // 正文行高各按 23-29 契约现值定版，#524 三档改值。
+        val rowTitle = TextStyle(       // 设置卡行标题，13sp/17sp 半粗
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val rowDescription = TextStyle( // 设置卡行说明，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val settingsFootnote = TextStyle( // 设置页脚注，13sp/19sp
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val bodyCompact = TextStyle(    // 状态提示与长文正文，13sp/18sp
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+        )
+        val labelLarge = TextStyle(     // 小按钮文字，13sp
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
@@ -225,9 +224,8 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 衣橱/收藏字号语义档（Issue #486 第三波 E2 第一片，零差异
-        // 同值承接裸 copy）：搜索占位与筛选胶囊、网格单品名、筛选
-        // 计数角标、预览图片标注、收藏卡名各按现值定版；选中胶囊
+        // 衣橱/收藏字号语义档（Issue #486 第三波 E2 第一片，语义分名承接裸 copy）：搜索占位与筛选胶囊、网格单品名、筛选
+        // 计数角标、预览图片标注、收藏卡名各按语义分名；选中胶囊
         // 字重条件保留 copy(fontWeight)，不另设档。
         val captionCompact = TextStyle( // 搜索占位与筛选胶囊，13sp/17sp
             fontSize = 13.sp,
@@ -241,27 +239,26 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Medium,
         )
-        val badgeLabel = TextStyle(     // 筛选计数角标，10sp/12sp 半粗
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+        val badgeLabel = TextStyle(     // 筛选计数角标，13sp/16sp 半粗
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val imageBadgeLine = TextStyle( // 预览页码与照片说明标注，12sp/16sp
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+        val imageBadgeLine = TextStyle( // 预览页码与照片说明标注，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val outfitCardTitle = TextStyle( // 收藏卡名，19sp 粗体无衬线
-            fontSize = 19.sp,
+        val outfitCardTitle = TextStyle( // 收藏卡名，15sp 粗体无衬线
+            fontSize = 15.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
         )
-        // 单品详情字号语义档（Issue #486 第三波 E2 第二片，零差异
-        // 同值承接裸 copy）：正文与说明行高、常搭区标题、单品名、
-        // 封面标与页码各按现值定版；半粗处保留 copy(fontWeight)，
-        // 不另设档。页码 12/16 与 imageBadgeLine 同值分名，语义
+        // 单品详情字号语义档（Issue #486 第三波 E2 第二片，语义分名承接裸 copy）：正文与说明行高、常搭区标题、单品名、
+        // 封面标与页码各按语义分名；半粗处保留 copy(fontWeight)，
+        // 不另设档。页码与 imageBadgeLine 同值分名，语义
         // 是轮播页码不是图片标注胶囊。
         val bodyLine = TextStyle(       // 正文定版行高，15sp/20sp
             fontSize = 15.sp,
@@ -287,34 +284,33 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val sectionTitle = TextStyle(   // 详情区块标题，17sp/23sp 半粗
-            fontSize = 17.sp,
-            lineHeight = 23.sp,
+        val sectionTitle = TextStyle(   // 详情区块标题，15sp/20sp 半粗
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val detailTitle = TextStyle(    // 单品名，26sp/32sp 衬线半粗
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
+        val detailTitle = TextStyle(    // 单品名，24sp/30sp 衬线半粗
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
         )
-        val coverBadgeLabel = TextStyle( // 封面标，10sp/13sp
-            fontSize = 10.sp,
-            lineHeight = 13.sp,
+        val coverBadgeLabel = TextStyle( // 封面标，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val pagerLine = TextStyle(      // 轮播页码，12sp/16sp，与图片标注同值分名
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+        val pagerLine = TextStyle(      // 轮播页码，13sp/17sp，与图片标注同值分名
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 搭配字号语义档（Issue #487 第三波 E3 第一片，零差异同值
-        // 承接裸 copy）：按钮与部位行正文紧凑行高、提示与 AI 说明、
-        // 部位品类小字、AI 补全按钮字各按现值定版；13.5/18 说明不套
-        // 设置 rowTitle 半粗，11.5/15 不套 Header 副标题，17/22 不套
+        // 搭配字号语义档（Issue #487 第三波 E3 第一片，语义分名承接裸 copy）：按钮与部位行正文紧凑行高、提示与 AI 说明、
+        // 部位品类小字、AI 补全按钮字各按语义分名；说明不套
+        // 设置 rowTitle 半粗，部位小字不套 Header 副标题，AI 按钮字不套
         // 衬线二级标题。
         val bodyTight = TextStyle(      // 搭配按钮与单品名，15sp/19sp 半粗
             fontSize = 15.sp,
@@ -328,86 +324,86 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val captionNote = TextStyle(    // AI 说明小字，13.5sp/18sp
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp,
+        val captionNote = TextStyle(    // AI 说明小字，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val slotLabel = TextStyle(      // 部位品类小字，11.5sp/15sp
-            fontSize = 11.5.sp,
-            lineHeight = 15.sp,
+        val slotLabel = TextStyle(      // 部位品类小字，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val aiCompleteLabel = TextStyle( // AI 补全按钮字，17sp/22sp 半粗
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
+        val aiCompleteLabel = TextStyle( // AI 补全按钮字，15sp/19sp 半粗
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val micro = TextStyle(          // 设计图小字，多少就是多少，无最小限制
-            fontSize = 9.5.sp,
+        val micro = TextStyle(          // 说明小字语义档，三档收敛归 13sp
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val nano = TextStyle(           // 设计图更小字档
-            fontSize = 9.sp,
+        val nano = TextStyle(           // 说明小字语义档，三档收敛归 13sp
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
         // Header 档位（Issue #401 方案 C 分层混合，用户 2026-12-21 定版）：
-        // 一级四根页 24sp 左对齐、二级居中 17sp，页面不许再手写 copy 字号。
+        // 一级四根页 24sp 左对齐、二级居中 15sp（#524 三档），页面不许手写 copy 字号。
         val headerPrimaryTitle = TextStyle(   // 一级标题，今日/衣橱/搭配/设置
             fontSize = 24.sp,
             lineHeight = 30.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
         )
-        val headerPrimarySubtitle = TextStyle( // 一级副标题一行，沿衣橱现值 11.5/15
-            fontSize = 11.5.sp,
-            lineHeight = 15.sp,
+        val headerPrimarySubtitle = TextStyle( // 一级副标题一行，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val headerSecondaryTitle = TextStyle(  // 二级标题居中，衬线 17sp
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
+        val headerSecondaryTitle = TextStyle(  // 二级标题居中，衬线 15sp
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
         )
-        val headerSecondarySubtitle = TextStyle( // 二级副题居中，沿三套现值 10.5/14
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp,
+        val headerSecondarySubtitle = TextStyle( // 二级副题居中，13sp/17sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 字号语义档（Issue #487 第三波，零差异同值承接裸 copy）
-        val changeLikeText = TextStyle( // 12sp SemiBold
-            fontSize = 12.sp,
+        // 字号语义档（Issue #487 第三波，语义分名承接裸 copy）
+        val changeLikeText = TextStyle( // 13sp SemiBold
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val changeLikeText13p5 = TextStyle( // 13.5sp SemiBold
-            fontSize = 13.5.sp,
+        val outfitNameText = TextStyle( // 13sp SemiBold
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val lockRowText = TextStyle( // 13.5sp/16sp SemiBold
-            fontSize = 13.5.sp,
+        val lockRowText = TextStyle( // 13sp/15sp SemiBold
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val lockRowSubText = TextStyle( // 13sp/16sp Normal
+            fontSize = 13.sp,
             lineHeight = 16.sp,
             fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-        )
-        val lockRowText10p5 = TextStyle( // 10.5sp/13sp Normal
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
-            fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val sectionTitleText = TextStyle( // 17.5sp/22sp Medium
-            fontSize = 17.5.sp,
-            lineHeight = 22.sp,
+        val sectionTitleText = TextStyle( // 15sp/19sp Medium
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.Medium,
         )
@@ -417,23 +413,23 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val summaryCardText = TextStyle( // 13.5sp/19sp Normal
-            fontSize = 13.5.sp,
-            lineHeight = 19.sp,
+        val summaryCardText = TextStyle( // 13sp/18sp Normal
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
 
-        // 字号语义档（Issue #488 第三波，零差异同值承接裸 copy）
+        // 字号语义档（Issue #488 第三波，语义分名承接裸 copy）
         val categoryCardText = TextStyle( // 13sp/16sp SemiBold
             fontSize = 13.sp,
             lineHeight = 16.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val entryCardText = TextStyle( // 19sp/24sp SemiBold
-            fontSize = 19.sp,
-            lineHeight = 24.sp,
+        val entryCardText = TextStyle( // 15sp/19sp SemiBold
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
         )
@@ -443,35 +439,35 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val museImportRowText = TextStyle( // 16sp/21sp SemiBold
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
+        val museImportRowText = TextStyle( // 15sp/20sp SemiBold
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
 
-        // 字号语义档（Issue #488 第三波，零差异同值承接裸 copy）
-        val editTitleText = TextStyle( // 19sp/24sp SemiBold
-            fontSize = 19.sp,
-            lineHeight = 24.sp,
+        // 字号语义档（Issue #488 第三波，语义分名承接裸 copy）
+        val editTitleText = TextStyle( // 15sp/19sp SemiBold
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
 
-        // 字号语义档（Issue #489 第三波，零差异同值承接裸 copy）
-        val tryOnQueueConfigCardText = TextStyle( // 16sp SemiBold
-            fontSize = 16.sp,
+        // 字号语义档（Issue #489 第三波，语义分名承接裸 copy）
+        val tryOnQueueConfigCardText = TextStyle( // 15sp SemiBold
+            fontSize = 15.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val readOnlyRowText = TextStyle( // 12.5sp Normal
-            fontSize = 12.5.sp,
+        val readOnlyRowText = TextStyle( // 13sp Normal
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val noticeBoxText = TextStyle( // 12.5sp/18sp Normal
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp,
+        val noticeBoxText = TextStyle( // 13sp/19sp Normal
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
@@ -480,8 +476,8 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
         )
-        val healthStepsText = TextStyle( // 12sp Bold
-            fontSize = 12.sp,
+        val healthStepsText = TextStyle( // 13sp Bold
+            fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
         )

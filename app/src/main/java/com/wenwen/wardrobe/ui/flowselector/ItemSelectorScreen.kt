@@ -617,7 +617,7 @@ private fun SelectorCard(
         )
         Text(
             item.statusLine,
-            style = WenwenTokens.Typography.lockRowText10p5
+            style = WenwenTokens.Typography.lockRowSubText
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             maxLines = 1,
