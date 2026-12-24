@@ -31,8 +31,8 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 /**
  * 二级共享 Header（Issue #401 方案 C）：原 FlowHeader、SelectorHeader、
  * SettingsDetailScaffold 内嵌栏三套合并为一套。顶距 8、边距 16、
- * 标题 17sp 衬线 SemiBold 相对整页居中、标题行 44、顶栏总高 52，
- * 副题 10.5sp 居中不计入 52，副题到内容统一 14（组件内含）。
+ * 标题 15sp 衬线 SemiBold（#524 三档正文档） 相对整页居中、标题行 44、顶栏总高 52，
+ * 副题 13sp 居中不计入 52，副题到内容统一 14（组件内含）。
  * 内容区边距保留各页契约 20，登记为有意差异：调用方外层水平
  * 边距为 pageMargin 20，本组件向两侧各扩 4 使 Header 边距为 16，
  * 返回箭头与内容左缘差 4。140% 系统字号标题行最小高随内容长高。

@@ -56,9 +56,9 @@ import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 
 /**
  * 23–29 共用件。几何按 docs/FLOW-DESIGN-SPEC.md 元素契约与设计图实测：
- * 页边距 20，标题衬线 19sp 居中，副题 10.5sp，卡片行高 64 圆角 14、
- * 行距 76（间隔 12），行标题 13.5sp、说明 10.5sp，开关 44x24，
- * 主按钮 x20 w321 y700 h52 圆角 26（800 视口底距 48），脚注 10.5sp。
+ * 页边距 20，标题衬线 15sp 居中，副题 13sp（#524 三档），卡片行高 64 圆角 14、
+ * 行距 76（间隔 12），行标题 13sp、说明 13sp，开关 44x24，
+ * 主按钮 x20 w321 y700 h52 圆角 26（800 视口底距 48），脚注 13sp。
  * 颜色只引用 DesignTokens；字号以七档令牌为基底按契约 copy。
  * 与 16/17 的 FlowImportCommon 同口径但独立实现，不改共享组件。
  */
