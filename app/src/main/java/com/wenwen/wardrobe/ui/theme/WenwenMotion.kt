@@ -132,6 +132,28 @@ object WenwenMotion {
     fun searchCapsuleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
         if (reduceMotion) snap() else tween(WenwenTokens.Motion.searchCapsuleMs)
 
+    /** 扇形展开 220ms easeOutCubic（Issue #534）；减少动效直切。 */
+    fun fanEnterSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.fanEnterMs,
+                easing = WenwenTokens.Motion.easingEaseOutCubic,
+            )
+        }
+
+    /** 扇形收回 180ms easeOutCubic（Issue #534）；减少动效直切。 */
+    fun fanExitSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.fanExitMs,
+                easing = WenwenTokens.Motion.easingEaseOutCubic,
+            )
+        }
+
     /** 锁定抽屉移出 160ms 专用曲线；减少动效由调用方直切。 */
     fun drawerDismissSpec(): FiniteAnimationSpec<Float> = tween(
         durationMillis = WenwenTokens.Motion.drawerDismissMs,

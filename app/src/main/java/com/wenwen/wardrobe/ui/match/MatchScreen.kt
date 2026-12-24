@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
@@ -116,7 +119,7 @@ private fun garmentBoxColor() =
 /**
  * 03 搭配页（Issue #520 A 方案）：五部位带纵向排列（外套、上衣、
  * 下装、鞋、配饰），每带横滑换件，当前件居中大卡、相邻露边，
- * 末尾「不穿」虚线空位页；长按单品 500ms 半圆扇形弹出
+ * 末尾「不穿」虚线空位页；长按单品 420ms 半圆扇形弹出
  * 换一件、锁定、围绕它、不穿四动作，滑选高亮加轻震，
  * 松手执行，滑回中心死区取消，顶部部位扇形朝下防出屏。
  * 顶栏次级三图标：AI 补全（只填空位）、骰子洗牌未锁部位、
@@ -175,7 +178,7 @@ fun MatchScreen(
     // 首次轻提示标志随保存态保留，首次长按成功后消失。
     var fanState by remember { mutableStateOf<FanMenuState?>(null) }
     var fanHintSeen by rememberSaveable { mutableStateOf(false) }
-    var rootWidthPx by remember { mutableStateOf(0f) }
+    var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
 
     fun onSaveClick() {
         val saveState = controller.saveState
@@ -254,7 +257,7 @@ fun MatchScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootWidthPx = it.size.width.toFloat() },
+            .onGloballyPositioned { rootSizePx = it.size },
     ) {
     Column(
         modifier = Modifier
@@ -339,11 +342,27 @@ fun MatchScreen(
                         notice = viewModel.notice,
                         busy = viewModel.unfavoriting,
                         fanHintSeen = fanHintSeen,
-                        rootWidthPx = rootWidthPx,
+                        rootSizePx = rootSizePx,
                         onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
                         onFanStateChange = { next ->
-                            fanState = next
-                            if (next != null) fanHintSeen = true
+                            // 新按压覆盖旧收回动画：旧 session 的
+                            // 迟到更新与清理不许盖掉新会话（#534）。
+                            val current = fanState
+                            if (next == null) {
+                                fanState = null
+                            } else if (current == null ||
+                                fanSessionAccepts(
+                                    current.sessionId, next.sessionId,
+                                )
+                            ) {
+                                fanState = next
+                                fanHintSeen = true
+                            }
+                        },
+                        onFanClear = { sessionId ->
+                            if (fanState?.sessionId == sessionId) {
+                                fanState = null
+                            }
                         },
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
@@ -374,11 +393,25 @@ fun MatchScreen(
                     notice = viewModel.notice,
                     busy = viewModel.unfavoriting,
                     fanHintSeen = fanHintSeen,
-                    rootWidthPx = rootWidthPx,
+                    rootSizePx = rootSizePx,
                     onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
                     onFanStateChange = { next ->
-                        fanState = next
-                        if (next != null) fanHintSeen = true
+                        // 新按压覆盖旧收回动画：旧 session 的
+                        // 迟到更新与清理不许盖掉新会话（#534）。
+                        val current = fanState
+                        if (next == null) {
+                            fanState = null
+                        } else if (current == null ||
+                            fanSessionAccepts(current.sessionId, next.sessionId)
+                        ) {
+                            fanState = next
+                            fanHintSeen = true
+                        }
+                    },
+                    onFanClear = { sessionId ->
+                        if (fanState?.sessionId == sessionId) {
+                            fanState = null
+                        }
                     },
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
@@ -396,6 +429,15 @@ fun MatchScreen(
         FanMenuOverlay(
             state = fan,
             locked = controller.isLocked(fan.slot),
+            reduceMotion = reduceMotion,
+            onPhaseSettled = { settled ->
+                if (settled == FanPhase.Open &&
+                    fanState?.sessionId == fan.sessionId &&
+                    fanState?.phase == FanPhase.Opening
+                ) {
+                    fanState = fanState?.copy(phase = FanPhase.Open)
+                }
+            },
         )
     }
     }
@@ -491,9 +533,10 @@ private fun MatchBuilderSection(
     notice: String?,
     busy: Boolean = false,
     fanHintSeen: Boolean,
-    rootWidthPx: Float,
+    rootSizePx: IntSize,
     onNotice: (String?) -> Unit,
     onFanStateChange: (FanMenuState?) -> Unit,
+    onFanClear: (Long) -> Unit = {},
     photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit,
@@ -591,10 +634,11 @@ private fun MatchBuilderSection(
                     controller = controller,
                     isDemo = isDemo,
                     saving = saving,
-                    rootWidthPx = rootWidthPx,
+                    rootSizePx = rootSizePx,
                     photoFileFor = photoFileFor,
                     onNotice = onNotice,
                     onFanStateChange = onFanStateChange,
+                    onFanClear = onFanClear,
                     onFanAction = { action -> onFanAction(slot, action) },
                     onCardClick = {
                         when {
@@ -753,10 +797,11 @@ private fun SlotBand(
     controller: MatchController,
     isDemo: Boolean,
     saving: Boolean,
-    rootWidthPx: Float,
+    rootSizePx: IntSize,
     photoFileFor: (String) -> File?,
     onNotice: (String?) -> Unit,
     onFanStateChange: (FanMenuState?) -> Unit,
+    onFanClear: (Long) -> Unit = {},
     onFanAction: (FanAction) -> Unit,
     onCardClick: () -> Unit,
 ) {
@@ -866,6 +911,13 @@ private fun SlotBand(
     var bandRootOffset by remember(slot) { mutableStateOf(Offset.Zero) }
     var bandWidthPx by remember(slot) { mutableStateOf(0f) }
     val fanEnabled = !saving && !notApplicable && item != null
+    // 长按等待环形进度（Issue #534）：旁观期手指处画环，
+    // 超 slop/抬手立即撤下放行横竖滑，不消费手势。
+    val fanScope = rememberCoroutineScope()
+    var pressRing by remember(slot) {
+        mutableStateOf<Pair<Offset, Float>?>(null)
+    }
+    Box(modifier = Modifier.fillMaxWidth()) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -874,17 +926,22 @@ private fun SlotBand(
                 bandRootOffset = it.positionInRoot()
                 bandWidthPx = it.size.width.toFloat()
             }
-            .pointerInput(slot, fanEnabled, rootWidthPx) {
+            .pointerInput(slot, fanEnabled, rootSizePx, reduceMotion) {
                 if (!fanEnabled) return@pointerInput
                 val radiusPx = WenwenTokens.Match.fanRadius.toPx()
-                val buttonHalfPx = WenwenTokens.Match.fanButtonSize.toPx() / 2f
+                val itemHalfPx = WenwenTokens.Match.fanIndicatorSize.toPx() / 2f +
+                    WenwenTokens.Spacing.tinyGap.toPx() / 2f
                 val deadZonePx = WenwenTokens.Match.fanDeadZone.toPx()
                 val topSafePx = (
                     WenwenTokens.Header.topInset +
                         WenwenTokens.Header.primaryContentHeight +
                         WenwenTokens.Spacing.compactGap
                     ).toPx()
-                val edgeMarginPx = WenwenTokens.Spacing.compactGap.toPx()
+                val bottomSafePx = (
+                    WenwenTokens.BottomBar.height +
+                        WenwenTokens.BottomBar.bottomMargin
+                    ).toPx()
+                val edgeMarginPx = WenwenTokens.Match.fanEdgeMargin.toPx()
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(
@@ -892,9 +949,25 @@ private fun SlotBand(
                             requireUnconsumed = false,
                         )
                         val downPosition = down.position
+                        val sessionId = down.uptimeMillis
                         var aborted = false
-                        // 旁观等待长按：移动越过 slop 或抬起就放行，
-                        // 不消费事件，Pager 横滑与页面竖滑不受影响。
+                        // 旁观等待长按 420ms：环形进度反馈，移动
+                        // 越过 slop 或抬起就放行，不消费事件，
+                        // Pager 横滑与页面竖滑不受影响。
+                        pressRing = downPosition to 0f
+                        val ringTicker = fanScope.launch {
+                            var waitedMs = 0
+                            while (waitedMs <
+                                WenwenTokens.Motion.fanLongPressMs
+                            ) {
+                                delay(16)
+                                waitedMs += 16
+                                pressRing = downPosition to
+                                    (waitedMs.toFloat() /
+                                        WenwenTokens.Motion.fanLongPressMs)
+                                        .coerceIn(0f, 1f)
+                            }
+                        }
                         val waited = withTimeoutOrNull(
                             WenwenTokens.Motion.fanLongPressMs.toLong(),
                         ) {
@@ -916,39 +989,94 @@ private fun SlotBand(
                             }
                             true
                         }
+                        ringTicker.cancel()
+                        pressRing = null
                         if (aborted || waited != null) continue
-                        // 长按成功：锚点取当前卡中心，顶部带扇形朝下，
-                        // 横坐标钳制防动作钮出屏；接管后续事件。
-                        val rawAnchor = Offset(
-                            bandRootOffset.x + bandWidthPx / 2f,
-                            bandRootOffset.y +
-                                WenwenTokens.Match.bandLabelHeight.toPx() +
-                                WenwenTokens.Match.bandCardHeight.toPx() / 2f,
+                        // 长按成功：锚点贴当前卡上沿根坐标，顶部带
+                        // 上方放不下改贴下沿朝下展开；锚点不挪，
+                        // 贴边靠窗口旋转/收窄求解防出屏。
+                        val cardTopY = bandRootOffset.y +
+                            WenwenTokens.Match.bandLabelHeight.toPx() +
+                            WenwenTokens.Spacing.tinyGap.toPx()
+                        val cardHeightPx =
+                            WenwenTokens.Match.bandCardHeight.toPx()
+                        val cardWidthPx =
+                            WenwenTokens.Match.bandCardWidth.toPx()
+                        val anchorX = bandRootOffset.x + bandWidthPx / 2f
+                        val direction = FanGeometry.directionFor(
+                            anchorY = cardTopY,
+                            radiusPx = radiusPx,
+                            buttonHalfPx = itemHalfPx,
+                            topSafePx = topSafePx,
+                            edgeMarginPx = edgeMarginPx,
                         )
                         val anchor = Offset(
-                            FanGeometry.clampAnchorX(
-                                anchorX = rawAnchor.x,
-                                radiusPx = radiusPx,
-                                buttonHalfPx = buttonHalfPx,
-                                viewportWidthPx = rootWidthPx
-                                    .takeIf { it > 0f } ?: bandWidthPx,
+                            anchorX,
+                            if (direction == FanDirection.UP) {
+                                cardTopY
+                            } else {
+                                cardTopY + cardHeightPx
+                            },
+                        )
+                        val pressRect = Rect(
+                            left = anchorX - cardWidthPx / 2f,
+                            top = cardTopY,
+                            right = anchorX + cardWidthPx / 2f,
+                            bottom = cardTopY + cardHeightPx,
+                        )
+                        val window = if (rootSizePx.width > 0 &&
+                            rootSizePx.height > 0
+                        ) {
+                            FanGeometry.solveWindow(
+                                itemCount = FanAction.entries.size,
+                                anchorX = anchor.x,
+                                anchorY = anchor.y,
+                                screenWidthPx = rootSizePx.width.toFloat(),
+                                screenHeightPx = rootSizePx.height.toFloat(),
+                                direction = direction,
+                                baseRadiusPx = radiusPx,
+                                itemHalfPx = itemHalfPx,
                                 edgeMarginPx = edgeMarginPx,
-                            ),
-                            rawAnchor.y,
-                        )
-                        val direction = FanGeometry.directionFor(
-                            anchorY = anchor.y,
-                            radiusPx = radiusPx,
-                            buttonHalfPx = buttonHalfPx,
-                            topSafePx = topSafePx,
-                        )
+                                minArcPerItemPx = WenwenTokens.Match
+                                    .fanMinArcPerItem.toPx(),
+                                maxRadiusPx = WenwenTokens.Match
+                                    .fanMaxRadius.toPx(),
+                                maxTilt = WenwenTokens.Match
+                                    .fanMaxTilt.toDouble(),
+                                safeTopPx = topSafePx,
+                                safeBottomPx = bottomSafePx,
+                            )
+                        } else {
+                            null
+                        }
+                        val inflatePx = WenwenTokens.Match
+                            .fanPressAreaInflate.toPx()
                         haptic.performHapticFeedback(
                             HapticFeedbackType.LongPress,
                         )
                         var highlighted: FanAction? = null
-                        onFanStateChange(
-                            FanMenuState(slot, anchor, direction, null),
-                        )
+                        var phase = if (reduceMotion) {
+                            FanPhase.Open
+                        } else {
+                            FanPhase.Opening
+                        }
+                        val openUptimeMs = down.uptimeMillis +
+                            WenwenTokens.Motion.fanLongPressMs
+                        fun publish() {
+                            onFanStateChange(
+                                FanMenuState(
+                                    slot = slot,
+                                    anchor = anchor,
+                                    direction = direction,
+                                    highlighted = highlighted,
+                                    phase = phase,
+                                    window = window,
+                                    pressRect = pressRect,
+                                    sessionId = sessionId,
+                                ),
+                            )
+                        }
+                        publish()
                         var executed: FanAction? = null
                         var finished = false
                         while (!finished) {
@@ -965,12 +1093,27 @@ private fun SlotBand(
                             ) {
                                 change.consume()
                             }
+                            phase = fanPhaseAt(
+                                elapsedMs = change.uptimeMillis - openUptimeMs,
+                                enterMs = WenwenTokens.Motion.fanEnterMs,
+                                reduceMotion = reduceMotion,
+                            )
                             val pointerRoot = bandRootOffset + change.position
+                            val onPressArea = pointerRoot.x >=
+                                pressRect.left - inflatePx &&
+                                pointerRoot.x <= pressRect.right + inflatePx &&
+                                pointerRoot.y >= pressRect.top - inflatePx &&
+                                pointerRoot.y <= pressRect.bottom + inflatePx
                             val next = FanGeometry.sectorIndex(
                                 offsetX = pointerRoot.x - anchor.x,
                                 offsetY = pointerRoot.y - anchor.y,
                                 direction = direction,
                                 deadZonePx = deadZonePx,
+                                sweepStart = window?.sweepStart
+                                    ?: (-Math.PI / 2),
+                                sweepEnd = window?.sweepEnd
+                                    ?: (Math.PI / 2),
+                                onPressArea = onPressArea,
                             )?.let { FanAction.entries[it] }
                             if (next != highlighted) {
                                 highlighted = next
@@ -979,21 +1122,44 @@ private fun SlotBand(
                                         HapticFeedbackType.TextHandleMove,
                                     )
                                 }
-                                onFanStateChange(
-                                    FanMenuState(
-                                        slot, anchor, direction, highlighted,
-                                    ),
-                                )
+                                publish()
                             }
                             if (change.changedToUpOrCanceled()) {
-                                executed = highlighted
+                                // 展开中抬手取消；Open 态有高亮才执行，
+                                // 死区松手取消不震。
+                                executed = highlighted.takeIf {
+                                    fanShouldExecute(phase, it)
+                                }
                                 finished = true
                             }
                         }
-                        onFanStateChange(null)
-                        // 死区松手取消；有高亮才执行，连点防重靠
-                        // 单指针跟踪加执行后状态清空。
-                        executed?.let(onFanAction)
+                        // Closing：先清高亮收回，收回中禁止执行；
+                        // Executing 先清高亮再触发动作加震动。
+                        phase = FanPhase.Closing
+                        highlighted = null
+                        publish()
+                        if (!reduceMotion) {
+                            // 受限手势作用域不能直接 delay，用超时
+                            // 等待收回时长，期间事件不消费不执行。
+                            withTimeoutOrNull(
+                                WenwenTokens.Motion.fanExitMs.toLong(),
+                            ) {
+                                while (true) {
+                                    awaitPointerEvent(
+                                        PointerEventPass.Initial,
+                                    )
+                                }
+                            }
+                        }
+                        if (executed != null) {
+                            phase = FanPhase.Executing
+                            publish()
+                            haptic.performHapticFeedback(
+                                HapticFeedbackType.LongPress,
+                            )
+                            onFanAction(executed)
+                        }
+                        onFanClear(sessionId)
                     }
                 }
             },
@@ -1053,6 +1219,21 @@ private fun SlotBand(
             onCardClick = onCardClick,
             onFanAction = onFanAction,
         )
+    }
+    pressRing?.let { (position, ringProgress) ->
+        val ringHalfPx = with(density) {
+            WenwenTokens.Match.fanPressRingSize.toPx() / 2f
+        }
+        FanPressRing(
+            progress = ringProgress,
+            modifier = Modifier.offset {
+                androidx.compose.ui.unit.IntOffset(
+                    (position.x - ringHalfPx).toInt(),
+                    (position.y - ringHalfPx).toInt(),
+                )
+            },
+        )
+    }
     }
 }
 

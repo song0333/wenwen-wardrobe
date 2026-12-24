@@ -2085,8 +2085,8 @@ MyOutfitsShot(
     }
 
 
-    // Issue #520 扇形展开态：纯展示 overlay 摆在搭配页上录制，
-    // 锚点取下装带中心、高亮锁定，亮暗同定义。
+    // Issue #534 扇形展开态：纯展示 overlay 摆在搭配页上录制，
+    // 锚点贴下装卡上沿、高亮锁定、标签外置药丸，亮暗同定义。
     private fun setMatchFan(darkTheme: Boolean) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
@@ -2098,7 +2098,7 @@ MyOutfitsShot(
                             slot = MatchSlot.BOTTOM,
                             anchor = androidx.compose.ui.geometry.Offset(
                                 with(density) { 180.dp.toPx() },
-                                with(density) { 412.dp.toPx() },
+                                with(density) { 356.dp.toPx() },
                             ),
                             direction = FanDirection.UP,
                             highlighted = FanAction.LOCK,

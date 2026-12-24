@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-24 扇形菜单 fluxdo 对齐（Issue #534）
+
+- 改了什么：搭配页长按扇形菜单按 fluxdo 对齐细化方案重做。长按 500 改 420ms，等待期旁观不消费加环形进度，超 slop/抬手放行横竖滑；锚点从卡中心改贴当前卡上沿/下沿根坐标不挪锚点，贴边靠窗口旋转/收窄求解防出屏（移植 fluxdo solveRadialFanWindow）；半径 96 改 92、钮 56 改 48、死区 36 改 18（参数化，真机 A/B 可调），端项均匀排布到水平线，扇区判定改极轴偏角加按压卡死区加背面死区；展开 220ms easeOutCubic（半径 0.55 倍长大、缩放 0.4 到 1、聚光压暗三档、弧形底盘），收回 180ms；高亮改临界阻尼双弹簧胶囊（领先 0.13s、尾随 0.30s，弹簧积分按用户裁决直接移植 fluxdo _CriticalSpring，不用 Compose 弹簧近似）加图标放大 6%，标签从钮内改外置药丸 0.22s 弹簧跟随；五态状态机 Idle 到 Opening 到 Open 到 Closing 到 Executing，展开中抬手取消、收回中禁止执行、执行震动、死区松手不震、新按压覆盖旧收回动画；reduce-motion 直切；Canvas/graphicsLayer 隔离重组。令牌登记见 DESIGN-TOKENS.md 扇形档，搜索胶囊令牌（胶囊高 40 圆角 20、图标 20 到 24、头部 48、弹簧刚度 500）同 PR 预登记供 #255 消费。新增 THIRD-PARTY-NOTICES 登记 fluxdo 来源与移植范围，FanMenu.kt 文件头保留 GPL 版权/许可声明。截图基准 match-fan 亮暗重录。合入不发版，与搜索胶囊 #255 一起发 test 版；真机验证点追加集中清单 #467。
+- 为什么改：用户 2026-12-24 确认扇形与搜索 fluxdo 对齐细化方案开工，并裁决弹簧直接移植 fluxdo 临界阻尼积分算法、死区 18 参数化；原扇形触发慢、无展开动画、高亮只变色、标签在钮内被手指挡。
+- 影响页面：03 搭配页扇形菜单；搜索令牌预登记不改衣橱页现行视觉，#255 消费。
+- 谁确认：用户 2026-12-24 确认细化方案与三项裁决（弹簧移植、死区 18、搜索有词可收保留现状）；codex 细化方案讨论加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #534、Refs #533 #255 #467）。
+
 ## 2026-12-24 项目改 GPL-3.0 开源（Issue #532）
 
 - 改了什么：LICENSE 由专有声明（All rights reserved）换为 GNU 通用公共许可证第 3 版全文，README 许可段同步为 GPL-3.0 口径。全仓专有声明只命中 LICENSE 与 README 两处，源码无文件头版权声明；应用内关于页有第三方开源许可文案，同 PR 补上本项目 GPL-3.0 说明并修正过期版本号（Compose 2024.09 改 2026.12.00、Room 2.6.1 改 2.8.5，与 app/build.gradle.kts 一致）。运行时依赖 AndroidX、Compose、Room、Kotlin coroutines 为 Apache-2.0，与 GPL-3.0 兼容；JUnit EPL-1.0、Robolectric MIT、Roborazzi Apache-2.0 为测试依赖，不进 APK。合入不发版，关于页文案随下一版带上。

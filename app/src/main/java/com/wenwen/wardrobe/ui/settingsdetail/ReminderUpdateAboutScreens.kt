@@ -542,7 +542,9 @@ fun AboutSettingsScreen(
         if (expanded == "licenses") {
             SettingsStatusText(
                 "文文衣橱本身按 GNU 通用公共许可证第 3 版（GPL-3.0）开源，" +
-                    "源代码与许可全文见仓库 LICENSE。第三方组件 AndroidX Compose " +
+                    "源代码与许可全文见仓库 LICENSE。扇形菜单弹簧与窗口求解移植自 " +
+                    "fluxdo（GPL-3.0），来源登记见仓库 THIRD-PARTY-NOTICES。" +
+                    "第三方组件 AndroidX Compose " +
                     "2026.12.00、Material 3、Room 2.8.5、Core 1.13.1、" +
                     "Activity 1.9.2、Kotlin 标准库与协程 1.8.1，均按 " +
                     "Apache License 2.0 使用：保留版权与许可声明、注明修改、" +

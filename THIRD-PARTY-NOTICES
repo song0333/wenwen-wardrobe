@@ -1,0 +1,22 @@
+# 第三方来源登记
+
+本项目以 GPL-3.0 发布（见 LICENSE）。以下外部 GPL 代码被移植或
+借鉴，文件头保留版权与许可声明并注明来源文件。
+
+## fluxdo
+
+- 项目：fluxdo（Lingyan000/fluxdo），GPL-3.0
+- 参考提交：a8bfb85d4fe5ab5bb851e9f982a96ed40cfa3a27（main，2026-12-24 核实）
+- 移植范围：
+  - `lib/widgets/common/radial_long_press_menu.dart` 的临界阻尼弹簧
+    积分（_CriticalSpring）、极轴偏角坐标、扇形窗口旋转/收窄求解
+    （solveRadialFanWindow）、死区判定与高亮胶囊/标签跟随参数，
+    Dart 逐行翻 Kotlin 到
+    `app/src/main/java/com/wenwen/wardrobe/ui/match/FanMenu.kt`
+    （Issue #534，用户 2026-12-24 裁决直接移植弹簧算法）。
+  - 搜索胶囊机制与参数参考 `lib/pages/topics_page.dart`、
+    `lib/widgets/common/search_capsule.dart`、
+    `lib/utils/motion_springs.dart`（Issue #255，Compose 绘制层自写，
+    弹簧积分复用上条移植实现）。
+- 未移植：fluxdo 的 Flutter widget 结构、图标与文案；Compose 绘制
+  层为本项目自写。
