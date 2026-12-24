@@ -90,6 +90,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -875,6 +877,7 @@ fun WardrobeScreen(
                 capsuleCoordinates = capsuleCoordinates,
                 headerActionsCoordinates = headerActionsCoordinates,
                 query = query,
+                appliedFilterCount = appliedFilterCount,
                 onCollapsedClick = { viewModel.onCollapsedSearchClicked() },
             )
         }
@@ -1015,25 +1018,16 @@ private fun WardrobeSearchFlightShell(
     capsuleCoordinates: LayoutCoordinates?,
     headerActionsCoordinates: LayoutCoordinates?,
     query: String,
+    appliedFilterCount: Int = 0,
     onCollapsedClick: () -> Unit,
 ) {
     val progress = progressState.value
+    var lastRects by remember {
+        mutableStateOf<Pair<WardrobeSearchRect, WardrobeSearchRect>?>(null)
+    }
     if (progress <= 0f) return
-    val host = hostCoordinates?.takeIf { it.isAttached } ?: return
-    val capsule = capsuleCoordinates?.takeIf { it.isAttached } ?: return
-    val actions = headerActionsCoordinates?.takeIf { it.isAttached }
-        ?: return
     val colors = LocalWenwenColors.current
     val density = LocalDensity.current
-    val capsulePos = host.localPositionOf(capsule, Offset.Zero)
-    val startRect = WardrobeSearchRect(
-        left = capsulePos.x,
-        top = capsulePos.y,
-        right = capsulePos.x + capsule.size.width,
-        bottom = capsulePos.y + capsule.size.height,
-    )
-    val actionsPos = host.localPositionOf(actions, Offset.Zero)
-    val actionsRight = actionsPos.x + actions.size.width
     val slotPx = with(density) { WenwenTokens.Size.touchLarge.toPx() }
     val capsuleHeightPx = with(density) {
         WenwenTokens.Wardrobe.searchCapsuleHeight.toPx()
@@ -1042,19 +1036,40 @@ private fun WardrobeSearchFlightShell(
         (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed * 2 +
             WenwenTokens.Wardrobe.searchIconCollapsedSize).toPx()
     }
-    val endLeft = actionsRight - slotPx * 2 +
-        (slotPx - collapsedWidthPx) / 2f
-    val endTop = actionsPos.y + (slotPx - capsuleHeightPx) / 2f
-    val rect = wardrobeSearchRectLerp(
-        startRect,
+    // 坐标兜底（Issue #549）：坐标一帧未 attach 时用最近一次有效
+    // 两端矩形继续画，不让外壳与真输入框同帧消失留空帧；从未
+    // 量到坐标（首帧）才不画，此时标题行筛选钮已在。
+    val host = hostCoordinates?.takeIf { it.isAttached }
+    val capsule = capsuleCoordinates?.takeIf { it.isAttached }
+    val actions = headerActionsCoordinates?.takeIf { it.isAttached }
+    val measuredRects = if (host != null && capsule != null &&
+        actions != null
+    ) {
+        val capsulePos = host.localPositionOf(capsule, Offset.Zero)
+        val actionsPos = host.localPositionOf(actions, Offset.Zero)
+        val actionsRight = actionsPos.x + actions.size.width
+        val endLeft = actionsRight - slotPx * 2 +
+            (slotPx - collapsedWidthPx) / 2f
+        val endTop = actionsPos.y + (slotPx - capsuleHeightPx) / 2f
         WardrobeSearchRect(
+            left = capsulePos.x,
+            top = capsulePos.y,
+            right = capsulePos.x + capsule.size.width,
+            bottom = capsulePos.y + capsule.size.height,
+        ) to WardrobeSearchRect(
             left = endLeft,
             top = endTop,
             right = endLeft + collapsedWidthPx,
             bottom = endTop + capsuleHeightPx,
-        ),
-        progress,
-    )
+        )
+    } else {
+        null
+    }
+    if (measuredRects != null && measuredRects != lastRects) {
+        SideEffect { lastRects = measuredRects }
+    }
+    val (startRect, endRect) = measuredRects ?: lastRects ?: return
+    val rect = wardrobeSearchRectLerp(startRect, endRect, progress)
     val iconSize = WenwenTokens.Wardrobe.searchIconExpandedSize +
         (WenwenTokens.Wardrobe.searchIconCollapsedSize -
             WenwenTokens.Wardrobe.searchIconExpandedSize) * progress
@@ -1097,11 +1112,13 @@ private fun WardrobeSearchFlightShell(
         Icon(
             painterResource(R.drawable.ic_search),
             contentDescription = null,
-            tint = if (progress >= 1f) {
-                colors.textPrimary
-            } else {
-                colors.textSecondary
-            },
+            // tint 与灰底尾段同区间连续插值（Issue #549），
+            // 落点不再一帧由灰变黑，展开起始反向同样连续。
+            tint = lerp(
+                colors.textSecondary,
+                colors.textPrimary,
+                wardrobeSearchIconTintFraction(progress),
+            ),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = iconLeft)
@@ -1128,8 +1145,75 @@ private fun WardrobeSearchFlightShell(
                     .padding(
                         start = iconLeft + iconSize +
                             WenwenTokens.Spacing.compactGap,
-                        end = WenwenTokens.Spacing.cardGap,
+                        // 有词预留清空钮位（Issue #549），文字可用
+                        // 宽与真输入框一致，交接不跳宽。
+                        end = if (query.isEmpty()) {
+                            WenwenTokens.Spacing.cardGap
+                        } else {
+                            WenwenTokens.Spacing.microGap +
+                                WenwenTokens.Spacing.minTouchTarget
+                        },
                     ),
+            )
+        }
+        // 清空钮视觉副本（Issue #549）：有词飞行中画，进度前
+        // 25% 淡出；不可点、无语义，落稳真输入框自己的清空钮
+        // 接管，交接不突然冒出。
+        val clearAlpha = wardrobeSearchClearAlpha(progress)
+        if (query.isNotEmpty() && clearAlpha > 0f) {
+            Icon(
+                painterResource(R.drawable.ic_skip),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(
+                        end = WenwenTokens.Spacing.microGap +
+                            (WenwenTokens.Spacing.minTouchTarget -
+                                WenwenTokens.Size.iconMedium) / 2,
+                    )
+                    .size(WenwenTokens.Size.iconMedium)
+                    .graphicsLayer { alpha = clearAlpha },
+            )
+        }
+    }
+    // 筛选钮单图标飞行（Issue #549）：飞行中只画一个无语义、
+    // 不可点的视觉副本，矩形从搜索行右格插值到标题行右格，
+    // 角标随整钮移动；静态两处只在端点画，不再双影交叉淡化。
+    if (progress < 1f) {
+        val gapPx = with(density) { WenwenTokens.Spacing.tinyGap.toPx() }
+        val startCenterY = (startRect.top + startRect.bottom) / 2f
+        val endCenterY = (endRect.top + endRect.bottom) / 2f
+        val filterRect = wardrobeSearchRectLerp(
+            WardrobeSearchRect(
+                left = startRect.right + gapPx,
+                top = startCenterY - slotPx / 2f,
+                right = startRect.right + gapPx + slotPx,
+                bottom = startCenterY + slotPx / 2f,
+            ),
+            WardrobeSearchRect(
+                left = endRect.right + (slotPx - collapsedWidthPx) / 2f,
+                top = endCenterY - slotPx / 2f,
+                right = endRect.right +
+                    (slotPx - collapsedWidthPx) / 2f + slotPx,
+                bottom = endCenterY + slotPx / 2f,
+            ),
+            progress,
+        )
+        Box(
+            modifier = Modifier.offset {
+                IntOffset(
+                    filterRect.left.roundToInt(),
+                    filterRect.top.roundToInt(),
+                )
+            },
+        ) {
+            WardrobeFilterIconButton(
+                appliedCount = appliedFilterCount,
+                onClick = {},
+                enabled = false,
+                interactive = false,
+                visualAlignment = Alignment.Center,
             )
         }
     }
@@ -1159,7 +1243,7 @@ private fun WardrobeHeader(
         modifier = Modifier.padding(horizontal = WenwenTokens.Header.sideMargin),
     ) {
         // 双格各 48x48dp 热区并排，展开态整段不占宽；左格留给
-        // 飞行胶囊落位，右格筛选图标随进度淡入。槽宽在 layout
+        // 飞行胶囊落位，右格筛选图标飞行承接、落稳静态画。槽宽在 layout
         // 阶段读进度 State，只 relayout 本槽不重组标题行（#544）。
         Box(
             modifier = Modifier.layout { measurable, constraints ->
@@ -1183,10 +1267,11 @@ private fun WardrobeHeader(
         ) {
             val searchCollapseProgress =
                 searchCollapseProgressState?.value ?: 0f
-            if (searchCollapseProgress > 0f) {
+            // 静态筛选钮只在收起端点画（Issue #549），飞行中由
+            // 飞行层单图标承接，不与搜索行筛选钮双影交叉淡化。
+            if (searchCollapseProgress >= 1f) {
                 Box(
-                    modifier = Modifier.align(Alignment.TopEnd)
-                        .graphicsLayer { alpha = searchCollapseProgress },
+                    modifier = Modifier.align(Alignment.TopEnd),
                 ) {
                     // 筛选圆钮在 48 格内居中，与飞入胶囊图标同中心线
                     // （胶囊高 40 居中、图标 24 中心在格心）；贴顶会
@@ -1213,20 +1298,28 @@ private fun WardrobeFilterIconButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     visualAlignment: Alignment = Alignment.TopCenter,
+    /** 飞行视觉副本（Issue #549）：不可点、不进语义树。 */
+    interactive: Boolean = true,
 ) {
     val colors = LocalWenwenColors.current
     val darkTheme = LocalWenwenDarkTheme.current
     Box(
         modifier = Modifier.size(WenwenTokens.Size.touchLarge)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = if (appliedCount > 0) {
-                    "筛选，已应用 $appliedCount 项"
+            .then(
+                if (interactive) {
+                    Modifier.clickable(enabled = enabled) { onClick() }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = if (appliedCount > 0) {
+                                "筛选，已应用 $appliedCount 项"
+                            } else {
+                                "筛选"
+                            }
+                        }
                 } else {
-                    "筛选"
-                }
-            },
+                    Modifier
+                },
+            ),
         contentAlignment = visualAlignment,
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
@@ -1268,7 +1361,7 @@ private fun WardrobeFilterIconButton(
  * 顶部展开态一行（Issue #361/#255）：搜索胶囊加筛选钮，条件
  * 全部进底部抽屉。行高 48dp 随收起进度收到 0，胶囊高 40 全
  * 胶囊圆角 20、图标 20、灰底登记 alpha；展开落稳才挂真输入
- * 框，飞行途中整行让位给根层飞行壳，只留筛选钮淡出。筛选
+ * 框，飞行途中整行让位给根层飞行壳，筛选钮单图标飞行。筛选
  * 已选胶囊行在网格内常驻不联动。
  */
 @Composable
@@ -1286,7 +1379,7 @@ private fun WardrobeSearchAndFilters(
 ) {
     val colors = LocalWenwenColors.current
     // 行高在 layout 阶段读进度 State（Issue #544），只 relayout
-    // 本行；内层小子树读进度切真输入框与筛选钮淡出。
+    // 本行；内层小子树读进度切真输入框与筛选钮端点。
     val collapseProgress = collapseProgressState?.value ?: 0f
     Box(
         modifier = modifier.fillMaxWidth()
@@ -1436,14 +1529,18 @@ private fun WardrobeSearchAndFilters(
                         }
                     }
                 }
-                if (collapseProgress < 1f) Box(
-                    modifier = Modifier.graphicsLayer { alpha = 1f - collapseProgress },
-                ) {
+                // 静态筛选钮只在展开端点画（Issue #549），飞行中
+                // 由飞行层单图标承接；占位恒留，胶囊宽不跳。
+                if (collapseProgress == 0f) {
                     WardrobeFilterIconButton(
                         appliedCount = appliedFilterCount,
                         onClick = onFilterClick,
                         enabled = enabled,
                         visualAlignment = Alignment.Center,
+                    )
+                } else {
+                    Spacer(
+                        Modifier.size(WenwenTokens.Size.touchLarge),
                     )
                 }
             }
