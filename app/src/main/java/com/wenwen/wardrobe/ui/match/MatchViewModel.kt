@@ -95,3 +95,25 @@ fun saveNoRequestNotice(stateBeforeBegin: MatchSaveState): String =
         is MatchSaveState.Saving -> "正在收藏，稍等一下。"
         else -> "先选一件单品，再收藏搭配。"
     }
+
+/**
+ * 锁定/解锁统一命令（Issue #550）：扇形滑选、卡角标点按、
+ * 空位角标、读屏自定义动作共用同一入口，显式按当前锁态
+ * 派发目标值，不靠调用方猜测。空部位（非亲手留空）先选
+ * 一件再锁定；保存中 setLocked 拒绝并如实提示。返回文案
+ * 走顶部浮层，与今日长按切换同口径一步反馈。
+ */
+fun toggleMatchLockNotice(controller: MatchController, slot: MatchSlot): String {
+    val item = controller.itemOf(slot)
+    return when {
+        item == null && !controller.isExplicitEmpty(slot) ->
+            "${slot.label}还没有单品，先选一件再锁定。"
+        controller.isLocked(slot) &&
+            controller.setLocked(slot, locked = false) ->
+            "已解锁${slot.label}，洗牌和 AI 补全可以换它。"
+        !controller.isLocked(slot) &&
+            controller.setLocked(slot, locked = true) ->
+            "已锁定${slot.label}，洗牌和 AI 补全不会动它，点锁角标可解锁。"
+        else -> "${slot.label}暂时改不了锁定，正在收藏时稍等一下再试。"
+    }
+}

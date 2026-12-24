@@ -91,8 +91,17 @@ fun ItemSelectorScreen(
     targetSlotLabel: String = "上衣",
     lockedItemIds: Set<String> = emptySet(),
     initialSelectedId: String? = null,
-    /** 目标部位已锁定：选择和提交都拒绝，锁定部位不动。 */
+    /** 目标部位已锁定：只防自动改，亲手换/留空/AI 挑放行（Issue #441）。 */
     targetLocked: Boolean = false,
+    /**
+     * 锁态开关（Issue #550）：参数是期望的新锁态，返回宿主
+     * 是否接受；宿主 MatchController 是锁态唯一权威，本页
+     * 只按 targetLocked 参数显示，不另存副本。缺省不显示
+     * 开关行（非搭配上下文）。
+     */
+    onToggleTargetLock: ((Boolean) -> Boolean)? = null,
+    /** 目标部位当前可否上锁（已选单品或亲手留空）；不可时开关行明说原因。 */
+    targetLockAvailable: Boolean = true,
     filters: List<SelectorFilter> = listOf(SelectorFilter("全部")),
     isDemo: Boolean = false,
     /** 提交前复查用的最新单品表，默认用当前列表。 */
@@ -186,6 +195,8 @@ fun ItemSelectorScreen(
     }
     @Suppress("UNUSED_EXPRESSION") snapshot
     var submitError by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
+    var lockNotice by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
+    var lockNoticeSeq by remember(targetSlotLabel) { mutableStateOf(0) }
     var aiPickReason by remember(targetSlotLabel) { mutableStateOf<String?>(null) }
 
     Column(
@@ -206,6 +217,27 @@ fun ItemSelectorScreen(
             onBack = onBack,
             isDemo = isDemo,
         )
+        if (onToggleTargetLock != null) {
+            SelectorLockRow(
+                targetSlotLabel = targetSlotLabel,
+                locked = targetLocked,
+                available = targetLockAvailable,
+                onToggle = {
+                    val desired = !targetLocked
+                    if (onToggleTargetLock(desired)) {
+                        lockNotice = if (desired) {
+                            "已锁定$targetSlotLabel，洗牌和 AI 补全不会动它，点锁角标可解锁。"
+                        } else {
+                            "已解锁$targetSlotLabel，洗牌和 AI 补全可以换它。"
+                        }
+                        lockNoticeSeq++
+                        submitError = null
+                    } else {
+                        submitError = "锁定没改成，搭配没变，正在收藏时稍等一下再试"
+                    }
+                },
+            )
+        }
         SearchField(
             query = controller.query,
             onQueryChange = { controller.updateQuery(it); bump() },
@@ -412,8 +444,9 @@ fun ItemSelectorScreen(
                 }
             }
         }
-        // 提交错误走顶部浮层（#547），状态行只留引导句。
+        // 提交错误与锁态结果走顶部浮层（#547/#550），状态行只留引导句。
         ForwardTopNotice(text = submitError, kind = TopNoticeKind.ERROR)
+        ForwardTopNotice(text = lockNotice, key = lockNoticeSeq)
         SelectorStatusText(controller.statusMessage)
         SelectorPrimaryButton(
             text = "就换这件",
@@ -428,6 +461,80 @@ fun ItemSelectorScreen(
             },
         )
     }
+}
+
+/**
+ * 选择器锁态行（Issue #550）：标题行下独立一行，左状态右
+ * 动作，整行 44dp 热区；已锁定可直接解锁，未锁定可上锁，
+ * 不必退回搭配页长按扇形。部位还没选单品时明说选好后
+ * 才能锁定，不给点了必失败的假开关。
+ */
+@Composable
+private fun SelectorLockRow(
+    targetSlotLabel: String,
+    locked: Boolean,
+    available: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val canToggle = locked || available
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = WenwenTokens.Spacing.minTouchTarget)
+            .clip(WenwenTokens.Radius.smallSurface)
+            .background(colors.surface)
+            .then(
+                if (canToggle) {
+                    Modifier.clickable(role = Role.Button, onClick = onToggle)
+                } else {
+                    Modifier
+                },
+            )
+            .semantics {
+                contentDescription = when {
+                    locked -> "$targetSlotLabel 已锁定，只防自动改，点按解锁"
+                    available -> "$targetSlotLabel 未锁定，点按锁定"
+                    else -> "$targetSlotLabel 还没选单品，选好提交后才能锁定"
+                }
+            }
+            .padding(horizontal = WenwenTokens.Spacing.contentGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(
+                if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open,
+            ),
+            contentDescription = null,
+            tint = if (locked) colors.accentPink else colors.textSecondary,
+            modifier = Modifier.size(WenwenTokens.Size.iconSmall),
+        )
+        Spacer(Modifier.size(WenwenTokens.Spacing.compactGap))
+        Text(
+            when {
+                locked -> "$targetSlotLabel 已锁定 · 只防自动改"
+                available -> "$targetSlotLabel 未锁定"
+                else -> "$targetSlotLabel 还没选，选好后才能锁定"
+            },
+            style = WenwenTokens.Typography.caption
+                .scaledContent(LocalContentFontScale.current),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (canToggle) {
+            Text(
+                if (locked) "解锁" else "锁定",
+                style = WenwenTokens.Typography.caption.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ).scaledContent(LocalContentFontScale.current),
+                color = colors.accentPink,
+                maxLines = 1,
+            )
+        }
+    }
+    Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
 }
 
 /**

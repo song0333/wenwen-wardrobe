@@ -755,7 +755,7 @@ object WenwenTokens {
         val slotRowCompactHeight: Dp = 58.dp // 配饰空位与不适用行高
         val slotThumbSize: Dp = 52.dp       // 部位行单品图边长，圆角取 Radius.smallSurface 12
         val slotThumbCompactSize: Dp = 44.dp // 紧凑行单品图边长，不是触摸下限不套 minTouchTarget
-        val lockButtonSize: Dp = 34.dp      // 锁定圆钮直径，热区取 Size.touchLarge 48
+        val lockBadgeSize: Dp = 34.dp       // 锁定角标视觉直径，点按解锁热区取 Size.touchLarge 48（Issue #550）
         val lockBorderWidth: Dp = 1.5.dp    // 锁定态锁钮描边宽，未锁 1.dp 发丝线例外
         val lockIconSize: Dp = 22.dp        // 锁图标本体
         val saveIconSize: Dp = 17.dp        // 保存搭配按钮书签图标本体
@@ -812,7 +812,7 @@ object WenwenTokens {
         val itemTextGap: Dp = 1.dp          // 单品名到详情间隔，非发丝线
         val itemThumbHeight: Dp = 70.dp     // 单品条图高，圆角取 Radius.smallSurface 12
         val itemShadowElevation: Dp = 3.dp  // 单品卡阴影高度，透明度取 Alpha.itemShadow
-        val lockBadgeSize: Dp = 16.dp       // 单品条锁定角标直径，只显示不可点（Issue #536）
+        val lockBadgeSize: Dp = 16.dp       // 单品条锁定角标视觉直径，点按解锁热区取 minTouchTarget 44（Issue #550）
         val lockBadgeIconSize: Dp = 11.dp   // 锁定角标锁图标本体
         val selectedBorderWidth: Dp = 2.dp  // 单品条选中描边宽，表选中与锁角标分工（Issue #536）
         val longPressCancelDistance: Dp = 8.dp // 长按横移取消阈值，超了转卡片横滑（Issue #536）
