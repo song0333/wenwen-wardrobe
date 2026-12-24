@@ -146,9 +146,12 @@ class LazyListBaselineTest {
 
     @Test fun wiredCollectionScreensUseLazyColumn() {
         val root = uiSourceRoot()
-        // 192b 已接线：收藏、喜欢是无界整套集合，走 WenwenLazyColumn 稳定业务 key。
+        // 心动搭配是无界整套集合，走双列瀑布流稳定业务 key（Issue #523）。
         val wired = mapOf(
-            "myoutfits/MyOutfitsScreen.kt" to listOf("WenwenLazyColumn", "\"header:my-outfits\""),
+            "myoutfits/MyOutfitsScreen.kt" to listOf(
+                "LazyVerticalStaggeredGrid", "StaggeredGridCells.Fixed(2)",
+                "\"outfit:${'$'}{segment.name}:${'$'}{it.id}\"",
+            ),
             // 234 待确认总览是无界队列，走 WenwenLazyColumn 稳定业务 key。
             "flowimport/PendingConfirmScreen.kt" to listOf("WenwenLazyColumn", "WenwenLazyContentType.PENDING_ROW"),
         )

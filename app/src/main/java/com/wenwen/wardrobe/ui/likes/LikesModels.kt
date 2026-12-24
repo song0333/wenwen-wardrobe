@@ -2,6 +2,7 @@ package com.wenwen.wardrobe.ui.likes
 
 import androidx.annotation.DrawableRes
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
@@ -55,7 +56,11 @@ fun Outfit.toLikeEntry(itemsById: Map<String, WardrobeItem>): LikeEntry {
         name = name,
         itemNames = present.joinToString(" · ") { it.name },
         hasMissingItem = present.size != itemIds.size,
+        // 封面回退与收藏同口径（Issue #523）：试穿图、外套图、首件有图。
         photoHash = tryOnPhotoHash?.takeIf { it.isNotBlank() }
+            ?: present.firstOrNull {
+                it.category == Category.OUTERWEAR && it.photoHash.isNotBlank()
+            }?.photoHash
             ?: present.firstNotNullOfOrNull { it.photoHash.takeIf { hash -> hash.isNotBlank() } },
         dateLabel = likeDateLabel(updatedAt),
         items = present.take(4).map { item ->
