@@ -625,8 +625,6 @@ private fun ShuffleDeck(
                             )
                             viewModel.bumpVersion()
                             locked
-                        } else {
-                            null
                         }
                     },
                     liked = controller.currentLiked,
