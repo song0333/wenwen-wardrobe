@@ -578,8 +578,9 @@ private fun MatchBuilderSection(
                 FanAction.LOCK -> when {
                     item == null && !controller.isExplicitEmpty(slot) ->
                         "${slot.label}还没有单品，先选一件再锁定。"
-                    controller.isLocked(slot) ->
-                        "${slot.label}已锁定，洗牌和 AI 补全不会动它。"
+                    controller.isLocked(slot) &&
+                        controller.setLocked(slot, locked = false) ->
+                        "已解锁${slot.label}，洗牌和 AI 补全可以换它。"
                     controller.setLocked(slot, locked = true) ->
                         "已锁定${slot.label}，洗牌和 AI 补全不会动它。"
                     else -> "${slot.label}暂时锁不上，再试一次。"
@@ -1356,11 +1357,7 @@ private fun BandItemCard(
                 if (isCurrent) {
                     customActions = FanAction.entries.map { action ->
                         CustomAccessibilityAction(
-                            if (action == FanAction.LOCK && locked) {
-                                "已锁定"
-                            } else {
-                                action.label
-                            },
+                            action.displayLabel(locked),
                         ) {
                             onFanAction(action)
                             true

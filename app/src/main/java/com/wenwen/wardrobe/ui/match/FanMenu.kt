@@ -102,6 +102,10 @@ enum class FanAction(val label: String) {
     SKIP("不穿"),
 }
 
+/** 扇形动作展示文案（Issue #539）：已锁定时锁定项改「解锁」。 */
+fun FanAction.displayLabel(locked: Boolean): String =
+    if (this == FanAction.LOCK && locked) "解锁" else label
+
 /** 扇形朝向：锚点上方展开或下方展开（顶部部位朝下防出屏）。 */
 enum class FanDirection { UP, DOWN }
 
@@ -444,7 +448,7 @@ fun fanSessionAccepts(currentSessionId: Long?, nextSessionId: Long): Boolean =
 
 private fun FanAction.iconRes(locked: Boolean): Int = when (this) {
     FanAction.REPLACE -> R.drawable.ic_replace
-    FanAction.LOCK -> if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open
+    FanAction.LOCK -> if (locked) R.drawable.ic_lock_open else R.drawable.ic_lock
     FanAction.AROUND -> R.drawable.ic_ai_sparkle
     FanAction.SKIP -> R.drawable.ic_skip
 }
@@ -667,7 +671,7 @@ private fun FanMenuOverlayContent(
             .clearAndSetSemantics {
                 contentDescription = buildString {
                     append("扇形菜单，滑选动作，松手执行，滑回中心取消")
-                    state.highlighted?.let { append("，当前高亮${it.label}") }
+                    state.highlighted?.let { append("，当前高亮${it.displayLabel(locked)}") }
                 }
             },
     ) {
@@ -894,7 +898,7 @@ private fun FanMenuOverlayContent(
                     ),
             ) {
                 Text(
-                    if (action == FanAction.LOCK && locked) "已锁定" else action.label,
+                    action.displayLabel(locked),
                     style = WenwenTokens.Typography.caption.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),

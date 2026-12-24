@@ -8,6 +8,7 @@ import com.wenwen.wardrobe.ui.match.FanGeometry
 import com.wenwen.wardrobe.ui.match.FanPhase
 import com.wenwen.wardrobe.ui.match.fanPhaseAt
 import com.wenwen.wardrobe.ui.match.fanSessionAccepts
+import com.wenwen.wardrobe.ui.match.displayLabel
 import com.wenwen.wardrobe.ui.match.fanShouldExecute
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.match.MatchController
@@ -368,6 +369,19 @@ class MatchFan520Test {
         assertTrue(controller.setLocked(MatchSlot.BOTTOM, locked = true))
         assertTrue(controller.setLocked(MatchSlot.BOTTOM, locked = true))
         assertTrue(controller.isLocked(MatchSlot.BOTTOM))
+    }
+
+    @Test fun fanLockLabelFlipsToUnlockWhenLocked() {
+        // Issue #539：已锁定时扇形锁定项改「解锁」，未锁定保持「锁定」。
+        assertEquals("锁定", FanAction.LOCK.displayLabel(locked = false))
+        assertEquals("解锁", FanAction.LOCK.displayLabel(locked = true))
+        assertEquals("换一件", FanAction.REPLACE.displayLabel(locked = true))
+        val controller = demoMatchController()
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertTrue(controller.setLocked(MatchSlot.TOP, locked = false))
+        assertFalse(controller.isLocked(MatchSlot.TOP))
+        assertTrue(controller.setLocked(MatchSlot.TOP, locked = true))
+        assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
     @Test fun emptySlotFanLockRejectedAndSkipIsExplicitEmpty() {

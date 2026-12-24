@@ -950,7 +950,7 @@
         "overlay"
       ],
       "origin": "issue-520",
-      "sha256": "7d63894f72abff4400734be866e28cd308461d4a0c0f8b5339bc4d2615136fbe",
+      "sha256": "d8838c27382ca2e200d29b1530592eb39593d0d1af2c3f890bb9c7496cc3ba83",
       "width": 361,
       "height": 800
     },
@@ -963,7 +963,7 @@
         "overlay"
       ],
       "origin": "issue-520",
-      "sha256": "a28fb9f46dcbb6132a57d5a1ab1d375536afd808a59bafe5d9c79a1b770a6e04",
+      "sha256": "6dfcd546667cf9b50ea4c0242afe90b1c4b8eea1596df419fe03ff2ecfc414b0",
       "width": 361,
       "height": 800
     },
