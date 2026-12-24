@@ -28,6 +28,8 @@ import com.wenwen.wardrobe.domain.model.TagParamField
 class WardrobeViewModel(
     initialSearchCollapsed: Boolean,
     entries: List<WardrobeEntry>,
+    /** 只有截图注入中间帧进度时非空（Issue #549），生产恒 null。 */
+    initialSearchProgress: Float? = null,
 ) {
 
     /** 筛选派生控制器，保存态是唯一真源，Screen 每轮按它同步。 */
@@ -51,7 +53,8 @@ class WardrobeViewModel(
     // 搜索胶囊完整版（Issue #255）：目标进度由网格真实位置驱动，
     // 显示进度经临界阻尼弹簧跟随；状态只在本页，不进保存态。
     var searchTargetProgress by mutableFloatStateOf(
-        if (initialSearchCollapsed) 1f else 0f,
+        initialSearchProgress?.coerceIn(0f, 1f)
+            ?: if (initialSearchCollapsed) 1f else 0f,
     )
 
     /**
@@ -60,7 +63,8 @@ class WardrobeViewModel(
      * 逐帧不连带整页重组。写入只走 Screen 的 Animatable 收集器。
      */
     private val collapseProgressMutable = mutableFloatStateOf(
-        if (initialSearchCollapsed) 1f else 0f,
+        initialSearchProgress?.coerceIn(0f, 1f)
+            ?: if (initialSearchCollapsed) 1f else 0f,
     )
     val collapseProgressState: State<Float> = collapseProgressMutable
     var collapseProgress by collapseProgressMutable

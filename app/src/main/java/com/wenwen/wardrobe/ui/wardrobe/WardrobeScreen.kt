@@ -206,6 +206,8 @@ fun WardrobeScreen(
     reduceMotion: Boolean = false,
     /** 只有 Preview/截图显式注入收起态时为 true，生产恒 false。 */
     initialSearchCollapsed: Boolean = false,
+    /** 只有截图注入中间帧进度时非空（Issue #549），生产恒 null。 */
+    initialSearchProgress: Float? = null,
     /**
      * 衣橱到详情共享转场上下文（Issue #390）：宿主在衣橱 Tab 内
      * 传入，网格图片挂共享 modifier；为空时不挂，静态布局不变。
@@ -247,7 +249,7 @@ fun WardrobeScreen(
     val sort = WardrobeSort.entries.firstOrNull { it.name == sortName }
         ?: WardrobeSort.RECENT
     val viewModel = remember {
-        WardrobeViewModel(initialSearchCollapsed, entries)
+        WardrobeViewModel(initialSearchCollapsed, entries, initialSearchProgress)
     }
     val controller = viewModel.controller
     // Room 发射换数据不重建控制器；保存态是唯一真源，控制器每轮按它派生，
@@ -277,7 +279,10 @@ fun WardrobeScreen(
     // 直接写 Animatable，每目标变化不再重启 LaunchedEffect；甩动
     // 初速度在目标变更前登记、收集器消费一次。reduce-motion 直切。
     val collapseAnimatable = remember {
-        Animatable(if (initialSearchCollapsed) 1f else 0f)
+        Animatable(
+            initialSearchProgress?.coerceIn(0f, 1f)
+                ?: if (initialSearchCollapsed) 1f else 0f,
+        )
     }
     LaunchedEffect(collapseAnimatable) {
         snapshotFlow { collapseAnimatable.value }.collect { value ->
