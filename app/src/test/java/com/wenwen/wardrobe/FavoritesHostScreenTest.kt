@@ -197,7 +197,9 @@ class FavoritesHostScreenTest {
         val outfits = FakeOutfitRepository(listOf(favoriteOutfit()))
         setHost(items, outfits)
         waitForText("我的搭配")
+        // 点卡进详情，详情里点试穿才进试穿页（Issue #523）
         composeRule.onNodeWithContentDescription("我的搭配").performClick()
+        composeRule.onNodeWithContentDescription("试穿，我的搭配").performClick()
         // 试穿页单线展示所选收藏套（Issue #525）：确认区加单品条，
         // 不拿今日搭配顶替，两件套不崩。
         waitForText("还没配置好，配好就能生成试穿图")
