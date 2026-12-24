@@ -1,6 +1,5 @@
 package com.wenwen.wardrobe.ui.myoutfits
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -38,11 +36,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +60,6 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
-import com.wenwen.wardrobe.ui.favorites.FavoriteItemThumb
 import com.wenwen.wardrobe.ui.favorites.FavoritesUiState
 import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.likes.LikesUiState
@@ -79,17 +73,6 @@ import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import java.io.File
 import kotlin.math.abs
-
-/** 统一卡数据：收藏与喜欢映射到同一形态，数据双列表不合并（Issue #294）。 */
-private data class SavedOutfitCardData(
-    val id: String,
-    val name: String,
-    val dateLabel: String?,
-    val coverPhotoHash: String?,
-    @DrawableRes val coverImageRes: Int?,
-    val items: List<FavoriteItemThumb>,
-    val hasMissingItem: Boolean,
-)
 
 /**
  * 心动搭配（Issue #523，原搭配收藏改名）：二级标题降档与返回对齐，
@@ -127,56 +110,23 @@ fun MyOutfitsScreen(
     photoFileFor: (String) -> File? = { null },
 ) {
     val colors = LocalWenwenColors.current
-    val favoriteCount = when (favoritesState) {
-        is FavoritesUiState.Content -> favoritesState.entries.size
-        FavoritesUiState.Empty -> 0
-        else -> null
-    }
-    val likeCount = when (likesState) {
-        is LikesUiState.Content -> likesState.entries.size
-        LikesUiState.Empty -> 0
-        else -> null
-    }
-    val subtitle = if (favoriteCount != null && likeCount != null) {
-        "收藏 $favoriteCount 套 · 喜欢 $likeCount 套"
-    } else {
-        "收藏存好以后穿 · 喜欢是口味信号"
-    }
-    val cards: List<SavedOutfitCardData> = when (segment) {
-        SavedOutfitSegment.Favorites ->
-            (favoritesState as? FavoritesUiState.Content)?.entries.orEmpty().map { entry ->
-                SavedOutfitCardData(
-                    id = entry.id,
-                    name = entry.name,
-                    dateLabel = entry.dateLabel,
-                    coverPhotoHash = entry.coverPhotoHash,
-                    coverImageRes = entry.coverImageRes,
-                    items = entry.items,
-                    hasMissingItem = entry.hasMissingItem,
-                )
-            }
-        SavedOutfitSegment.Likes ->
-            (likesState as? LikesUiState.Content)?.entries.orEmpty().map { entry ->
-                SavedOutfitCardData(
-                    id = entry.outfitId,
-                    name = entry.name,
-                    dateLabel = entry.dateLabel.takeIf { it.isNotBlank() },
-                    coverPhotoHash = entry.photoHash,
-                    coverImageRes = entry.imageRes,
-                    items = entry.items,
-                    hasMissingItem = entry.hasMissingItem,
-                )
-            }
-    }
+    // 双分段状态迁 MyOutfitsViewModel（Issue #347）：Screen 无 key
+    // remember 持有，segment 留导航、数据与撤销留宿主，纯重构。
+    val viewModel = remember { MyOutfitsViewModel() }
+    val favoriteCount = viewModel.favoriteCount(favoritesState)
+    val likeCount = viewModel.likeCount(likesState)
+    val subtitle = viewModel.subtitle(favoriteCount, likeCount)
+    val cards = viewModel.cards(segment, favoritesState, likesState)
+    val removingIds = viewModel.removingIdsFor(
+        segment, removingFavoriteIds, removingLikeIds,
+    )
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // 双分段各自保留滚动位置，切分段不串（Issue #294 codex 讨论）。
-    val favoritesGridState = remember { LazyStaggeredGridState() }
-    val likesGridState = remember { LazyStaggeredGridState() }
-    // 详情/预览浮层：点卡详情带单品条，长按预览只有大图与动作。
-    var overlayId by remember(segment) { mutableStateOf<String?>(null) }
-    var overlayShowsItems by remember(segment) { mutableStateOf(false) }
-    val overlayCard = cards.firstOrNull { it.id == overlayId }
+    // 详情/预览浮层按 segment 独立持有（Issue #347，仿 #346 按
+    // remember key 分持有类）：切段重置、切回不复活，与拆分前
+    // remember(segment) 语义一致。
+    val overlayViewModel = remember(segment) { MyOutfitsOverlayViewModel() }
+    val overlayCard = overlayViewModel.overlayCard(cards)
     fun remove(card: SavedOutfitCardData) {
         when (segment) {
             SavedOutfitSegment.Favorites -> onRemoveFavorite(card.id)
@@ -184,7 +134,7 @@ fun MyOutfitsScreen(
         }
     }
     fun tryOn(card: SavedOutfitCardData) {
-        overlayId = null
+        overlayViewModel.dismiss()
         when (segment) {
             SavedOutfitSegment.Favorites -> onOpenFavorite(card.id)
             SavedOutfitSegment.Likes -> onOpenLike(card.id)
@@ -266,14 +216,12 @@ fun MyOutfitsScreen(
             onNavigate = onNavigate,
             onRetryFavorites = onRetryFavorites,
             onRetryLikes = onRetryLikes,
-            removeNotice = when (segment) {
-                SavedOutfitSegment.Favorites -> favoriteRemoveNotice
-                SavedOutfitSegment.Likes -> likeRemoveNotice
-            },
-            undoNotice = when (segment) {
-                SavedOutfitSegment.Favorites -> favoriteUndoNotice
-                SavedOutfitSegment.Likes -> likeUndoNotice
-            },
+            removeNotice = viewModel.removeNoticeFor(
+                segment, favoriteRemoveNotice, likeRemoveNotice,
+            ),
+            undoNotice = viewModel.undoNoticeFor(
+                segment, favoriteUndoNotice, likeUndoNotice,
+            ),
             onUndo = when (segment) {
                 SavedOutfitSegment.Favorites -> onUndoRemoveFavorite
                 SavedOutfitSegment.Likes -> onUndoRemoveLike
@@ -283,10 +231,7 @@ fun MyOutfitsScreen(
         // 定高，不随照片加载跳高，截图基准可复现。
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(2),
-            state = when (segment) {
-                SavedOutfitSegment.Favorites -> favoritesGridState
-                SavedOutfitSegment.Likes -> likesGridState
-            },
+            state = viewModel.gridStateFor(segment),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(
                 bottom = navigationBarBottom + WenwenTokens.BottomBar.contentBottomPadding,
@@ -304,17 +249,10 @@ fun MyOutfitsScreen(
                     segment = segment,
                     isDemo = isDemo,
                     photoFileFor = photoFileFor,
-                    removing = card.id in when (segment) {
-                        SavedOutfitSegment.Favorites -> removingFavoriteIds
-                        SavedOutfitSegment.Likes -> removingLikeIds
-                    },
-                    onOpenDetail = {
-                        overlayShowsItems = true
-                        overlayId = card.id
-                    },
+                    removing = card.id in removingIds,
+                    onOpenDetail = { overlayViewModel.openDetail(card.id) },
                     onLongPressPreview = {
-                        overlayShowsItems = false
-                        overlayId = card.id
+                        overlayViewModel.openPreview(card.id)
                     },
                     onRemove = { remove(card) },
                 )
@@ -325,17 +263,14 @@ fun MyOutfitsScreen(
         SavedOutfitOverlay(
             card = overlayCard,
             segment = segment,
-            showItems = overlayShowsItems,
+            showItems = overlayViewModel.overlayShowsItems,
             isDemo = isDemo,
             photoFileFor = photoFileFor,
-            removing = overlayCard.id in when (segment) {
-                SavedOutfitSegment.Favorites -> removingFavoriteIds
-                SavedOutfitSegment.Likes -> removingLikeIds
-            },
-            onDismiss = { overlayId = null },
+            removing = overlayCard.id in removingIds,
+            onDismiss = { overlayViewModel.dismiss() },
             onTryOn = { tryOn(overlayCard) },
             onRemove = {
-                overlayId = null
+                overlayViewModel.dismiss()
                 remove(overlayCard)
             },
         )
