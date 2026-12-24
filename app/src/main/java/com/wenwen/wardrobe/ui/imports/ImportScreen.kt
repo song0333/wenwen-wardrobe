@@ -63,6 +63,8 @@ import com.wenwen.wardrobe.ui.flowimport.MuseImportStage
 import com.wenwen.wardrobe.ui.flowimport.MuseImportState
 import com.wenwen.wardrobe.ui.flowimport.MuseImportSummary
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -103,7 +105,7 @@ fun ImportScreen(
     onDismissMuseSummary: (() -> Unit)? = null,
     /** 摘要弹窗去待确认：宿主已刷新队列，这里只通知跳转。 */
     onMuseSummaryGoPending: (() -> Unit)? = null,
-    /** 宿主导入汇总或失败提示，显示在底部状态行。 */
+    /** 宿主导入汇总或失败提示，走顶部浮层（#547）。 */
     notice: String? = null,
     /**
      * B 手动添加次级入口（Issue #299）：拍一张或从相册选一张，
@@ -130,6 +132,19 @@ fun ImportScreen(
         if (!museImporting) showMuseInterruptConfirm = false
     }
 
+    // 录入 notice 走顶部浮层（#547）：错误句 4 秒不丢，不推挤入口宫格。
+    ForwardTopNotice(
+        text = notice,
+        kind = if (notice?.let {
+                it.contains("失败") || it.contains("无法") ||
+                    it.contains("错误") || it.contains("没")
+            } == true
+        ) {
+            TopNoticeKind.ERROR
+        } else {
+            TopNoticeKind.INFO
+        },
+    )
     Column(
         modifier = modifier.fillMaxSize().background(colors.pageBackground)
             .windowInsetsPadding(
@@ -232,17 +247,6 @@ fun ImportScreen(
                         }
                     },
                 )
-                if (notice != null) {
-                    Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-                    Text(
-                        notice,
-                        style = WenwenTokens.Typography.captionRelaxed,
-                        color = colors.accentCamel,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 MuseImportRow(
                     importing = museImporting,

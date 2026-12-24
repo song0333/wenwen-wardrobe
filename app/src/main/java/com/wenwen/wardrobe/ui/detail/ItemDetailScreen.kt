@@ -80,6 +80,7 @@ import com.wenwen.wardrobe.ui.navigation.WenwenSharedTransition
 import com.wenwen.wardrobe.ui.navigation.rememberSharedItemBoundsModifier
 import com.wenwen.wardrobe.ui.navigation.rememberSharedItemImageModifier
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -170,6 +171,8 @@ fun ItemDetailScreen(
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var statusText by remember { mutableStateOf<String?>(null) }
+    // 纯结果提示走顶部浮层（#547），删底部胶囊与双偏移避让。
+    ForwardTopNotice(text = externalMessage ?: statusText)
     var showMore by remember { mutableStateOf(false) }
     var deleted by remember { mutableStateOf(false) }
     // 删除确认与撤销（信任批 P0-7，与编辑页一致）：点删除只弹确认，
@@ -605,24 +608,6 @@ fun ItemDetailScreen(
                     }
                 }
             }
-        }
-        (externalMessage ?: statusText)?.let { text ->
-            Text(
-                text,
-                style = WenwenTokens.Typography.captionDense,
-                color = colors.onChipSelected,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(
-                        bottom = navigationBarBottom +
-                            if (pendingUndoPhoto != null) WenwenTokens.ItemDetail.statusBottomOffsetWithUndo else WenwenTokens.ItemDetail.statusBottomOffset,
-                    )
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.chipSelected)
-                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.inlineGap)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
         }
         if (showMore) {
             Column(

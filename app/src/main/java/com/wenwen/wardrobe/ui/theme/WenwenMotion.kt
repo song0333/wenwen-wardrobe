@@ -103,6 +103,11 @@ object WenwenMotion {
         else -> tween(durationMillis = WenwenTokens.Motion.durationFeedback)
     }
 
+    /** 顶部浮层滑入滑出（Issue #547）：退场倒放入场同 spec。 */
+    fun noticeSlideSpec(scheme: MotionScheme): FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
+        if (USE_SCHEME_SPECS) scheme.fastSpatialSpec()
+        else tween(durationMillis = WenwenTokens.Motion.durationFeedback)
+
     // ---------- 组件特定时长（#385 语义裁决，数值曲线零变化） ----------
     // 以下 spec 不映射 MotionScheme 预设数值，保留已验基线；
     // 统一经本层取用是为了清零页面散写时长与曲线。

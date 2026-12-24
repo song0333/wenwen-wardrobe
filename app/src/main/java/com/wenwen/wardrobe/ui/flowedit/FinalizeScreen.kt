@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.ui.components.DemoBadge
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import androidx.compose.foundation.Image
@@ -51,7 +52,6 @@ import com.wenwen.wardrobe.ui.flowimport.FlowChip
 import com.wenwen.wardrobe.ui.flowimport.FlowMessageCard
 import com.wenwen.wardrobe.ui.flowimport.FlowPrimaryButton
 import com.wenwen.wardrobe.ui.flowimport.FlowSecondaryButton
-import com.wenwen.wardrobe.ui.flowimport.FlowStatusText
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
@@ -454,7 +454,7 @@ private fun FinalizeContent(
         } else {
             Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         }
-        FlowStatusText(text = controller.message)
+        ForwardTopNoticeAuto(controller.message)
         if (controller.confirmed) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget)

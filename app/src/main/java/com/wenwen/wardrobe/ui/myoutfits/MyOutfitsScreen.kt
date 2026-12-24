@@ -36,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,6 +68,9 @@ import com.wenwen.wardrobe.ui.likes.demoLikeEntries
 import com.wenwen.wardrobe.ui.navigation.SavedOutfitSegment
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.notice.LocalTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -138,6 +142,29 @@ fun MyOutfitsScreen(
         when (segment) {
             SavedOutfitSegment.Favorites -> onOpenFavorite(card.id)
             SavedOutfitSegment.Likes -> onOpenLike(card.id)
+        }
+    }
+    // 失败句与撤销条走顶部浮层（#547），瀑布流不再被推挤。
+    ForwardTopNotice(
+        text = viewModel.removeNoticeFor(
+            segment, favoriteRemoveNotice, likeRemoveNotice,
+        ),
+        kind = TopNoticeKind.ERROR,
+    )
+    val topNotice = LocalTopNotice.current
+    val undoText = viewModel.undoNoticeFor(
+        segment, favoriteUndoNotice, likeUndoNotice,
+    )
+    LaunchedEffect(undoText, segment) {
+        if (!undoText.isNullOrBlank()) {
+            topNotice.show(
+                undoText,
+                actionLabel = "撤销",
+                onAction = when (segment) {
+                    SavedOutfitSegment.Favorites -> onUndoRemoveFavorite
+                    SavedOutfitSegment.Likes -> onUndoRemoveLike
+                },
+            )
         }
     }
     Column(
@@ -216,16 +243,6 @@ fun MyOutfitsScreen(
             onNavigate = onNavigate,
             onRetryFavorites = onRetryFavorites,
             onRetryLikes = onRetryLikes,
-            removeNotice = viewModel.removeNoticeFor(
-                segment, favoriteRemoveNotice, likeRemoveNotice,
-            ),
-            undoNotice = viewModel.undoNoticeFor(
-                segment, favoriteUndoNotice, likeUndoNotice,
-            ),
-            onUndo = when (segment) {
-                SavedOutfitSegment.Favorites -> onUndoRemoveFavorite
-                SavedOutfitSegment.Likes -> onUndoRemoveLike
-            },
         )
         // 双列错落瀑布流（Issue #523）：封面宽高比按搭配 id 确定性
         // 定高，不随照片加载跳高，截图基准可复现。
@@ -321,49 +338,8 @@ private fun SegmentHeader(
     onNavigate: (WenwenRoute) -> Unit,
     onRetryFavorites: () -> Unit,
     onRetryLikes: () -> Unit,
-    removeNotice: String?,
-    undoNotice: String?,
-    onUndo: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    removeNotice?.let { notice ->
-        Text(
-            notice,
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(bottom = WenwenTokens.Spacing.cardGap),
-        )
-    }
-    undoNotice?.let { notice ->
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = WenwenTokens.Spacing.cardGap)
-                .clip(WenwenTokens.Radius.smallSurface).background(colors.surface)
-                .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.inlineGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                notice,
-                style = WenwenTokens.Typography.caption,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                Modifier.heightIn(min = WenwenTokens.Spacing.minTouchTarget)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .clickable { onUndo() }
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = when (segment) {
-                            SavedOutfitSegment.Favorites -> "撤销移除收藏"
-                            SavedOutfitSegment.Likes -> "撤销移除喜欢"
-                        }
-                    }
-                    .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.cardGap),
-            ) {
-                Text("撤销", style = WenwenTokens.Typography.label, color = colors.accentCamel)
-            }
-        }
-    }
     when (segment) {
         SavedOutfitSegment.Favorites -> when (favoritesState) {
             FavoritesUiState.Loading -> LoadingRow("正在读取收藏")

@@ -169,47 +169,6 @@ fun TryOnNotificationAskDialog(
     )
 }
 
-/**
- * 回 App 就绪横幅（Issue #446）：未查看完成结果在非试穿页顶部
- * 展示一次，点开直达上身，关掉只留入口红点。宿主与截图证据
- * 共用同一组件。
- */
-@Composable
-fun TryOnReadyBanner(
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.iconBackground)
-            .clickable { onOpen() }
-            .padding(
-                horizontal = WenwenTokens.Spacing.cardGap,
-                vertical = WenwenTokens.Spacing.compactGap,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "试穿图好了，点开看上身效果",
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "知道了",
-            style = WenwenTokens.Typography.caption,
-            color = colors.textSecondary,
-            modifier = Modifier
-                .clickable { onDismiss() }
-                .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.tinyGap),
-        )
-    }
-}
-
 /** 权限说明弹窗整屏证据形态（361x800 截图用）：标题、正文、双按钮。 */
 @Composable
 fun TryOnNotificationAskScreenshotContent(

@@ -57,6 +57,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.layout.wenwenScrollableContent
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
@@ -410,7 +412,9 @@ fun ItemSelectorScreen(
                 }
             }
         }
-        SelectorStatusText(submitError ?: controller.statusMessage)
+        // 提交错误走顶部浮层（#547），状态行只留引导句。
+        ForwardTopNotice(text = submitError, kind = TopNoticeKind.ERROR)
+        SelectorStatusText(controller.statusMessage)
         SelectorPrimaryButton(
             text = "就换这件",
             // 加载/失败状态不许提交旧选择，候选池须来自当前成功加载的数据

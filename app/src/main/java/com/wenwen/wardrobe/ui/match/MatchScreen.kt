@@ -91,6 +91,8 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -185,7 +187,7 @@ fun MatchScreen(
         val request = controller.beginSave()
         when {
             request != null -> {
-                viewModel.notice = null
+                viewModel.showNotice(null)
                 viewModel.bumpVersion()
                 scope.launch {
                     val result = try {
@@ -198,7 +200,7 @@ fun MatchScreen(
                             "保存失败，当前选择还在，可以再试一次。",
                         )
                     }
-                    viewModel.notice = when (result) {
+                    viewModel.showNotice(when (result) {
                         is SaveOutfitResult.Success ->
                             when (controller.completeSave(request)) {
                                 MatchSaveCompletion.MATCHED ->
@@ -213,11 +215,11 @@ fun MatchScreen(
                             } else {
                                 viewModel.notice
                             }
-                    }
+                    })
                     viewModel.bumpVersion()
                 }
             }
-            else -> viewModel.notice = saveNoRequestNotice(saveState)
+            else -> viewModel.showNotice(saveNoRequestNotice(saveState))
         }
         viewModel.bumpVersion()
     }
@@ -239,17 +241,30 @@ fun MatchScreen(
                 false
             }
             viewModel.unfavoriting = false
-            viewModel.notice = if (removed &&
+            viewModel.showNotice(if (removed &&
                 controller.clearSavedAfterUnfavorite(saved.outfitId)
             ) {
                 "已取消收藏。"
             } else {
                 "取消收藏没成功，这套还在收藏里，可以再试一次。"
-            }
+            })
             viewModel.bumpVersion()
         }
     }
 
+    // 搭配 notice 走顶部浮层统一通道（#547），不占布局。
+    ForwardTopNotice(
+        text = viewModel.notice,
+        kind = if (viewModel.notice?.let {
+                it.contains("失败") || it.contains("没成功")
+            } == true
+        ) {
+            TopNoticeKind.ERROR
+        } else {
+            TopNoticeKind.INFO
+        },
+        key = viewModel.noticeSeq,
+    )
     val builderVisible = state is MatchUiState.Content ||
         (state is MatchUiState.Error && controller.selectedCount > 0)
     val navigationBarBottom =
@@ -276,33 +291,24 @@ fun MatchScreen(
             canShuffle = controller.canShuffleUnlocked,
             onAiCompleteClick = {
                 if (viewModel.unfavoriting) {
-                    viewModel.notice = "正在收藏，稍等一下再补全。"
+                    viewModel.showNotice("正在收藏，稍等一下再补全。")
                 } else {
-                    viewModel.notice = completeNotice(controller.aiComplete())
+                    viewModel.showNotice(completeNotice(controller.aiComplete()))
                 }
                 viewModel.bumpVersion()
             },
             onShuffleClick = {
-                viewModel.notice = shuffleUnlockedNotice(
-                    controller,
-                    saving = viewModel.unfavoriting ||
-                        controller.saveState is MatchSaveState.Saving,
+                viewModel.showNotice(
+                    shuffleUnlockedNotice(
+                        controller,
+                        saving = viewModel.unfavoriting ||
+                            controller.saveState is MatchSaveState.Saving,
+                    ),
                 )
                 viewModel.bumpVersion()
             },
             onFavoriteClick = { onFavoriteClick() },
         )
-        if (!builderVisible && viewModel.notice != null) {
-            Text(
-                viewModel.notice.orEmpty(),
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = WenwenTokens.Spacing.tinyGap)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
         Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         when (state) {
             MatchUiState.Loading -> Column(
@@ -339,11 +345,10 @@ fun MatchScreen(
                     MatchBuilderSection(
                         controller = controller,
                         isDemo = isDemo,
-                        notice = viewModel.notice,
                         busy = viewModel.unfavoriting,
                         fanHintSeen = fanHintSeen,
                         rootSizePx = rootSizePx,
-                        onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
+                        onNotice = { viewModel.showNotice(it); viewModel.bumpVersion() },
                         onFanStateChange = { next ->
                             // 新按压覆盖旧收回动画：旧 session 的
                             // 迟到更新与清理不许盖掉新会话（#534）。
@@ -390,11 +395,10 @@ fun MatchScreen(
                 MatchBuilderSection(
                     controller = controller,
                     isDemo = isDemo,
-                    notice = viewModel.notice,
                     busy = viewModel.unfavoriting,
                     fanHintSeen = fanHintSeen,
                     rootSizePx = rootSizePx,
-                    onNotice = { viewModel.notice = it; viewModel.bumpVersion() },
+                    onNotice = { viewModel.showNotice(it); viewModel.bumpVersion() },
                     onFanStateChange = { next ->
                         // 新按压覆盖旧收回动画：旧 session 的
                         // 迟到更新与清理不许盖掉新会话（#534）。
@@ -522,7 +526,7 @@ private fun HeaderIconButton(
 }
 
 /**
- * 搭配构建区（Issue #520）：首次轻提示、五部位带、提示行、
+ * 搭配构建区（Issue #520）：首次轻提示、五部位带、
  * 共几件摘要与底部唯一主按钮「试穿这套」。五带纵向滚动保留，
  * 361x800 首屏五带全露，140% 字体与小屏靠滚动不硬挤。
  */
@@ -530,7 +534,6 @@ private fun HeaderIconButton(
 private fun MatchBuilderSection(
     controller: MatchController,
     isDemo: Boolean,
-    notice: String?,
     busy: Boolean = false,
     fanHintSeen: Boolean,
     rootSizePx: IntSize,
@@ -658,18 +661,6 @@ private fun MatchBuilderSection(
                     Spacer(Modifier.height(WenwenTokens.Match.bandGap))
                 }
             }
-        }
-        if (notice != null) {
-            Text(
-                notice,
-                style = WenwenTokens.Typography.caption
-                    .scaledContent(LocalContentFontScale.current),
-                color = colors.textSecondary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = WenwenTokens.Spacing.inlineGap)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
         }
         val missing = controller.emptySlots.filterNot {
             controller.isExplicitEmpty(it) ||

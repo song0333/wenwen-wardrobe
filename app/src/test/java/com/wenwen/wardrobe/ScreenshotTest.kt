@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -113,7 +114,8 @@ import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskScreenshotContent
-import com.wenwen.wardrobe.ui.tryon.TryOnReadyBanner
+import com.wenwen.wardrobe.ui.notice.TopNoticeController
+import com.wenwen.wardrobe.ui.notice.TopNoticeHost
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnOptimisticState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
@@ -3004,16 +3006,24 @@ MyOutfitsShot(
         capture("src/test/screenshots/tryon-notification-ask-dark.png")
     }
 
-    // 回 App 就绪横幅（Issue #446）：非试穿页顶部展示一次，361x800 亮暗。
+    // 试穿就绪顶部浮层（#446 并入 #547）：带查看动作，361x800 亮暗。
     @Test fun tryOnReadyBannerLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 Box(
                     Modifier.fillMaxSize()
-                        .background(LocalWenwenColors.current.pageBackground)
-                        .padding(16.dp),
+                        .background(LocalWenwenColors.current.pageBackground),
                 ) {
-                    TryOnReadyBanner(onOpen = {}, onDismiss = {})
+                    TopNoticeHost(
+                        remember {
+                            TopNoticeController().also {
+                                it.show(
+                                    "试穿图好了，点开看上身效果",
+                                    actionLabel = "查看",
+                                ) {}
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -3025,10 +3035,18 @@ MyOutfitsShot(
             WenwenWardrobeTheme(darkTheme = true) {
                 Box(
                     Modifier.fillMaxSize()
-                        .background(LocalWenwenColors.current.pageBackground)
-                        .padding(16.dp),
+                        .background(LocalWenwenColors.current.pageBackground),
                 ) {
-                    TryOnReadyBanner(onOpen = {}, onDismiss = {})
+                    TopNoticeHost(
+                        remember {
+                            TopNoticeController().also {
+                                it.show(
+                                    "试穿图好了，点开看上身效果",
+                                    actionLabel = "查看",
+                                ) {}
+                            }
+                        },
+                    )
                 }
             }
         }

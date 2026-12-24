@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.wenwen.wardrobe.ui.notice.LocalTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeController
+import com.wenwen.wardrobe.ui.notice.TopNoticeHost
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.components.AddEntryDrawer
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
@@ -44,8 +48,11 @@ fun WenwenShell(
     onAddEntry: (AddEntry) -> Unit = {},
     /** 内容区不透明度（Issue #370）：只作用内容，底色与底栏不参与淡入。 */
     contentAlpha: Float = 1f,
+    /** 顶部浮层通道（#547）：宿主可注入与试穿横幅共用同一条。 */
+    topNoticeController: TopNoticeController? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val topNotice = topNoticeController ?: remember { TopNoticeController() }
     val colors = LocalWenwenColors.current
     var addDrawerOpen by remember { mutableStateOf(false) }
     val addFocusRequester = remember { FocusRequester() }
@@ -73,8 +80,10 @@ fun WenwenShell(
             .fillMaxSize()
             .background(colors.pageBackground),
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
-            content()
+        CompositionLocalProvider(LocalTopNotice provides topNotice) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
+                content()
+            }
         }
         if (showsBottomBar) {
             WenwenBottomBar(
@@ -88,6 +97,9 @@ fun WenwenShell(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        // 顶部浮层宿主（#547）：Overlay 不占布局，z 序高于底栏，
+        // 低于抽屉与更新弹窗（独立窗口）。
+        TopNoticeHost(topNotice, reduceMotion = reduceMotion)
     }
     if (showsBottomBar && addDrawerOpen) {
         AddEntryDrawer(
@@ -135,6 +147,7 @@ fun TodayRouteContent(
     initialNotice: String? = null,
     onAddEntry: (AddEntry) -> Unit = {},
     contentAlpha: Float = 1f,
+    topNoticeController: TopNoticeController? = null,
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -146,6 +159,7 @@ fun TodayRouteContent(
         pendingCount = pendingCount,
         onAddEntry = onAddEntry,
         contentAlpha = contentAlpha,
+        topNoticeController = topNoticeController,
     ) {
         ShuffleScreen(
             onBack = {}, // 根页无返回箭头，二级洗牌页才用

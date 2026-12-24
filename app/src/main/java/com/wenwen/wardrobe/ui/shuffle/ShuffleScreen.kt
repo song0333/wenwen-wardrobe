@@ -96,6 +96,8 @@ import com.wenwen.wardrobe.ui.gesture.PointerVelocityState
 import com.wenwen.wardrobe.ui.gesture.observePointerVelocity
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
+import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -302,14 +304,7 @@ private fun TodayShuffleHeader(
                 }
             }
         }
-        weatherNotice?.let { notice ->
-            Text(
-                notice,
-                style = WenwenTokens.Typography.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    ForwardTopNotice(text = weatherNotice, kind = TopNoticeKind.ERROR)
     }
 }
 
@@ -359,21 +354,17 @@ private fun ShuffleDeck(
     }
     // 浮岛爱心跳触发计数（Issue #536）：点喜欢即跳，不等落库。
     var heartJumpSeq by remember(initialFinished) { mutableIntStateOf(0) }
-    // 状态浮层短暂停留后自动消失（Issue #536）：错误停留更久，
-    // 序号守卫防旧定时误删新提示；截图初值序号为 0 不自动清。
-    LaunchedEffect(viewModel.noticeSeq) {
-        val seq = viewModel.noticeSeq
-        if (seq > 0 && viewModel.notice != null) {
-            delay(
-                if (viewModel.noticeIsError) {
-                    WenwenTokens.Motion.shuffleNoticeErrorMs.toLong()
-                } else {
-                    WenwenTokens.Motion.shuffleNoticeMs.toLong()
-                },
-            )
-            viewModel.clearNotice(seq)
-        }
-    }
+    // 状态提示走顶部浮层统一通道（#547）：宿主管时序，
+    // 截图初值序号为 0 也投递一次供基准录制。
+    ForwardTopNotice(
+        text = viewModel.notice,
+        kind = if (viewModel.noticeIsError) {
+            TopNoticeKind.ERROR
+        } else {
+            TopNoticeKind.INFO
+        },
+        key = viewModel.noticeSeq,
+    )
     var cardWidthPx by remember { mutableIntStateOf(0) }
     val offsetX = remember(initialFinished) { Animatable(0f) }
     val density = LocalDensity.current
@@ -682,17 +673,14 @@ private fun ShuffleDeck(
                 )
             }
         }
-        // 玻璃浮岛三按钮加状态浮层（Issue #536 C1+C3）：删锁定
-        // 圆钮与左右滑小字不补提示，锁定改单品条长按，状态
-        // 反馈挪浮岛上方短暂浮层，错误反馈停留更久不丢。
+        // 玻璃浮岛三按钮（Issue #536 C1+C3）：状态反馈走顶部
+        // 浮层（#547），浮岛上方不再预留 44dp 槽。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(
                     WenwenTokens.Shuffle.islandTryOnHeight +
-                        WenwenTokens.Shuffle.islandPaddingV * 2 +
-                        WenwenTokens.Shuffle.noticeBottomGap +
-                        WenwenTokens.Shuffle.noticeHeight,
+                        WenwenTokens.Shuffle.islandPaddingV * 2,
                 ),
         ) {
             ShuffleGlassIsland(
@@ -707,52 +695,6 @@ private fun ShuffleDeck(
                 },
                 onTryOn = { onOpenTryOn?.invoke(controller.current) },
             )
-            androidx.compose.animation.AnimatedVisibility(
-                visible = viewModel.notice != null,
-                enter = fadeIn(
-                    WenwenMotion.noticeFadeSpec(
-                        WenwenMotion.standardScheme(),
-                        reducedMotion,
-                    ),
-                ),
-                exit = fadeOut(
-                    WenwenMotion.noticeFadeSpec(
-                        WenwenMotion.standardScheme(),
-                        reducedMotion,
-                    ),
-                ),
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .shadow(
-                            elevation = WenwenTokens.Shuffle.islandShadowElevation,
-                            shape = WenwenTokens.Radius.capsule,
-                            ambientColor = colors.accentCamel.copy(
-                                alpha = WenwenTokens.Alpha.cardShadow,
-                            ),
-                            spotColor = colors.accentCamel.copy(
-                                alpha = WenwenTokens.Alpha.cardShadow,
-                            ),
-                        )
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.primaryButton)
-                        .padding(
-                            horizontal = WenwenTokens.Shuffle.noticePaddingH,
-                            vertical = WenwenTokens.Shuffle.noticePaddingV,
-                        )
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        viewModel.notice.orEmpty(),
-                        style = WenwenTokens.Typography.labelLine,
-                        color = colors.onPrimaryButton,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }
