@@ -1,12 +1,19 @@
 package com.wenwen.wardrobe.ui.shuffle
 
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,12 +56,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -68,7 +82,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
@@ -96,16 +109,25 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
 import com.wenwen.wardrobe.ui.today.openWeatherApp
 import com.wenwen.wardrobe.ui.today.todayDateLine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** 抬起或取消判定（与扇形 #534 同口径，foundation 内部扩展不可见）。 */
+private fun PointerInputChange.changedToUpOrCanceled(): Boolean =
+    !pressed && previousPressed
 
 /**
- * 05 洗牌页。对齐 visual-baseline/v0.1.0 洗牌页亮暗基准图：
- * 居中标题、真人卡含卡内下方单品条、跳过喜欢锁定三个圆形按钮。设计图无底栏，
- * 三圆、标签和滑动提示首屏全露，不被底栏遮挡。
+ * 05 洗牌页。真人卡含卡内下方单品条，底部玻璃浮岛三按钮
+ * （跳过/喜欢 52 圆钮加试穿 170x64 主色胶囊，Issue #536
+ * 用户定版 C1+C3）：单品条点击选中、长按 520ms 一步锁定或
+ * 解锁，200ms 起环形进度，横移超 8dp 取消转卡片横滑；
+ * 状态反馈走浮岛上方短暂浮层，错误反馈停留更久不丢。
+ * 设计图无底栏，浮岛首屏全露，不被底栏遮挡。
  * 左滑跳过、右滑喜欢，跟手旋转不超 5 度，位移 72dp 或轻扫
  * （1000dp/s 加最小位移 24dp）确认，与今日同手感（Issue #386），
  * 强反向松手回弹，下一张在下方预加载露出。
- * 锁定单品在后续洗牌里保留，其余继续换。生产牌组只含 Room 真实单品
+ * 锁定单品在后续洗牌里静止保槽位，其余继续换。生产牌组只含 Room 真实单品
  * 与真实照片，成套门槛与今日页一致（上装加下装或连衣裙，Issue #307），
  * 少于 5 件照常洗，hero 按实际件数拼真实照片；凑不齐一套诚实空状态
  * 引导录入，不回退演示牌组；
@@ -123,10 +145,10 @@ fun ShuffleScreen(
     initialState: ShuffleUiState = ShuffleUiState.Empty(availableCount = 0),
     isDemo: Boolean = false,
     initialFinished: Boolean = false,
-    /** 宿主上提的洗牌会话：进 19 抽屉再回来牌组、锁定、喜欢不重置。 */
+    /** 宿主上提的洗牌会话：切页再回来牌组、锁定、喜欢不重置。 */
     initialController: ShuffleController? = null,
-    /** 锁定按钮入口：宿主提供时进 19 锁定抽屉多件锁定。 */
-    onOpenLockDrawer: (() -> Unit)? = null,
+    /** 状态浮层初值：截图固定浮层态，生产为空走真实反馈。 */
+    initialNotice: String? = null,
     /** 读取失败重试只触发宿主真重订，结果以宿主新状态为准。 */
     onRetry: () -> Unit = {},
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
@@ -142,17 +164,17 @@ fun ShuffleScreen(
     reduceMotion: Boolean = false,
     /**
      * 今日根页宿主模式（Issue #521）：今日只洗牌，根页复用本页
-     * 四宫格拼图、卡内单品条与跳过/喜欢/锁定三圆，底栏由宿主
-     * WenwenShell 叠加不动。根页无返回箭头，标题今日穿搭加真实
-     * 日期与查看天气入口，hero 收窄让三圆首屏全露不被底栏压。
-     * 二级洗牌路由保持原样。
+     * 四宫格拼图、卡内单品条与玻璃浮岛（Issue #536），底栏由
+     * 宿主 WenwenShell 叠加不动。根页无返回箭头，标题今日穿搭
+     * 加真实日期与查看天气入口，hero 收窄让浮岛首屏全露不被
+     * 底栏压。二级洗牌路由同浮岛同长按锁定。
      */
     embeddedInToday: Boolean = false,
     /** 今日根页日期行覆盖：截图固定，生产为空走真实日期。 */
     dateLine: String? = null,
     /** 查看天气跳转；为空走本地天气应用，返回 false 时明说没找到。 */
     onOpenWeather: (() -> Boolean)? = null,
-    /** 试穿带当前套（Issue #521）：为空不显示试穿次入口。 */
+    /** 试穿带当前套（Issue #521/#536 浮岛主胶囊）：为空浮岛只剩跳过/喜欢。 */
     onOpenTryOn: ((TodayOutfit) -> Unit)? = null,
     /** 左右滑喜好信号（Issue #521）：跳过 liked=false、喜欢 liked=true，宿主记喜好分。 */
     onPreference: (TodayOutfit, Boolean) -> Unit = { _, _ -> },
@@ -173,10 +195,9 @@ fun ShuffleScreen(
             .verticalScroll(rememberScrollState())
             // 本页边距按设计图量测取 16，单品卡宽才够 57；其余页仍用 20 令牌
             .padding(horizontal = WenwenTokens.Shuffle.pageMargin)
-            // 纵向预算 361x800 二级页约765，三圆标签提示全露。
-            // 今日根页：一级头64+间距8+主卡约489（hero 宽309/0.85 约363）
-            // +间距16+三圆67+间距16+提示试穿行44，内容底约704，
-            // 底栏顶边724，三圆与试穿行首屏全露不被压（Issue #521）。
+            // 纵向预算 361x800：今日根页一级头64+间距8+主卡约489
+            // （hero 宽309/0.85 约363）+间距16+浮岛80，内容底约657，
+            // 底栏顶边724，浮岛首屏全露不被压（Issue #521/#536）。
             .padding(
                 bottom = navigationBarBottom + if (embeddedInToday) {
                     WenwenTokens.BottomBar.contentBottomPadding
@@ -214,7 +235,7 @@ fun ShuffleScreen(
                 isDemo = isDemo,
                 onNavigate = onNavigate,
                 initialController = initialController,
-                onOpenLockDrawer = onOpenLockDrawer,
+                initialNotice = initialNotice,
                 photoFileFor = photoFileFor,
                 photoHashForItem = photoHashForItem,
                 onToggleLikeOutfit = onToggleLikeOutfit,
@@ -300,7 +321,7 @@ private fun ShuffleDeck(
     isDemo: Boolean,
     onNavigate: (WenwenRoute) -> Unit,
     initialController: ShuffleController? = null,
-    onOpenLockDrawer: (() -> Unit)? = null,
+    initialNotice: String? = null,
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
     onToggleLikeOutfit: (suspend (outfit: TodayOutfit, liked: Boolean) -> Boolean)? = null,
@@ -318,7 +339,7 @@ private fun ShuffleDeck(
     val controller = remember(outfits, initialFinished, initialController) {
         (initialController ?: ShuffleController(outfits)).also { deck ->
             // 宿主 controller 进程重建后是全新会话，同样要吃快照；
-            // 进抽屉回来的活跃会话不覆盖。
+            // 活跃会话不覆盖。
             when {
                 initialFinished && deck.isFreshSession ->
                     while (!deck.finished) deck.skip()
@@ -333,7 +354,26 @@ private fun ShuffleDeck(
     // 牌组页面状态迁 ShuffleViewModel（Issue #344）：仍以
     // initialFinished 为 key 持有，整组重置时机与拆分前一致；
     // 卡宽测量仍留组合函数。
-    val viewModel = remember(initialFinished) { ShuffleViewModel() }
+    val viewModel = remember(initialFinished) {
+        ShuffleViewModel().also { it.notice = initialNotice }
+    }
+    // 浮岛爱心跳触发计数（Issue #536）：点喜欢即跳，不等落库。
+    var heartJumpSeq by remember(initialFinished) { mutableIntStateOf(0) }
+    // 状态浮层短暂停留后自动消失（Issue #536）：错误停留更久，
+    // 序号守卫防旧定时误删新提示；截图初值序号为 0 不自动清。
+    LaunchedEffect(viewModel.noticeSeq) {
+        val seq = viewModel.noticeSeq
+        if (seq > 0 && viewModel.notice != null) {
+            delay(
+                if (viewModel.noticeIsError) {
+                    WenwenTokens.Motion.shuffleNoticeErrorMs.toLong()
+                } else {
+                    WenwenTokens.Motion.shuffleNoticeMs.toLong()
+                },
+            )
+            viewModel.clearNotice(seq)
+        }
+    }
     var cardWidthPx by remember { mutableIntStateOf(0) }
     val offsetX = remember(initialFinished) { Animatable(0f) }
     val density = LocalDensity.current
@@ -357,7 +397,7 @@ private fun ShuffleDeck(
     }
     @Suppress("UNUSED_EXPRESSION")
     viewModel.version
-    // 每次会话变更后回写快照；进抽屉回来外部改动也同步一次。
+    // 每次会话变更后回写快照；外部改动也同步一次。
     LaunchedEffect(viewModel.version, controller) {
         savedState = controller.snapshot()
     }
@@ -367,7 +407,7 @@ private fun ShuffleDeck(
             SwipeDecision.SKIP -> {
                 onPreference(controller.current, false)
                 controller.skip()
-                viewModel.notice = shuffleSkipNotice(controller.showLockHint)
+                viewModel.showNotice(shuffleSkipNotice(controller.showLockHint))
                 viewModel.bumpVersion()
             }
             SwipeDecision.LIKE -> {
@@ -376,7 +416,7 @@ private fun ShuffleDeck(
                     // 显式演示会话内存喜欢，不报落库成功
                     onPreference(controller.current, true)
                     controller.like()
-                    viewModel.notice = "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
+                    viewModel.showNotice("演示喜欢已记下，共 ${controller.likedOutfits.size} 套。")
                     viewModel.bumpVersion()
                 } else if (!viewModel.likeBusy) {
                     // 落库成功才进下一套并报已存到喜欢；
@@ -395,9 +435,9 @@ private fun ShuffleDeck(
                         if (ok) {
                             onPreference(outfitToLike, true)
                             controller.likeOutfit(outfitToLike)
-                            viewModel.notice = "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                            viewModel.showNotice("已存到喜欢，共 ${controller.likedOutfits.size} 套。")
                         } else {
-                            viewModel.notice = "喜欢没存上，这套还在，可以再试一次。"
+                            viewModel.showNotice("喜欢没存上，这套还在，可以再试一次。", isError = true)
                         }
                         viewModel.bumpVersion()
                     }
@@ -440,7 +480,7 @@ private fun ShuffleDeck(
             skippedCount = controller.skippedCount,
             onRestart = {
                 controller.restart()
-                viewModel.notice = null
+                viewModel.showNotice(null)
                 viewModel.bumpVersion()
             },
             onLikesClick = { onNavigate(WenwenRoute.Likes) },
@@ -575,6 +615,20 @@ private fun ShuffleDeck(
                         controller.selectSlot(slot)
                         viewModel.bumpVersion()
                     },
+                    onItemLongPress = { slot ->
+                        // 落库期间不改锁定，等写入结果（与原锁定钮同口径）
+                        if (!viewModel.likeBusy && !viewModel.animating) {
+                            val item = controller.current.items[slot]
+                            val locked = controller.toggleLockSlot(slot)
+                            viewModel.showNotice(
+                                shuffleLockNotice(locked, item.name),
+                            )
+                            viewModel.bumpVersion()
+                            locked
+                        } else {
+                            null
+                        }
+                    },
                     liked = controller.currentLiked,
                     reduceMotion = reducedMotion,
                     onLikeClick = {
@@ -582,11 +636,13 @@ private fun ShuffleDeck(
                         val target = !controller.currentLiked
                         if (persist == null) {
                             val saved = controller.toggleSaveCurrent()
-                            viewModel.notice = if (saved) {
-                                "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
-                            } else {
-                                "已从演示喜欢里拿掉这一套。"
-                            }
+                            viewModel.showNotice(
+                                if (saved) {
+                                    "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
+                                } else {
+                                    "已从演示喜欢里拿掉这一套。"
+                                },
+                            )
                             viewModel.bumpVersion()
                         } else if (!viewModel.likeBusy) {
                             viewModel.likeBusy = true
@@ -602,17 +658,22 @@ private fun ShuffleDeck(
                                 viewModel.likeBusy = false
                                 if (ok) {
                                     val saved = controller.setLiked(outfitToToggle, target)
-                                    viewModel.notice = if (saved) {
-                                        "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
-                                    } else {
-                                        "已从喜欢里拿掉这一套。"
-                                    }
+                                    viewModel.showNotice(
+                                        if (saved) {
+                                            "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
+                                        } else {
+                                            "已从喜欢里拿掉这一套。"
+                                        },
+                                    )
                                 } else {
-                                    viewModel.notice = if (target) {
-                                        "喜欢没存上，这套还在，可以再试一次。"
-                                    } else {
-                                        "撤销没成功，这套还喜欢着，可以再试一次。"
-                                    }
+                                    viewModel.showNotice(
+                                        if (target) {
+                                            "喜欢没存上，这套还在，可以再试一次。"
+                                        } else {
+                                            "撤销没成功，这套还喜欢着，可以再试一次。"
+                                        },
+                                        isError = true,
+                                    )
                                 }
                                 viewModel.bumpVersion()
                             }
@@ -621,130 +682,282 @@ private fun ShuffleDeck(
                 )
             }
         }
-        val selectedItem = outfit.items[controller.selectedSlot]
-        val selectedLocked = controller.isLocked(controller.selectedSlot)
-        Row(
-            // 内缩后三圆中心对齐设计图 98/180/261
-            modifier = Modifier.fillMaxWidth().padding(horizontal = WenwenTokens.Shuffle.actionRowHorizontalPadding),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Top,
+        // 玻璃浮岛三按钮加状态浮层（Issue #536 C1+C3）：删锁定
+        // 圆钮与左右滑小字不补提示，锁定改单品条长按，状态
+        // 反馈挪浮岛上方短暂浮层，错误反馈停留更久不丢。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(
+                    WenwenTokens.Shuffle.islandTryOnHeight +
+                        WenwenTokens.Shuffle.islandPaddingV * 2 +
+                        WenwenTokens.Shuffle.noticeBottomGap +
+                        WenwenTokens.Shuffle.noticeHeight,
+                ),
         ) {
-            ShuffleActionButton(
-                icon = { tint ->
-                    Icon(painterResource(R.drawable.ic_skip), null, tint = tint,
-                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize))
+            ShuffleGlassIsland(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                showTryOn = onOpenTryOn != null,
+                heartJumpSeq = heartJumpSeq,
+                reduceMotion = reducedMotion,
+                onSkip = { advance(SwipeDecision.SKIP) },
+                onLike = {
+                    heartJumpSeq++
+                    advance(SwipeDecision.LIKE)
                 },
-                label = "跳过",
-                description = "跳过这套",
-                diameter = WenwenTokens.Shuffle.actionButtonSize,
-                container = colors.iconBackground,
-                content = colors.textPrimary,
-                onClick = { advance(SwipeDecision.SKIP) },
+                onTryOn = { onOpenTryOn?.invoke(controller.current) },
             )
-            ShuffleActionButton(
-                icon = { tint ->
-                    Icon(painterResource(R.drawable.ic_like_filled), null, tint = tint,
-                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize))
-                },
-                label = "喜欢",
-                description = "喜欢这套搭配，存下来并看下一套",
-                diameter = WenwenTokens.Size.touchLarge,
-                container = colors.primaryButton,
-                content = colors.accentPink,
-                onClick = { advance(SwipeDecision.LIKE) },
-            )
-            ShuffleActionButton(
-                icon = { tint ->
-                    Icon(
-                        painterResource(
-                            if (selectedLocked) R.drawable.ic_lock else R.drawable.ic_lock_open,
-                        ),
-                        null, tint = tint,
-                        modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize),
-                    )
-                },
-                label = if (selectedLocked) "已锁定" else "锁定单品",
-                description = if (selectedLocked) {
-                    "已锁定${selectedItem.name}，点按取消"
-                } else {
-                    "锁定这件单品：${selectedItem.name}"
-                },
-                diameter = WenwenTokens.Shuffle.actionButtonSize,
-                container = if (selectedLocked) colors.primaryButton else colors.pageBackground,
-                content = if (selectedLocked) colors.onPrimaryButton else colors.textPrimary,
-                bordered = !selectedLocked,
-                selected = selectedLocked,
-                onClick = {
-                    if (viewModel.likeBusy) {
-                        // 落库期间不进抽屉不改锁定，等写入结果
-                    } else if (onOpenLockDrawer != null) {
-                        onOpenLockDrawer()
-                    } else {
-                        val locked = controller.toggleLockSelected()
-                        viewModel.notice =
-                            shuffleLockNotice(locked, selectedItem.name)
-                        viewModel.bumpVersion()
-                    }
-                },
-            )
-        }
-        if (onOpenTryOn != null) {
-            // 今日根页试穿次入口（Issue #521）：与滑动提示同一行，
-            // 不加第四个圆、不做第二个主按钮；试穿只带当前选定一套。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            androidx.compose.animation.AnimatedVisibility(
+                visible = viewModel.notice != null,
+                enter = fadeIn(
+                    WenwenMotion.noticeFadeSpec(
+                        WenwenMotion.standardScheme(),
+                        reducedMotion,
+                    ),
+                ),
+                exit = fadeOut(
+                    WenwenMotion.noticeFadeSpec(
+                        WenwenMotion.standardScheme(),
+                        reducedMotion,
+                    ),
+                ),
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Text(
-                    viewModel.notice ?: "左滑跳过 · 右滑喜欢",
-                    style = WenwenTokens.Typography.labelLine,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
                 Box(
                     modifier = Modifier
-                        .height(WenwenTokens.Spacing.minTouchTarget)
-                        .clickable { onOpenTryOn(controller.current) }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "试穿这套，带当前搭配进试穿"
-                        },
+                        .shadow(
+                            elevation = WenwenTokens.Shuffle.islandShadowElevation,
+                            shape = WenwenTokens.Radius.capsule,
+                            ambientColor = colors.accentCamel.copy(
+                                alpha = WenwenTokens.Alpha.cardShadow,
+                            ),
+                            spotColor = colors.accentCamel.copy(
+                                alpha = WenwenTokens.Alpha.cardShadow,
+                            ),
+                        )
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.primaryButton)
+                        .padding(
+                            horizontal = WenwenTokens.Shuffle.noticePaddingH,
+                            vertical = WenwenTokens.Shuffle.noticePaddingV,
+                        )
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .height(WenwenTokens.Shuffle.tryOnPillHeight)
-                            .clip(WenwenTokens.Radius.capsule)
-                            .background(colors.iconBackground)
-                            .padding(horizontal = WenwenTokens.Spacing.contentGap),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "试穿这套",
-                            style = WenwenTokens.Typography.labelLarge,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                        )
-                    }
+                    Text(
+                        viewModel.notice.orEmpty(),
+                        style = WenwenTokens.Typography.labelLine,
+                        color = colors.onPrimaryButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-        } else {
-            Text(
-                viewModel.notice ?: "左滑跳过 · 右滑喜欢",
-                style = WenwenTokens.Typography.labelLine,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { liveRegion = LiveRegionMode.Polite },
+        }
+    }
+}
+
+/**
+ * 玻璃浮岛（Issue #536 C1）：近不透明材质加描边，不上
+ * Backdrop 模糊；跳过/喜欢 52 玻璃圆钮，中间试穿 170x64
+ * 主色胶囊，一个主按钮。微动效只 transform（C3）：圆钮
+ * 按压缩 0.96、胶囊按压缩 0.98、弹簧回弹、爱心跳 220ms；
+ * reduce-motion 直切不播。无试穿入口时岛只剩两圆钮居中。
+ */
+@Composable
+private fun ShuffleGlassIsland(
+    modifier: Modifier = Modifier,
+    showTryOn: Boolean,
+    heartJumpSeq: Int,
+    reduceMotion: Boolean,
+    onSkip: () -> Unit,
+    onLike: () -> Unit,
+    onTryOn: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Row(
+        modifier = modifier
+            .shadow(
+                elevation = WenwenTokens.Shuffle.islandShadowElevation,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    WenwenTokens.Shuffle.islandCornerRadius,
+                ),
+                ambientColor = colors.accentCamel.copy(
+                    alpha = WenwenTokens.Alpha.cardShadow,
+                ),
+                spotColor = colors.accentCamel.copy(
+                    alpha = WenwenTokens.Alpha.cardShadow,
+                ),
+            )
+            .clip(
+                androidx.compose.foundation.shape.RoundedCornerShape(
+                    WenwenTokens.Shuffle.islandCornerRadius,
+                ),
+            )
+            .background(
+                colors.surface.copy(
+                    alpha = WenwenTokens.Alpha.shuffleIslandBackground,
+                ),
+            )
+            .border(
+                1.dp,
+                colors.iconBackground,
+                androidx.compose.foundation.shape.RoundedCornerShape(
+                    WenwenTokens.Shuffle.islandCornerRadius,
+                ),
+            )
+            .padding(
+                horizontal = WenwenTokens.Shuffle.islandPaddingH,
+                vertical = WenwenTokens.Shuffle.islandPaddingV,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(
+            WenwenTokens.Shuffle.islandGap,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShuffleIslandCircleButton(
+            description = "跳过这套",
+            container = colors.surface.copy(
+                alpha = WenwenTokens.Alpha.shuffleIslandBackground,
+            ),
+            reduceMotion = reduceMotion,
+            onClick = onSkip,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_skip),
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(WenwenTokens.Shuffle.actionIconSize),
             )
         }
+        if (showTryOn) {
+            ShuffleIslandTryOnCapsule(
+                reduceMotion = reduceMotion,
+                onClick = onTryOn,
+            )
+        }
+        ShuffleIslandCircleButton(
+            description = "喜欢这套搭配，存下来并看下一套",
+            container = colors.surface.copy(
+                alpha = WenwenTokens.Alpha.shuffleIslandBackground,
+            ),
+            reduceMotion = reduceMotion,
+            onClick = onLike,
+        ) {
+            val heartScale = remember { Animatable(1f) }
+            LaunchedEffect(heartJumpSeq) {
+                if (heartJumpSeq > 0 && !reduceMotion) {
+                    heartScale.snapTo(1f)
+                    heartScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = WenwenMotion.shuffleHeartJumpSpec(),
+                    )
+                }
+            }
+            Icon(
+                painterResource(R.drawable.ic_like_filled),
+                contentDescription = null,
+                tint = colors.accentPink,
+                modifier = Modifier
+                    .size(WenwenTokens.Shuffle.actionIconSize)
+                    .graphicsLayer {
+                        scaleX = heartScale.value
+                        scaleY = heartScale.value
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShuffleIslandCircleButton(
+    description: String,
+    container: Color,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) {
+            WenwenTokens.Motion.shufflePressScaleCircle
+        } else {
+            1f
+        },
+        animationSpec = WenwenMotion.shufflePressSpec(reduceMotion),
+        label = "shuffleIslandCirclePress",
+    )
+    Box(
+        modifier = Modifier
+            .size(WenwenTokens.Shuffle.islandButtonSize)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(WenwenTokens.Radius.capsule)
+            .background(container)
+            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .clickable(interactionSource = interaction, indication = null) {
+                onClick()
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        icon()
+    }
+}
+
+@Composable
+private fun ShuffleIslandTryOnCapsule(
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) {
+            WenwenTokens.Motion.shufflePressScaleCapsule
+        } else {
+            1f
+        },
+        animationSpec = WenwenMotion.shufflePressSpec(reduceMotion),
+        label = "shuffleIslandTryOnPress",
+    )
+    Box(
+        modifier = Modifier
+            .size(
+                width = WenwenTokens.Shuffle.islandTryOnWidth,
+                height = WenwenTokens.Shuffle.islandTryOnHeight,
+            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(WenwenTokens.Radius.capsule)
+            .background(colors.primaryButton)
+            .clickable(interactionSource = interaction, indication = null) {
+                onClick()
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = "试穿这套，带当前搭配进试穿"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "试穿这套",
+            style = WenwenTokens.Typography.labelLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = colors.onPrimaryButton,
+            maxLines = 1,
+        )
     }
 }
 
@@ -763,6 +976,7 @@ private fun ShuffleCard(
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
+    onItemLongPress: (Int) -> Boolean?,
     liked: Boolean,
     reduceMotion: Boolean = false,
     onLikeClick: () -> Unit,
@@ -817,6 +1031,7 @@ private fun ShuffleCard(
             selectedSlot = selectedSlot,
             lockedSlots = lockedSlots,
             onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
         )
     }
 }
@@ -1117,6 +1332,15 @@ private fun ShuffleCollageCell(
     }
 }
 
+/**
+ * 单品条（Issue #536）：点击选中（主色描边加名称加粗），
+ * 长按 520ms 一步锁定/解锁，200ms 起环形进度压图居中，
+ * 横移超 8dp 取消转卡片横滑、竖移超 8dp 取消转页面竖滑，
+ * 提前松手取消；触发震动锁定重（LongPress）、解锁轻
+ * （TextHandleMove）。锁角标常驻只显示不可点，与选中描边
+ * 分工可同时存在。手势旁观等待不消费事件（与扇形 #534
+ * 同模式），触发后消费移动与抬起防卡片横滑和误点选中。
+ */
 @Composable
 private fun ShuffleItemStrip(
     items: List<TodayItem>,
@@ -1126,8 +1350,15 @@ private fun ShuffleItemStrip(
     selectedSlot: Int,
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
+    onItemLongPress: (Int) -> Boolean?,
 ) {
     val colors = LocalWenwenColors.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    // 正在长按的槽位与环形进度；-1 表示无长按进行中。
+    var pressSlot by remember { mutableIntStateOf(-1) }
+    var ringProgress by remember { mutableStateOf(0f) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.inlineGap),
@@ -1137,6 +1368,114 @@ private fun ShuffleItemStrip(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .pointerInput(slot, item.id) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val down = awaitFirstDown(
+                                    pass = PointerEventPass.Initial,
+                                    requireUnconsumed = false,
+                                )
+                                val downPosition = down.position
+                                var aborted = false
+                                pressSlot = slot
+                                ringProgress = 0f
+                                val ringTicker = scope.launch {
+                                    var waitedMs = 0L
+                                    while (waitedMs <
+                                        WenwenTokens.Motion.shuffleLongPressMs
+                                    ) {
+                                        delay(16)
+                                        waitedMs += 16
+                                        ringProgress = shuffleRingProgress(
+                                            elapsedMs = waitedMs,
+                                            longPressMs = WenwenTokens.Motion
+                                                .shuffleLongPressMs.toLong(),
+                                            ringDelayMs = WenwenTokens.Motion
+                                                .shuffleRingDelayMs.toLong(),
+                                        )
+                                    }
+                                }
+                                val waited = withTimeoutOrNull(
+                                    WenwenTokens.Motion.shuffleLongPressMs
+                                        .toLong(),
+                                ) {
+                                    while (true) {
+                                        val event = awaitPointerEvent(
+                                            PointerEventPass.Initial,
+                                        )
+                                        val change = event.changes
+                                            .firstOrNull { it.id == down.id }
+                                            ?: continue
+                                        val delta = change.position -
+                                            downPosition
+                                        val state = shuffleLongPressState(
+                                            elapsedMs = change.uptimeMillis -
+                                                down.uptimeMillis,
+                                            deltaXDp = with(density) {
+                                                delta.x.toDp().value
+                                            },
+                                            deltaYDp = with(density) {
+                                                delta.y.toDp().value
+                                            },
+                                            released = change
+                                                .changedToUpOrCanceled(),
+                                            longPressMs = WenwenTokens.Motion
+                                                .shuffleLongPressMs.toLong(),
+                                            ringDelayMs = WenwenTokens.Motion
+                                                .shuffleRingDelayMs.toLong(),
+                                            cancelDistanceDp = WenwenTokens
+                                                .Shuffle.longPressCancelDistance
+                                                .value,
+                                        )
+                                        if (state ==
+                                            ShuffleLongPressState.CANCELLED
+                                        ) {
+                                            aborted = true
+                                            break
+                                        }
+                                    }
+                                    true
+                                }
+                                ringTicker.cancel()
+                                if (pressSlot == slot) {
+                                    pressSlot = -1
+                                    ringProgress = 0f
+                                }
+                                if (aborted || waited != null) continue
+                                // 长按触发：一步切换锁定，震动锁定重
+                                // 解锁轻；随后消费移动与抬起，卡片
+                                // 不横滑、松手不误触发点击选中。
+                                val nowLocked = onItemLongPress(slot)
+                                if (nowLocked != null) {
+                                    haptic.performHapticFeedback(
+                                        if (nowLocked) {
+                                            HapticFeedbackType.LongPress
+                                        } else {
+                                            HapticFeedbackType.TextHandleMove
+                                        },
+                                    )
+                                }
+                                var finished = false
+                                while (!finished) {
+                                    val event = awaitPointerEvent(
+                                        PointerEventPass.Initial,
+                                    )
+                                    val change = event.changes
+                                        .firstOrNull { it.id == down.id }
+                                        ?: continue
+                                    if (change.positionChange() !=
+                                        Offset.Zero ||
+                                        change.changedToUpOrCanceled()
+                                    ) {
+                                        change.consume()
+                                    }
+                                    if (change.changedToUpOrCanceled()) {
+                                        finished = true
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .clickable { onItemClick(slot) }
                     .semantics {
                         role = Role.Button
@@ -1145,6 +1484,13 @@ private fun ShuffleItemStrip(
                             append("${item.name}，${item.detail}")
                             if (locked) append("，已锁定")
                             if (slot == selectedSlot) append("，已选中")
+                            append(
+                                if (locked) {
+                                    "，长按取消锁定"
+                                } else {
+                                    "，长按锁定"
+                                },
+                            )
                         }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1169,7 +1515,17 @@ private fun ShuffleItemStrip(
                                 ),
                             ),
                         )
-                        // 设计图单品无选中边框，选中靠名称加粗和读屏状态
+                        .then(
+                            if (slot == selectedSlot) {
+                                Modifier.border(
+                                    WenwenTokens.Shuffle.selectedBorderWidth,
+                                    colors.accentPink,
+                                    WenwenTokens.Radius.smallSurface,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     // 真实照片优先，演示图只在显式演示态用，缺图走图示占位
                     val photoBitmap = rememberItemPhoto(photoHashForItem(item.id), photoFileFor)
@@ -1221,10 +1577,15 @@ private fun ShuffleItemStrip(
                             )
                         }
                     }
+                    if (pressSlot == slot && ringProgress > 0f) {
+                        ShufflePressRing(
+                            progress = ringProgress,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                 }
                 Text(
                     item.name,
-                    // 设计图单品名字形高约 8.5，取 11 档，行高 14
                     style = WenwenTokens.Typography.labelLine.copy(
                         fontWeight = if (slot == selectedSlot) {
                             FontWeight.SemiBold
@@ -1238,7 +1599,7 @@ private fun ShuffleItemStrip(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    if (locked) "已锁定" else item.detail,
+                    item.detail,
                     style = WenwenTokens.Typography.labelCompact.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -1250,73 +1611,36 @@ private fun ShuffleItemStrip(
     }
 }
 
-/**
- * 操作圆钮。视觉直径按设计图量测：跳过和锁定 42、喜欢 48，
- * 图标 22。跳过和锁定的可点区用透明外框补到 48，
- * 三个圆底边对齐，标签在同一行高上，和设计图一致。
- */
+/** 长按环形进度（Issue #536）：200ms 起环，520ms 走满触发。 */
 @Composable
-private fun ShuffleActionButton(
-    icon: @Composable (Color) -> Unit,
-    label: String,
-    description: String,
-    diameter: Dp,
-    container: Color,
-    content: Color,
-    onClick: () -> Unit,
-    bordered: Boolean = false,
-    selected: Boolean = false,
-) {
+private fun ShufflePressRing(progress: Float, modifier: Modifier = Modifier) {
     val colors = LocalWenwenColors.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Shuffle.actionLabelGap),
+    val strokePx = with(LocalDensity.current) {
+        WenwenTokens.Shuffle.pressRingStroke.toPx()
+    }
+    Canvas(
+        modifier = modifier
+            .size(WenwenTokens.Shuffle.pressRingSize)
+            .semantics { contentDescription = "长按锁定进度" },
     ) {
-        Box(
-            modifier = Modifier.height(WenwenTokens.Size.touchLarge),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(WenwenTokens.Size.touchLarge)
-                    .clickable { onClick() }
-                    .semantics {
-                        role = Role.Button
-                        this.selected = selected
-                        contentDescription = description
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(diameter)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(container)
-                        .then(
-                            if (bordered) {
-                                Modifier.border(
-                                    1.dp,
-                                    colors.iconBackground,
-                                    WenwenTokens.Radius.capsule,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    icon(content)
-                }
-            }
-        }
-        Text(
-            label,
-            // 设计图标签字形高约 9，取 11 档，行高 14
-            style = WenwenTokens.Typography.labelLine.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
+        val inset = strokePx / 2f
+        drawArc(
+            color = colors.iconBackground,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - strokePx, size.height - strokePx),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = colors.accentPink,
+            startAngle = -90f,
+            sweepAngle = 360f * progress.coerceIn(0f, 1f),
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - strokePx, size.height - strokePx),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round),
         )
     }
 }

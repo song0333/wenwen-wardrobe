@@ -33,7 +33,6 @@ enum class WenwenRoute(
     CaptureFlow("连拍录入", isTab = false, showsBottomBar = false),
     PendingConfirm("待确认", isTab = false, showsBottomBar = false),
     ItemSelector("单品选择器", isTab = false, showsBottomBar = false),
-    LockDrawer("锁定单品", isTab = false, showsBottomBar = false),
     EditItem("编辑单品", isTab = false, showsBottomBar = false),
     Finalize("定版确认", isTab = false, showsBottomBar = false),
     ReminderSettings("提醒", isTab = false, showsBottomBar = false),

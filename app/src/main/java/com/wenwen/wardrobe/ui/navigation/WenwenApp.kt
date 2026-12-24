@@ -84,9 +84,6 @@ import com.wenwen.wardrobe.ui.favorites.demoFavoriteEntries
 import com.wenwen.wardrobe.ui.favorites.favoritesUiState
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
-import com.wenwen.wardrobe.ui.flowselector.LockItem
-import com.wenwen.wardrobe.ui.flowselector.LockUiState
 import com.wenwen.wardrobe.ui.flowselector.SelectorDraftsSaver
 import com.wenwen.wardrobe.ui.flowselector.SelectorSavedState
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
@@ -4198,8 +4195,8 @@ fun WenwenApp(
     if (route == WenwenRoute.Today) {
         // 今日只洗牌（Issue #521）：根页内容换现有洗牌页原样，
         // 与二级洗牌路由共用同一牌组、会话控制器与喜欢落库；
-        // 底栏由 TodayRouteContent 固定叠加不动。锁定抽屉从今日
-        // 压入当前 Tab 栈，返回落回今日根页。
+        // 底栏由 TodayRouteContent 固定叠加不动。锁定改单品条
+        // 长按一步完成（Issue #536），无抽屉路由。
         TodayRouteContent(
             shuffleState = if (shuffleState is ShuffleUiState.Content &&
                 activeShuffleController == null
@@ -4215,9 +4212,6 @@ fun WenwenApp(
             },
             onSelectTab = {
                 navigator.selectTab(it)
-            },
-            onOpenLockDrawer = {
-                navigator.navigate(WenwenRoute.LockDrawer)
             },
             onToggleLikeOutfit = if (demoSession) {
                 null
@@ -4507,9 +4501,7 @@ fun WenwenApp(
                     },
                     isDemo = demoSession,
                     initialController = activeShuffleController,
-                    onOpenLockDrawer = {
-                        navigator.navigate(WenwenRoute.LockDrawer)
-                    },
+                    onOpenTryOn = { outfit -> openTryOn(outfit) },
                     onRetry = { retryRoomItems() },
                     photoFileFor = photoFileFor,
                     photoHashForItem = { id ->
@@ -5756,91 +5748,6 @@ fun WenwenApp(
                             onRetry = { retryRoomItems() },
                         )
                     }
-                }
-            } else if (route == WenwenRoute.LockDrawer) {
-                val controller = activeShuffleController
-                val outfit = controller?.current
-                val slotLabels = listOf("外套", "上衣", "下装", "鞋", "配饰")
-                if (controller == null || outfit == null ||
-                    shuffleState !is ShuffleUiState.Content
-                ) {
-                    // 真实牌组已空或读失败时抽屉不拿旧套冒充，
-                    // 明示并可真重订，返回回洗牌看空状态。
-                    LockDrawerScreen(
-                        onBack = {
-                            requestSystemBack()
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        initialState = LockUiState.Error(
-                            "这套单品已经不在衣橱里了，返回洗牌看看。",
-                        ),
-                        isDemo = demoSession,
-                        onRetry = { retryRoomItems() },
-                        photoFileFor = photoFileFor,
-                        reduceMotion = reduceMotion,
-                    )
-                } else {
-                    // 抽屉条目是当前真实搭配单品 id 与照片（Issue #166）；
-                    // 演示套单品无 id 时才用位置 id，演示徽标明示。
-                    fun lockId(index: Int): String =
-                        outfit.items[index].id.ifBlank { "slot-$index" }
-                    fun slotsOf(ids: Set<String>): Set<Int> =
-                        ids.mapNotNull { id ->
-                            outfit.items.indices
-                                .firstOrNull { lockId(it) == id }
-                        }.toSet()
-                    LockDrawerScreen(
-                        onBack = {
-                            requestSystemBack()
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        initialState = LockUiState.Content(
-                            outfit.items.mapIndexed { index, item ->
-                                LockItem(
-                                    id = lockId(index),
-                                    name = item.name,
-                                    slotLabel = slotLabels
-                                        .getOrElse(index) { "单品" },
-                                    photoHash = roomItems
-                                        ?.firstOrNull { it.id == item.id }
-                                        ?.photoHash,
-                                )
-                            },
-                        ),
-                        initialLockedIds = controller.lockedSlots
-                            .map { lockId(it) }.toSet(),
-                        outfitName = outfit.items.joinToString(" + ") { it.name },
-                        canCombine = { ids ->
-                            controller.canCombineWith(slotsOf(ids))
-                        },
-                        applyLocks = { ids ->
-                            controller.applyLockedSlotsAndContinue(slotsOf(ids))
-                        },
-                        onApplied = {
-                            requestSystemBack()
-                        },
-                        initialLiked = controller.currentLiked,
-                        onLikeChange = { liked ->
-                            if (demoSession) {
-                                // 只作用打开抽屉时捕获的这套，
-                                // 不操作回调到达时的当前套
-                                controller.setLiked(outfit, liked)
-                                true
-                            } else {
-                                val ok = persistShuffleLike(outfit, liked)
-                                if (ok) controller.setLiked(outfit, liked)
-                                ok
-                            }
-                        },
-                        onUndoLike = {
-                            // 撤销喜欢回原卡：关抽屉回洗牌当前卡
-                            requestSystemBack()
-                        },
-                        isDemo = demoSession,
-                        onRetry = { retryRoomItems() },
-                        photoFileFor = photoFileFor,
-                        reduceMotion = reduceMotion,
-                    )
                 }
             } else if (route == WenwenRoute.EditItem) {
                 val itemId = targetFrame.entry.itemId

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 190,
+  "expectedImageCount": 192,
   "coreGateCount": 62,
   "environment": {
     "sdk": 34,
@@ -827,28 +827,6 @@
       "height": 800
     },
     {
-      "path": "app/src/test/screenshots/lock-real-dark.png",
-      "producer": "ScreenshotTest.lockRealDark",
-      "group": "搭配",
-      "theme": "dark",
-      "riskTags": [],
-      "origin": "existing",
-      "sha256": "8b4d3dcf74b0f0f426b857f94e4ecad01243776017afb5ba4e8102936d703425",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/lock-real-light.png",
-      "producer": "ScreenshotTest.lockRealLight",
-      "group": "搭配",
-      "theme": "light",
-      "riskTags": [],
-      "origin": "existing",
-      "sha256": "f2d2643e5ea994f08d49d4fe343372e1e8a23dcb6bdae52da8335fb7c8b67f07",
-      "width": 361,
-      "height": 800
-    },
-    {
       "path": "app/src/test/screenshots/manual-empty-form-dark.png",
       "producer": "ScreenshotTest.manualEmptyFormDark",
       "group": "录入",
@@ -1261,7 +1239,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
-      "sha256": "95a10df4af446ecfd318fd6e0b365db84290a6af7464d0ec37f99e28b1ad3475",
+      "sha256": "c5bd0e2214235e9c3655ac6bfc5666a0910b73aec844573ecbe9e498118ce513",
       "width": 361,
       "height": 800
     },
@@ -1276,7 +1254,7 @@
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
       "correction": "冻结纠正：差 175819px（60.9%），旧图为更早版式加 12月20日，与现行版式及 scaffold-dark 不一致",
-      "sha256": "889660128377ec526aed22ece7c19c09cc0f254f58977c9df13599ba653179d2",
+      "sha256": "b3959cc4dfba41a7abef53a7e5821377a08254f3aeb7c2078ea3efc1fb37f881",
       "width": 361,
       "height": 800
     },
@@ -1355,7 +1333,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "945ba155906f81ea13d34b8b1a89da554392f1a4929c680f100aa846da9cfd1c",
+      "sha256": "6a51d964c2310275493b12d27c6bd6e750d470729d7ea74ff98f63d57f0bed73",
       "width": 361,
       "height": 800
     },
@@ -1366,7 +1344,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "9700f5538fe81d6517699e89c618b6e9d17168895c4f490106e373f8c4e5fbff",
+      "sha256": "a6f1212d31190d3b192ca2fdce46e45c3e56c39031da5269883fac635e4e4246",
       "width": 361,
       "height": 800
     },
@@ -1422,7 +1400,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "46735bbcba45ab05bf588de36f265b48af49d625ea3d77c1621376bf93f38db5",
+      "sha256": "b1d2b56022ef332436eed22efc8673fdf6e8d7a0f2162e5864222fb9b3fdf081",
       "width": 361,
       "height": 800
     },
@@ -1433,7 +1411,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "c94dbd0ee322f4fd0e8bafe97252c17689aef65321acc578c7b9641c30e2af82",
+      "sha256": "e643961ac149900f6cdc8df6e570ce3d3716bc2bbba23357b5f8920c2fbf7691",
       "width": 361,
       "height": 800
     },
@@ -1578,7 +1556,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "acff36233963ff9f26589632fb7e9733b628de102db0006af2a2c6faa74c3ba7",
+      "sha256": "bc62cfb9bdd8362326602f9f1f1b3db373c2f417c74b27f2ea2c73798dd2acc0",
       "width": 361,
       "height": 800
     },
@@ -1593,7 +1571,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "736288bc130d3e01cf0c874b6a008f1ec95bd3e4ad24b49ed31d907e6dccf252",
+      "sha256": "e392555174d78791683f91815705391d6081946734e075a84de1d39b63727018",
       "width": 361,
       "height": 800
     },
@@ -1663,7 +1641,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "fb1ed645b732ffd187a2da061b2324e92a8b27a17bb76b09f44fdb5eb2fc421a",
+      "sha256": "41ff099a651ccb30110ac96189e3e95824110aa286fc593d23b1a5643ea0824a",
       "width": 361,
       "height": 800
     },
@@ -1677,7 +1655,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "e0c05578fbea5fac4a6e3e403ad2de7036131753faa20ed5c64368de1a8cc070",
+      "sha256": "069100bb2c0ef724fe2482c662727c0d8bab22b8e4d62ef52393e0e028977db6",
       "width": 361,
       "height": 800
     },
@@ -1714,6 +1692,58 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/today-locked-selected-dark.png",
+      "producer": "ScreenshotTest.todayLockedSelectedDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "dd3321fd0fd792a32c3d9b3f7755fe82ae6be6f41c51299e312fffcd94858308",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-locked-selected-light.png",
+      "producer": "ScreenshotTest.todayLockedSelectedLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "fd0b03c78ad2189134a9631a05698a9f2ecfa9edbae8133edf69eb7c529d072a",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-notice-dark.png",
+      "producer": "ScreenshotTest.todayNoticeDark",
+      "group": "今日",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "a3a7a51e7ce5c19f783156ff7a4175d7e47452a3ac409992b67736233ff99465",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/today-notice-light.png",
+      "producer": "ScreenshotTest.todayNoticeLight",
+      "group": "今日",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "issue-536",
+      "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
+      "sha256": "ab448e9976117f63270dbc8c97c46d76f7e4f29f167c27d732acefe73eea4bca",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/today-real-dark.png",
       "producer": "ScreenshotTest.todayRealDark",
       "group": "今日",
@@ -1723,7 +1753,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "1cf8d784fd262e6f6a9d4a3b56f26bf46054c8f6f1fd768ab2a5f5b77cea970f",
+      "sha256": "997c071340a8f9d92fb389d1ea80b879aceac984cacaa4729a495163e47a0c57",
       "width": 361,
       "height": 800
     },
@@ -1737,7 +1767,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "75fb5a0c9473aeaa38ac5f29fae0748192581ac621eaef3d413771933f75d0a9",
+      "sha256": "aa222ec0a37d4c80511e3ecbb81b80dc57bd8bd8a68252b21aaf8e3639176877",
       "width": 361,
       "height": 800
     },

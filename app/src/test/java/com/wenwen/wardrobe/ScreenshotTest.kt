@@ -122,13 +122,11 @@ import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
+import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.shuffle.demoShuffleOutfits
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
-import com.wenwen.wardrobe.ui.flowselector.LockItem
-import com.wenwen.wardrobe.ui.flowselector.LockUiState
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
 import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
 import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
@@ -1135,14 +1133,78 @@ MyOutfitsShot(
     // 今日只洗牌（Issue #521）：今日组走正式组装入口 TodayRouteContent，
     // 洗牌内容加底栏同屏，361x800 亮暗。
     @Composable
-    private fun TodayWithBottomBar(state: ShuffleUiState, isDemo: Boolean = true) {
+    private fun TodayWithBottomBar(
+        state: ShuffleUiState,
+        isDemo: Boolean = true,
+        controller: ShuffleController? = null,
+        initialNotice: String? = null,
+    ) {
         TodayRouteContent(
             onNavigate = {},
             onSelectTab = {},
             shuffleState = state,
             isDemo = isDemo,
+            shuffleController = controller,
             dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
+            initialNotice = initialNotice,
         )
+    }
+
+    // 选中加锁定态（Issue #536）：描边表选中、锁角标表锁定共存。
+    private fun lockedSelectedController(): ShuffleController =
+        ShuffleController(demoShuffleOutfits).also {
+            it.selectSlot(1)
+            it.toggleLockSlot(1)
+            it.toggleLockSlot(3)
+        }
+
+    @Test fun todayLockedSelectedLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    controller = lockedSelectedController(),
+                )
+            }
+        }
+        capture("src/test/screenshots/today-locked-selected-light.png")
+    }
+
+    @Test fun todayLockedSelectedDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    controller = lockedSelectedController(),
+                )
+            }
+        }
+        capture("src/test/screenshots/today-locked-selected-dark.png")
+    }
+
+    // 状态浮层态（Issue #536）：浮岛上方短暂浮层，不录动画中间帧。
+    @Test fun todayNoticeLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    initialNotice = "已锁定奶油开衫，洗牌时保留它，其余继续换。",
+                )
+            }
+        }
+        capture("src/test/screenshots/today-notice-light.png")
+    }
+
+    @Test fun todayNoticeDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    initialNotice = "已锁定奶油开衫，洗牌时保留它，其余继续换。",
+                )
+            }
+        }
+        capture("src/test/screenshots/today-notice-dark.png")
     }
 
     @Test fun todayContentLight() {
@@ -1611,13 +1673,15 @@ MyOutfitsShot(
         finished: Boolean = false,
         isDemo: Boolean = true,
     ) {
-        // 设计图 05 无底栏，三圆标签和滑动提示首屏全露；演示显式标演示
+        // 设计图 05 无底栏，玻璃浮岛三按钮首屏全露（Issue #536）；
+        // 演示显式标演示
         ShuffleScreen(
             onBack = {},
             onNavigate = {},
             initialState = state,
             isDemo = isDemo,
             initialFinished = finished,
+            onOpenTryOn = {},
         )
     }
 
@@ -1780,44 +1844,6 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/selector-empty-dark.png")
-    }
-
-    private fun setLockReal(darkTheme: Boolean) {
-        val photoFile = realPhotoFile()
-        val items = listOf(
-            LockItem("real-outer", "我的大衣", "外套", photoHash = "hash-real-outer"),
-            LockItem("real-top", "我的针织衫", "上衣", photoHash = "hash-real-top"),
-            LockItem("real-bottom", "我的直筒裤", "下装", photoHash = "hash-real-bottom"),
-            LockItem("real-shoes", "我的乐福鞋", "鞋", photoHash = "hash-real-shoes"),
-            LockItem("real-bag", "我的托特包", "配饰", photoHash = "hash-real-bag"),
-        )
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = darkTheme) {
-                LockDrawerScreen(
-                    onBack = {},
-                    initialState = LockUiState.Content(items),
-                    initialLockedIds = setOf("real-outer"),
-                    outfitName = "我的大衣 + 我的针织衫 + 我的直筒裤",
-                    canCombine = { true },
-                    applyLocks = { true },
-                    onLikeChange = { true },
-                    isDemo = false,
-                    photoFileFor = { hash ->
-                        if (hash == "hash-real-outer") photoFile else null
-                    },
-                )
-            }
-        }
-    }
-
-    @Test fun lockRealLight() {
-        setLockReal(darkTheme = false)
-        capture("src/test/screenshots/lock-real-light.png")
-    }
-
-    @Test fun lockRealDark() {
-        setLockReal(darkTheme = true)
-        capture("src/test/screenshots/lock-real-dark.png")
     }
 
     private fun setShuffleReal(darkTheme: Boolean) {

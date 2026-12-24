@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 今日只洗牌（Issue #521）：今日根页渲染洗牌四宫格、单品条与
- * 跳过/喜欢/锁定三圆，底栏不动；试穿带当前套，跳过记喜好信号，
+ * 玻璃浮岛三按钮（Issue #536），底栏不动；试穿带当前套，跳过记喜好信号，
  * 空态如实显示件数不拿演示套顶替。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -45,9 +45,13 @@ class TodayShuffle521ScreenTest {
             }
         }
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
-        composeRule.onNodeWithText("跳过").assertIsDisplayed()
-        composeRule.onNodeWithText("喜欢").assertIsDisplayed()
-        composeRule.onNodeWithText("锁定单品").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("跳过这套").assertIsDisplayed()
+        composeRule
+            .onNodeWithContentDescription("喜欢这套搭配，存下来并看下一套")
+            .assertIsDisplayed()
+        // 锁定圆钮与左右滑小字已删（Issue #536），长按单品条锁定
+        composeRule.onNodeWithText("锁定单品").assertDoesNotExist()
+        composeRule.onNodeWithText("左滑跳过 · 右滑喜欢").assertDoesNotExist()
         composeRule.onNodeWithText("试穿这套").assertIsDisplayed()
         // 底栏不动：四 Tab 仍在
         composeRule.onNodeWithText("衣橱").assertIsDisplayed()

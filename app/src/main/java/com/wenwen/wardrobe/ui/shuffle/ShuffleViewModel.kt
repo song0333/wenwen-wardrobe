@@ -25,8 +25,30 @@ class ShuffleViewModel {
      */
     var version by mutableIntStateOf(0)
 
-    /** 牌组临时提示，跳过、喜欢、锁定结果都走它。 */
+    /** 牌组临时提示，跳过、喜欢、锁定结果都走短暂浮层（Issue #536）。 */
     var notice by mutableStateOf<String?>(null)
+
+    /** 浮层序号：新提示覆盖旧提示，旧提示的定时清除不误删新提示。 */
+    var noticeSeq by mutableIntStateOf(0)
+        private set
+
+    /** 当前浮层是否错误反馈：停留更久，不许连带删掉（Issue #536）。 */
+    var noticeIsError by mutableStateOf(false)
+        private set
+
+    fun showNotice(text: String?, isError: Boolean = false) {
+        notice = text
+        noticeIsError = isError && text != null
+        if (text != null) noticeSeq++
+    }
+
+    /** 定时到期只清自己那条，序号对不上说明已有新提示。 */
+    fun clearNotice(seq: Int) {
+        if (noticeSeq == seq) {
+            notice = null
+            noticeIsError = false
+        }
+    }
 
     /** 卡片飞出动画进行中，期间不接受新的切卡决定。 */
     var animating by mutableStateOf(false)
@@ -63,3 +85,41 @@ fun shuffleLockNotice(locked: Boolean, itemName: String): String =
     } else {
         "已取消锁定${itemName}。"
     }
+
+/**
+ * 单品条长按锁定纯判定（Issue #536）：按住 520ms 触发，
+ * 200ms 起环形进度，横移超 8dp 取消转卡片横滑，竖移超
+ * 8dp 取消转页面竖滑，提前松手取消不触发。数值取令牌层，
+ * 本函数只做判定，Compose 手势旁观等待不消费事件。
+ */
+enum class ShuffleLongPressState { WAITING, RING, TRIGGER, CANCELLED }
+
+fun shuffleLongPressState(
+    elapsedMs: Long,
+    deltaXDp: Float,
+    deltaYDp: Float,
+    released: Boolean,
+    longPressMs: Long,
+    ringDelayMs: Long,
+    cancelDistanceDp: Float,
+): ShuffleLongPressState = when {
+    released -> ShuffleLongPressState.CANCELLED
+    kotlin.math.abs(deltaXDp) > cancelDistanceDp ||
+        kotlin.math.abs(deltaYDp) > cancelDistanceDp ->
+        ShuffleLongPressState.CANCELLED
+    elapsedMs >= longPressMs -> ShuffleLongPressState.TRIGGER
+    elapsedMs >= ringDelayMs -> ShuffleLongPressState.RING
+    else -> ShuffleLongPressState.WAITING
+}
+
+/** 环形进度 0 到 1：200ms 前无环，200 到 520ms 线性走满。 */
+fun shuffleRingProgress(
+    elapsedMs: Long,
+    longPressMs: Long,
+    ringDelayMs: Long,
+): Float = if (elapsedMs < ringDelayMs) {
+    0f
+} else {
+    ((elapsedMs - ringDelayMs).toFloat() / (longPressMs - ringDelayMs))
+        .coerceIn(0f, 1f)
+}

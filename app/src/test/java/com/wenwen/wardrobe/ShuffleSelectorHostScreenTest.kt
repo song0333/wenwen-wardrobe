@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
@@ -30,9 +31,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 生产宿主洗牌与选择器接线（Issue #166）：真实牌组进锁定抽屉整组
- * 应用、空衣橱诚实空状态、喜欢落库与失败保留、部位为空引导录入，
- * 全程不出现演示单品与演示徽标。
+ * 生产宿主洗牌与选择器接线（Issue #166）：真实牌组单品条长按
+ * 一步锁定（Issue #536）、空衣橱诚实空状态、喜欢落库与失败
+ * 保留、部位为空引导录入，全程不出现演示单品与演示徽标。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -146,7 +147,7 @@ class ShuffleSelectorHostScreenTest {
     }
 
     @Test
-    fun hostShuffleRealDeckLockDrawerApplies() {
+    fun hostShuffleRealDeckLongPressLockApplies() {
         setHost(WenwenRoute.Shuffle, realItems())
         waitForText("我的针织衫")
         composeRule.onNodeWithText("我的大衣").assertExists()
@@ -154,19 +155,25 @@ class ShuffleSelectorHostScreenTest {
         composeRule.onNodeWithText("奶油开衫").assertDoesNotExist()
         composeRule.onNodeWithText("本套单品").assertExists()
 
-        composeRule.onNodeWithContentDescription("锁定这件单品：我的大衣")
-            .performClick()
-        waitForText("锁定喜欢的单品")
+        // 长按大衣单品条 520ms 一步锁定，不进抽屉（Issue #536）
+        composeRule.mainClock.autoAdvance = false
         composeRule
-            .onNodeWithContentDescription("我的大衣，外套，未锁定，点按锁定")
-            .performClick()
+            .onNodeWithContentDescription("我的大衣，驼色", substring = true)
+            .performTouchInput {
+                down(center)
+                advanceEventTime(600)
+                up()
+            }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
         composeRule
-            .onNodeWithContentDescription("我的大衣，外套，已锁定，点按解除")
+            .onNodeWithContentDescription("我的大衣，驼色，已锁定", substring = true)
             .assertExists()
-        composeRule.onNodeWithText("按锁定继续洗牌").performClick()
+        waitForText("已锁定我的大衣，洗牌时保留它，其余继续换。")
 
-        // 回洗牌，锁定大衣保留，其余部位换成下一套
-        waitForText("滑动发现新组合")
+        // 跳过后锁定大衣保槽位保留，其余部位换成下一套
+        composeRule.onNodeWithContentDescription("跳过这套").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("我的大衣").assertExists()
         assertTrue(
             composeRule.onAllNodesWithText("我的衬衫").fetchSemanticsNodes()

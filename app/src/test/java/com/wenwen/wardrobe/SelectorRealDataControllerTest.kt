@@ -4,8 +4,6 @@ import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.domain.model.WardrobeItem
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerController
-import com.wenwen.wardrobe.ui.flowselector.LockItem
 import com.wenwen.wardrobe.ui.flowselector.SelectorUiState
 import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
 import com.wenwen.wardrobe.ui.flowselector.selectorUiState
@@ -157,18 +155,4 @@ class SelectorRealDataControllerTest {
         assertEquals(listOf("bottom"), controller.visibleItems().map { it.id })
     }
 
-    @Test fun lockHintTiersByLockedCount() {
-        val items = listOf(
-            LockItem("a", "我的大衣", "外套", photoHash = "hash-a"),
-            LockItem("b", "我的针织衫", "上衣", photoHash = "hash-b"),
-        )
-        val noLock = LockDrawerController(items, canCombine = { false })
-        assertTrue(noLock.noCombinationHint!!.contains("凑不出另一套"))
-        val locked = LockDrawerController(
-            items,
-            initialLockedIds = setOf("a"),
-            canCombine = { false },
-        )
-        assertTrue(locked.noCombinationHint!!.contains("解锁一件"))
-    }
 }

@@ -1,7 +1,6 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.SpringSpec
@@ -25,10 +24,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
-import com.wenwen.wardrobe.ui.flowselector.DemoLockedIds
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerScreen
-import com.wenwen.wardrobe.ui.flowselector.LockUiState
-import com.wenwen.wardrobe.ui.flowselector.demoLockItems
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -92,13 +87,16 @@ class MotionMapping389Test {
         )
         // 搜索胶囊改临界阻尼弹簧刚度 500（Issue #255），旧 180ms 退役。
         assertEquals(500.0, WenwenTokens.Motion.searchSpringStiffness, 0.0)
-        assertEquals(160, tweenOf(WenwenMotion.drawerDismissSpec()).durationMillis)
-        assertEquals(FastOutLinearInEasing, tweenOf(WenwenMotion.drawerDismissSpec()).easing)
-        val rebound = WenwenMotion.drawerReboundSpec()
-        assertTrue(rebound is SpringSpec<*>)
-        rebound as SpringSpec<Float>
-        assertEquals(1f, rebound.dampingRatio, 0.001f)
-        assertEquals(600f, rebound.stiffness, 0.001f)
+        // 浮岛按压弹簧与爱心跳（Issue #536，锁定抽屉 spec 已退役）
+        val press = WenwenMotion.shufflePressSpec(false)
+        assertTrue(press is SpringSpec<*>)
+        press as SpringSpec<Float>
+        assertEquals(0.7f, press.dampingRatio, 0.001f)
+        assertEquals(400f, press.stiffness, 0.001f)
+        assertTrue(WenwenMotion.shufflePressSpec(true) is SnapSpec<*>)
+        assertEquals(220, WenwenTokens.Motion.shuffleHeartJumpMs)
+        assertEquals(520, WenwenTokens.Motion.shuffleLongPressMs)
+        assertEquals(200, WenwenTokens.Motion.shuffleRingDelayMs)
     }
 
     @Test fun expressivePresetKeepsSpringToken() {
@@ -259,34 +257,6 @@ class MotionMapping389Test {
         composeRule.onNodeWithText("衣橱").assertIsDisplayed()
     }
 
-    @Test fun lockDrawerReboundMidFrame() {
-        // 真实组件中间帧：小位移慢拖松手回弹中途采样，
-        // 不关闭、内容仍在。
-        var dismissCount = 0
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = true) {
-                LockDrawerScreen(
-                    onBack = {},
-                    initialState = LockUiState.Content(demoLockItems()),
-                    initialLockedIds = DemoLockedIds,
-                    canCombine = { true },
-                    applyLocks = { true },
-                    onDismiss = { dismissCount++ },
-                    isDemo = true,
-                )
-            }
-        }
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithContentDescription("抽屉把手，下滑关闭")
-            .performTouchInput {
-                swipeDown(startY = centerY, endY = centerY + 30f, durationMillis = 1000)
-            }
-        composeRule.mainClock.advanceTimeBy(80)
-        captureEvidence("389-midframe-drawer-rebound-dark")
-        composeRule.mainClock.advanceTimeBy(1_000)
-        assertEquals(0, dismissCount)
-        composeRule.onNodeWithText("锁定喜欢的单品").assertIsDisplayed()
-    }
 
     private fun captureEvidence(name: String) {
         val dir = File("build/motion-evidence").apply { mkdirs() }

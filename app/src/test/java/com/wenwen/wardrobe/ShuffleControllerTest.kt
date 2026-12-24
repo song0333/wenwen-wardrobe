@@ -158,39 +158,7 @@ class ShuffleControllerTest {
         assertEquals(0f, swipeRotationDegrees(100f, 0f), 0.001f)
     }
 
-    @Test fun applyLockedSlotsAtomicAndContinues() {
-        val c = ShuffleController(demoShuffleOutfits)
-        assertTrue(c.canCombineWith(setOf(0, 2)))
-        // 全锁当前五部位仍可组合：下一套下装部位未被锁（当前套是连衣裙），
-        // 按部位锁不注入，组合确实会变（Issue #307）
-        assertTrue(c.canCombineWith(setOf(0, 1, 2, 3, 4)))
-        val firstCoat = c.current.items[0]
-        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
-        assertEquals(1, c.currentIndex)
-        assertEquals(setOf(0), c.lockedSlots)
-        assertEquals(firstCoat, c.current.items[0])
-        // 越界整组不写入：锁定集合保持原样
-        assertFalse(c.applyLockedSlotsAndContinue(setOf(9)))
-        assertEquals(setOf(0), c.lockedSlots)
-    }
 
-    @Test fun applyLockedSkipsIdenticalUnlockedOutfit() {
-        // 下一套未锁定位置与当前完全相同、再下一套才不同：
-        // 应用须跳到真正不同的那套，不能停在相同组合误报成功
-        val base = demoShuffleOutfits[0]
-        val sameUnlocked = base.copy(id = "same", items = base.items.toMutableList().also {
-            it[0] = demoShuffleOutfits[1].items[0]
-        })
-        val different = demoShuffleOutfits[1]
-        val c = ShuffleController(listOf(base, sameUnlocked, different))
-        assertTrue(c.canCombineWith(setOf(0)))
-        assertTrue(c.applyLockedSlotsAndContinue(setOf(0)))
-        assertEquals(2, c.currentIndex)
-        assertEquals(base.items[0], c.current.items[0])
-        // 已到末套再应用失败，锁定集合不被改写
-        assertFalse(c.applyLockedSlotsAndContinue(setOf(1)))
-        assertEquals(setOf(0), c.lockedSlots)
-    }
 
     private fun realOutfit(id: String, prefix: String) = TodayOutfit(
         id = id,
@@ -344,22 +312,6 @@ class ShuffleControllerTest {
         assertTrue(c.selectedSlot in c.current.items.indices)
         // 选中件可直接锁定，不越界
         assertTrue(c.toggleLockSelected())
-    }
-
-    @Test fun canCombineAcrossDifferentSizes() {
-        val a = outfitOf(
-            "o1", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
-        )
-        val same = outfitOf(
-            "o2", item("t1", GarmentKind.TOP), item("b1", GarmentKind.BOTTOM),
-        )
-        val dress = outfitOf("o3", item("d1", GarmentKind.DRESS))
-        val c = ShuffleController(listOf(a, same, dress))
-        // 锁上装加下装：第二套应用后与当前完全相同，第三套连衣裙不同，可组合
-        assertTrue(c.canCombineWith(setOf(0, 1)))
-        assertTrue(c.applyLockedSlotsAndContinue(setOf(0, 1)))
-        assertEquals("o3", c.current.id)
-        assertEquals(listOf("d1"), c.current.items.map { it.id })
     }
 
     @Test fun snapshotRestoresDormantLocksByItemId() {

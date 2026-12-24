@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -150,15 +151,18 @@ object WenwenMotion {
             )
         }
 
-    /** 锁定抽屉移出 160ms 专用曲线；减少动效由调用方直切。 */
-    fun drawerDismissSpec(): FiniteAnimationSpec<Float> = tween(
-        durationMillis = WenwenTokens.Motion.drawerDismissMs,
-        easing = WenwenTokens.Motion.easingDrawerDismiss,
-    )
+    /** 浮岛按压回弹弹簧（Issue #536）：只动缩放，减少动效直切。 */
+    fun shufflePressSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) snap() else WenwenTokens.Motion.springShufflePress
 
-    /** 锁定抽屉回弹弹簧，阻尼 1、刚度 600 沿用基线。 */
-    fun drawerReboundSpec(): FiniteAnimationSpec<Float> =
-        WenwenTokens.Motion.springDrawerRebound
+    /** 浮岛爱心跳 220ms（Issue #536）：峰值在中段，只动缩放。 */
+    fun shuffleHeartJumpSpec(): FiniteAnimationSpec<Float> = keyframes {
+        durationMillis = WenwenTokens.Motion.shuffleHeartJumpMs
+        1f at 0
+        WenwenTokens.Motion.shuffleHeartJumpPeak at
+            WenwenTokens.Motion.shuffleHeartJumpMs / 2
+        1f at WenwenTokens.Motion.shuffleHeartJumpMs
+    }
 
     /**
      * 卡片入场淡入（standard defaultEffects 档，Issue #348）：

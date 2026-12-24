@@ -4,8 +4,6 @@ import androidx.compose.runtime.saveable.SaverScope
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorController
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerSavedState
-import com.wenwen.wardrobe.ui.flowselector.LockDrawerSavedStateSaver
 import com.wenwen.wardrobe.ui.flowselector.SelectorDraftsSaver
 import com.wenwen.wardrobe.ui.flowselector.SelectorFilter
 import com.wenwen.wardrobe.ui.flowselector.SelectorItem
@@ -217,16 +215,4 @@ class MatchSelectorSavedStateTest {
         assertEquals("top-2", draft.selectedItemId)
     }
 
-    @Test
-    fun lockDrawerDraftSaverRoundTrip() {
-        val state = LockDrawerSavedState(
-            baselineIds = setOf("a", "b"), draftIds = setOf("a", "c"),
-        )
-        val saved = with(LockDrawerSavedStateSaver) { scope.save(state) }
-        assertEquals(state, LockDrawerSavedStateSaver.restore(saved!!))
-        assertEquals(
-            LockDrawerSavedState(),
-            LockDrawerSavedStateSaver.restore(listOf("1", "9", "a")),
-        )
-    }
 }

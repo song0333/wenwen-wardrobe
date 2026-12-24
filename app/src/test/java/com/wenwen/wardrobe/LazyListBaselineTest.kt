@@ -120,9 +120,6 @@ class LazyListBaselineTest {
                 "LazyVerticalGrid", "\"item-selector:item:${'$'}{it.id}\"",
                 "WenwenLazyContentType.ITEM_CARD", "\"item-selector:footer\"",
             ),
-            "flowselector/LockDrawerScreen.kt" to listOf(
-                "LazyColumn", "key = { it.id }", "\"lock-drawer:item-row\"",
-            ),
             "tagparams/TagParamsComponents.kt" to listOf(
                 "LazyColumn", "\"tag-params:option:${'$'}{it.key}\"",
                 "\"tag-params:sub:${'$'}{it.name}\"", "\"tag-params:unset\"",

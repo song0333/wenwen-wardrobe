@@ -102,13 +102,13 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     var finished: Boolean = false
         private set
 
-    /** 当前选中的单品位置，锁定按钮作用在它身上。 */
+    /** 当前选中的单品位置，点击选中、描边表示（Issue #536）。 */
     var selectedSlot: Int = 0
         private set
 
     val outfitCount: Int get() = outfits.size
     val likedOutfits: List<TodayOutfit> get() = liked.toList()
-    /** 当前套里被锁部位对应的下标，抽屉与界面按下标展示。 */
+    /** 当前套里被锁部位对应的下标，界面按下标展示锁角标。 */
     val lockedSlots: Set<Int>
         get() = outfits[currentIndex].items.indices
             .filter { outfits[currentIndex].items[it].kind in lockedByKind }
@@ -154,7 +154,16 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     /** 锁定或取消锁定选中单品的部位。返回锁定后的状态，true 表示已锁定。 */
     fun toggleLockSelected(): Boolean {
         clampSelectedSlot()
-        val item = current.items[selectedSlot]
+        return toggleLockSlot(selectedSlot)
+    }
+
+    /**
+     * 长按单品条一步切换该槽位锁定（Issue #536）：不要求先
+     * 选中，锁定的单品在后续洗牌里保槽位、其余部位继续换。
+     * 返回切换后的状态，true 表示已锁定；越界槽位不写入。
+     */
+    fun toggleLockSlot(slot: Int): Boolean {
+        val item = current.items.getOrNull(slot) ?: return false
         return if (item.kind in lockedByKind) {
             lockedByKind.remove(item.kind)
             false
@@ -162,52 +171,6 @@ class ShuffleController(outfits: List<TodayOutfit>) {
             lockedByKind[item.kind] = item
             true
         }
-    }
-
-    /**
-     * 按给定锁定位置还能不能组合出不同搭配（19 锁定抽屉判定）：
-     * 后续还有套，且锁定位置固定后至少一个未锁定位置与当前实际组合不同。
-     * 全锁定或剩余套覆盖后完全相同都算无可组合，不用数量阈值冒充。
-     */
-    fun canCombineWith(lockedSlots: Set<Int>): Boolean =
-        nextCombinableIndex(lockedSlots) != null
-
-    /** 抽屉下标映射为当前套部位锁定；下标越界整组无效返回 null。 */
-    private fun locksForSlots(slots: Set<Int>): Map<GarmentKind, TodayItem>? {
-        val base = outfits[currentIndex]
-        if (slots.any { it !in base.items.indices }) return null
-        val actual = current.items
-        return slots.associate { slot -> actual[slot].kind to actual[slot] }
-    }
-
-    /**
-     * 下一套可组合搭配的下标：按部位应用拟锁定后，
-     * 候选套实际组合与当前拟锁定组合不同才算可组合，
-     * 跨件数与跨构成都按最终组合判，不比下标。
-     */
-    private fun nextCombinableIndex(lockedSlots: Set<Int>): Int? {
-        if (finished || currentIndex >= outfits.lastIndex) return null
-        val locks = locksForSlots(lockedSlots) ?: return null
-        val currentItems = applyLocks(outfits[currentIndex], locks).items
-        return (currentIndex + 1..outfits.lastIndex).firstOrNull { index ->
-            applyLocks(outfits[index], locks).items != currentItems
-        }
-    }
-
-    /**
-     * 整组应用锁定位置并继续洗牌（19 抽屉）：先校验可组合，
-     * 一次替换全部锁定再进下一套；不可组合或位置越界整组不写入。
-     * 不增加跳过计数，不自动喜欢当前套。
-     */
-    fun applyLockedSlotsAndContinue(lockedSlots: Set<Int>): Boolean {
-        val locks = locksForSlots(lockedSlots) ?: return false
-        // 先确认目标套存在再写锁定集合，失败整组不写入（原子）
-        val target = nextCombinableIndex(lockedSlots) ?: return false
-        lockedByKind.clear()
-        lockedByKind.putAll(locks)
-        currentIndex = target
-        clampSelectedSlot()
-        return true
     }
 
     /** 当前套是否已存到喜欢。按单品组合判重，锁定混搭也算一套。 */
