@@ -26,6 +26,8 @@ PATTERNS = [
     # 今日只洗牌（Issue #521）：今日根页渲染洗牌页，洗牌包进指纹
     "app/src/main/java/com/wenwen/wardrobe/ui/shuffle",
     "app/src/main/java/com/wenwen/wardrobe/ui/components",
+    # 顶部浮层宿主挂在脚手架上渲染（Issue #547），进指纹。
+    "app/src/main/java/com/wenwen/wardrobe/ui/notice",
     "app/src/main/java/com/wenwen/wardrobe/ui/theme",
     "app/src/main/java/com/wenwen/wardrobe/ui/navigation/WenwenShell.kt",
     # 宿主推荐管线、推荐规则与演示候选池决定今日首套（Issue #132），
