@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-24 项目改 GPL-3.0 开源（Issue #532）
+
+- 改了什么：LICENSE 由专有声明（All rights reserved）换为 GNU 通用公共许可证第 3 版全文，README 许可段同步为 GPL-3.0 口径。全仓专有声明只命中 LICENSE 与 README 两处，源码无文件头版权声明；应用内关于页有第三方开源许可文案，同 PR 补上本项目 GPL-3.0 说明并修正过期版本号（Compose 2024.09 改 2026.12.00、Room 2.6.1 改 2.8.5，与 app/build.gradle.kts 一致）。运行时依赖 AndroidX、Compose、Room、Kotlin coroutines 为 Apache-2.0，与 GPL-3.0 兼容；JUnit EPL-1.0、Robolectric MIT、Roborazzi Apache-2.0 为测试依赖，不进 APK。合入不发版，关于页文案随下一版带上。
+- 为什么改：用户 2026-12-24 决定项目改开源并选定 GPL-3.0（与 fluxdo 一致），推翻 2026-12-22 保持专有、不申请 Codex for Open Source 的决定；搭配页横滑加扇形菜单后续更向 fluxdo 对齐，GPL-3.0 下借鉴其交互实现没有许可障碍。
+- 影响页面：设置关于页开源许可文案；仓库许可证与 README。衍生作品分发须同协议开源。
+- 谁确认：用户 2026-12-24 选定 GPL-3.0；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #532）。
+
 ## 2026-12-24 字号三档收敛（Issue #524）
 
 - 改了什么：全仓字号压三档 24/15/13sp（标题/正文与按钮/说明与标签），替代逐页取值与最小字号无限制。55 个 Typography 语义档按最近档选档（旧值小于 14 归 13、14 至 19.5 归 15、大于 19.5 归 24，边界并列归中档），分布 13 档 34 个、15 档 18 个、24 档 3 个；38 档改值逐处登记在 PR 迁移表，17 档原值已在标准档不动。行高随字号按原比例缩放四舍五入，字号未变档行高不动。次级与区块标题归 15 档，层级靠字重、衬线、颜色、行高与间距区分。语义名保留同值分名，changeLikeText13p5 改名 outfitNameText、lockRowText10p5 改名 lockRowSubText 并改调用点。token-audit 新增第四档拦截，TokenTest 反射枚举 55 档断言分布；test-token-audit hairline 计数按 main 现值 50 修正（main 既有漂移）。docs/DesignTokens.kt 镜像与源同步（main 镜像已滞后 45 行差异一并对齐）。截图基准全量重录逐张区分预期变化，四件套总数 190 不变。空间不足改容器布局，不回退小字号。合入后发 test.39（用户批准今晚全实现明早验收、合完发 test），真机验证点追加集中清单 #467。
