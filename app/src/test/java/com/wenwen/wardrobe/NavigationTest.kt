@@ -734,7 +734,12 @@ class NavigationTest {
             edgePattern.findAll(scanned).forEach { match ->
                 addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
             }
-            effectEdgePattern.findAll(scanned).forEach { match ->
+            // mainSources 已剥字符串字面量，effect 路由名须读原文扫描，
+            // 否则 Navigate("Import") 永不命中、门禁假验证（终审 P1）。
+            val raw = stripPreviewFunctions(
+                java.io.File(mainSourceRoot(), path).readText(),
+            )
+            effectEdgePattern.findAll(raw).forEach { match ->
                 addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
             }
             if ("AppEffect.OpenCaptureFlow" in scanned) {
