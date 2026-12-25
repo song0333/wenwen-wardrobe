@@ -45,17 +45,17 @@
 | 令牌名 | 字号/行高 | 字重 | 字体 | 用途 | 适用页面（调用点，基线 af7aba05） |
 |---|---|---|---|---|---|
 | titleLarge | 24sp/无行高 | SemiBold | 衬线 | 页面标题 | 无直接调用（保留语义档，#577 核查去留） |
-| titleSmall | 15sp/无行高 | Medium | 无衬线 | 卡片标题、单品名 | wardrobe×5、components×4、shuffle×4、settingsdetail×3（共 26 处） |
-| body | 15sp/无行高 | Normal | 无衬线 | 按钮文字、列表主信息 | flowimport×10、flowedit×9、tryon×9、settingsdetail×5（共 64 处） |
-| caption | 13sp/无行高 | Normal | 无衬线 | 颜色尺码、状态说明 | flowimport×38、tagparams×16、wardrobe×14、match×8（共 124 处） |
-| label | 13sp/无行高 | Normal | 无衬线 | 角标、图片内标注、Tab 标签 | components×4、myoutfits×3、settingsdetail×3、museimport×1（共 12 处） |
-| labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） | tryon×7、flowedit×2、imports×2、notice×2（共 16 处） |
+| titleSmall | 15sp/无行高 | Medium | 无衬线 | 卡片标题、单品名 | wardrobe×5、components×4、shuffle×4、settingsdetail×3、flowimport×2、imports×2、match×2、museimport×1、myoutfits×1、tagparams×1、update×1（共 26 处） |
+| body | 15sp/无行高 | Normal | 无衬线 | 按钮文字、列表主信息 | flowimport×10、flowedit×9、tryon×9、settingsdetail×5、wardrobe×5、components×4、match×4、myoutfits×4、tagparams×4、museimport×3、flowselector×2、imports×2、update×2、settings×1（共 64 处） |
+| caption | 13sp/无行高 | Normal | 无衬线 | 颜色尺码、状态说明 | flowimport×38、tagparams×16、wardrobe×14、match×8、settingsdetail×8、myoutfits×7、components×6、flowselector×5、flowedit×4、imports×4、shuffle×4、detail×2、settings×2、update×2、museimport×1、navigation×1、style×1、tryon×1（共 124 处） |
+| label | 13sp/无行高 | Normal | 无衬线 | 角标、图片内标注、Tab 标签 | components×4、myoutfits×3、settingsdetail×3、museimport×1、tryon×1（共 12 处） |
+| labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） | tryon×7、flowedit×2、imports×2、notice×2、shuffle×2、wardrobe×1（共 16 处） |
 | labelCompact | 13sp/行高15 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） | shuffle×1（共 1 处） |
 | rowTitle | 13sp/行高17 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） | settingsdetail×2（共 2 处） |
 | rowDescription | 13sp/行高17 | Normal | 无衬线 | 设置卡行说明（Issue #490） | settingsdetail×1（共 1 处） |
 | settingsFootnote | 13sp/行高19 | Normal | 无衬线 | 设置页脚注（Issue #490） | settingsdetail×1（共 1 处） |
 | bodyCompact | 13sp/行高18 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） | settingsdetail×2、tryon×2（共 4 处） |
-| labelLarge | 13sp/无行高 | Normal | 无衬线 | 小按钮文字（Issue #490） | flowselector×6、flowedit×5、tryon×3、shuffle×2（共 18 处） |
+| labelLarge | 13sp/无行高 | Normal | 无衬线 | 小按钮文字（Issue #490） | flowselector×6、flowedit×5、tryon×3、shuffle×2、flowimport×1、settingsdetail×1（共 18 处） |
 | captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） | update×1（共 1 处） |
 | captionCompact | 13sp/行高17 | Normal | 无衬线 | 搜索占位与筛选胶囊（Issue #486） | wardrobe×3、detail×2、imports×1（共 6 处） |
 | itemName | 13sp/行高16 | Medium | 无衬线 | 网格单品名（Issue #486） | myoutfits×1、wardrobe×1（共 2 处） |
