@@ -65,3 +65,5 @@ CI Test job 跑同一命令，覆盖率报告（XML + HTML）成功失败都上�
 B0 基线冻结（本文件）→ B1 止血（CI 全量单测、修 4 个失败、报告成功也上传）→ B2A 逻辑短板 → B2B 关键 UI 状态加 E2E 冒烟预备 → B3 宿主拆分 → B4 E2E 进 CI。串行合入，队首优先；共享热点同一时间只许队首一条线改。
 
 B2B 落地登记（2026-12-25，Issue #562）：关键 UI 状态矩阵 PR #579 合入（试穿三弹窗、今日加载/错误/空态/喜欢、Artwork 输入契约，15 个测试）；Maestro 七条冒烟入仓 e2e/flows，夜间 workflow e2e-nightly 非必需跑并上传 JUnit 报告，升必需须用户再批准。
+
+B3 落地登记（2026-12-25，Issue #563）：宿主拆分六轴串行合入，行为契约 docs/B3-HOST-BEHAVIOR-CONTRACT.md 先行冻结；纯 reducer、CrossPageIntentRouter、TryOnEntryCoordinator、LockGate、NavigationAdapter 落非 ui 包 com.wenwen.wardrobe.coordination，跨页决策由 JVM 单测锁定，WenwenApp 保留组装与页面分发。抽出逻辑行不低于 90、分支不低于 85 以各 PR tona Kover 实测为准，分子分母见各 PR 正文。页面内容分发不在本轮四轴内，后续另立轴。

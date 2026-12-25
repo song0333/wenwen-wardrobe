@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -51,7 +50,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -135,6 +133,7 @@ import com.wenwen.wardrobe.coordination.AppReducer
 import com.wenwen.wardrobe.coordination.AppState
 import com.wenwen.wardrobe.coordination.CrossPageIntentRouter
 import com.wenwen.wardrobe.coordination.LockGate
+import com.wenwen.wardrobe.coordination.NavigationAdapter
 import com.wenwen.wardrobe.coordination.TryOnEntryCoordinator
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
@@ -387,7 +386,8 @@ fun WenwenApp(
             val newKeys = next.tabStacks.flatMap { (tab, stack) ->
                 stack.map { wenwenSaveableStateKey(tab, it) }
             }.toSet()
-            pendingHolderRemoval = pendingHolderRemoval + (oldKeys - newKeys)
+            pendingHolderRemoval = pendingHolderRemoval +
+                NavigationAdapter.removedHolderKeys(oldKeys, newKeys)
             navState = next
         }
     }
@@ -4092,29 +4092,26 @@ fun WenwenApp(
     var suppressNextFade by remember { mutableStateOf(false) }
     val requestSystemBack: () -> Unit = {
         if (backProgress > 0f) suppressNextFade = true
-        if (backGuard.tryAccept(System.currentTimeMillis(), wenwenSaveableStateKey(navState.activeTab, navState.currentEntry))) {
-            if (route == WenwenRoute.ItemSelector) selectorSlotName = null
-            navigator.goBack()
-        }
+        val accepted = backGuard.tryAccept(
+            System.currentTimeMillis(),
+            wenwenSaveableStateKey(navState.activeTab, navState.currentEntry),
+        )
+        // 返回判定走导航适配（Issue #563 B3）：选择器先清上下文。
+        NavigationAdapter.backEffects(route.name, accepted)
+            .forEach { effect ->
+                when (effect) {
+                    AppEffect.ClearSelectorContext -> selectorSlotName = null
+                    AppEffect.GoBack -> navigator.goBack()
+                    else -> Unit
+                }
+            }
         backProgress = 0f
     }
-    if (Build.VERSION.SDK_INT >= 34) {
-        PredictiveBackHandler(enabled = navigator.canHandleSystemBack) { progress ->
-            try {
-                progress.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
-                }
-                requestSystemBack()
-            } catch (_: CancellationException) {
-                // 手势取消：只恢复预览，不改栈、状态不丢。
-                backProgress = 0f
-            }
-        }
-    } else {
-        BackHandler(enabled = navigator.canHandleSystemBack) {
-            requestSystemBack()
-        }
-    }
+    WenwenBackHandler(
+        enabled = navigator.canHandleSystemBack,
+        onProgress = { backProgress = it },
+        onBack = requestSystemBack,
+    )
 
     // 今日页组装（脚手架+底栏+内容）在 WenwenShell.kt 并进截图指纹；
     // 本文只分发路由并把宿主推荐管线产出的今日状态传进去。
@@ -4168,17 +4165,15 @@ fun WenwenApp(
     // 轮播页码复活）。isRunning 在组合期读出订阅变化，转场落稳
     // 后重组再清理；非共享切换规格为无动画，清理时机与改前一致。
     val pageTransitionRunning = pageTransition.isRunning
-    SideEffect {
-        if (!pageTransitionRunning && pendingHolderRemoval.isNotEmpty()) {
-            val currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
-                stack.map { wenwenSaveableStateKey(tab, it) }
-            }.toSet()
-            (pendingHolderRemoval - currentKeys).forEach {
-                saveableStateHolder.removeState(it)
-            }
-            pendingHolderRemoval = emptySet()
-        }
-    }
+    WenwenHolderCleanupEffect(
+        transitionRunning = pageTransitionRunning,
+        pendingRemoval = pendingHolderRemoval,
+        currentKeys = navState.tabStacks.flatMap { (tab, stack) ->
+            stack.map { wenwenSaveableStateKey(tab, it) }
+        }.toSet(),
+        holder = saveableStateHolder,
+        onPendingChange = { pendingHolderRemoval = it },
+    )
     SharedTransitionLayout(Modifier.fillMaxSize()) {
     val sharedScope = this
     Box(
