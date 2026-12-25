@@ -1,0 +1,41 @@
+# E2E 冒烟（Maestro）
+
+Issue #562（母项 #558）B2B 轴：七条主流程各一条冒烟，夜间跑攒稳定性，
+先不进必需 CI；升必需须用户再批准（整改方案 B4 纪律）。不替代 JVM 全量单测。
+
+| 流程 | 文件 | 断言要点 |
+|---|---|---|
+| 录入批量导入 | flows/01-import-batch.yaml | 标签包导入 6 件、待确认批量入库、重复导入识别 |
+| 推荐洗牌 | flows/02-today-shuffle.yaml | 今日整套拼图、跳过、喜欢 |
+| 搭配 FanMenu | flows/03-match-fanmenu.yaml | 五部位带、长按扇形入口死区取消不误改状态 |
+| 试穿诚实失败 | flows/04-tryon-honest-failure.yaml | 未配置明说、配置与手动转发入口 |
+| 心动收藏 | flows/05-favorites.yaml | 收藏后离开再回来收藏态仍在 |
+| 穿了记录 | flows/06-worn-record.yaml | 定版逐件核对、确认记入穿着记录 |
+| 备份恢复 | flows/07-backup-restore.yaml | 备份落盘、误选文件不假报、预览合并恢复 |
+
+## 前置
+
+- 模拟器或真机已装 debug 包（`./gradlew :app:assembleDebug` 后 `adb install`）。
+- 种子包预置到设备 Downloads：`python3 e2e/fixtures/make_seed_package.py seed.wenwen-muse`
+  后 `adb push seed.wenwen-muse /sdcard/Download/`。种子是合成数据
+  （6 件纯色图），不是真人衣物。
+- 流程按文件名顺序串行跑，01 清数据并种子入库，其余流程依赖这份衣橱。
+
+## 跑法
+
+```bash
+bash e2e/run-smoke.sh            # 本机已连设备
+```
+
+脚本生成种子包、推送、跑全部流程并输出 JUnit 报告到 `e2e-report/`。
+夜间 CI 见 `.github/workflows/e2e-nightly.yml`（schedule 加手动触发，
+非必需检查，失败上传报告 artifact）。
+
+## 已知限制
+
+- Maestro 无「按住滑选」手势：FanMenu 四动作的扇区判定由
+  MatchFan520Test 单测覆盖，冒烟只验长按入口与死区取消。
+- 系统文件选择器文案随系统语言变化（Downloads/SAVE），
+  GitHub 夜间模拟器默认英文系统语言，真机跑前先确认系统语言为英文。
+- 备份文件名带分钟时间戳，同一分钟重复跑 07 可能撞名；
+  夜间为全新模拟器，不受影响。

@@ -1,0 +1,18 @@
+# 推荐洗牌（Issue #562）：种子衣橱下今日页出整套拼图，
+# 跳过换下一套、喜欢记录偏好信号（状态区不报错、牌组继续）。
+appId: com.wenwen.wardrobe
+---
+- launchApp
+- tapOn: "今日"
+- assertVisible: "今日穿搭"
+- assertVisible: "本套单品照片拼图，共 5 件单品"
+- assertVisible: "试穿这套"
+- tapOn: "喜欢这套搭配，存下来并看下一套"
+- waitForAnimationToEnd
+- assertVisible: "今日穿搭"
+# 喜欢后牌组可能已洗完，跳过按钮不一定在；有则跳过
+- tapOn:
+    text: "跳过这套"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible: "今日穿搭"

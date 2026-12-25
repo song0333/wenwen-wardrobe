@@ -1,0 +1,26 @@
+# 录入批量导入（Issue #562）：Muse 标签包导入 6 件种子衣物，
+# 待确认批量确认入库；重复导入同一包必须识别重复、不重复入库。
+appId: com.wenwen.wardrobe
+---
+- launchApp:
+    clearState: true
+- assertVisible: "衣服还不够凑一套"
+- tapOn: "添加，按钮，打开录入菜单"
+- assertVisible: "Muse 标签包"
+- tapOn: "Muse 标签包"
+- runFlow: ../subflows/pick-seed-package.yaml
+- assertVisible: "导入完成"
+- assertVisible: ".*进待确认 6 件，重复跳过 0 件.*"
+- tapOn: "去待确认核对"
+- assertVisible: "共 6 件，点一件开始核对"
+- tapOn: "确认可直接入库的 6 件"
+- waitForAnimationToEnd
+- assertVisible: "已入库 6 件。"
+- tapOn: "去衣橱看看"
+- assertVisible: "共 6 件"
+# 重复导入同一包：重复识别，0 件新进待确认
+- tapOn: "添加，按钮，打开录入菜单"
+- tapOn: "Muse 标签包"
+- runFlow: ../subflows/pick-seed-package.yaml
+- assertVisible: "这个标签包已经导入过了"
+- tapOn: "知道了"

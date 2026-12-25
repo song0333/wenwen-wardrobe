@@ -1,0 +1,22 @@
+# 穿了记录（Issue #562）：试穿页就穿这套进定版确认，
+# 逐件核对后确认，记入穿着记录，按钮变已记入记录。
+appId: com.wenwen.wardrobe
+---
+- launchApp
+- tapOn: "搭配"
+- tapOn: "试穿这套"
+- tapOn: "就穿这套"
+- assertVisible: "定版确认"
+- assertVisible: "确认后记入穿着记录，可在今日页纠正"
+- tapOn: "上衣 粉色针织开衫，未核对"
+- tapOn: "下装 蓝色直筒牛仔裤，未核对"
+- tapOn: "外套 米色大衣，未核对"
+- scroll
+- tapOn: "鞋 白色运动鞋，未核对"
+- tapOn: "包 绿色托特包，未核对"
+- scrollUntilVisible:
+    element:
+      text: "就穿这套"
+- tapOn: "就穿这套"
+- waitForAnimationToEnd
+- assertVisible: "已记入记录"
