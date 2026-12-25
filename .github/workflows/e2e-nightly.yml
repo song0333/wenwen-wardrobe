@@ -41,7 +41,7 @@ jobs:
       # 与 CI 同 key 复用 Gradle 缓存：无缓存冷下载曾撞 Maven 429
       # 致插件解析失败（run 51770246346 attempt 1，34 秒失败）。
       - name: Restore Gradle cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -75,6 +75,8 @@ jobs:
             bash e2e/run-smoke.sh
       - name: Summarize E2E results
         if: always()
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import glob, os, xml.etree.ElementTree as ET
@@ -82,6 +84,8 @@ jobs:
           print()
           print(f"- Event: {os.environ.get('GITHUB_EVENT_NAME', '?')}")
           print(f"- SHA: {os.environ.get('GITHUB_SHA', '?')}")
+          if os.environ.get("PR_HEAD_SHA"):
+              print(f"- PR head SHA: {os.environ['PR_HEAD_SHA']}")
           files = sorted(glob.glob("e2e-report/*.xml"))
           if not files:
               print("- No JUnit report: failure before or during emulator start (build/install stage).")
@@ -90,12 +94,16 @@ jobs:
               print("| Flow | Result | Seconds |")
               print("|---|---|---|")
               for path in files:
-                  root = ET.parse(path).getroot()
-                  suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
-                  tests = sum(int(s.get("tests", 0)) for s in suites)
-                  bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
-                  secs = sum(float(s.get("time", 0)) for s in suites)
                   name = os.path.basename(path)[:-4]
+                  try:
+                      root = ET.parse(path).getroot()
+                      suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+                      tests = sum(int(s.get("tests", 0)) for s in suites)
+                      bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+                      secs = sum(float(s.get("time", 0)) for s in suites)
+                  except Exception as exc:
+                      print(f"| {name} | FAIL (unparsable report: {exc}) | - |")
+                      continue
                   print(f"| {name} | {'PASS' if bad == 0 and tests > 0 else 'FAIL'} ({tests - bad}/{tests}) | {secs:.1f} |")
           PY
       - name: Upload E2E report
