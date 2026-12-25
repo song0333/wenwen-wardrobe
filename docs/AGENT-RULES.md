@@ -32,8 +32,10 @@ fontSize/fontFamily 覆盖 0 处。白名单按 66 处逐处登记，不沿用 3
   captionDense+SemiBold→captionDenseStrong；带 color 输入框保留 copy(color)、
   链 scaledContent 改复合档后链缩放），不再保留白名单行。
 - B 状态条件字重 9 处保留 copy 白名单，不另设档；编号沿用 #576 登记号。
-- token-audit.py 已按 SCAN-COPY-01 机器拦截：固定 fontWeight copy 与
-  fontSize/fontFamily copy 判违规，条件字重计 copy_conditional 豁免。
+- token-audit.py 已按 SCAN-COPY-01 机器拦截：先抹注释与字符串防误报，
+  固定 fontWeight copy 与 fontSize/fontFamily copy 判违规；条件字重只认
+  上表精确白名单（文件加基底档加覆盖参数全对），任意 if 不豁免，
+  命中计 copy_conditional。
 
 | 编号 | 文件:行（#577 1b 后） | 基底档 | 覆盖 | 分类 |
 |---|---|---|---|---|

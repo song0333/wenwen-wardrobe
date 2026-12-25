@@ -13,19 +13,90 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / "app/src/main/java/com/wenwen/wardrobe"
 
+# B 类状态条件字重精确白名单（docs/AGENT-RULES.md WL 编号）：文件 + 基底档 +
+# 归一化覆盖参数三者全对才豁免，任意 if 条件不豁免（#577 1b 终审 P1）。
+COPY_WHITELIST = {
+    ("ui/components/SharedComponents.kt", "caption",
+     "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/components/WenwenBottomBar.kt", "label",
+     "fontWeight = if (isSelected) { FontWeight.Bold } else { FontWeight.Normal }"),
+    ("ui/flowimport/CaptureFlowScreen.kt", "body",
+     "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/flowimport/FlowImportCommon.kt", "labelLarge",
+     "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/flowimport/PendingConfirmScreen.kt", "caption",
+     "fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/flowselector/FlowSelectorCommon.kt", "labelLarge",
+     "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/shuffle/ShuffleScreen.kt", "labelLine",
+     "fontWeight = if (slot == selectedSlot) { FontWeight.SemiBold } else { FontWeight.Normal }"),
+    ("ui/tagparams/TagParamsComponents.kt", "body",
+     "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
+    ("ui/wardrobe/WardrobeScreen.kt", "captionCompact",
+     "fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal"),
+}
+
+def strip_comments_strings(text):
+    """注释与字符串字面量替换为空格（保留换行与偏移），防扫描误报。
+
+    处理行注释、嵌套块注释、普通字符串（转义）、三引号字符串与字符字面量；
+    字符串模板内的代码一并抹除，模板里写样式 copy 不在审计口径内。
+    """
+    out, i, n = list(text), 0, len(text)
+    def blank(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            blank(i, j); i = j
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j): depth += 1; j += 2
+                elif text.startswith("*/", j): depth -= 1; j += 2
+                else: j += 1
+            blank(i, j); i = j
+        elif text.startswith('\'\'\'', i) or text.startswith('"""', i):
+            quote = text[i:i + 3]
+            j = text.find(quote, i + 3)
+            j = n if j < 0 else j + 3
+            blank(i, j); i = j
+        elif text[i] in "\"'":
+            quote, j = text[i], i + 1
+            while j < n and text[j] != quote and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+            blank(i, j); i = j
+        else:
+            i += 1
+    return "".join(out)
+
 def copy_args(text):
-    """括号配平枚举全部 .copy(...) 参数串与起始行号（跨行）。"""
-    for m in re.finditer(r"\.copy\(", text):
+    """括号配平枚举全部 .copy(...)：(行号, 参数串, 基底档名或 None)。
+
+    先抹注释与字符串；基底档取 .copy 前紧邻的 Typography.<档名>。
+    """
+    clean = strip_comments_strings(text)
+    for m in re.finditer(r"\.copy\(", clean):
         start, depth, i = m.end() - 1, 0, m.end() - 1
-        while i < len(text):
-            if text[i] == "(":
+        while i < len(clean):
+            if clean[i] == "(":
                 depth += 1
-            elif text[i] == ")":
+            elif clean[i] == ")":
                 depth -= 1
                 if depth == 0:
                     break
             i += 1
-        yield text[:m.start()].count("\n") + 1, text[start + 1:i]
+        base = re.search(r"Typography\.(\w+)\s*$", clean[:m.start()])
+        yield (clean[:m.start()].count("\n") + 1, clean[start + 1:i],
+               base.group(1) if base else None)
+
+def is_copy_whitelisted(rel_path, base, args):
+    norm = " ".join(args.split()).rstrip(",")
+    return (rel_path, base, norm) in COPY_WHITELIST
 
 def audit(ui=UI):
     bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
@@ -46,14 +117,15 @@ def audit(ui=UI):
                 else: bad.append(f"{p.relative_to(ROOT)}:{i} alpha")
             if "graphicsLayer { alpha =" in line:
                 exempt["alpha_formula"] += 1
-        for i, args in copy_args(text):
+        rel = str(p.relative_to(UI))
+        for i, args, base in copy_args(text):
             if re.search(r"font(Size|Family)\s*=", args):
                 bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontSize/fontFamily) 须走令牌档")
             elif re.search(r"fontWeight\s*=", args):
-                if re.search(r"fontWeight\s*=\s*if\b", args):
+                if is_copy_whitelisted(rel, base, args):
                     exempt["copy_conditional"] += 1
                 else:
-                    bad.append(f"{p.relative_to(ROOT)}:{i} copy(固定fontWeight) 须走复合档")
+                    bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontWeight) 非白名单，须走复合档")
     tokens = UI / "ui/theme/DesignTokens.kt"
     for i, line in enumerate(tokens.read_text().splitlines(), 1):
         m = re.search(r"fontSize = ([\d.]+)\.sp", line)
