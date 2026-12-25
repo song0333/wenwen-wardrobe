@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -365,9 +364,7 @@ private fun FinalizeContent(
         // AI 理由只给一句话；没有理由不造假，写核对提示（Issue #233）。
         Text(
             controller.aiReason.ifBlank { "就是这一套，逐件核对一下" },
-            style = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.bodyStrong,
             color = colors.textPrimary,
             modifier = Modifier.padding(start = WenwenTokens.Finalize.contentStartPadding),
         )
@@ -414,9 +411,7 @@ private fun FinalizeContent(
                 )
                 Text(
                     slot.itemName,
-                    style = WenwenTokens.Typography.body.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -484,9 +479,7 @@ private fun FinalizeContent(
             ) {
                 Text(
                     "误确认纠正",
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.captionStrong,
                     color = colors.accentCamel,
                 )
             }

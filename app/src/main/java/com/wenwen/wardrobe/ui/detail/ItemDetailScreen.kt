@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -679,7 +678,7 @@ fun ItemDetailScreen(
                 Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "撤销",
-                    style = WenwenTokens.Typography.captionDense.copy(fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.captionDenseStrong,
                     color = colors.onChipSelected,
                     modifier = Modifier
                         .clip(WenwenTokens.Radius.capsule)
@@ -831,7 +830,7 @@ private fun DetailFieldTable(fields: List<DetailField>) {
                 )
                 Text(
                     field.value,
-                    style = WenwenTokens.Typography.bodyLine.copy(fontWeight = FontWeight.SemiBold).scaledContent(LocalContentFontScale.current),
+                    style = WenwenTokens.Typography.bodyLineStrong.scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f)
                         .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.ItemDetail.fieldValueVerticalPadding),
@@ -912,7 +911,7 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            style = WenwenTokens.Typography.bodyLine.copy(fontWeight = FontWeight.SemiBold),
+            style = WenwenTokens.Typography.bodyLineStrong,
             color = colors.onPrimaryButton,
         )
         Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))

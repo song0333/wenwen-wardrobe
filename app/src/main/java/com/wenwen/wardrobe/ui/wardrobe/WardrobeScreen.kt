@@ -1668,9 +1668,7 @@ internal fun WardrobeFilterDrawerContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "筛选",
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
@@ -1832,9 +1830,7 @@ private fun DrawerSectionTitle(title: String) {
     val colors = LocalWenwenColors.current
     Text(
         title,
-        style = WenwenTokens.Typography.caption.copy(
-            fontWeight = FontWeight.SemiBold,
-        ),
+        style = WenwenTokens.Typography.captionStrong,
         color = colors.accentCamel,
         modifier = Modifier.padding(top = WenwenTokens.Spacing.looseGap, bottom = WenwenTokens.Spacing.microGap),
     )
@@ -2352,7 +2348,7 @@ private fun DeleteBarAction(label: String, description: String, onClick: () -> U
     ) {
         Text(
             label,
-            style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+            style = WenwenTokens.Typography.bodyStrong,
             color = colors.onPrimaryButton,
             maxLines = 1,
         )
@@ -2392,9 +2388,7 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
             ) {
                 Text(
                     "重新读取",
-                    style = WenwenTokens.Typography.caption.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.captionStrong,
                     color = colors.textPrimary,
                 )
             }

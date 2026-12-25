@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -733,7 +732,7 @@ private fun MuseImportRow(
         if (importing) {
             Text(
                 "取消",
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.accentCamel,
             )
         } else {
@@ -888,9 +887,7 @@ private fun MuseSummaryDialog(
                 Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 Text(
                     "没存上的衣服",
-                    style = WenwenTokens.Typography.body.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.textPrimary,
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))

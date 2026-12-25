@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -138,9 +137,7 @@ fun AddEntryDrawerContent(
             ) {
                 Text(
                     "添加",
-                    style = WenwenTokens.Typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.textPrimary,
                     modifier = Modifier
                         .weight(1f)
@@ -197,9 +194,7 @@ fun AddEntryDrawerContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             row.title,
-                            style = WenwenTokens.Typography.body.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = WenwenTokens.Typography.bodyStrong,
                             color = colors.textPrimary,
                         )
                         Text(

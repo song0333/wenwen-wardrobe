@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -526,9 +525,7 @@ private fun SelectorLockRow(
         if (canToggle) {
             Text(
                 if (locked) "解锁" else "锁定",
-                style = WenwenTokens.Typography.caption.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.captionStrong.scaledContent(LocalContentFontScale.current),
                 color = colors.accentPink,
                 maxLines = 1,
             )

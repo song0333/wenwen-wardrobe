@@ -1210,7 +1210,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
         ) {
             Text(
                 "撤销",
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.accentCamel,
             )
         }
@@ -1312,7 +1312,7 @@ private fun PendingOverviewRow(
         Column(Modifier.weight(1f)) {
             Text(
                 item.name.ifBlank { "未命名" },
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                style = WenwenTokens.Typography.bodyMedium,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1579,8 +1579,7 @@ private fun PendingForm(
             // 识别行允许两行：上身照识别行在 361dp 下单行会截断末字（Issue #311）。
             Text(
                 item.aiLine,
-                style = WenwenTokens.Typography.body
-                    .copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.textPrimary,
                 maxLines = 2,
             )
@@ -1642,8 +1641,7 @@ private fun PendingForm(
         Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
         Text(
             item.categoryLabel,
-            style = WenwenTokens.Typography.body
-                .copy(fontWeight = FontWeight.Medium),
+            style = WenwenTokens.Typography.bodyMedium,
             color = colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
@@ -1691,10 +1689,7 @@ private fun PendingForm(
                 value = item.name,
                 onValueChange = onNameChange,
                 singleLine = true,
-                textStyle = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.Medium,
-                    color = colors.textPrimary,
-                ),
+                textStyle = WenwenTokens.Typography.bodyMedium.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.accentCamel),
                 modifier = Modifier.fillMaxWidth()
                     .semantics { contentDescription = "名称，必填，最长 30 字" },
@@ -1781,16 +1776,14 @@ private fun RequiredLabel(text: String, uncertain: Boolean, stacked: Boolean = f
         ) {
             Text(
                 text.substringBefore("（"),
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.captionStrong,
                 color = colors.accentCamel,
                 maxLines = 1,
                 softWrap = false,
             )
             Text(
                 "请核对",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.captionStrong,
                 color = colors.accentCamel,
                 maxLines = 1,
                 softWrap = false,
@@ -1830,8 +1823,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
     ) {
         Text(
             "核对无误",
-            style = WenwenTokens.Typography.caption
-                .copy(fontWeight = FontWeight.SemiBold),
+            style = WenwenTokens.Typography.captionStrong,
             color = colors.accentCamel,
             maxLines = 1,
             softWrap = false,

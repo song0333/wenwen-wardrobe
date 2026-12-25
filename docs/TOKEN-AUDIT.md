@@ -6,6 +6,9 @@
 2026-12-25 基线 af7aba05 复跑（Issue #576）：违规 0，例外计数更新为发丝 48、
 零值 9、图示 alpha 8、alpha 公式 4；例外编号 EXC-01 至 EXC-07 与扫描格式
 见 docs/AGENT-RULES.md。
+2026-12-25 #577 1b 接线：token-audit.py 新增 SCAN-COPY-01 括号配平跨行扫描，
+固定 fontWeight copy 与 fontSize/fontFamily copy 判违规（须走复合档），
+状态条件字重 9 处计 copy_conditional 白名单；Typography letterSpacing 判违规。
 
 ## 例外（不收，数值原样保留）
 

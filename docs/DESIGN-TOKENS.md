@@ -45,12 +45,12 @@
 | 令牌名 | 字号/行高 | 字重 | 字体 | 用途 | 适用页面（调用点，基线 af7aba05） |
 |---|---|---|---|---|---|
 | titleLarge | 24sp/无行高 | SemiBold | 衬线 | 页面标题 | Theme headlineLarge 映射（#577 核查保留，无页面直接调用） |
-| titleSmall | 15sp/无行高 | Medium | 无衬线 | 卡片标题、单品名 | wardrobe×5、components×4、shuffle×4、settingsdetail×3、flowimport×2、imports×2、match×2、museimport×1、myoutfits×1、tagparams×1、update×1（共 26 处） |
-| body | 15sp/无行高 | Normal | 无衬线 | 按钮文字、列表主信息 | flowimport×10、flowedit×9、tryon×9、settingsdetail×5、wardrobe×5、components×4、match×4、myoutfits×4、tagparams×4、museimport×3、flowselector×2、imports×2、update×2、settings×1（共 64 处） |
-| bodyMedium | 15sp/无行高 | Medium | 无衬线 | 正文复合档，承接 body copy Medium（#577 1a 定义，1b 迁移） | 1b 迁移后登记 |
-| bodyStrong | 15sp/无行高 | SemiBold | 无衬线 | 正文复合档，承接 body/titleSmall copy SemiBold（#577 1a） | 1b 迁移后登记 |
-| caption | 13sp/无行高 | Normal | 无衬线 | 颜色尺码、状态说明 | flowimport×38、tagparams×16、wardrobe×14、match×8、settingsdetail×8、myoutfits×7、components×6、flowselector×5、flowedit×4、imports×4、shuffle×4、detail×2、settings×2、update×2、museimport×1、navigation×1、style×1、tryon×1（共 124 处） |
-| captionStrong | 13sp/无行高 | SemiBold | 无衬线 | 说明复合档，承接 caption/labelLarge copy SemiBold（#577 1a） | 1b 迁移后登记 |
+| titleSmall | 15sp/无行高 | Medium | 无衬线 | 卡片标题、单品名 | shuffle×4、wardrobe×4、components×3、imports×2、match×2、settingsdetail×2、flowimport×1、museimport×1、myoutfits×1、theme×1（共 21 处） |
+| body | 15sp/无行高 | Normal | 无衬线 | 按钮文字、列表主信息 | flowimport×5、myoutfits×4、settingsdetail×4、tryon×4、wardrobe×4、tagparams×3、components×2、flowselector×2、museimport×2、update×2、flowedit×1、settings×1、theme×1（共 35 处） |
+| bodyMedium | 15sp/无行高 | Medium | 无衬线 | 正文复合档，承接 body copy Medium（#577 1a 定义、1b 迁移） | flowimport×3、flowedit×1、tagparams×1（共 5 处） |
+| bodyStrong | 15sp/无行高 | SemiBold | 无衬线 | 正文复合档，承接 body/titleSmall copy SemiBold（#577 1a 定义、1b 迁移） | flowedit×7、tryon×5、match×4、components×3、flowimport×3、imports×2、settingsdetail×2、wardrobe×2、museimport×1、tagparams×1、update×1（共 31 处） |
+| caption | 13sp/无行高 | Normal | 无衬线 | 颜色尺码、状态说明 | flowimport×33、wardrobe×12、tagparams×10、match×7、myoutfits×7、settingsdetail×7、components×6、flowselector×4、imports×4、shuffle×4、flowedit×3、detail×2、settings×2、update×2、museimport×1、navigation×1、style×1、theme×1、tryon×1（共 108 处） |
+| captionStrong | 13sp/无行高 | SemiBold | 无衬线 | 说明复合档，承接 caption/labelLarge copy SemiBold（#577 1a 定义、1b 迁移） | tagparams×6、flowimport×5、wardrobe×2、flowedit×1、flowselector×1、match×1、settingsdetail×1、shuffle×1（共 18 处） |
 | label | 13sp/无行高 | Normal | 无衬线 | 角标、图片内标注、Tab 标签 | components×4、myoutfits×3、settingsdetail×3、museimport×1、tryon×1（共 12 处） |
 | labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） | tryon×7、flowedit×2、imports×2、notice×2、shuffle×2、wardrobe×1（共 16 处） |
 | labelCompact | 13sp/行高15 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） | shuffle×1（共 1 处） |
@@ -58,17 +58,17 @@
 | rowDescription | 13sp/行高17 | Normal | 无衬线 | 设置卡行说明（Issue #490） | settingsdetail×1（共 1 处） |
 | settingsFootnote | 13sp/行高19 | Normal | 无衬线 | 设置页脚注（Issue #490） | settingsdetail×1（共 1 处） |
 | bodyCompact | 13sp/行高18 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） | settingsdetail×2、tryon×2（共 4 处） |
-| labelLarge | 13sp/无行高 | Normal | 无衬线 | 小按钮文字（Issue #490） | flowselector×6、flowedit×5、tryon×3、shuffle×2、flowimport×1、settingsdetail×1（共 18 处） |
+| labelLarge | 13sp/无行高 | Normal | 无衬线 | 小按钮文字（Issue #490） | flowselector×6、flowedit×5、tryon×3、flowimport×1、settingsdetail×1、shuffle×1（共 17 处） |
 | captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） | update×1（共 1 处） |
 | captionCompact | 13sp/行高17 | Normal | 无衬线 | 搜索占位与筛选胶囊（Issue #486） | wardrobe×3、detail×2、imports×1（共 6 处） |
 | itemName | 13sp/行高16 | Medium | 无衬线 | 网格单品名（Issue #486） | myoutfits×1、wardrobe×1（共 2 处） |
 | badgeLabel | 13sp/行高16 | SemiBold | 无衬线 | 筛选计数角标（Issue #486） | wardrobe×1（共 1 处） |
 | imageBadgeLine | 13sp/行高17 | Normal | 无衬线 | 预览页码与照片说明标注（Issue #486） | flowedit×3、wardrobe×2、detail×1（共 6 处） |
-| bodyLine | 15sp/行高20 | Normal | 无衬线 | 正文定版行高（Issue #486 E2 第二片，半粗处 copy 字重） | detail×6（共 6 处） |
-| bodyLineStrong | 15sp/行高20 | SemiBold | 无衬线 | 正文定版行高复合档，承接 bodyLine copy SemiBold（#577 1a） | 1b 迁移后登记 |
+| bodyLine | 15sp/行高20 | Normal | 无衬线 | 正文定版行高（Issue #486 E2 第二片，半粗处 copy 字重） | detail×4（共 4 处） |
+| bodyLineStrong | 15sp/行高20 | SemiBold | 无衬线 | 正文定版行高复合档，承接 bodyLine copy SemiBold（#577 1a 定义、1b 迁移） | detail×2（共 2 处） |
 | bodyRelaxed | 15sp/行高22 | Normal | 无衬线 | 详情状态卡正文（Issue #486） | detail×1、imports×1（共 2 处） |
-| captionDense | 13sp/行高16 | Normal | 无衬线 | 说明紧凑行高（Issue #486） | detail×4、imports×1、style×1（共 6 处） |
-| captionDenseStrong | 13sp/行高16 | SemiBold | 无衬线 | 说明紧凑行高复合档，承接 captionDense copy SemiBold（#577 1a） | 1b 迁移后登记 |
+| captionDense | 13sp/行高16 | Normal | 无衬线 | 说明紧凑行高（Issue #486） | detail×3、imports×1、style×1（共 5 处） |
+| captionDenseStrong | 13sp/行高16 | SemiBold | 无衬线 | 说明紧凑行高复合档，承接 captionDense copy SemiBold（#577 1a 定义、1b 迁移） | detail×1（共 1 处） |
 | captionRelaxed | 13sp/行高18 | Normal | 无衬线 | 说明宽松行高，字段名与单品 meta（Issue #486） | detail×2、flowedit×2、imports×2、tryon×2（共 8 处） |
 | sectionTitle | 15sp/行高20 | SemiBold | 无衬线 | 详情区块标题（Issue #486） | detail×1（共 1 处） |
 | detailTitle | 24sp/行高30 | SemiBold | 衬线 | 单品名（Issue #486） | detail×1（共 1 处） |
@@ -101,8 +101,8 @@
 
 映射表 54 档与 DesignTokens.kt Typography 逐项核对（Issue #576 基线 af7aba05 建表，
 #577 1a 更新）：24 档 3 个、15 档 19 个、13 档 32 个；39 档带行高、15 档无行高
-（不强行补齐）；适用页面为 Typography 直接引用计数（基线 af7aba05，复合档 1b
-迁移后更新）。原 7 档无直接调用核查结论（#577 1a）：titleLarge 经 Theme
+（不强行补齐）；适用页面为 Typography 直接引用计数（基线 af7aba05 建表，#577 1b 迁移后
+受影响 11 档已重数，其余沿基线）。原 7 档无直接调用核查结论（#577 1a）：titleLarge 经 Theme
 headlineLarge 在用保留；outfitCardTitle/captionNote/slotLabel/aiCompleteLabel/
 changeLikeText/outfitNameText 无任何消费者删除。扫描格式与 .copy 白名单见
 docs/AGENT-RULES.md。

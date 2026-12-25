@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,7 +150,7 @@ internal fun SettingsDetailScaffold(
             ) {
                 Text(
                     primaryButtonText,
-                    style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.onPrimaryButton,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

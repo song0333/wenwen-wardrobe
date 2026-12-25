@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -466,10 +465,7 @@ private fun EditItemContent(
                 value = nameDraft,
                 onValueChange = { nameDraft = it },
                 singleLine = true,
-                textStyle = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary,
-                ),
+                textStyle = WenwenTokens.Typography.bodyStrong.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.accentCamel),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
@@ -506,7 +502,7 @@ private fun EditItemContent(
         ) {
             Text(
                 controller.item.categoryLabel,
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                style = WenwenTokens.Typography.bodyMedium,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
@@ -569,9 +565,7 @@ private fun EditItemContent(
             ) {
                 Text(
                     "撤销",
-                    style = WenwenTokens.Typography.body.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.accentCamel,
                 )
             }
@@ -600,9 +594,7 @@ private fun EditItemContent(
             )
             Text(
                 "撤销",
-                style = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.onChipSelected,
                 modifier = Modifier
                     .clip(WenwenTokens.Radius.capsule)
@@ -701,9 +693,7 @@ private fun EditHeaderAction(
     ) {
         Text(
             label,
-            style = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.bodyStrong,
             color = if (filled) colors.onPrimaryButton else colors.textPrimary,
             maxLines = 1,
         )
