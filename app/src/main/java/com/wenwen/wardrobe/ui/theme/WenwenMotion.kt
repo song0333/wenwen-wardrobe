@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -155,6 +156,17 @@ object WenwenMotion {
                 easing = WenwenTokens.Motion.easingEaseOutCubic,
             )
         }
+
+    /**
+     * 衣橱搜索胶囊收放弹簧（Issue #255/#544，#560 收回令牌层）：
+     * 临界阻尼刚度取 Motion.searchSpringStiffness，数值与页面原散写
+     * spring(dampingRatio=1f, stiffness=500f) 完全一致，手感不变；
+     * 减少动效由调用方 snapTo 直切，不走本 spec。
+     */
+    fun searchCollapseSpec(): FiniteAnimationSpec<Float> = SpringSpec(
+        dampingRatio = 1f,
+        stiffness = WenwenTokens.Motion.searchSpringStiffness.toFloat(),
+    )
 
     /** 浮岛按压回弹弹簧（Issue #536）：只动缩放，减少动效直切。 */
     fun shufflePressSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =

@@ -213,17 +213,15 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-android-all-14-robolectric-10818077-i6-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Unit tests and coverage gate
-        # 一次调用跑完，省重复配置；覆盖率用同一份测试执行数据。
-        # 页面测试按命名约定自动进名单：*ControllerTest 和 *ScreenTest，
-        # 新页面测试照此命名，不再每个页面 PR 改 ci.yml 名单。
-        # 录入分流与测量单测不在命名约定内，逐个点名进名单（Issue #300），
-        # 不点名 CI 绿也不代表跑过。ViewModel 状态回归同理逐个点名
-        # （Issue #344 终审 P1：*ViewModel344Test 不匹配命名约定，
-        # #346 的 TryOnViewModel346Test 一并补点名防假绿）。
-        # ShuffleTryOnSavedStateTest 同理点名（Issue #514：不在名单内时
-        # 锁定恢复断言在 main 上带病无人照）。
-        # ScreenshotTest 不在此列：截图走对比-only，不在 CI 渲染。
-        run: ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.ScreenshotEnvironmentTest" --tests "com.wenwen.wardrobe.TokenTest" --tests "com.wenwen.wardrobe.LazyListBaselineTest" --tests "com.wenwen.wardrobe.ContrastTest" --tests "com.wenwen.wardrobe.NavigationTest" --tests "com.wenwen.wardrobe.EditFinalizeWiringTest" --tests "com.wenwen.wardrobe.SystemBarsTest" --tests "com.wenwen.wardrobe.SafeAreaAuditTest" --tests "com.wenwen.wardrobe.AppearanceModeTest" --tests "com.wenwen.wardrobe.EntryMeasure300Test" --tests "com.wenwen.wardrobe.IntakePipelineTest" --tests "com.wenwen.wardrobe.IntakeRoomTest" --tests "com.wenwen.wardrobe.ManualEntry299Test" --tests "com.wenwen.wardrobe.CloneItem339Test" --tests "com.wenwen.wardrobe.MatchViewModel344Test" --tests "com.wenwen.wardrobe.ShuffleViewModel344Test" --tests "com.wenwen.wardrobe.TryOnViewModel346Test" --tests "com.wenwen.wardrobe.TodayViewModel343Test" --tests "com.wenwen.wardrobe.WardrobeViewModel345Test" --tests "com.wenwen.wardrobe.MyOutfitsViewModel347Test" --tests "com.wenwen.wardrobe.CameraAccessTest" --tests "com.wenwen.wardrobe.ShuffleTryOnSavedStateTest" --tests "com.wenwen.wardrobe.PendingOverviewControllerTest" --tests "com.wenwen.wardrobe.*ControllerTest" --tests "com.wenwen.wardrobe.*ScreenTest" --tests "com.wenwen.wardrobe.data.*" --tests "com.wenwen.wardrobe.domain.*" --tests "com.wenwen.wardrobe.update.*" :app:koverVerifyDebug --no-daemon
+        # 全量 JVM 单测（Issue #560 B1）：不再维护命名约定加点名名单
+        # 子集，名单外测试曾在 main 带病失败无人发现。只显式排除两个
+        # 截图类（-PexcludeScreenshotTests，见 app/build.gradle.kts），
+        # 截图由 Screenshot replay 双遍复录门禁把关。本地同命令：
+        # ./gradlew :app:testDebugUnitTest -PexcludeScreenshotTests
+        #   :app:koverVerifyDebug :app:koverXmlReportDebug
+        #   :app:koverHtmlReportDebug --no-daemon
+        # 覆盖率基线与排除清单冻结在 docs/COVERAGE-BASELINE.md。
+        run: ./gradlew :app:testDebugUnitTest -PexcludeScreenshotTests :app:koverVerifyDebug :app:koverXmlReportDebug :app:koverHtmlReportDebug --no-daemon
       - name: Verify long-press preview screenshot baselines
         # 长按预览基准像素对比链（Issue #292，#388 补强制重执行）：删基准后 record 必须真跑，
         # build cache/execution history 判 UP-TO-DATE 会不重生成 PNG 使 cmp 报缺文件。CI 渲染候选图覆盖工作区
@@ -271,8 +269,10 @@ jobs:
             echo "负例失败：像素变更未被 cmp 拦截" >&2; exit 1
           fi
           echo "负例通过：改一字节副本被 cmp 拦截"
+      # 覆盖率报告成功也上传（Issue #560 B1）：平时可见趋势，
+      # 不等打红门禁才发现退化。失败时同包带 schema 与候选图。
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
           name: coverage-and-schema
           path: |
