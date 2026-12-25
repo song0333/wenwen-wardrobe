@@ -34,6 +34,7 @@ route 为 UPDATE 或 TRYON。已消费序号 `consumedOpenRouteSeq` 可保存，
   - UPDATE：打开设置详情栈的应用更新页（openSettingsDetail）。
   - TRYON：只登记待解析请求 pendingTryOnOpen，不立即导航，等数据到达
     按契约四解析。
+  - 未知路由值：同样消费序号，不导航，不造假落点。
 - 触发边界是 LaunchedEffect(externalOpenRouteRequest)，重组不重复投递。
 
 ## 契约二：跨页意图分流
@@ -50,9 +51,10 @@ route 为 UPDATE 或 TRYON。已消费序号 `consumedOpenRouteSeq` 可保存，
 - Album：先设录入来源为相册，navigate 连拍页；intakeReal 时再拉起相册。
 - Pending：走 openPendingQueue（刷新会话后 navigate 待确认页）。
 
-openPendingQueue(focusItemId?)：记焦点件；队列状态按序判定：有读取错误
-且队列空进 Error(错误文案)，队列空进 Empty，其余 Content(队列)；会话序号
-递增；navigate 待确认页。
+openPendingQueue(focusItemId?)：记焦点件；队列状态按序判定：intakeLoadError
+非空且队列空进 Error(该文案)，队列空进 Empty，其余 Content(队列)；会话序号
+递增；navigate 待确认页。intakeLoadError 不只来自队列读取，也含草稿保存
+失败、相册打不开等录入错误，契约按现有宽口径冻结，不收窄。
 
 ## 契约三：系统返回
 
@@ -108,7 +110,10 @@ roomItems）：
 
 选择器提交写回：
 
-- 进入时锁定集合与提交时锁定集合不一致，拒绝回写，页面提示，草稿保留。
+- 提交结果携带的锁定集合与提交时宿主现算的锁定集合不一致，拒绝回写，
+  页面提示，草稿保留。注意现状没有进入快照：选择器持续把宿主当前锁定
+  集合同步进页面控制器，提交比较的是同步后的当前值，检测不到进入之后
+  发生的锁态变化。拆分按现状冻结，不在本轮补快照改行为。
 - 选中件解析：候选池优先，Room 回退；生产会话选中件须仍在 Room 列表，
   已删不回写；演示会话不查 Room。
 - replace 成功才清该部位草稿、清选择器上下文、返回搭配页；部位仍锁定
@@ -126,8 +131,10 @@ roomItems）：
 - 导航移除页面后，其 saveable holder key 先记入待清理集，等转场结束、
   新页面组合完成后再 removeState；切 Tab 不清状态。清理时只删已不在
   当前全部栈中的 key。
-- 导航状态可保存，进程被杀恢复上次 Tab 与二级页；恢复数据损坏回今日
-  根页。initialEntry 只在没有恢复数据时作初值。
+- 导航状态可保存，进程被杀恢复上次 Tab 与二级页。恢复解码分级：单个
+  Tab 栈损坏只重置该栈为根页，其余栈与 activeTab 照常恢复；activeTab
+  本身损坏、字段截断或 schema 未知才整体回默认状态（今日根页）。
+  initialEntry 只在没有恢复数据时作初值。
 
 ## 不迁入 reducer 的部分
 
