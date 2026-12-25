@@ -134,6 +134,7 @@ import com.wenwen.wardrobe.coordination.AppEvent
 import com.wenwen.wardrobe.coordination.AppReducer
 import com.wenwen.wardrobe.coordination.AppState
 import com.wenwen.wardrobe.coordination.CrossPageIntentRouter
+import com.wenwen.wardrobe.coordination.TryOnEntryCoordinator
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
@@ -3764,20 +3765,31 @@ fun WenwenApp(
     var lastMatchTryOnRefreshAt by remember { mutableStateOf(0L) }
     // 试穿单线（Issue #525）：入口只带选定一套，有结果图直接
     // 显示上身大图，无图进搭配确认，不再带落地分段。
-    fun openTryOn(outfit: TodayOutfit) {
-        val itemIds = outfit.items.map { it.id }
-        val saved = roomOutfits?.firstOrNull {
-            it.deletedAt == null &&
-                (it.id == outfit.id || it.itemIds.toSet() == itemIds.toSet())
+    // 已保存搭配快照供协调器判定（Issue #563 B3），组装仍在宿主。
+    fun savedOutfitSnapshots(): List<TryOnEntryCoordinator.SavedOutfitSnapshot>? =
+        roomOutfits?.map {
+            TryOnEntryCoordinator.SavedOutfitSnapshot(
+                id = it.id,
+                itemIds = it.itemIds,
+                deleted = it.deletedAt != null,
+                tryOnPhotoHash = it.tryOnPhotoHash,
+                isFavorite = it.isFavorite,
+                isLiked = it.isLiked,
+            )
         }
-        tryOnSelectedOutfit = if (saved == null) {
-            outfit
-        } else {
-            outfit.copy(
-                tryOnPhotoHash = outfit.tryOnPhotoHash
-                    ?: saved.tryOnPhotoHash?.takeIf { it.isNotBlank() },
-                isFavorite = saved.isFavorite,
-                isLiked = saved.isLiked,
+    fun openTryOn(outfit: TodayOutfit) {
+        val merge = TryOnEntryCoordinator.mergeEntrySelection(
+            selectedOutfitId = outfit.id,
+            selectedItemIds = outfit.items.map { it.id },
+            selectedTryOnPhotoHash = outfit.tryOnPhotoHash,
+            savedOutfits = savedOutfitSnapshots(),
+        )
+        tryOnSelectedOutfit = when (merge) {
+            TryOnEntryCoordinator.EntryMerge.KeepSelected -> outfit
+            is TryOnEntryCoordinator.EntryMerge.MergeSaved -> outfit.copy(
+                tryOnPhotoHash = merge.tryOnPhotoHash,
+                isFavorite = merge.isFavorite,
+                isLiked = merge.isLiked,
             )
         }
         tryOnFinalizeError = null
@@ -3931,32 +3943,34 @@ fun WenwenApp(
             tryOnManualQueue.requests()
                 .firstOrNull { it.id == pending.tryOnRecordId }
         }
-        val outfitId = pending.tryOnOutfitId ?: manualRequest?.outfitId
-        val saved = roomOutfits.orEmpty().firstOrNull {
-            it.deletedAt == null && (
-                it.id == outfitId ||
-                    (manualRequest != null &&
-                        it.itemIds.toSet() == manualRequest.itemIds.toSet())
-                )
-        }
-        val deletedOutfitExists = roomOutfits.orEmpty().any {
-            it.id == outfitId && it.deletedAt != null
-        }
-        val outfit = saved?.let { selectedTodayOutfit(it) }
-            ?: manualRequest?.takeIf {
-                TryOnCompletionLogic.shouldReconstructOutfit(
-                    savedOutfitExists = saved != null,
-                    deletedOutfitExists = deletedOutfitExists,
-                )
-            }?.let { request ->
+        // 落点判定走协调器（Issue #563 B3），组装与埋点仍在宿主；
+        // 数据未齐已在上方等待返回，此处判定不再等待。
+        val decision = TryOnEntryCoordinator.resolveDeepLink(
+            outfitsReady = true,
+            itemsReady = true,
+            pendingOutfitId = pending.tryOnOutfitId,
+            manualOutfitId = manualRequest?.outfitId,
+            manualItemIds = manualRequest?.itemIds,
+            savedOutfits = savedOutfitSnapshots().orEmpty(),
+            availableItemIds = roomItems.orEmpty()
+                .filter { it.deletedAt == null }
+                .map { it.id }
+                .toSet(),
+        )
+        val outfit = when (decision) {
+            is TryOnEntryCoordinator.DeepLinkDecision.OpenSaved ->
+                roomOutfits.orEmpty()
+                    .firstOrNull { it.id == decision.outfitId }
+                    ?.let { selectedTodayOutfit(it) }
+            is TryOnEntryCoordinator.DeepLinkDecision.Reconstruct -> {
                 val itemById = roomItems.orEmpty()
                     .filter { it.deletedAt == null }.associateBy { it.id }
-                val members = request.itemIds.mapNotNull { itemById[it] }
+                val members = decision.itemIds.mapNotNull { itemById[it] }
                 if (members.isEmpty()) {
                     null
                 } else {
                     TodayOutfit(
-                        id = request.outfitId,
+                        id = decision.outfitId,
                         weatherLine = "",
                         reason = "",
                         items = members.map { item ->
@@ -3980,6 +3994,10 @@ fun WenwenApp(
                     )
                 }
             }
+            TryOnEntryCoordinator.DeepLinkDecision.WaitForData,
+            TryOnEntryCoordinator.DeepLinkDecision.FallbackToMatch,
+            -> null
+        }
         if (outfit != null) {
             openTryOn(outfit)
             // 深链打开试穿页才记 visible（Issue #445）。
@@ -4026,11 +4044,9 @@ fun WenwenApp(
         }
     }
     LaunchedEffect(route) {
-        // 定版/单品详情是试穿的下级页，回来仍是同一套（Issue #233）。
-        if (route != WenwenRoute.TryOn && route != WenwenRoute.MyOutfits &&
-            route != WenwenRoute.Finalize &&
-            route != WenwenRoute.ItemDetail
-        ) {
+        // 定版/单品详情是试穿的下级页，回来仍是同一套（Issue #233）；
+        // 清理判定走协调器，与 reducer RouteChanged 同一口径。
+        if (TryOnEntryCoordinator.shouldClearSelection(route.name)) {
             tryOnSelectedOutfit = null
         }
     }
