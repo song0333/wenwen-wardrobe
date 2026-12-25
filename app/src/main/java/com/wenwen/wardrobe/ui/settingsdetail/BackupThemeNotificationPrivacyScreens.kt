@@ -133,9 +133,21 @@ fun BackupSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "从备份恢复",
-            description = "默认合并，可选覆盖",
+            description = "点选备份文件，默认合并，可选覆盖",
             showChevron = true,
-            onClick = { toggle("restore") },
+            onClick = {
+                // 入口提显眼（Issue #566）：没预览时点行直达选文件，
+                // 不再先展开再找「选择备份文件」；已有预览或可撤销时
+                // 点行只展开收起，不重复打开选择器盖掉预览。
+                if (state.executionWired && state.restorePreviewLabel == null &&
+                    !state.undoRestoreAvailable
+                ) {
+                    expanded = "restore"
+                    onPickRestoreFile()
+                } else {
+                    toggle("restore")
+                }
+            },
         )
         if (expanded == "restore") {
             if (!state.executionWired) {

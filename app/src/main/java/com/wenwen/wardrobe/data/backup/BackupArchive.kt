@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.data.backup
 
+import com.wenwen.wardrobe.data.packages.PackageSniffer
+import com.wenwen.wardrobe.data.packages.WardrobePackageKind
 import com.wenwen.wardrobe.data.params.TagParamsCodec
 import com.wenwen.wardrobe.domain.model.ItemPhoto
 import com.wenwen.wardrobe.domain.model.PhotoKind
@@ -161,6 +163,11 @@ object BackupArchive {
             ZipFile(file)
         } catch (e: IOException) {
             throw BackupException.Corrupt("打不开压缩包")
+        }
+        // 统一包嗅探在形态校验之前（Issue #566）：标签包误入恢复入口
+        // 先认出来指引去加号抽屉，不再报「不认识的文件」。
+        if (PackageSniffer.sniff(file) == WardrobePackageKind.MUSE_LABEL_PACKAGE) {
+            throw BackupException.WrongPackage()
         }
         zip.use {
             val entries = zip.entries().toList()

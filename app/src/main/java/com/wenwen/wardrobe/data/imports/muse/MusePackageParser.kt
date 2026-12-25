@@ -1,5 +1,7 @@
 package com.wenwen.wardrobe.data.imports.muse
 
+import com.wenwen.wardrobe.data.packages.PackageSniffer
+import com.wenwen.wardrobe.data.packages.WardrobePackageKind
 import com.wenwen.wardrobe.domain.model.BagShape
 import com.wenwen.wardrobe.domain.model.BagSize
 import com.wenwen.wardrobe.domain.model.BottomShape
@@ -56,6 +58,8 @@ import org.json.JSONObject
 
 enum class MusePackageFailure {
     NOT_A_PACKAGE,
+    /** 选错入口：这是备份包（Issue #566），文案指引去备份恢复入口。 */
+    WRONG_PACKAGE,
     UNSAFE_ENTRY,
     LIMIT_EXCEEDED,
     MISSING_ENTRY,
@@ -175,6 +179,14 @@ fun parseMusePackage(bytes: ByteArray): MusePackageResult = MusePackageParser.pa
 private class Parser(private val bytes: ByteArray) {
 
     fun parse(): MusePackage {
+        // 统一包嗅探在条目上限之前（Issue #566）：备份包三百多条目
+        // 先认出来指引去恢复入口，不再先报「文件太多」。
+        if (PackageSniffer.sniff(bytes) == WardrobePackageKind.BACKUP_PACKAGE) {
+            reject(
+                MusePackageFailure.WRONG_PACKAGE,
+                "这是备份包，不是 Muse 标签包。去「设置 → 备份与恢复 → 从备份恢复」选它，就能恢复。",
+            )
+        }
         val central = readCentralDirectory()
         val entries = readEntries(central)
         val manifest = parseManifest(jsonObject(entries, "manifest.json"))
