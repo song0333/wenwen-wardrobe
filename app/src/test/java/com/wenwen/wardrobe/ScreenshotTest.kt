@@ -2500,7 +2500,7 @@ MyOutfitsShot(
         }
         composeRule.onNodeWithContentDescription("批量处理").performClick()
         composeRule.onNodeWithContentDescription("全选").performClick()
-        composeRule.onNodeWithContentDescription("批量确认 1 件，跳过 2 件").performClick()
+        composeRule.onNodeWithContentDescription("确认可直接入库的 1 件").performClick()
         capture("src/test/screenshots/flow-import-pending-batch-undo-light.png")
     }
 
@@ -2510,7 +2510,7 @@ MyOutfitsShot(
         }
         composeRule.onNodeWithContentDescription("批量处理").performClick()
         composeRule.onNodeWithContentDescription("全选").performClick()
-        composeRule.onNodeWithContentDescription("批量确认 1 件，跳过 2 件").performClick()
+        composeRule.onNodeWithContentDescription("确认可直接入库的 1 件").performClick()
         capture("src/test/screenshots/flow-import-pending-batch-undo-dark.png")
     }
 

@@ -192,6 +192,10 @@ fun PendingConfirmScreen(
     var undoingBatchConfirm by remember { mutableStateOf(false) }
     // 本批确认起始时间：宿主据此只删本批新建行，纠正件原行保留。
     var lastBatchConfirmedAt by remember { mutableStateOf(0L) }
+    // 批量确认结果（Issue #565）：四类件数常驻明示，跳过与失败件
+    // 给「先核对这 N 件」入口逐件处理，不只闪一条顶部浮层。
+    var lastBatchResult by remember { mutableStateOf<BatchConfirmResult?>(null) }
+    var lastBatchCheckIds by remember { mutableStateOf<List<String>>(emptyList()) }
     // 批量改季节（Issue #239）：先选目标季节看预览，朋友改过的件跳过。
     var showBatchSeason by remember { mutableStateOf(false) }
     var batchSeasonTarget by remember { mutableStateOf<Set<Season>>(emptySet()) }
@@ -204,8 +208,24 @@ fun PendingConfirmScreen(
     }
     // 批量确认（Issue #297 C 总览第一行动）：只确认 ready 件，
     // 缺必填与中置信必填未核对的跳过留队列，预告与结果同口径。
+    // 跳过件逐件核对入口（Issue #565）：跳到范围内第一件跳过件的
+    // 逐件表单，筛选回全部，上一件下一件按全队列顺序走。
+    fun openSkippedCheck(ids: List<String>) {
+        val first = ids.firstOrNull { id -> controller.queue.any { it.id == id } }
+            ?: return
+        if (!confirming && controller.select(first)) {
+            filter = PendingFilter.ALL
+            batchMode = false
+            batchSelected = emptySet()
+            lastBatchResult = null
+            lastBatchCheckIds = emptyList()
+            inDetail = true
+            refresh("逐件核对跳过的件，补齐必填或核对无误后就能入库")
+        }
+    }
     fun runBatchConfirm(ids: Set<String>) {
         val preview = controller.batchPreview(ids)
+        val skippedIds = controller.batchSkippedIds(ids)
         val snapshots = controller.batchConfirmSnapshots(ids)
         val targets = snapshots.map { it.item }
         if (targets.isEmpty()) {
@@ -213,9 +233,12 @@ fun PendingConfirmScreen(
             return
         }
         confirming = true
+        lastBatchResult = null
+        lastBatchCheckIds = emptyList()
         val batchStartedAt = System.currentTimeMillis()
         var done = 0
         var failed = 0
+        val failedIds = mutableListOf<String>()
         val succeeded = mutableListOf<ConfirmedPending>()
         fun next(index: Int) {
             if (index >= targets.size) {
@@ -227,17 +250,21 @@ fun PendingConfirmScreen(
                 batchSelected = batchSelected -
                     controller.confirmed.map { it.id }.toSet()
                 if (controller.current == null) batchMode = false
+                // 结果四类常驻明示（Issue #565）：跳过与失败件仍在
+                // 队列的，按队列顺序记下供「先核对这 N 件」逐件处理。
+                val result = BatchConfirmResult(
+                    confirmedCount = done,
+                    skippedMissingCount = preview.missingCount,
+                    skippedUnverifiedCount = preview.unverifiedCount,
+                    failedCount = failed,
+                )
+                lastBatchResult = result
+                val checkIdSet = (skippedIds + failedIds).toSet()
+                lastBatchCheckIds = controller.queue
+                    .filter { it.id in checkIdSet }.map { it.id }
                 queueChanged()
                 refresh(
-                    "已入库 $done 件" +
-                        (if (preview.skipCount > 0) {
-                            "，跳过 ${preview.skipCount} 件" +
-                                "（缺必填 ${preview.missingCount} 件、" +
-                                "待核对 ${preview.unverifiedCount} 件）"
-                        } else {
-                            ""
-                        }) +
-                        (if (failed > 0) "，$failed 件没成功保留待确认" else "") +
+                    result.noticeText() +
                         (if (done > 0) "，可以整批撤销" else ""),
                 )
                 return
@@ -250,6 +277,7 @@ fun PendingConfirmScreen(
                     done++
                 } else {
                     failed++
+                    failedIds += target.id
                 }
                 next(index + 1)
             }
@@ -403,10 +431,12 @@ fun PendingConfirmScreen(
                         PendingNavText("批量处理", enabled = !confirming && visibleItems.isNotEmpty()) {
                             batchMode = true
                             batchSelected = emptySet()
+                            lastBatchResult = null
+                            lastBatchCheckIds = emptyList()
                             refresh(null)
                         }
                         Text(
-                            "可直接确认 ${batchPreview.readyCount} 件 · " +
+                            "可直接入库 ${batchPreview.readyCount} 件 · " +
                                 "跳过 ${batchPreview.skipCount} 件",
                             style = WenwenTokens.Typography.caption,
                             color = colors.textSecondary,
@@ -424,6 +454,8 @@ fun PendingConfirmScreen(
                         PendingNavText("退出批量", enabled = !confirming) {
                             batchMode = false
                             batchSelected = emptySet()
+                            lastBatchResult = null
+                            lastBatchCheckIds = emptyList()
                             refresh(null)
                         }
                     }
@@ -448,6 +480,8 @@ fun PendingConfirmScreen(
                         ) {
                             val deleted = controller.batchDelete(batchSelected)
                             if (deleted.isNotEmpty()) {
+                                lastBatchResult = null
+                                lastBatchCheckIds = emptyList()
                                 lastBatchDeleted = deleted
                                 lastDeleted = null
                                 deletedIds = deletedIds + deleted.map { it.item.id }
@@ -628,6 +662,8 @@ fun PendingConfirmScreen(
                     val snapshots = lastBatchConfirmed
                     fun applyResult(result: BatchConfirmUndoResult) {
                         undoingBatchConfirm = false
+                        lastBatchResult = null
+                        lastBatchCheckIds = emptyList()
                         val restoredIds = result.restoredIds.toSet()
                         controller.restoreConfirmedBatch(
                             snapshots.filter { it.item.id in restoredIds },
@@ -707,16 +743,13 @@ fun PendingConfirmScreen(
         ForwardTopNoticeAuto(statusText)
         if (showBatchAction) {
             Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+            // 按钮只承诺 ready 件（Issue #565）：文案明示确认的是
+            // 可直接入库的 N 件，跳过件不混进这个数字。
             FlowPrimaryButton(
                 text = when {
                     confirming -> "正在入库…"
                     batchMode && batchSelected.isEmpty() -> "先选要确认的件"
-                    batchPreview.readyCount == 0 ->
-                        "暂无可直接确认的件，跳过 ${batchPreview.skipCount} 件"
-                    batchPreview.skipCount > 0 ->
-                        "批量确认 ${batchPreview.readyCount} 件，" +
-                            "跳过 ${batchPreview.skipCount} 件"
-                    else -> "批量确认 ${batchPreview.readyCount} 件"
+                    else -> "确认可直接入库的 ${batchPreview.readyCount} 件"
                 },
                 enabled = !confirming && batchPreview.readyCount > 0,
                 onClick = {
@@ -729,9 +762,28 @@ fun PendingConfirmScreen(
                     )
                 },
             )
-            // 跳过构成始终显示（终审 P2）：ready 为 0 时更要说清
-            // 缺必填与待核对各几件，不然只剩一句暂无可确认。
-            if (batchPreview.skipCount > 0) {
+            val batchResult = lastBatchResult
+            if (batchResult != null) {
+                // 结果四类常驻明示（Issue #565），不随浮层消失。
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+                Text(
+                    batchResult.summaryText(),
+                    style = WenwenTokens.Typography.caption,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .semantics { contentDescription = "批量确认结果：${batchResult.summaryText()}" },
+                )
+                if (lastBatchCheckIds.isNotEmpty()) {
+                    Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+                    FlowSecondaryButton(
+                        text = "先核对这 ${lastBatchCheckIds.size} 件",
+                        onClick = { openSkippedCheck(lastBatchCheckIds) },
+                    )
+                }
+            } else if (batchPreview.skipCount > 0) {
+                // 跳过构成始终显示（终审 P2）：ready 为 0 时更要说清
+                // 缺必填与待核对各几件，并给逐件核对入口（Issue #565）。
                 Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "跳过的 ${batchPreview.skipCount} 件留待确认：" +
@@ -741,6 +793,17 @@ fun PendingConfirmScreen(
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+                FlowSecondaryButton(
+                    text = "先核对这 ${batchPreview.skipCount} 件",
+                    onClick = {
+                        openSkippedCheck(
+                            controller.batchSkippedIds(
+                                if (batchMode) batchSelected else null,
+                            ),
+                        )
+                    },
                 )
             }
         }

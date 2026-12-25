@@ -133,9 +133,9 @@ class PendingOverviewScreenTest {
                 PendingConfirmScreen(onBack = {}, initialState = demoPendingState)
             }
         }
-        composeRule.onNodeWithText("可直接确认 1 件 · 跳过 2 件").assertIsDisplayed()
+        composeRule.onNodeWithText("可直接入库 1 件 · 跳过 2 件").assertIsDisplayed()
         composeRule.onNodeWithText("春秋 · 米棕 · 温柔/休闲").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("批量确认 1 件，跳过 2 件")
+        composeRule.onNodeWithContentDescription("确认可直接入库的 1 件")
             .performClick()
         composeRule.onNodeWithText("已批量入库 1 件").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
@@ -165,7 +165,7 @@ class PendingOverviewScreenTest {
         val saved = savedQueue.first { it.id == "pending-1" }
         assertTrue(saved.isReadyForBatch)
         composeRule.onNodeWithContentDescription("回总览").performClick()
-        composeRule.onNodeWithContentDescription("批量确认 2 件，跳过 1 件")
+        composeRule.onNodeWithContentDescription("确认可直接入库的 2 件")
             .assertIsDisplayed()
     }
 
@@ -200,7 +200,7 @@ class PendingOverviewScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("批量确认 3 件").performClick()
+        composeRule.onNodeWithContentDescription("确认可直接入库的 3 件").performClick()
         composeRule.onNodeWithContentDescription("撤销批量入库").performClick()
         composeRule.onNodeWithText("已撤销 1 件，2 件没撤销成，还在衣橱里，可以再试")
             .assertIsDisplayed()
@@ -285,7 +285,7 @@ class PendingOverviewScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("暂无可直接确认的件，跳过 2 件")
+        composeRule.onNodeWithText("确认可直接入库的 0 件")
             .assertIsDisplayed()
         composeRule.onNodeWithText(
             "跳过的 2 件留待确认：缺必填 1 件、待核对 1 件",

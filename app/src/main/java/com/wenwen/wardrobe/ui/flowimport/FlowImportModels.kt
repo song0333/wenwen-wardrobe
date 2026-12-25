@@ -532,7 +532,7 @@ data class DeletedPending(
     val nextId: String?,
 )
 
-/** 批量确认预告（Issue #297）：底部主按钮明示确认 N 件、跳过 M 件。 */
+/** 批量确认预告（Issue #297）：底部主按钮明示可直接入库 N 件、跳过 M 件。 */
 data class BatchConfirmPreview(
     val readyCount: Int,
     val skipCount: Int,
@@ -540,6 +540,39 @@ data class BatchConfirmPreview(
     val unverifiedCount: Int,
 ) {
     val totalCount: Int get() = readyCount + skipCount
+}
+
+/**
+ * 批量确认结果（Issue #565）：四类件数常驻明示，不只闪一条浮层。
+ * 已入库、跳过缺必填、跳过待核对、入库失败分开报，零也写明，
+ * 免得跳过件留在队列时看似重复确认。门槛不变，只收 ready 件。
+ */
+data class BatchConfirmResult(
+    val confirmedCount: Int,
+    val skippedMissingCount: Int,
+    val skippedUnverifiedCount: Int,
+    val failedCount: Int,
+) {
+    val skippedCount: Int get() = skippedMissingCount + skippedUnverifiedCount
+
+    /** 还留在队列、需要逐件处理的件数：跳过件加入库失败件。 */
+    val remainingCheckCount: Int get() = skippedCount + failedCount
+
+    fun summaryText(): String =
+        "已入库 $confirmedCount 件，跳过缺必填 $skippedMissingCount 件、" +
+            "待核对 $skippedUnverifiedCount 件，失败 $failedCount 件"
+
+    /**
+     * 顶部浮层文案：失败为零时不写失败段，免得「失败 0 件」被
+     * 浮层误判成错误通知堵住后续提示；常驻结果仍四类齐全。
+     */
+    fun noticeText(): String =
+        if (failedCount == 0) {
+            "已入库 $confirmedCount 件，跳过缺必填 $skippedMissingCount 件、" +
+                "待核对 $skippedUnverifiedCount 件"
+        } else {
+            summaryText()
+        }
 }
 
 /** 批量确认撤销快照（Issue #239）：确认前的位置，整批撤销时插回原处。 */
@@ -813,6 +846,15 @@ class PendingConfirmController(initialItems: List<PendingItem> = emptyList()) {
             unverifiedCount = scope.size - ready - missing,
         )
     }
+
+    /**
+     * 批量确认跳过件 id（Issue #565）：范围内没过 ready gate 的件，
+     * 按队列顺序返回，「先核对这 N 件」从第一件逐件处理。
+     * ids 为空集时范围为空；为 null 时看全队列。
+     */
+    fun batchSkippedIds(ids: Set<String>? = null): List<String> =
+        _queue.filter { (ids == null || it.id in ids) && !it.isReadyForBatch }
+            .map { it.id }
 
     /** 批量删除：按队列顺序逐件删，返回撤销快照组；不存在的 id 忽略。 */
     fun batchDelete(ids: Set<String>): List<DeletedPending> {
