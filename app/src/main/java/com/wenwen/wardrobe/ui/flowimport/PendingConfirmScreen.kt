@@ -204,6 +204,10 @@ fun PendingConfirmScreen(
         if (message != null) statusText = message
     }
     fun queueChanged() {
+        // 队列任何变化（逐件确认、编辑、删除、批量处理）都使上一批
+        // 结果件数过期，清掉常驻行；本批结果在 queueChanged 之后再写。
+        lastBatchResult = null
+        lastBatchCheckIds = emptyList()
         onQueueChange?.invoke(controller.queue)
     }
     // 批量确认（Issue #297 C 总览第一行动）：只确认 ready 件，
@@ -243,8 +247,9 @@ fun PendingConfirmScreen(
         fun next(index: Int) {
             if (index >= targets.size) {
                 confirming = false
+                // 本批全失败也清旧撤销条，不让上一批的撤销入口残留误导。
+                lastBatchConfirmed = succeeded.toList()
                 if (succeeded.isNotEmpty()) {
-                    lastBatchConfirmed = succeeded.toList()
                     lastBatchConfirmedAt = batchStartedAt
                 }
                 batchSelected = batchSelected -
@@ -258,11 +263,12 @@ fun PendingConfirmScreen(
                     skippedUnverifiedCount = preview.unverifiedCount,
                     failedCount = failed,
                 )
-                lastBatchResult = result
                 val checkIdSet = (skippedIds + failedIds).toSet()
-                lastBatchCheckIds = controller.queue
+                val checkIds = controller.queue
                     .filter { it.id in checkIdSet }.map { it.id }
                 queueChanged()
+                lastBatchResult = result
+                lastBatchCheckIds = checkIds
                 refresh(
                     result.noticeText() +
                         (if (done > 0) "，可以整批撤销" else ""),

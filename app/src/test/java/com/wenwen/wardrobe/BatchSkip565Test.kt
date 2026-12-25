@@ -3,6 +3,7 @@ package com.wenwen.wardrobe
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.domain.model.Category
@@ -15,6 +16,7 @@ import com.wenwen.wardrobe.ui.flowimport.PendingItem
 import com.wenwen.wardrobe.ui.flowimport.PendingUiState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,5 +129,57 @@ class BatchSkip565Test {
         }
         composeRule.onNodeWithContentDescription("先核对这 2 件").performClick()
         composeRule.onNodeWithText("还差品类，填完就能入库").assertIsDisplayed()
+    }
+
+    /** 终审 P1：第二批全失败清掉上一批撤销条，不残留误导。 */
+    @Test fun allFailedBatchClearsPreviousUndoBar() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(
+                        listOf(item("ready-ok"), item("ready-fail")),
+                    ),
+                    onConfirmRequest = { item, done -> done(item.id != "ready-fail") },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("确认可直接入库的 2 件")
+            .performClick()
+        composeRule.onNodeWithText("已批量入库 1 件").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("确认可直接入库的 1 件")
+            .performClick()
+        composeRule.onNodeWithContentDescription(
+            "批量确认结果：已入库 0 件，跳过缺必填 0 件、待核对 0 件，失败 1 件",
+        ).assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("已批量入库 1 件")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    /** 终审 P1：逐件确认后回总览，上一批结果件数不再常驻。 */
+    @Test fun detailConfirmClearsStaleBatchResult() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                PendingConfirmScreen(
+                    onBack = {},
+                    initialState = PendingUiState.Content(mixedItems()),
+                    onConfirmRequest = { item, done -> done(item.id != "ready-fail") },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("确认可直接入库的 2 件")
+            .performClick()
+        composeRule.onNodeWithText("已入库 1 件，跳过缺必填 1 件、待核对 1 件，失败 1 件")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("单品unverified").performClick()
+        composeRule.onNodeWithContentDescription("确认入库，下一件").performClick()
+        composeRule.onNodeWithContentDescription("回总览").performClick()
+        assertTrue(
+            composeRule.onAllNodesWithText(
+                "已入库 1 件，跳过缺必填 1 件、待核对 1 件，失败 1 件",
+            ).fetchSemanticsNodes().isEmpty(),
+        )
     }
 }
