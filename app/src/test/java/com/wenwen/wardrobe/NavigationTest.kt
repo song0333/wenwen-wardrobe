@@ -720,7 +720,7 @@ class NavigationTest {
     }
 
     @Test fun everyRouteHasRealInboundEdge() {
-        val edgePattern = Regex("""(?:onNavigate|navigate|selectTab)\s*\(\s*WenwenRoute\.(\w+)""")
+        val edgePattern = Regex("""(?:onNavigate|navigate|selectTab)\s*\(\s*WenwenRoute\.([A-Z]\w*)""")
         // B3 路由器轴（Issue #563）：跨页意图经 reducer effect 分发，
         // Navigate("路由名") 与连拍、待确认专用 effect 同样是真实入边，
         // 按 effect 语义映射回路由，不放宽零入边门禁。
