@@ -720,12 +720,33 @@ class NavigationTest {
     }
 
     @Test fun everyRouteHasRealInboundEdge() {
-        val edgePattern = Regex("""(?:onNavigate|navigate|selectTab)\s*\(\s*WenwenRoute\.(\w+)""")
+        val edgePattern = Regex("""(?:onNavigate|navigate|selectTab)\s*\(\s*WenwenRoute\.([A-Z]\w*)""")
+        // B3 路由器轴（Issue #563）：跨页意图经 reducer effect 分发，
+        // Navigate("路由名") 与连拍、待确认专用 effect 同样是真实入边，
+        // 按 effect 语义映射回路由，不放宽零入边门禁。
+        val effectEdgePattern = Regex("""AppEffect\.Navigate\(\s*"(\w+)"\s*\)""")
         val inbound = mutableMapOf<WenwenRoute, MutableList<String>>()
+        fun addEdge(route: WenwenRoute, path: String) {
+            inbound.getOrPut(route) { mutableListOf() }.add(path)
+        }
         mainSources().forEach { (path, source) ->
-            edgePattern.findAll(stripPreviewFunctions(source)).forEach { match ->
-                val route = WenwenRoute.valueOf(match.groupValues[1])
-                inbound.getOrPut(route) { mutableListOf() }.add(path)
+            val scanned = stripPreviewFunctions(source)
+            edgePattern.findAll(scanned).forEach { match ->
+                addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
+            }
+            // mainSources 已剥字符串字面量，effect 路由名须读原文扫描，
+            // 否则 Navigate("Import") 永不命中、门禁假验证（终审 P1）。
+            val raw = stripPreviewFunctions(
+                java.io.File(mainSourceRoot(), path).readText(),
+            )
+            effectEdgePattern.findAll(raw).forEach { match ->
+                addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
+            }
+            if ("AppEffect.OpenCaptureFlow" in scanned) {
+                addEdge(WenwenRoute.CaptureFlow, path)
+            }
+            if ("AppEffect.OpenPendingQueue" in scanned) {
+                addEdge(WenwenRoute.PendingConfirm, path)
             }
         }
         val problems = mutableListOf<String>()

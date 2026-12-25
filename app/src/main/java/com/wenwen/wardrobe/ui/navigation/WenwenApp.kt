@@ -133,6 +133,7 @@ import com.wenwen.wardrobe.coordination.AppEffect
 import com.wenwen.wardrobe.coordination.AppEvent
 import com.wenwen.wardrobe.coordination.AppReducer
 import com.wenwen.wardrobe.coordination.AppState
+import com.wenwen.wardrobe.coordination.CrossPageIntentRouter
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
@@ -2339,12 +2340,23 @@ fun WenwenApp(
     // 裸 navigate 会看到初始空队列或上一轮旧队列；录入页主按钮
     // 「先核对待确认 N 件」、衣橱待确认入口都经此路。演示模式
     // pendingState 由演示流程预置，不刷新以免清掉演示队列。
+    // 跨页意图分流走路由器（Issue #563 B3）：决策在 reducer，
+    // 路由器按顺序分发宿主命令，口径见行为契约二。路由器不持有
+    // 状态，每次调用传入当前 intakeReal 快照。
+    val intentRouter = CrossPageIntentRouter(
+        CrossPageIntentRouter.Handlers(
+            navigate = { navigator.navigate(WenwenRoute.valueOf(it)) },
+            openPendingQueue = { openPendingQueue() },
+            launchMusePicker = { launchMuse() },
+            launchAlbumPicker = { launchAlbum() },
+            openCaptureFlow = { sourceName ->
+                intakeSource = CaptureSource.valueOf(sourceName)
+                navigator.navigate(WenwenRoute.CaptureFlow)
+            },
+        ),
+    )
     fun navigateRoute(route: WenwenRoute) {
-        if (shouldRefreshPendingQueue(route, intakeReal)) {
-            openPendingQueue()
-        } else {
-            navigator.navigate(route)
-        }
+        intentRouter.navigateRoute(route.name, intakeReal)
     }
 
     /**
@@ -2356,23 +2368,7 @@ fun WenwenApp(
      * 与录入页入口同一口径。待确认走队列打开流程刷新会话。
      */
     fun handleAddEntry(entry: AddEntry) {
-        when (entry) {
-            AddEntry.Import -> navigator.navigate(WenwenRoute.Import)
-            AddEntry.Muse -> {
-                navigator.navigate(WenwenRoute.Import)
-                if (intakeReal) launchMuse()
-            }
-            AddEntry.Burst -> {
-                intakeSource = CaptureSource.BURST
-                navigator.navigate(WenwenRoute.CaptureFlow)
-            }
-            AddEntry.Album -> {
-                intakeSource = CaptureSource.ALBUM
-                navigator.navigate(WenwenRoute.CaptureFlow)
-                if (intakeReal) launchAlbum()
-            }
-            AddEntry.Pending -> openPendingQueue()
-        }
+        intentRouter.addEntry(entry.name, intakeReal)
     }
 
     LaunchedEffect(intakeReal, intakeStore) {
