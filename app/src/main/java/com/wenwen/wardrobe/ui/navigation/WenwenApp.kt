@@ -129,6 +129,10 @@ import com.wenwen.wardrobe.data.backup.BackupSettings
 import com.wenwen.wardrobe.data.local.WardrobeDatabase
 import com.wenwen.wardrobe.data.repository.RoomItemPhotoRepository
 import com.wenwen.wardrobe.data.settings.ExternalOpenRouteRequest
+import com.wenwen.wardrobe.coordination.AppEffect
+import com.wenwen.wardrobe.coordination.AppEvent
+import com.wenwen.wardrobe.coordination.AppReducer
+import com.wenwen.wardrobe.coordination.AppState
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionNotifier
@@ -384,14 +388,26 @@ fun WenwenApp(
             navState = next
         }
     }
+    // 外部路由决策走纯 reducer（Issue #563 B3）：宿主仍持有已消费
+    // 序号与待解析请求真源，只把快照喂给 reducer 并执行 effect，
+    // 去重与分流口径见 docs/B3-HOST-BEHAVIOR-CONTRACT.md 契约一。
     LaunchedEffect(externalOpenRouteRequest) {
         val request = externalOpenRouteRequest ?: return@LaunchedEffect
-        if (request.requestId <= consumedOpenRouteSeq) return@LaunchedEffect
-        consumedOpenRouteSeq = request.requestId
-        when (request.route) {
-            NotificationOpenRoute.UPDATE ->
-                navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
-            NotificationOpenRoute.TRYON -> pendingTryOnOpen = request
+        val reduction = AppReducer.reduce(
+            AppState(
+                consumedExternalRequestId = consumedOpenRouteSeq,
+                pendingTryOnRequestId = pendingTryOnOpen?.requestId,
+            ),
+            AppEvent.ExternalRouteReceived(request.requestId, request.route),
+        )
+        consumedOpenRouteSeq = reduction.state.consumedExternalRequestId
+        reduction.effects.forEach { effect ->
+            when (effect) {
+                AppEffect.OpenUpdateSettings ->
+                    navigator.openSettingsDetail(WenwenRoute.UpdateSettings)
+                is AppEffect.RegisterPendingTryOn -> pendingTryOnOpen = request
+                else -> Unit
+            }
         }
     }
     // 16 录入与 17 待确认共享同一队列（Issue #85）：汇总分流结果真实传入待确认页。
