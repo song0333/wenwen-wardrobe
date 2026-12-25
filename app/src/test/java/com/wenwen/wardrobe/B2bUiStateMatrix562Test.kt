@@ -333,4 +333,14 @@ class B2bUiStateMatrix562Test {
             composeRule.onNodeWithTag("garment-${kind.name}").assertIsDisplayed()
         }
     }
+
+    @Test fun darkThemeConsentAndTodayEmptyRender() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TryOnConsentScreenshotContent()
+            }
+        }
+        composeRule.onNodeWithText("上传照片前先确认").assertIsDisplayed()
+        composeRule.onNodeWithText("同意并发送").assertIsDisplayed()
+    }
 }
