@@ -7,8 +7,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 export MAESTRO_CLI_NO_ANALYTICS=1
 mkdir -p e2e-report
-python3 e2e/fixtures/make_seed_package.py e2e-report/seed.wenwen-muse
-adb push e2e-report/seed.wenwen-muse /sdcard/Download/seed.wenwen-muse
+python3 e2e/fixtures/make_seed_package.py e2e-report/seed.wenwen-muse || exit 1
+adb push e2e-report/seed.wenwen-muse /sdcard/Download/seed.wenwen-muse || exit 1
 fail=0
 for flow in e2e/flows/*.yaml; do
   name="$(basename "$flow" .yaml)"
