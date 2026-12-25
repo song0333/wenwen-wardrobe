@@ -10,8 +10,6 @@ appId: com.wenwen.wardrobe
 - tapOn: "喜欢这套搭配，存下来并看下一套"
 - waitForAnimationToEnd
 - assertVisible: "今日穿搭"
-- tapOn:
-    text: "跳过这套"
-    optional: true
+- tapOn: "跳过这套"
 - waitForAnimationToEnd
 - assertVisible: "今日穿搭"

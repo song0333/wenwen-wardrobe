@@ -14,10 +14,10 @@ jobs:
   maestro-smoke:
     name: Maestro smoke (nightly, non-required)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -30,7 +30,7 @@ jobs:
       - name: Generate seed package
         run: python3 e2e/fixtures/make_seed_package.py seed.wenwen-muse
       - name: Run Maestro smoke on emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
           api-level: 33
           target: default
@@ -41,7 +41,7 @@ jobs:
             bash e2e/run-smoke.sh
       - name: Upload E2E report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-nightly-report
           path: e2e-report/
