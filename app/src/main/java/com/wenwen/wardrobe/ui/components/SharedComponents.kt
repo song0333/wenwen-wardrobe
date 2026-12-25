@@ -92,7 +92,7 @@ fun WenwenPrimaryButton(
             Text(
                 text,
                 style = outerTextStyle.merge(
-                    WenwenTokens.Typography.body.copy(fontWeight = FontWeight.SemiBold),
+                    WenwenTokens.Typography.bodyStrong,
                 ),
                 color = colors.onPrimaryButton,
                 maxLines = 1,

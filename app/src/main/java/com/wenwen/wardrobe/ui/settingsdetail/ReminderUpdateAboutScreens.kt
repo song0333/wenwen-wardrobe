@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.update.UpdateSourceConfig
@@ -154,7 +153,7 @@ private fun TimeStepper(label: String, value: Int, onStep: (Int) -> Unit) {
         StepButton("${label}减少", "−") { onStep(-1) }
         Text(
             "%02d".format(value),
-            style = WenwenTokens.Typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = WenwenTokens.Typography.bodyStrong,
             modifier = Modifier.width(WenwenTokens.Settings.timeValueWidth).semantics {
                 contentDescription = "$label $value"
             },

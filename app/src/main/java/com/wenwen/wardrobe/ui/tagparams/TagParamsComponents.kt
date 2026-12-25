@@ -647,7 +647,7 @@ fun TagParamsSection(
         ) {
             Text(
                 "更多参数",
-                style = WenwenTokens.Typography.body.copy(fontWeight = FontWeight.Medium),
+                style = WenwenTokens.Typography.bodyMedium,
                 color = colors.textPrimary,
             )
             Spacer(Modifier.size(WenwenTokens.TagParams.sectionSpacerSize))
@@ -685,8 +685,7 @@ fun TagParamsSection(
                 Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     group,
-                    style = WenwenTokens.Typography.caption
-                        .copy(fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.captionStrong,
                     color = colors.accentCamel,
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
@@ -737,8 +736,7 @@ fun TagParamsSection(
                     )
                     Text(
                         "清除",
-                        style = WenwenTokens.Typography.caption
-                            .copy(fontWeight = FontWeight.SemiBold),
+                        style = WenwenTokens.Typography.captionStrong,
                         color = colors.accentCamel,
                     )
                 }
@@ -771,8 +769,7 @@ fun TagParamsSection(
             ) {
                 Text(
                     if (showAll) "只看已填" else "显示全部参数",
-                    style = WenwenTokens.Typography.caption
-                        .copy(fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.captionStrong,
                     color = colors.accentCamel,
                 )
             }
@@ -967,8 +964,7 @@ internal fun ParamOptionSheetContent(
             Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             Text(
                 "最多选择 $maxSelect 个${title.removePrefix("适合")}",
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.captionStrong,
                 color = colors.accentCamel,
                 modifier = Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
@@ -991,8 +987,7 @@ private fun SheetHeader(title: String, countText: String, subtitle: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            style = WenwenTokens.Typography.titleSmall
-                .copy(fontWeight = FontWeight.SemiBold),
+            style = WenwenTokens.Typography.bodyStrong,
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1007,8 +1002,7 @@ private fun SheetHeader(title: String, countText: String, subtitle: String) {
         ) {
             Text(
                 countText,
-                style = WenwenTokens.Typography.caption
-                    .copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.captionStrong,
                 color = colors.textSecondary,
                 maxLines = 1,
             )
@@ -1195,8 +1189,7 @@ internal fun CategorySubcategorySheetContent(
                     ) {
                         Text(
                             categoryLabel(category),
-                            style = WenwenTokens.Typography.caption
-                                .copy(fontWeight = FontWeight.SemiBold),
+                            style = WenwenTokens.Typography.captionStrong,
                             color = colors.accentCamel,
                             modifier = Modifier.padding(top = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.microGap),
                         )

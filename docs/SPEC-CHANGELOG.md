@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-25 字阶复合化 1b 迁移：固定字重 copy 收口与审计接线（Issue #577）
+
+- 改了什么：页面 57 处固定字重 .copy(fontWeight)（A49 加 C8）全部迁移到 1a 复合档：body Medium 5 处→bodyMedium、body/titleSmall SemiBold 31 处→bodyStrong、caption/labelLarge SemiBold 18 处→captionStrong、bodyLine SemiBold 2 处→bodyLineStrong、captionDense SemiBold 1 处→captionDenseStrong；带 color 的 2 处输入框保留 copy(color)，链 scaledContent 的 6 处改复合档后链缩放（缩放只乘字号与已写行高）。B 类状态条件字重 9 处保留白名单。token-audit.py 按 SCAN-COPY-01 接线机器拦截固定字重与 fontSize/fontFamily copy、Typography letterSpacing，条件字重计 copy_conditional=9；AGENT-RULES 白名单收口为 B9、DESIGN-TOKENS 受影响 11 档调用点重数、TOKEN-AUDIT 同步。今日页输入指纹随页面改动刷新（Roborazzi 证明像素不变后只刷指纹）。
+- 为什么改：令牌治理母项 #575 子项2 收口，用户 2026-12-25 批准 #576→#577→#578 串行；固定字重重复 copy 使字阶不可机器治理，复合档等值迁移零视觉差异，审计接线防回潮。
+- 影响页面：23 个页面/组件文件文字样式引用，数值逐字段相等、零视觉差异；截图基准 194 张不重录，CI Screenshot tests 零阈值与 replay 把关，80/100/140% 内容字体基准在集内。
+- 谁确认：用户 2026-12-25 批准串行推进、合入不发版；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #577、Refs #575）。合入不发版。
+
 ## 2026-12-25 字阶复合化 1a 定义：复合档与无调用档删除（Issue #577）
 
 - 改了什么：Typography 新增 5 个复合档 bodyMedium（15 Medium）、bodyStrong（15 SemiBold）、captionStrong（13 SemiBold）、bodyLineStrong（15/20 SemiBold）、captionDenseStrong（13/16 SemiBold），字号/字体/行高与基底档原样相等、只收固定字重，不写 letterSpacing、无行高基底不补行高；删除 6 个无调用档 outfitCardTitle/captionNote/slotLabel/aiCompleteLabel/changeLikeText/outfitNameText，titleLarge 经 Theme headlineLarge 在用保留。现 54 档分布 24/15/13 为 3/19/32，39 档带行高、15 档无行高。TokenTest 分布断言同步并新增复合档与基底 copy 逐字段相等、letterSpacing 全档未指定断言；DESIGN-TOKENS 映射表与 AGENT-RULES 扫描口径同步，docs/DesignTokens.kt 镜像逐字一致。本 PR 只定义不迁移页面，66 处 .copy 白名单不变，1b 迁移 A49 加 C8、B9 状态条件保留白名单。

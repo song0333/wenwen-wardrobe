@@ -582,8 +582,7 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
             ) {
                 Text(
                     "删除",
-                    style = WenwenTokens.Typography.caption
-                        .copy(fontWeight = FontWeight.SemiBold),
+                    style = WenwenTokens.Typography.captionStrong,
                     color = WenwenTokens.darkColors.textPrimary,
                 )
             }
@@ -643,8 +642,7 @@ private fun ThumbnailRow(
                         )
                         ShotStatus.FAILED -> Text(
                             "失败",
-                            style = WenwenTokens.Typography.caption
-                                .copy(fontWeight = FontWeight.SemiBold),
+                            style = WenwenTokens.Typography.captionStrong,
                             color = colors.textPrimary,
                         )
                         ShotStatus.READY -> {

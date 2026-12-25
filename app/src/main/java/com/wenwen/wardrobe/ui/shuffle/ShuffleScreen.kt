@@ -901,9 +901,7 @@ private fun ShuffleIslandTryOnCapsule(
     ) {
         Text(
             "试穿这套",
-            style = WenwenTokens.Typography.labelLarge.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = WenwenTokens.Typography.captionStrong,
             color = colors.onPrimaryButton,
             maxLines = 1,
         )

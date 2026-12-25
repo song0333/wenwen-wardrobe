@@ -76,7 +76,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -734,9 +733,7 @@ private fun MatchBuilderSection(
                     )
                     Text(
                         entryState.label,
-                        style = WenwenTokens.Typography.body.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ).scaledContent(LocalContentFontScale.current),
+                        style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                         color = colors.onPrimaryButton,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1156,9 +1153,7 @@ private fun SlotBand(
         ) {
             Text(
                 slot.label,
-                style = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
@@ -1468,9 +1463,7 @@ private fun BandEmptyCard(
         Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         Text(
             title,
-            style = WenwenTokens.Typography.body.copy(
-                fontWeight = FontWeight.SemiBold,
-            ).scaledContent(LocalContentFontScale.current),
+            style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
         )
@@ -1633,9 +1626,7 @@ private fun MatchErrorBanner(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                style = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.textPrimary,
                 maxLines = 1,
             )

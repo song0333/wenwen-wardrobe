@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""硬编码审计（Issue #491/#524）：扫描 ui/theme 外 dp/sp/alpha 裸值，
-并拦截 Typography 第四字号档（#524 三档收敛：只许 24/15/13sp）。
+"""硬编码审计（Issue #491/#524/#577）：扫描 ui/theme 外 dp/sp/alpha 裸值，
+拦截 Typography 第四字号档（#524 三档收敛：只许 24/15/13sp）与
+letterSpacing（#577：中文不加非零字距、不写装饰性 0.sp），并按
+docs/AGENT-RULES.md SCAN-COPY-01 括号配平跨行扫描页面
+.copy(fontSize/fontWeight/fontFamily)：固定字重必须走复合档，
+只许状态条件字重（fontWeight = if ...）白名单 B 类保留。
 例外口径（docs/TOKEN-AUDIT.md）：1.dp 发丝线、0.dp、TodayArtwork 图示
 绘制 alpha、graphicsLayer alpha 公式不计违规；其余裸值判失败防回潮。
 """
@@ -9,12 +13,28 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / "app/src/main/java/com/wenwen/wardrobe"
 
+def copy_args(text):
+    """括号配平枚举全部 .copy(...) 参数串与起始行号（跨行）。"""
+    for m in re.finditer(r"\.copy\(", text):
+        start, depth, i = m.end() - 1, 0, m.end() - 1
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        yield text[:m.start()].count("\n") + 1, text[start + 1:i]
+
 def audit(ui=UI):
-    bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0, "alpha_formula": 0}
+    bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
+                       "alpha_formula": 0, "copy_conditional": 0}
     for p in sorted(ui.rglob("*.kt")):
         if "ui/theme" in str(p):
             continue
-        for i, line in enumerate(p.read_text().splitlines(), 1):
+        text = p.read_text()
+        for i, line in enumerate(text.splitlines(), 1):
             for v in re.findall(r"(-?[\d.]+)\.dp", line):
                 if float(v) == 1: exempt["hairline"] += 1
                 elif float(v) == 0: exempt["zero"] += 1
@@ -26,11 +46,21 @@ def audit(ui=UI):
                 else: bad.append(f"{p.relative_to(ROOT)}:{i} alpha")
             if "graphicsLayer { alpha =" in line:
                 exempt["alpha_formula"] += 1
+        for i, args in copy_args(text):
+            if re.search(r"font(Size|Family)\s*=", args):
+                bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontSize/fontFamily) 须走令牌档")
+            elif re.search(r"fontWeight\s*=", args):
+                if re.search(r"fontWeight\s*=\s*if\b", args):
+                    exempt["copy_conditional"] += 1
+                else:
+                    bad.append(f"{p.relative_to(ROOT)}:{i} copy(固定fontWeight) 须走复合档")
     tokens = UI / "ui/theme/DesignTokens.kt"
     for i, line in enumerate(tokens.read_text().splitlines(), 1):
         m = re.search(r"fontSize = ([\d.]+)\.sp", line)
         if m and float(m.group(1)) not in (24.0, 15.0, 13.0):
             bad.append(f"{tokens.relative_to(ROOT)}:{i} fontSize {m.group(1)}.sp 第四档")
+        if re.search(r"letterSpacing\s*=", line):
+            bad.append(f"{tokens.relative_to(ROOT)}:{i} letterSpacing 不许写（#577）")
     return bad, exempt
 
 if __name__ == "__main__":

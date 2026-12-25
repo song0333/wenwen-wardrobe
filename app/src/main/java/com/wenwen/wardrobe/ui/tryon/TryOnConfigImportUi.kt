@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
@@ -289,9 +288,7 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
                 Column {
                     Text(
                         title,
-                        style = WenwenTokens.Typography.body.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style = WenwenTokens.Typography.bodyStrong,
                         color = colors.textPrimary,
                     )
                     Text(

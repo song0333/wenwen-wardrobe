@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -401,7 +400,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             )
             Text(
                 "$normalized%",
-                style = WenwenTokens.Typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                style = WenwenTokens.Typography.captionStrong,
                 color = colors.accentCamel,
                 modifier = Modifier.clearAndSetSemantics {},
             )

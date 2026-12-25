@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
@@ -307,9 +306,7 @@ fun TryOnResultFullscreen(
                         Spacer(modifier = Modifier.size(WenwenTokens.TryOn.fullscreenSpacerSize))
                         Text(
                             "返回",
-                            style = WenwenTokens.Typography.body.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = WenwenTokens.Typography.bodyStrong,
                             color = colors.textPrimary,
                             maxLines = 1,
                         )
@@ -317,9 +314,7 @@ fun TryOnResultFullscreen(
                 }
                 Text(
                     "上身效果",
-                    style = WenwenTokens.Typography.body.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = WenwenTokens.Typography.bodyStrong,
                     color = colors.textPrimary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
@@ -498,9 +493,7 @@ fun TryOnResultFullscreen(
                     ) {
                         Text(
                             "去应用设置检查",
-                            style = WenwenTokens.Typography.body.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = WenwenTokens.Typography.bodyStrong,
                             color = colors.accentPink,
                             maxLines = 1,
                         )
@@ -578,9 +571,7 @@ private fun FullscreenActionButton(
             Spacer(modifier = Modifier.size(WenwenTokens.TryOn.fullscreenActionSpacerSize))
             Text(
                 label,
-                style = WenwenTokens.Typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ).scaledContent(LocalContentFontScale.current),
+                style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                 color = if (filled) colors.onPrimaryButton else colors.textPrimary,
                 maxLines = 2,
                 textAlign = TextAlign.Center,

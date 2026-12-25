@@ -29,7 +29,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -108,9 +107,7 @@ fun UpdateDialogCard(
         Column(Modifier.padding(WenwenTokens.Spacing.sectionGap)) {
             Text(
                 UpdatePromptPolicy.title(versionName),
-                style = WenwenTokens.Typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = WenwenTokens.Typography.bodyStrong,
                 color = colors.textPrimary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
