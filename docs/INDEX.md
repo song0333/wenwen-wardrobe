@@ -9,6 +9,7 @@
 - DESIGN-SPEC-AUDIT-20261217.md：设计方案预览逐节审计与统一方案，十五屏缺陷、令牌口径、待裁决清单（底栏、图标、搜索口径已按 #48/#49/#50 与 #18 实测更新）
 - DESIGN-TOKENS.md + DesignTokens.kt：设计令牌数值唯一真源，改令牌算大改版
 - AGENT-RULES.md：令牌扫描格式、.copy 分类白名单与审计例外编号的机器可读索引（Issue #576），不复制 AGENTS.md 正文、不保存令牌数值
+- SEMANTIC-TOKEN-GAPS.md：语义层只读缺口清单与 SCAN-COLOR-01 草案登记未接线（Issue #578），1.0 后四片落码，语义层先于纯粉
 - FLOW-DESIGN-SPEC.md：二级流程设计规范 P0/P1/P2 全量，16–29 页设计包 design-package/v20261218-flow/，设置二级菜单全量
 - ENTRY-MEASURE-300.md：录入分流口径登记（高置信全进总览不直入库）与 20 件样本测量方法、计数口径和可测验收（Issue #300）
 - BACKUP-SETTINGS.md：备份恢复、回收站、存储占用

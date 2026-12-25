@@ -1,0 +1,112 @@
+# 语义层缺口清单（只读核查，Issue #578）
+
+状态：1.0 前只读清单与审计规则草案，1.0 后落码。本文件不新增令牌、
+不改生产代码、不接线审计；落码按下方四片计划串行，每片单独 PR、
+绑最终 head 终审，语义层先于纯粉刷新（用户 2026-12-25 裁决）。
+母项 #575。本清单合入不关闭 #578，#578 保持 OPEN 标记 1.0 后落码。
+
+核查基线：origin/main 132a04b3（#590 合入后），2026-12-26 实测。
+计数口径：`app/src/main/java/com/wenwen/wardrobe` 全部 Kotlin 文件，
+主题目录 `ui/theme` 外为页面侧；行级正则计数，口径逐项写明。
+行号会漂移，落码片开工时按口径重数，不沿用本表行号。
+
+## 现状（无缺口部分）
+
+- 颜色语义共 32 个字段（`DesignTokens.kt` ColorTokens，亮暗各一份），
+  无原始色阶层，属实：`Color(0x...)` 全仓 64 处全部在
+  `ui/theme/DesignTokens.kt` 亮暗定义内，主题外 0 处。
+- 文字语义已由 #577 收口：54 档字阶、固定字重 copy 迁移复合档、
+  SCAN-COPY-01 已接线机器拦截（见 docs/AGENT-RULES.md、
+  docs/TOKEN-AUDIT.md）。本清单不重开文字语义。
+- token-audit 现行复跑违规 0（例外计数 hairline 48、zero 9、
+  artwork_alpha 8、alpha_formula 4、copy_conditional 9）。
+
+## 真缺口一：无错误色语义（7 处借 M3 error）
+
+令牌层没有错误/危险色语义，页面直接借 MaterialTheme 角色：
+`MaterialTheme.colorScheme.error` 主题外 7 处、3 个文件
+（EditItemScreen 4 处、WardrobeLongPressPreview 2 处、
+WardrobeScreen 1 处），均为删除类危险动作文字色。
+`ui/theme/Theme.kt:54` 注释自认 error 等角色暂缓、令牌无错误色语义。
+落码方向（1.0 后 danger 片）：新增错误色语义令牌（亮暗取值须设计
+依据与对比度核查，不在本清单定值），7 处迁移后审计禁页面直引
+colorScheme.error。无证据不扩：只加错误色一档，不顺带加
+warning/success 等无调用点语义。
+
+## 真缺口二：通用描边借名（36 处）
+
+没有通用描边语义，卡片/输入框描边借两个专用名：
+`.border(` 行内借 `iconBackground`（图标底）27 处，
+借 `bottomBarBorder`（底栏细边框）9 处，合计 36 处。
+bottomBarBorder 主题外共 14 处引用，仅 1 处在底栏组件
+（WenwenBottomBar），其余散在详情、导入、设置、试穿配置等页，
+名实不符。iconBackground 主题外共 56 处，其中描边 27 处、
+背景 13 处、其余条件色/图示绘制 16 处，同一令牌兼图标底、
+描边、弱填充三职。
+落码方向（1.0 后 border 片）：先逐处分类 36 处描边调用点
+（发丝分隔、卡片描边、输入框描边是否同一语义），同一语义多页
+重复且现命名无法表达才新增描边语义令牌；等值迁移零视觉差异，
+截图基准不重录、CI 零阈值把关。分类未做完不预设令牌个数。
+
+## 观察项（先清单，后裁决，不预设新增）
+
+- 图标 tint 无 icon 语义：`tint = colors.X` 单行直引中借
+  textPrimary 19、textSecondary 17、accentCamel 25、accentPink 7，
+  合计 68 处。文字色与强调色兼图标色是否构成缺口，须逐类看
+  亮暗取值是否本就应与文字同步；无证据不新增 icon 语义档，
+  border 片分类时一并出调用点清单再裁决。
+- `tabSelectedCapsule` 零调用遗留档：定义与亮暗取值在
+  DesignTokens.kt，主题外调用 0 处，注释自认底栏定版后保留兼容。
+  收尾片删除或登记保留理由，删除须 TokenTest 同步。
+- `bottomBarShadow` 缺 docs/DESIGN-TOKENS.md 颜色表行：
+  代码在用（WenwenBottomBar 引用），文档表未登记。收尾片补行，
+  数值以 DesignTokens.kt 为准。
+- 固定亮暗直引：主题外 `lightColors`/`darkColors` 共 24 行、
+  9 个文件。其中以颜色等值判暗色 4 处（FanMenu、MatchScreen 比
+  surface，ShuffleScreen、StyleScreen 比整组 colors），已有
+  `LocalWenwenDarkTheme`（Theme.kt 定义、WardrobeScreen 已用），
+  收尾片改走该 CompositionLocal；其余多为照片/相机/全屏结果
+  固定亮暗场景，逐处登记例外或语义化，不一刀切。
+- `Color.Black.copy(alpha = 令牌)` 2 处（FanMenu）：原始颜色
+  借令牌 alpha，未被现行审计拦截，属 SCAN-COLOR-01 草案覆盖项；
+  `Color.Unspecified` 2 处（ShuffleScreen tint）为无色哨兵，
+  草案列允许项。落码时 FanMenu 两处改语义令牌或登记例外。
+
+## SCAN-COLOR-01 草案（登记未接线）
+
+docs/AGENT-RULES.md 已登记 SCAN-COLOR-01（裸 Color(0x...)，
+主题外基线 0 处），但 scripts/token-audit.py 现无任何 Color
+扫描，接线未做，本清单只登记草案、不接线：
+
+- 禁：`ui/theme` 外 `Color(0x...)`、`Color.Red` 等具名原始颜色、
+  `Color.Black/White.copy(...)` 原始色加 alpha；页面直引
+  `MaterialTheme.colorScheme.error`（danger 片迁移完成后启用）；
+  页面新建带 fontSize/fontFamily/固定 fontWeight 的 TextStyle 与
+  `.copy(fontSize/fontFamily)` 绕白名单（SCAN-COPY-01 已接线，
+  草案只引用不重复）；未登记原始动效/字号/间距常量
+  （SCAN-BARE-01 现行口径）。
+- 允许：DesignTokens.kt 内原始定义；已登记语义令牌；
+  `Color.Unspecified` 无色哨兵；动态字体缩放辅助；状态条件字重
+  白名单 B 类；既有例外 EXC-01 至 EXC-07（1dp 发丝、0dp、
+  artwork alpha、graphicsLayer 公式等，见 AGENT-RULES.md）。
+- 接线要求（审计接线片）：先抹注释与字符串防误报（沿
+  SCAN-COPY-01 做法）；scripts/test-token-audit.py 自测覆盖
+  禁项命中与允许项不误杀；基线违规须为 0 才启用拦截，
+  存量 2 处 Color.Black 先迁移或登记例外再开闸。
+
+## 四片计划（1.0 后串行，语义层先于纯粉）
+
+1. 审计接线片：SCAN-COLOR-01 落 token-audit.py 加自测，
+   FanMenu 2 处 Color.Black 迁移或登记例外，基线 0 后开闸。
+2. border 片：36 处描边借名逐处分类，证据足够才新增描边语义，
+   等值迁移，icon tint 68 处调用点清单同片出、是否新增另行裁决。
+3. danger 片：新增错误色语义令牌（设计取值加对比度核查），
+   7 处 colorScheme.error 迁移，审计启用禁直引。
+4. 收尾片：tabSelectedCapsule 删除或登记、bottomBarShadow 补
+   DESIGN-TOKENS.md 表行、暗色等值判定 4 处改
+   LocalWenwenDarkTheme、固定亮暗直引逐处登记例外；
+   四片全合入后关闭 #578。
+
+每片验收：token-audit 自测、TokenTest、受影响页截图逐张清单、
+SPEC-CHANGELOG 登记；改令牌数值单独 PR 附亮暗截图经用户确认
+（AGENTS.md 令牌规则）。纯粉刷新排在本四片之后，不混基准变更。
