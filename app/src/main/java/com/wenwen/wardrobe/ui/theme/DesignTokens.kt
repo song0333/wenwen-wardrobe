@@ -161,10 +161,29 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
+        // 字阶复合档（Issue #577 1a 定义）：基底档字号/字体/行高原样，
+        // 只把页面重复 copy 的固定字重收进令牌，零视觉差异；
+        // 不写 letterSpacing（中文不加非零字距、无设计证据不写 0.sp），
+        // 无行高基底不强行补行高。1b 迁移 A/C 类固定字重 copy 到此。
+        val bodyMedium = TextStyle(     // 正文 15sp 中粗，承接 body copy Medium
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+        )
+        val bodyStrong = TextStyle(     // 正文 15sp 半粗，承接 body/titleSmall copy SemiBold
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+        )
         val caption = TextStyle(        // 颜色、说明文字
             fontSize = 13.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
+        )
+        val captionStrong = TextStyle(  // 说明 13sp 半粗，承接 caption/labelLarge copy SemiBold
+            fontSize = 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
         )
         val label = TextStyle(          // 角标、图片内标注、Tab 标签
             fontSize = 13.sp,
@@ -224,8 +243,9 @@ object WenwenTokens {
             fontWeight = FontWeight.Normal,
         )
         // 衣橱/收藏字号语义档（Issue #486 第三波 E2 第一片，语义分名承接裸 copy）：搜索占位与筛选胶囊、网格单品名、筛选
-        // 计数角标、预览图片标注、收藏卡名各按语义分名；选中胶囊
-        // 字重条件保留 copy(fontWeight)，不另设档。
+        // 计数角标、预览图片标注各按语义分名；选中胶囊字重条件
+        // 保留 copy(fontWeight) 白名单（#577 B 类），不另设档。
+        // outfitCardTitle 15sp 粗体无调用，#577 1a 删除。
         val captionCompact = TextStyle( // 搜索占位与筛选胶囊，13sp/17sp
             fontSize = 13.sp,
             lineHeight = 17.sp,
@@ -250,20 +270,21 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        val outfitCardTitle = TextStyle( // 收藏卡名，15sp 粗体无衬线
-            fontSize = 15.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-        )
         // 单品详情字号语义档（Issue #486 第三波 E2 第二片，语义分名承接裸 copy）：正文与说明行高、常搭区标题、单品名、
-        // 封面标与页码各按语义分名；半粗处保留 copy(fontWeight)，
-        // 不另设档。页码与 imageBadgeLine 同值分名，语义
+        // 封面标与页码各按语义分名；固定半粗走 #577 复合档
+        // bodyLineStrong/captionDenseStrong。页码与 imageBadgeLine 同值分名，语义
         // 是轮播页码不是图片标注胶囊。
         val bodyLine = TextStyle(       // 正文定版行高，15sp/20sp
             fontSize = 15.sp,
             lineHeight = 20.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
+        )
+        val bodyLineStrong = TextStyle( // 正文定版行高半粗，15sp/20sp，承接 bodyLine copy SemiBold
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
         )
         val bodyRelaxed = TextStyle(    // 状态卡正文，15sp/22sp
             fontSize = 15.sp,
@@ -276,6 +297,12 @@ object WenwenTokens {
             lineHeight = 16.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
+        )
+        val captionDenseStrong = TextStyle( // 说明紧凑行高半粗，13sp/16sp，承接 captionDense copy SemiBold
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
         )
         val captionRelaxed = TextStyle( // 说明宽松行高，13sp/18sp
             fontSize = 13.sp,
@@ -307,10 +334,9 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 搭配字号语义档（Issue #487 第三波 E3 第一片，语义分名承接裸 copy）：按钮与部位行正文紧凑行高、提示与 AI 说明、
-        // 部位品类小字、AI 补全按钮字各按语义分名；说明不套
-        // 设置 rowTitle 半粗，部位小字不套 Header 副标题，AI 按钮字不套
-        // 衬线二级标题。
+        // 搭配字号语义档（Issue #487 第三波 E3 第一片，语义分名承接裸 copy）：按钮与部位行正文紧凑行高、提示小字
+        // 各按语义分名。captionNote/slotLabel/aiCompleteLabel
+        // 无调用（界面改版后消费者已删），#577 1a 删除。
         val bodyTight = TextStyle(      // 搭配按钮与单品名，15sp/19sp 半粗
             fontSize = 15.sp,
             lineHeight = 19.sp,
@@ -322,24 +348,6 @@ object WenwenTokens {
             lineHeight = 19.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
-        )
-        val captionNote = TextStyle(    // AI 说明小字，13sp/17sp
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        val slotLabel = TextStyle(      // 部位品类小字，13sp/17sp
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-        )
-        val aiCompleteLabel = TextStyle( // AI 补全按钮字，15sp/19sp 半粗
-            fontSize = 15.sp,
-            lineHeight = 19.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
         )
         val micro = TextStyle(          // 说明小字语义档，三档收敛归 13sp
             fontSize = 13.sp,
@@ -377,17 +385,9 @@ object WenwenTokens {
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
         )
-        // 字号语义档（Issue #487 第三波，语义分名承接裸 copy）
-        val changeLikeText = TextStyle( // 13sp SemiBold
-            fontSize = 13.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-        )
-        val outfitNameText = TextStyle( // 13sp SemiBold
-            fontSize = 13.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-        )
+        // 字号语义档（Issue #487 第三波，语义分名承接裸 copy）；
+        // changeLikeText/outfitNameText 13sp 半粗无调用，#577 1a
+        // 删除，固定半粗说明字走复合档 captionStrong。
         val lockRowText = TextStyle( // 13sp/15sp SemiBold
             fontSize = 13.sp,
             lineHeight = 15.sp,
