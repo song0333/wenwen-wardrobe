@@ -1,7 +1,9 @@
 # E2E 冒烟（Maestro）
 
-Issue #562（母项 #558）B2B 轴：七条主流程各一条冒烟，夜间跑攒稳定性，
-先不进必需 CI；升必需须用户再批准（整改方案 B4 纪律）。不替代 JVM 全量单测。
+Issue #562（母项 #558）B2B 轴：七条主流程各一条冒烟。B4（Issue #564）起
+夜间加手动触发攒稳定性，并以非必需检查进 PR CI（失败可见、不拦合入、
+不在分支保护必需名单）；连续 20-30 次失败率 <1-2% 且用户再批准后才议
+升必需。不替代 JVM 全量单测。
 
 | 流程 | 文件 | 断言要点 |
 |---|---|---|
@@ -28,8 +30,9 @@ bash e2e/run-smoke.sh            # 本机已连设备
 ```
 
 脚本生成种子包、推送、跑全部流程并输出 JUnit 报告到 `e2e-report/`。
-夜间 CI 见 `.github/workflows/e2e-nightly.yml`（schedule 加手动触发，
-非必需检查，失败上传报告 artifact）。
+CI 见 `.github/workflows/e2e-nightly.yml`（schedule、手动触发，及改动
+app/src/main、e2e、构建文件或该 workflow 的 PR；非必需检查，逐条结果
+汇总进 step summary，报告 artifact 保留 14 天）。
 
 ## 已知限制
 

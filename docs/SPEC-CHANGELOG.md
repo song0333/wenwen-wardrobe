@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-25 E2E 非必需进 PR CI（Issue #564 B4）
+
+- 改了什么：.github/workflows/e2e-nightly.yml 增加 pull_request 触发（只认 app/src/main、e2e、构建文件与本 workflow 路径），Maestro 七条冒烟以非必需检查出现在 PR 上，失败可见但不拦合入，不进分支保护必需名单（仍为 Detect changes、Lint、Test、Screenshot tests、Build 五项）；夜间 schedule 与手动触发保留作稳定性样本，PR 旧 run 取消、夜间与手动 run 不取消。workflow 补与 CI 同 key 的 Gradle 缓存（首跑 run 51770246346 attempt 1 无缓存冷下载撞 Maven 429、插件解析失败 34 秒）、KVM 启用步、模拟器关动画与无头参数、JUnit 逐条汇总进 step summary，报告 artifact 名带 run id 与 attempt 防重跑撞名。
+- 为什么改：整改方案 B4（用户 2026-12-25 批准全部推进）先非必需进 CI 积累稳定性数据；连续 20-30 次失败率 <1-2% 且用户再批准后才议升必需，本 PR 不升必需、不替代 JVM 全量单测。
+- 影响页面：无界面影响；只改 E2E workflow 与文档。
+- 谁确认：用户 2026-12-25 批准全部推进（母项 #558）；升必需须用户再批准。
+- 关联 PR：本 PR（Refs #564、Refs #558，不关闭原因：稳定性样本未满 20-30 次、升必需待用户批准）。合入不发版攒批。
+
 ## 2026-12-25 E2E 冒烟夜间 workflow 例外（Issue #562）
 
 - 改了什么：新增 .github/workflows/e2e-nightly.yml，夜间 schedule 加手动触发在模拟器跑 Maestro 七条冒烟并上传 JUnit 报告，非必需检查、不进分支保护名单；job 超时 30 分钟（构建加模拟器加七条流程，ins 实测流程合计 179 秒），actions 全部钉完整 SHA。ci-spec 原「夜间只跑依赖和额度巡检、CI 不跑模拟器仪器测试、夜间 10 分钟」对本 workflow 开例外，其余夜间任务口径不变。
