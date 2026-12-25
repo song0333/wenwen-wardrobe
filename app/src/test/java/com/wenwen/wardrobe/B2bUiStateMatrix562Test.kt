@@ -30,7 +30,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnConsentDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskScreenshotContent
-import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
+import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigScreenshotContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -98,7 +98,7 @@ class B2bUiStateMatrix562Test {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOnQueueConfigDialog(
+                TryOnQueueConfigScreenshotContent(
                     initialBaseUrl = "",
                     hasToken = false,
                     onSave = { _, _ -> error("空配置不许保存") },
@@ -118,7 +118,7 @@ class B2bUiStateMatrix562Test {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOnQueueConfigDialog(
+                TryOnQueueConfigScreenshotContent(
                     initialBaseUrl = "http://queue.example.com",
                     hasToken = true,
                     onSave = { _, _ -> error("非法地址不许保存") },
@@ -137,7 +137,7 @@ class B2bUiStateMatrix562Test {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOnQueueConfigDialog(
+                TryOnQueueConfigScreenshotContent(
                     initialBaseUrl = "https://queue.example.com",
                     hasToken = false,
                     onSave = { url, token -> saved = url to token },
@@ -162,7 +162,7 @@ class B2bUiStateMatrix562Test {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                TryOnQueueConfigDialog(
+                TryOnQueueConfigScreenshotContent(
                     initialBaseUrl = "https://queue.example.com/",
                     hasToken = true,
                     onSave = { url, token -> saved = url to token },

@@ -97,29 +97,14 @@ fun TryOnQueueConfigDialog(
         onDismissRequest = onDismiss,
         title = { Text("试穿队列设置") },
         text = {
-            Column {
-                Text(
-                    "填队列服务的 https 地址和 App 令牌后，试穿照片才能上传排队。" +
-                        "不填就保持关闭，继续用手动转发。令牌只加密存在这台手机上。",
-                )
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = { Text("队列地址（https）") },
-                    singleLine = true,
-                    isError = baseError != null,
-                    supportingText = { if (baseError != null) Text(baseError) },
-                )
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = {
-                        Text(if (hasToken) "App 令牌（已保存，留空不改）" else "App 令牌")
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-            }
+            TryOnQueueConfigForm(
+                baseUrl = baseUrl,
+                onBaseUrlChange = { baseUrl = it },
+                token = token,
+                onTokenChange = { token = it },
+                hasToken = hasToken,
+                baseError = baseError,
+            )
         },
         confirmButton = {
             TextButton(
@@ -137,6 +122,83 @@ fun TryOnQueueConfigDialog(
             }
         },
     )
+}
+
+/** 队列配置表单（说明加双输入框），弹窗与整屏证据形态共用。 */
+@Composable
+fun TryOnQueueConfigForm(
+    baseUrl: String,
+    onBaseUrlChange: (String) -> Unit,
+    token: String,
+    onTokenChange: (String) -> Unit,
+    hasToken: Boolean,
+    baseError: String?,
+) {
+    Column {
+        Text(
+            "填队列服务的 https 地址和 App 令牌后，试穿照片才能上传排队。" +
+                "不填就保持关闭，继续用手动转发。令牌只加密存在这台手机上。",
+        )
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = onBaseUrlChange,
+            label = { Text("队列地址（https）") },
+            singleLine = true,
+            isError = baseError != null,
+            supportingText = { if (baseError != null) Text(baseError) },
+        )
+        OutlinedTextField(
+            value = token,
+            onValueChange = onTokenChange,
+            label = {
+                Text(if (hasToken) "App 令牌（已保存，留空不改）" else "App 令牌")
+            },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+    }
+}
+
+/** 队列配置整屏证据形态（361x800 截图与状态矩阵测试用）：标题、表单、按钮行。 */
+@Composable
+fun TryOnQueueConfigScreenshotContent(
+    initialBaseUrl: String,
+    hasToken: Boolean,
+    onSave: (baseUrl: String, token: String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var baseUrl by remember { mutableStateOf(initialBaseUrl) }
+    var token by remember { mutableStateOf("") }
+    val baseError = if (baseUrl.isBlank()) null else TryOnSemiAuto.validateBaseUrl(baseUrl)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
+    ) {
+        Text("试穿队列设置", color = LocalWenwenColors.current.textPrimary)
+        TryOnQueueConfigForm(
+            baseUrl = baseUrl,
+            onBaseUrlChange = { baseUrl = it },
+            token = token,
+            onTokenChange = { token = it },
+            hasToken = hasToken,
+            baseError = baseError,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            if (initialBaseUrl.isNotBlank() || hasToken) {
+                TextButton(onClick = onClear) { Text("清空配置") }
+            }
+            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(
+                enabled = baseError == null && baseUrl.isNotBlank() &&
+                    (token.isNotBlank() || hasToken),
+                onClick = { onSave(baseUrl.trim(), token.trim()) },
+            ) { Text("保存") }
+        }
+    }
 }
 
 /**
