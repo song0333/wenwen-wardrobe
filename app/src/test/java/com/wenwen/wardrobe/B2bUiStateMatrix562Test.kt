@@ -107,6 +107,7 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
+        composeRule.mainClock.advanceBy(2_000)
         composeRule.onNodeWithText("试穿队列设置").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         composeRule.onNodeWithText("清空配置").assertDoesNotExist()
@@ -126,6 +127,7 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
+        composeRule.mainClock.advanceBy(2_000)
         composeRule.onNodeWithText("队列地址必须以 https:// 开头").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
     }
@@ -144,9 +146,11 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
+        composeRule.mainClock.advanceBy(2_000)
         // 地址合法但没令牌：不完整态，保存禁用
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         composeRule.onNodeWithText("App 令牌").performTextInput("tok-123")
+        composeRule.mainClock.advanceBy(500)
         composeRule.onNodeWithText("保存").assertIsEnabled().performClick()
         assertEquals("https://queue.example.com" to "tok-123", saved)
     }
@@ -167,6 +171,7 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
+        composeRule.mainClock.advanceBy(2_000)
         composeRule.onNodeWithText("App 令牌（已保存，留空不改）").assertIsDisplayed()
         // 已有令牌时留空保存合法，空串表示不改令牌
         composeRule.onNodeWithText("保存").assertIsEnabled().performClick()
