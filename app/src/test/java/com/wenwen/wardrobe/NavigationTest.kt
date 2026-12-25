@@ -721,11 +721,27 @@ class NavigationTest {
 
     @Test fun everyRouteHasRealInboundEdge() {
         val edgePattern = Regex("""(?:onNavigate|navigate|selectTab)\s*\(\s*WenwenRoute\.(\w+)""")
+        // B3 路由器轴（Issue #563）：跨页意图经 reducer effect 分发，
+        // Navigate("路由名") 与连拍、待确认专用 effect 同样是真实入边，
+        // 按 effect 语义映射回路由，不放宽零入边门禁。
+        val effectEdgePattern = Regex("""AppEffect\.Navigate\(\s*"(\w+)"\s*\)""")
         val inbound = mutableMapOf<WenwenRoute, MutableList<String>>()
+        fun addEdge(route: WenwenRoute, path: String) {
+            inbound.getOrPut(route) { mutableListOf() }.add(path)
+        }
         mainSources().forEach { (path, source) ->
-            edgePattern.findAll(stripPreviewFunctions(source)).forEach { match ->
-                val route = WenwenRoute.valueOf(match.groupValues[1])
-                inbound.getOrPut(route) { mutableListOf() }.add(path)
+            val scanned = stripPreviewFunctions(source)
+            edgePattern.findAll(scanned).forEach { match ->
+                addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
+            }
+            effectEdgePattern.findAll(scanned).forEach { match ->
+                addEdge(WenwenRoute.valueOf(match.groupValues[1]), path)
+            }
+            if ("AppEffect.OpenCaptureFlow" in scanned) {
+                addEdge(WenwenRoute.CaptureFlow, path)
+            }
+            if ("AppEffect.OpenPendingQueue" in scanned) {
+                addEdge(WenwenRoute.PendingConfirm, path)
             }
         }
         val problems = mutableListOf<String>()
