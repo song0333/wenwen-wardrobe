@@ -334,7 +334,7 @@ class B2bUiStateMatrix562Test {
         }
     }
 
-    @Test fun darkThemeConsentAndTodayEmptyRender() {
+    @Test fun darkThemeConsentRender() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = true) {
                 TryOnConsentScreenshotContent()
