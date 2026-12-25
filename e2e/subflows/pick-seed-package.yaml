@@ -4,6 +4,11 @@ appId: com.wenwen.wardrobe
 - tapOn:
     text: "Show roots"
     optional: true
-- tapOn: "Downloads"
+- tapOn:
+    text: "Downloads"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "seed.wenwen-muse"
 - tapOn: "seed.wenwen-muse"
 - waitForAnimationToEnd
