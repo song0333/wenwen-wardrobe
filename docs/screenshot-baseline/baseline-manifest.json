@@ -371,7 +371,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩为透明黑(0,0,0,82)未合成假象，新图合成窗口dim与imageBadgeBackground令牌，暗角点(4,4,3)，codex裁决接受不改令牌",
-      "sha256": "9d876626cc3954de3aafa2671d15c4723ad2fba97594ae39a65685b3e6c56caf",
+      "sha256": "ae8c454ef516cc62549c818f8501e589330727b26e252a769851b14f050388e5",
       "width": 361,
       "height": 800
     },
@@ -383,7 +383,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "升级刷新（#388）：差159785px（55.33%），旧图弹窗遮罩透明黑(0,0,0,82)，新图合成后亮角点(69,69,69)，接受不改令牌",
-      "sha256": "b65a3d1da9392532e6ec093ba4faf45057a34dbcbd1519bd5f924906472833de",
+      "sha256": "5147b47ad96720db53c3c0a18e5b7fb12d3574cb16263f62efbeac3d8b66423b",
       "width": 361,
       "height": 800
     },
@@ -397,7 +397,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "b99c30da8569ae8a08527970e3fa0e99819776d09a97c10527a64f376cc2f8b2",
+      "sha256": "f2aa54e270799590e8dfd5b5e0084dc08c3bfc0d4086f41ea6fe9bc1aac5325d",
       "width": 361,
       "height": 800
     },
@@ -411,7 +411,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "c4b744e8820421cd3617a20237a67fa0938088567932be2809e6101834cde9dd",
+      "sha256": "394fc3ffbe4c91e34f9825a1a4f1081f8bdce14965ac9d7ade8469c2e7847f3a",
       "width": 361,
       "height": 800
     },
@@ -422,7 +422,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "92aa86903db04313ce2a897839a6052fe93965126152a250f4372cd565a1c934",
+      "sha256": "46f67b7a9b7b3d59553c29b520acb80141c2521bb86135b9c210b92fca3c38d6",
       "width": 361,
       "height": 800
     },
@@ -455,7 +455,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "d4f7e31a45e5631c3a93458125a74398141cdd938c996091390cfddbe180622a",
+      "sha256": "1a0112c3cab711dd57e5a0724cc1263728438ccd98afd9ed1943a0aa7fe41f3b",
       "width": 361,
       "height": 800
     },
