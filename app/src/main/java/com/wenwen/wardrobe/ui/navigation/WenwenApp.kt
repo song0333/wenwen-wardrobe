@@ -134,6 +134,7 @@ import com.wenwen.wardrobe.coordination.AppEvent
 import com.wenwen.wardrobe.coordination.AppReducer
 import com.wenwen.wardrobe.coordination.AppState
 import com.wenwen.wardrobe.coordination.CrossPageIntentRouter
+import com.wenwen.wardrobe.coordination.LockGate
 import com.wenwen.wardrobe.coordination.TryOnEntryCoordinator
 import com.wenwen.wardrobe.data.settings.NotificationOpenRoute
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
@@ -2341,6 +2342,35 @@ fun WenwenApp(
     // 裸 navigate 会看到初始空队列或上一轮旧队列；录入页主按钮
     // 「先核对待确认 N 件」、衣橱待确认入口都经此路。演示模式
     // pendingState 由演示流程预置，不刷新以免清掉演示队列。
+    // 预锁定统一执行（Issue #563 B3）：判定走 LockGate，controller
+    // 仍是锁态唯一写入权威；成功清提示切搭配页并浮层明示，失败
+    // 留在当前页明示。衣橱入口成功后 aroundSlot 只补空位。
+    fun handlePreLock(
+        source: LockGate.EntrySource,
+        item: MatchItem?,
+        setMessage: (String?) -> Unit,
+    ) {
+        when (val attempt = LockGate.preLockAttempt(source, item != null)) {
+            is LockGate.PreLockDecision.NotSynced -> setMessage(attempt.message)
+            is LockGate.PreLockDecision.Attempt -> {
+                val locked = item != null && matchController.selectAndLock(item)
+                when (val result = LockGate.preLockResult(item?.name.orEmpty(), locked)) {
+                    is LockGate.PreLockDecision.Locked -> {
+                        if (attempt.fillAroundSlot && item != null) {
+                            matchController.aroundSlot(item.slot)
+                        }
+                        setMessage(null)
+                        navigator.navigate(WenwenRoute.Match)
+                        topNoticeController.show(result.notice)
+                    }
+                    is LockGate.PreLockDecision.SavingBlocked ->
+                        setMessage(result.message)
+                    else -> Unit
+                }
+            }
+            else -> Unit
+        }
+    }
     // 跨页意图分流走路由器（Issue #563 B3）：决策在 reducer，
     // 路由器按顺序分发宿主命令，口径见行为契约二。路由器不持有
     // 状态，每次调用传入当前 intakeReal 快照。
@@ -4478,21 +4508,10 @@ fun WenwenApp(
                             .firstOrNull { it.id == id }
                             ?: roomItems?.firstOrNull { it.id == id }
                                 ?.toMatchItem()
-                        when {
-                            item == null -> wardrobeActionMessage =
-                                "这件衣服还没同步好，稍后再试。"
-                            matchController.selectAndLock(item) -> {
-                                matchController.aroundSlot(item.slot)
-                                wardrobeActionMessage = null
-                                navigator.navigate(WenwenRoute.Match)
-                                // 隐式锁定到达明示（Issue #550）。
-                                topNoticeController.show(
-                                    "已锁定${item.name}，洗牌和 AI 补全不会动它，点锁角标可解锁。",
-                                )
-                            }
-                            else -> wardrobeActionMessage =
-                                "搭配正在保存，这件没能换上，稍后再试。"
-                        }
+                        handlePreLock(
+                            LockGate.EntrySource.WardrobeAround,
+                            item,
+                        ) { wardrobeActionMessage = it }
                     },
                 )
             } else if (route == WenwenRoute.Shuffle) {
@@ -5013,20 +5032,10 @@ fun WenwenApp(
                                         category = demo.category,
                                     )
                                 }
-                        when {
-                            item == null -> detailExternalMessage =
-                                "这件衣服还没同步好，稍后再试。"
-                            matchController.selectAndLock(item) -> {
-                                detailExternalMessage = null
-                                navigator.navigate(WenwenRoute.Match)
-                                // 隐式锁定到达明示（Issue #550）。
-                                topNoticeController.show(
-                                    "已锁定${item.name}，洗牌和 AI 补全不会动它，点锁角标可解锁。",
-                                )
-                            }
-                            else -> detailExternalMessage =
-                                "搭配正在保存，这件没能换上，稍后再试。"
-                        }
+                        handlePreLock(
+                            LockGate.EntrySource.DetailUse,
+                            item,
+                        ) { detailExternalMessage = it }
                     },
                     externalMessage = detailExternalMessage,
                     photoFileFor = photoFileFor,
@@ -5695,9 +5704,11 @@ fun WenwenApp(
                             onToggleTargetLock = { desired ->
                                 matchController.setLocked(slot, desired)
                             },
-                            targetLockAvailable =
-                                matchController.itemOf(slot) != null ||
+                            targetLockAvailable = LockGate.targetLockAvailable(
+                                hasItem = matchController.itemOf(slot) != null,
+                                explicitEmpty =
                                     matchController.isExplicitEmpty(slot),
+                            ),
                             filters = selectorFiltersFor(selectorItems, slot.label),
                             isDemo = demoSession,
                             savedDraft = if (demoSession) null else selectorDrafts[slot.name],
@@ -5722,26 +5733,32 @@ fun WenwenApp(
                                 } ?: roomItems?.firstOrNull {
                                     it.id == result.selectedId
                                 }?.toMatchItem()
-                                val stillInWardrobe = demoSession ||
-                                    roomItems?.any { it.id == result.selectedId } == true
-                                val ok = result.lockedItemIds == lockedNow &&
+                                val decision = LockGate.selectorSubmit(
+                                    submittedLockedItemIds =
+                                        result.lockedItemIds,
+                                    currentLockedItemIds = lockedNow,
+                                    itemResolved = item != null,
+                                    demoSession = demoSession,
+                                    stillInWardrobe = roomItems?.any {
+                                        it.id == result.selectedId
+                                    } == true,
+                                )
+                                val ok = decision ==
+                                    LockGate.SelectorSubmitDecision.Proceed &&
                                     item != null &&
-                                    stillInWardrobe &&
                                     matchController.replace(slot, item)
-                                if (ok) {
+                                if (ok && item != null) {
                                     // 确认成功才清该部位草稿，失败保留
                                     selectorDrafts = selectorDrafts - slot.name
                                     selectorSlotName = null
                                     requestSystemBack()
                                     // 亲手换件锁态保留在部位上，明示
                                     // 不让用户不知情（Issue #550）。
-                                    if (item != null &&
-                                        matchController.isLocked(slot)
-                                    ) {
-                                        topNoticeController.show(
-                                            "已换上${item.name}，${slot.label}仍锁定，点锁角标可解锁。",
-                                        )
-                                    }
+                                    LockGate.replaceNotice(
+                                        item.name,
+                                        slot.label,
+                                        matchController.isLocked(slot),
+                                    )?.let { topNoticeController.show(it) }
                                 }
                                 ok
                             },
@@ -5753,11 +5770,10 @@ fun WenwenApp(
                                     selectorDrafts = selectorDrafts - slot.name
                                     selectorSlotName = null
                                     requestSystemBack()
-                                    if (matchController.isLocked(slot)) {
-                                        topNoticeController.show(
-                                            "已留空，${slot.label}仍锁定，AI 补全不会填，点锁角标可解锁。",
-                                        )
-                                    }
+                                    LockGate.leaveEmptyNotice(
+                                        slot.label,
+                                        matchController.isLocked(slot),
+                                    )?.let { topNoticeController.show(it) }
                                 }
                                 ok
                             },
