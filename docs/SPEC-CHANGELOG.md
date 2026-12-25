@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-25 令牌规则预备：机器可读索引与字阶映射补全（Issue #576）
+
+- 改了什么：新增 docs/AGENT-RULES.md，只写扫描格式（SCAN-TYPE-01/COPY-01/BARE-01/COLOR-01）、.copy(fontWeight) 分类白名单与审计例外编号（EXC-01 至 EXC-07），不复制 AGENTS.md 正文、不保存令牌数值；AGENTS.md 只加一行引用。DESIGN-TOKENS.md 字阶表由 37 行补全为 55 档全覆盖并加适用页面调用点列，数值与 DesignTokens.kt 逐项核对不变。TOKEN-AUDIT.md 例外计数按基线 af7aba05 实测更新（发丝 48、零值 9、图示 alpha 8、公式 4、delay 10、aspectRatio 6）。计数口径更正：母项 #575 的 .copy(font*) 34 处是单行正则漏计，括号配平跨行实测 66 处（A 重复固定字重 49、B 状态条件 9、C 逐处量测 8），全部只覆盖 fontWeight。
+- 为什么改：用户 2026-12-25 裁决需要机器可读规则文件供审计脚本读取（令牌治理母项 #575 子项1，覆盖率队列收口后队首）；原字阶表缺后加 18 档、白名单无逐处分类，#577 字阶复合化无迁移清单可依。
+- 影响页面：无页面与令牌数值变化，docs-only；影响后续 #577 迁移分类与 #578 审计接线口径。
+- 谁确认：用户 2026-12-25 裁决需要机器可读规则文件并批准 #576→#577→#578 串行推进；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Closes #576、Refs #575）。合入不发版。
+
 ## 2026-12-25 E2E 非必需进 PR CI（Issue #564 B4）
 
 - 改了什么：.github/workflows/e2e-nightly.yml 增加 pull_request 触发（只认 app/src/main、e2e、构建文件与本 workflow 路径），Maestro 七条冒烟以非必需检查出现在 PR 上，失败可见但不拦合入，不进分支保护必需名单（仍为 Detect changes、Lint、Test、Screenshot tests、Build 五项）；夜间 schedule 与手动触发保留作稳定性样本，PR 旧 run 取消、夜间与手动 run 不取消。workflow 补与 CI 同 key 的 Gradle 缓存（首跑 run 51770246346 attempt 1 无缓存冷下载撞 Maven 429、插件解析失败 34 秒）、KVM 启用步、模拟器关动画与无头参数、JUnit 逐条汇总进 step summary，报告 artifact 名带 run id 与 attempt 防重跑撞名。
