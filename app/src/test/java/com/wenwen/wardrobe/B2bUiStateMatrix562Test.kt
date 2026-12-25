@@ -95,6 +95,7 @@ class B2bUiStateMatrix562Test {
     // ---- 试穿队列配置弹窗 ----
 
     @Test fun queueConfigEmptyCannotSaveAndHasNoClear() {
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOnQueueConfigDialog(
@@ -106,7 +107,6 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
-        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("试穿队列设置").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         composeRule.onNodeWithText("清空配置").assertDoesNotExist()
@@ -114,6 +114,7 @@ class B2bUiStateMatrix562Test {
     }
 
     @Test fun queueConfigInvalidUrlShowsHonestErrorAndBlocksSave() {
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOnQueueConfigDialog(
@@ -125,13 +126,13 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
-        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("队列地址必须以 https:// 开头").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
     }
 
     @Test fun queueConfigValidUrlWithoutTokenStaysDisabledUntilTokenTyped() {
         var saved: Pair<String, String>? = null
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOnQueueConfigDialog(
@@ -143,7 +144,6 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
-        composeRule.mainClock.autoAdvance = false
         // 地址合法但没令牌：不完整态，保存禁用
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         composeRule.onNodeWithText("App 令牌").performTextInput("tok-123")
@@ -155,6 +155,7 @@ class B2bUiStateMatrix562Test {
         var saved: Pair<String, String>? = null
         var cleared = 0
         var dismissed = 0
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 TryOnQueueConfigDialog(
@@ -166,7 +167,6 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
-        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("App 令牌（已保存，留空不改）").assertIsDisplayed()
         // 已有令牌时留空保存合法，空串表示不改令牌
         composeRule.onNodeWithText("保存").assertIsEnabled().performClick()
