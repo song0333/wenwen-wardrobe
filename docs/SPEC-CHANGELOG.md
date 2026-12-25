@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 语义层只读缺口清单与审计草案登记（Issue #578）
+
+- 改了什么：新增 docs/SEMANTIC-TOKEN-GAPS.md 只读缺口清单（基线 origin/main 132a04b3 实测）：颜色语义 32 个、无原始色阶层属实（Color(0x) 64 处全在 DesignTokens.kt、主题外 0）；真缺口两项——无错误色语义，7 处借 MaterialTheme.colorScheme.error（3 文件，Theme.kt:54 自认暂缓）；通用描边借名 36 处（.border 行借 iconBackground 27 加 bottomBarBorder 9，后者主题外 14 处仅 1 处在底栏组件）。观察项：图标 tint 借文字/强调色 68 处无 icon 语义、tabSelectedCapsule 零调用遗留档、bottomBarShadow 缺 DESIGN-TOKENS.md 颜色表行、固定亮暗直引 24 行（含颜色等值判暗色 4 处，已有 LocalWenwenDarkTheme）、FanMenu 2 处 Color.Black.copy 未被审计拦截。SCAN-COLOR-01 在 AGENT-RULES.md 标注草案登记未接线（token-audit.py 现无 Color 扫描），禁项/允许项与 1.0 后四片计划（审计接线→border→danger→收尾）写入清单；INDEX.md 登记新文档。不改生产代码、不新增令牌、不接线审计。
+- 为什么改：令牌治理母项 #575 子项3，用户 2026-12-25 裁决语义层先于纯粉、1.0 前只做只读清单与审计规则草案、1.0 后落码；#576/#577 合入后串行推进，用户 2026-12-26 批准落 docs PR。
+- 影响页面：无页面与令牌数值变化，docs-only；影响 1.0 后四片落码范围与纯粉刷新排期（语义层先行、不混基准变更）。
+- 谁确认：用户 2026-12-25 裁决顺序与 1.0 后落码，2026-12-26 批准本 docs PR；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Refs #578、Refs #575，不关闭原因：1.0 后四片落码未做，#578 保持 OPEN 标记 1.0 后落码）。合入不发版。
+
 ## 2026-12-25 字阶复合化 1b 迁移：固定字重 copy 收口与审计接线（Issue #577）
 
 - 改了什么：页面 57 处固定字重 .copy(fontWeight)（A49 加 C8）全部迁移到 1a 复合档：body Medium 5 处→bodyMedium、body/titleSmall SemiBold 31 处→bodyStrong、caption/labelLarge SemiBold 18 处→captionStrong、bodyLine SemiBold 2 处→bodyLineStrong、captionDense SemiBold 1 处→captionDenseStrong；带 color 的 2 处输入框保留 copy(color)，链 scaledContent 的 6 处改复合档后链缩放（缩放只乘字号与已写行高）。B 类状态条件字重 9 处保留白名单。token-audit.py 按 SCAN-COPY-01 接线机器拦截固定字重与 fontSize/fontFamily copy、Typography letterSpacing，条件字重计 copy_conditional=9；AGENT-RULES 白名单收口为 B9、DESIGN-TOKENS 受影响 11 档调用点重数、TOKEN-AUDIT 同步。今日页输入指纹随页面改动刷新（Roborazzi 证明像素不变后只刷指纹）。

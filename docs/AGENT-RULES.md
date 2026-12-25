@@ -18,7 +18,7 @@
 | SCAN-TYPE-01 | `WenwenTokens.Typography` 语义字阶 | `ui/theme/DesignTokens.kt` Typography 对象 | 共 54 档（#577 1a 新增 5 复合档、删除 6 无调用档）；字号只许 24/15/13sp；39 档带 lineHeight、15 档无；letterSpacing 全仓 0 处，中文不加非零字距、无设计证据不写装饰性 0.sp |
 | SCAN-COPY-01 | 页面 `.copy(fontSize/fontWeight/fontFamily = ...)` | `ui/theme` 外全部 Kotlin，括号配平跨行扫描（token-audit.py 机器执行） | 固定 fontWeight 与 fontSize/fontFamily copy 判违规，须走复合档；只许状态条件字重白名单 B 类。只改 color/lineHeight 的 copy 不在本扫描内 |
 | SCAN-BARE-01 | 裸 dp/sp/alpha 与第四字号档 | `scripts/token-audit.py` 现行口径 | 例外只认下方 EXC 编号；其余裸值判失败 |
-| SCAN-COLOR-01 | 裸 `Color(0x...)` | `ui/theme` 外全部 Kotlin | 基线 0 处；新增判违规，颜色只引用语义令牌 |
+| SCAN-COLOR-01 | 裸 `Color(0x...)` 与具名原始颜色 | `ui/theme` 外全部 Kotlin | 草案登记未接线（Issue #578，1.0 后审计接线片落 token-audit.py）：基线 Color(0x) 0 处、Color.Black.copy 2 处存量；接线后新增判违规，颜色只引用语义令牌，禁项/允许项与四片计划见 docs/SEMANTIC-TOKEN-GAPS.md |
 
 计数口径更正（#576 实测）：母项 #575 记「.copy(font*) 34 处」是单行正则计数；
 括号配平跨行扫描实测 66 处（单行 34 + 跨行 32），全部只覆盖 fontWeight，
