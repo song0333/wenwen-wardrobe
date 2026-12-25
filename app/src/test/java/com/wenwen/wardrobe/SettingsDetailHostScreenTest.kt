@@ -114,7 +114,7 @@ class SettingsDetailHostScreenTest {
         composeRule.onNodeWithText("备份与恢复").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("照片和记录都在本机").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("从备份恢复，默认合并，可选覆盖")
+        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
             .performClick()
         composeRule.onNodeWithText("备份恢复执行未接线，尚未恢复。").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("返回").performClick()

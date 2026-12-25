@@ -107,6 +107,7 @@ import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
+import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
@@ -732,6 +733,25 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/settings-dark.png")
+    }
+
+    // 备份与存储页（Issue #566）：从备份恢复行直达选文件，361x800 亮暗证据。
+    @Test fun backupRestoreEntryLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                BackupSettingsScreen(onBack = {}, initialState = SettingsDetailState())
+            }
+        }
+        capture("../docs/pr-evidence/566-backup-restore-light.png")
+    }
+
+    @Test fun backupRestoreEntryDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                BackupSettingsScreen(onBack = {}, initialState = SettingsDetailState())
+            }
+        }
+        capture("../docs/pr-evidence/566-backup-restore-dark.png")
     }
 
     // 加号抽屉打开态（Issue #291）：衣橱根页点中间加号，

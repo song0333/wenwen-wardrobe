@@ -296,7 +296,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("备份与存储").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("立即备份，上次备份 昨天 21:03")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("从备份恢复，默认合并，可选覆盖")
+        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
             .performClick()
         composeRule.onNodeWithText("备份于 2026-12-17 21:03", substring = true)
             .assertIsDisplayed()
@@ -308,6 +308,25 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("取消").performClick()
         composeRule.onNodeWithContentDescription("合并恢复").performScrollTo().performClick()
         assertTrue(merged)
+    }
+
+    @Test
+    fun backupRestoreRowOpensPickerDirectlyWithoutPreview() {
+        // Issue #566 入口提显眼：没预览时点「从备份恢复」直达选文件，
+        // 不再先展开再找按钮；已有预览时点行只展开，不重复开选择器。
+        var picks = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                BackupSettingsScreen(
+                    onBack = {},
+                    initialState = SettingsDetailState(),
+                    onPickRestoreFile = { picks++ },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
+            .performClick()
+        assertEquals(1, picks)
     }
 
     @Test

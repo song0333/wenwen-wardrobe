@@ -63,6 +63,12 @@ sealed class BackupException(message: String) : Exception(message) {
     class LocalChanged :
         BackupException("预览之后本机数据变了，重新选择备份文件预览再恢复。原数据没有动。")
 
+    /** 选错入口：这是 Muse 标签包（Issue #566），文案指引去标签包入口。 */
+    class WrongPackage :
+        BackupException(
+            "这是 Muse 标签包，不是备份包。点底部中间加号，选「Muse 标签包」导入。原数据没有动。",
+        )
+
     class IoFailed(detail: String) :
         BackupException("操作没完成（$detail），原数据保留，可重试。")
 }
