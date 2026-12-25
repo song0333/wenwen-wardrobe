@@ -1,0 +1,9 @@
+# 系统文件选择器选种子包（Downloads/seed.wenwen-muse 由运行脚本预置）
+appId: com.wenwen.wardrobe
+---
+- tapOn:
+    text: "Show roots"
+    optional: true
+- tapOn: "Downloads"
+- tapOn: "seed.wenwen-muse"
+- waitForAnimationToEnd

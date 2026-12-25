@@ -1,0 +1,48 @@
+name: E2E nightly smoke
+
+# Issue #562 B2B：Maestro 七条冒烟夜间跑攒稳定性，先不进必需 CI，
+# 不在分支保护必需检查名单内；升必需须用户再批准（B4 纪律）。
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maestro-smoke:
+    name: Maestro smoke (nightly, non-required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Install Maestro
+        run: |
+          curl -sL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Generate seed package
+        run: python3 e2e/fixtures/make_seed_package.py seed.wenwen-muse
+      - name: Run Maestro smoke on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            bash e2e/run-smoke.sh
+      - name: Upload E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-report
+          path: e2e-report/
+          retention-days: 14

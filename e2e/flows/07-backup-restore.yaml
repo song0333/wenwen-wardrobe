@@ -1,0 +1,36 @@
+# 备份恢复含误入口（Issue #562）：立即备份经系统保存对话框
+# 落盘；恢复时误选种子标签包不产生预览、不假报成功；
+# 选对备份文件出校验预览，合并恢复后衣橱件数不变。
+appId: com.wenwen.wardrobe
+---
+- launchApp
+- tapOn: "设置"
+- tapOn: "备份与恢复"
+- assertVisible: "备份与存储"
+- tapOn:
+    text: "立即备份"
+    index: 1
+- assertVisible: "SAVE"
+- tapOn: "SAVE"
+- assertVisible: ".*上次备份.*"
+- tapOn: "从备份恢复"
+- tapOn:
+    text: "Show roots"
+    optional: true
+- tapOn:
+    text: "Downloads"
+    optional: true
+- tapOn: "seed.wenwen-muse"
+- waitForAnimationToEnd
+- assertVisible: "备份与存储"
+- assertNotVisible: "合并恢复"
+- tapOn: "选择备份文件"
+- tapOn:
+    text: '.*\.wenwen-backup'
+    index: 1
+- assertVisible: "没有冲突，可以直接合并恢复。"
+- tapOn: "合并恢复"
+- waitForAnimationToEnd
+- back
+- tapOn: "衣橱"
+- assertVisible: "共 6 件"
