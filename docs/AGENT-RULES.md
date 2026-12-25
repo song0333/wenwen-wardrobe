@@ -5,7 +5,7 @@
 
 - 规则正文真源：仓库根 `AGENTS.md`（界面硬约束、令牌与流程规则）。
 - 令牌数值真源：`app/src/main/java/com/wenwen/wardrobe/ui/theme/DesignTokens.kt`；
-  55 档字阶映射表（字号/字重/字体/行高/适用页面）在 `docs/DESIGN-TOKENS.md` 字号节。
+  54 档字阶映射表（字号/字重/字体/行高/适用页面）在 `docs/DESIGN-TOKENS.md` 字号节。
 - 例外叙述真源：`docs/TOKEN-AUDIT.md`；本文件只给例外编号与扫描口径。
 - 本文件与真源冲突时以真源为准，并在同一 PR 修正本文件。
 - 下列计数与行号锚定基线 `origin/main` af7aba05（2026-12-25 实测）；
@@ -15,7 +15,7 @@
 
 | 编号 | 扫描对象 | 范围 | 判定 |
 |---|---|---|---|
-| SCAN-TYPE-01 | `WenwenTokens.Typography` 语义字阶 | `ui/theme/DesignTokens.kt` Typography 对象 | 共 55 档；字号只许 24/15/13sp；40 档带 lineHeight、15 档无；letterSpacing 全仓 0 处，中文不加非零字距、无设计证据不写装饰性 0.sp |
+| SCAN-TYPE-01 | `WenwenTokens.Typography` 语义字阶 | `ui/theme/DesignTokens.kt` Typography 对象 | 共 54 档（#577 1a 新增 5 复合档、删除 6 无调用档）；字号只许 24/15/13sp；39 档带 lineHeight、15 档无；letterSpacing 全仓 0 处，中文不加非零字距、无设计证据不写装饰性 0.sp |
 | SCAN-COPY-01 | 页面 `.copy(fontSize/fontWeight/fontFamily = ...)` | `ui/theme` 外全部 Kotlin，括号配平跨行扫描 | 每处必须命中下方白名单编号；新增未登记处判违规。只改 color/lineHeight 的 copy 不在本扫描内 |
 | SCAN-BARE-01 | 裸 dp/sp/alpha 与第四字号档 | `scripts/token-audit.py` 现行口径 | 例外只认下方 EXC 编号；其余裸值判失败 |
 | SCAN-COLOR-01 | 裸 `Color(0x...)` | `ui/theme` 外全部 Kotlin | 基线 0 处；新增判违规，颜色只引用语义令牌 |
@@ -26,7 +26,13 @@ fontSize/fontFamily 覆盖 0 处。白名单按 66 处逐处登记，不沿用 3
 
 ## .copy(fontWeight) 分类白名单（66 处）
 
-- A 重复固定字重：固定 SemiBold/Medium 重复出现，#577 字阶复合化迁移候选；迁移前保留，新增同类先查复合档。
+- A 重复固定字重：固定 SemiBold/Medium 重复出现，#577 1b 迁移到复合档
+  （body+Medium→bodyMedium、body/titleSmall+SemiBold→bodyStrong、
+  caption/labelLarge+SemiBold→captionStrong、bodyLine+SemiBold→bodyLineStrong、
+  captionDense+SemiBold→captionDenseStrong；复合档 1a 已定义且与基底 copy
+  逐字段相等，TokenTest 机器断言）；迁移前保留，新增同类先查复合档。
+  C 类固定字重同口径迁移（带 color 输入框保留 copy(color)、链
+  scaledContent 改复合档后链缩放，缩放只乘字号与已写行高、零差异）。
 - B 状态条件字重：选中/不确定/槽位等状态驱动，保留 copy 白名单，不另设档。
 - C 逐处量测：带 color 的输入框 textStyle 或链 scaledContent，#577 逐处量测后再定迁移或保留。
 

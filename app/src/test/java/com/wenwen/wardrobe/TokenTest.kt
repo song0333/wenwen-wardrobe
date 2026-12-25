@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,14 +106,35 @@ class TokenTest {
     }
 
     @Test fun typographyFontSizesAreThreeTiers() {
-        // Issue #524 字号三档收敛：反射枚举 Typography 全部 TextStyle
-        // 语义档，字号只许 24/15/13，分布 3/18/34 共 55 档；新增语义
-        // 档须有意改本断言与迁移登记，不许静默加档。
+        // Issue #524 字号三档收敛、#577 1a 字阶复合化：反射枚举
+        // Typography 全部 TextStyle 语义档，字号只许 24/15/13，
+        // 分布 3/19/32 共 54 档（新增 5 个复合档、删除 6 个无调用
+        // 档）；新增语义档须有意改本断言与迁移登记，不许静默加档。
         val styles = WenwenTokens.Typography::class.java.declaredFields
             .filter { it.type == TextStyle::class.java }
             .map { it.isAccessible = true; it.get(WenwenTokens.Typography) as TextStyle }
-        assertEquals(55, styles.size)
+        assertEquals(54, styles.size)
         val bySize = styles.groupingBy { it.fontSize.value }.eachCount()
-        assertEquals(mapOf(24f to 3, 15f to 18, 13f to 34), bySize)
+        assertEquals(mapOf(24f to 3, 15f to 19, 13f to 32), bySize)
+        // 39 档带行高、15 档无行高（无行高不强行补齐，#577）；
+        // letterSpacing 全档未指定（中文不加非零字距、不写 0.sp）。
+        assertEquals(39, styles.count { it.lineHeight.isSpecified })
+        assertTrue(styles.none { it.letterSpacing.isSpecified })
+    }
+
+    @Test fun compoundTypeStylesEqualBaseCopyWeight() {
+        // Issue #577 1a：复合档与「基底档 copy 固定字重」逐字段相等，
+        // 1b 迁移零视觉差异的机器依据；任一档改值先改本断言登记。
+        val type = WenwenTokens.Typography
+        assertEquals(type.body.copy(fontWeight = FontWeight.Medium), type.bodyMedium)
+        assertEquals(type.body.copy(fontWeight = FontWeight.SemiBold), type.bodyStrong)
+        assertEquals(type.titleSmall.copy(fontWeight = FontWeight.SemiBold), type.bodyStrong)
+        assertEquals(type.caption.copy(fontWeight = FontWeight.SemiBold), type.captionStrong)
+        assertEquals(type.labelLarge.copy(fontWeight = FontWeight.SemiBold), type.captionStrong)
+        assertEquals(type.bodyLine.copy(fontWeight = FontWeight.SemiBold), type.bodyLineStrong)
+        assertEquals(
+            type.captionDense.copy(fontWeight = FontWeight.SemiBold),
+            type.captionDenseStrong,
+        )
     }
 }

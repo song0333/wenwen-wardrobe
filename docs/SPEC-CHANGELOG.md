@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-25 字阶复合化 1a 定义：复合档与无调用档删除（Issue #577）
+
+- 改了什么：Typography 新增 5 个复合档 bodyMedium（15 Medium）、bodyStrong（15 SemiBold）、captionStrong（13 SemiBold）、bodyLineStrong（15/20 SemiBold）、captionDenseStrong（13/16 SemiBold），字号/字体/行高与基底档原样相等、只收固定字重，不写 letterSpacing、无行高基底不补行高；删除 6 个无调用档 outfitCardTitle/captionNote/slotLabel/aiCompleteLabel/changeLikeText/outfitNameText，titleLarge 经 Theme headlineLarge 在用保留。现 54 档分布 24/15/13 为 3/19/32，39 档带行高、15 档无行高。TokenTest 分布断言同步并新增复合档与基底 copy 逐字段相等、letterSpacing 全档未指定断言；DESIGN-TOKENS 映射表与 AGENT-RULES 扫描口径同步，docs/DesignTokens.kt 镜像逐字一致。本 PR 只定义不迁移页面，66 处 .copy 白名单不变，1b 迁移 A49 加 C8、B9 状态条件保留白名单。
+- 为什么改：令牌治理母项 #575 子项2，用户 2026-12-25 裁决字阶复合化排覆盖率队列与 #576 之后串行；页面固定字重 copy 实测 57 处（A49 加 C8）重复同一组复合值，收进令牌后页面只引用复合档，审计可机器拦截固定字重 copy 回潮（接线在 1b）。
+- 影响页面：无页面调用变化、零视觉差异；影响后续 1b 迁移目标档与 TokenTest 分布断言。截图基准不重录，CI Screenshot tests 零阈值把关。
+- 谁确认：用户 2026-12-25 批准 #576→#577→#578 串行、合入不发版；codex 绑最终 head 终审。
+- 关联 PR：本 PR（Refs #577、Refs #575，不关闭原因：1b 迁移未做）。合入不发版。
+
 ## 2026-12-25 令牌规则预备：机器可读索引与字阶映射补全（Issue #576）
 
 - 改了什么：新增 docs/AGENT-RULES.md，只写扫描格式（SCAN-TYPE-01/COPY-01/BARE-01/COLOR-01）、.copy(fontWeight) 分类白名单与审计例外编号（EXC-01 至 EXC-07），不复制 AGENTS.md 正文、不保存令牌数值；AGENTS.md 只加一行引用。DESIGN-TOKENS.md 字阶表由 37 行补全为 55 档全覆盖并加适用页面调用点列，数值与 DesignTokens.kt 逐项核对不变。TOKEN-AUDIT.md 例外计数按基线 af7aba05 实测更新（发丝 48、零值 9、图示 alpha 8、公式 4、delay 10、aspectRatio 6），scripts/test-token-audit.py 断言基线同步 50/10 改 48/9（main 上已漂移失败，codex 评审抓出）。计数口径更正：母项 #575 的 .copy(font*) 34 处是单行正则漏计，括号配平跨行实测 66 处（A 重复固定字重 49、B 状态条件 9、C 逐处量测 8），全部只覆盖 fontWeight。
