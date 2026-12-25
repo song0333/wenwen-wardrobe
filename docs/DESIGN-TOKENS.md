@@ -42,45 +42,69 @@
 
 字号三档收敛（Issue #524，用户 2026-12-23 定版，替代逐页取值）：全仓只许 24/15/13sp 三档，标题 24、正文与按钮 15、说明与标签 13；次级与区块标题归 15 档，层级靠字重、衬线、颜色、行高与间距区分，不新增第四档。选档规则：旧值小于 14 归 13，14 至 19.5 归 15，大于 19.5 归 24（最近档，边界并列归中档）；行高按原比例缩放四舍五入，字号未变档行高不动。55 个语义档分布 24 档 3 个、15 档 18 个、13 档 34 个，语义名保留同值分名；changeLikeText13p5 改名 outfitNameText、lockRowText10p5 改名 lockRowSubText。空间不足改容器布局，不回退小字号。token-audit 与 TokenTest 机器拦截第四档。跟随系统字体，不内置字体文件。标题衬线中文，正文无衬线。
 
-| 令牌名 | 字号 | 字重 | 字体 | 用途 |
-|---|---|---|---|---|
-| titleLarge | 24sp | SemiBold | 衬线 | 页面标题 |
-| titleSmall | 15sp | Medium | 无衬线 | 卡片标题、单品名 |
-| body | 15sp | Normal | 无衬线 | 按钮文字、列表主信息 |
-| caption | 13sp | Normal | 无衬线 | 颜色尺码、状态说明 |
-| label | 13sp | Normal | 无衬线 | 角标、图片内标注、Tab 标签 |
-| labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） |
-| labelCompact | 13sp/行高15 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） |
-| rowTitle | 13sp/行高17 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） |
-| rowDescription | 13sp/行高17 | Normal | 无衬线 | 设置卡行说明（Issue #490） |
-| settingsFootnote | 13sp/行高19 | Normal | 无衬线 | 设置页脚注（Issue #490） |
-| bodyCompact | 13sp/行高18 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） |
-| labelLarge | 13sp | Normal | 无衬线 | 小按钮文字（Issue #490） |
-| captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） |
-| captionCompact | 13sp/行高17 | Normal | 无衬线 | 搜索占位与筛选胶囊（Issue #486） |
-| itemName | 13sp/行高16 | Medium | 无衬线 | 网格单品名（Issue #486） |
-| badgeLabel | 13sp/行高16 | SemiBold | 无衬线 | 筛选计数角标（Issue #486） |
-| imageBadgeLine | 13sp/行高17 | Normal | 无衬线 | 预览页码与照片说明标注（Issue #486） |
-| outfitCardTitle | 15sp | Bold | 无衬线 | 收藏卡名（Issue #486） |
-| bodyLine | 15sp/行高20 | Normal | 无衬线 | 正文定版行高（Issue #486 E2 第二片，半粗处 copy 字重） |
-| bodyRelaxed | 15sp/行高22 | Normal | 无衬线 | 详情状态卡正文（Issue #486） |
-| captionDense | 13sp/行高16 | Normal | 无衬线 | 说明紧凑行高（Issue #486） |
-| captionRelaxed | 13sp/行高18 | Normal | 无衬线 | 说明宽松行高，字段名与单品 meta（Issue #486） |
-| sectionTitle | 15sp/行高20 | SemiBold | 无衬线 | 详情区块标题（Issue #486） |
-| detailTitle | 24sp/行高30 | SemiBold | 衬线 | 单品名（Issue #486） |
-| coverBadgeLabel | 13sp/行高17 | Normal | 无衬线 | 缩略图封面标（Issue #486） |
-| pagerLine | 13sp/行高17 | Normal | 无衬线 | 轮播页码，与 imageBadgeLine 同值分名（Issue #486） |
-| bodyTight | 15sp/行高19 | SemiBold | 无衬线 | 搭配按钮与部位单品名（Issue #487） |
-| captionNotice | 13sp/行高19 | Normal | 无衬线 | 搭配提示小字（Issue #487） |
-| captionNote | 13sp/行高17 | Normal | 无衬线 | AI 说明小字，不套 rowTitle 半粗（Issue #487） |
-| slotLabel | 13sp/行高17 | Normal | 无衬线 | 部位品类小字，不套 Header 副标题（Issue #487） |
-| aiCompleteLabel | 15sp/行高19 | SemiBold | 无衬线 | AI 补全按钮字，不套衬线二级标题（Issue #487） |
-| micro | 13sp | Normal | 无衬线 | 设计图小字 |
-| nano | 13sp | Normal | 无衬线 | 设计图更小字 |
-| headerPrimaryTitle | 24sp/行高30 | SemiBold | 衬线 | 一级 Header 标题左对齐（Issue #401 方案 C） |
-| headerPrimarySubtitle | 13sp/行高17 | Normal | 无衬线 | 一级 Header 副标题一行 |
-| headerSecondaryTitle | 15sp/行高19 | SemiBold | 衬线 | 二级标题栏标题居中 |
-| headerSecondarySubtitle | 13sp/行高17 | Normal | 无衬线 | 二级标题栏副题居中 |
+| 令牌名 | 字号/行高 | 字重 | 字体 | 用途 | 适用页面（调用点，基线 af7aba05） |
+|---|---|---|---|---|---|
+| titleLarge | 24sp/无行高 | SemiBold | 衬线 | 页面标题 | 无直接调用（保留语义档，#577 核查去留） |
+| titleSmall | 15sp/无行高 | Medium | 无衬线 | 卡片标题、单品名 | wardrobe×5、components×4、shuffle×4、settingsdetail×3、flowimport×2、imports×2、match×2、museimport×1、myoutfits×1、tagparams×1、update×1（共 26 处） |
+| body | 15sp/无行高 | Normal | 无衬线 | 按钮文字、列表主信息 | flowimport×10、flowedit×9、tryon×9、settingsdetail×5、wardrobe×5、components×4、match×4、myoutfits×4、tagparams×4、museimport×3、flowselector×2、imports×2、update×2、settings×1（共 64 处） |
+| caption | 13sp/无行高 | Normal | 无衬线 | 颜色尺码、状态说明 | flowimport×38、tagparams×16、wardrobe×14、match×8、settingsdetail×8、myoutfits×7、components×6、flowselector×5、flowedit×4、imports×4、shuffle×4、detail×2、settings×2、update×2、museimport×1、navigation×1、style×1、tryon×1（共 124 处） |
+| label | 13sp/无行高 | Normal | 无衬线 | 角标、图片内标注、Tab 标签 | components×4、myoutfits×3、settingsdetail×3、museimport×1、tryon×1（共 12 处） |
+| labelLine | 13sp/行高17 | Normal | 无衬线 | 小字标签定版行高语义档（Issue #425 第三步片 0，同值承接 22 处 lineHeight=14 裸 copy，基底 10.5sp 处 copy 字号） | tryon×7、flowedit×2、imports×2、notice×2、shuffle×2、wardrobe×1（共 16 处） |
+| labelCompact | 13sp/行高15 | Normal | 无衬线 | 小字紧凑行高语义档（Issue #485 第三波 E1，同值承接今日单品短名裸 copy 行高） | shuffle×1（共 1 处） |
+| rowTitle | 13sp/行高17 | SemiBold | 无衬线 | 设置卡行标题（Issue #490 第三波 E5，同值承接裸 copy） | settingsdetail×2（共 2 处） |
+| rowDescription | 13sp/行高17 | Normal | 无衬线 | 设置卡行说明（Issue #490） | settingsdetail×1（共 1 处） |
+| settingsFootnote | 13sp/行高19 | Normal | 无衬线 | 设置页脚注（Issue #490） | settingsdetail×1（共 1 处） |
+| bodyCompact | 13sp/行高18 | Normal | 无衬线 | 状态提示与长文正文（Issue #490） | settingsdetail×2、tryon×2（共 4 处） |
+| labelLarge | 13sp/无行高 | Normal | 无衬线 | 小按钮文字（Issue #490） | flowselector×6、flowedit×5、tryon×3、shuffle×2、flowimport×1、settingsdetail×1（共 18 处） |
+| captionLine | 13sp/行高20 | Normal | 无衬线 | 说明定版行高，升级弹窗正文（Issue #490） | update×1（共 1 处） |
+| captionCompact | 13sp/行高17 | Normal | 无衬线 | 搜索占位与筛选胶囊（Issue #486） | wardrobe×3、detail×2、imports×1（共 6 处） |
+| itemName | 13sp/行高16 | Medium | 无衬线 | 网格单品名（Issue #486） | myoutfits×1、wardrobe×1（共 2 处） |
+| badgeLabel | 13sp/行高16 | SemiBold | 无衬线 | 筛选计数角标（Issue #486） | wardrobe×1（共 1 处） |
+| imageBadgeLine | 13sp/行高17 | Normal | 无衬线 | 预览页码与照片说明标注（Issue #486） | flowedit×3、wardrobe×2、detail×1（共 6 处） |
+| outfitCardTitle | 15sp/无行高 | Bold | 无衬线 | 收藏卡名（Issue #486） | 无直接调用（保留语义档，#577 核查去留） |
+| bodyLine | 15sp/行高20 | Normal | 无衬线 | 正文定版行高（Issue #486 E2 第二片，半粗处 copy 字重） | detail×6（共 6 处） |
+| bodyRelaxed | 15sp/行高22 | Normal | 无衬线 | 详情状态卡正文（Issue #486） | detail×1、imports×1（共 2 处） |
+| captionDense | 13sp/行高16 | Normal | 无衬线 | 说明紧凑行高（Issue #486） | detail×4、imports×1、style×1（共 6 处） |
+| captionRelaxed | 13sp/行高18 | Normal | 无衬线 | 说明宽松行高，字段名与单品 meta（Issue #486） | detail×2、flowedit×2、imports×2、tryon×2（共 8 处） |
+| sectionTitle | 15sp/行高20 | SemiBold | 无衬线 | 详情区块标题（Issue #486） | detail×1（共 1 处） |
+| detailTitle | 24sp/行高30 | SemiBold | 衬线 | 单品名（Issue #486） | detail×1（共 1 处） |
+| coverBadgeLabel | 13sp/行高17 | Normal | 无衬线 | 缩略图封面标（Issue #486） | detail×1、flowedit×1（共 2 处） |
+| pagerLine | 13sp/行高17 | Normal | 无衬线 | 轮播页码，与 imageBadgeLine 同值分名（Issue #486） | detail×1（共 1 处） |
+| bodyTight | 15sp/行高19 | SemiBold | 无衬线 | 搭配按钮与部位单品名（Issue #487） | tryon×4（共 4 处） |
+| captionNotice | 13sp/行高19 | Normal | 无衬线 | 搭配提示小字（Issue #487） | imports×2、tryon×1（共 3 处） |
+| captionNote | 13sp/行高17 | Normal | 无衬线 | AI 说明小字，不套 rowTitle 半粗（Issue #487） | 无直接调用（保留语义档，#577 核查去留） |
+| slotLabel | 13sp/行高17 | Normal | 无衬线 | 部位品类小字，不套 Header 副标题（Issue #487） | 无直接调用（保留语义档，#577 核查去留） |
+| aiCompleteLabel | 15sp/行高19 | SemiBold | 无衬线 | AI 补全按钮字，不套衬线二级标题（Issue #487） | 无直接调用（保留语义档，#577 核查去留） |
+| micro | 13sp/无行高 | Normal | 无衬线 | 设计图小字 | flowimport×2、flowedit×1、flowselector×1（共 4 处） |
+| nano | 13sp/无行高 | Normal | 无衬线 | 设计图更小字 | flowimport×3、flowselector×1（共 4 处） |
+| headerPrimaryTitle | 24sp/行高30 | SemiBold | 衬线 | 一级 Header 标题左对齐（Issue #401 方案 C） | components×1（共 1 处） |
+| headerPrimarySubtitle | 13sp/行高17 | Normal | 无衬线 | 一级 Header 副标题一行 | components×1（共 1 处） |
+| headerSecondaryTitle | 15sp/行高19 | SemiBold | 衬线 | 二级标题栏标题居中 | imports×2、components×1、myoutfits×1（共 4 处） |
+| headerSecondarySubtitle | 13sp/行高17 | Normal | 无衬线 | 二级标题栏副题居中 | components×1（共 1 处） |
+| changeLikeText | 13sp/无行高 | SemiBold | 无衬线 | 换一套/喜欢文字（#487） | 无直接调用（保留语义档，#577 核查去留） |
+| outfitNameText | 13sp/无行高 | SemiBold | 无衬线 | 搭配名（#487，#524 改名） | 无直接调用（保留语义档，#577 核查去留） |
+| lockRowText | 13sp/行高15 | SemiBold | 无衬线 | 锁定行主字（#487） | flowselector×1（共 1 处） |
+| lockRowSubText | 13sp/行高16 | Normal | 无衬线 | 锁定行副字（#487，#524 改名） | flowselector×1（共 1 处） |
+| sectionTitleText | 15sp/行高19 | Medium | 衬线 | 风格页区块标题衬线（#487） | style×2（共 2 处） |
+| styleTagChipText | 15sp/行高18 | Normal | 无衬线 | 风格标签胶囊（#487） | style×3、tryon×2（共 5 处） |
+| summaryCardText | 13sp/行高18 | Normal | 无衬线 | 风格摘要卡（#487） | style×1（共 1 处） |
+| categoryCardText | 13sp/行高16 | SemiBold | 无衬线 | 录入品类卡（#488） | imports×1（共 1 处） |
+| entryCardText | 15sp/行高19 | SemiBold | 衬线 | 录入入口卡衬线（#488） | imports×1（共 1 处） |
+| primaryActionText | 15sp/行高20 | SemiBold | 无衬线 | 录入主操作（#488） | imports×1（共 1 处） |
+| museImportRowText | 15sp/行高20 | SemiBold | 无衬线 | Muse 标签包行（#488） | imports×1（共 1 处） |
+| editTitleText | 15sp/行高19 | SemiBold | 无衬线 | 编辑页标题（#488） | flowedit×1（共 1 处） |
+| tryOnQueueConfigCardText | 15sp/无行高 | SemiBold | 无衬线 | 试穿队列配置卡（#489） | tryon×1（共 1 处） |
+| readOnlyRowText | 13sp/无行高 | Normal | 无衬线 | 试穿只读行（#489） | tryon×2（共 2 处） |
+| noticeBoxText | 13sp/行高19 | Normal | 无衬线 | 试穿提示框（#489） | tryon×1（共 1 处） |
+| primaryButtonText | 15sp/无行高 | SemiBold | 无衬线 | 试穿配置主按钮（#489） | tryon×2（共 2 处） |
+| healthStepsText | 13sp/无行高 | Bold | 无衬线 | 试穿健康检查步骤（#489） | tryon×1（共 1 处） |
+| tryOnPrimaryButtonText | 15sp/行高18 | SemiBold | 无衬线 | 试穿主按钮（#489） | tryon×1（共 1 处） |
+
+映射表 55 档与 DesignTokens.kt Typography 逐项核对（Issue #576，基线 af7aba05）：
+24 档 3 个、15 档 18 个、13 档 34 个；40 档带行高、15 档无行高（不强行补齐）；
+适用页面为 Typography 直接引用计数，7 档无直接调用（titleLarge、outfitCardTitle、
+captionNote、slotLabel、aiCompleteLabel、changeLikeText、outfitNameText）保留语义档，
+#577 复合化时核查去留。扫描格式与 .copy 白名单见 docs/AGENT-RULES.md。
 
 行高口径：语义档行高写进令牌为准（#524 后 Header 四档 30/17/19/17sp）；契约表里的行高是各 PR 实测记录，不许引用成定版行高。逐页量测如实登记字号档、行高、字重、衬线无衬线；字形高不等于字号。
 
