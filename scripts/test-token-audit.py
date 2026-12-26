@@ -67,7 +67,8 @@ border_samples = [
     ("Modifier.border(1.dp, colors.outlineStrong, shape)", "ui/x/X.kt", 0),
     ("Modifier.border(1.dp, colors.outlineSubtle, shape)", "ui/x/X.kt", 0),
     ("Modifier.background(colors.iconBackground)", "ui/x/X.kt", 0),
-    ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/components/WenwenBottomBar.kt", 0),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)", "ui/components/WenwenBottomBar.kt", 0),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/components/WenwenBottomBar.kt", 1),
     ("// Modifier.border(1.dp, colors.iconBackground)", "ui/x/X.kt", 0),
 ]
 for src, rel, want in border_samples:

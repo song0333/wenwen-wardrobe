@@ -105,7 +105,7 @@ def copy_args(text):
                base.group(1) if base else None)
 
 def is_copy_whitelisted(rel_path, base, args):
-    norm = " ".join(args.split()).rstrip(",")
+    norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")").rstrip(",")
     return (rel_path, base, norm) in COPY_WHITELIST
 
 def color_scan(rel_path, text):
@@ -165,7 +165,8 @@ def color_scan(rel_path, text):
 def border_scan(rel_path, text):
     """描边借名拦截：返回违规列表。括号配平枚举描边/分隔调用，
     参数内出现 iconBackground/bottomBarBorder 判违规；
-    WenwenBottomBar.kt 内 bottomBarBorder 为底栏专属语义放行。"""
+    WenwenBottomBar.kt 内底栏胶囊那一处精确调用（文件+归一化参数
+    全对）为组件专属语义放行，同文件新增借名仍判违规。"""
     bad = []
     clean = strip_comments_strings(text)
     for m in re.finditer(r"\.(border)\s*\(|(?<![\w.])(BorderStroke|HorizontalDivider|VerticalDivider)\s*\(", clean):
@@ -182,8 +183,14 @@ def border_scan(rel_path, text):
         line = clean[:m.start()].count("\n") + 1
         if re.search(r"\biconBackground\b", args):
             bad.append(f"{rel_path}:{line} 描边借 iconBackground，须走 outlineStrong")
-        if re.search(r"\bbottomBarBorder\b", args) and not rel_path.endswith("WenwenBottomBar.kt"):
-            bad.append(f"{rel_path}:{line} 描边借 bottomBarBorder，须走 outlineSubtle")
+        if re.search(r"\bbottomBarBorder\b", args):
+            norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")")
+            whitelisted = (
+                rel_path.endswith("ui/components/WenwenBottomBar.kt")
+                and norm == "(1.dp, colors.bottomBarBorder, "
+                            "RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)")
+            if not whitelisted:
+                bad.append(f"{rel_path}:{line} 描边借 bottomBarBorder，须走 outlineSubtle")
     return bad
 
 def audit(ui=UI):
