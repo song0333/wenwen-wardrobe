@@ -248,9 +248,9 @@ class MatchGesture599Test {
             .performTouchInput {
             down(center)
             advanceEventTime(30)
-            moveBy(Offset(0f, -60f))
+            moveBy(Offset(0f, -100f))
             advanceEventTime(30)
-            moveBy(Offset(0f, -60f))
+            moveBy(Offset(0f, -100f))
             up()
         }
         composeRule.waitForIdle()
