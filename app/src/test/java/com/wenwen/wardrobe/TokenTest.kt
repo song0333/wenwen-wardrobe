@@ -284,6 +284,12 @@ class TokenTest {
             "onBottomBarAdd" to dark.onBottomBarAdd,
             "bottomBarAddBorder" to dark.bottomBarAddBorder, "drawerScrim" to dark.drawerScrim,
             "overlayBase" to dark.overlayBase, "bottomBarShadow" to dark.bottomBarShadow,
+            "bottomBarSolid" to dark.bottomBarSolid,
+            "bottomBarSolidBorder" to dark.bottomBarSolidBorder,
+            "bottomBarSolidPill" to dark.bottomBarSolidPill,
+            "bottomBarSolidPillPressed" to dark.bottomBarSolidPillPressed,
+            "bottomBarSolidSelected" to dark.bottomBarSolidSelected,
+            "bottomBarSolidUnselected" to dark.bottomBarSolidUnselected,
             "chipSelected" to dark.chipSelected, "onChipSelected" to dark.onChipSelected,
             "stateSelected" to dark.stateSelected, "onStateSelected" to dark.onStateSelected,
             "settingsCardSurface" to dark.settingsCardSurface,
@@ -311,6 +317,7 @@ class TokenTest {
         // Issue #614 片6：旧名字段不存在（反射枚举 ColorTokens
         // 字段名，54 档），图示驼色走 IllustrationColors 固定板。
         val names = WenwenTokens.ColorTokens::class.java.declaredFields
+            .filter { it.type == androidx.compose.ui.graphics.Color::class.java }
             .map { it.name }.toSet()
         assertEquals(54, names.size)
         for (legacy in listOf("accentCamel", "accentPink", "iconBackground",
