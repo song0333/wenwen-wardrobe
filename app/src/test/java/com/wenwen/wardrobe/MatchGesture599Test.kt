@@ -1,6 +1,10 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -122,6 +126,8 @@ class MatchGesture599Test {
         )
         composeRule.onNodeWithContentDescription(bottomNode)
             .performTouchInput { down(center); up() }
+        // 单击等双击判定窗 220ms 后才进详情（Issue #599）。
+        composeRule.mainClock.advanceTimeBy(300)
         composeRule.waitForIdle()
         assertEquals(bottomId, detailId)
         assertEquals(null, selectorSlot)
@@ -198,6 +204,54 @@ class MatchGesture599Test {
         MatchSlot.entries.forEach { slot ->
             assertEquals(before[slot], controller.itemOf(slot))
         }
+    }
+
+    /**
+     * 内容超高（小高容器模拟 140%/小屏）：慢拖滚动不换套，
+     * 快甩换套（Issue #599）。
+     */
+    @Test fun scrollableSlowDragScrollsFastFlingShuffles() {
+        val controller = demoMatchController()
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.height(520.dp)) {
+                    MatchScreen(
+                        onNavigate = {},
+                        state = MatchUiState.Content(),
+                        controller = controller,
+                        isDemo = true,
+                    )
+                }
+            }
+        }
+        // 慢拖长距离：归页面滚动，不换套。
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput {
+                down(center)
+                repeat(10) {
+                    advanceEventTime(100)
+                    moveBy(Offset(0f, -15f))
+                }
+                advanceEventTime(300)
+                up()
+            }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        MatchSlot.entries.forEach { slot ->
+            assertEquals(before[slot], controller.itemOf(slot))
+        }
+        // 快甩：速度达标换一套，锁定上衣不动。
+        val topBefore = controller.itemOf(MatchSlot.TOP)
+        composeRule.onNodeWithContentDescription(
+            "外套，羊绒大衣，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
+        ).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
+        assertTrue(
+            MatchSlot.entries.any { controller.itemOf(it) != before[it] },
+        )
     }
 
     /** 错误态禁用整页换套，已选保留。 */
