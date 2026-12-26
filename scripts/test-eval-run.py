@@ -20,7 +20,7 @@ def check(name, condition, detail=""):
 
 
 cards, errors = er.load_cards()
-check("19 cards load", not errors and len(cards) == 19, str(errors))
+check("20 cards load", not errors and len(cards) == 20, str(errors))
 check("manifest hash stable",
       er.manifest_version(cards) == er.manifest_version(cards)
       and len(er.manifest_version(cards)) == 64)
@@ -43,14 +43,14 @@ trials = [er.run_task(cards[t], ROOT, adapter_fn=fake(
     for t in sorted(cards)]
 summary = er.summarize(trials)
 check("R counts PASS/FAIL/FLAKY only",
-      summary["regression"] == {"passed": 15, "total": 17}, str(summary))
+      summary["regression"] == {"passed": 16, "total": 18}, str(summary))
 check("C empty separate", summary["capability"] == {"passed": 0, "total": 0})
 check("U and BLOCKED separate",
       summary["unverified"] == 1 and summary["blocked"] == 1
       and summary["flaky"] == 1)
 check("P0 FAIL is RED", summary["red"] is True)
 check("BLOCKED not in denominator",
-      summary["regression"]["total"] == 17)
+      summary["regression"]["total"] == 18)
 
 p2_only = [er.run_task(cards["T08"], ROOT, adapter_fn=fake({"T08": "FAIL"}))]
 check("P2 FAIL not RED", er.summarize(p2_only)["red"] is False)
@@ -70,7 +70,7 @@ check("report passes report.schema", not errs, str(errs))
 md = er.render_md(report)
 check("md anchor first line",
       md.splitlines()[0].startswith(f"eval-report: head={sha} base={sha}")
-      and "R=15/17" in md.splitlines()[0] and "red=1" in md.splitlines()[0])
+      and "R=16/18" in md.splitlines()[0] and "red=1" in md.splitlines()[0])
 for section in ("## 截图预期 vs 实际", "## 五项 CI 与 replay",
                 "## 评审状态", "## 未验证项"):
     check(f"md section {section}", section in md)
