@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -27,6 +28,59 @@ val LocalWenwenDarkTheme = staticCompositionLocalOf { false }
 /** 当前内容字体缩放倍率，内容文字据此 scaledContent，界面小字不读它。 */
 val LocalContentFontScale = staticCompositionLocalOf { 1f }
 
+/**
+ * M3 角色映射（Issue #610 片2，逐角色核消费者后等值接线，零视觉差异）。
+ *
+ * 已映射（消费者）：primary/onPrimary=primaryButton/onPrimaryButton
+ * （对话框 TextButton 文字、文本选择色；切 accent 会改对话框按钮色，
+ * 属换色归片3/片4 重新核消费者）、background/onBackground、
+ * surface/onSurface、onSurfaceVariant=textSecondary（对话框正文）、
+ * secondary=accentStrong（对话框图标，等值原 accentCamel）、
+ * tertiary=accentSoft（等值原 accentPink，现无明确消费者，保留既有
+ * 映射不重新暴露默认色）、error=danger、onError=onAccent、
+ * errorContainer=dangerContainer、onErrorContainer=onDangerContainer
+ * （danger 四角色接线收口，容器对等值承接基线 M3 默认实值）、
+ * surfaceContainerLow=surface、surfaceContainer/surfaceContainerHigh=
+ * surfaceRaised（菜单/对话框容器，等值 surface 现值，语义分档不声称
+ * 已有视觉层级差）、surfaceTint=surface（保持现值：改 accent 会经
+ * tonal elevation 改变弹层底色，属换色，偏差登记 SPEC-CHANGELOG）。
+ *
+ * 未映射保留 M3 默认（当前无有效消费者或映射会改变观感，登记
+ * SPEC-CHANGELOG）：primaryContainer/onPrimaryContainer、
+ * secondaryContainer/onSecondaryContainer、tertiaryContainer/
+ * onTertiaryContainer、onSecondary、onTertiary（无 FilledTonal/
+ * Chip/FAB/导航栏等填充消费者）、surfaceVariant（Slider 非活动轨
+ * 已显式、开关与胶囊自绘）、outline/outlineVariant（OutlinedTextField
+ * 未聚焦边框是未迁移消费者，指 outlineStrong 会明显改变边框观感，
+ * 归换色片）、inverseSurface/inverseOnSurface/inversePrimary
+ * （无 Snackbar）、scrim（抽屉遮罩默认黑 32% 与 drawerScrim 等值，
+ * 不统一改写）、surfaceContainerLowest/Highest、surfaceBright/Dim。
+ * 页面直引 colorScheme 仍被 SCAN-COLOR-01 全禁，映射只服务框架组件。
+ */
+internal fun wenwenColorScheme(darkTheme: Boolean): ColorScheme {
+    val tokens = if (darkTheme) WenwenTokens.darkColors else WenwenTokens.lightColors
+    val base = if (darkTheme) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = tokens.primaryButton,
+        onPrimary = tokens.onPrimaryButton,
+        background = tokens.pageBackground,
+        onBackground = tokens.textPrimary,
+        surface = tokens.surface,
+        onSurface = tokens.textPrimary,
+        onSurfaceVariant = tokens.textSecondary,
+        secondary = tokens.accentStrong,
+        tertiary = tokens.accentSoft,
+        error = tokens.danger,
+        onError = tokens.onAccent,
+        errorContainer = tokens.dangerContainer,
+        onErrorContainer = tokens.onDangerContainer,
+        surfaceContainerLow = tokens.surface,
+        surfaceContainer = tokens.surfaceRaised,
+        surfaceContainerHigh = tokens.surfaceRaised,
+        surfaceTint = tokens.surface,
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WenwenWardrobeTheme(
@@ -36,48 +90,7 @@ fun WenwenWardrobeTheme(
 ) {
     val contentFontScale = ContentFontScale.toScale(contentFontScalePercent)
     val tokens = if (darkTheme) WenwenTokens.darkColors else WenwenTokens.lightColors
-    val scheme = if (darkTheme) {
-        darkColorScheme(
-            primary = tokens.primaryButton,
-            onPrimary = tokens.onPrimaryButton,
-            background = tokens.pageBackground,
-            onBackground = tokens.textPrimary,
-            surface = tokens.surface,
-            onSurface = tokens.textPrimary,
-            onSurfaceVariant = tokens.textSecondary,
-            secondary = tokens.accentCamel,
-            tertiary = tokens.accentPink,
-            error = tokens.danger,
-            // Issue #124 令牌映射第一批：弹层容器角色统一走 surface 令牌，
-            // 不再漏 M3 默认紫灰。AlertDialog 用 surfaceContainerHigh、
-            // DropdownMenu 用 surfaceContainer、ModalBottomSheet 用
-            // surfaceContainerLow，surfaceTint 同值避免 tonal elevation 调色。
-            // error 已由 danger 语义承接（Issue #578 片3，等值原 M3
-            // 默认）；outline/primaryContainer 等角色暂缓，outline
-            // 改浅色会明显改变描边边界，随各自消费者迁移时再映射。
-            surfaceContainerLow = tokens.surface,
-            surfaceContainer = tokens.surface,
-            surfaceContainerHigh = tokens.surface,
-            surfaceTint = tokens.surface,
-        )
-    } else {
-        lightColorScheme(
-            primary = tokens.primaryButton,
-            onPrimary = tokens.onPrimaryButton,
-            background = tokens.pageBackground,
-            onBackground = tokens.textPrimary,
-            surface = tokens.surface,
-            onSurface = tokens.textPrimary,
-            onSurfaceVariant = tokens.textSecondary,
-            secondary = tokens.accentCamel,
-            tertiary = tokens.accentPink,
-            error = tokens.danger,
-            surfaceContainerLow = tokens.surface,
-            surfaceContainer = tokens.surface,
-            surfaceContainerHigh = tokens.surface,
-            surfaceTint = tokens.surface,
-        )
-    }
+    val scheme = wenwenColorScheme(darkTheme)
     val typography = Typography(
         headlineLarge = WenwenTokens.Typography.titleLarge,
         titleMedium = WenwenTokens.Typography.titleSmall,

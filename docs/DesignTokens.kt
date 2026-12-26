@@ -45,6 +45,8 @@ object WenwenTokens {
         val accentCamel: Color,         // 强调色驼色
         val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
         val danger: Color,              // 删除/错误危险动作文字色（Issue #578）
+        val dangerContainer: Color,     // 危险提示容器底，M3 errorContainer 等值承接（Issue #610 片2）
+        val onDangerContainer: Color,   // 危险提示容器上文字，M3 onErrorContainer 等值承接（Issue #610 片2）
         val productCardBackground: Color, // 产品卡容器底，暗色暖黑（Issue #369）
         val photoBackdrop: Color,       // 商品小图衬底，宽高不超过 72dp 才可用（Issue #369）
         val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
@@ -99,6 +101,8 @@ object WenwenTokens {
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF6B8C6),
         danger = Color(0xFFB3261E),
+        dangerContainer = Color(0xFFF9DEDC),
+        onDangerContainer = Color(0xFF410E0B),
         productCardBackground = Color(0xFFF5F5F5),
         photoBackdrop = Color(0xFFF5F5F5),
         bottomBarGlass = Color(0xCCFFFFFF),
@@ -152,6 +156,8 @@ object WenwenTokens {
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF2A7B8),
         danger = Color(0xFFF2B8B5),
+        dangerContainer = Color(0xFF8C1D18),
+        onDangerContainer = Color(0xFFF9DEDC),
         productCardBackground = Color(0xFF2A241E), // 暖黑容器，与页面底和 surface 拉开层级
         photoBackdrop = Color(0xFFEFE7DA), // 奶油只留小图衬底托住白色衣服
         bottomBarGlass = Color(0xCC3A3129),

@@ -47,12 +47,17 @@ class MaterialThemeScreenTest {
                 val scheme = MaterialTheme.colorScheme
                 val tokens = LocalWenwenColors.current
                 assertEquals(tokens.surface, scheme.surfaceContainerLow)
-                assertEquals(tokens.surface, scheme.surfaceContainer)
-                assertEquals(tokens.surface, scheme.surfaceContainerHigh)
+                assertEquals(tokens.surfaceRaised, scheme.surfaceContainer)
+                assertEquals(tokens.surfaceRaised, scheme.surfaceContainerHigh)
                 assertEquals(tokens.surface, scheme.surfaceTint)
                 assertEquals(tokens.primaryButton, scheme.primary)
                 assertEquals(tokens.pageBackground, scheme.background)
+                assertEquals(tokens.accentStrong, scheme.secondary)
+                assertEquals(tokens.accentSoft, scheme.tertiary)
                 assertEquals(tokens.danger, scheme.error)
+                assertEquals(tokens.onAccent, scheme.onError)
+                assertEquals(tokens.dangerContainer, scheme.errorContainer)
+                assertEquals(tokens.onDangerContainer, scheme.onErrorContainer)
             }
         }
     }

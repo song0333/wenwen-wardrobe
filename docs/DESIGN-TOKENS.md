@@ -23,6 +23,7 @@
 | accentCamel | 驼色 | #B98A5E | #B98A5E | 选中、大字图形 |
 | accentPink | 蜜桃粉强调 | #F6B8C6 | #F2A7B8 | 点缀、喜欢、AI 星光，只许装饰和选中形状 |
 | danger | 危险色 | #B3261E | #F2B8B5 | 删除/错误危险动作文字，等值承接原 M3 error（Issue #578 片3） |
+| dangerContainer / onDangerContainer | 危险提示容器底/字 | #F9DEDC / #410E0B | #8C1D18 / #F9DEDC | M3 errorContainer/onErrorContainer 接线，等值承接基线 M3 默认实值（Issue #610 片2，换色归片3/片4） |
 | productCardBackground | 产品卡容器底 | #F5F5F5 | #2A241E | 大卡网格图框容器，暗色暖黑（Issue #369） |
 | photoBackdrop | 商品小图衬底 | #F5F5F5 | #EFE7DA | 宽高不超过 72dp 的小图框托住白色衣服，不用于大卡整行主图 |
 | bottomBarGlass | 底栏毛玻璃底 | #FFFFFF 80% | #3A3129 80% | D2 悬浮底栏半透明底，暗色不黑 |
