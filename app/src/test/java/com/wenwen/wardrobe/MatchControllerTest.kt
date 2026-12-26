@@ -459,10 +459,11 @@ class MatchControllerTest {
     fun reconcileRealPoolAutoCompletesFromRecommendation() {
         val controller = MatchController(emptyList())
         controller.reconcilePool(realPool())
-        assertEquals(5, controller.selectedCount)
+        // Issue #597：起始自动补全只填四槽，真实包不进新搭配。
+        assertEquals(4, controller.selectedCount)
         assertEquals(0, controller.lockedCount)
         assertEquals(
-            setOf("r-top", "r-bottom", "r-outer", "r-shoes", "r-bag"),
+            setOf("r-top", "r-bottom", "r-outer", "r-shoes"),
             controller.selectedItemIds().toSet(),
         )
 
@@ -487,7 +488,7 @@ class MatchControllerTest {
         assertFalse(controller.isLocked(MatchSlot.BOTTOM))
         assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
         assertTrue(controller.isLocked(MatchSlot.TOP))
-        assertEquals(4, controller.selectedCount)
+        assertEquals(3, controller.selectedCount)
     }
 
     /** Issue #165：同 id 名称照片更新不丢已保存状态。 */
@@ -520,7 +521,7 @@ class MatchControllerTest {
         assertTrue(controller.failSave(request!!, "保存失败，当前选择还在，可以再试一次。"))
         assertTrue(controller.saveState is MatchSaveState.Failed)
         assertFalse(controller.isSaved)
-        assertEquals(5, controller.selectedCount)
+        assertEquals(4, controller.selectedCount)
 
         val retry = controller.beginSave()
         assertEquals(request?.outfitId, retry?.outfitId)
@@ -594,7 +595,7 @@ class MatchControllerTest {
 
         assertTrue(controller.cancelSave(request))
         assertEquals(MatchSaveState.Idle, controller.saveState)
-        assertEquals(5, controller.selectedCount)
+        assertEquals(4, controller.selectedCount)
 
         val retry = controller.beginSave()!!
         assertEquals(request.outfitId, retry.outfitId)

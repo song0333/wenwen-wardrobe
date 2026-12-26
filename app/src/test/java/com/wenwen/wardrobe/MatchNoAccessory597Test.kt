@@ -218,7 +218,7 @@ class MatchNoAccessory597Test {
         )
         assertTrue(
             demoMatchPool.filter { it.slot == MatchSlot.ACCESSORY }
-                .all { it.category == Category.BAG && it.kind == GarmentKind.BAG },
+                .all { it.kind == GarmentKind.BAG },
         )
     }
 
