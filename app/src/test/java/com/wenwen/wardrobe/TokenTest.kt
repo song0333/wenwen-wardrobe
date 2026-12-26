@@ -54,26 +54,26 @@ class TokenTest {
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.green, 0.001f)
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.blue, 0.001f)
     }
-    @Test fun outlineTokensLightRecalibratedDarkKept() {
-        // Issue #611 片3：亮 outlineSubtle/Strong 换修正值
-        // #EFE3E1/#E4D5D2，与 bottomBarBorder/iconBackground
-        // 脱钩（玻璃边与图标底各走各的）；暗值不动仍等值原借值。
-        // switchTrackOff 亮暗冻结现值（无参考元素，登记未验证）。
+    @Test fun outlineTokensRecalibratedBothThemes() {
+        // Issue #611 片3 亮、#612 片4 暗 outlineSubtle/Strong
+        // 换修正值，与 bottomBarBorder/iconBackground 脱钩
+        // （玻璃边与图标底各走各的）。switchTrackOff 亮暗
+        // 冻结现值（无参考元素，登记未验证）。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
             (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
                 (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
         assertEquals(0xFFEFE3E1L, argb(WenwenTokens.lightColors.outlineSubtle))
         assertEquals(0xFFE4D5D2L, argb(WenwenTokens.lightColors.outlineStrong))
-        assertEquals(WenwenTokens.darkColors.bottomBarBorder, WenwenTokens.darkColors.outlineSubtle)
-        assertEquals(WenwenTokens.darkColors.iconBackground, WenwenTokens.darkColors.outlineStrong)
+        assertEquals(0xFF4A423BL, argb(WenwenTokens.darkColors.outlineSubtle))
+        assertEquals(0xFF5D534AL, argb(WenwenTokens.darkColors.outlineStrong))
         assertEquals(0x1A111111L, argb(WenwenTokens.lightColors.switchTrackOff))
-        assertEquals(WenwenTokens.darkColors.outlineSubtle, WenwenTokens.darkColors.switchTrackOff)
+        assertEquals(0x33F3EDE4L, argb(WenwenTokens.darkColors.switchTrackOff))
         assertTrue(WenwenTokens.lightColors.outlineSubtle != WenwenTokens.lightColors.outlineStrong)
         assertTrue(WenwenTokens.darkColors.outlineSubtle != WenwenTokens.darkColors.outlineStrong)
     }
     @Test fun dangerEqualsFormerM3ErrorAndContrastPasses() {
         // Issue #578 片3 danger 语义、#611 片3 亮换修正值
-        // #C0392B（暗 #F2B8B5 不动）；对页面底与卡面对比度
+        // #C0392B、#612 片4 暗 #F2B8B5 不变未验证；对页面底与卡面对比度
         // 亮暗均不低于 4.5:1。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
             (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
@@ -89,10 +89,10 @@ class TokenTest {
             assertTrue(contrast(colors.danger, colors.surface) >= 4.5f)
         }
     }
-    @Test fun lightPaletteRecalibratedAndDarkLocked() {
-        // Issue #611 片3：亮色换 #606 确认修正色板，旧字段亮值
-        // 单源等值指向语义字段（字面迁移留片4/片6）；暗色全表
-        // 锁定现值，任一暗值漂移即红，暗基准零变化的机器依据。
+    @Test fun lightLockedAndDarkPaletteRecalibrated() {
+        // Issue #611 片3 亮、#612 片4 暗换 #606 确认修正色板，
+        // 旧字段单源等值指向语义字段（旧名删除留片6）；亮色
+        // 修正表锁定防漂移，暗色 52 字段全表断言新值。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
             (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
                 (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
@@ -159,66 +159,93 @@ class TokenTest {
         assertEquals(2.34f, contrast(light.onAccent, light.accent), 0.05f)
         assertEquals(2.50f, contrast(light.onAccent, light.primaryGradientEnd), 0.05f)
         assertTrue(contrast(light.onAccent, light.accent) < 4.5f)
-        // 渐变渲染：亮走渐变、暗起止等值走实心（逐像素同平涂）。
+        // 渐变渲染：亮暗均走渐变（片3 亮/片4 暗启用）。
         assertTrue(light.primaryBrush() !is androidx.compose.ui.graphics.SolidColor)
         assertTrue(light.addBrush() !is androidx.compose.ui.graphics.SolidColor)
-        assertTrue(WenwenTokens.darkColors.primaryBrush() is androidx.compose.ui.graphics.SolidColor)
-        assertTrue(WenwenTokens.darkColors.addBrush() is androidx.compose.ui.graphics.SolidColor)
-        // 暗色全表锁定（片4 前零变化）。
+        assertTrue(WenwenTokens.darkColors.primaryBrush() !is androidx.compose.ui.graphics.SolidColor)
+        assertTrue(WenwenTokens.darkColors.addBrush() !is androidx.compose.ui.graphics.SolidColor)
+        // 暗色对比度逐对（#606 实测口径）；奶油字例外数值断言。
+        val darkC = WenwenTokens.darkColors
+        assertEquals(13.77f, contrast(darkC.textPrimary, darkC.pageBackground), 0.05f)
+        assertEquals(10.60f, contrast(darkC.textPrimary, darkC.surface), 0.05f)
+        assertEquals(4.80f, contrast(darkC.textSecondary, darkC.surface), 0.05f)
+        assertEquals(4.74f, contrast(darkC.accentStrong, darkC.surface), 0.05f)
+        assertEquals(4.37f, contrast(darkC.accentStrong, darkC.accentSoft), 0.05f)
+        assertEquals(3.21f, contrast(darkC.onAccent, darkC.accent), 0.05f)
+        assertEquals(3.43f, contrast(darkC.onAccent, darkC.primaryGradientEnd), 0.05f)
+        assertTrue(contrast(darkC.onAccent, darkC.accent) < 4.5f)
+        // 旧字段暗值单源等值关系（不留双源字面量）。
+        assertEquals(darkC.accent, darkC.primaryButton)
+        assertEquals(darkC.accent, darkC.accentPink)
+        assertEquals(darkC.accent, darkC.bottomBarAdd)
+        assertEquals(darkC.accent, darkC.shadowAccent)
+        assertEquals(darkC.onAccent, darkC.onPrimaryButton)
+        assertEquals(darkC.onAccent, darkC.onBottomBarAdd)
+        assertEquals(darkC.onAccent, darkC.bottomBarAddBorder)
+        assertEquals(darkC.accentSoft, darkC.chipSelected)
+        assertEquals(darkC.accentSoft, darkC.stateSelected)
+        assertEquals(darkC.accentStrong, darkC.onChipSelected)
+        assertEquals(darkC.accentStrong, darkC.onStateSelected)
+        assertEquals(darkC.surfaceMuted, darkC.iconBackground)
+        assertEquals(darkC.surfaceMuted, darkC.settingsSegmentTrack)
+        assertEquals(darkC.surface, darkC.settingsCardSurface)
+        assertEquals(darkC.surface, darkC.productCardBackground)
+        assertEquals(darkC.textSecondary, darkC.bottomBarUnselected)
+        // 暗色 52 字段全表（片4 修正值加冻结项）。
         val dark = WenwenTokens.darkColors
         val expectedDark = mapOf(
-            "pageBackground" to 0xFF100E0CL,
-            "surface" to 0xFF1E1A16L,
-            "iconBackground" to 0xFF2A241EL,
-            "outlineSubtle" to 0x33F3EDE4L,
-            "outlineStrong" to 0xFF2A241EL,
+            "pageBackground" to 0xFF28221DL,
+            "surface" to 0xFF3B352FL,
+            "iconBackground" to 0xFF4A423AL,
+            "outlineSubtle" to 0xFF4A423BL,
+            "outlineStrong" to 0xFF5D534AL,
             "switchTrackOff" to 0x33F3EDE4L,
-            "textPrimary" to 0xFFF3EDE4L,
-            "textSecondary" to 0xFFA89C8DL,
-            "primaryButton" to 0xFFF0E6D6L,
-            "onPrimaryButton" to 0xFF100E0CL,
+            "textPrimary" to 0xFFF7EFE3L,
+            "textSecondary" to 0xFFAEA196L,
+            "primaryButton" to 0xFFCD7049L,
+            "onPrimaryButton" to 0xFFFFF4E1L,
             "accentCamel" to 0xFFB98A5EL,
-            "accentPink" to 0xFFF2A7B8L,
+            "accentPink" to 0xFFCD7049L,
             "danger" to 0xFFF2B8B5L,
             "dangerContainer" to 0xFF8C1D18L,
             "onDangerContainer" to 0xFFF9DEDCL,
-            "productCardBackground" to 0xFF2A241EL,
-            "photoBackdrop" to 0xFFEFE7DAL,
+            "productCardBackground" to 0xFF3B352FL,
+            "photoBackdrop" to 0xFF453D36L,
             "bottomBarGlass" to 0xCC3A3129L,
             "bottomBarBorder" to 0x33F3EDE4L,
-            "bottomBarUnselected" to 0xFFD3C2ACL,
-            "bottomBarPill" to 0x33F2A7B8L,
-            "bottomBarPillPressed" to 0x42F2A7B8L,
-            "bottomBarAdd" to 0xFFB98A5EL,
-            "onBottomBarAdd" to 0xFFF3EDE4L,
-            "bottomBarAddBorder" to 0xFFF3EDE4L,
+            "bottomBarUnselected" to 0xFFAEA196L,
+            "bottomBarPill" to 0x33CD7049L,
+            "bottomBarPillPressed" to 0x42CD7049L,
+            "bottomBarAdd" to 0xFFCD7049L,
+            "onBottomBarAdd" to 0xFFFFF4E1L,
+            "bottomBarAddBorder" to 0xFFFFF4E1L,
             "drawerScrim" to 0x52000000L,
             "overlayBase" to 0xFF000000L,
             "bottomBarShadow" to 0x0F000000L,
-            "chipSelected" to 0xFFF0E6D6L,
-            "onChipSelected" to 0xFF100E0CL,
-            "stateSelected" to 0xFFB98A5EL,
-            "onStateSelected" to 0xFF100E0CL,
-            "settingsCardSurface" to 0xFF2A211BL,
-            "settingsSegmentTrack" to 0xFF3A3129L,
+            "chipSelected" to 0xFF533423L,
+            "onChipSelected" to 0xFFDE8F66L,
+            "stateSelected" to 0xFF533423L,
+            "onStateSelected" to 0xFFDE8F66L,
+            "settingsCardSurface" to 0xFF3B352FL,
+            "settingsSegmentTrack" to 0xFF4A423AL,
             "settingsSwitchThumb" to 0xFFF0E6D6L,
             "imageBadgeBackground" to 0x52000000L,
             "onImageBadge" to 0xEBFFFFFFL,
             "weatherCapsuleBackground" to 0xFFFCE4E9L,
-            "accent" to 0xFFB98A5EL,
-            "accentStrong" to 0xFFB98A5EL,
-            "accentSoft" to 0xFFF2A7B8L,
-            "onAccent" to 0xFF100E0CL,
-            "surfaceRaised" to 0xFF1E1A16L,
-            "surfaceMuted" to 0xFF2A241EL,
-            "selectedWash" to 0xFF1E1A16L,
-            "aiStrip" to 0xFFF2A7B8L,
-            "selectedBorder" to 0xFFF2A7B8L,
-            "shadowAccent" to 0xFFB98A5EL,
-            "primaryGradientStart" to 0xFFF0E6D6L,
-            "primaryGradientEnd" to 0xFFF0E6D6L,
-            "addGradientStart" to 0xFFB98A5EL,
-            "addGradientEnd" to 0xFFB98A5EL,
+            "accent" to 0xFFCD7049L,
+            "accentStrong" to 0xFFDE8F66L,
+            "accentSoft" to 0xFF533423L,
+            "onAccent" to 0xFFFFF4E1L,
+            "surfaceRaised" to 0xFF453D36L,
+            "surfaceMuted" to 0xFF4A423AL,
+            "selectedWash" to 0xFF4C4039L,
+            "aiStrip" to 0xFF453228L,
+            "selectedBorder" to 0xFFB57553L,
+            "shadowAccent" to 0xFFCD7049L,
+            "primaryGradientStart" to 0xFFCD7049L,
+            "primaryGradientEnd" to 0xFFC96A44L,
+            "addGradientStart" to 0xFFCD7049L,
+            "addGradientEnd" to 0xFFC66A45L,
         )
         val darkByName = mapOf(
             "pageBackground" to dark.pageBackground, "surface" to dark.surface,
@@ -294,7 +321,7 @@ class TokenTest {
             assertEquals(colors.accentStrong, scheme.secondary)
             assertEquals(colors.accentSoft, scheme.tertiary)
             assertEquals(colors.danger, scheme.error)
-            assertEquals(colors.onAccent, scheme.onError)
+            assertEquals(colors.pageBackground, scheme.onError)
             assertEquals(colors.dangerContainer, scheme.errorContainer)
             assertEquals(colors.onDangerContainer, scheme.onErrorContainer)
             assertEquals(colors.surface, scheme.surfaceContainerLow)
@@ -319,7 +346,7 @@ class TokenTest {
             assertEquals(base.scrim, scheme.scrim)
             assertEquals(base.surfaceContainerLowest, scheme.surfaceContainerLowest)
             assertEquals(base.surfaceContainerHighest, scheme.surfaceContainerHighest)
-            assertTrue(contrast(colors.onAccent, colors.danger) >= 4.5f)
+            assertTrue(contrast(colors.pageBackground, colors.danger) >= 4.5f)
             assertTrue(contrast(colors.onDangerContainer, colors.dangerContainer) >= 4.5f)
         }
     }

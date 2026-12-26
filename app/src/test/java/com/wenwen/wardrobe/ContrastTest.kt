@@ -11,10 +11,10 @@ import kotlin.math.pow
 
 /**
  * 对比度自动检查：文字组合不低于 4.5:1（TEST-PLAN 界面层）。
- * 例外（Issue #606/#611，用户 2026-12-26 确认参考图口径）：
+ * 例外（Issue #606/#611/#612，用户 2026-12-26 确认参考图口径）：
  * 亮主按钮白字/主粉 2.34、选中字/胶囊底 3.46（粗体标签）、
- * 次级字/粉页底 4.27，如实断言实测数值，不降阈值冒充达标；
- * 次级字/白卡 4.61 仍过 4.5。改令牌色值导致本测试失败时，
+ * 次级字/粉页底 4.27；暗奶油字/陶土 3.21、选中字/胶囊底
+ * 4.37，如实断言实测数值，不降阈值冒充达标。改令牌色值导致本测试失败时，
  * 先登记 SPEC-CHANGELOG 再调整。
  */
 class ContrastTest {
@@ -60,9 +60,12 @@ class ContrastTest {
         assertReadable("暗色主文字/表面", c.textPrimary, c.surface)
         assertReadable("暗色次级文字/页面底", c.textSecondary, c.pageBackground)
         assertReadable("暗色次级文字/表面", c.textSecondary, c.surface)
-        assertReadable("暗色主按钮", c.onPrimaryButton, c.primaryButton)
-        assertReadable("暗色分类胶囊", c.onChipSelected, c.chipSelected)
-        assertReadable("暗色状态胶囊", c.onStateSelected, c.stateSelected)
+        // 用户确认例外：奶油字/陶土与选中字/胶囊底数值断言。
+        assertEquals(3.21, ratio(c.onPrimaryButton, c.primaryButton), 0.05)
+        assertEquals(3.43, ratio(c.onPrimaryButton, c.primaryGradientEnd), 0.05)
+        assertEquals(4.37, ratio(c.onChipSelected, c.chipSelected), 0.05)
+        assertEquals(4.37, ratio(c.onStateSelected, c.stateSelected), 0.05)
+        assertReadable("暗色强调小字/表面", c.accentStrong, c.surface)
         assertReadable("暗色底栏未选中/页面底", c.bottomBarUnselected, c.pageBackground)
     }
 }

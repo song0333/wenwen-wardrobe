@@ -6,12 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Issue #369：暗色大面积奶油底治理，容器暖黑、小图衬底保留奶油。 */
+/** Issue #369 暗色大面积奶油底治理；#612 片4 容器与小图衬底换暖棕修正值。 */
 class DarkCream369ControllerTest {
 
-    @Test fun darkContainerIsWarmBlackNotCream() {
-        assertEquals(Color(0xFF2A241E), WenwenTokens.darkColors.productCardBackground)
-        assertEquals(Color(0xFFEFE7DA), WenwenTokens.darkColors.photoBackdrop)
+    @Test fun darkContainerIsWarmBrownNotCream() {
+        assertEquals(Color(0xFF3B352F), WenwenTokens.darkColors.productCardBackground)
+        assertEquals(Color(0xFF453D36), WenwenTokens.darkColors.photoBackdrop)
     }
 
     @Test fun lightTokensRecalibratedSlice3() {
@@ -35,7 +35,7 @@ class DarkCream369ControllerTest {
         val bg = WenwenTokens.darkColors.productCardBackground
         assertTrue(ratio(WenwenTokens.darkColors.textPrimary, bg) >= 4.5)
         assertTrue(ratio(WenwenTokens.darkColors.textSecondary, bg) >= 4.5)
-        // 白色衣服在暖黑容器上可区分
+        // 白色衣服在暖棕容器上可区分
         assertTrue(ratio(Color.White, bg) >= 3.0)
     }
 }
