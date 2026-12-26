@@ -54,7 +54,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -2072,7 +2071,7 @@ private fun WardrobeItemCell(
                         ) {
                             Text(
                                 "删除",
-                                color = MaterialTheme.colorScheme.error,
+                                color = colors.danger,
                             )
                         }
                     },

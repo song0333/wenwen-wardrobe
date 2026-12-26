@@ -7,7 +7,8 @@
 （SCAN-COLOR-01 接线、FanMenu 2 处 Color.Black 等值迁移新语义
 基色 overlayBase）；片2 border 已落（outlineSubtle/outlineStrong
 两档等值迁移 45 调用加分隔/开关轨 3 处，审计禁描边借旧名）；
-其余两片按下方计划推进，收尾片关闭 #578。
+片3 danger 已落（等值承接实测 M3 error、7 处迁移、审计全禁）；
+收尾片按下方计划推进并关闭 #578。
 整体排查重数（基线 80d006ef，括号配平调用点口径）修正行级漏计：
 描边借名实际 45 调用（.border/BorderStroke 内 iconBackground 35
 加 bottomBarBorder 10，另底栏自身 1 处名实相符；清单原行级 36
@@ -26,7 +27,7 @@ SolidColor 光标 8 调用全用语义令牌色，copy(alpha=令牌) 39 处
 
 ## 现状（无缺口部分）
 
-- 颜色语义原 32 个字段（片1 overlayBase、片2 outline 两档加 switchTrackOff 后 36 个）（`DesignTokens.kt` ColorTokens，亮暗各一份），
+- 颜色语义原 32 个字段（片1 overlayBase、片2 outline 两档加 switchTrackOff、片3 danger 后 37 个）（`DesignTokens.kt` ColorTokens，亮暗各一份），
   无原始色阶层，属实：`Color(0x...)` 全仓 64 处全部在
   `ui/theme/DesignTokens.kt` 亮暗定义内，主题外 0 处。
 - 文字语义已由 #577 收口：54 档字阶、固定字重 copy 迁移复合档、
@@ -34,18 +35,21 @@ SolidColor 光标 8 调用全用语义令牌色，copy(alpha=令牌) 39 处
   docs/TOKEN-AUDIT.md）。本清单不重开文字语义。
 - token-audit 片1 接线后复跑违规 0（例外计数 hairline 48、zero 9、
   artwork_alpha 8、alpha_formula 4、copy_conditional 9、
-  color_unspecified 2、android_color_const 2、color_scheme_error 7）。
+  color_unspecified 2、android_color_const 2、colorScheme 全禁后例外退役）。
 
-## 真缺口一：无错误色语义（7 处借 M3 error）
+## 真缺口一：无错误色语义（7 处借 M3 error，片3 已落）
 
 令牌层没有错误/危险色语义，页面直接借 MaterialTheme 角色：
 `MaterialTheme.colorScheme.error` 主题外 7 处、3 个文件
 （EditItemScreen 4 处、WardrobeLongPressPreview 2 处、
 WardrobeScreen 1 处），均为删除类危险动作文字色。
 `ui/theme/Theme.kt:54` 注释自认 error 等角色暂缓、令牌无错误色语义。
-落码方向（danger 片）：新增错误色语义令牌（亮暗取值须设计
-依据与对比度核查，不在本清单定值），7 处迁移后审计禁页面直引
-colorScheme.error。无证据不扩：只加错误色一档，不顺带加
+落码（danger 片已落）：新增 danger 语义等值承接迁移前实际
+渲染值——tona 探针实测当前 BOM 默认 error 亮 #B3261E、
+暗 #F2B8B5（非旧基线 #BA1A1A/#FFB4AB），零视觉差异；
+对页面底/卡面对比度亮 6.54/6.00、暗 11.28/10.13 均过 4.5:1。
+7 处迁 colors.danger，Theme 映射 error=danger，审计
+colorScheme 全禁。无证据不扩：只加错误色一档，不顺带加
 warning/success 等无调用点语义。
 
 ## 真缺口二：通用描边借名（45 调用，片2 已落）
@@ -101,9 +105,7 @@ scripts/token-audit.py 已接线机器拦截（docs/AGENT-RULES.md
 - 禁：`ui/theme` 外 `Color(...)` 构造、`Color.Red` 等具名原始
   颜色（含 Foo.Color.RED 限定名、无 import 的全大写名冒充
   平台常量）、`Color.Black/White.copy(...)` 原始色加 alpha；
-  页面直引 `MaterialTheme.colorScheme.*`（error 7 处暂计
-  color_scheme_error 例外，danger 片迁移后启用全禁，其余角色
-  现已判违规）；页面新建带 fontSize/fontFamily/固定
+  页面直引 `MaterialTheme.colorScheme.*`（含 error，danger 片已全禁）；页面新建带 fontSize/fontFamily/固定
   fontWeight 的 TextStyle 与 `.copy(fontSize/fontFamily)`
   绕白名单（SCAN-COPY-01 已接线，本节只引用不重复）；
   未登记原始动效/字号/间距常量（SCAN-BARE-01 现行口径）。
@@ -123,11 +125,11 @@ scripts/token-audit.py 已接线机器拦截（docs/AGENT-RULES.md
 1. 审计接线片（已落）：SCAN-COLOR-01 落 token-audit.py 加自测，
    FanMenu 2 处 Color.Black 等值迁移 overlayBase（codex 裁决新增
    语义基色，不借 drawerScrim、不设永久豁免），基线违规 0 开闸；
-   colorScheme 非 error 角色同步禁直引，error 暂计例外待 danger 片。
+   colorScheme 非 error 角色同步禁直引，error 于 danger 片全禁。
 2. border 片（已落）：45 处描边借名等值迁移 outlineSubtle/outlineStrong
    两档（codex 裁决命名与边界），审计禁描边借旧名；
    tint 75 处不新增 icon 语义，结论收尾片登记。
-3. danger 片：新增 danger 错误色语义等值承接现行 M3 error
+3. danger 片（已落）：新增 danger 错误色语义等值承接现行 M3 error
    实际值（先实测证值加对比度核查，不新定色），7 处迁移，
    Theme 映射 error=danger，审计启用 colorScheme 全禁。
 4. 收尾片：tabSelectedCapsule 删除或登记、bottomBarShadow 补

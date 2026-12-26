@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -63,6 +64,25 @@ class TokenTest {
         assertEquals(WenwenTokens.darkColors.outlineSubtle, WenwenTokens.darkColors.switchTrackOff)
         assertTrue(WenwenTokens.lightColors.outlineSubtle != WenwenTokens.lightColors.outlineStrong)
         assertTrue(WenwenTokens.darkColors.outlineSubtle != WenwenTokens.darkColors.outlineStrong)
+    }
+    @Test fun dangerEqualsFormerM3ErrorAndContrastPasses() {
+        // Issue #578 片3：danger 等值承接迁移前 MaterialTheme
+        // colorScheme.error 实际渲染值（tona 探针实测当前 BOM
+        // lightColorScheme/darkColorScheme 默认 error），零视觉差异；
+        // 对页面底与卡面对比度均不低于 4.5:1。
+        fun argb(c: androidx.compose.ui.graphics.Color): Long =
+            (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
+                (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
+        assertEquals(0xFFB3261EL, argb(WenwenTokens.lightColors.danger))
+        assertEquals(0xFFF2B8B5L, argb(WenwenTokens.darkColors.danger))
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
+            val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
+            return (hi + 0.05f) / (lo + 0.05f)
+        }
+        for (colors in listOf(WenwenTokens.lightColors, WenwenTokens.darkColors)) {
+            assertTrue(contrast(colors.danger, colors.pageBackground) >= 4.5f)
+            assertTrue(contrast(colors.danger, colors.surface) >= 4.5f)
+        }
     }
     @Test fun motionDurationsAreFiveTiers() {
         val tiers = setOf(

@@ -47,12 +47,14 @@ fun WenwenWardrobeTheme(
             onSurfaceVariant = tokens.textSecondary,
             secondary = tokens.accentCamel,
             tertiary = tokens.accentPink,
+            error = tokens.danger,
             // Issue #124 令牌映射第一批：弹层容器角色统一走 surface 令牌，
             // 不再漏 M3 默认紫灰。AlertDialog 用 surfaceContainerHigh、
             // DropdownMenu 用 surfaceContainer、ModalBottomSheet 用
             // surfaceContainerLow，surfaceTint 同值避免 tonal elevation 调色。
-            // error/outline/primaryContainer 等角色暂缓：令牌无错误色语义，
-            // outline 改浅色会明显改变描边边界，随各自消费者迁移时再映射。
+            // error 已由 danger 语义承接（Issue #578 片3，等值原 M3
+            // 默认）；outline/primaryContainer 等角色暂缓，outline
+            // 改浅色会明显改变描边边界，随各自消费者迁移时再映射。
             surfaceContainerLow = tokens.surface,
             surfaceContainer = tokens.surface,
             surfaceContainerHigh = tokens.surface,
@@ -69,6 +71,7 @@ fun WenwenWardrobeTheme(
             onSurfaceVariant = tokens.textSecondary,
             secondary = tokens.accentCamel,
             tertiary = tokens.accentPink,
+            error = tokens.danger,
             surfaceContainerLow = tokens.surface,
             surfaceContainer = tokens.surface,
             surfaceContainerHigh = tokens.surface,

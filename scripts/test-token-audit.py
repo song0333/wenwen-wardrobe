@@ -4,7 +4,7 @@ spec = importlib.util.spec_from_file_location("token_audit", pathlib.Path(__file
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 bad, exempt = m.audit()
 assert not bad, bad
-assert exempt == {"hairline": 48, "zero": 9, "artwork_alpha": 8, "alpha_formula": 4, "copy_conditional": 9, "color_unspecified": 2, "android_color_const": 2, "color_scheme_error": 7}, exempt
+assert exempt == {"hairline": 48, "zero": 9, "artwork_alpha": 8, "alpha_formula": 4, "copy_conditional": 9, "color_unspecified": 2, "android_color_const": 2}, exempt
 # 终审 P1 回归：注释/字符串里的 copy 不误报，任意 if 不豁免，精确白名单才豁免
 samples = [
     ("// x.copy(fontWeight = FontWeight.SemiBold)", 0),
@@ -52,9 +52,9 @@ color_samples = [
 for src, want in color_samples:
     hits, _ = m.color_scan("ui/x/X.kt", src)
     assert len(hits) == want, (src, hits)
-# error 暂计例外不判违规（danger 片迁移后启用全禁，届时改本断言）
+# error 已全禁（danger 片迁移完成）
 hits, ex = m.color_scan("ui/x/X.kt", "color = MaterialTheme.colorScheme.error")
-assert not hits and ex["color_scheme_error"] == 1, (hits, ex)
+assert len(hits) == 1, (hits, ex)
 hits, ex = m.color_scan("ui/x/X.kt", "tint = Color.Unspecified")
 assert not hits and ex["color_unspecified"] == 1, (hits, ex)
 # 描边借名拦截（#578 片2）
