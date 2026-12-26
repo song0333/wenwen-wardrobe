@@ -76,14 +76,25 @@ def changed_files(root, base, head):
 AFFECTED_RULES = [
     (("workers/tryon-queue/", "scripts/tryon-operator/"), {"T01", "T02", "T04"}),
     (("tryonconfig", "configimport"), {"T03"}),
-    (("flowimport", "/imports/", "pending"), {"T05"}),
-    (("/match/", "/shuffle/", "recommendation"), {"T06"}),
+    (("flowimport", "/imports/", "pending"), {"T05", "T13"}),
+    (("/match/", "/shuffle/", "recommendation"), {"T06", "T14", "T15"}),
+    (("e2e/flows/01-",), {"T13"}),
+    (("e2e/flows/02-",), {"T14"}),
+    (("e2e/flows/03-",), {"T15"}),
+    (("e2e/flows/04-",), {"T16"}),
+    (("e2e/flows/05-",), {"T17"}),
+    (("e2e/flows/06-",), {"T18"}),
+    (("e2e/flows/07-",), {"T19"}),
+    (("e2e/fixtures/", "e2e/subflows/", "e2e/run-smoke"),
+     {"T13", "T14", "T15", "T16", "T17", "T18", "T19"}),
+    (("data/backup", "packagesniff", "data/packages/"), {"T19"}),
+    (("favorite",), {"T17"}),
     (("ui/theme/", "ui/components/", "app/src/main/res/",
       "app/src/test/screenshots/", "docs/screenshot-baseline/"),
      {"T07", "T08", "T10", "T11"}),
     (("ui/navigation/", "MainActivity"), {"T08", "T09"}),
     (("/update/", "UPDATE-CHANNEL", "versioning"), {"T12"}),
-    (("ui/tryon/",), {"T01", "T02", "T10", "T11"}),
+    (("ui/tryon/",), {"T01", "T02", "T10", "T11", "T16", "T18"}),
 ]
 FULL_PREFIXES = ("gradle/", ".github/workflows/", "build.gradle.kts",
                  "settings.gradle.kts", "app/build.gradle.kts")
@@ -137,13 +148,18 @@ def _result(status, evidence, attribution="none", next_action="", repeats=1, pas
 
 
 def _combine(parts):
-    """Combine sub-adapter results: FAIL > BLOCKED > FLAKY > PASS."""
+    """Combine sub-adapter results.
+
+    FAIL > BLOCKED > NOT_RUN > FLAKY > PASS: a required adapter that
+    did not run keeps the card NOT_RUN (U), never lets a corroborating
+    PASS stand in for the journey result (Issue #593).
+    """
     statuses = [p["status"] for p in parts]
     evidence = [e for p in parts for e in p["evidence"]]
     repeats = max((p["repeats"] for p in parts), default=0)
     passed = min((p["passed"] for p in parts), default=0)
     for wanted, attribution in (("FAIL", "product"), ("BLOCKED", "env"),
-                                ("FLAKY", "flaky")):
+                                ("NOT_RUN", "none"), ("FLAKY", "flaky")):
         if wanted in statuses:
             first = next(p for p in parts if p["status"] == wanted)
             return _result(wanted, evidence, first["attribution"] or attribution,
@@ -281,6 +297,65 @@ def device_adapter(card, root, max_repeats):
                    repeats=0, passed=0)
 
 
+E2E_JUNIT_DIR = ""
+
+
+def e2e_adapter(card, root, max_repeats, junit_dir=None):
+    """Maestro journey judge (Issue #593): report only, never fake PASS.
+
+    Without a JUnit directory from the existing non-required E2E CI /
+    nightly run (e2e-report/<flow>.xml, see e2e/run-smoke.sh) the card
+    stays NOT_RUN (U) and can be backfilled with --fill. With one, the
+    flow file named on the card maps to its XML: missing file NOT_RUN,
+    unparsable or zero-testcase BLOCKED, failures/errors FAIL.
+    """
+    flows = [r.split()[0] for r in card["existing_tests"]
+             if r.split()[0].startswith("e2e/flows/")]
+    if len(flows) != 1:
+        return _result("BLOCKED", [f"e2e: card flow refs {flows}"], "judge",
+                       "卡上须恰好引用一条 e2e/flows/*.yaml，检查 existing_tests",
+                       repeats=0, passed=0)
+    flow = flows[0]
+    directory = E2E_JUNIT_DIR if junit_dir is None else junit_dir
+    if not directory:
+        return _result(
+            "NOT_RUN",
+            [f"e2e-maestro flow={flow} 无 JUnit 结果，未真跑不假报 PASS"],
+            "none",
+            "真跑走既有非必需 CI/夜间后用 --e2e-junit e2e-report 引用，"
+            "或 --fill 回填（须 status/device/at/evidence）",
+            repeats=0, passed=0)
+    xml_path = Path(directory) / (Path(flow).stem + ".xml")
+    if not xml_path.exists():
+        return _result("NOT_RUN",
+                       [f"e2e-maestro flow={flow} JUnit 缺失 {xml_path}"],
+                       "none", "补齐该 flow 的 JUnit 报告后重跑影子报告",
+                       repeats=0, passed=0)
+    try:
+        root_el = ET.parse(xml_path).getroot()
+        suites = [root_el] if root_el.tag == "testsuite" \
+            else list(root_el.iter("testsuite"))
+        tests = sum(int(s.get("tests", 0)) for s in suites)
+        bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0))
+                  for s in suites)
+    except (OSError, ET.ParseError, ValueError) as exc:
+        return _result("BLOCKED",
+                       [f"e2e-maestro flow={flow} JUnit 不可解析 {xml_path}: {exc}"],
+                       "env", "核对 JUnit artifact 完整性后重跑，不改判卷",
+                       repeats=0, passed=0)
+    evidence = [f"e2e-maestro flow={flow} junit={xml_path} "
+                f"tests={tests} failures+errors={bad}"]
+    if tests == 0:
+        return _result("BLOCKED", evidence + ["零 testcase 不假报 PASS"],
+                       "env", "核对 Maestro 是否真跑该 flow 后重跑",
+                       repeats=0, passed=0)
+    if bad:
+        return _result("FAIL", evidence, "product",
+                       "看 Maestro JUnit 与截图 artifact 归因旅程回归",
+                       repeats=1, passed=0)
+    return _result("PASS", evidence, repeats=1, passed=1)
+
+
 # Explicit per-task adapter wiring: which existing assets judge each card.
 TASK_ADAPTERS = {
     "T01": ["worker", "gradle"], "T02": ["gradle"], "T03": ["gradle"],
@@ -288,10 +363,13 @@ TASK_ADAPTERS = {
     "T07": ["screenshot", "gradle"], "T08": ["gradle"],
     "T09": ["device"], "T10": ["screenshot", "gradle"],
     "T11": ["screenshot", "gradle"], "T12": ["gradle"],
+    "T13": ["gradle", "e2e"], "T14": ["e2e"], "T15": ["e2e"],
+    "T16": ["e2e"], "T17": ["e2e"], "T18": ["e2e"],
+    "T19": ["gradle", "e2e"],
 }
 ADAPTERS = {"gradle": gradle_adapter, "worker": worker_adapter,
             "screenshot": screenshot_adapter, "synthetic": synthetic_adapter,
-            "device": device_adapter}
+            "device": device_adapter, "e2e": e2e_adapter}
 
 
 def run_task(card, root, max_repeats=1, adapter_fn=None):
@@ -468,6 +546,8 @@ def main(argv=None):
     ap.add_argument("--pr", type=int, default=0)
     ap.add_argument("--out", default="")
     ap.add_argument("--fill", default="", help="device backfill JSON file")
+    ap.add_argument("--e2e-junit", default="",
+                    help="Maestro JUnit report dir (e2e-report) for T13-T19")
     ap.add_argument("--max-repeats", type=int, default=1)
     ap.add_argument("--environment", default=os.environ.get("EVAL_ENVIRONMENT", "local"))
     ap.add_argument("--codex-status", default="pending")
@@ -476,6 +556,8 @@ def main(argv=None):
     ap.add_argument("--expected-screenshot-changed", type=int, default=0)
     args = ap.parse_args(argv)
 
+    global E2E_JUNIT_DIR
+    E2E_JUNIT_DIR = args.e2e_junit
     cards, errors = load_cards()
     if errors:
         for error in errors:

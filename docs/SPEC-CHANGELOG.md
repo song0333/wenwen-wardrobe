@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 合并 E2E 冒烟与 Eval 任务卡：七条主流程旅程卡 T13-T19（Issue #593）
+
+- 改了什么：新增旅程卡 T13-T19 与 Maestro flow 01-07 一一对应（录入批量、推荐洗牌、搭配 FanMenu、试穿诚实失败、心动收藏、穿了记录、备份恢复），T01-T12 预期零改动；演示问题并入显式断言，T13 含 #565 跳过构成与结果四类与逐件入口、T19 含 #566 双向误选精确指引，每条断言标明 Maestro 旅程或 Gradle 单测判卷来源。schema environment.kind 新增 e2e-maestro 枚举，校验器加旅程卡脱钩硬规则（恰好一条编号对应 flow 加至少一个单测类）；运行器新增 e2e 适配器与 --e2e-junit 引用逐 flow JUnit（无结果 NOT_RUN、缺文件 NOT_RUN、坏 XML 或零 testcase BLOCKED），聚合修为 FAIL 大于 BLOCKED 大于 NOT_RUN 大于 FLAKY 大于 PASS，受影响映射补 e2e 路径。种子包扩为 6 件 ready 加 1 件缺必填加 1 件待核对，flow01 断言跳过明示后衣橱仍 6 件，flow07 补双向误选文案断言；fixture 登记 fx-e2e-seed6-01，docs/evals/README 加旅程覆盖矩阵与 e2e/README 互链。
+- 为什么改：用户批准合并 E2E 冒烟与 Eval 任务卡（原话「那你合并吧」），合并任务清单不是两套系统，每条主流程有卡有冒烟双保险，2026-12-24 演示两问题沉淀进卡防回归靠人记。改判卷与改卡同 PR 不构成自证：新增卡与登记机制，旧卡预期不弱化，schema 只加枚举，校验器只加拦截，聚合只加强，自测含正反例，Maestro 真跑以既有非必需 CI 原始 JUnit 交叉核验。
+- 影响页面：无产品界面与代码变化；影响 Eval 影子报告口径与 E2E 冒烟断言（flow01/07 与种子包），影子定位不变，只报告不拦合入、不新增必需 CI、E2E 不升必需，升门禁须用户再批准。
+- 谁确认：用户已确认合并并批准方案，codex 方案讨论（协调会话）加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #593、Refs #433、Refs #558、Refs #564，不关闭原因：Eval 影子期与 E2E 稳定性样本积累未完，升门禁待用户再批准）。合入不发版。
+
 ## 2026-12-26 语义层只读缺口清单与审计草案登记（Issue #578）
 
 - 改了什么：新增 docs/SEMANTIC-TOKEN-GAPS.md 只读缺口清单（基线 origin/main 132a04b3 实测）：颜色语义 32 个、无原始色阶层属实（Color(0x) 64 处全在 DesignTokens.kt、主题外 0）；真缺口两项——无错误色语义，7 处借 MaterialTheme.colorScheme.error（3 文件，Theme.kt:54 自认暂缓）；通用描边借名 36 处（.border 行借 iconBackground 27 加 bottomBarBorder 9，后者主题外 14 处仅 1 处在底栏组件）。观察项：图标 tint 借文字/强调色 68 处无 icon 语义、tabSelectedCapsule 零调用遗留档、bottomBarShadow 缺 DESIGN-TOKENS.md 颜色表行、固定亮暗直引 24 行（含颜色等值判暗色 4 处，已有 LocalWenwenDarkTheme）、FanMenu 2 处 Color.Black.copy 未被审计拦截。SCAN-COLOR-01 在 AGENT-RULES.md 标注草案登记未接线（token-audit.py 现无 Color 扫描），禁项/允许项与 1.0 后四片计划（审计接线→border→danger→收尾）写入清单；INDEX.md 登记新文档。不改生产代码、不新增令牌、不接线审计。

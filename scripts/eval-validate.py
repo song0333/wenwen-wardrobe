@@ -284,6 +284,23 @@ def validate_card(path, repo_root, schema, fixtures, classes):
                 errors.append(f"{path}: existing_tests path {target} does not exist")
         elif target not in classes:
             errors.append(f"{path}: existing_tests class {target} not found under app/src/test")
+    if card["environment"]["kind"] == "e2e-maestro":
+        # Journey cards must stay coupled to exactly one Maestro flow,
+        # numbered to match the card (T13<->01 ... T19<->07), plus at
+        # least one resolvable unit test class as corroborating judge.
+        flows = [r.split()[0] for r in card["existing_tests"]
+                 if r.split()[0].startswith("e2e/flows/")]
+        classes_ref = [r.split()[0] for r in card["existing_tests"]
+                       if "/" not in r.split()[0]]
+        expected_flow = f"{int(card['id'][1:]) - 12:02d}-"
+        if len(flows) != 1 or not flows[0].endswith(".yaml") \
+                or not Path(flows[0]).name.startswith(expected_flow):
+            errors.append(
+                f"{path}: e2e-maestro card must reference exactly one "
+                f"e2e/flows/{expected_flow}*.yaml flow, got {flows}")
+        if not classes_ref:
+            errors.append(
+                f"{path}: e2e-maestro card needs at least one unit test class")
     if card["mode"] == "shadow" and card["cost"]["external_calls"] != 0:
         errors.append(f"{path}: shadow cards must set cost.external_calls to 0")
     if len(card["changelog"]) < card["version"]:

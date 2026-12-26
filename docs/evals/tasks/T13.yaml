@@ -1,0 +1,73 @@
+id: "T13"
+version: 1
+title: "录入批量导入跳过件明示且逐件可核对"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#593"
+  - "#433"
+  - "#565 演示问题一批量确认悄悄跳过未核对件"
+  - "#568 修复合入"
+  - "e2e/flows/01-import-batch.yaml"
+preconditions:
+  - "种子包 fx-e2e-seed6-01 已预置设备 Downloads，模拟器或真机已装 debug 包"
+  - "种子包 8 件含 6 件 ready、1 件缺必填、1 件待核对"
+  - "应用数据已清空"
+steps:
+  - "从加号录入菜单选 Muse 标签包导入种子包"
+  - "进待确认总览核对批量按钮与跳过构成"
+  - "点确认可直接入库的 6 件"
+  - "点先核对这 2 件进第一件跳过件逐件表单"
+  - "回总览后重启进衣橱核对件数"
+  - "重复导入同一包"
+expected: "只入库 6 件 ready，跳过构成与结果四类明示，逐件入口直达跳过件，重复导入被识别不重复入库"
+assertions:
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：批量按钮写确认可直接入库的 6 件，跳过构成写缺必填 1 件待核对 1 件"
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：批量结果常驻写已入库 6 件跳过缺必填 1 件待核对 1 件失败 0 件"
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：先核对这 2 件直达第一件跳过件且表单明示还差品类"
+  - kind: "db"
+    criterion: "Maestro 旅程判卷：衣橱共 6 件，重复导入明示已经导入过了不新增"
+  - kind: "exit-code"
+    criterion: "Gradle 单测判卷：BatchSkip565Test 覆盖失败件计入逐件入口与结果四类文案口径"
+evidence:
+  - "Maestro JUnit 01-import-batch.xml"
+  - "待确认总览界面状态"
+  - "BatchSkip565Test 结果"
+fixture:
+  id: "fx-e2e-seed6-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "e2e-maestro"
+  detail: "Maestro 冒烟真跑走既有非必需 CI 或夜间，影子报告无 JUnit 结果记 NOT_RUN 不假报 PASS，本卡 gradle 与 e2e 双适配器"
+repeats: 1
+cost:
+  p95_seconds: 180
+  external_calls: 0
+existing_tests:
+  - "e2e/flows/01-import-batch.yaml"
+  - "BatchSkip565Test"
+  - "FlowImportControllerTest"
+data_sources:
+  - "Maestro JUnit"
+  - "待确认队列快照"
+  - "本地数据库"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-26"
+    change: "首版冻结：E2E 冒烟与 Eval 任务卡合并新增旅程卡"
+    reason: "Issue #593 用户已确认合并，七条主流程有卡有冒烟双保险"
+    confirmed_by: "marley"

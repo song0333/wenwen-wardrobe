@@ -1,25 +1,39 @@
-# 录入批量导入（Issue #562）：Muse 标签包导入 6 件种子衣物，
-# 待确认批量确认入库；重复导入同一包必须识别重复、不重复入库。
+# 录入批量导入（Issue #562，旅程卡 T13）：Muse 标签包导入 8 件种子
+# （6 件 ready 加 1 件缺必填加 1 件待核对，Issue #565/#593），
+# 批量确认只入库 ready 件，跳过构成与结果四类明示，逐件核对入口
+# 直达第一件跳过件；重复导入同一包必须识别重复、不重复入库。
 appId: com.wenwen.wardrobe
 ---
 - launchApp:
     clearState: true
 - assertVisible: "衣服还不够凑一套"
-- tapOn: "添加，按钮，打开录入菜单"
+- tapOn: "添加，按钮，打开录入菜单.*"
 - assertVisible: "Muse 标签包"
 - tapOn: "Muse 标签包"
 - runFlow: ../subflows/pick-seed-package.yaml
 - assertVisible: "导入完成"
-- assertVisible: ".*进待确认 6 件，重复跳过 0 件.*"
+- assertVisible: ".*进待确认 8 件，重复跳过 0 件.*"
 - tapOn: "去待确认核对"
-- assertVisible: "共 6 件，点一件开始核对"
+- assertVisible: "共 8 件，点一件开始核对"
+# 按钮只承诺可直接入库的件，跳过构成与逐件入口确认前就在（#565）
+- assertVisible: "确认可直接入库的 6 件"
+- assertVisible: "跳过的 2 件留待确认：缺必填 1 件、待核对 1 件"
+- assertVisible: "先核对这 2 件"
 - tapOn: "确认可直接入库的 6 件"
 - waitForAnimationToEnd
-- assertVisible: "已入库 6 件。"
-- tapOn: "去衣橱看看"
+# 结果四类常驻明示，零也写明，不只闪浮层（#565）
+- assertVisible: "已入库 6 件，跳过缺必填 1 件、待核对 1 件，失败 0 件"
+- tapOn: "先核对这 2 件"
+- waitForAnimationToEnd
+# 第一件跳过件是缺品类件，逐件表单明示还差什么
+- assertVisible: "还差品类，填完就能入库"
+- tapOn: "回总览"
+- launchApp
+- tapOn: "衣橱"
 - assertVisible: "共 6 件"
-# 重复导入同一包：重复识别，0 件新进待确认
-- tapOn: "添加，按钮，打开录入菜单"
+# 重复导入同一包：重复识别，0 件新进待确认。加号描述带待确认
+# 件数后缀（2 件待确认），选择器用正则匹配前缀。
+- tapOn: "添加，按钮，打开录入菜单.*"
 - tapOn: "Muse 标签包"
 - runFlow: ../subflows/pick-seed-package.yaml
 - assertVisible: "这个标签包已经导入过了"

@@ -1,0 +1,59 @@
+id: "T14"
+version: 1
+title: "推荐洗牌整套拼图跳过喜欢不中断"
+suite: "regression"
+mode: "shadow"
+severity: "P2"
+owner: "marley"
+source:
+  - "#593"
+  - "#433"
+  - "#562 E2E 冒烟七条主流程"
+  - "e2e/flows/02-today-shuffle.yaml"
+preconditions:
+  - "种子包 fx-e2e-seed6-01 已预置设备 Downloads，模拟器或真机已装 debug 包"
+  - "全套串行先跑 flow01 清数据入库 6 件建立种子衣橱，单卡单独跑本 flow 前同样先跑 flow01，不依赖偶然残留状态"
+steps:
+  - "进今日页核对整套拼图"
+  - "点喜欢这套看下一套"
+  - "有跳过按钮时点跳过"
+expected: "今日出整套拼图，喜欢与跳过后牌组继续不报错不空白"
+assertions:
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：今日穿搭与本套单品照片拼图共 5 件和试穿这套入口可见"
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：喜欢后仍在今日穿搭，跳过后仍在今日穿搭"
+evidence:
+  - "Maestro JUnit 02-today-shuffle.xml"
+  - "今日页界面状态"
+fixture:
+  id: "fx-e2e-seed6-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "e2e-maestro"
+  detail: "Maestro 冒烟真跑走既有非必需 CI 或夜间，影子报告无 JUnit 结果记 NOT_RUN 不假报 PASS"
+repeats: 1
+cost:
+  p95_seconds: 120
+  external_calls: 0
+existing_tests:
+  - "e2e/flows/02-today-shuffle.yaml"
+  - "ShuffleControllerTest"
+data_sources:
+  - "Maestro JUnit"
+  - "今日页界面状态"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-26"
+    change: "首版冻结：E2E 冒烟与 Eval 任务卡合并新增旅程卡"
+    reason: "Issue #593 用户已确认合并，七条主流程有卡有冒烟双保险"
+    confirmed_by: "marley"

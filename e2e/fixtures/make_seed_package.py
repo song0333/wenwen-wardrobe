@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """生成 E2E 种子 Muse 标签包（合成数据，非真人衣物）。
 
-6 件：上装/下装/连衣裙/鞋/外套/包，够今日洗牌凑套与搭配五槽。
+8 件：6 件 ready（上装/下装/连衣裙/鞋/外套/包，够今日洗牌凑套与
+搭配五槽）加 2 件批量确认跳过件（Issue #593/#565：1 件品类置信
+0.5 落缺必填、1 件季节置信 0.8 落待核对），flow01 断言跳过明示后
+衣橱仍为 6 件，下游流程依赖不变。
 用法：python3 make_seed_package.py <输出路径.wenwen-muse>
 包格式与 MuseImportDataTest.buildPackage 一致（manifest/labels/
 checksums/signature + photos），照片为纯色 JPEG 加注释段区分哈希。
@@ -23,7 +26,16 @@ ITEMS = [
     ("seed-shoes", "白色运动鞋", "SHOES", "SNEAKERS", "NEUTRAL"),
     ("seed-coat", "米色大衣", "OUTERWEAR", "COAT", "BEIGE_BROWN"),
     ("seed-bag", "绿色托特包", "BAG", "TOTE", "GREEN"),
+    # 跳过件（#565）：品类置信低于 0.7 时品类被清为缺必填；
+    # 季节置信 0.7-0.9 时值保留但标待核对，批量确认跳过留队列。
+    ("seed-skip-missing", "灰色卫衣", "TOP", "HOODIE", "NEUTRAL"),
+    ("seed-skip-unverified", "黑色长裤", "BOTTOM", "TROUSERS", "NEUTRAL"),
 ]
+
+CONFIDENCE_OVERRIDES = {
+    "seed-skip-missing": {"category": 0.5},
+    "seed-skip-unverified": {"seasons": 0.8},
+}
 
 
 def sha256(data: bytes) -> str:
@@ -49,8 +61,9 @@ def main() -> None:
             "category": category,
             "seasons": ["SPRING", "AUTUMN"],
             "params": {"subcategory": sub, "colorFamily": color, "warmth": 3},
-            "confidence": {"name": 0.95, "category": 0.98, "seasons": 0.95,
-                           "subcategory": 0.92, "warmth": 0.95},
+            "confidence": {**{"name": 0.95, "category": 0.98, "seasons": 0.95,
+                              "subcategory": 0.92, "warmth": 0.95},
+                           **CONFIDENCE_OVERRIDES.get(item_id, {})},
         })
         files[f"photos/{item_id}.jpg"] = photo(item_id)
     manifest = {
