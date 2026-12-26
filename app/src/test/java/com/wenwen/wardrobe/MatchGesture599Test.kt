@@ -337,9 +337,7 @@ class MatchGesture599Test {
         var detailId: String? = null
         val controller = demoMatchController()
         setMatch(controller = controller, onOpenItemDetail = { detailId = it })
-        composeRule.onNodeWithContentDescription(
-            "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
-        ).performTouchInput {
+        composeRule.onNodeWithContentDescription(bottomNode).performTouchInput {
             swipeLeft(startX = centerX, endX = centerX - 200f, durationMillis = 200)
         }
         composeRule.mainClock.advanceTimeBy(500)
@@ -353,9 +351,7 @@ class MatchGesture599Test {
         val controller = demoMatchController()
         val beforeBottom = controller.itemOf(MatchSlot.BOTTOM)?.id
         setMatch(controller = controller, onOpenItemDetail = { detailId = it })
-        composeRule.onNodeWithContentDescription(
-            "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
-        ).performTouchInput {
+        composeRule.onNodeWithContentDescription(bottomNode).performTouchInput {
             down(center)
             advanceEventTime(600)
             up()
