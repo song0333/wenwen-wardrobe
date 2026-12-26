@@ -40,7 +40,7 @@ appId: com.wenwen.wardrobe
 - assertVisible: "共 6 件"
 # 双向误选指引二：备份包误入标签包入口，明示身份与恢复路径，
 # 不先报文件太多（#566 演示问题）
-- tapOn: "添加，按钮，打开录入菜单"
+- tapOn: "添加，按钮，打开录入菜单.*"
 - tapOn: "Muse 标签包"
 - tapOn:
     text: "Show roots"

@@ -7,7 +7,7 @@ appId: com.wenwen.wardrobe
 - launchApp:
     clearState: true
 - assertVisible: "衣服还不够凑一套"
-- tapOn: "添加，按钮，打开录入菜单"
+- tapOn: "添加，按钮，打开录入菜单.*"
 - assertVisible: "Muse 标签包"
 - tapOn: "Muse 标签包"
 - runFlow: ../subflows/pick-seed-package.yaml
@@ -31,8 +31,9 @@ appId: com.wenwen.wardrobe
 - launchApp
 - tapOn: "衣橱"
 - assertVisible: "共 6 件"
-# 重复导入同一包：重复识别，0 件新进待确认
-- tapOn: "添加，按钮，打开录入菜单"
+# 重复导入同一包：重复识别，0 件新进待确认。加号描述带待确认
+# 件数后缀（2 件待确认），选择器用正则匹配前缀。
+- tapOn: "添加，按钮，打开录入菜单.*"
 - tapOn: "Muse 标签包"
 - runFlow: ../subflows/pick-seed-package.yaml
 - assertVisible: "这个标签包已经导入过了"
