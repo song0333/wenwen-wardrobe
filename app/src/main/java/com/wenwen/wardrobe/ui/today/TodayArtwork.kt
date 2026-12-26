@@ -181,7 +181,7 @@ internal fun DrawScope.drawGarment(kind: GarmentKind, color: Color) {
     val photo = WenwenTokens.IllustrationColors
     val w = size.width
     val h = size.height
-    val outline = photo.textSecondary.copy(alpha = 0.45f)
+    val outline = photo.gray.copy(alpha = 0.45f)
     fun fill(path: Path) {
         drawPath(path, color)
         drawPath(path, outline, style = Stroke(width = 1.5f))
