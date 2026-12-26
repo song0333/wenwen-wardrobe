@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -133,19 +134,12 @@ private class MatchGestureHolder {
     }
 }
 
-/** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色用暖黑产品卡容器（Issue #369）。 */
-@Composable
-private fun garmentBoxColor() =
-    if (LocalWenwenDarkTheme.current) {
-        LocalWenwenColors.current.productCardBackground
-    } else {
-        LocalWenwenColors.current.pageBackground
-    }
-
 /**
- * 03 搭配页（Issue #520 A 方案、#598 四槽布局）：四部位带纵向
- * 排列（外套、上衣、下装、鞋，上衣下装带更高），每带横滑换件，
- * 当前件居中大卡、相邻露边，末尾「不穿」虚线空位页；长按单品
+ * 03 搭配页（Issue #520 A 方案、#598 四槽、#625 容器卡与
+ * 强制一屏）：四槽白色容器卡纵向排列（外套、上衣、下装、
+ * 鞋），标题进卡，中列洗色区单品完整显示、两侧露边容器内
+ * 渐隐，末尾「不穿」虚线空位页；一屏不滚动，高度账见
+ * DesignTokens.Match；长按单品
  * 420ms 扇形弹出锁定、围绕它、不穿三动作，滑选
  * 高亮加轻震，松手执行，滑回中心死区取消，顶部部位扇形朝下
  * 防出屏。顶栏只留 AI 补全图标（只填空位），无副标题常驻手势
@@ -321,7 +315,7 @@ fun MatchScreen(
                 viewModel.bumpVersion()
             },
         )
-        Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+        Spacer(Modifier.height(WenwenTokens.Match.headerContentGap))
         when (state) {
             MatchUiState.Loading -> Column(
                 modifier = Modifier
@@ -514,10 +508,13 @@ private fun HeaderIconButton(
 }
 
 /**
- * 搭配构建区（Issue #520 建、#598 四槽）：AI 理由一行（有真实
- * 理由才显示）、四部位带（上衣下装更高）与底部心动描边加试穿
- * 主按钮。四带纵向滚动保留，361x800 首屏四带全露，140% 字体
- * 与小屏靠滚动不硬挤；无共几件摘要，缺口由空带本身表达。
+ * 搭配构建区（Issue #520 建、#598 四槽、#625 容器卡强制
+ * 一屏）：AI 理由一行（有真实理由才显示、无理由隐藏不留
+ * 白，余量落卡按钮距）、四槽容器卡与底部心动描边加试穿
+ * 主按钮。强制一屏不滚动：卡高按可用高弹性收缩保一屏，
+ * 不裁字不缩热区；按钮视觉 40、热区 48 独立外扩不占布局
+ * 高且只探进上下间距不抢卡片手势。无共几件摘要，缺口由
+ * 空槽本身表达。
  */
 @Composable
 private fun MatchBuilderSection(
@@ -549,7 +546,6 @@ private fun MatchBuilderSection(
     val colors = LocalWenwenColors.current
     val density = LocalDensity.current
     val gestureScope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
     val gestureHolder = remember { MatchGestureHolder() }
     // 整页跟手预览位移（像素，Issue #599）：只平移带区，
     // 顶栏与底部按钮不动；半拖松手弹簧回弹不执行。
@@ -703,12 +699,12 @@ private fun MatchBuilderSection(
                                         gestureHolder.tapCancelled = true
                                         // 超高判定在方向锁定时锁存，
                                         // 同一手势不中途切换模式。
-                                        scrollableAtLock =
-                                            scrollState.maxValue > 0
+                                        // 强制一屏无滚动（#625）：
+                                        // 纵向恒为换套候选。
+                                        scrollableAtLock = false
                                     }
                                 }
-                                val scrollable = scrollableAtLock
-                                    ?: (scrollState.maxValue > 0)
+                                val scrollable = scrollableAtLock ?: false
                                 if (direction ==
                                     MatchGestureDirection.VERTICAL &&
                                     !scrollable && !cancelled &&
@@ -792,9 +788,7 @@ private fun MatchBuilderSection(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationY = previewOffsetPx }
-                .verticalScroll(scrollState)
-                .padding(bottom = WenwenTokens.Spacing.compactGap),
+                .graphicsLayer { translationY = previewOffsetPx },
         ) {
             // AI 理由一行（Issue #598）：有真实理由才显示胶囊行，
             // 无理由整行不组合不留空高，不造假。
@@ -802,11 +796,11 @@ private fun MatchBuilderSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(WenwenTokens.Match.aiStripHeight)
                         .clip(WenwenTokens.Radius.capsule)
                         .background(colors.aiStrip)
                         .padding(
                             horizontal = WenwenTokens.Spacing.contentGap,
-                            vertical = WenwenTokens.Spacing.tinyGap,
                         )
                         .semantics {
                             contentDescription = "AI 理由，$reason"
@@ -819,7 +813,7 @@ private fun MatchBuilderSection(
                     Icon(
                         painterResource(R.drawable.ic_ai_sparkle),
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                     )
                     Text(
@@ -831,10 +825,29 @@ private fun MatchBuilderSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+                Spacer(Modifier.height(WenwenTokens.Match.aiStripGap))
             }
+            // 四卡弹性区：可用高不足名义 508 时按比例收缩保
+            // 一屏，多出余量落末卡下方（卡按钮距承接，按钮
+            // 位置不变）。
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier.weight(1f),
+            ) {
+            val nominalTotal = matchVisibleSlots.fold(0.dp) { acc, slot ->
+                acc + containerCardHeightFor(slot)
+            }
+            val gapsTotal = WenwenTokens.Match.containerCardGap *
+                (matchVisibleSlots.size - 1)
+            val available = maxHeight - gapsTotal
+            val shrink = if (available < nominalTotal) {
+                available.value / nominalTotal.value
+            } else {
+                1f
+            }
+            Column(modifier = Modifier.fillMaxSize()) {
             matchVisibleSlots.forEachIndexed { index, slot ->
                 SlotBand(
+                    cardHeight = containerCardHeightFor(slot) * shrink,
                     entranceIndex = index,
                     animateEntrance = animateEntrance,
                     reduceMotion = reduceMotion,
@@ -866,8 +879,15 @@ private fun MatchBuilderSection(
                     },
                 )
                 if (index < matchVisibleSlots.lastIndex) {
-                    Spacer(Modifier.height(WenwenTokens.Match.bandGap))
+                    Spacer(
+                        Modifier.height(
+                            WenwenTokens.Match.containerCardGap,
+                        ),
+                    )
                 }
+            }
+            Spacer(Modifier.weight(1f))
+            }
             }
         }
         }
@@ -885,19 +905,22 @@ private fun MatchBuilderSection(
             controller.currentTryOnOutfit()?.id,
             controller.selectedItemIds(),
         )
+        Spacer(Modifier.height(WenwenTokens.Match.cardButtonGap))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    top = WenwenTokens.Spacing.compactGap,
                     bottom = navigationBarBottom +
                         WenwenTokens.BottomBar.height +
-                        WenwenTokens.BottomBar.bottomMargin +
+                        WenwenTokens.Match.actionButtonBottomGap +
                         WenwenTokens.Spacing.compactGap,
                 ),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WenwenTokens.Match.actionButtonHeight),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
                     WenwenTokens.Spacing.cardGap,
                 ),
@@ -908,7 +931,26 @@ private fun MatchBuilderSection(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(WenwenTokens.Size.primaryButtonHeight)
+                    .requiredHeight(
+                        WenwenTokens.Match.actionButtonHitHeight,
+                    )
+                    .clickable { onHeartClick() }
+                    .semantics {
+                        role = Role.Button
+                        selected = favorited
+                        stateDescription = if (favorited) "已心动" else "未心动"
+                        contentDescription = when {
+                            saving -> "正在收藏，稍等一下"
+                            favorited -> "取消心动"
+                            else -> "心动本套搭配"
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WenwenTokens.Match.actionButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
                         if (favorited) colors.accent else colors.surface,
@@ -923,18 +965,7 @@ private fun MatchBuilderSection(
                                 WenwenTokens.Radius.capsule,
                             )
                         },
-                    )
-                    .clickable { onHeartClick() }
-                    .semantics {
-                        role = Role.Button
-                        selected = favorited
-                        stateDescription = if (favorited) "已心动" else "未心动"
-                        contentDescription = when {
-                            saving -> "正在收藏，稍等一下"
-                            favorited -> "取消心动"
-                            else -> "心动本套搭配"
-                        }
-                    },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -972,12 +1003,13 @@ private fun MatchBuilderSection(
                     )
                 }
             }
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(WenwenTokens.Size.primaryButtonHeight)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.primaryBrush())
+                    .requiredHeight(
+                        WenwenTokens.Match.actionButtonHitHeight,
+                    )
                     .clickable {
                         val outfit = controller.currentTryOnOutfit()
                         if (outfit == null) {
@@ -996,6 +1028,14 @@ private fun MatchBuilderSection(
                                 "$visibleSelectedCount 件"
                         }
                     },
+                contentAlignment = Alignment.Center,
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WenwenTokens.Match.actionButtonHeight)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(colors.primaryBrush()),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -1020,6 +1060,7 @@ private fun MatchBuilderSection(
                 }
             }
             }
+            }
             if (hasUnseenResult) {
                 Box(
                     modifier = Modifier
@@ -1035,16 +1076,18 @@ private fun MatchBuilderSection(
 }
 
 /**
- * 部位带卡高权重（Issue #598）：数值真源在 DesignTokens.Match
- * 三档令牌，本函数只做槽位到令牌的映射，上衣下装最高、外套
- * 次之、鞋最低；配饰不进搭配页，防御映射取鞋档不渲染。
+ * 容器卡总高（Issue #625 高度账）：数值真源在
+ * DesignTokens.Match 三档令牌，本函数只做槽位到令牌的
+ * 映射，上衣下装最高、外套次之、鞋最低；配饰不进搭配
+ * 页，防御映射取鞋档不渲染。弹性收缩在构建区按比例乘。
  */
-private fun bandCardHeightFor(slot: MatchSlot) = when (slot) {
-    MatchSlot.OUTERWEAR -> WenwenTokens.Match.bandCardHeightOuter
+private fun containerCardHeightFor(slot: MatchSlot) = when (slot) {
+    MatchSlot.OUTERWEAR ->
+        WenwenTokens.Match.containerCardHeightOuter
     MatchSlot.TOP, MatchSlot.BOTTOM ->
-        WenwenTokens.Match.bandCardHeightTopBottom
+        WenwenTokens.Match.containerCardHeightTopBottom
     MatchSlot.SHOES, MatchSlot.ACCESSORY ->
-        WenwenTokens.Match.bandCardHeightShoes
+        WenwenTokens.Match.containerCardHeightShoes
 }
 
 /** 部位带页面键：稳定单品 id 或不穿空位，不拿页号当业务选中态。 */
@@ -1054,8 +1097,11 @@ private sealed interface BandPage {
 }
 
 /**
- * 单个部位带（Issue #520）：标签行（部位名、当前件名、锁定标记）
- * 加横滑 Pager。候选页加末尾不穿页；选中态与 Pager 按稳定
+ * 单槽白色容器卡（Issue #520 建、#625 容器化）：标题进卡
+ * （图标 chip 加部位名加件数加当前件名截断、语义读全名），
+ * 中列洗色区单品 contain、两侧露边容器内渐隐、分页点仅
+ * 多页，锁定容器描边加右上锁徽标 48 热区。候选页加末尾
+ * 不穿页；选中态与 Pager 按稳定
  * pageKey 双向同步，用户滑停才回写 controller，程序同步
  * （AI 补全、洗牌、选择器回写、扇形动作）只消费不回写，
  * 不产生回写循环。长按扇形手势在带容器上旁观：未越过
@@ -1064,6 +1110,7 @@ private sealed interface BandPage {
  */
 @Composable
 private fun SlotBand(
+    cardHeight: androidx.compose.ui.unit.Dp,
     entranceIndex: Int,
     animateEntrance: Boolean,
     reduceMotion: Boolean,
@@ -1195,11 +1242,28 @@ private fun SlotBand(
     var pressRing by remember(slot) {
         mutableStateOf<Pair<Offset, Float>?>(null)
     }
-    Box(modifier = Modifier.fillMaxWidth()) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(cardHeight),
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .alpha(entranceAlpha)
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(colors.surface)
+            .then(
+                if (locked) {
+                    Modifier.border(
+                        WenwenTokens.Match.lockBorderWidth,
+                        colors.selectedBorder,
+                        WenwenTokens.Radius.cardLarge,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .onGloballyPositioned {
                 bandRootOffset = it.positionInRoot()
                 bandWidthPx = it.size.width.toFloat()
@@ -1277,13 +1341,21 @@ private fun SlotBand(
                         // 长按成功：锚点贴当前卡上沿根坐标，顶部带
                         // 上方放不下改贴下沿朝下展开；锚点不挪，
                         // 贴边靠窗口旋转/收窄求解防出屏。
-                        val cardTopY = bandRootOffset.y +
-                            WenwenTokens.Match.bandLabelHeight.toPx() +
-                            WenwenTokens.Spacing.tinyGap.toPx()
-                        val cardHeightPx =
-                            bandCardHeightFor(slot).toPx()
+                        // 锚点贴中列洗色区上沿（#625 容器卡）：
+                        // 卡顶加顶内距加标题行即横滑区上沿。
+                        val cardTopY = bandRootOffset.y + (
+                            WenwenTokens.Match.containerPaddingTop +
+                                WenwenTokens.Match
+                                    .containerTitleRowHeight
+                            ).toPx()
+                        val cardHeightPx = (
+                            cardHeight -
+                                WenwenTokens.Match.containerPaddingTop -
+                                WenwenTokens.Match
+                                    .containerTitleRowHeight
+                            ).toPx()
                         val cardWidthPx =
-                            WenwenTokens.Match.bandCardWidth.toPx()
+                            WenwenTokens.Match.centerWashWidth.toPx()
                         val anchorX = bandRootOffset.x + bandWidthPx / 2f
                         val direction = FanGeometry.directionFor(
                             anchorY = cardTopY,
@@ -1453,35 +1525,92 @@ private fun SlotBand(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(WenwenTokens.Match.bandLabelHeight),
+                .padding(
+                    start = WenwenTokens.Match.containerPaddingH,
+                    end = WenwenTokens.Match.containerPaddingH,
+                    top = WenwenTokens.Match.containerPaddingTop,
+                )
+                .height(WenwenTokens.Match.containerTitleRowHeight),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(
+                WenwenTokens.Spacing.compactGap,
+            ),
         ) {
+            // 部位图标 chip：共享集无部位图标，用既有单品形
+            // 迷你绘制，不新造图标顶替。
+            Box(
+                modifier = Modifier
+                    .size(WenwenTokens.Match.containerChipSize)
+                    .clip(WenwenTokens.Radius.smallSurface)
+                    .background(colors.surfaceMuted)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(WenwenTokens.Spacing.tinyGap),
+                ) {
+                    drawGarment(
+                        when (slot) {
+                            MatchSlot.OUTERWEAR ->
+                                com.wenwen.wardrobe.ui.today
+                                    .GarmentKind.COAT
+                            MatchSlot.TOP ->
+                                com.wenwen.wardrobe.ui.today
+                                    .GarmentKind.TOP
+                            MatchSlot.BOTTOM ->
+                                com.wenwen.wardrobe.ui.today
+                                    .GarmentKind.BOTTOM
+                            MatchSlot.SHOES ->
+                                com.wenwen.wardrobe.ui.today
+                                    .GarmentKind.SHOES
+                            MatchSlot.ACCESSORY ->
+                                com.wenwen.wardrobe.ui.today
+                                    .GarmentKind.BAG
+                        },
+                        garmentColor(item?.colorTier ?: 1),
+                    )
+                }
+            }
             Text(
                 slot.label,
                 style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
             Text(
-                when {
-                    notApplicable -> "连衣裙已覆盖，不适用"
-                    item != null -> item.name
-                    displayOptions.isEmpty() -> "还没有${slot.label}"
-                    explicitEmpty -> "已留空 · 不穿"
-                    else -> "未选择"
-                },
+                "${displayOptions.size}件",
+                style = WenwenTokens.Typography.caption
+                    .scaledContent(LocalContentFontScale.current),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+            // 当前件名保留截断显示，语义读全名（#625 裁决）。
+            val currentName = when {
+                notApplicable -> "连衣裙已覆盖，不适用"
+                item != null -> item.name
+                displayOptions.isEmpty() -> "还没有${slot.label}"
+                explicitEmpty -> "已留空 · 不穿"
+                else -> "未选择"
+            }
+            Text(
+                currentName,
                 style = WenwenTokens.Typography.caption
                     .scaledContent(LocalContentFontScale.current),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription =
+                            "${slot.label}，共 ${displayOptions.size} 件，$currentName"
+                    },
             )
-            // 锁定标记只留卡角标加描边（Issue #550 去三重标记），
-            // 角标可点解锁，锁态语义在卡与角标节点上。
+            // 锁定只留容器描边加右上徽标（Issue #550/#625），
+            // 徽标可点解锁，锁态语义在徽标节点上。
         }
-        Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
         BoxWithConstraintsBandPager(
             pagerState = pagerState,
             pages = pages,
@@ -1500,7 +1629,51 @@ private fun SlotBand(
             onItemDoubleTap = onItemDoubleTap,
             onFanAction = onFanAction,
             onToggleLock = { onFanAction(FanAction.LOCK) },
+            pagerHeight = cardHeight -
+                WenwenTokens.Match.containerPaddingTop -
+                WenwenTokens.Match.containerTitleRowHeight,
         )
+    }
+    if (locked) {
+        // 锁徽标压容器右上角外沿（#625）：48 热区包 34 视觉，
+        // 短按一步解锁不进选择器，亲手留空锁定同样给徽标。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(
+                    x = WenwenTokens.Spacing.compactGap,
+                    y = -WenwenTokens.Spacing.compactGap,
+                )
+                .size(WenwenTokens.Size.touchLarge)
+                .clickable { onFanAction(FanAction.LOCK) }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = if (explicitEmpty) {
+                        "${slot.label}已锁定留空，点按解锁"
+                    } else {
+                        "${slot.label}已锁定，点按解锁"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(WenwenTokens.Match.lockBadgeSize)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = WenwenTokens.IllustrationColors.ink,
+                    modifier = Modifier.size(
+                        WenwenTokens.Match.lockIconSize,
+                    ),
+                )
+            }
+        }
     }
     pressRing?.let { (position, ringProgress) ->
         val ringHalfPx = with(density) {
@@ -1520,10 +1693,12 @@ private fun SlotBand(
 }
 
 /**
- * 部位带横滑区：当前卡居中、相邻露边。居中内距按带宽推导，
- * 卡宽取令牌，露边宽随屏宽自适应不写死。保存中与不适用
- * 禁止横滑；当前卡点按进选择器，TalkBack 自定义动作与
- * 扇形三动作同口径，不依赖长按手势才能操作。
+ * 容器卡横滑区（#625）：中列洗色区 134dp 居中、单品
+ * contain 完整显示，相邻露边在容器内渐隐到容器底不被
+ * 屏边切断；分页点仅多页显示。居中内距按容器宽推导，
+ * 露边宽随屏宽自适应不写死。保存中与不适用禁止横滑；
+ * 当前件点按进详情，TalkBack 自定义动作与扇形三动作
+ * 同口径，不依赖长按手势才能操作。
  */
 @Composable
 private fun BoxWithConstraintsBandPager(
@@ -1544,19 +1719,30 @@ private fun BoxWithConstraintsBandPager(
     onItemDoubleTap: () -> Unit,
     onFanAction: (FanAction) -> Unit,
     onToggleLock: () -> Unit,
+    pagerHeight: androidx.compose.ui.unit.Dp,
 ) {
+    val colors = LocalWenwenColors.current
+    val showDots = pages.size > 1
+    Column(modifier = Modifier.fillMaxWidth()) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        val sidePadding = ((maxWidth - WenwenTokens.Match.bandCardWidth) / 2)
-            .coerceAtLeast(WenwenTokens.Spacing.compactGap)
+        val sidePadding =
+            ((maxWidth - WenwenTokens.Match.centerWashWidth) / 2)
+                .coerceAtLeast(WenwenTokens.Spacing.compactGap)
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(bandCardHeightFor(slot)),
+                .height(
+                    pagerHeight - if (showDots) {
+                        WenwenTokens.Match.containerDotsHeight
+                    } else {
+                        0.dp
+                    },
+                ),
             contentPadding = PaddingValues(horizontal = sidePadding),
-            pageSpacing = WenwenTokens.Spacing.cardGap,
+            pageSpacing = WenwenTokens.Match.containerPageSpacing,
             userScrollEnabled = !saving && !notApplicable && pages.size > 1,
             key = { page ->
                 when (val bandPage = pages[page]) {
@@ -1601,10 +1787,102 @@ private fun BoxWithConstraintsBandPager(
                 }
             }
         }
+        // 两侧露边渐隐到容器底（#625）：只画不接手势，
+        // 横滑与点按照常穿透到 Pager。
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(WenwenTokens.Match.containerFadeWidth)
+                .height(
+                    pagerHeight - if (showDots) {
+                        WenwenTokens.Match.containerDotsHeight
+                    } else {
+                        0.dp
+                    },
+                )
+                .background(
+                    androidx.compose.ui.graphics.Brush
+                        .horizontalGradient(
+                            listOf(
+                                colors.surface,
+                                colors.surface.copy(alpha = 0f),
+                            ),
+                        ),
+                )
+                .clearAndSetSemantics {},
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(WenwenTokens.Match.containerFadeWidth)
+                .height(
+                    pagerHeight - if (showDots) {
+                        WenwenTokens.Match.containerDotsHeight
+                    } else {
+                        0.dp
+                    },
+                )
+                .background(
+                    androidx.compose.ui.graphics.Brush
+                        .horizontalGradient(
+                            listOf(
+                                colors.surface.copy(alpha = 0f),
+                                colors.surface,
+                            ),
+                        ),
+                )
+                .clearAndSetSemantics {},
+        )
+    }
+    if (showDots) {
+        // 分页点仅多页（#625）：当前粉色长点，点数封顶 7，
+        // 超出以当前页为中心窗口滑动，语义报页码。
+        val dotCount = minOf(pages.size, 7)
+        val dotStart = (pagerState.currentPage - dotCount / 2)
+            .coerceIn(0, pages.size - dotCount)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WenwenTokens.Match.containerDotsHeight)
+                .semantics {
+                    contentDescription =
+                        "${slot.label}第 ${pagerState.currentPage + 1} 页，共 ${pages.size} 页"
+                },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(dotCount) { index ->
+                val pageIndex = dotStart + index
+                val active = pageIndex == pagerState.currentPage
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = WenwenTokens.Spacing.microGap)
+                        .size(
+                            width = if (active) {
+                                WenwenTokens.ItemDetail.pagerDotActiveSize * 2
+                            } else {
+                                WenwenTokens.ItemDetail.pagerDotInactiveSize
+                            },
+                            height = WenwenTokens.ItemDetail.pagerDotInactiveSize,
+                        )
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(
+                            if (active) {
+                                colors.accent
+                            } else {
+                                colors.outlineStrong
+                            },
+                        )
+                        .clearAndSetSemantics {},
+                )
+            }
+        }
+    }
     }
 }
 
-/** 部位带单品卡：照片或图示占位，锁定角标，当前件描边。 */
+/** 容器卡单品页（#625）：当前件中列洗色底，单品 contain
+ * 完整显示不裁切；锁定徽标在容器右上角，页内不重复。 */
 @Composable
 private fun BandItemCard(
     slot: MatchSlot,
@@ -1637,17 +1915,8 @@ private fun BandItemCard(
         modifier = Modifier
             .fillMaxSize()
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(garmentBoxColor())
-            .then(
-                if (isCurrent) {
-                    Modifier.border(
-                        WenwenTokens.Match.lockBorderWidth,
-                        if (locked) colors.selectedBorder else colors.outlineStrong,
-                        WenwenTokens.Radius.cardSmall,
-                    )
-                } else {
-                    Modifier
-                },
+            .background(
+                if (isCurrent) colors.selectedWash else colors.surface,
             )
             .pointerInput(isCurrent) {
                 detectTapGestures(
@@ -1707,13 +1976,13 @@ private fun BandItemCard(
                 } else {
                     null
                 },
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
             isDemo && item.imageRes != null -> Image(
                 painterResource(item.imageRes),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
             else -> Canvas(
@@ -1722,40 +1991,6 @@ private fun BandItemCard(
                     .padding(WenwenTokens.Spacing.compactGap),
             ) {
                 drawGarment(item.kind, garmentColor(item.colorTier))
-            }
-        }
-        if (locked) {
-            // 角标点按一步解锁（Issue #550）：48dp 热区包
-            // 34dp 视觉圆，视觉位置与改前一致；短按只解锁
-            // 不进选择器，横滑与长按扇形旁观照常（移动超
-            // slop 时 clickable 自行取消）。
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(WenwenTokens.Size.touchLarge)
-                    .clickable { onToggleLock() }
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "${slot.label}已锁定，点按解锁"
-                    },
-                contentAlignment = Alignment.TopEnd,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(WenwenTokens.Spacing.compactGap)
-                        .size(WenwenTokens.Match.lockBadgeSize)
-                        .clip(CircleShape)
-                        .background(colors.accent)
-                        .clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_lock),
-                        contentDescription = null,
-                        tint = WenwenTokens.IllustrationColors.ink,
-                        modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
-                    )
-                }
             }
         }
     }
@@ -1795,7 +2030,7 @@ private fun BandEmptyCard(
         modifier = Modifier
             .fillMaxSize()
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.surface)
+            .background(colors.selectedWash)
             .dashedBorder(colors.textSecondary)
             .clickable { onCardClick() }
             .semantics {
@@ -1830,37 +2065,6 @@ private fun BandEmptyCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
-    if (locked) {
-        // 亲手留空又锁定的空位同样给可点角标（Issue #550），
-        // 不让锁态只存在于扇形与选择器副标题里。
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(WenwenTokens.Size.touchLarge)
-                .clickable { onToggleLock() }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "${slot.label}已锁定留空，点按解锁"
-                },
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(WenwenTokens.Spacing.compactGap)
-                    .size(WenwenTokens.Match.lockBadgeSize)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = WenwenTokens.IllustrationColors.ink,
-                    modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
-                )
-            }
-        }
     }
     }
 }

@@ -24,13 +24,18 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 /**
  * 一级共享 Header（Issue #401 方案 C 分层混合）：四根页共用。
  * 顶距 8、边距 16、标题 24sp 衬线 SemiBold 左对齐、副标题一行（可无）、
- * 右侧动作槽，总高 64（顶距 8 加内容 56）。几何与字号只引用
- * WenwenTokens.Header 与 Typography Header 档位，页面不手写数值。
- * 内容区边距保留各页契约；调用方给 Header 加
- * Header.sideMargin 水平边距（今日/搭配页边距已是 16，衣橱与
- * 设置只给 Header 行加 16，内容仍 13/12）。140% 系统字号下
- * 内容行用最小高随文字长高
- * 推内容，不遮挡；标题副标题单行省略，动作槽垂直居中。
+ * 右侧动作槽，总高 64（顶距 8 加内容 56）。标题列顶锚点
+ * （Issue #625 一级标题统一高度）：有无副标题标题字顶都在
+ * 同一高度，无副标题的搭配页标题上移约 13dp 与其余根页
+ * 对齐；顶栏总高不变，上移省出的空间在标题盒内转为标题
+ * 下方呼吸，内容起始位置由各页标题下距控制，不被顶栏
+ * 空白吃掉。几何与字号只引用 WenwenTokens.Header 与
+ * Typography Header 档位，页面不手写数值。内容区边距保留
+ * 各页契约；调用方给 Header 加 Header.sideMargin 水平边距
+ * （今日/搭配页边距已是 16，衣橱与设置只给 Header 行加
+ * 16，内容仍 13/12）。140% 系统字号下内容行用最小高随
+ * 文字长高推内容，不遮挡；标题副标题单行省略，动作槽
+ * 垂直居中。
  */
 @Composable
 fun WenwenPrimaryHeader(
@@ -48,7 +53,9 @@ fun WenwenPrimaryHeader(
             .fillMaxWidth()
             .padding(top = WenwenTokens.Header.topInset)
             .heightIn(min = WenwenTokens.Header.primaryContentHeight),
-        verticalAlignment = Alignment.CenterVertically,
+        // 标题列顶锚点（#625）：不再整列垂直居中，无副标题页
+        // 标题不上浮也不下沉，四根页标题字顶同一高度。
+        verticalAlignment = Alignment.Top,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -90,6 +97,9 @@ fun WenwenPrimaryHeader(
                 )
             }
         }
-        actions()
+        // 动作槽保持内容行内垂直居中，不随标题顶锚点上移。
+        Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+            actions()
+        }
     }
 }
