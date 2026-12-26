@@ -248,10 +248,11 @@ class MatchGesture599Test {
             "上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作",
         ).performTouchInput {
             down(center)
-            advanceEventTime(30)
-            moveBy(Offset(0f, -150f))
-            advanceEventTime(30)
-            moveBy(Offset(0f, -150f))
+            repeat(6) {
+                advanceEventTime(16)
+                moveBy(Offset(0f, -50f))
+            }
+            advanceEventTime(16)
             up()
         }
         composeRule.waitForIdle()

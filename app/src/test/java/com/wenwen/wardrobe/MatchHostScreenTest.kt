@@ -255,7 +255,7 @@ class MatchHostScreenTest {
             composeRule.onAllNodesWithText("已留空 · 不穿")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("已留空 · 不穿").performClick()
+        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里").performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的牛仔裤，四季").performClick()

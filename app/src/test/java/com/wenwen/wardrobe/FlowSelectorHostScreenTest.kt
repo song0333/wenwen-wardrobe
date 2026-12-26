@@ -66,7 +66,7 @@ class FlowSelectorHostScreenTest {
             composeRule.onAllNodesWithText("已留空 · 不穿")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("已留空 · 不穿").performClick()
+        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里").performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
