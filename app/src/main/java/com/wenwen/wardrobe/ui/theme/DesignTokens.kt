@@ -44,6 +44,7 @@ object WenwenTokens {
         val onPrimaryButton: Color,     // 主按钮文字
         val accentCamel: Color,         // 强调色驼色
         val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
+        val danger: Color,              // 删除/错误危险动作文字色（Issue #578）
         val productCardBackground: Color, // 产品卡容器底，暗色暖黑（Issue #369）
         val photoBackdrop: Color,       // 商品小图衬底，宽高不超过 72dp 才可用（Issue #369）
         val tabSelectedCapsule: Color,  // 旧底部导航选中胶囊，底栏定版后保留兼容
@@ -83,6 +84,7 @@ object WenwenTokens {
         onPrimaryButton = Color(0xFFFFFFFF),
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF6B8C6),
+        danger = Color(0xFFB3261E),
         productCardBackground = Color(0xFFF5F5F5),
         photoBackdrop = Color(0xFFF5F5F5),
         tabSelectedCapsule = Color(0xFFF0F0F0),
@@ -122,6 +124,7 @@ object WenwenTokens {
         onPrimaryButton = Color(0xFF100E0C),
         accentCamel = Color(0xFFB98A5E),
         accentPink = Color(0xFFF2A7B8),
+        danger = Color(0xFFF2B8B5),
         productCardBackground = Color(0xFF2A241E), // 暖黑容器，与页面底和 surface 拉开层级
         photoBackdrop = Color(0xFFEFE7DA), // 奶油只留小图衬底托住白色衣服
         tabSelectedCapsule = Color(0xFFB98A5E),

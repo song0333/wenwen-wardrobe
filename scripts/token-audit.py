@@ -9,8 +9,7 @@ docs/AGENT-RULES.md SCAN-COPY-01 括号配平跨行扫描页面
 绘制 alpha、graphicsLayer alpha 公式不计违规；其余裸值判失败防回潮。
 SCAN-COLOR-01（Issue #578 片1 接线）：ui/theme 外禁裸 Color(...) 构造、
 Compose 具名原始颜色（Color.Black/Red 等）与 MaterialTheme.colorScheme
-直引（error 一档暂留 danger 片迁移后启用全禁，现计
-color_scheme_error 例外）；允许 Color.Unspecified 无色哨兵与
+直引（danger 片迁移后全禁，含 error）；允许 Color.Unspecified 无色哨兵与
 android.graphics.Color 全大写平台常量（如系统栏 TRANSPARENT）。
 颜色只引用语义令牌，压暗/阴影基色走 overlayBase 动态 alpha。
 描边借名拦截（Issue #578 片2）：.border/BorderStroke/HorizontalDivider
@@ -113,15 +112,14 @@ def color_scan(rel_path, text):
 
     先抹注释与字符串防误报，全文扫描容忍跨行/空格。禁：Color(...)
     构造、Compose 具名原始颜色 Color.<CamelCase>（Unspecified 除外）、
-    colorScheme.<角色> 直引（error 暂计例外，danger 片迁移后全禁）。
+    colorScheme.<角色> 直引（含 error，danger 片已全禁）。
     允许：Color.Unspecified 无色哨兵（计 color_unspecified）；
     android.graphics.Color 平台常量——全限定名，或文件 import
     android.graphics.Color 时的全大写常量（如系统栏 TRANSPARENT，
     计 android_color_const）。无 import 的全大写名与 Foo.Color.RED
     等限定名不放行，防借平台名漏检。
     """
-    bad, exempt = [], {"color_unspecified": 0, "android_color_const": 0,
-                       "color_scheme_error": 0}
+    bad, exempt = [], {"color_unspecified": 0, "android_color_const": 0}
     clean = strip_comments_strings(text)
     android_imported = bool(re.search(
         r"^\s*import\s+android\.graphics\.Color\s*$", clean, re.M))
@@ -155,11 +153,7 @@ def color_scan(rel_path, text):
         bad.append(f"{rel_path}:{line_of(m.start())} 原始颜色限定名 "
                    f"Color.{m.group(1)}，须走语义令牌")
     for m in re.finditer(r"colorScheme\s*\.\s*(\w+)", clean):
-        role = m.group(1)
-        if role == "error":
-            exempt["color_scheme_error"] += 1
-        else:
-            bad.append(f"{rel_path}:{line_of(m.start())} 直引 colorScheme.{role}，须走语义令牌")
+        bad.append(f"{rel_path}:{line_of(m.start())} 直引 colorScheme.{m.group(1)}，须走语义令牌")
     return bad, exempt
 
 def border_scan(rel_path, text):
@@ -200,8 +194,7 @@ def border_scan(rel_path, text):
 def audit(ui=UI):
     bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
                        "alpha_formula": 0, "copy_conditional": 0,
-                       "color_unspecified": 0, "android_color_const": 0,
-                       "color_scheme_error": 0}
+                       "color_unspecified": 0, "android_color_const": 0}
     for p in sorted(ui.rglob("*.kt")):
         if "ui/theme" in str(p):
             continue

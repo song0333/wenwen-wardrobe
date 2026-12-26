@@ -14,8 +14,8 @@ ui/theme 外裸 Color(...) 构造、Compose 具名原始颜色（Color.Black/Red
 MaterialTheme.colorScheme 直引判违规，先抹注释与字符串防误报；允许
 Color.Unspecified 无色哨兵 2 处、android.graphics.Color 全大写平台常量
 （系统栏 TRANSPARENT）2 处，分别计 color_unspecified 与
-android_color_const；colorScheme.error 7 处暂计 color_scheme_error
-例外，danger 片迁移到错误色语义后启用全禁。FanMenu 聚光压暗与弧盘阴影
+android_color_const；colorScheme.error 7 处当时暂计例外，
+danger 片迁移后已启用全禁（见下）。FanMenu 聚光压暗与弧盘阴影
 原 Color.Black.copy(alpha 动态) 2 处等值迁移新语义基色 overlayBase
 （亮暗纯黑、alpha 仍由调用点给，零视觉差异），不借 drawerScrim 名、
 不设永久豁免。自测 scripts/test-token-audit.py 覆盖禁项命中与允许项不误杀。
@@ -28,6 +28,12 @@ bottomBarBorder 只剩底栏自身 1 处组件专属，iconBackground 保留
 图标底/弱填充/渐变/图示。token-audit 新增描边借名拦截
 （括号配平枚举 .border/BorderStroke/Divider，底栏自身白名单），
 自测覆盖借名命中与合法描边不误杀。
+2026-12-26 #578 片3 danger 语义：新增 danger 等值承接迁移前
+MaterialTheme.colorScheme.error 实际值（tona 探针实测当前 BOM
+默认亮 #B3261E、暗 #F2B8B5），7 处删除类文字迁 colors.danger，
+Theme 映射 error=danger；对页面底/卡面对比度亮 6.54/6.00、
+暗 11.28/10.13，均不低于 4.5:1。审计 colorScheme 全禁
+（含 error），color_scheme_error 例外计数退役。
 
 ## 例外（不收，数值原样保留）
 

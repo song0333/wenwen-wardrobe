@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 语义层片3：danger 错误色语义（Issue #578）
+
+- 改了什么：新增颜色语义 danger，亮 #B3261E、暗 #F2B8B5，等值承接迁移前 MaterialTheme.colorScheme.error 实际渲染值（tona 探针实测当前 Compose BOM lightColorScheme/darkColorScheme 默认 error，非旧基线 #BA1A1A/#FFB4AB）；EditItemScreen 4 处、WardrobeLongPressPreview 2 处、WardrobeScreen 1 处删除类危险动作文字迁 colors.danger，三文件 MaterialTheme 导入随之删除；Theme 亮暗 colorScheme 映射 error=danger，弹层等 M3 组件错误色与令牌同源，errorContainer/onError 等角色不扩。对比度核查：对页面底/卡面亮 6.54/6.00、暗 11.28/10.13，均不低于 4.5:1，TokenTest 断言精确值与对比度，MaterialThemeScreenTest 断言 scheme.error 等于 danger。token-audit colorScheme 全禁（含 error），color_scheme_error 例外退役，自测同步；DESIGN-TOKENS/AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS 同步，镜像逐字一致；今日页指纹在截图零差异证明后刷新。
+- 为什么改：令牌层无错误色语义、7 处借 M3 error（Theme 注释自认暂缓）；codex 协调裁决命名 danger 且先实测实际值再等值承接，不新定色、不需用户另行裁决色值；用户 2026-12-26 改判 1.0 前四片串行。
+- 影响页面：编辑页删除菜单/确认弹窗、衣橱长按预览与单品删除文字颜色来源等值替换，零视觉差异；截图基准不重录，CI Screenshot tests 零阈值逐张把关。
+- 谁确认：用户 2026-12-26 改判 1.0 前四片串行合入不发版；codex 协调裁决加绑最终 head 终审。
+- 关联 PR：本 PR（Refs #578、Refs #575，不关闭原因：收尾片未做）。合入不发版。
+
 ## 2026-12-26 语义层片2：outline 描边语义与借名清零（Issue #578）
 
 - 改了什么：新增颜色语义 outlineSubtle（亮 #111111 10%、暗 #F3EDE4 20%，等值承接 bottomBarBorder）、outlineStrong（亮 #F0F0F0、暗 #2A241E，等值承接 iconBackground 描边值）、switchTrackOff（等值承接开关关态轨原借值）；45 处描边借名调用等值迁移（.border/BorderStroke 内 iconBackground 35 处迁 outlineStrong、bottomBarBorder 10 处迁 outlineSubtle，含跨行与条件分支），HorizontalDivider 与详情页 1dp 分隔线迁 outlineSubtle，详情页开关关态轨迁 switchTrackOff；bottomBarBorder 只剩底栏自身 1 处组件专属语义，iconBackground 保留图标底/弱填充/渐变/图示不迁移。token-audit 新增描边借名拦截（括号配平枚举 .border/BorderStroke/Divider 参数借旧名判违规，WenwenBottomBar 自身精确白名单），自测覆盖；TokenTest 断言三新档与原借值逐字段相等且两 outline 档互不相等；DESIGN-TOKENS/AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS 同步，docs/DesignTokens.kt 镜像逐字一致；今日页指纹随令牌输入变化在截图零差异证明后刷新。

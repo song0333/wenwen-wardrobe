@@ -52,6 +52,7 @@ class MaterialThemeScreenTest {
                 assertEquals(tokens.surface, scheme.surfaceTint)
                 assertEquals(tokens.primaryButton, scheme.primary)
                 assertEquals(tokens.pageBackground, scheme.background)
+                assertEquals(tokens.danger, scheme.error)
             }
         }
     }
