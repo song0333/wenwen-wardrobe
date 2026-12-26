@@ -4,7 +4,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,10 +42,10 @@ object WenwenTokens {
         val switchTrackOff: Color,      // 自定义开关关态轨（Issue #578）
         val textPrimary: Color,         // 主文字
         val textSecondary: Color,       // 次级文字
-        val primaryButton: Color,       // 主按钮底
+        val primaryButton: Color,       // 主按钮平涂兜底，等值 accent（渐变走 primaryBrush）
         val onPrimaryButton: Color,     // 主按钮文字
-        val accentCamel: Color,         // 强调色驼色
-        val accentPink: Color,          // 单一点缀色蜜桃粉，只用小面积
+        val accentCamel: Color,         // 图示固定色板驼色（非界面强调，片3 冻结）
+        val accentPink: Color,          // 旧名实心粉，等值 accent（亮片3/暗片4，片6 删）
         val danger: Color,              // 删除/错误危险动作文字色（Issue #578）
         val dangerContainer: Color,     // 危险提示容器底，M3 errorContainer 等值承接（Issue #610 片2）
         val onDangerContainer: Color,   // 危险提示容器上文字，M3 onErrorContainer 等值承接（Issue #610 片2）
@@ -52,95 +54,143 @@ object WenwenTokens {
         val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
         val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
-        val bottomBarPill: Color,       // 底栏滑动药丸，亮驼棕暗蜜桃半透明
+        val bottomBarPill: Color,       // 底栏滑动药丸，亮 accent 12% 暗蜜桃半透明（片5 定版）
         val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
-        val bottomBarAdd: Color,        // 底栏中间加号圆钮底，驼棕（Issue #291）
+        val bottomBarAdd: Color,        // 底栏加号平涂兜底，等值 accent（渐变走 addBrush）
         val onBottomBarAdd: Color,      // 加号本体，亮白暗奶油
         val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
         val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
         val overlayBase: Color,  // 浮层压暗/阴影基色，纯黑，alpha 由调用点动态给（Issue #578）
         val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
-        val chipSelected: Color,        // 分类胶囊选中底
-        val onChipSelected: Color,      // 分类胶囊选中文字
-        val stateSelected: Color,       // 单品状态胶囊选中底
-        val onStateSelected: Color,     // 单品状态胶囊选中文字
+        val chipSelected: Color,        // 分类胶囊选中底，等值 accentSoft（亮片3/暗片4）
+        val onChipSelected: Color,      // 分类胶囊选中文字，等值 accentStrong（亮片3/暗片4）
+        val stateSelected: Color,       // 单品状态胶囊选中底，等值 accentSoft（亮片3/暗片4）
+        val onStateSelected: Color,     // 单品状态胶囊选中文字，等值 accentStrong（亮片3/暗片4）
         val settingsCardSurface: Color, // 设置页卡面，亮白卡暗暖棕
         val settingsSegmentTrack: Color,// 设置页分段轨，亮米底暗暖棕
         val settingsSwitchThumb: Color, // 设置页开关钮，亮白暗奶油
         val imageBadgeBackground: Color, // 图片上页码/提示胶囊底，亮暗同值
         val onImageBadge: Color,        // 图片上页码/提示胶囊文字，亮暗同值
         val weatherCapsuleBackground: Color, // 今日天气胶囊底，亮暗同浅粉（Issue #401 第三组定版）
-        // 语义字段（Issue #609 片1，等值承接旧用途零视觉差异，换色归片3/片4）
-        val accent: Color,              // 大面积填充/实心图形/开关轨，等值驼色
-        val accentStrong: Color,        // 强调小字/小图标/光标，等值驼色
-        val accentSoft: Color,          // 浅底/胶囊托底，等值蜜桃粉
-        val onAccent: Color,            // accent 填充上前景，等值 onPrimaryButton 现值
-        val surfaceRaised: Color,       // 弹层容器，等值 surface
-        val surfaceMuted: Color,        // 图标托底，等值 iconBackground
-        val selectedWash: Color,        // 选中洗底，等值 surface
-        val aiStrip: Color,             // AI 理由条预备（现无条带消费者），等值 accentSoft
-        val selectedBorder: Color,      // 选中/封面描边，等值蜜桃粉
-        val shadowAccent: Color,        // spot/ambient 阴影基色，等值驼色
-        val primaryGradientStart: Color, // 主按钮渐变起预备（不启用渲染），等值 primaryButton
-        val primaryGradientEnd: Color,   // 主按钮渐变止预备（不启用渲染），等值 primaryButton
-        val addGradientStart: Color,     // 加号渐变起预备（不启用渲染），等值 bottomBarAdd
-        val addGradientEnd: Color,       // 加号渐变止预备（不启用渲染），等值 bottomBarAdd
-    )
+        // 语义字段（Issue #609 片1 新增；亮值片3 #611 换修正色板，暗值片4）
+        val accent: Color,              // 大面积填充/实心图形/开关轨
+        val accentStrong: Color,        // 强调小字/小图标/光标/选中字
+        val accentSoft: Color,          // 浅底/选中胶囊托底
+        val onAccent: Color,            // accent/渐变填充上前景（亮白字参考图口径）
+        val surfaceRaised: Color,       // 弹层容器
+        val surfaceMuted: Color,        // 图标托底/弱填充
+        val selectedWash: Color,        // 选中洗底
+        val aiStrip: Color,             // AI 理由条（现无条带消费者，预备）
+        val selectedBorder: Color,      // 选中/封面描边
+        val shadowAccent: Color,        // spot/ambient 阴影基色，等值 accent
+        val primaryGradientStart: Color, // 主按钮渐变起（片3 启用渲染）
+        val primaryGradientEnd: Color,   // 主按钮渐变止（片3 启用渲染）
+        val addGradientStart: Color,     // 加号渐变起（片3 启用渲染）
+        val addGradientEnd: Color,       // 加号渐变止（片3 启用渲染）
+    ) {
+        // 渐变渲染（Issue #611 片3）：组件内由起止色字段建 Brush，
+        // 横向与参考图横剖方向一致；暗色起止等值，渲染与平涂逐像素一致，
+        // 片4 换暗值后自动成渐变。alpha 供禁用态整体降透明。
+        fun primaryBrush(alpha: Float = 1f): Brush =
+            if (primaryGradientStart == primaryGradientEnd) {
+                // 起止等值（暗色片4 前）走实心路径，与平涂逐像素一致。
+                SolidColor(primaryGradientStart.copy(alpha = alpha))
+            } else {
+                Brush.horizontalGradient(
+                    listOf(
+                        primaryGradientStart.copy(alpha = alpha),
+                        primaryGradientEnd.copy(alpha = alpha),
+                    ),
+                )
+            }
+
+        fun addBrush(alpha: Float = 1f): Brush =
+            if (addGradientStart == addGradientEnd) {
+                SolidColor(addGradientStart.copy(alpha = alpha))
+            } else {
+                Brush.horizontalGradient(
+                    listOf(
+                        addGradientStart.copy(alpha = alpha),
+                        addGradientEnd.copy(alpha = alpha),
+                    ),
+                )
+            }
+    }
+
+    // 亮色单源别名（Issue #611 片3）：旧字段与语义字段共用同一色值
+    // 定义，不复制字面量；暗色旧值不动，字面迁移留片4/片6。
+    private val lightAccent = Color(0xFFFF8493)
+    private val lightAccentStrong = Color(0xFFD34E67)
+    private val lightAccentSoft = Color(0xFFFFE4E6)
+    private val lightSurfaceMuted = Color(0xFFF7F2F0)
 
     val lightColors = ColorTokens(
-        pageBackground = Color(0xFFFFFFFF),
-        surface = Color(0xFFF5F5F5),
-        iconBackground = Color(0xFFF0F0F0),
-        outlineSubtle = Color(0x1A111111),
-        outlineStrong = Color(0xFFF0F0F0),
+        pageBackground = Color(0xFFFEF4F5),
+        surface = Color(0xFFFFFFFF),
+        iconBackground = lightSurfaceMuted,
+        outlineSubtle = Color(0xFFEFE3E1),
+        outlineStrong = Color(0xFFE4D5D2),
         switchTrackOff = Color(0x1A111111),
-        textPrimary = Color(0xFF111111),
-        textSecondary = Color(0xFF6E6E6E),
-        primaryButton = Color(0xFF000000),
+        textPrimary = Color(0xFF1D1718),
+        textSecondary = Color(0xFF7D7370),
+        primaryButton = lightAccent,
         onPrimaryButton = Color(0xFFFFFFFF),
         accentCamel = Color(0xFFB98A5E),
-        accentPink = Color(0xFFF6B8C6),
-        danger = Color(0xFFB3261E),
+        accentPink = lightAccent,
+        danger = Color(0xFFC0392B),
         dangerContainer = Color(0xFFF9DEDC),
         onDangerContainer = Color(0xFF410E0B),
-        productCardBackground = Color(0xFFF5F5F5),
-        photoBackdrop = Color(0xFFF5F5F5),
+        productCardBackground = Color(0xFFFFFFFF),
+        photoBackdrop = Color(0xFFFBF6F3),
         bottomBarGlass = Color(0xCCFFFFFF),
         bottomBarBorder = Color(0x1A111111),
-        bottomBarUnselected = Color(0xFF6E6E6E),
-        bottomBarPill = Color(0x1FB98A5E),        // 驼棕 12%
-        bottomBarPillPressed = Color(0x2EB98A5E), // 驼棕 18%
-        bottomBarAdd = Color(0xFFB98A5E),
+        bottomBarUnselected = Color(0xFF7D7370),
+        bottomBarPill = Color(0x1FFF8493),        // accent 12%（片5 定版，未校准）
+        bottomBarPillPressed = Color(0x2EFF8493), // accent 18%（片5 定版，未校准）
+        bottomBarAdd = lightAccent,
         onBottomBarAdd = Color(0xFFFFFFFF),
         bottomBarAddBorder = Color(0xFFFFFFFF),
         drawerScrim = Color(0x52000000),
         overlayBase = Color(0xFF000000),
         bottomBarShadow = Color(0x0D000000),     // 黑 5%，8% 仍偏重再调淡（Issue #551）
-        chipSelected = Color(0xFF000000),
-        onChipSelected = Color(0xFFFFFFFF),
-        stateSelected = Color(0xFF000000),
-        onStateSelected = Color(0xFFFFFFFF),
+        chipSelected = lightAccentSoft,
+        onChipSelected = lightAccentStrong,
+        stateSelected = lightAccentSoft,
+        onStateSelected = lightAccentStrong,
         settingsCardSurface = Color(0xFFFFFFFF),
-        settingsSegmentTrack = Color(0xFFF3EEE6),
+        settingsSegmentTrack = lightSurfaceMuted,
         settingsSwitchThumb = Color(0xFFFFFFFF),
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
         weatherCapsuleBackground = Color(0xFFFCE4E9), // 蜜桃粉 38% 叠白，亮暗同值
-        accent = Color(0xFFB98A5E),
-        accentStrong = Color(0xFFB98A5E),
-        accentSoft = Color(0xFFF6B8C6),
+        accent = lightAccent,
+        accentStrong = lightAccentStrong,
+        accentSoft = lightAccentSoft,
         onAccent = Color(0xFFFFFFFF),
-        surfaceRaised = Color(0xFFF5F5F5),
-        surfaceMuted = Color(0xFFF0F0F0),
-        selectedWash = Color(0xFFF5F5F5),
-        aiStrip = Color(0xFFF6B8C6),
-        selectedBorder = Color(0xFFF6B8C6),
-        shadowAccent = Color(0xFFB98A5E),
-        primaryGradientStart = Color(0xFF000000),
-        primaryGradientEnd = Color(0xFF000000),
-        addGradientStart = Color(0xFFB98A5E),
-        addGradientEnd = Color(0xFFB98A5E),
+        surfaceRaised = Color(0xFFFFFFFF),
+        surfaceMuted = lightSurfaceMuted,
+        selectedWash = Color(0xFFFBECEB),
+        aiStrip = Color(0xFFFFE7EA),
+        selectedBorder = Color(0xFFF6A8B2),
+        shadowAccent = lightAccent,
+        primaryGradientStart = Color(0xFFFFA3AE),
+        primaryGradientEnd = Color(0xFFFF7A8A),
+        addGradientStart = Color(0xFFFFB6BF),
+        addGradientEnd = Color(0xFFFF93A2),
     )
+
+    // 图示固定色板（Issue #611 片3）：衣服图示/色块/粉底固定前景
+    // 不随亮暗主题变，原借 lightColors 字段，亮换色后会连带改暗图，
+    // 故冻结旧值独立成板，亮暗共用；不是界面语义令牌。
+    object IllustrationColors {
+        val ink = Color(0xFF111111)              // 原 light textPrimary
+        val gray = Color(0xFF6E6E6E)             // 原 light textSecondary
+        val pink = Color(0xFFF6B8C6)             // 原 light accentPink
+        val camel = Color(0xFFB98A5E)            // accentCamel 图示驼
+        val white = Color(0xFFFFFFFF)            // 原 light onPrimaryButton
+        val backdrop = Color(0xFFF0F0F0)         // 原 light iconBackground
+        val segment = Color(0xFFF3EEE6)          // 原 light settingsSegmentTrack
+    }
 
     val darkColors = ColorTokens(
         pageBackground = Color(0xFF100E0C),
@@ -640,6 +690,7 @@ object WenwenTokens {
         // 主按钮禁用只降底色 0.4，与整行禁用 disabled 0.45 分名；
         // 演示角标蜜桃粉浅染 0.35。
         const val disabledContainer: Float = 0.4f   // 主按钮禁用底色透明度，文字保持原色
+        const val transparentContainer: Float = 0f  // 渐变主按钮 M3 容器透明，Brush 在 modifier 层（Issue #611）
         const val demoBadgeBackground: Float = 0.35f // 演示角标蜜桃粉浅染底
         const val removeButtonBackground: Float = 0.35f // 收藏卡移除按钮蜜桃粉浅染底（Issue #486，与演示角标同值分名）
         // 单品详情透明度档（Issue #486 第三波 E2 第二片，零差异

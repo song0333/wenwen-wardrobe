@@ -312,7 +312,7 @@ fun WenwenBottomBar(
                 }
             }
         }
-        // 中间凸起加号：驼棕圆钮，顶边高出栏体 8dp。
+        // 中间凸起加号：渐变圆钮（Issue #611 片3），顶边高出栏体 8dp。
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -347,7 +347,7 @@ fun WenwenBottomBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(colors.bottomBarAdd)
+                    .background(colors.addBrush())
                     .border(WenwenTokens.BottomBar.ringBorderWidth, colors.bottomBarAddBorder, CircleShape),
             )
             Icon(

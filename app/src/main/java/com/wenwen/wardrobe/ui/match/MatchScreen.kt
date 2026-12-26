@@ -699,7 +699,7 @@ private fun MatchBuilderSection(
                     .fillMaxWidth()
                     .height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.primaryButton)
+                    .background(colors.primaryBrush())
                     .clickable {
                         val outfit = controller.currentTryOnOutfit()
                         if (outfit == null) {
@@ -1400,7 +1400,7 @@ private fun BandItemCard(
                     Icon(
                         painterResource(R.drawable.ic_lock),
                         contentDescription = null,
-                        tint = WenwenTokens.lightColors.textPrimary,
+                        tint = WenwenTokens.IllustrationColors.ink,
                         modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
                     )
                 }
@@ -1503,7 +1503,7 @@ private fun BandEmptyCard(
                 Icon(
                     painterResource(R.drawable.ic_lock),
                     contentDescription = null,
-                    tint = WenwenTokens.lightColors.textPrimary,
+                    tint = WenwenTokens.IllustrationColors.ink,
                     modifier = Modifier.size(WenwenTokens.Match.lockIconSize),
                 )
             }

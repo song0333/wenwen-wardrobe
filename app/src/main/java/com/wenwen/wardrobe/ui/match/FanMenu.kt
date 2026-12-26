@@ -833,7 +833,7 @@ private fun FanMenuOverlayContent(
                     contentDescription = null,
                     tint = lerp(
                         if (isLockedAction) colors.accentPink else colors.textPrimary,
-                        WenwenTokens.lightColors.textPrimary,
+                        WenwenTokens.IllustrationColors.ink,
                         cover,
                     ),
                     modifier = Modifier

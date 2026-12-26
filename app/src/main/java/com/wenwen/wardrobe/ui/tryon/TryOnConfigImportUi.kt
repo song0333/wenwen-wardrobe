@@ -221,7 +221,7 @@ private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().heightIn(min = WenwenTokens.TryOn.primaryButtonMin)
             .clip(WenwenTokens.Radius.cardLarge)
-            .background(if (enabled) colors.primaryButton else colors.surface)
+            .then(if (enabled) Modifier.background(colors.primaryBrush()) else Modifier.background(colors.surface))
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center,

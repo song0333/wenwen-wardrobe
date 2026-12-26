@@ -236,13 +236,13 @@ private fun StyleTagChip(tag: StyleTag) {
 /** 色块颜色只引用令牌。衣服颜色不随暗色变暗，统一取亮色令牌映射。 */
 @Composable
 private fun swatchColor(tier: Int): Color {
-    val photo = WenwenTokens.lightColors
+    val photo = WenwenTokens.IllustrationColors
     return when (tier) {
-        1 -> photo.settingsSegmentTrack
-        2 -> photo.textSecondary.copy(alpha = WenwenTokens.Alpha.styleTagChipAlpha)
-        3 -> photo.textPrimary
-        4 -> photo.accentPink
-        else -> photo.accentCamel
+        1 -> photo.segment
+        2 -> photo.gray.copy(alpha = WenwenTokens.Alpha.styleTagChipAlpha)
+        3 -> photo.ink
+        4 -> photo.pink
+        else -> photo.camel
     }
 }
 

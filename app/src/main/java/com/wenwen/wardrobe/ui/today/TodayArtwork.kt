@@ -11,13 +11,13 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /** 图示配色只引用令牌。照片区不随暗色变暗，亮暗共用同一套衣服颜色。 */
 internal fun garmentColor(tier: Int): Color {
-    val photo = WenwenTokens.lightColors
+    val photo = WenwenTokens.IllustrationColors
     return when (tier) {
-        1 -> photo.onPrimaryButton
-        2 -> photo.textSecondary
-        3 -> photo.textPrimary
-        4 -> photo.accentPink
-        else -> photo.accentCamel
+        1 -> photo.white
+        2 -> photo.gray
+        3 -> photo.ink
+        4 -> photo.pink
+        else -> photo.camel
     }
 }
 
@@ -26,10 +26,10 @@ internal fun garmentColor(tier: Int): Color {
  * 衣服颜色随当前套变化，换一套时大图和单品横条一起换。
  */
 internal fun DrawScope.drawTryOnFigure(outfit: TodayOutfit) {
-    val photo = WenwenTokens.lightColors
+    val photo = WenwenTokens.IllustrationColors
     val w = size.width
     val h = size.height
-    drawRect(photo.iconBackground, topLeft = Offset(0f, h * 0.84f), size = Size(w, h * 0.16f))
+    drawRect(photo.backdrop, topLeft = Offset(0f, h * 0.84f), size = Size(w, h * 0.16f))
     val coat = garmentColor(outfit.items[0].colorTier)
     val top = garmentColor(outfit.items[1].colorTier)
     val bottom = garmentColor(outfit.items[2].colorTier)
@@ -38,20 +38,20 @@ internal fun DrawScope.drawTryOnFigure(outfit: TodayOutfit) {
     val cx = w * 0.5f
     // 长发：两侧垂到肩下，中间留出脸
     drawRoundRect(
-        photo.textPrimary,
+        photo.ink,
         topLeft = Offset(cx - w * 0.105f, h * 0.06f),
         size = Size(w * 0.21f, h * 0.30f),
         cornerRadius = CornerRadius(w * 0.105f, w * 0.105f),
     )
     // 脸和脖子
-    drawCircle(photo.onPrimaryButton, radius = w * 0.062f, center = Offset(cx, h * 0.145f))
+    drawCircle(photo.white, radius = w * 0.062f, center = Offset(cx, h * 0.145f))
     drawCircle(
-        photo.accentPink.copy(alpha = 0.38f),
+        photo.pink.copy(alpha = 0.38f),
         radius = w * 0.062f,
         center = Offset(cx, h * 0.145f),
     )
     drawRect(
-        photo.accentPink.copy(alpha = 0.38f),
+        photo.pink.copy(alpha = 0.38f),
         topLeft = Offset(cx - w * 0.022f, h * 0.19f),
         size = Size(w * 0.044f, h * 0.05f),
     )
@@ -178,10 +178,10 @@ internal fun DrawScope.drawTryOnFigure(outfit: TodayOutfit) {
 
 /** 单品小图示。浅色衣服加描边，在浅底图卡上不消失。 */
 internal fun DrawScope.drawGarment(kind: GarmentKind, color: Color) {
-    val photo = WenwenTokens.lightColors
+    val photo = WenwenTokens.IllustrationColors
     val w = size.width
     val h = size.height
-    val outline = photo.textSecondary.copy(alpha = 0.45f)
+    val outline = photo.gray.copy(alpha = 0.45f)
     fun fill(path: Path) {
         drawPath(path, color)
         drawPath(path, outline, style = Stroke(width = 1.5f))

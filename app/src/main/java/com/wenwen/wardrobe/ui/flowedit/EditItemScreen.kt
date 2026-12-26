@@ -680,10 +680,10 @@ private fun EditHeaderAction(
     Box(
         modifier.height(WenwenTokens.EditItem.editHeaderActionHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .background(if (filled) colors.primaryButton else colors.surface)
+            .then(if (filled) Modifier.background(colors.primaryBrush()) else Modifier.background(colors.surface))
             .border(
                 1.dp,
-                if (filled) colors.primaryButton else colors.outlineStrong,
+                if (filled) colors.primaryGradientEnd else colors.outlineStrong,
                 WenwenTokens.Radius.capsule,
             )
             .clickable(role = Role.Button, onClick = onClick)

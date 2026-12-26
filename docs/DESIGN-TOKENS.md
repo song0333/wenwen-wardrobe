@@ -8,53 +8,53 @@
 
 | 令牌名 | 中文说明 | 亮色 | 暗色 | 用途 |
 |---|---|---|---|---|
-| pageBackground | 页面底 | #FFFFFF | #100E0C | 页面背景，系统栏后延伸 |
-| surface | 表面 | #F5F5F5 | #1E1A16 | 卡片、搜索框 |
-| iconBackground | 图标底 | #F0F0F0 | #2A241E | 图标托底 |
-| outlineSubtle | 通用发丝描边 | #111111 10% | #F3EDE4 20% | 卡片/输入发丝描边与分隔线（Issue #578 片2） |
-| outlineStrong | 通用描边 | #F0F0F0 | #2A241E | 卡片/输入/胶囊不透明描边（Issue #578 片2） |
+| pageBackground | 页面底 | #FEF4F5 | #100E0C | 页面背景，系统栏后延伸（亮片3 #611 修正粉底，暗片4） |
+| surface | 表面 | #FFFFFF | #1E1A16 | 卡片、搜索框（亮片3 白卡） |
+| iconBackground | 图标底 | #F7F2F0 | #2A241E | 图标托底，亮等值 surfaceMuted（片6 删旧名） |
+| outlineSubtle | 通用发丝描边 | #EFE3E1 | #F3EDE4 20% | 卡片/输入发丝描边与分隔线（#578 片2，亮片3 换修正值） |
+| outlineStrong | 通用描边 | #E4D5D2 | #2A241E | 卡片/输入/胶囊不透明描边（#578 片2，亮片3 换修正值） |
 | switchTrackOff | 开关关态轨 | #111111 10% | #F3EDE4 20% | 详情页自定义开关关态轨（Issue #578 片2） |
 | settingsCardSurface | 设置卡面 | #FFFFFF | #2A211B | 09 设置白卡/暖棕卡 |
-| settingsSegmentTrack | 设置分段轨 | #F3EEE6 | #3A3129 | 09 外观分段米底 |
+| settingsSegmentTrack | 设置分段轨 | #F7F2F0 | #3A3129 | 09 外观分段轨，亮等值 surfaceMuted |
 | settingsSwitchThumb | 设置开关钮 | #FFFFFF | #F0E6D6 | 09 蜜桃小开关钮 |
-| textPrimary | 主文字 | #111111 | #F3EDE4 | 标题正文 |
-| textSecondary | 次文字 | #6E6E6E | #A89C8D | 说明小字 |
-| primaryButton / onPrimaryButton | 主按钮底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 主按钮 |
-| accentCamel | 驼色 | #B98A5E | #B98A5E | 选中、大字图形 |
-| accentPink | 蜜桃粉强调 | #F6B8C6 | #F2A7B8 | 点缀、喜欢、AI 星光，只许装饰和选中形状 |
-| danger | 危险色 | #B3261E | #F2B8B5 | 删除/错误危险动作文字，等值承接原 M3 error（Issue #578 片3） |
+| textPrimary | 主文字 | #1D1718 | #F3EDE4 | 标题正文（亮片3） |
+| textSecondary | 次文字 | #7D7370 | #A89C8D | 说明小字（亮片3；对白卡 4.61、对粉页底 4.27 例外登记） |
+| primaryButton / onPrimaryButton | 主按钮底/字 | #FF8493 / #FFFFFF | #F0E6D6 / #100E0C | 主按钮平涂兜底等值 accent/onAccent，CTA 走 primaryGradient（亮白字 2.34 用户确认例外） |
+| accentCamel | 图示驼色 | #B98A5E | #B98A5E | 图示固定色板专用，非界面强调，片3 冻结 |
+| accentPink | 旧名实心粉 | #FF8493 | #F2A7B8 | 亮等值 accent（心/锁/开关轨/点缀），片6 删旧名 |
+| danger | 危险色 | #C0392B | #F2B8B5 | 删除/错误危险动作文字（#578 片3 语义，亮片3 换修正值） |
 | dangerContainer / onDangerContainer | 危险提示容器底/字 | #F9DEDC / #410E0B | #8C1D18 / #F9DEDC | M3 errorContainer/onErrorContainer 接线，等值承接基线 M3 默认实值（Issue #610 片2，换色归片3/片4） |
-| productCardBackground | 产品卡容器底 | #F5F5F5 | #2A241E | 大卡网格图框容器，暗色暖黑（Issue #369） |
-| photoBackdrop | 商品小图衬底 | #F5F5F5 | #EFE7DA | 宽高不超过 72dp 的小图框托住白色衣服，不用于大卡整行主图 |
+| productCardBackground | 产品卡容器底 | #FFFFFF | #2A241E | 大卡网格图框容器，暗色暖黑（#369，亮片3 白卡） |
+| photoBackdrop | 商品小图衬底 | #FBF6F3 | #EFE7DA | 宽高不超过 72dp 的小图框托住白色衣服，不用于大卡整行主图（亮片3 暖白） |
 | bottomBarGlass | 底栏毛玻璃底 | #FFFFFF 80% | #3A3129 80% | D2 悬浮底栏半透明底，暗色不黑 |
 | bottomBarBorder | 底栏边框 | #111111 10% | #F3EDE4 20% | 悬浮底栏细边框 |
 | bottomBarShadow | 底栏阴影 | #000000 5% | #000000 6% | 悬浮底栏手工阴影（Issue #145/#551，#578 片4 补表行） |
-| bottomBarUnselected | 底栏未选中 | #6E6E6E | #D3C2AC | 未选中图标文字，暗色浅驼不虚 |
-| bottomBarPill | 底栏药丸 | #B98A5E 12% | #F2A7B8 20% | 滑动药丸托底，亮驼棕暗蜜桃 |
-| bottomBarPillPressed | 底栏药丸按下 | #B98A5E 18% | #F2A7B8 26% | 按下态透明度加深一档 |
-| bottomBarAdd | 底栏加号圆钮 | #B98A5E | #B98A5E | 中间凸起加号驼棕底（Issue #291） |
+| bottomBarUnselected | 底栏未选中 | #7D7370 | #D3C2AC | 未选中图标文字，亮等值 textSecondary |
+| bottomBarPill | 底栏药丸 | #FF8493 12% | #F2A7B8 20% | 滑动药丸托底，亮 accent alpha 推导未校准，片5 定版 |
+| bottomBarPillPressed | 底栏药丸按下 | #FF8493 18% | #F2A7B8 26% | 按下态透明度加深一档，亮推导未校准片5 定版 |
+| bottomBarAdd | 底栏加号圆钮 | #FF8493 | #B98A5E | 中间凸起加号平涂兜底等值 accent，渲染走 addGradient（片3） |
 | onBottomBarAdd | 加号本体 | #FFFFFF | #F3EDE4 | 亮白暗奶油 |
 | bottomBarAddBorder | 加号描边 | #FFFFFF | #F3EDE4 | 隔开毛玻璃，暗色奶油环 |
 | drawerScrim | 抽屉遮罩 | #000000 32% | #000000 32% | 加号抽屉模态遮罩（Issue #291） |
 | overlayBase | 浮层压暗基色 | #000000 | #000000 | FanMenu 聚光压暗与弧盘阴影基色，alpha 由调用点动态给（Issue #578 片1） |
-| chipSelected / onChipSelected | 分类胶囊选中底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 分类和状态选中 |
-| stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
+| chipSelected / onChipSelected | 分类胶囊选中底/字 | #FFE4E6 / #D34E67 | #F0E6D6 / #100E0C | 分类选中，亮等值 accentSoft/accentStrong（选中字/胶囊 3.46 粗体标签例外） |
+| stateSelected / onStateSelected | 状态胶囊选中底/字 | #FFE4E6 / #D34E67 | #B98A5E / #100E0C | 单品四态选中，亮等值 accentSoft/accentStrong |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
 | weatherCapsuleBackground | 天气胶囊底 | #FCE4E9 | #FCE4E9 | 今日天气胶囊浅粉底亮暗同值，驼棕线两版一致（Issue #401） |
-| accent | 强调填充 | #B98A5E | #B98A5E | 大面积填充/实心图形/开关轨，等值驼色（Issue #609 片1，换色归片3/片4） |
-| accentStrong | 强调小字 | #B98A5E | #B98A5E | 强调小字/小图标/光标，等值驼色（Issue #609 片1） |
-| accentSoft | 强调浅底 | #F6B8C6 | #F2A7B8 | 浅底/胶囊托底，等值蜜桃粉（Issue #609 片1） |
-| onAccent | 强调填充前景 | #FFFFFF | #100E0C | accent 填充上前景，等值 onPrimaryButton 现值（Issue #609 片1） |
-| surfaceRaised | 弹层容器 | #F5F5F5 | #1E1A16 | 弹层/浮条容器，等值 surface（Issue #609 片1） |
-| surfaceMuted | 图标托底 | #F0F0F0 | #2A241E | 图标托底，等值 iconBackground（Issue #609 片1） |
-| selectedWash | 选中洗底 | #F5F5F5 | #1E1A16 | 选中选项行洗底，等值 surface（Issue #609 片1） |
-| aiStrip | AI 理由条 | #F6B8C6 | #F2A7B8 | 预备字段现无条带消费者，等值 accentSoft（Issue #609 片1） |
-| selectedBorder | 选中描边 | #F6B8C6 | #F2A7B8 | 选中/封面描边，等值蜜桃粉（Issue #609 片1） |
-| shadowAccent | 强调阴影基色 | #B98A5E | #B98A5E | spot/ambient 阴影，等值驼色（Issue #609 片1） |
-| primaryGradientStart / primaryGradientEnd | 主按钮渐变起止 | #000000 / #000000 | #F0E6D6 / #F0E6D6 | 预备字段不启用渲染，等值 primaryButton（Issue #609 片1） |
-| addGradientStart / addGradientEnd | 加号渐变起止 | #B98A5E / #B98A5E | #B98A5E / #B98A5E | 预备字段不启用渲染，等值 bottomBarAdd（Issue #609 片1） |
+| accent | 强调填充 | #FF8493 | #B98A5E | 大面积填充/实心图形/开关轨（#609 片1，亮片3 换修正主粉） |
+| accentStrong | 强调小字 | #D34E67 | #B98A5E | 强调小字/小图标/光标/选中字（亮片3） |
+| accentSoft | 强调浅底 | #FFE4E6 | #F2A7B8 | 浅底/选中胶囊托底（亮片3） |
+| onAccent | 强调填充前景 | #FFFFFF | #100E0C | accent/渐变上前景，亮白字参考图口径（2.34 例外） |
+| surfaceRaised | 弹层容器 | #FFFFFF | #1E1A16 | 弹层/浮条容器（亮片3 白，与 surface 同值靠阴影描边分层） |
+| surfaceMuted | 图标托底 | #F7F2F0 | #2A241E | 图标托底/弱填充（亮片3 暖灰） |
+| selectedWash | 选中洗底 | #FBECEB | #1E1A16 | 选中选项行洗底（亮片3） |
+| aiStrip | AI 理由条 | #FFE7EA | #F2A7B8 | 预备字段现无条带消费者（亮片3） |
+| selectedBorder | 选中描边 | #F6A8B2 | #F2A7B8 | 选中/封面描边（亮片3） |
+| shadowAccent | 强调阴影基色 | #FF8493 | #B98A5E | spot/ambient 阴影，亮等值 accent（推导未校准） |
+| primaryGradientStart / primaryGradientEnd | 主按钮渐变起止 | #FFA3AE / #FF7A8A | #F0E6D6 / #F0E6D6 | 主按钮横向渐变，片3 启用渲染；暗起止等值走实心路径零变化 |
+| addGradientStart / addGradientEnd | 加号渐变起止 | #FFB6BF / #FF93A2 | #B98A5E / #B98A5E | 加号横向渐变，片3 启用渲染；暗起止等值走实心路径零变化 |
 
-照片不随模式变暗。界面低饱和，颜色留给衣服。正文和次级文字对比度不低于 4.5:1，自动检查。
+照片不随模式变暗。亮色修正色板（Issue #611 片3，用户 2026-12-26 确认 #606 色卡）：粉页底、白卡、主粉渐变白字；暗色片4 前保持现值零变化。正文和次级文字对比度不低于 4.5:1 自动检查，例外逐对登记：亮主按钮白字/主粉 2.34、渐变深端 2.50、选中字/胶囊底 3.46（粗体标签）、次级字/粉页底 4.27，均为参考图原样观感用户确认口径，不假装达标。开关/天气胶囊/毛玻璃 alpha 无参考元素冻结现值未验证，底栏药丸 accent alpha 推导片5 定版。
 
 ## 字号
 

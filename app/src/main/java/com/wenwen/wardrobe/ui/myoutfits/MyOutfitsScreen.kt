@@ -324,7 +324,7 @@ private fun SegmentTab(
     val colors = LocalWenwenColors.current
     Box(
         modifier.height(WenwenTokens.Spacing.minTouchTarget).clip(WenwenTokens.Radius.capsule)
-            .background(if (selected) colors.primaryButton else colors.surface)
+            .background(if (selected) colors.chipSelected else colors.surface)
             .clickable { onClick() }
             .semantics {
                 role = Role.Tab
@@ -336,7 +336,7 @@ private fun SegmentTab(
         Text(
             label,
             style = WenwenTokens.Typography.body,
-            color = if (selected) colors.onPrimaryButton else colors.textSecondary,
+            color = if (selected) colors.onChipSelected else colors.textSecondary,
         )
     }
 }
@@ -693,7 +693,7 @@ private fun SavedOutfitOverlay(
                 Box(
                     Modifier.weight(1f).height(WenwenTokens.Size.secondaryButtonHeight)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.accentPink)
+                        .background(colors.primaryBrush())
                         .clickable { onTryOn() }
                         .semantics {
                             role = Role.Button

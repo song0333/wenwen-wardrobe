@@ -39,6 +39,7 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.tryon.TryOnPageStates
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import kotlinx.coroutines.delay
@@ -232,11 +233,29 @@ internal fun TryOnPrimaryButton(
             .fillMaxWidth()
             .height(WenwenTokens.Size.primaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .background(
-                if (action.enabled) {
-                    colors.accent
+            .then(
+                // 暗色旧底是 accent 平涂（驼），与 primaryGradient
+                // 奶油不同；片4 暗换色前暗走平涂保零变化，亮走渐变。
+                if (LocalWenwenDarkTheme.current) {
+                    Modifier.background(
+                        if (action.enabled) {
+                            colors.accent
+                        } else {
+                            colors.accent.copy(
+                                alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha,
+                            )
+                        },
+                    )
                 } else {
-                    colors.accent.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha)
+                    Modifier.background(
+                        colors.primaryBrush(
+                            alpha = if (action.enabled) {
+                                1f
+                            } else {
+                                WenwenTokens.Alpha.tryOnPrimaryButtonAlpha
+                            },
+                        ),
+                    )
                 },
             )
             .clickable(enabled = action.enabled) { onClick() }

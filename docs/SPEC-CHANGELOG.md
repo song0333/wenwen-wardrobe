@@ -1,5 +1,15 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 令牌606片3：亮色换修正色板与渐变启用（Issue #611）
+
+- 改了什么：lightColors 换 #606 确认修正色板（pageBackground #FEF4F5、surface/productCard/surfaceRaised #FFFFFF、surfaceMuted #F7F2F0、photoBackdrop #FBF6F3、selectedWash #FBECEB、textPrimary #1D1718、textSecondary #7D7370、accent #FF8493、primaryGradient #FFA3AE 到 #FF7A8A、addGradient #FFB6BF 到 #FF93A2、onAccent #FFFFFF、accentStrong #D34E67、accentSoft #FFE4E6、aiStrip #FFE7EA、outlineSubtle #EFE3E1、outlineStrong #E4D5D2、selectedBorder #F6A8B2、danger #C0392B），darkColors 52 字段全不动，TokenTest 全表锁定暗值。旧字段亮值单源等值指向语义字段（primaryButton/accentPink/bottomBarAdd/shadowAccent 等值 accent，chipSelected/stateSelected 等值 accentSoft，onChip/onState 等值 accentStrong，iconBackground/settingsSegmentTrack 等值 surfaceMuted，settingsCardSurface 等值 surface，bottomBarUnselected 等值 textSecondary），共用同一色值定义不复制字面量；暗色旧值与新语义不等值，调用点字面迁移留片4/片6，不为语义统一牺牲暗色零变化。accentCamel 只剩图示固定色板 2 处冻结。渐变启用渲染：ColorTokens.primaryBrush/addBrush 横向渐变，起止等值时走 SolidColor 实心路径（暗色片4 前与平涂逐像素一致）；CTA 逐处改渐变（共享 WenwenPrimaryButton、详情/录入/搭配/Muse 导入/试穿配置/试穿状态区主按钮/设置脚手架主按钮/洗牌试穿胶囊/编辑头部 filled/试穿全屏 filled/升级弹窗确认/心动试穿胶囊/底栏加号），徽标/锁角标/通知条/提示条/选中框保持平涂，MyOutfits 选中分段改 chipSelected/onChipSelected 口径（暗等值不变）。M3 primary 仍 primaryButton（亮现等值 accent，对话框按钮随亮换粉），secondary/tertiary 随 accentStrong/accentSoft 亮值，outline 未接线保持。
+- 冻结与未验证：switchTrackOff/settingsSwitchThumb/weatherCapsuleBackground/bottomBarGlass/Border/Shadow/drawerScrim/overlayBase/imageBadge/dangerContainer 对亮值不动（无参考元素或 alpha 未校准）；bottomBarPill/PillPressed 亮按 accent 12%/18% alpha 推导、shadowAccent 亮等值 accent、开关开态轨随 accentPink 变粉，均登记未验证，底栏最终口径片5 定版；surfaceRaised 与 surface 同为纯白，弹层层级靠阴影描边，真机看是否糊；渐变方向按参考图横剖、按下态未量测。bottomBarSolid 字段随片5 加，本片只登记亮值 #FFFFFF。
+- 对比度例外（如实标注不假装达标，用户 2026-12-26 确认参考图口径）：亮主字/页底 16.39、次级/白卡 4.61、danger/白卡 5.44 过 4.5；白字/主粉中位 2.34、/渐变深端 2.50、/渐变浅端约 1.89、选中字/白 4.15、选中字/胶囊底 3.46（粗体标签）、次级/粉页底 4.27、accentStrong/粉页底约 3.85 不达 4.5，TokenTest 与 ContrastTest 逐对断言实测数值。无障碍优先级最低口径不变（reduce-motion 保留）。
+- 为什么改：#606 旧版色值用户指「这个颜色不对」作废，修正色卡 2026-12-26 确认「按这个推进吧」；六片串行片3 先换亮色再布局，布局截图直接用新色。codex 方案评审裁决：暗渐变走实心路径、旧字段单源别名加暗全表锁定、心动试穿纳入 CTA、药丸推导须截图验证后合入、194 张基准口径以实查为准（#611 写 195，catalog/manifest/磁盘实查 194，PR 登记差异不补无效图）。
+- 影响页面：全部页面亮色（粉页底、白卡、粉渐变主按钮白字、软粉选中胶囊、浅粉加号）；暗色零变化，暗基准逐字节不变证明。截图基准 194 张逐张三分类（亮变/暗变/不变）附 PR，禁整体重录；数据结构、备份格式、外观偏好存储键不动。真机亮色主流程、主按钮白字观感、选中胶囊与 AI 条归 #467 点记，一加 Ace 2 Pro 抽检未验如实标注。
+- 谁确认：用户 2026-12-26 确认色卡按修正令牌推进并定版队列片3；codex 方案评审加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #611、Refs #606，不关闭母项原因：六片串行未完）。合入不发版。
+
 ## 2026-12-26 令牌606片2：M3 角色映射补全与 danger 接线收口（Issue #610）
 
 - 改了什么：Theme 映射抽为 internal 纯函数 wenwenColorScheme(dark)（Theme 与 TokenTest 同源），逐角色核消费者后等值接线，零视觉差异。消费者实查（基线 10bcd5de，app/src/main）：AlertDialog 25 处、TextButton 67 处、DropdownMenu 5 处、ModalBottomSheet 4 处（容器全显式 pageBackground、1 处显式 scrim）、OutlinedTextField 2 处（队列配置表单，含 isError 错误态）、BasicTextField 8 处（光标全显式）、Slider 1 处（拇指与轨道显式、刻度走默认）、CircularProgressIndicator 6 处全显式、Button 2 处与 OutlinedButton 1 处全显式、HorizontalDivider 1 处显式、Surface 1 处显式；Snackbar、FilledTonalButton、M3 Chip、FAB、NavigationBar、TabRow、SegmentedButton、DatePicker、NavigationDrawer、M3 Switch/Checkbox 均无调用（开关、胶囊、底栏自绘走令牌）。

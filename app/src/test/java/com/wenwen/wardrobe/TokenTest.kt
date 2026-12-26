@@ -54,29 +54,31 @@ class TokenTest {
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.green, 0.001f)
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.blue, 0.001f)
     }
-    @Test fun outlineTokensEqualBorrowedValues() {
-        // Issue #578 片2：outlineSubtle 等值承接 bottomBarBorder、
-        // outlineStrong 等值承接 iconBackground 描边值、
-        // switchTrackOff 等值承接开关轨原借值，零视觉差异；
-        // 两档值不同不并档，底栏专属 bottomBarBorder 保留。
-        assertEquals(WenwenTokens.lightColors.bottomBarBorder, WenwenTokens.lightColors.outlineSubtle)
+    @Test fun outlineTokensLightRecalibratedDarkKept() {
+        // Issue #611 片3：亮 outlineSubtle/Strong 换修正值
+        // #EFE3E1/#E4D5D2，与 bottomBarBorder/iconBackground
+        // 脱钩（玻璃边与图标底各走各的）；暗值不动仍等值原借值。
+        // switchTrackOff 亮暗冻结现值（无参考元素，登记未验证）。
+        fun argb(c: androidx.compose.ui.graphics.Color): Long =
+            (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
+                (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
+        assertEquals(0xFFEFE3E1L, argb(WenwenTokens.lightColors.outlineSubtle))
+        assertEquals(0xFFE4D5D2L, argb(WenwenTokens.lightColors.outlineStrong))
         assertEquals(WenwenTokens.darkColors.bottomBarBorder, WenwenTokens.darkColors.outlineSubtle)
-        assertEquals(WenwenTokens.lightColors.iconBackground, WenwenTokens.lightColors.outlineStrong)
         assertEquals(WenwenTokens.darkColors.iconBackground, WenwenTokens.darkColors.outlineStrong)
-        assertEquals(WenwenTokens.lightColors.outlineSubtle, WenwenTokens.lightColors.switchTrackOff)
+        assertEquals(0x1A111111L, argb(WenwenTokens.lightColors.switchTrackOff))
         assertEquals(WenwenTokens.darkColors.outlineSubtle, WenwenTokens.darkColors.switchTrackOff)
         assertTrue(WenwenTokens.lightColors.outlineSubtle != WenwenTokens.lightColors.outlineStrong)
         assertTrue(WenwenTokens.darkColors.outlineSubtle != WenwenTokens.darkColors.outlineStrong)
     }
     @Test fun dangerEqualsFormerM3ErrorAndContrastPasses() {
-        // Issue #578 片3：danger 等值承接迁移前 MaterialTheme
-        // colorScheme.error 实际渲染值（tona 探针实测当前 BOM
-        // lightColorScheme/darkColorScheme 默认 error），零视觉差异；
-        // 对页面底与卡面对比度均不低于 4.5:1。
+        // Issue #578 片3 danger 语义、#611 片3 亮换修正值
+        // #C0392B（暗 #F2B8B5 不动）；对页面底与卡面对比度
+        // 亮暗均不低于 4.5:1。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
             (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
                 (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
-        assertEquals(0xFFB3261EL, argb(WenwenTokens.lightColors.danger))
+        assertEquals(0xFFC0392BL, argb(WenwenTokens.lightColors.danger))
         assertEquals(0xFFF2B8B5L, argb(WenwenTokens.darkColors.danger))
         fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
             val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
@@ -87,25 +89,176 @@ class TokenTest {
             assertTrue(contrast(colors.danger, colors.surface) >= 4.5f)
         }
     }
-    @Test fun semanticAccentFieldsEqualLegacyValues() {
-        // Issue #609 片1：14 个语义字段等值承接旧用途，零视觉差异；
-        // 换色归片3/片4，onAccent 片1 等值 onPrimaryButton 现值
-        // （亮白/暗 #100E0C），未来值不在本片落码。
-        for (colors in listOf(WenwenTokens.lightColors, WenwenTokens.darkColors)) {
-            assertEquals(colors.accentCamel, colors.accent)
-            assertEquals(colors.accentCamel, colors.accentStrong)
-            assertEquals(colors.accentCamel, colors.shadowAccent)
-            assertEquals(colors.accentPink, colors.accentSoft)
-            assertEquals(colors.accentPink, colors.selectedBorder)
-            assertEquals(colors.accentPink, colors.aiStrip)
-            assertEquals(colors.onPrimaryButton, colors.onAccent)
-            assertEquals(colors.surface, colors.surfaceRaised)
-            assertEquals(colors.surface, colors.selectedWash)
-            assertEquals(colors.iconBackground, colors.surfaceMuted)
-            assertEquals(colors.primaryButton, colors.primaryGradientStart)
-            assertEquals(colors.primaryButton, colors.primaryGradientEnd)
-            assertEquals(colors.bottomBarAdd, colors.addGradientStart)
-            assertEquals(colors.bottomBarAdd, colors.addGradientEnd)
+    @Test fun lightPaletteRecalibratedAndDarkLocked() {
+        // Issue #611 片3：亮色换 #606 确认修正色板，旧字段亮值
+        // 单源等值指向语义字段（字面迁移留片4/片6）；暗色全表
+        // 锁定现值，任一暗值漂移即红，暗基准零变化的机器依据。
+        fun argb(c: androidx.compose.ui.graphics.Color): Long =
+            (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
+                (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
+        val light = WenwenTokens.lightColors
+        val expectedLight = mapOf(
+            "pageBackground" to 0xFFFEF4F5L, "surface" to 0xFFFFFFFFL,
+            "productCardBackground" to 0xFFFFFFFFL, "surfaceRaised" to 0xFFFFFFFFL,
+            "surfaceMuted" to 0xFFF7F2F0L, "photoBackdrop" to 0xFFFBF6F3L,
+            "selectedWash" to 0xFFFBECEBL, "textPrimary" to 0xFF1D1718L,
+            "textSecondary" to 0xFF7D7370L, "accent" to 0xFFFF8493L,
+            "primaryGradientStart" to 0xFFFFA3AEL, "primaryGradientEnd" to 0xFFFF7A8AL,
+            "addGradientStart" to 0xFFFFB6BFL, "addGradientEnd" to 0xFFFF93A2L,
+            "onAccent" to 0xFFFFFFFFL, "accentStrong" to 0xFFD34E67L,
+            "accentSoft" to 0xFFFFE4E6L, "aiStrip" to 0xFFFFE7EAL,
+            "outlineSubtle" to 0xFFEFE3E1L, "outlineStrong" to 0xFFE4D5D2L,
+            "selectedBorder" to 0xFFF6A8B2L, "danger" to 0xFFC0392BL,
+        )
+        val lightByName = mapOf(
+            "pageBackground" to light.pageBackground, "surface" to light.surface,
+            "productCardBackground" to light.productCardBackground,
+            "surfaceRaised" to light.surfaceRaised, "surfaceMuted" to light.surfaceMuted,
+            "photoBackdrop" to light.photoBackdrop, "selectedWash" to light.selectedWash,
+            "textPrimary" to light.textPrimary, "textSecondary" to light.textSecondary,
+            "accent" to light.accent, "primaryGradientStart" to light.primaryGradientStart,
+            "primaryGradientEnd" to light.primaryGradientEnd,
+            "addGradientStart" to light.addGradientStart,
+            "addGradientEnd" to light.addGradientEnd, "onAccent" to light.onAccent,
+            "accentStrong" to light.accentStrong, "accentSoft" to light.accentSoft,
+            "aiStrip" to light.aiStrip, "outlineSubtle" to light.outlineSubtle,
+            "outlineStrong" to light.outlineStrong, "selectedBorder" to light.selectedBorder,
+            "danger" to light.danger,
+        )
+        for ((name, value) in expectedLight) {
+            assertEquals(name, value, argb(lightByName.getValue(name)))
+        }
+        // 旧字段亮值单源等值关系（不留双源字面量）。
+        assertEquals(light.accent, light.primaryButton)
+        assertEquals(light.accent, light.accentPink)
+        assertEquals(light.accent, light.bottomBarAdd)
+        assertEquals(light.accent, light.shadowAccent)
+        assertEquals(light.onAccent, light.onPrimaryButton)
+        assertEquals(light.accentSoft, light.chipSelected)
+        assertEquals(light.accentSoft, light.stateSelected)
+        assertEquals(light.accentStrong, light.onChipSelected)
+        assertEquals(light.accentStrong, light.onStateSelected)
+        assertEquals(light.surfaceMuted, light.iconBackground)
+        assertEquals(light.surfaceMuted, light.settingsSegmentTrack)
+        assertEquals(light.surface, light.settingsCardSurface)
+        assertEquals(light.textSecondary, light.bottomBarUnselected)
+        // 冻结项亮值不动：开关、天气胶囊、毛玻璃、图示驼色。
+        assertEquals(0xFFFCE4E9L, argb(light.weatherCapsuleBackground))
+        assertEquals(0xCCFFFFFFL, argb(light.bottomBarGlass))
+        assertEquals(0xFFB98A5EL, argb(light.accentCamel))
+        // 对比度逐对（#606 实测口径）；白字例外如实断言数值不达标。
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
+            val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
+            return (hi + 0.05f) / (lo + 0.05f)
+        }
+        assertEquals(16.39f, contrast(light.textPrimary, light.pageBackground), 0.05f)
+        assertEquals(4.61f, contrast(light.textSecondary, light.surface), 0.05f)
+        assertEquals(4.15f, contrast(light.accentStrong, light.surface), 0.05f)
+        assertEquals(3.46f, contrast(light.accentStrong, light.accentSoft), 0.05f)
+        assertTrue(contrast(light.danger, light.surface) >= 4.5f)
+        assertEquals(2.34f, contrast(light.onAccent, light.accent), 0.05f)
+        assertEquals(2.50f, contrast(light.onAccent, light.primaryGradientEnd), 0.05f)
+        assertTrue(contrast(light.onAccent, light.accent) < 4.5f)
+        // 渐变渲染：亮走渐变、暗起止等值走实心（逐像素同平涂）。
+        assertTrue(light.primaryBrush() !is androidx.compose.ui.graphics.SolidColor)
+        assertTrue(light.addBrush() !is androidx.compose.ui.graphics.SolidColor)
+        assertTrue(WenwenTokens.darkColors.primaryBrush() is androidx.compose.ui.graphics.SolidColor)
+        assertTrue(WenwenTokens.darkColors.addBrush() is androidx.compose.ui.graphics.SolidColor)
+        // 暗色全表锁定（片4 前零变化）。
+        val dark = WenwenTokens.darkColors
+        val expectedDark = mapOf(
+            "pageBackground" to 0xFF100E0CL,
+            "surface" to 0xFF1E1A16L,
+            "iconBackground" to 0xFF2A241EL,
+            "outlineSubtle" to 0x33F3EDE4L,
+            "outlineStrong" to 0xFF2A241EL,
+            "switchTrackOff" to 0x33F3EDE4L,
+            "textPrimary" to 0xFFF3EDE4L,
+            "textSecondary" to 0xFFA89C8DL,
+            "primaryButton" to 0xFFF0E6D6L,
+            "onPrimaryButton" to 0xFF100E0CL,
+            "accentCamel" to 0xFFB98A5EL,
+            "accentPink" to 0xFFF2A7B8L,
+            "danger" to 0xFFF2B8B5L,
+            "dangerContainer" to 0xFF8C1D18L,
+            "onDangerContainer" to 0xFFF9DEDCL,
+            "productCardBackground" to 0xFF2A241EL,
+            "photoBackdrop" to 0xFFEFE7DAL,
+            "bottomBarGlass" to 0xCC3A3129L,
+            "bottomBarBorder" to 0x33F3EDE4L,
+            "bottomBarUnselected" to 0xFFD3C2ACL,
+            "bottomBarPill" to 0x33F2A7B8L,
+            "bottomBarPillPressed" to 0x42F2A7B8L,
+            "bottomBarAdd" to 0xFFB98A5EL,
+            "onBottomBarAdd" to 0xFFF3EDE4L,
+            "bottomBarAddBorder" to 0xFFF3EDE4L,
+            "drawerScrim" to 0x52000000L,
+            "overlayBase" to 0xFF000000L,
+            "bottomBarShadow" to 0x0F000000L,
+            "chipSelected" to 0xFFF0E6D6L,
+            "onChipSelected" to 0xFF100E0CL,
+            "stateSelected" to 0xFFB98A5EL,
+            "onStateSelected" to 0xFF100E0CL,
+            "settingsCardSurface" to 0xFF2A211BL,
+            "settingsSegmentTrack" to 0xFF3A3129L,
+            "settingsSwitchThumb" to 0xFFF0E6D6L,
+            "imageBadgeBackground" to 0x52000000L,
+            "onImageBadge" to 0xEBFFFFFFL,
+            "weatherCapsuleBackground" to 0xFFFCE4E9L,
+            "accent" to 0xFFB98A5EL,
+            "accentStrong" to 0xFFB98A5EL,
+            "accentSoft" to 0xFFF2A7B8L,
+            "onAccent" to 0xFF100E0CL,
+            "surfaceRaised" to 0xFF1E1A16L,
+            "surfaceMuted" to 0xFF2A241EL,
+            "selectedWash" to 0xFF1E1A16L,
+            "aiStrip" to 0xFFF2A7B8L,
+            "selectedBorder" to 0xFFF2A7B8L,
+            "shadowAccent" to 0xFFB98A5EL,
+            "primaryGradientStart" to 0xFFF0E6D6L,
+            "primaryGradientEnd" to 0xFFF0E6D6L,
+            "addGradientStart" to 0xFFB98A5EL,
+            "addGradientEnd" to 0xFFB98A5EL,
+        )
+        val darkByName = mapOf(
+            "pageBackground" to dark.pageBackground, "surface" to dark.surface,
+            "iconBackground" to dark.iconBackground, "outlineSubtle" to dark.outlineSubtle,
+            "outlineStrong" to dark.outlineStrong, "switchTrackOff" to dark.switchTrackOff,
+            "textPrimary" to dark.textPrimary, "textSecondary" to dark.textSecondary,
+            "primaryButton" to dark.primaryButton, "onPrimaryButton" to dark.onPrimaryButton,
+            "accentCamel" to dark.accentCamel, "accentPink" to dark.accentPink,
+            "danger" to dark.danger, "dangerContainer" to dark.dangerContainer,
+            "onDangerContainer" to dark.onDangerContainer,
+            "productCardBackground" to dark.productCardBackground,
+            "photoBackdrop" to dark.photoBackdrop, "bottomBarGlass" to dark.bottomBarGlass,
+            "bottomBarBorder" to dark.bottomBarBorder,
+            "bottomBarUnselected" to dark.bottomBarUnselected,
+            "bottomBarPill" to dark.bottomBarPill,
+            "bottomBarPillPressed" to dark.bottomBarPillPressed,
+            "bottomBarAdd" to dark.bottomBarAdd, "onBottomBarAdd" to dark.onBottomBarAdd,
+            "bottomBarAddBorder" to dark.bottomBarAddBorder, "drawerScrim" to dark.drawerScrim,
+            "overlayBase" to dark.overlayBase, "bottomBarShadow" to dark.bottomBarShadow,
+            "chipSelected" to dark.chipSelected, "onChipSelected" to dark.onChipSelected,
+            "stateSelected" to dark.stateSelected, "onStateSelected" to dark.onStateSelected,
+            "settingsCardSurface" to dark.settingsCardSurface,
+            "settingsSegmentTrack" to dark.settingsSegmentTrack,
+            "settingsSwitchThumb" to dark.settingsSwitchThumb,
+            "imageBadgeBackground" to dark.imageBadgeBackground,
+            "onImageBadge" to dark.onImageBadge,
+            "weatherCapsuleBackground" to dark.weatherCapsuleBackground,
+            "accent" to dark.accent, "accentStrong" to dark.accentStrong,
+            "accentSoft" to dark.accentSoft, "onAccent" to dark.onAccent,
+            "surfaceRaised" to dark.surfaceRaised, "surfaceMuted" to dark.surfaceMuted,
+            "selectedWash" to dark.selectedWash, "aiStrip" to dark.aiStrip,
+            "selectedBorder" to dark.selectedBorder, "shadowAccent" to dark.shadowAccent,
+            "primaryGradientStart" to dark.primaryGradientStart,
+            "primaryGradientEnd" to dark.primaryGradientEnd,
+            "addGradientStart" to dark.addGradientStart,
+            "addGradientEnd" to dark.addGradientEnd,
+        )
+        assertEquals(expectedDark.size, darkByName.size)
+        for ((name, value) in expectedDark) {
+            assertEquals(name, value, argb(darkByName.getValue(name)))
         }
     }
     @Test fun m3MappingAndDangerWiringEqualBaseline() {
