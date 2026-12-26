@@ -41,6 +41,7 @@ import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.ContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -359,10 +360,21 @@ fun ThemeSettingsScreen(
             },
         )
         SettingsRowGap()
-        // 底栏形态是说明，不是切换入口
+        // 底栏材质两行可选（Issue #613）：点选即时生效，默认贴底栏。
         SettingsCardRow(
-            title = "底栏形态",
-            description = "悬浮胶囊滑动药丸",
+            title = "贴底栏",
+            description = "实心底栏，选中项浅色胶囊",
+            showCheck = state.bottomBarStyle == BottomBarStyle.Solid,
+            selected = state.bottomBarStyle == BottomBarStyle.Solid,
+            onClick = { apply(controller.setBottomBarStyle(BottomBarStyle.Solid)) },
+        )
+        SettingsRowGap()
+        SettingsCardRow(
+            title = "悬浮胶囊",
+            description = "半透明，内容从下面透出",
+            showCheck = state.bottomBarStyle == BottomBarStyle.Glass,
+            selected = state.bottomBarStyle == BottomBarStyle.Glass,
+            onClick = { apply(controller.setBottomBarStyle(BottomBarStyle.Glass)) },
         )
         SettingsRowGap()
         SettingsCardRow(

@@ -22,6 +22,7 @@ import com.wenwen.wardrobe.ui.components.bottomBarSlotWidth
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertEquals
@@ -66,6 +67,38 @@ class BottomBarScreenTest {
         )
         val centerPillX = 329.dp / 2 - WenwenTokens.BottomBar.pillWidth / 2
         assertTrue(bottomBarPillAlpha(329.dp, centerPillX) < 0.2f)
+    }
+
+    @Test fun solidPillGeometryAndBothStylesRender() {
+        // 实心全宽 361 五槽 72.2，胶囊 62 宽中心对齐槽位中心。
+        assertEquals(72.2f, bottomBarSlotWidth(361.dp).value, 0.01f)
+        assertEquals(
+            5.1f,
+            bottomBarPillX(
+                361.dp, WenwenRoute.Today, WenwenTokens.BottomBar.solidPillWidth,
+            ).value,
+            0.01f,
+        )
+        // 两式都渲染四 Tab 与加号，语义一致（默认实心）。
+        for (style in BottomBarStyle.entries) {
+            composeRule.setContent {
+                WenwenWardrobeTheme(darkTheme = style == BottomBarStyle.Glass) {
+                    Box(Modifier.fillMaxSize()) {
+                        WenwenBottomBar(
+                            selectedTab = WenwenRoute.Match,
+                            onSelectTab = {},
+                            style = style,
+                            pendingCount = 3,
+                        )
+                    }
+                }
+            }
+            composeRule.onNodeWithContentDescription("搭配，已选中")
+                .assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(
+                "添加，按钮，打开录入菜单，3件待确认",
+            ).assertIsDisplayed()
+        }
     }
 
     @Test fun addDescriptionAndDrawerRows() {

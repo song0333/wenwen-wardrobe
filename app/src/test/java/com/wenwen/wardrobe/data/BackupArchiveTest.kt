@@ -400,6 +400,7 @@ class BackupArchiveTest {
             BackupSettings(reminderMinute = 60),
             BackupSettings(reminderHour = -1),
             BackupSettings(reminderMinute = -1),
+            BackupSettings(bottomBarStyle = "neon"),
         ).forEach { settings ->
             assertThrows(BackupException.Corrupt::class.java) {
                 BackupArchive.read(writePackage(settings = settings))
@@ -416,6 +417,14 @@ class BackupArchiveTest {
         assertEquals("dark", parsed.settings.appearance)
         assertEquals(23, parsed.settings.reminderHour)
         assertEquals(59, parsed.settings.reminderMinute)
+        // 底栏材质随备份走（Issue #613）；旧备份缺字段为 null，
+        // 恢复保留本机值（applySettings 只在非空时写偏好）。
+        val withStyle = BackupArchive.read(
+            writePackage(settings = BackupSettings(bottomBarStyle = "glass")),
+        )
+        assertEquals("glass", withStyle.settings.bottomBarStyle)
+        val legacy = BackupArchive.read(writePackage(settings = BackupSettings()))
+        assertEquals(null, legacy.settings.bottomBarStyle)
     }
 
     @Test

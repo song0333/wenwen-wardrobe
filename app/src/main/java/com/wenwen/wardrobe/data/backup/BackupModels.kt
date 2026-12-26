@@ -36,6 +36,8 @@ data class BackupSettings(
     val reduceMotionManual: Boolean = false,
     /** 内容字体缩放百分比（Issue #122）；旧备份缺字段为 null，恢复保留本机值。 */
     val contentFontScalePercent: Int? = null,
+    /** 底栏材质（Issue #613）：glass/solid；旧备份缺字段为 null，恢复保留本机值。 */
+    val bottomBarStyle: String? = null,
     val likedItemIds: Set<String> = emptySet(),
 )
 

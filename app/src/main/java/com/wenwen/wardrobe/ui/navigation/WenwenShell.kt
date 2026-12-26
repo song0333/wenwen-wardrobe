@@ -25,6 +25,7 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleController
 import com.wenwen.wardrobe.ui.shuffle.ShuffleScreen
 import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import java.io.File
 
@@ -42,6 +43,8 @@ fun WenwenShell(
     selectedTab: WenwenRoute,
     onSelectTab: (WenwenRoute) -> Unit,
     reduceMotion: Boolean = false,
+    /** 底栏材质（Issue #613）：默认实心贴底栏。 */
+    bottomBarStyle: BottomBarStyle = BottomBarStyle.Solid,
     /** 待确认真实件数；为空表示未知（读取失败），粉点与件数都不报。 */
     pendingCount: Int? = null,
     /** 抽屉入口接线，宿主进现有录入流程；预览与截图可不接。 */
@@ -89,6 +92,7 @@ fun WenwenShell(
             WenwenBottomBar(
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
+                style = bottomBarStyle,
                 reduceMotion = reduceMotion,
                 pendingCount = pendingCount,
                 addExpanded = addDrawerOpen,
@@ -148,6 +152,7 @@ fun TodayRouteContent(
     onAddEntry: (AddEntry) -> Unit = {},
     contentAlpha: Float = 1f,
     topNoticeController: TopNoticeController? = null,
+    bottomBarStyle: BottomBarStyle = BottomBarStyle.Solid,
 ) {
     // 底栏显隐与选中 Tab 在这里定死并进指纹，WenwenApp 接线改动
     // 不能改变今日页整屏图；改这里必触发今日页重截。
@@ -160,6 +165,7 @@ fun TodayRouteContent(
         onAddEntry = onAddEntry,
         contentAlpha = contentAlpha,
         topNoticeController = topNoticeController,
+        bottomBarStyle = bottomBarStyle,
     ) {
         ShuffleScreen(
             onBack = {}, // 根页无返回箭头，二级洗牌页才用

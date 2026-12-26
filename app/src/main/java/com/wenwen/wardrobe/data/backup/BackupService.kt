@@ -119,6 +119,8 @@ class BackupService(
         contentFontScalePercent = ContentFontScale.normalizePercent(
             settingsPrefs.getInt(KEY_CONTENT_FONT_SCALE, ContentFontScale.DEFAULT_PERCENT),
         ),
+        bottomBarStyle = settingsPrefs.getString(KEY_BOTTOM_BAR_STYLE, null)
+            ?.takeIf { it == "glass" || it == "solid" } ?: "solid",
         likedItemIds = likedPrefs.getStringSet(KEY_LIKED_IDS, emptySet())?.toSet()
             ?: emptySet(),
     )
@@ -488,6 +490,9 @@ class BackupService(
                 settings.contentFontScalePercent?.let {
                     putInt(KEY_CONTENT_FONT_SCALE, ContentFontScale.normalizePercent(it))
                 }
+                settings.bottomBarStyle?.let {
+                    putString(KEY_BOTTOM_BAR_STYLE, it)
+                }
             }
             .commit()
         likedPrefs.edit().putStringSet(KEY_LIKED_IDS, settings.likedItemIds).commit()
@@ -744,6 +749,7 @@ class BackupService(
         const val KEY_NOTIFY_BACKUP = "notify-backup"
         const val KEY_REDUCE_MOTION = "reduce-motion"
         const val KEY_CONTENT_FONT_SCALE = "content-font-scale-percent"
+        const val KEY_BOTTOM_BAR_STYLE = "bottom_bar_style"
         const val KEY_LIKED_IDS = "liked-ids"
         const val KEY_LAST_BACKUP_AT = "last-backup-at"
 
