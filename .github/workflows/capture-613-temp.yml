@@ -1,6 +1,8 @@
 name: Capture 613 temp
 on:
-  workflow_dispatch:
+  push:
+    branches: [feat/613-bottombar-solid]
+    paths: ['.github/workflows/capture-613-temp.yml', 'capture613.sh']
 permissions:
   contents: read
 jobs:
