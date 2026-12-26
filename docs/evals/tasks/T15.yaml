@@ -1,6 +1,6 @@
 id: "T15"
 version: 1
-title: "搭配五部位带长按扇形死区取消不误改"
+title: "搭配四部位带长按扇形死区取消不误改"
 suite: "regression"
 mode: "shadow"
 severity: "P2"
@@ -15,15 +15,15 @@ preconditions:
   - "全套串行先跑 flow01 清数据入库 6 件建立种子衣橱，单卡单独跑本 flow 前同样先跑 flow01，不依赖偶然残留状态"
   - "Maestro 无按住滑选手势，扇形四动作扇区判定由 MatchFan520Test 单测覆盖"
 steps:
-  - "进搭配页核对五部位带"
+  - "进搭配页核对四部位带与底部心动试穿"
   - "长按上衣单品触发扇形后死区松手取消"
-  - "核对锁定态与当前搭配件数"
-expected: "五部位带齐全，长按入口不崩，死区取消不误改锁定态"
+  - "核对锁定态与底部心动试穿入口"
+expected: "四部位带齐全无配饰带，长按入口不崩，死区取消不误改锁定态"
 assertions:
   - kind: "ui-bounds"
-    criterion: "Maestro 旅程判卷：横滑换件长按选动作与上衣未锁定状态可见"
+    criterion: "Maestro 旅程判卷：底部心动入口与上衣未锁定状态可见，无常驻手势小字"
   - kind: "ui-bounds"
-    criterion: "Maestro 旅程判卷：死区取消后上衣仍未锁定且当前搭配共 4 件（#597 新搭配四槽）"
+    criterion: "Maestro 旅程判卷：死区取消后上衣仍未锁定且试穿入口可见（#598 四槽布局）"
 evidence:
   - "Maestro JUnit 03-match-fanmenu.xml"
   - "搭配页界面状态"
@@ -55,6 +55,10 @@ failure_attribution:
   - "unknown"
 retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
 changelog:
+  - date: "2026-12-27"
+    change: "四带口径同步 #598：去配饰带与常驻小字，底部心动试穿断言"
+    reason: "Issue #598 四槽布局权重与底部心动试穿，Maestro flow03 同步"
+    confirmed_by: "marley"
   - date: "2026-12-27"
     change: "件数口径同步 #597：新搭配四槽共 4 件，五部位带片2 再改"
     reason: "Issue #597 去配饰规则，Maestro flow03 实测断言同步"

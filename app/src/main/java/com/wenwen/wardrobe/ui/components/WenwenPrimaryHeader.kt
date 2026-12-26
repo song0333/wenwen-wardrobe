@@ -23,7 +23,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
  * 一级共享 Header（Issue #401 方案 C 分层混合）：四根页共用。
- * 顶距 8、边距 16、标题 24sp 衬线 SemiBold 左对齐、副标题一行、
+ * 顶距 8、边距 16、标题 24sp 衬线 SemiBold 左对齐、副标题一行（可无）、
  * 右侧动作槽，总高 64（顶距 8 加内容 56）。几何与字号只引用
  * WenwenTokens.Header 与 Typography Header 档位，页面不手写数值。
  * 内容区边距保留各页契约；调用方给 Header 加
@@ -35,7 +35,7 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 @Composable
 fun WenwenPrimaryHeader(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     modifier: Modifier = Modifier,
     isDemo: Boolean = false,
     /** 今日页日期行粉点，保留既有标识；其余根页不传。 */
@@ -67,7 +67,9 @@ fun WenwenPrimaryHeader(
                 )
                 if (isDemo) DemoBadge()
             }
-            Row(
+            // 无副标题整行不组合不留空高（Issue #598 搭配页去常驻
+            // 手势小字）；其余根页传副标题口径不变。
+            if (!subtitle.isNullOrBlank()) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.badgeGap),
             ) {

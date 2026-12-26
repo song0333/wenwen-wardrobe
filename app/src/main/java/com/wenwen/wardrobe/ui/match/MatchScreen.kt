@@ -76,7 +76,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -119,17 +119,18 @@ private fun garmentBoxColor() =
     }
 
 /**
- * 03 搭配页（Issue #520 A 方案）：五部位带纵向排列（外套、上衣、
- * 下装、鞋、配饰），每带横滑换件，当前件居中大卡、相邻露边，
- * 末尾「不穿」虚线空位页；长按单品 420ms 半圆扇形弹出
- * 换一件、锁定、围绕它、不穿四动作，滑选高亮加轻震，
- * 松手执行，滑回中心死区取消，顶部部位扇形朝下防出屏。
- * 顶栏次级三图标：AI 补全（只填空位）、骰子洗牌未锁部位、
- * 收藏书签（保存收进次级）；底部只留一个主按钮「试穿这套」，
- * label 随真实试穿状态变脸、未查看红点保留（Issue #437/#438）。
+ * 03 搭配页（Issue #520 A 方案、#598 四槽布局）：四部位带纵向
+ * 排列（外套、上衣、下装、鞋，上衣下装带更高），每带横滑换件，
+ * 当前件居中大卡、相邻露边，末尾「不穿」虚线空位页；长按单品
+ * 420ms 半圆扇形弹出换一件、锁定、围绕它、不穿四动作，滑选
+ * 高亮加轻震，松手执行，滑回中心死区取消，顶部部位扇形朝下
+ * 防出屏。顶栏只留 AI 补全图标（只填空位），无副标题常驻手势
+ * 小字与首次轻提示；AI 理由有真实理由才显示一行、无理由整行
+ * 隐藏；底部心动描边按钮加试穿主按钮，心动即保存收藏动作，
+ * 试穿 label 随真实试穿状态变脸、未查看红点保留（#437/#438）。
  * 字号三档：标题 24、正文 15、说明 13（#524 全仓三档），顶栏走共享 Header。
  * 生产候选池只含 Room 未删除单品和真实照片（Issue #165），
- * 保存走宿主落库，成功回执才显示已保存，保存允许不满五件。
+ * 保存走宿主落库，成功回执才显示已保存，保存允许不满四件。
  */
 @Composable
 fun MatchScreen(
@@ -164,7 +165,7 @@ fun MatchScreen(
     onOpenTryOnEntry: (
         com.wenwen.wardrobe.ui.today.TodayOutfit, TryOnEntryState,
     ) -> Unit = { outfit, _ -> onOpenTryOn(outfit) },
-    /** 减少动效（Issue #348）：五带入场直接全显。 */
+    /** 减少动效（Issue #348）：四带入场直接全显。 */
     reduceMotion: Boolean = false,
 ) {
     val colors = LocalWenwenColors.current
@@ -176,10 +177,8 @@ fun MatchScreen(
     viewModel.version
     @Suppress("UNUSED_EXPRESSION")
     controller.revision
-    // 扇形菜单展开态（Issue #520）：页面级持有，overlay 盖全屏；
-    // 首次轻提示标志随保存态保留，首次长按成功后消失。
+    // 扇形菜单展开态（Issue #520）：页面级持有，overlay 盖全屏。
     var fanState by remember { mutableStateOf<FanMenuState?>(null) }
-    var fanHintSeen by rememberSaveable { mutableStateOf(false) }
     var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
 
     fun onSaveClick() {
@@ -287,8 +286,6 @@ fun MatchScreen(
     ) {
         MatchHeader(
             isDemo = isDemo,
-            favorited = controller.saveState is MatchSaveState.Saved,
-            canShuffle = controller.canShuffleUnlocked,
             onAiCompleteClick = {
                 if (viewModel.unfavoriting) {
                     viewModel.showNotice("正在收藏，稍等一下再补全。")
@@ -297,17 +294,6 @@ fun MatchScreen(
                 }
                 viewModel.bumpVersion()
             },
-            onShuffleClick = {
-                viewModel.showNotice(
-                    shuffleUnlockedNotice(
-                        controller,
-                        saving = viewModel.unfavoriting ||
-                            controller.saveState is MatchSaveState.Saving,
-                    ),
-                )
-                viewModel.bumpVersion()
-            },
-            onFavoriteClick = { onFavoriteClick() },
         )
         Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
         when (state) {
@@ -346,7 +332,8 @@ fun MatchScreen(
                         controller = controller,
                         isDemo = isDemo,
                         busy = viewModel.unfavoriting,
-                        fanHintSeen = fanHintSeen,
+                        favorited = controller.saveState is MatchSaveState.Saved,
+                        onHeartClick = { onFavoriteClick() },
                         rootSizePx = rootSizePx,
                         onNotice = { viewModel.showNotice(it); viewModel.bumpVersion() },
                         onFanStateChange = { next ->
@@ -361,7 +348,6 @@ fun MatchScreen(
                                 )
                             ) {
                                 fanState = next
-                                fanHintSeen = true
                             }
                         },
                         onFanClear = { sessionId ->
@@ -396,7 +382,8 @@ fun MatchScreen(
                     controller = controller,
                     isDemo = isDemo,
                     busy = viewModel.unfavoriting,
-                    fanHintSeen = fanHintSeen,
+                    favorited = controller.saveState is MatchSaveState.Saved,
+                    onHeartClick = { onFavoriteClick() },
                     rootSizePx = rootSizePx,
                     onNotice = { viewModel.showNotice(it); viewModel.bumpVersion() },
                     onFanStateChange = { next ->
@@ -409,7 +396,6 @@ fun MatchScreen(
                             fanSessionAccepts(current.sessionId, next.sessionId)
                         ) {
                             fanState = next
-                            fanHintSeen = true
                         }
                     },
                     onFanClear = { sessionId ->
@@ -448,23 +434,19 @@ fun MatchScreen(
 }
 
 /**
- * 搭配顶栏（Issue #520）：一级共享 Header，副标题说明横滑与
- * 长按；右上次级三图标 AI 补全、骰子洗牌未锁、收藏书签，
- * 图标视觉 24dp、热区 48x48dp、间距 8dp，收藏填充表示已收藏。
+ * 搭配顶栏（Issue #520 建、#598 收敛）：一级共享 Header 只留
+ * 标题与 AI 补全图标，无副标题常驻手势小字；洗牌图标与收藏
+ * 书签移除，心动保存移到底部描边按钮，洗牌能力保留待片3
+ * 整页上下滑接替。图标视觉 24dp、热区 48x48dp。
  */
 @Composable
 private fun MatchHeader(
     isDemo: Boolean,
-    favorited: Boolean,
-    canShuffle: Boolean,
     onAiCompleteClick: () -> Unit,
-    onShuffleClick: () -> Unit,
-    onFavoriteClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     WenwenPrimaryHeader(
         title = "搭配",
-        subtitle = "横滑换件，长按选动作",
         isDemo = isDemo,
     ) {
         HeaderIconButton(
@@ -472,29 +454,6 @@ private fun MatchHeader(
             description = "AI 补全，只填空位，不替换已选单品",
             tint = colors.textPrimary,
             onClick = onAiCompleteClick,
-        )
-        Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
-        HeaderIconButton(
-            iconRes = R.drawable.ic_replace,
-            description = if (canShuffle) {
-                "洗牌未锁部位，锁定的单品不动"
-            } else {
-                "洗牌未锁部位，暂不可用，都锁定或没有备选"
-            },
-            tint = colors.textPrimary,
-            dimmed = !canShuffle,
-            onClick = onShuffleClick,
-        )
-        Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
-        HeaderIconButton(
-            iconRes = if (favorited) {
-                R.drawable.ic_bookmark_filled
-            } else {
-                R.drawable.ic_bookmark
-            },
-            description = if (favorited) "取消收藏" else "收藏本套搭配",
-            tint = if (favorited) colors.accentPink else colors.textPrimary,
-            onClick = onFavoriteClick,
         )
     }
 }
@@ -504,7 +463,6 @@ private fun HeaderIconButton(
     iconRes: Int,
     description: String,
     tint: androidx.compose.ui.graphics.Color,
-    dimmed: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
@@ -518,24 +476,24 @@ private fun HeaderIconButton(
             painterResource(iconRes),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier
-                .size(WenwenTokens.Match.headerIconSize)
-                .alpha(if (dimmed) WenwenTokens.Alpha.disabled else 1f),
+            modifier = Modifier.size(WenwenTokens.Match.headerIconSize),
         )
     }
 }
 
 /**
- * 搭配构建区（Issue #520）：首次轻提示、五部位带、
- * 共几件摘要与底部唯一主按钮「试穿这套」。五带纵向滚动保留，
- * 361x800 首屏五带全露，140% 字体与小屏靠滚动不硬挤。
+ * 搭配构建区（Issue #520 建、#598 四槽）：AI 理由一行（有真实
+ * 理由才显示）、四部位带（上衣下装更高）与底部心动描边加试穿
+ * 主按钮。四带纵向滚动保留，361x800 首屏四带全露，140% 字体
+ * 与小屏靠滚动不硬挤；无共几件摘要，缺口由空带本身表达。
  */
 @Composable
 private fun MatchBuilderSection(
     controller: MatchController,
     isDemo: Boolean,
     busy: Boolean = false,
-    fanHintSeen: Boolean,
+    favorited: Boolean,
+    onHeartClick: () -> Unit,
     rootSizePx: IntSize,
     onNotice: (String?) -> Unit,
     onFanStateChange: (FanMenuState?) -> Unit,
@@ -554,7 +512,7 @@ private fun MatchBuilderSection(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
-    // 五行入场只在首次出现播（Issue #348）：返回页面不重播，
+    // 四带入场只在首次出现播（Issue #348）：返回页面不重播，
     // 标志随保存态保留；本次是否播在首帧锁存，不被标志翻转打断。
     var enteredOnce by rememberSaveable { mutableStateOf(false) }
     val animateEntrance = remember { !enteredOnce }
@@ -573,8 +531,6 @@ private fun MatchBuilderSection(
         onNotice(
             when (action) {
                 FanAction.REPLACE -> when {
-                    slot == MatchSlot.ACCESSORY ->
-                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先横滑或点按挑选。"
                     controller.rotate(slot) ->
                         "${slot.label}已换成${controller.itemOf(slot)?.name}。"
@@ -583,8 +539,6 @@ private fun MatchBuilderSection(
                 // 扇形与角标共用统一锁命令（Issue #550）。
                 FanAction.LOCK -> toggleMatchLockNotice(controller, slot)
                 FanAction.AROUND -> when {
-                    slot == MatchSlot.ACCESSORY ->
-                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先选一件再围绕它搭。"
                     else -> {
                         val outcome = controller.aroundSlot(slot)
@@ -602,8 +556,7 @@ private fun MatchBuilderSection(
                 FanAction.SKIP -> if (controller.clearSlot(slot)) {
                     "${slot.label}已留空，不穿这一件。"
                 } else {
-                    // 历史附加件清不掉不报假成功（Issue #597 终审 P1）。
-                    "包和配饰不进搭配页了，衣橱里照常能看。"
+                    "${slot.label}暂时留空不了，当前选择还在。"
                 }
             },
         )
@@ -616,18 +569,44 @@ private fun MatchBuilderSection(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = WenwenTokens.Spacing.compactGap),
         ) {
-            if (!fanHintSeen) {
-                Text(
-                    "长按单品滑选动作，横滑换件。",
-                    style = WenwenTokens.Typography.caption
-                        .scaledContent(LocalContentFontScale.current),
-                    color = colors.textSecondary,
+            // AI 理由一行（Issue #598）：有真实理由才显示胶囊行，
+            // 无理由整行不组合不留空高，不造假。
+            controller.aiReason?.let { reason ->
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = WenwenTokens.Spacing.compactGap),
-                )
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.aiStrip)
+                        .padding(
+                            horizontal = WenwenTokens.Spacing.contentGap,
+                            vertical = WenwenTokens.Spacing.compactGap,
+                        )
+                        .semantics {
+                            contentDescription = "AI 理由，$reason"
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        WenwenTokens.Spacing.inlineGap,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_ai_sparkle),
+                        contentDescription = null,
+                        tint = colors.accentPink,
+                        modifier = Modifier.size(WenwenTokens.Size.iconSmall),
+                    )
+                    Text(
+                        reason,
+                        style = WenwenTokens.Typography.caption
+                            .scaledContent(LocalContentFontScale.current),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
             }
-            matchDisplaySlots.forEachIndexed { index, slot ->
+            matchVisibleSlots.forEachIndexed { index, slot ->
                 SlotBand(
                     entranceIndex = index,
                     animateEntrance = animateEntrance,
@@ -655,36 +634,21 @@ private fun MatchBuilderSection(
                         }
                     },
                 )
-                if (index < matchDisplaySlots.lastIndex) {
+                if (index < matchVisibleSlots.lastIndex) {
                     Spacer(Modifier.height(WenwenTokens.Match.bandGap))
                 }
             }
         }
-        val missing = controller.emptySlots.filterNot {
-            controller.isExplicitEmpty(it) ||
-                (it == MatchSlot.TOP && controller.dressSelected)
-        }
-        Text(
-            "当前搭配共 ${controller.selectedCount} 件" +
-                if (missing.isEmpty()) {
-                    "，不满四件也能收藏"
-                } else {
-                    "，还空着" + missing.joinToString("、") { it.label }
-                },
-            style = WenwenTokens.Typography.caption
-                .scaledContent(LocalContentFontScale.current),
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = WenwenTokens.Spacing.inlineGap),
-        )
         val navigationBarBottom =
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val entryState = tryOnEntryFor(
             controller.currentTryOnOutfit()?.id,
             controller.selectedItemIds(),
         )
+        // 试穿只带可见四槽，语义件数同口径不含历史附加件（#598）。
+        val visibleSelectedCount = matchVisibleSlots.count {
+            controller.itemOf(it) != null
+        }
         val hasUnseenResult = tryOnUnseenFor(
             controller.currentTryOnOutfit()?.id,
             controller.selectedItemIds(),
@@ -700,9 +664,85 @@ private fun MatchBuilderSection(
                         WenwenTokens.Spacing.compactGap,
                 ),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(
+                    WenwenTokens.Spacing.cardGap,
+                ),
+            ) {
+            // 心动描边按钮（Issue #598）：即现有保存收藏动作，
+            // 已心动填充加实心心加已心动文字，不只靠颜色区分；
+            // 再点取消心动，状态机与顶栏书签时期完全一致。
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
+                    .height(WenwenTokens.Size.primaryButtonHeight)
+                    .clip(WenwenTokens.Radius.capsule)
+                    .background(
+                        if (favorited) colors.accentPink else colors.surface,
+                    )
+                    .then(
+                        if (favorited) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                WenwenTokens.Match.heartButtonBorderWidth,
+                                colors.selectedBorder,
+                                WenwenTokens.Radius.capsule,
+                            )
+                        },
+                    )
+                    .clickable { onHeartClick() }
+                    .semantics {
+                        role = Role.Button
+                        selected = favorited
+                        stateDescription = if (favorited) "已心动" else "未心动"
+                        contentDescription = when {
+                            saving -> "正在收藏，稍等一下"
+                            favorited -> "取消心动"
+                            else -> "心动本套搭配"
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        WenwenTokens.Spacing.inlineGap,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(
+                            if (favorited) {
+                                R.drawable.ic_like_filled
+                            } else {
+                                R.drawable.ic_like
+                            },
+                        ),
+                        contentDescription = null,
+                        tint = if (favorited) {
+                            colors.onPrimaryButton
+                        } else {
+                            colors.accentPink
+                        },
+                        modifier = Modifier.size(WenwenTokens.Size.iconMedium),
+                    )
+                    Text(
+                        if (favorited) "已心动" else "心动",
+                        style = WenwenTokens.Typography.bodyStrong
+                            .scaledContent(LocalContentFontScale.current),
+                        color = if (favorited) {
+                            colors.onPrimaryButton
+                        } else {
+                            colors.textPrimary
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
                     .height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.primaryBrush())
@@ -718,10 +758,10 @@ private fun MatchBuilderSection(
                         role = Role.Button
                         contentDescription = if (hasUnseenResult) {
                             "试穿图好了，未查看。${entryState.label}，" +
-                                "当前搭配共 ${controller.selectedCount} 件"
+                                "当前搭配共 $visibleSelectedCount 件"
                         } else {
                             "${entryState.label}，当前搭配共 " +
-                                "${controller.selectedCount} 件"
+                                "$visibleSelectedCount 件"
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -747,6 +787,7 @@ private fun MatchBuilderSection(
                     )
                 }
             }
+            }
             if (hasUnseenResult) {
                 Box(
                     modifier = Modifier
@@ -759,6 +800,19 @@ private fun MatchBuilderSection(
             }
         }
     }
+}
+
+/**
+ * 部位带卡高权重（Issue #598）：数值真源在 DesignTokens.Match
+ * 三档令牌，本函数只做槽位到令牌的映射，上衣下装最高、外套
+ * 次之、鞋最低；配饰不进搭配页，防御映射取鞋档不渲染。
+ */
+private fun bandCardHeightFor(slot: MatchSlot) = when (slot) {
+    MatchSlot.OUTERWEAR -> WenwenTokens.Match.bandCardHeightOuter
+    MatchSlot.TOP, MatchSlot.BOTTOM ->
+        WenwenTokens.Match.bandCardHeightTopBottom
+    MatchSlot.SHOES, MatchSlot.ACCESSORY ->
+        WenwenTokens.Match.bandCardHeightShoes
 }
 
 /** 部位带页面键：稳定单品 id 或不穿空位，不拿页号当业务选中态。 */
@@ -810,13 +864,7 @@ private fun SlotBand(
             it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
             controller.itemOf(MatchSlot.TOP) != null
     }
-    // 无历史附加件时配饰带按无候选呈现（Issue #597）：空态文案
-    // 「还没有配饰」，不落「不穿」页；有历史件保留候选预览。
-    val displayOptions = if (slot == MatchSlot.ACCESSORY && item == null) {
-        emptyList()
-    } else {
-        options
-    }
+    val displayOptions = options
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
         displayOptions.isEmpty() -> listOf(BandPage.Empty)
@@ -878,28 +926,20 @@ private fun SlotBand(
                 return@collect
             }
             if (saving || notApplicable) return@collect
-            // 配饰带横滑不换件不清历史件（Issue #597）：replace/clearSlot
-            // 拒绝后选中页不变，既有程序同步效应把 Pager 弹回选中页，
-            // 片1 视觉与基准不变，片2 整带去掉。
             when (val page = pages.getOrNull(settled)) {
                 is BandPage.Item -> {
-                    if (controller.itemOf(slot)?.id != page.item.id) {
-                        if (controller.replace(slot, page.item)) {
-                            onNotice("${slot.label}已换成${page.item.name}。")
-                        } else if (slot == MatchSlot.ACCESSORY) {
-                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
-                        }
+                    if (controller.itemOf(slot)?.id != page.item.id &&
+                        controller.replace(slot, page.item)
+                    ) {
+                        onNotice("${slot.label}已换成${page.item.name}。")
                     }
                 }
                 BandPage.Empty -> {
                     if (options.isNotEmpty() &&
-                        !controller.isExplicitEmpty(slot)
+                        !controller.isExplicitEmpty(slot) &&
+                        controller.clearSlot(slot)
                     ) {
-                        if (controller.clearSlot(slot)) {
-                            onNotice("${slot.label}已留空，不穿这一件。")
-                        } else if (slot == MatchSlot.ACCESSORY) {
-                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
-                        }
+                        onNotice("${slot.label}已留空，不穿这一件。")
                     }
                 }
                 null -> Unit
@@ -913,9 +953,7 @@ private fun SlotBand(
     )
     var bandRootOffset by remember(slot) { mutableStateOf(Offset.Zero) }
     var bandWidthPx by remember(slot) { mutableStateOf(0f) }
-    // 配饰历史附加件不长按扇形（Issue #597），锁角标仍可点按。
-    val fanEnabled = !saving && !notApplicable && item != null &&
-        slot != MatchSlot.ACCESSORY
+    val fanEnabled = !saving && !notApplicable && item != null
     // 长按等待环形进度（Issue #534）：旁观期手指处画环，
     // 超 slop/抬手立即撤下放行横竖滑，不消费手势。
     val fanScope = rememberCoroutineScope()
@@ -1004,7 +1042,7 @@ private fun SlotBand(
                             WenwenTokens.Match.bandLabelHeight.toPx() +
                             WenwenTokens.Spacing.tinyGap.toPx()
                         val cardHeightPx =
-                            WenwenTokens.Match.bandCardHeight.toPx()
+                            bandCardHeightFor(slot).toPx()
                         val cardWidthPx =
                             WenwenTokens.Match.bandCardWidth.toPx()
                         val anchorX = bandRootOffset.x + bandWidthPx / 2f
@@ -1267,7 +1305,7 @@ private fun BoxWithConstraintsBandPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(WenwenTokens.Match.bandCardHeight),
+                .height(bandCardHeightFor(slot)),
             contentPadding = PaddingValues(horizontal = sidePadding),
             pageSpacing = WenwenTokens.Spacing.cardGap,
             userScrollEnabled = !saving && !notApplicable && pages.size > 1,
@@ -1357,14 +1395,7 @@ private fun BandItemCard(
                     else -> "${slot.label}备选，${item.name}"
                 }
                 if (isCurrent) {
-                    // 配饰历史带读屏只留锁定动作（Issue #597 终审 P1），
-                    // 不暴露换件、围绕它、跳过等必然拒绝的动作。
-                    val actions = if (slot == MatchSlot.ACCESSORY) {
-                        listOf(FanAction.LOCK)
-                    } else {
-                        FanAction.entries
-                    }
-                    customActions = actions.map { action ->
+                    customActions = FanAction.entries.map { action ->
                         CustomAccessibilityAction(
                             action.displayLabel(locked),
                         ) {
@@ -1707,6 +1738,6 @@ private fun MatchDarkPreview() {
 @Composable
 private fun MatchEmptySlotPreview() {
     com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme(darkTheme = false) {
-        MatchDemoPreview(emptySlot = MatchSlot.ACCESSORY)
+        MatchDemoPreview(emptySlot = MatchSlot.SHOES)
     }
 }

@@ -33,7 +33,7 @@ class FlowSelectorHostScreenTest {
             WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
         }
         composeRule.onNodeWithContentDescription("搭配").performClick()
-        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
+        composeRule.onNodeWithText("心动").assertIsDisplayed()
     }
 
     @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
@@ -45,7 +45,7 @@ class FlowSelectorHostScreenTest {
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
         // 回到 03 且下装已更新
-        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
+        composeRule.onNodeWithText("心动").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("直筒牛仔裤").fetchSemanticsNodes().isNotEmpty(),
         )
@@ -61,15 +61,18 @@ class FlowSelectorHostScreenTest {
         composeRule.onNodeWithText("让 AI 挑一件").assertIsDisplayed()
     }
 
-    @Test fun diceShuffleUnlockedStaysOnMatchPage() {
+    @Test fun aiCompleteStaysOnMatchPage() {
         launchToMatch()
-        // Issue #520：骰子在本页洗牌未锁部位，不再跳洗牌页；
-        // 演示上衣已锁定，洗牌后仍是针织打底且留在搭配页。
+        // Issue #598：顶栏只留 AI 补全，洗牌图标已移除；
+        // 演示套已选齐，补全后仍留在搭配页且锁定上衣不动。
         composeRule
             .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品")
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("针织打底").assertIsDisplayed()
-        composeRule.onNodeWithText("横滑换件，长按选动作").assertIsDisplayed()
+        composeRule.onNodeWithText("心动").assertIsDisplayed()
     }
 }

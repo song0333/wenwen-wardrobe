@@ -80,7 +80,7 @@ class SystemBackScreenTest {
             WenwenWardrobeTheme(darkTheme = false) { WenwenApp(demoSession = true) }
         }
         composeRule.onNodeWithContentDescription("搭配").performClick()
-        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
+        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 4 件")
             .performClick()
         composeRule.onNodeWithContentDescription("就穿这套").assertExists()
         systemBack()
