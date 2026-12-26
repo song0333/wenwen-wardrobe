@@ -107,31 +107,54 @@ def is_copy_whitelisted(rel_path, base, args):
 def color_scan(rel_path, text):
     """SCAN-COLOR-01：返回 (违规列表, 例外计数 dict)。
 
-    先抹注释与字符串防误报。禁：Color(...) 构造、Compose 具名原始
-    颜色 Color.<CamelCase>（Unspecified 除外）、colorScheme.<角色>
-    直引（error 暂计例外，danger 片迁移后全禁）。
+    先抹注释与字符串防误报，全文扫描容忍跨行/空格。禁：Color(...)
+    构造、Compose 具名原始颜色 Color.<CamelCase>（Unspecified 除外）、
+    colorScheme.<角色> 直引（error 暂计例外，danger 片迁移后全禁）。
     允许：Color.Unspecified 无色哨兵（计 color_unspecified）；
-    android.graphics.Color 全大写平台常量如 TRANSPARENT
-    （计 android_color_const，非 Compose 颜色）。
+    android.graphics.Color 平台常量——全限定名，或文件 import
+    android.graphics.Color 时的全大写常量（如系统栏 TRANSPARENT，
+    计 android_color_const）。无 import 的全大写名与 Foo.Color.RED
+    等限定名不放行，防借平台名漏检。
     """
     bad, exempt = [], {"color_unspecified": 0, "android_color_const": 0,
                        "color_scheme_error": 0}
     clean = strip_comments_strings(text)
-    for i, line in enumerate(clean.splitlines(), 1):
-        if re.search(r"\bColor\s*\(", line):
-            bad.append(f"{rel_path}:{i} 裸 Color(...) 构造，须走语义令牌")
-        for name in re.findall(r"\bColor\.([A-Za-z_]\w*)", line):
-            if name == "Unspecified":
-                exempt["color_unspecified"] += 1
-            elif name.isupper():
-                exempt["android_color_const"] += 1
-            else:
-                bad.append(f"{rel_path}:{i} 原始颜色 Color.{name}，须走语义令牌")
-        for role in re.findall(r"colorScheme\.(\w+)", line):
-            if role == "error":
-                exempt["color_scheme_error"] += 1
-            else:
-                bad.append(f"{rel_path}:{i} 直引 colorScheme.{role}，须走语义令牌")
+    android_imported = bool(re.search(
+        r"^\s*import\s+android\.graphics\.Color\s*$", clean, re.M))
+    def line_of(pos):
+        return clean[:pos].count("\n") + 1
+    # 全限定平台常量先计数并抹除，避免与未限定扫描重复判定
+    chars = list(clean)
+    for m in re.finditer(r"android\s*\.\s*graphics\s*\.\s*Color\s*\.\s*([A-Z_]\w*)", clean):
+        if m.group(1).isupper():
+            exempt["android_color_const"] += 1
+        else:
+            bad.append(f"{rel_path}:{line_of(m.start())} 原始颜色 "
+                       f"android.graphics.Color.{m.group(1)}，须走语义令牌")
+        for k in range(m.start(), m.end()):
+            if chars[k] != "\n":
+                chars[k] = " "
+    clean = "".join(chars)
+    for m in re.finditer(r"(?<![\w.])Color\s*\(", clean):
+        bad.append(f"{rel_path}:{line_of(m.start())} 裸 Color(...) 构造，须走语义令牌")
+    for m in re.finditer(r"(?<![\w.])Color\s*\.\s*([A-Za-z_]\w*)", clean):
+        name = m.group(1)
+        if name == "Unspecified":
+            exempt["color_unspecified"] += 1
+        elif name.isupper() and android_imported:
+            exempt["android_color_const"] += 1
+        else:
+            bad.append(f"{rel_path}:{line_of(m.start())} 原始颜色 Color.{name}，须走语义令牌")
+    # 限定名原始颜色（Foo.Color.RED 等）同样禁；android 全限定已抹除
+    for m in re.finditer(r"[\w]+\s*\.\s*Color\s*\.\s*([A-Za-z_]\w*)", clean):
+        bad.append(f"{rel_path}:{line_of(m.start())} 原始颜色限定名 "
+                   f"Color.{m.group(1)}，须走语义令牌")
+    for m in re.finditer(r"colorScheme\s*\.\s*(\w+)", clean):
+        role = m.group(1)
+        if role == "error":
+            exempt["color_scheme_error"] += 1
+        else:
+            bad.append(f"{rel_path}:{line_of(m.start())} 直引 colorScheme.{role}，须走语义令牌")
     return bad, exempt
 
 def audit(ui=UI):
