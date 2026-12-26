@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 语义层片1：SCAN-COLOR-01 审计接线与 overlayBase 基色（Issue #578）
+
+- 改了什么：用户改判语义层 1.0 前四片串行（审计接线→border→danger→收尾，替代 1.0 后口径，语义层先于纯粉不变），与 codex 协调会话整体排查后本片落审计接线：token-audit.py 接线 SCAN-COLOR-01，ui/theme 外裸 Color(...) 构造、Compose 具名原始颜色、MaterialTheme.colorScheme 直引判违规（先抹注释与字符串；Color.Unspecified 哨兵 2 处与 android.graphics.Color 全大写平台常量 2 处计例外允许，colorScheme.error 7 处暂计例外待 danger 片迁移后全禁）；新增颜色语义 overlayBase（亮暗纯黑 #000000，alpha 由调用点动态给），FanMenu 聚光压暗与弧盘阴影 2 处 Color.Black.copy 等值迁移，零视觉差异；TokenTest 断言 overlayBase 亮暗纯黑不透明；自测覆盖禁项命中与允许项不误杀；AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS/DESIGN-TOKENS 同步，docs/DesignTokens.kt 镜像逐字一致。整体排查重数修正清单行级漏计：描边借名实际 45 调用、tint 共 75 处，写入 SEMANTIC-TOKEN-GAPS。
+- 为什么改：#578 原标记 1.0 后落码，用户 2026-12-26 决定直接在 1.0 前做完并与 codex 商量整体排查后串行合入；原始颜色无机器拦截时 FanMenu 2 处 Color.Black 已绕过令牌层，接线防回潮，基色语义化不借 drawerScrim 名、不设永久豁免（codex 协调裁决）。
+- 影响页面：搭配页 FanMenu 浮层压暗与弧盘阴影颜色来源等值替换，数值逐字段相等、零视觉差异；截图基准不重录，CI Screenshot tests 零阈值把关。审计口径影响全部页面新代码原始颜色回潮拦截。
+- 谁确认：用户 2026-12-26 改判 1.0 前四片串行合入不发版；codex 协调会话整体排查裁决加绑最终 head 终审。
+- 关联 PR：本 PR（Refs #578、Refs #575，不关闭原因：border/danger/收尾三片未做）。合入不发版。
+
 ## 2026-12-26 合并 E2E 冒烟与 Eval 任务卡：七条主流程旅程卡 T13-T19（Issue #593）
 
 - 改了什么：新增旅程卡 T13-T19 与 Maestro flow 01-07 一一对应（录入批量、推荐洗牌、搭配 FanMenu、试穿诚实失败、心动收藏、穿了记录、备份恢复），T01-T12 预期零改动；演示问题并入显式断言，T13 含 #565 跳过构成与结果四类与逐件入口、T19 含 #566 双向误选精确指引，每条断言标明 Maestro 旅程或 Gradle 单测判卷来源。schema environment.kind 新增 e2e-maestro 枚举，校验器加旅程卡脱钩硬规则（恰好一条编号对应 flow 加至少一个单测类）；运行器新增 e2e 适配器与 --e2e-junit 引用逐 flow JUnit（无结果 NOT_RUN、缺文件 NOT_RUN、坏 XML 或零 testcase BLOCKED），聚合修为 FAIL 大于 BLOCKED 大于 NOT_RUN 大于 FLAKY 大于 PASS，受影响映射补 e2e 路径。种子包扩为 6 件 ready 加 1 件缺必填加 1 件待核对，flow01 断言跳过明示后衣橱仍 6 件，flow07 补双向误选文案断言；fixture 登记 fx-e2e-seed6-01，docs/evals/README 加旅程覆盖矩阵与 e2e/README 互链。

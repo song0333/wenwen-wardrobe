@@ -1,9 +1,20 @@
 # 语义层缺口清单（只读核查，Issue #578）
 
-状态：1.0 前只读清单与审计规则草案，1.0 后落码。本文件不新增令牌、
-不改生产代码、不接线审计；落码按下方四片计划串行，每片单独 PR、
-绑最终 head 终审，语义层先于纯粉刷新（用户 2026-12-25 裁决）。
-母项 #575。本清单合入不关闭 #578，#578 保持 OPEN 标记 1.0 后落码。
+状态：用户 2026-12-26 改判语义层 1.0 前做完（替代 2026-12-25
+「1.0 后落码」口径，语义层先于纯粉不变，母项 #575）。与 codex
+协调会话整体排查后四片串行落码：审计接线→border→danger→收尾，
+每片单独 PR、绑最终 head 终审，合入不发版。片1 审计接线已落
+（SCAN-COLOR-01 接线、FanMenu 2 处 Color.Black 等值迁移新语义
+基色 overlayBase）；其余三片按下方计划推进，收尾片关闭 #578。
+整体排查重数（基线 80d006ef，括号配平调用点口径）修正行级漏计：
+描边借名实际 45 调用（.border/BorderStroke 内 iconBackground 35
+加 bottomBarBorder 10，另底栏自身 1 处名实相符；清单原行级 36
+漏跨行、条件分支与 BorderStroke）；tint=colors.X 共 75 处
+（清单 68 只计借文字/强调四类，另 onPrimaryButton 4、
+onBottomBarAdd 2、onChipSelected 1 为组件前景色名实相符）；
+colorScheme.* 主题外仅 error 7 处；Brush 渐变 4 处与
+SolidColor 光标 8 调用全用语义令牌色，copy(alpha=令牌) 39 处
+属语义色调 alpha，均不构成缺口。
 
 核查基线：origin/main 132a04b3（#590 合入后），2026-12-26 实测。
 计数口径：`app/src/main/java/com/wenwen/wardrobe` 全部 Kotlin 文件，
@@ -28,7 +39,7 @@
 （EditItemScreen 4 处、WardrobeLongPressPreview 2 处、
 WardrobeScreen 1 处），均为删除类危险动作文字色。
 `ui/theme/Theme.kt:54` 注释自认 error 等角色暂缓、令牌无错误色语义。
-落码方向（1.0 后 danger 片）：新增错误色语义令牌（亮暗取值须设计
+落码方向（danger 片）：新增错误色语义令牌（亮暗取值须设计
 依据与对比度核查，不在本清单定值），7 处迁移后审计禁页面直引
 colorScheme.error。无证据不扩：只加错误色一档，不顺带加
 warning/success 等无调用点语义。
@@ -43,7 +54,7 @@ bottomBarBorder 主题外共 14 处引用，仅 1 处在底栏组件
 名实不符。iconBackground 主题外共 56 处，其中描边 27 处、
 背景 13 处、其余条件色/图示绘制 16 处，同一令牌兼图标底、
 描边、弱填充三职。
-落码方向（1.0 后 border 片）：先逐处分类 36 处描边调用点
+落码方向（border 片）：先逐处分类 36 处描边调用点
 （发丝分隔、卡片描边、输入框描边是否同一语义），同一语义多页
 重复且现命名无法表达才新增描边语义令牌；等值迁移零视觉差异，
 截图基准不重录、CI 零阈值把关。分类未做完不预设令牌个数。
@@ -94,10 +105,12 @@ docs/AGENT-RULES.md 已登记 SCAN-COLOR-01（裸 Color(0x...)，
   禁项命中与允许项不误杀；基线违规须为 0 才启用拦截，
   存量 2 处 Color.Black 先迁移或登记例外再开闸。
 
-## 四片计划（1.0 后串行，语义层先于纯粉）
+## 四片计划（1.0 前串行，语义层先于纯粉，用户 2026-12-26 改判）
 
-1. 审计接线片：SCAN-COLOR-01 落 token-audit.py 加自测，
-   FanMenu 2 处 Color.Black 迁移或登记例外，基线 0 后开闸。
+1. 审计接线片（已落）：SCAN-COLOR-01 落 token-audit.py 加自测，
+   FanMenu 2 处 Color.Black 等值迁移 overlayBase（codex 裁决新增
+   语义基色，不借 drawerScrim、不设永久豁免），基线违规 0 开闸；
+   colorScheme 非 error 角色同步禁直引，error 暂计例外待 danger 片。
 2. border 片：36 处描边借名逐处分类，证据足够才新增描边语义，
    等值迁移，icon tint 68 处调用点清单同片出、是否新增另行裁决。
 3. danger 片：新增错误色语义令牌（设计取值加对比度核查），

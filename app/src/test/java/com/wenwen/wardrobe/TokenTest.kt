@@ -36,6 +36,20 @@ class TokenTest {
         assertEquals(64f, WenwenTokens.BottomBar.height.value)
         assertEquals(12f, WenwenTokens.BottomBar.bottomMargin.value)
     }
+    @Test fun overlayBaseIsPureBlackBothThemes() {
+        // Issue #578 片1：FanMenu 聚光压暗与弧盘阴影原用 Color.Black
+        // 动态 alpha，等值承接为 overlayBase 语义基色，零视觉差异；
+        // alpha 仍由调用点令牌/进度给，基色本身不透明纯黑。
+        assertEquals(1f, WenwenTokens.lightColors.overlayBase.alpha, 0.001f)
+        assertEquals(1f, WenwenTokens.darkColors.overlayBase.alpha, 0.001f)
+        assertEquals(
+            WenwenTokens.lightColors.overlayBase,
+            WenwenTokens.darkColors.overlayBase,
+        )
+        assertEquals(0f, WenwenTokens.lightColors.overlayBase.red, 0.001f)
+        assertEquals(0f, WenwenTokens.lightColors.overlayBase.green, 0.001f)
+        assertEquals(0f, WenwenTokens.lightColors.overlayBase.blue, 0.001f)
+    }
     @Test fun motionDurationsAreFiveTiers() {
         val tiers = setOf(
             WenwenTokens.Motion.durationFast, WenwenTokens.Motion.durationFeedback,

@@ -692,7 +692,7 @@ private fun FanMenuOverlayContent(
                     window.radiusPx * 0.45f,
                     state.direction,
                 )
-                fun tone(alpha: Float): Color = Color.Black.copy(
+                fun tone(alpha: Float): Color = colors.overlayBase.copy(
                     alpha = (alpha * strength).coerceIn(0f, 1f),
                 )
                 drawRect(
@@ -719,7 +719,7 @@ private fun FanMenuOverlayContent(
                     Size(revealRadius * 2f, revealRadius * 2f),
                 )
                 drawArc(
-                    color = Color.Black.copy(
+                    color = colors.overlayBase.copy(
                         alpha = WenwenTokens.Alpha.fanDialShadow * p,
                     ),
                     startAngle = Math.toDegrees(dialStart).toFloat(),

@@ -53,6 +53,7 @@ object WenwenTokens {
         val onBottomBarAdd: Color,      // 加号本体，亮白暗奶油
         val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
         val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
+        val overlayBase: Color,  // 浮层压暗/阴影基色，纯黑，alpha 由调用点动态给（Issue #578）
         val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
         val chipSelected: Color,        // 分类胶囊选中底
         val onChipSelected: Color,      // 分类胶囊选中文字
@@ -88,6 +89,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFFFFFFF),
         bottomBarAddBorder = Color(0xFFFFFFFF),
         drawerScrim = Color(0x52000000),
+        overlayBase = Color(0xFF000000),
         bottomBarShadow = Color(0x0D000000),     // 黑 5%，8% 仍偏重再调淡（Issue #551）
         chipSelected = Color(0xFF000000),
         onChipSelected = Color(0xFFFFFFFF),
@@ -123,6 +125,7 @@ object WenwenTokens {
         onBottomBarAdd = Color(0xFFF3EDE4),
         bottomBarAddBorder = Color(0xFFF3EDE4),
         drawerScrim = Color(0x52000000),
+        overlayBase = Color(0xFF000000),
         bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗色同步评估保留：暖黑底黑影本就弱，再淡失落地感（Issue #551）
         chipSelected = Color(0xFFF0E6D6),
         onChipSelected = Color(0xFF100E0C),

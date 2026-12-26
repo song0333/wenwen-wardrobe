@@ -7,6 +7,12 @@ docs/AGENT-RULES.md SCAN-COPY-01 括号配平跨行扫描页面
 只许状态条件字重（fontWeight = if ...）白名单 B 类保留。
 例外口径（docs/TOKEN-AUDIT.md）：1.dp 发丝线、0.dp、TodayArtwork 图示
 绘制 alpha、graphicsLayer alpha 公式不计违规；其余裸值判失败防回潮。
+SCAN-COLOR-01（Issue #578 片1 接线）：ui/theme 外禁裸 Color(...) 构造、
+Compose 具名原始颜色（Color.Black/Red 等）与 MaterialTheme.colorScheme
+直引（error 一档暂留 danger 片迁移后启用全禁，现计
+color_scheme_error 例外）；允许 Color.Unspecified 无色哨兵与
+android.graphics.Color 全大写平台常量（如系统栏 TRANSPARENT）。
+颜色只引用语义令牌，压暗/阴影基色走 overlayBase 动态 alpha。
 """
 import pathlib, re, sys
 
@@ -98,9 +104,41 @@ def is_copy_whitelisted(rel_path, base, args):
     norm = " ".join(args.split()).rstrip(",")
     return (rel_path, base, norm) in COPY_WHITELIST
 
+def color_scan(rel_path, text):
+    """SCAN-COLOR-01：返回 (违规列表, 例外计数 dict)。
+
+    先抹注释与字符串防误报。禁：Color(...) 构造、Compose 具名原始
+    颜色 Color.<CamelCase>（Unspecified 除外）、colorScheme.<角色>
+    直引（error 暂计例外，danger 片迁移后全禁）。
+    允许：Color.Unspecified 无色哨兵（计 color_unspecified）；
+    android.graphics.Color 全大写平台常量如 TRANSPARENT
+    （计 android_color_const，非 Compose 颜色）。
+    """
+    bad, exempt = [], {"color_unspecified": 0, "android_color_const": 0,
+                       "color_scheme_error": 0}
+    clean = strip_comments_strings(text)
+    for i, line in enumerate(clean.splitlines(), 1):
+        if re.search(r"\bColor\s*\(", line):
+            bad.append(f"{rel_path}:{i} 裸 Color(...) 构造，须走语义令牌")
+        for name in re.findall(r"\bColor\.([A-Za-z_]\w*)", line):
+            if name == "Unspecified":
+                exempt["color_unspecified"] += 1
+            elif name.isupper():
+                exempt["android_color_const"] += 1
+            else:
+                bad.append(f"{rel_path}:{i} 原始颜色 Color.{name}，须走语义令牌")
+        for role in re.findall(r"colorScheme\.(\w+)", line):
+            if role == "error":
+                exempt["color_scheme_error"] += 1
+            else:
+                bad.append(f"{rel_path}:{i} 直引 colorScheme.{role}，须走语义令牌")
+    return bad, exempt
+
 def audit(ui=UI):
     bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
-                       "alpha_formula": 0, "copy_conditional": 0}
+                       "alpha_formula": 0, "copy_conditional": 0,
+                       "color_unspecified": 0, "android_color_const": 0,
+                       "color_scheme_error": 0}
     for p in sorted(ui.rglob("*.kt")):
         if "ui/theme" in str(p):
             continue
@@ -118,6 +156,10 @@ def audit(ui=UI):
             if "graphicsLayer { alpha =" in line:
                 exempt["alpha_formula"] += 1
         rel = str(p.relative_to(UI))
+        color_bad, color_exempt = color_scan(str(p.relative_to(ROOT)), text)
+        bad += color_bad
+        for k, v in color_exempt.items():
+            exempt[k] += v
         for i, args, base in copy_args(text):
             if re.search(r"font(Size|Family)\s*=", args):
                 bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontSize/fontFamily) 须走令牌档")
