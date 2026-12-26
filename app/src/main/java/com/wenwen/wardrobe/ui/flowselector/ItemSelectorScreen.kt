@@ -505,7 +505,7 @@ private fun SelectorLockRow(
                 if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open,
             ),
             contentDescription = null,
-            tint = if (locked) colors.accentPink else colors.textSecondary,
+            tint = if (locked) colors.accent else colors.textSecondary,
             modifier = Modifier.size(WenwenTokens.Size.iconSmall),
         )
         Spacer(Modifier.size(WenwenTokens.Spacing.compactGap))
@@ -526,7 +526,7 @@ private fun SelectorLockRow(
             Text(
                 if (locked) "解锁" else "锁定",
                 style = WenwenTokens.Typography.captionStrong.scaledContent(LocalContentFontScale.current),
-                color = colors.accentPink,
+                color = colors.accent,
                 maxLines = 1,
             )
         }

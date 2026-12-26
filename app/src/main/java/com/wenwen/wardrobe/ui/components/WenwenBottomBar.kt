@@ -491,7 +491,7 @@ fun WenwenBottomBar(
                         )
                         .size(WenwenTokens.BottomBar.addDotSize)
                         .clip(CircleShape)
-                        .background(colors.accentPink)
+                        .background(colors.accent)
                         .border(
                             WenwenTokens.BottomBar.ringBorderWidth,
                             colors.pageBackground,

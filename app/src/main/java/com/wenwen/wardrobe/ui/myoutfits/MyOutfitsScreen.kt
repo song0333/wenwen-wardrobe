@@ -556,7 +556,7 @@ private fun SavedOutfitCard(
                     Icon(
                         painterResource(R.drawable.ic_like_filled),
                         contentDescription = null,
-                        tint = colors.accentPink,
+                        tint = colors.accent,
                         modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )
                 }
@@ -637,7 +637,7 @@ private fun SavedOutfitOverlay(
                         SavedOutfitSegment.Favorites -> "已收藏"
                         SavedOutfitSegment.Likes -> "已喜欢"
                     },
-                    tint = colors.accentPink,
+                    tint = colors.accent,
                     modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                 )
             }

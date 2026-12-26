@@ -159,3 +159,23 @@ switchTrackOff 1、danger 7。iconBackground 主题外余 21 处为
 | 粉底固定深色前景 | 3 | MatchScreen 锁角标 2、FanMenu 高亮图标 lerp 终点 1，accentPink 底上恒深色 |
 | 图片上固定白前景 | 3 | TryOnScreen 展开图标、人物照标签、演示徽标底，压在照片/徽标上恒白 |
 | 主按钮固定白字 | 2 | TryOnStatusZone 主按钮标签与副标题，按钮底恒定 |
+
+## 606 六片闭环登记（片6 #614，2026-12-27）
+
+#606 修正色板六片全落：片1 语义字段（#609/#615）、片2 M3/danger
+（#610/#616）、片3 亮换色（#611/#617）、片4 暗换色吸收 #600
+（#612/#618）、搭配 #597-599、片5 底栏双材质（#613/#622）、
+片6 收尾（#614 本 PR）。片6 删除旧名字段 accentCamel（main
+消费者 0，测试图示迁 IllustrationColors.camel 等值）、accentPink
+（main 40 处等值迁 accent）、iconBackground（main 15 处等值迁
+surfaceMuted）与零消费者 bottomBarAdd，颜色字段 58 档减为 54 档；
+primaryButton/onPrimaryButton、chip/stateSelected 对、
+bottomBarSolid 系为组件语义保留，单源等值指向语义字段。
+token-audit 新增旧名回潮全禁（含 theme 与测试）、accent 小字
+拦截（既有 4 处精确白名单）、镜像逐字校验；TokenTest 旧字段
+不存在反射断言加对比度逐对断言（surfaceMuted/accentSoft/
+selectedWash/aiStrip/surfaceRaised 上主字达标，次级字对浅底
+数值登记不达标，底栏栏体与 danger 容器逐对）。未验证清单转
+#467 真机：danger 暗 #F2B8B5、开关、天气胶囊冻结值、渐变
+方向与按下态、毛玻璃 alpha、accent 小字 4 处观感。本 PR
+Closes #614 并 Closes #606 母项，合入不发版。

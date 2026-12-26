@@ -473,7 +473,7 @@ fun FanPressRing(progress: Float, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(WenwenTokens.Match.fanPressRingSize)) {
         val inset = strokePx / 2f
         drawArc(
-            color = colors.iconBackground,
+            color = colors.surfaceMuted,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
@@ -482,7 +482,7 @@ fun FanPressRing(progress: Float, modifier: Modifier = Modifier) {
             style = Stroke(width = strokePx, cap = StrokeCap.Round),
         )
         drawArc(
-            color = colors.accentPink,
+            color = colors.accent,
             startAngle = -90f,
             sweepAngle = 360f * progress.coerceIn(0f, 1f),
             useCenter = false,
@@ -765,7 +765,7 @@ private fun FanMenuOverlayContent(
                             (sin(start) * revealRadius).toFloat(),
                         )
                         drawCircle(
-                            color = colors.accentPink.copy(
+                            color = colors.accent.copy(
                                 alpha = WenwenTokens.Alpha.fanIndicatorShadow *
                                     capsuleOpacity,
                             ),
@@ -773,13 +773,13 @@ private fun FanMenuOverlayContent(
                             center = point + Offset(0f, 2f),
                         )
                         drawCircle(
-                            color = colors.accentPink.copy(alpha = capsuleOpacity),
+                            color = colors.accent.copy(alpha = capsuleOpacity),
                             radius = width / 2f,
                             center = point,
                         )
                     } else {
                         drawArc(
-                            color = colors.accentPink.copy(
+                            color = colors.accent.copy(
                                 alpha = WenwenTokens.Alpha.fanIndicatorShadow *
                                     capsuleOpacity,
                             ),
@@ -791,7 +791,7 @@ private fun FanMenuOverlayContent(
                             style = Stroke(width = width, cap = StrokeCap.Round),
                         )
                         drawArc(
-                            color = colors.accentPink.copy(alpha = capsuleOpacity),
+                            color = colors.accent.copy(alpha = capsuleOpacity),
                             startAngle = Math.toDegrees(start).toFloat(),
                             sweepAngle = Math.toDegrees(sweep).toFloat(),
                             useCenter = false,
@@ -840,7 +840,7 @@ private fun FanMenuOverlayContent(
                     painterResource(action.iconRes(locked)),
                     contentDescription = null,
                     tint = lerp(
-                        if (isLockedAction) colors.accentPink else colors.textPrimary,
+                        if (isLockedAction) colors.accent else colors.textPrimary,
                         WenwenTokens.IllustrationColors.ink,
                         cover,
                     ),

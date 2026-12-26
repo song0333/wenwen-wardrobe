@@ -819,7 +819,7 @@ private fun MatchBuilderSection(
                     Icon(
                         painterResource(R.drawable.ic_ai_sparkle),
                         contentDescription = null,
-                        tint = colors.accentPink,
+                        tint = colors.accent,
                         modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                     )
                     Text(
@@ -911,7 +911,7 @@ private fun MatchBuilderSection(
                     .height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
-                        if (favorited) colors.accentPink else colors.surface,
+                        if (favorited) colors.accent else colors.surface,
                     )
                     .then(
                         if (favorited) {
@@ -955,7 +955,7 @@ private fun MatchBuilderSection(
                         tint = if (favorited) {
                             colors.onPrimaryButton
                         } else {
-                            colors.accentPink
+                            colors.accent
                         },
                         modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )
@@ -1026,7 +1026,7 @@ private fun MatchBuilderSection(
                         .align(Alignment.TopEnd)
                         .size(WenwenTokens.Match.unseenDotSize)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.accentPink)
+                        .background(colors.accent)
                         .clearAndSetSemantics {},
                 )
             }
@@ -1745,7 +1745,7 @@ private fun BandItemCard(
                         .padding(WenwenTokens.Spacing.compactGap)
                         .size(WenwenTokens.Match.lockBadgeSize)
                         .clip(CircleShape)
-                        .background(colors.accentPink)
+                        .background(colors.accent)
                         .clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1849,7 +1849,7 @@ private fun BandEmptyCard(
                     .padding(WenwenTokens.Spacing.compactGap)
                     .size(WenwenTokens.Match.lockBadgeSize)
                     .clip(CircleShape)
-                    .background(colors.accentPink)
+                    .background(colors.accent)
                     .clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) {

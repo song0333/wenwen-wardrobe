@@ -80,7 +80,7 @@ class TokenTest {
     }
     @Test fun outlineTokensRecalibratedBothThemes() {
         // Issue #611 片3 亮、#612 片4 暗 outlineSubtle/Strong
-        // 换修正值，与 bottomBarBorder/iconBackground 脱钩
+        // 换修正值，与 bottomBarBorder/surfaceMuted 脱钩
         // （玻璃边与图标底各走各的）。switchTrackOff 亮暗
         // 冻结现值（无参考元素，登记未验证）。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
@@ -115,8 +115,8 @@ class TokenTest {
     }
     @Test fun lightLockedAndDarkPaletteRecalibrated() {
         // Issue #611 片3 亮、#612 片4 暗换 #606 确认修正色板，
-        // 旧字段单源等值指向语义字段（旧名删除留片6）；亮色
-        // 修正表锁定防漂移，暗色 52 字段全表断言新值。
+        // 组件字段单源等值指向语义字段（旧名片6 #614 已删）；亮色
+        // 修正表锁定防漂移，暗色 54 字段全表断言新值。
         fun argb(c: androidx.compose.ui.graphics.Color): Long =
             (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
                 (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
@@ -152,24 +152,21 @@ class TokenTest {
         for ((name, value) in expectedLight) {
             assertEquals(name, value, argb(lightByName.getValue(name)))
         }
-        // 旧字段亮值单源等值关系（不留双源字面量）。
+        // 组件字段亮值单源等值关系（不留双源字面量，#614 收口）。
         assertEquals(light.accent, light.primaryButton)
-        assertEquals(light.accent, light.accentPink)
-        assertEquals(light.accent, light.bottomBarAdd)
         assertEquals(light.accent, light.shadowAccent)
         assertEquals(light.onAccent, light.onPrimaryButton)
         assertEquals(light.accentSoft, light.chipSelected)
         assertEquals(light.accentSoft, light.stateSelected)
         assertEquals(light.accentStrong, light.onChipSelected)
         assertEquals(light.accentStrong, light.onStateSelected)
-        assertEquals(light.surfaceMuted, light.iconBackground)
         assertEquals(light.surfaceMuted, light.settingsSegmentTrack)
         assertEquals(light.surface, light.settingsCardSurface)
         assertEquals(light.textSecondary, light.bottomBarUnselected)
-        // 冻结项亮值不动：开关、天气胶囊、毛玻璃、图示驼色。
+        // 冻结项亮值不动：开关、天气胶囊、毛玻璃、图示固定驼色。
         assertEquals(0xFFFCE4E9L, argb(light.weatherCapsuleBackground))
         assertEquals(0xCCFFFFFFL, argb(light.bottomBarGlass))
-        assertEquals(0xFFB98A5EL, argb(light.accentCamel))
+        assertEquals(0xFFB98A5EL, argb(WenwenTokens.IllustrationColors.camel))
         // 对比度逐对（#606 实测口径）；白字例外如实断言数值不达标。
         fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
             val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
@@ -198,10 +195,8 @@ class TokenTest {
         assertEquals(3.21f, contrast(darkC.onAccent, darkC.accent), 0.05f)
         assertEquals(3.43f, contrast(darkC.onAccent, darkC.primaryGradientEnd), 0.05f)
         assertTrue(contrast(darkC.onAccent, darkC.accent) < 4.5f)
-        // 旧字段暗值单源等值关系（不留双源字面量）。
+        // 组件字段暗值单源等值关系（不留双源字面量，#614 收口）。
         assertEquals(darkC.accent, darkC.primaryButton)
-        assertEquals(darkC.accent, darkC.accentPink)
-        assertEquals(darkC.accent, darkC.bottomBarAdd)
         assertEquals(darkC.accent, darkC.shadowAccent)
         assertEquals(darkC.onAccent, darkC.onPrimaryButton)
         assertEquals(darkC.onAccent, darkC.onBottomBarAdd)
@@ -210,17 +205,15 @@ class TokenTest {
         assertEquals(darkC.accentSoft, darkC.stateSelected)
         assertEquals(darkC.accentStrong, darkC.onChipSelected)
         assertEquals(darkC.accentStrong, darkC.onStateSelected)
-        assertEquals(darkC.surfaceMuted, darkC.iconBackground)
         assertEquals(darkC.surfaceMuted, darkC.settingsSegmentTrack)
         assertEquals(darkC.surface, darkC.settingsCardSurface)
         assertEquals(darkC.surface, darkC.productCardBackground)
         assertEquals(darkC.textSecondary, darkC.bottomBarUnselected)
-        // 暗色 52 字段全表（片4 修正值加冻结项）。
+        // 暗色 54 字段全表（片4 修正值加片5 实心栏，片6 删旧名后）。
         val dark = WenwenTokens.darkColors
         val expectedDark = mapOf(
             "pageBackground" to 0xFF28221DL,
             "surface" to 0xFF3B352FL,
-            "iconBackground" to 0xFF4A423AL,
             "outlineSubtle" to 0xFF4A423BL,
             "outlineStrong" to 0xFF5D534AL,
             "switchTrackOff" to 0x33F3EDE4L,
@@ -228,8 +221,6 @@ class TokenTest {
             "textSecondary" to 0xFFAEA196L,
             "primaryButton" to 0xFFCD7049L,
             "onPrimaryButton" to 0xFFFFF4E1L,
-            "accentCamel" to 0xFFB98A5EL,
-            "accentPink" to 0xFFCD7049L,
             "danger" to 0xFFF2B8B5L,
             "dangerContainer" to 0xFF8C1D18L,
             "onDangerContainer" to 0xFFF9DEDCL,
@@ -240,12 +231,17 @@ class TokenTest {
             "bottomBarUnselected" to 0xFFAEA196L,
             "bottomBarPill" to 0x33CD7049L,
             "bottomBarPillPressed" to 0x42CD7049L,
-            "bottomBarAdd" to 0xFFCD7049L,
             "onBottomBarAdd" to 0xFFFFF4E1L,
             "bottomBarAddBorder" to 0xFFFFF4E1L,
             "drawerScrim" to 0x52000000L,
             "overlayBase" to 0xFF000000L,
             "bottomBarShadow" to 0x0F000000L,
+            "bottomBarSolid" to 0xFF2A241EL,
+            "bottomBarSolidBorder" to 0xFF4A423BL,
+            "bottomBarSolidPill" to 0xFF533423L,
+            "bottomBarSolidPillPressed" to 0xFF63402BL,
+            "bottomBarSolidSelected" to 0xFFDE8F66L,
+            "bottomBarSolidUnselected" to 0xFFAEA196L,
             "chipSelected" to 0xFF533423L,
             "onChipSelected" to 0xFFDE8F66L,
             "stateSelected" to 0xFF533423L,
@@ -273,11 +269,10 @@ class TokenTest {
         )
         val darkByName = mapOf(
             "pageBackground" to dark.pageBackground, "surface" to dark.surface,
-            "iconBackground" to dark.iconBackground, "outlineSubtle" to dark.outlineSubtle,
+            "outlineSubtle" to dark.outlineSubtle,
             "outlineStrong" to dark.outlineStrong, "switchTrackOff" to dark.switchTrackOff,
             "textPrimary" to dark.textPrimary, "textSecondary" to dark.textSecondary,
             "primaryButton" to dark.primaryButton, "onPrimaryButton" to dark.onPrimaryButton,
-            "accentCamel" to dark.accentCamel, "accentPink" to dark.accentPink,
             "danger" to dark.danger, "dangerContainer" to dark.dangerContainer,
             "onDangerContainer" to dark.onDangerContainer,
             "productCardBackground" to dark.productCardBackground,
@@ -286,9 +281,15 @@ class TokenTest {
             "bottomBarUnselected" to dark.bottomBarUnselected,
             "bottomBarPill" to dark.bottomBarPill,
             "bottomBarPillPressed" to dark.bottomBarPillPressed,
-            "bottomBarAdd" to dark.bottomBarAdd, "onBottomBarAdd" to dark.onBottomBarAdd,
+            "onBottomBarAdd" to dark.onBottomBarAdd,
             "bottomBarAddBorder" to dark.bottomBarAddBorder, "drawerScrim" to dark.drawerScrim,
             "overlayBase" to dark.overlayBase, "bottomBarShadow" to dark.bottomBarShadow,
+            "bottomBarSolid" to dark.bottomBarSolid,
+            "bottomBarSolidBorder" to dark.bottomBarSolidBorder,
+            "bottomBarSolidPill" to dark.bottomBarSolidPill,
+            "bottomBarSolidPillPressed" to dark.bottomBarSolidPillPressed,
+            "bottomBarSolidSelected" to dark.bottomBarSolidSelected,
+            "bottomBarSolidUnselected" to dark.bottomBarSolidUnselected,
             "chipSelected" to dark.chipSelected, "onChipSelected" to dark.onChipSelected,
             "stateSelected" to dark.stateSelected, "onStateSelected" to dark.onStateSelected,
             "settingsCardSurface" to dark.settingsCardSurface,
@@ -311,6 +312,68 @@ class TokenTest {
         for ((name, value) in expectedDark) {
             assertEquals(name, value, argb(darkByName.getValue(name)))
         }
+    }
+    @Test fun legacyNamesGoneAndContrastPairsPerBackground() {
+        // Issue #614 片6：旧名字段不存在（反射枚举 ColorTokens
+        // 字段名，54 档），图示驼色走 IllustrationColors 固定板。
+        val names = WenwenTokens.ColorTokens::class.java.declaredFields
+            .filter { !it.name.contains("$") && it.name != "Companion" }
+            .map { it.name }.toSet()
+        assertEquals(54, names.size)
+        for (legacy in listOf("accentCamel", "accentPink", "iconBackground",
+            "bottomBarAdd", "accentSoftPressed")) {
+            assertTrue(legacy, legacy !in names)
+        }
+        // 对比度逐对（#614）：文字与实际底组合逐对断言实测值；
+        // 达 4.5 的组合另断言达标，不达的如实数值断言并登记
+        // 例外（参考图口径或次级字不上浅底），不降阈值假装。
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
+            val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
+            return (hi + 0.05f) / (lo + 0.05f)
+        }
+        val light = WenwenTokens.lightColors
+        val dark = WenwenTokens.darkColors
+        // 主字对各底：亮暗均达标。
+        for ((c, expected) in listOf(
+            light to listOf(15.92f, 14.72f, 15.40f, 15.04f, 17.68f),
+            dark to listOf(8.64f, 9.78f, 8.77f, 10.58f, 9.33f),
+        )) {
+            val backs = listOf(c.surfaceMuted, c.accentSoft, c.selectedWash,
+                c.aiStrip, c.surfaceRaised)
+            for ((back, value) in backs.zip(expected)) {
+                assertEquals(value, contrast(c.textPrimary, back), 0.05f)
+                assertTrue(contrast(c.textPrimary, back) >= 4.5f)
+            }
+            assertTrue(contrast(c.textPrimary, c.settingsSegmentTrack) >= 4.5f)
+            assertTrue(contrast(c.onDangerContainer, c.dangerContainer) >= 4.5f)
+            assertTrue(contrast(c.danger, c.surfaceMuted) >= 4.5f)
+        }
+        // 次级字对浅底不达 4.5：数值断言登记，次级字只上
+        // pageBackground/surface（亮页底 4.27 例外已断言）。
+        assertEquals(4.15f, contrast(light.textSecondary, light.surfaceMuted), 0.05f)
+        assertEquals(3.84f, contrast(light.textSecondary, light.accentSoft), 0.05f)
+        assertEquals(4.01f, contrast(light.textSecondary, light.selectedWash), 0.05f)
+        assertEquals(3.92f, contrast(light.textSecondary, light.aiStrip), 0.05f)
+        assertEquals(3.91f, contrast(dark.textSecondary, dark.surfaceMuted), 0.05f)
+        assertEquals(4.43f, contrast(dark.textSecondary, dark.accentSoft), 0.05f)
+        assertEquals(3.97f, contrast(dark.textSecondary, dark.selectedWash), 0.05f)
+        assertEquals(4.79f, contrast(dark.textSecondary, dark.aiStrip), 0.05f)
+        // 强调小字对各底与底栏栏体逐对。
+        assertEquals(3.85f, contrast(light.accentStrong, light.pageBackground), 0.05f)
+        assertEquals(3.62f, contrast(light.accentStrong, light.selectedWash), 0.05f)
+        assertEquals(3.53f, contrast(light.accentStrong, light.aiStrip), 0.05f)
+        assertEquals(6.15f, contrast(dark.accentStrong, dark.pageBackground), 0.05f)
+        assertEquals(3.92f, contrast(dark.accentStrong, dark.selectedWash), 0.05f)
+        assertEquals(4.73f, contrast(dark.accentStrong, dark.aiStrip), 0.05f)
+        assertEquals(4.15f, contrast(light.bottomBarSolidSelected, light.bottomBarSolid), 0.05f)
+        assertEquals(4.61f, contrast(light.bottomBarSolidUnselected, light.bottomBarSolid), 0.05f)
+        assertEquals(3.46f, contrast(light.bottomBarSolidSelected, light.bottomBarSolidPill), 0.05f)
+        assertEquals(6.01f, contrast(dark.bottomBarSolidSelected, dark.bottomBarSolid), 0.05f)
+        assertEquals(6.09f, contrast(dark.bottomBarSolidUnselected, dark.bottomBarSolid), 0.05f)
+        assertEquals(4.37f, contrast(dark.bottomBarSolidSelected, dark.bottomBarSolidPill), 0.05f)
+        // 天气胶囊无文字消费者（只有图标），不作文字对比度断言；
+        // 冻结浅粉暗协调性归 #467，未验证不写成达标。
+        assertEquals(light.weatherCapsuleBackground, dark.weatherCapsuleBackground)
     }
     @Test fun m3MappingAndDangerWiringEqualBaseline() {
         // Issue #610 片2：M3 映射逐角色核消费者后等值接线。

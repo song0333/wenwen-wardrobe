@@ -161,7 +161,7 @@ private fun StatusPill(text: String, active: Boolean) {
     val colors = LocalWenwenColors.current
     Row(
         Modifier.clip(WenwenTokens.Radius.smallSurface)
-            .background(if (active) colors.iconBackground else colors.surface)
+            .background(if (active) colors.surfaceMuted else colors.surface)
             .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -204,7 +204,7 @@ private fun NoticeBox(text: String) {
     val colors = LocalWenwenColors.current
     Box(
         Modifier.fillMaxWidth()
-            .background(colors.iconBackground, WenwenTokens.Radius.smallSurface)
+            .background(colors.surfaceMuted, WenwenTokens.Radius.smallSurface)
             .padding(WenwenTokens.Spacing.cardGap),
     ) {
         Text(

@@ -27,6 +27,7 @@ import com.wenwen.wardrobe.ui.components.PhotoResolver
 import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.SharedPhotoLoader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
 import org.junit.After
@@ -116,7 +117,7 @@ class AsyncPhotoScreenshotTest {
             Icon(
                 painterResource(R.drawable.ic_dress),
                 contentDescription = "照片暂不可用",
-                tint = colors.accentCamel,
+                tint = WenwenTokens.IllustrationColors.camel,
                 modifier = Modifier.size(40.dp),
             )
         }

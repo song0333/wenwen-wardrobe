@@ -10,7 +10,6 @@
 |---|---|---|---|---|
 | pageBackground | 页面底 | #FEF4F5 | #28221D | 页面背景，系统栏后延伸（亮片3 #611 粉底，暗片4 #612 暖棕黑） |
 | surface | 表面 | #FFFFFF | #3B352F | 卡片、搜索框（亮片3 白卡，暗片4 暖棕卡） |
-| iconBackground | 图标底 | #F7F2F0 | #4A423A | 图标托底，亮暗等值 surfaceMuted（片6 删旧名） |
 | outlineSubtle | 通用发丝描边 | #EFE3E1 | #4A423B | 卡片/输入发丝描边与分隔线（#578 片2，亮片3/暗片4 换修正值） |
 | outlineStrong | 通用描边 | #E4D5D2 | #5D534A | 卡片/输入/胶囊不透明描边（#578 片2，亮片3/暗片4 换修正值） |
 | switchTrackOff | 开关关态轨 | #111111 10% | #F3EDE4 20% | 详情页自定义开关关态轨（Issue #578 片2） |
@@ -20,8 +19,6 @@
 | textPrimary | 主文字 | #1D1718 | #F7EFE3 | 标题正文（亮片3/暗片4） |
 | textSecondary | 次文字 | #7D7370 | #AEA196 | 说明小字（亮对白卡 4.61/粉页底 4.27 例外；暗对卡 4.80） |
 | primaryButton / onPrimaryButton | 主按钮底/字 | #FF8493 / #FFFFFF | #CD7049 / #FFF4E1 | 主按钮平涂兜底等值 accent/onAccent，CTA 走 primaryGradient（亮白字 2.34、暗奶油字 3.21 用户确认例外） |
-| accentCamel | 图示驼色 | #B98A5E | #B98A5E | 图示固定色板专用，非界面强调，片3 冻结 |
-| accentPink | 旧名实心粉 | #FF8493 | #CD7049 | 亮暗等值 accent（心/锁/开关轨/点缀），片6 删旧名 |
 | danger | 危险色 | #C0392B | #F2B8B5 | 删除/错误危险动作文字（亮片3 修正值；暗不变，参考图无此元素未验证） |
 | dangerContainer / onDangerContainer | 危险提示容器底/字 | #F9DEDC / #410E0B | #8C1D18 / #F9DEDC | M3 errorContainer/onErrorContainer 接线，冻结等值承接基线 M3 默认实值（#610 片2） |
 | productCardBackground | 产品卡容器底 | #FFFFFF | #3B352F | 大卡网格图框容器，等值 surface（#369，亮片3/暗片4） |
@@ -32,7 +29,6 @@
 | bottomBarUnselected | 底栏未选中 | #7D7370 | #AEA196 | 未选中图标文字，亮暗等值 textSecondary |
 | bottomBarPill | 底栏药丸 | #FF8493 12% | #CD7049 20% | 滑动药丸托底，accent alpha 推导未校准，片5 定版 |
 | bottomBarPillPressed | 底栏药丸按下 | #FF8493 18% | #CD7049 26% | 按下态透明度加深一档，accent alpha 推导未校准片5 定版 |
-| bottomBarAdd | 底栏加号圆钮 | #FF8493 | #CD7049 | 中间凸起加号平涂兜底等值 accent，渲染走 addGradient（片3 亮/片4 暗） |
 | onBottomBarAdd | 加号本体 | #FFFFFF | #FFF4E1 | 亮白暗奶油，等值 onAccent |
 | bottomBarAddBorder | 加号描边 | #FFFFFF | #FFF4E1 | 隔开毛玻璃，暗色奶油环，等值 onAccent |
 | bottomBarSolid | 实心栏体 | #FFFFFF | #2A241E | #606 修正值，默认贴底栏（Issue #613） |
@@ -54,13 +50,13 @@
 | surfaceRaised | 弹层容器 | #FFFFFF | #453D36 | 弹层/浮条容器（亮白与 surface 同值靠阴影描边分层；暗暖棕高一档） |
 | surfaceMuted | 图标托底 | #F7F2F0 | #4A423A | 图标托底/弱填充（亮暖灰/暗暖棕） |
 | selectedWash | 选中洗底 | #FBECEB | #4C4039 | 选中选项行洗底（亮片3/暗片4） |
-| aiStrip | AI 理由条 | #FFE7EA | #453228 | 预备字段现无条带消费者（亮片3/暗片4） |
+| aiStrip | AI 理由条 | #FFE7EA | #453228 | AI 理由胶囊行底，文字 textPrimary（#598 接入） |
 | selectedBorder | 选中描边 | #F6A8B2 | #B57553 | 选中/封面描边（亮片3/暗片4） |
 | shadowAccent | 强调阴影基色 | #FF8493 | #CD7049 | spot/ambient 阴影，等值 accent（推导未校准） |
 | primaryGradientStart / primaryGradientEnd | 主按钮渐变起止 | #FFA3AE / #FF7A8A | #CD7049 / #C96A44 | 主按钮横向渐变，片3 亮/片4 暗启用渲染 |
 | addGradientStart / addGradientEnd | 加号渐变起止 | #FFB6BF / #FF93A2 | #CD7049 / #C66A45 | 加号横向渐变，片3 亮/片4 暗启用渲染 |
 
-照片不随模式变暗。修正色板（用户 2026-12-26 确认 #606 色卡）：亮粉页底、白卡、主粉渐变白字（#611 片3）；暗暖棕黑页底、暖棕卡、陶土渐变奶油字（#612 片4，吸收 #600，旧值作废）。bottomBarSolid 亮 #FFFFFF/暗 #2A241E 已随片5 #613 落字段，默认实心贴底栏。正文和次级文字对比度不低于 4.5:1 自动检查，例外逐对登记：亮白字/主粉 2.34、渐变深端 2.50、选中字/胶囊底 3.46、次级字/粉页底 4.27；暗奶油字/陶土 3.21、渐变深端 3.43、选中字/胶囊底 4.37，均为参考图原样观感用户确认口径，不假装达标。开关/天气胶囊/danger 暗值/毛玻璃 alpha 无参考元素冻结现值未验证，底栏药丸 accent alpha 推导片5 定版。M3 onError=pageBackground（暗奶油对 danger 仅 1.57，改页底亮 5.04/暗 9.20）。
+照片不随模式变暗。修正色板（用户 2026-12-26 确认 #606 色卡）：亮粉页底、白卡、主粉渐变白字（#611 片3）；暗暖棕黑页底、暖棕卡、陶土渐变奶油字（#612 片4，吸收 #600，旧值作废）。bottomBarSolid 亮 #FFFFFF/暗 #2A241E 已随片5 #613 落字段，默认实心贴底栏。旧名字段 accentCamel/accentPink/iconBackground 与零消费者 bottomBarAdd 已于片6 #614 删除：实心粉消费者等值迁 accent、图标底等值迁 surfaceMuted、图示驼色走 IllustrationColors.camel 固定板；primaryButton/onPrimaryButton、chipSelected/onChipSelected、stateSelected/onStateSelected、bottomBarSolid 系为组件语义字段保留，单源等值指向语义字段不复制字面量。token-audit 禁旧名回潮并机器校验 docs/DesignTokens.kt 镜像逐字一致。正文和次级文字对比度不低于 4.5:1 自动检查，例外逐对登记：亮白字/主粉 2.34、渐变深端 2.50、选中字/胶囊底 3.46、次级字/粉页底 4.27；暗奶油字/陶土 3.21、渐变深端 3.43、选中字/胶囊底 4.37，均为参考图原样观感用户确认口径，不假装达标。开关/天气胶囊/danger 暗值/毛玻璃 alpha 无参考元素冻结现值未验证，底栏药丸 accent alpha 推导片5 定版。M3 onError=pageBackground（暗奶油对 danger 仅 1.57，改页底亮 5.04/暗 9.20）。
 
 ## 字号
 

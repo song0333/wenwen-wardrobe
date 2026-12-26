@@ -494,7 +494,7 @@ fun TryOnResultFullscreen(
                         Text(
                             "去应用设置检查",
                             style = WenwenTokens.Typography.bodyStrong,
-                            color = colors.accentPink,
+                            color = colors.accent,
                             maxLines = 1,
                         )
                     }

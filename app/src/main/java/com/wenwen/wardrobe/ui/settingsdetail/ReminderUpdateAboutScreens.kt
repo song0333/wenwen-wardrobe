@@ -313,7 +313,7 @@ fun UpdateSettingsScreen(
                 Box(
                     Modifier.fillMaxWidth(phase.progress.coerceIn(0f, 1f)).height(WenwenTokens.Settings.progressHeight)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(LocalWenwenColors.current.accentPink),
+                        .background(LocalWenwenColors.current.accent),
                 )
             }
         }
@@ -462,7 +462,7 @@ private fun UpdateSourceDialog(
                         Text(
                             it,
                             style = WenwenTokens.Typography.caption,
-                            color = colors.accentPink,
+                            color = colors.accent,
                         )
                     }
                 }

@@ -36,7 +36,6 @@ object WenwenTokens {
     data class ColorTokens(
         val pageBackground: Color,      // 页面底
         val surface: Color,             // 卡片表面
-        val iconBackground: Color,      // 图标底
         val outlineSubtle: Color,       // 通用发丝描边/分隔，低对比（Issue #578）
         val outlineStrong: Color,       // 通用卡片/输入/胶囊描边，不透明（Issue #578）
         val switchTrackOff: Color,      // 自定义开关关态轨（Issue #578）
@@ -44,8 +43,6 @@ object WenwenTokens {
         val textSecondary: Color,       // 次级文字
         val primaryButton: Color,       // 主按钮平涂兜底，等值 accent（渐变走 primaryBrush）
         val onPrimaryButton: Color,     // 主按钮文字
-        val accentCamel: Color,         // 图示固定色板驼色（非界面强调，片3 冻结）
-        val accentPink: Color,          // 旧名实心粉，等值 accent（亮片3/暗片4，片6 删）
         val danger: Color,              // 删除/错误危险动作文字色（Issue #578）
         val dangerContainer: Color,     // 危险提示容器底，M3 errorContainer 等值承接（Issue #610 片2）
         val onDangerContainer: Color,   // 危险提示容器上文字，M3 onErrorContainer 等值承接（Issue #610 片2）
@@ -56,7 +53,6 @@ object WenwenTokens {
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
         val bottomBarPill: Color,       // 底栏滑动药丸，亮 accent 12% 暗蜜桃半透明（片5 定版）
         val bottomBarPillPressed: Color, // 底栏药丸按下态，透明度加深一档
-        val bottomBarAdd: Color,        // 底栏加号平涂兜底，等值 accent（渐变走 addBrush）
         val onBottomBarAdd: Color,      // 加号本体，亮白暗奶油
         val bottomBarAddBorder: Color,  // 加号描边，亮白暗奶油，隔开毛玻璃
         val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
@@ -86,7 +82,7 @@ object WenwenTokens {
         val surfaceRaised: Color,       // 弹层容器
         val surfaceMuted: Color,        // 图标托底/弱填充
         val selectedWash: Color,        // 选中洗底
-        val aiStrip: Color,             // AI 理由条（现无条带消费者，预备）
+        val aiStrip: Color,             // AI 理由条
         val selectedBorder: Color,      // 选中/封面描边
         val shadowAccent: Color,        // spot/ambient 阴影基色，等值 accent
         val primaryGradientStart: Color, // 主按钮渐变起（片3 亮/片4 暗启用渲染）
@@ -123,8 +119,8 @@ object WenwenTokens {
             }
     }
 
-    // 亮色单源别名（Issue #611 片3）：旧字段与语义字段共用同一色值
-    // 定义，不复制字面量；暗色旧值不动，字面迁移留片4/片6。
+    // 亮色单源别名（Issue #611 片3、#614 片6 收口）：组件字段与
+    // 语义字段共用同一色值定义，不复制字面量。
     private val lightAccent = Color(0xFFFF8493)
     private val lightAccentStrong = Color(0xFFD34E67)
     private val lightAccentSoft = Color(0xFFFFE4E6)
@@ -133,7 +129,6 @@ object WenwenTokens {
     val lightColors = ColorTokens(
         pageBackground = Color(0xFFFEF4F5),
         surface = Color(0xFFFFFFFF),
-        iconBackground = lightSurfaceMuted,
         outlineSubtle = Color(0xFFEFE3E1),
         outlineStrong = Color(0xFFE4D5D2),
         switchTrackOff = Color(0x1A111111),
@@ -141,8 +136,6 @@ object WenwenTokens {
         textSecondary = Color(0xFF7D7370),
         primaryButton = lightAccent,
         onPrimaryButton = Color(0xFFFFFFFF),
-        accentCamel = Color(0xFFB98A5E),
-        accentPink = lightAccent,
         danger = Color(0xFFC0392B),
         dangerContainer = Color(0xFFF9DEDC),
         onDangerContainer = Color(0xFF410E0B),
@@ -153,7 +146,6 @@ object WenwenTokens {
         bottomBarUnselected = Color(0xFF7D7370),
         bottomBarPill = Color(0x1FFF8493),        // accent 12%（片5 定版，未校准）
         bottomBarPillPressed = Color(0x2EFF8493), // accent 18%（片5 定版，未校准）
-        bottomBarAdd = lightAccent,
         onBottomBarAdd = Color(0xFFFFFFFF),
         bottomBarAddBorder = Color(0xFFFFFFFF),
         drawerScrim = Color(0x52000000),
@@ -197,15 +189,15 @@ object WenwenTokens {
     object IllustrationColors {
         val ink = Color(0xFF111111)              // 原 light textPrimary
         val gray = Color(0xFF6E6E6E)             // 原 light textSecondary
-        val pink = Color(0xFFF6B8C6)             // 原 light accentPink
-        val camel = Color(0xFFB98A5E)            // accentCamel 图示驼
+        val pink = Color(0xFFF6B8C6)             // 图示固定粉
+        val camel = Color(0xFFB98A5E)            // 图示固定驼
         val white = Color(0xFFFFFFFF)            // 原 light onPrimaryButton
-        val backdrop = Color(0xFFF0F0F0)         // 原 light iconBackground
+        val backdrop = Color(0xFFF0F0F0)         // 图示固定托底
         val segment = Color(0xFFF3EEE6)          // 原 light settingsSegmentTrack
     }
 
-    // 暗色单源别名（Issue #612 片4）：旧字段与语义字段共用同一
-    // 色值定义，不复制字面量；亮值全不动，旧名字面删除留片6。
+    // 暗色单源别名（Issue #612 片4、#614 片6 收口）：组件字段与
+    // 语义字段共用同一色值定义，不复制字面量。
     private val darkAccent = Color(0xFFCD7049)
     private val darkAccentStrong = Color(0xFFDE8F66)
     private val darkAccentSoft = Color(0xFF533423)
@@ -217,7 +209,6 @@ object WenwenTokens {
     val darkColors = ColorTokens(
         pageBackground = Color(0xFF28221D),
         surface = darkSurface,
-        iconBackground = darkSurfaceMuted,
         outlineSubtle = Color(0xFF4A423B),
         outlineStrong = Color(0xFF5D534A),
         switchTrackOff = Color(0x33F3EDE4),
@@ -225,8 +216,6 @@ object WenwenTokens {
         textSecondary = darkTextSecondary,
         primaryButton = darkAccent,
         onPrimaryButton = darkOnAccent,
-        accentCamel = Color(0xFFB98A5E),
-        accentPink = darkAccent,
         danger = Color(0xFFF2B8B5),
         dangerContainer = Color(0xFF8C1D18),
         onDangerContainer = Color(0xFFF9DEDC),
@@ -237,7 +226,6 @@ object WenwenTokens {
         bottomBarUnselected = darkTextSecondary,
         bottomBarPill = Color(0x33CD7049),        // accent 20% 推导（片5 定版，未校准）
         bottomBarPillPressed = Color(0x42CD7049), // accent 26% 推导（片5 定版，未校准）
-        bottomBarAdd = darkAccent,
         onBottomBarAdd = darkOnAccent,
         bottomBarAddBorder = darkOnAccent,
         drawerScrim = Color(0x52000000),

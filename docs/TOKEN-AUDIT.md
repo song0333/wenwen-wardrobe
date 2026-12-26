@@ -72,3 +72,13 @@ bottomBarShadow 补 DESIGN-TOKENS.md 表行；4 处颜色等值判暗色
 前景，见 SEMANTIC-TOKEN-GAPS.md 收尾表），tint 75 处裁决不新增
 icon 语义。四片收口后借名清零：描边借名 0、colorScheme 直引 0、
 原始颜色主题外 0、零调用颜色档 0。
+
+2026-12-27 #614 片6 收尾：token-audit 新增旧名回潮拦截
+（accentCamel/accentPink/iconBackground/bottomBarAdd/
+accentSoftPressed 在 app/src 全部 Kotlin 含 ui/theme 与测试禁
+出现，先抹注释与字符串）、accent 小字拦截（Text 参数 color
+为 accent 判违规，既有 4 处文件加首参精确白名单各一次，
+drawArc 描边与 background 填充不在内）、docs/DesignTokens.kt
+镜像逐字一致机器校验。自测负例覆盖旧名逐个命中、注释字符串
+不误报、accent 小字命中与白名单不扩大。历史条目中旧名记述
+为当时口径保留，不重写。

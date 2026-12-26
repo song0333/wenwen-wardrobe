@@ -416,7 +416,7 @@ fun ItemDetailScreen(
                                             else R.drawable.ic_like,
                                         ),
                                         contentDescription = null,
-                                        tint = colors.accentPink,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                                     )
                                 }
@@ -1131,7 +1131,7 @@ private fun DetailMultiPhoto(
                         if (data.liked) R.drawable.ic_like_filled else R.drawable.ic_like,
                     ),
                     contentDescription = null,
-                    tint = colors.accentPink,
+                    tint = colors.accent,
                     modifier = Modifier.size(WenwenTokens.Size.iconLarge),
                 )
             }
@@ -1162,7 +1162,7 @@ private fun DetailMultiPhoto(
                             .clip(WenwenTokens.Radius.capsule)
                             .background(
                                 if (index == currentIndex) {
-                                    colors.accentPink
+                                    colors.accent
                                 } else {
                                     colors.onImageBadge.copy(alpha = WenwenTokens.Alpha.pagerDotInactive)
                                 },

@@ -324,7 +324,7 @@ fun TopNoticeHost(
                         .clip(WenwenTokens.Radius.capsule)
                         .background(
                             if (showing.kind == TopNoticeKind.ERROR) {
-                                colors.accentPink
+                                colors.accent
                             } else {
                                 colors.primaryButton
                             },
@@ -379,7 +379,7 @@ fun TopNoticeHost(
                             Text(
                                 showing.actionLabel,
                                 style = WenwenTokens.Typography.labelLine,
-                                color = colors.accentPink,
+                                color = colors.accent,
                                 maxLines = 1,
                             )
                         }

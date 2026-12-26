@@ -13,9 +13,13 @@ Compose 具名原始颜色（Color.Black/Red 等）与 MaterialTheme.colorScheme
 android.graphics.Color 全大写平台常量（如系统栏 TRANSPARENT）。
 颜色只引用语义令牌，压暗/阴影基色走 overlayBase 动态 alpha。
 描边借名拦截（Issue #578 片2）：.border/BorderStroke/HorizontalDivider
-调用内禁借 iconBackground/bottomBarBorder，通用描边走
-outlineSubtle/outlineStrong；WenwenBottomBar 自身 bottomBarBorder
-为组件专属语义，精确白名单。暗色判定禁颜色等值比较
+调用内禁借 bottomBarBorder，通用描边走 outlineSubtle/outlineStrong；
+WenwenBottomBar 自身 bottomBarBorder 为组件专属语义，精确白名单。
+旧名回潮拦截（Issue #614 片6）：accentCamel/accentPink/iconBackground/
+bottomBarAdd/accentSoftPressed 全仓 Kotlin（含 ui/theme 与测试）禁出现，
+等值承接 accent/surfaceMuted/IllustrationColors.camel；accent 只作
+大面积填充与描边，Text 小字禁 accent（须 accentStrong），既有 4 处
+参考图口径小字精确白名单登记，新增判违规。暗色判定禁颜色等值比较
 （colors == darkColors 等），须走 LocalWenwenDarkTheme；
 固定亮暗直引（照片/相机/全屏/图示）登记见 SEMANTIC-TOKEN-GAPS。
 """
@@ -163,7 +167,7 @@ def color_scan(rel_path, text):
 
 def border_scan(rel_path, text):
     """描边借名拦截：返回违规列表。括号配平枚举描边/分隔调用，
-    参数内出现 iconBackground/bottomBarBorder 判违规；
+    参数内出现 bottomBarBorder 判违规（iconBackground 旧名由 legacy_scan 全禁）；
     WenwenBottomBar.kt 内底栏胶囊那一处精确调用（文件+归一化参数
     全对）为组件专属语义放行，同文件新增借名仍判违规。"""
     bad = []
@@ -181,8 +185,6 @@ def border_scan(rel_path, text):
             j += 1
         args = clean[i:j + 1]
         line = clean[:m.start()].count("\n") + 1
-        if re.search(r"\biconBackground\b", args):
-            bad.append(f"{rel_path}:{line} 描边借 iconBackground，须走 outlineStrong")
         if re.search(r"\bbottomBarBorder\b", args):
             norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")")
             whitelisted = (
@@ -195,6 +197,70 @@ def border_scan(rel_path, text):
             if not whitelisted:
                 bad.append(f"{rel_path}:{line} 描边借 bottomBarBorder，须走 outlineSubtle")
     return bad
+
+LEGACY_NAMES = ("accentCamel", "accentPink", "iconBackground",
+                "bottomBarAdd", "accentSoftPressed")
+# accent 小字既有例外（#614）：参考图口径等值迁移 accent，改
+# accentStrong 属改色须单独专项；文件加归一化 Text 参数精确白名单，
+# 每处只放行一次，新增 accent 小字判违规。
+ACCENT_TEXT_WHITELIST = {
+    ("ui/flowselector/ItemSelectorScreen.kt",
+     'if (locked) "解锁" else "锁定"'),
+    ("ui/notice/TopNotice.kt", "showing.actionLabel"),
+    ("ui/settingsdetail/ReminderUpdateAboutScreens.kt", "it"),
+    ("ui/tryon/TryOnResultFullscreen.kt", '"去应用设置检查"'),
+}
+
+def legacy_scan(rel_path, text):
+    """旧名字段回潮：注释与字符串先抹除，标识符出现即违规。"""
+    clean = strip_comments_strings(text)
+    bad = []
+    for name in LEGACY_NAMES:
+        for m in re.finditer(rf"\b{name}\b", clean):
+            line = clean[:m.start()].count("\n") + 1
+            bad.append(f"{rel_path}:{line} 旧名 {name} 已删除（#614），"
+                       "须走语义令牌 accent/surfaceMuted")
+    return bad
+
+def accent_text_scan(rel_path, text):
+    """Text 小字禁 accent：括号配平枚举 Text(...)，参数内出现
+    .accent（不含 accentStrong/accentSoft）判违规；白名单按
+    文件加首参归一化文本精确放行一次。drawArc 等描边图形不在内。"""
+    bad, used = [], set()
+    clean = strip_comments_strings(text)
+    # 首参文本需原文（含字符串），在原文同偏移取
+    for m in re.finditer(r"(?:[\w]+\s*\.\s*)*Text\s*\(", clean):
+        i, depth, j = m.end() - 1, 0, m.end() - 1
+        while j < len(clean):
+            if clean[j] == "(": depth += 1
+            elif clean[j] == ")":
+                depth -= 1
+                if depth == 0: break
+            j += 1
+        args = clean[i:j + 1]
+        cm = re.search(r"color\s*=", args)
+        if not cm:
+            continue
+        seg, depth = args[cm.end():], 0
+        for k, ch in enumerate(seg):
+            if ch in "([{": depth += 1
+            elif ch in ")]}": depth -= 1
+            elif ch == "," and depth == 0:
+                seg = seg[:k]; break
+        if not re.search(r"\.accent(?![A-Za-z])", seg):
+            continue
+        raw = text[i:j + 1]
+        first = raw[1:].split(",", 1)[0].strip()
+        first = " ".join(first.split())
+        # 命名参数 text = ... 取值
+        first = re.sub(r"^text\s*=\s*", "", first)
+        key = (rel_path, first)
+        if key in ACCENT_TEXT_WHITELIST and key not in used:
+            used.add(key); continue
+        line = clean[:m.start()].count("\n") + 1
+        bad.append(f"{rel_path}:{line} Text 小字用 accent，须走 accentStrong")
+    return bad
+
 
 def audit(ui=UI):
     bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
@@ -220,6 +286,7 @@ def audit(ui=UI):
         color_bad, color_exempt = color_scan(str(p.relative_to(ROOT)), text)
         bad += color_bad
         bad += border_scan(str(p.relative_to(ROOT)), text)
+        bad += accent_text_scan(rel, text)
         for k, v in color_exempt.items():
             exempt[k] += v
         for i, args, base in copy_args(text):
@@ -230,7 +297,14 @@ def audit(ui=UI):
                     exempt["copy_conditional"] += 1
                 else:
                     bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontWeight) 非白名单，须走复合档")
+    # 旧名全仓禁回潮：主题定义与测试同样扫描（#614）
+    for p in sorted((ROOT / "app/src").rglob("*.kt")):
+        bad += legacy_scan(str(p.relative_to(ROOT)), p.read_text())
     tokens = UI / "ui/theme/DesignTokens.kt"
+    mirror = ROOT / "docs/DesignTokens.kt"
+    if not mirror.exists() or mirror.read_bytes() != tokens.read_bytes():
+        bad.append("docs/DesignTokens.kt 与 ui/theme/DesignTokens.kt "
+                   "镜像不一致（#614 机器校验，逐字一致）")
     for i, line in enumerate(tokens.read_text().splitlines(), 1):
         m = re.search(r"fontSize = ([\d.]+)\.sp", line)
         if m and float(m.group(1)) not in (24.0, 15.0, 13.0):

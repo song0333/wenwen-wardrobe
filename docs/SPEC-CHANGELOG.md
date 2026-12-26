@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 令牌606片6：文档扫描旧名删除与收尾（Issue #614）
+
+- 改了什么：删除旧名字段 accentCamel/accentPink/iconBackground 与零消费者 bottomBarAdd（颜色字段 58 档减为 54 档），不改任何色值。消费者先分类等值迁移再删：accentPink main 40 处等值迁 accent（亮 #FF8493/暗 #CD7049，心/锁/开关轨/点缀与 4 处小字参考图口径原样）、iconBackground main 15 处等值迁 surfaceMuted（亮 #F7F2F0/暗 #4A423A）、accentCamel main 消费者 0、测试图示 1 处迁 IllustrationColors.camel 等值 #B98A5E。primaryButton/onPrimaryButton、chipSelected/onChipSelected、stateSelected/onStateSelected、bottomBarSolid 系为组件语义字段保留，单源等值指向 accent/onAccent/accentSoft/accentStrong 不复制字面量，登记收口不留借名。token-audit 新增旧名回潮全禁（app/src 全部 Kotlin 含 ui/theme 与测试，含 accentSoftPressed 未设字段防自创）、accent 小字拦截（Text color=accent 判违规，既有 4 处文件加首参精确白名单）、docs/DesignTokens.kt 镜像逐字一致机器校验，自测负例覆盖。TokenTest 新增旧字段不存在反射断言（54 档）与对比度逐对断言（surfaceMuted/accentSoft/selectedWash/aiStrip/surfaceRaised 上主字亮暗达标、次级字对浅底数值登记不达标、accentStrong 对页底/洗底/AI 条、底栏栏体选中未选中与药丸、danger 对 surfaceMuted、danger 容器对；例外三项亮白字 2.34/渐变深端 2.50、暗奶油字 3.21 单列数值不断言达标）。文档同步：DESIGN-TOKENS 删旧名行、AGENTS 颜色口径改修正色板三档、AGENT-RULES SCAN-COLOR-01 登记新扫描、ELEMENT-CONTRACT 与 FLOW-DESIGN-SPEC 现行令牌名替换、SEMANTIC-TOKEN-GAPS 与 TOKEN-AUDIT 登记六片闭环，历史条目与 pr-evidence 保留不重写。
+- 为什么改：#606 六片串行收尾，用户 2026-12-26 确认修正色卡按此推进；旧名按长相命名且与语义字段双源，片1 定版零消费者证明后片6 删除，审计防回潮。
+- 影响页面：全部页面颜色引用来源等值替换，数值逐字段相等、零视觉差异；截图基准 196 张不重录，CI Screenshot tests 零阈值逐张把关。数据结构、备份格式、保存态与偏好键（含 bottom_bar_style）不动，无数据迁移。未验证清单转 #467 真机：danger 暗 #F2B8B5、开关、天气胶囊冻结值、渐变方向与按下态、毛玻璃 alpha、accent 小字 4 处观感，一加 Ace 2 Pro 未验如实标注。
+- 谁确认：用户 2026-12-26 确认色卡并定版六片队列片6 收尾；codex 方案评审与绑最终 head 终审。
+- 关联 PR：本 PR（Closes #614、Closes #606 母项六片完成、Refs #467 真机清单）。合入不发版。
+
 ## 2026-12-27 令牌606片5：底栏双材质接入 #605（Issue #613）
 
 - 改了什么：底栏双材质落码。实心贴底栏为默认（用户 2026-12-27 确认，覆盖 #605/#613 正文待裁决），毛玻璃悬浮胶囊可选，主题外观页两行可选卡（贴底栏/悬浮胶囊）替换假行「底栏形态」，点选即时生效，BottomBarStyle（solid/glass）存 settings-ui 键 bottom_bar_style，未知/缺失回退实心。两种材质共用椭圆凸起轮廓：顶边在加号处余弦剖面平滑隆起鼓包（宽 76dp、高出栏顶 20dp），加号圆 40dp 约栏高六成嵌鼓包（圆心栏顶下 4dp、触摸热区 48dp、图标盒 30dp），栏高 64dp、五槽位、内容留白 92dp 不变。毛玻璃保留左右内缩 16dp、底距 12dp、四角圆角 28dp；实心全宽贴底、顶角圆角 20dp、底边方角，栏体背景延伸进导航栏区、槽位抬升在 inset 之上。选中药丸两式共用滑动 160ms 跨加号淡出、按下缩放、选中放大、震动、粉点、读屏与 reduce-motion 直接落位；药丸高 52dp 圆角 18dp，毛玻璃宽 56dp、实心宽 62dp，选中图标标签 accentStrong、未选中 textSecondary 口径。新增实心语义字段 bottomBarSolid（亮 #FFFFFF/暗 #2A241E，#606 修正值）、bottomBarSolidBorder（等值 outlineSubtle，未验证）、bottomBarSolidPill（等值 accentSoft）、bottomBarSolidPillPressed（accentSoft 向 accent 推导亮 #FFD3D9/暗 #63402B，未验证）、bottomBarSolidSelected（等值 accentStrong）、bottomBarSolidUnselected（等值 textSecondary）；加号走 addGradient 加 onAccent，不新设双源字段，#605 正文旧色值全部作废不落码。备份随行：BackupSettings.bottomBarStyle 可空，旧备份缺字段恢复保留本机材质，白名单只认 glass/solid、非法值按设置校验报错不静默吞；旧版读新备份时 parseSettings 只读已知键、未知字段忽略（开工实查）。恢复同步与中断恢复重读偏好同步材质。token-audit 底栏描边白名单更新为双材质精确调用，zero 豁免 9 增至 10（导航 inset 零值，codex 评审实测纠正）。

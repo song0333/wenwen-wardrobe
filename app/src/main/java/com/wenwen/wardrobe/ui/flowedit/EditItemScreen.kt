@@ -859,7 +859,7 @@ private fun EditPhotoCarousel(
                                     .clip(WenwenTokens.Radius.capsule)
                                     .background(
                                         if (index == currentIndex) {
-                                            colors.accentPink
+                                            colors.accent
                                         } else {
                                             colors.onImageBadge.copy(alpha = WenwenTokens.Alpha.editPhotoCarouselAlpha)
                                         },

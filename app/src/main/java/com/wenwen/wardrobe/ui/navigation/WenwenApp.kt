@@ -4459,7 +4459,7 @@ fun WenwenApp(
                                 vertical = WenwenTokens.Spacing.cardGap,
                             )
                             .clip(WenwenTokens.Radius.cardSmall)
-                            .background(colors.iconBackground)
+                            .background(colors.surfaceMuted)
                             .padding(
                                 horizontal = WenwenTokens.Spacing.cardGap,
                                 vertical = WenwenTokens.Spacing.compactGap,

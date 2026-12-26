@@ -807,7 +807,7 @@ private fun ShuffleGlassIsland(
             Icon(
                 painterResource(R.drawable.ic_like_filled),
                 contentDescription = null,
-                tint = colors.accentPink,
+                tint = colors.accent,
                 modifier = Modifier
                     .size(WenwenTokens.Shuffle.actionIconSize)
                     .graphicsLayer {
@@ -1018,7 +1018,7 @@ private fun ShuffleHeroPhoto(
                     colors = listOf(
                         colors.productCardBackground,
                         colors.productCardBackground,
-                        colors.iconBackground,
+                        colors.surfaceMuted,
                     ),
                 ),
             )
@@ -1116,7 +1116,7 @@ private fun ShuffleHeroPhoto(
                 Icon(
                     painterResource(R.drawable.ic_like_filled),
                     contentDescription = null,
-                    tint = colors.accentPink,
+                    tint = colors.accent,
                     modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                 )
             }
@@ -1244,7 +1244,7 @@ private fun ShuffleCollageCell(
                 Brush.verticalGradient(
                     colors = listOf(
                         colors.productCardBackground,
-                        colors.iconBackground,
+                        colors.surfaceMuted,
                     ),
                 ),
             ),
@@ -1470,7 +1470,7 @@ private fun ShuffleItemStrip(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     colors.productCardBackground,
-                                    colors.iconBackground,
+                                    colors.surfaceMuted,
                                 ),
                             ),
                         )
@@ -1609,7 +1609,7 @@ private fun ShufflePressRing(progress: Float, modifier: Modifier = Modifier) {
     ) {
         val inset = strokePx / 2f
         drawArc(
-            color = colors.iconBackground,
+            color = colors.surfaceMuted,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
@@ -1618,7 +1618,7 @@ private fun ShufflePressRing(progress: Float, modifier: Modifier = Modifier) {
             style = Stroke(width = strokePx, cap = StrokeCap.Round),
         )
         drawArc(
-            color = colors.accentPink,
+            color = colors.accent,
             startAngle = -90f,
             sweepAngle = 360f * progress.coerceIn(0f, 1f),
             useCenter = false,

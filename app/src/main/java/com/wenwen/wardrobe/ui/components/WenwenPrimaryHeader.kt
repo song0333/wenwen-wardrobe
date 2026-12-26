@@ -78,7 +78,7 @@ fun WenwenPrimaryHeader(
                         Modifier
                             .size(WenwenTokens.Header.subtitleDotSize)
                             .clip(CircleShape)
-                            .background(colors.accentPink),
+                            .background(colors.accent),
                     )
                 }
                 Text(
