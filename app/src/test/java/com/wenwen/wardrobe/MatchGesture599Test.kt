@@ -18,6 +18,7 @@ import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.demoMatchController
+import com.wenwen.wardrobe.ui.match.matchFlingVelocityDpPerSec
 import com.wenwen.wardrobe.ui.match.matchGestureDirection
 import com.wenwen.wardrobe.ui.match.matchPreviewOffsetDp
 import com.wenwen.wardrobe.ui.match.matchShouldShuffle
@@ -90,6 +91,19 @@ class MatchGesture599Test {
         assertEquals(36f, matchPreviewOffsetDp(72f), 0.01f)
         assertEquals(115.2f, matchPreviewOffsetDp(1000f), 0.01f)
         assertEquals(-115.2f, matchPreviewOffsetDp(-1000f), 0.01f)
+        // 快甩速度：100ms 窗口首末位移差估算。
+        assertEquals(
+            -1000f,
+            matchFlingVelocityDpPerSec(
+                listOf(0L to 0f, 50L to -50f, 100L to -100f),
+            ),
+            0.01f,
+        )
+        assertEquals(
+            0f,
+            matchFlingVelocityDpPerSec(listOf(0L to 0f)),
+            0.01f,
+        )
     }
 
     private fun setMatch(

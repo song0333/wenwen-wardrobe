@@ -59,3 +59,21 @@ fun matchPreviewOffsetDp(
     damping: Float = 0.5f,
     triggerDp: Float = 72f,
 ): Float = (dragDp * damping).coerceIn(-triggerDp * 1.6f, triggerDp * 1.6f)
+
+/**
+ * 快甩速度估算：取抬手前 100ms 窗口内首末采样位移差除以
+ * 时间差，单位与输入一致（dp 与毫秒进、dp/s 出）。采样
+ * 不足或时间差为零返回 0，不误触发。
+ */
+fun matchFlingVelocityDpPerSec(
+    samples: List<Pair<Long, Float>>,
+    windowMs: Long = 100L,
+): Float {
+    if (samples.size < 2) return 0f
+    val last = samples.last()
+    val first = samples.firstOrNull { last.first - it.first <= windowMs }
+        ?: return 0f
+    val dtMs = last.first - first.first
+    if (dtMs <= 0L) return 0f
+    return (last.second - first.second) * 1000f / dtMs
+}

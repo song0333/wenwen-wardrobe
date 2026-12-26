@@ -63,7 +63,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
@@ -650,8 +649,11 @@ private fun MatchBuilderSection(
                                 requireUnconsumed = false,
                             )
                             gestureHolder.reset()
-                            val tracker = VelocityTracker()
-                            tracker.addPosition(down.uptimeMillis, down.position)
+                            // 快甩速度采样（dp）：抬手前 100ms
+                            // 窗口估算，不依赖平台 VelocityTracker。
+                            val samples = mutableListOf(
+                                down.uptimeMillis to 0f,
+                            )
                             var direction = MatchGestureDirection.UNDECIDED
                             var cancelled = false
                             var lastDyPx = 0f
@@ -666,9 +668,11 @@ private fun MatchBuilderSection(
                                 val change = event.changes.firstOrNull {
                                     it.id == down.id
                                 } ?: continue
-                                tracker.addPosition(
-                                    change.uptimeMillis, change.position,
-                                )
+                                samples += change.uptimeMillis to
+                                    with(density) {
+                                        (change.position.y -
+                                            down.position.y).toDp().value
+                                    }
                                 val dxPx = change.position.x - down.position.x
                                 val dyPx = change.position.y - down.position.y
                                 lastDyPx = dyPx
@@ -722,10 +726,8 @@ private fun MatchBuilderSection(
                                         !gestureHolder.fanTakenOver
                                     ) {
                                         if (!scrollable) change.consume()
-                                        val velocityDpPerSec = with(density) {
-                                            tracker.calculateVelocity().y
-                                                .toDp().value
-                                        }
+                                        val velocityDpPerSec =
+                                            matchFlingVelocityDpPerSec(samples)
                                         val shouldShuffle = matchShouldShuffle(
                                             offsetDp = with(density) {
                                                 lastDyPx.toDp().value
