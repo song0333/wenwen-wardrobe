@@ -7,8 +7,8 @@ appId: com.wenwen.wardrobe
 - launchApp
 - tapOn: "搭配"
 - assertVisible: "心动"
-- assertVisible: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
-- longPressOn: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
+- assertVisible: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
+- longPressOn: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
 - waitForAnimationToEnd
-- assertVisible: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
+- assertVisible: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
 - assertVisible: "试穿这套"

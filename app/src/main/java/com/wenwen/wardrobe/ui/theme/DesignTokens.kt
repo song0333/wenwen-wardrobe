@@ -923,6 +923,18 @@ object WenwenTokens {
         const val fanRevealScaleStart: Float = 0.4f // 展开起点缩放，落位 1
         const val fanIconHighlightScale: Float = 1.06f // 高亮图标放大 6%
         const val fanDarkScrimBoost: Float = 1.25f  // 暗色聚光加深系数
+        // 手势正交（Issue #599）：方向锁超 12dp 定向，纵向比
+        // 1.3 进整页候选；整页上下滑跟手预览阻尼 0.5，位移
+        // 72dp 或快甩 800dp/s（位移至少 24dp）触发换一套，
+        // 半拖松手回弹；内容超高慢拖滚动只认快甩。单击等
+        // 双击判定窗 220ms。初值真机校准归 #467。
+        val gestureDirectionLock: Dp = 12.dp // 方向锁位移，超此定向
+        const val gestureVerticalRatio: Float = 1.3f // abs(dy)>=abs(dx)*1.3 进纵向
+        val gestureShuffleTrigger: Dp = 72.dp // 整页跟手位移触发换一套
+        val gestureFlingMinOffset: Dp = 24.dp // 快甩触发最小位移
+        const val gestureFlingVelocityDpPerSec: Float = 800f // 快甩速度门槛 dp/s
+        const val gesturePreviewDamping: Float = 0.5f // 跟手预览阻尼
+        const val gestureDoubleTapWindowMs: Int = 220 // 单击等双击判定窗
     }
 
     // 洗牌页组件几何（Issue #487 第三波 E3 第一片，零差异同值

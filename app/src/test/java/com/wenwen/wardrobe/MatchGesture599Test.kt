@@ -1,0 +1,218 @@
+package com.wenwen.wardrobe
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchGestureDirection
+import com.wenwen.wardrobe.ui.match.MatchScreen
+import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.MatchUiState
+import com.wenwen.wardrobe.ui.match.demoMatchController
+import com.wenwen.wardrobe.ui.match.matchGestureDirection
+import com.wenwen.wardrobe.ui.match.matchPreviewOffsetDp
+import com.wenwen.wardrobe.ui.match.matchShouldShuffle
+import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Issue #599 手势正交：方向锁与触发阈值纯逻辑，单击详情、
+ * 空槽选择器、双击锁定、整页上下滑换套、半拖回弹、错误态
+ * 禁用整页换套的 Compose 手势测试。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class MatchGesture599Test {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test fun directionLockAndVerticalRatio() {
+        // 未超 12dp 方向锁不定方向。
+        assertEquals(
+            MatchGestureDirection.UNDECIDED,
+            matchGestureDirection(0f, 12f),
+        )
+        assertEquals(
+            MatchGestureDirection.UNDECIDED,
+            matchGestureDirection(8f, 8f),
+        )
+        // abs(dy) >= abs(dx)*1.3 进整页纵向候选，边界含等号。
+        assertEquals(
+            MatchGestureDirection.VERTICAL,
+            matchGestureDirection(10f, 13f),
+        )
+        assertEquals(
+            MatchGestureDirection.VERTICAL,
+            matchGestureDirection(0f, -40f),
+        )
+        // 横向为主归当前带 Pager。
+        assertEquals(
+            MatchGestureDirection.HORIZONTAL,
+            matchGestureDirection(20f, 13f),
+        )
+        assertEquals(
+            MatchGestureDirection.HORIZONTAL,
+            matchGestureDirection(-40f, 0f),
+        )
+    }
+
+    @Test fun shuffleTriggerThresholdAndFling() {
+        // 位移达到 72dp 触发，半拖 71dp 不触发回弹。
+        assertTrue(matchShouldShuffle(72f, 0f, scrollable = false))
+        assertTrue(matchShouldShuffle(-90f, 0f, scrollable = false))
+        assertFalse(matchShouldShuffle(71f, 0f, scrollable = false))
+        assertFalse(matchShouldShuffle(30f, 100f, scrollable = false))
+        // 快甩速度达标且位移至少 24dp、同方向才触发。
+        assertTrue(matchShouldShuffle(24f, 800f, scrollable = false))
+        assertFalse(matchShouldShuffle(23f, 1200f, scrollable = false))
+        assertFalse(matchShouldShuffle(40f, -1200f, scrollable = false))
+        // 内容超高慢拖滚动不换套，快甩才换套。
+        assertFalse(matchShouldShuffle(200f, 100f, scrollable = true))
+        assertTrue(matchShouldShuffle(40f, 900f, scrollable = true))
+        // 跟手预览阻尼 0.5 并钳制防飞出屏。
+        assertEquals(36f, matchPreviewOffsetDp(72f), 0.01f)
+        assertEquals(115.2f, matchPreviewOffsetDp(1000f), 0.01f)
+        assertEquals(-115.2f, matchPreviewOffsetDp(-1000f), 0.01f)
+    }
+
+    private fun setMatch(
+        controller: MatchController = demoMatchController(),
+        state: MatchUiState = MatchUiState.Content(),
+        onOpenSelector: ((MatchSlot) -> Unit)? = null,
+        onOpenItemDetail: ((String) -> Unit)? = null,
+    ) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                MatchScreen(
+                    onNavigate = {},
+                    state = state,
+                    controller = controller,
+                    isDemo = true,
+                    onOpenSelector = onOpenSelector,
+                    onOpenItemDetail = onOpenItemDetail,
+                )
+            }
+        }
+    }
+
+    private val bottomNode =
+        "下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
+
+    /** 单击已有单品等双击窗后进详情，不进选择器。 */
+    @Test fun tapItemOpensDetail() {
+        var detailId: String? = null
+        var selectorSlot: MatchSlot? = null
+        val controller = demoMatchController()
+        val bottomId = controller.itemOf(MatchSlot.BOTTOM)?.id
+        setMatch(
+            controller = controller,
+            onOpenSelector = { selectorSlot = it },
+            onOpenItemDetail = { detailId = it },
+        )
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput { down(center); up() }
+        composeRule.waitForIdle()
+        assertEquals(bottomId, detailId)
+        assertEquals(null, selectorSlot)
+    }
+
+    /** 双击当前单品快速锁定，不进详情；再双击解锁。 */
+    @Test fun doubleTapTogglesLock() {
+        var detailId: String? = null
+        val controller = demoMatchController()
+        setMatch(
+            controller = controller,
+            onOpenItemDetail = { detailId = it },
+        )
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput {
+                down(center); up()
+                advanceEventTime(80)
+                down(center); up()
+            }
+        composeRule.waitForIdle()
+        assertTrue(controller.isLocked(MatchSlot.BOTTOM))
+        assertEquals(null, detailId)
+    }
+
+    /** 空槽点按仍进选择器，不等双击窗。 */
+    @Test fun tapEmptySlotOpensSelector() {
+        var selectorSlot: MatchSlot? = null
+        setMatch(
+            controller = demoMatchController(emptySlot = MatchSlot.SHOES),
+            onOpenSelector = { selectorSlot = it },
+        )
+        composeRule.onNodeWithContentDescription("鞋，不穿，滑到这里留空这一部位")
+            .performTouchInput { down(center); up() }
+        composeRule.waitForIdle()
+        assertEquals(MatchSlot.SHOES, selectorSlot)
+    }
+
+    /** 整页上下滑换一套：未锁定换、锁定上衣不动。 */
+    @Test fun pageSwipeShufflesUnlockedOnly() {
+        val controller = demoMatchController()
+        val topBefore = controller.itemOf(MatchSlot.TOP)
+        val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
+        val shoesBefore = controller.itemOf(MatchSlot.SHOES)
+        val outerBefore = controller.itemOf(MatchSlot.OUTERWEAR)
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        setMatch(controller = controller)
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
+        assertTrue(
+            controller.itemOf(MatchSlot.BOTTOM) != bottomBefore ||
+                controller.itemOf(MatchSlot.SHOES) != shoesBefore ||
+                controller.itemOf(MatchSlot.OUTERWEAR) != outerBefore,
+        )
+    }
+
+    /** 半拖松手回弹不换套。 */
+    @Test fun halfDragReboundsWithoutShuffle() {
+        val controller = demoMatchController()
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+        setMatch(controller = controller)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput {
+                down(center)
+                advanceEventTime(300)
+                moveBy(Offset(0f, -30f))
+                advanceEventTime(300)
+                up()
+            }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        MatchSlot.entries.forEach { slot ->
+            assertEquals(before[slot], controller.itemOf(slot))
+        }
+    }
+
+    /** 错误态禁用整页换套，已选保留。 */
+    @Test fun errorStateDisablesPageShuffle() {
+        val controller = demoMatchController()
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+        setMatch(
+            controller = controller,
+            state = MatchUiState.Error("请再试一次，已选的单品不会丢。"),
+        )
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        MatchSlot.entries.forEach { slot ->
+            assertEquals(before[slot], controller.itemOf(slot))
+        }
+    }
+}

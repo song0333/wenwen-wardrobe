@@ -39,7 +39,7 @@ class FlowSelectorHostScreenTest {
     @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
         launchToMatch()
         // 下装未锁定，点行进 18
-        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
@@ -54,7 +54,7 @@ class FlowSelectorHostScreenTest {
     @Test fun lockedSlotManualSelectorAllowed() {
         launchToMatch()
         // Issue #441：锁定只防自动改，亲手点锁定行进选择页换/留空/AI 挑
-        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，横滑换件，长按选动作")
+        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作")
             .performClick()
         composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
         composeRule.onNodeWithText("不穿这一件").assertIsDisplayed()

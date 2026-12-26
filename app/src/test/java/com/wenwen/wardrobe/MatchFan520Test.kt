@@ -55,10 +55,10 @@ class MatchFan520Test {
         assertEquals(MatchSlot.TOP, MatchSlot.entries.first())
     }
 
-    @Test fun fanSectorsUpwardEndItemsOnHorizontalLine() {
-        // 端项均匀排布到水平线（Issue #534）：四项偏角
-        // -90/-30/30/90 度，自正右逆时针为 180/120/60/0 度。
-        listOf(180.0, 120.0, 60.0, 0.0).forEachIndexed { index, degrees ->
+    @Test fun fanSectorsUpwardThreeCenters150_90_30() {
+        // 三扇区中心 150/90/30 度（Issue #599：换一件移出
+        // 扇形归横滑），扇区边界 120/60 度。
+        listOf(150.0, 90.0, 30.0).forEachIndexed { index, degrees ->
             val (x, y) = offsetAt(degrees)
             assertEquals(
                 index,
@@ -66,9 +66,21 @@ class MatchFan520Test {
             )
         }
         assertEquals(
-            listOf("换一件", "锁定", "围绕它", "不穿"),
+            listOf("锁定", "围绕它", "不穿"),
             FanAction.entries.map { it.label },
         )
+        // 扇区边界：121 度归锁定、119 度归围绕它，
+        // 61 度归围绕它、59 度归不穿。
+        listOf(121.0 to 0, 119.0 to 1, 61.0 to 1, 59.0 to 2)
+            .forEach { (degrees, index) ->
+                val (x, y) = offsetAt(degrees)
+                assertEquals(
+                    index,
+                    FanGeometry.sectorIndex(
+                        x, y, FanDirection.UP, deadZonePx = 18f,
+                    ),
+                )
+            }
         // 令牌定版：半径 92、钮 48、死区 18、长按 420（#534）。
         assertEquals(92f, WenwenTokens.Match.fanRadius.value, 0.01f)
         assertEquals(48f, WenwenTokens.Match.fanButtonSize.value, 0.01f)
@@ -79,7 +91,7 @@ class MatchFan520Test {
     }
 
     @Test fun fanSectorsDownwardMirrorUpward() {
-        listOf(180.0, 120.0, 60.0, 0.0).forEachIndexed { index, degrees ->
+        listOf(150.0, 90.0, 30.0).forEachIndexed { index, degrees ->
             val (x, y) = offsetAt(degrees)
             assertEquals(
                 index,
@@ -91,7 +103,7 @@ class MatchFan520Test {
     @Test fun fanDeadZoneParameterizedAndBackSideCancel() {
         // 死区 18 参数化：17 内取消、越过死区可命中端项。
         assertNull(FanGeometry.sectorIndex(0f, -17f, FanDirection.UP, 18f))
-        assertEquals(3, FanGeometry.sectorIndex(19f, 0f, FanDirection.UP, 18f))
+        assertEquals(2, FanGeometry.sectorIndex(19f, 0f, FanDirection.UP, 18f))
         assertNull(FanGeometry.sectorIndex(10f, 10f, FanDirection.DOWN, 18f))
         // 手指还停在按压卡上不误高亮端项。
         assertNull(
@@ -103,7 +115,7 @@ class MatchFan520Test {
         assertNull(FanGeometry.sectorIndex(0f, 100f, FanDirection.UP, 18f))
         assertNull(FanGeometry.sectorIndex(0f, -100f, FanDirection.DOWN, 18f))
         // 超窗钳制到端项，不越界。
-        val (x, y) = offsetAt(200.0)
+        val (x, y) = offsetAt(175.0)
         assertEquals(0, FanGeometry.sectorIndex(x, y, FanDirection.UP, 18f))
     }
 
@@ -127,10 +139,11 @@ class MatchFan520Test {
                     down.x, down.y, FanDirection.DOWN, deadZonePx = 18f,
                 ),
             )
-            // 端项落在水平线：纵偏移为 0。
+            // 三扇区中心都在锚点上方（朝上）/下方（朝下），
+            // 端项 150/30 度纵偏移为半径一半。
             if (index == 0 || index == FanAction.entries.lastIndex) {
-                assertEquals(0f, offset.y, 0.01f)
-                assertEquals(0f, down.y, 0.01f)
+                assertEquals(-46f, offset.y, 0.01f)
+                assertEquals(46f, down.y, 0.01f)
             } else {
                 assertTrue("朝下扇形动作钮在锚点下方", down.y > 0f)
                 assertTrue("朝上扇形动作钮在锚点上方", offset.y < 0f)
@@ -157,9 +170,9 @@ class MatchFan520Test {
 
     @Test fun fanWindowRotatesNearEdgeWithoutMovingAnchor() {
         // 361dp 宽、锚点贴左边缘：窗口旋转/收窄，锚点不动，
-        // 四项完整落在安全区内（项半宽 29 加边距 8）。
+        // 三项完整落在安全区内（项半宽 29 加边距 8）。
         val window = FanGeometry.solveWindow(
-            itemCount = 4,
+            itemCount = 3,
             anchorX = 40f, anchorY = 412f,
             screenWidthPx = 361f, screenHeightPx = 800f,
             direction = FanDirection.UP,
@@ -169,7 +182,7 @@ class MatchFan520Test {
         )
         FanAction.entries.forEachIndexed { index, _ ->
             val offset = FanGeometry.actionOffset(
-                index, 4, FanDirection.UP, window.radiusPx,
+                index, 3, FanDirection.UP, window.radiusPx,
                 window.sweepStart, window.sweepEnd,
             )
             val x = 40f + offset.x
@@ -179,9 +192,9 @@ class MatchFan520Test {
             assertTrue("项 $index 上不出屏 y=$y", y - 29f >= 72f + 8f - 0.01f)
             assertTrue("项 $index 下不出屏 y=$y", y + 29f <= 800f - 76f - 8f + 0.01f)
         }
-        // 屏幕中部完整半圆，端项到水平线。
+        // 屏幕中部三扇区窗口正负 60 度（Issue #599）。
         val centered = FanGeometry.solveWindow(
-            itemCount = 4,
+            itemCount = 3,
             anchorX = 180f, anchorY = 412f,
             screenWidthPx = 361f, screenHeightPx = 800f,
             direction = FanDirection.UP,
@@ -190,11 +203,11 @@ class MatchFan520Test {
             safeTopPx = 72f, safeBottomPx = 76f,
         )
         assertEquals(92f, centered.radiusPx, 0.01f)
-        assertEquals(-Math.PI / 2, centered.sweepStart, 1e-9)
-        assertEquals(Math.PI / 2, centered.sweepEnd, 1e-9)
+        assertEquals(-Math.PI / 3, centered.sweepStart, 1e-9)
+        assertEquals(Math.PI / 3, centered.sweepEnd, 1e-9)
         // 顶带朝下、底栏占用下恒有解。
         val downward = FanGeometry.solveWindow(
-            itemCount = 4,
+            itemCount = 3,
             anchorX = 180f, anchorY = 220f,
             screenWidthPx = 361f, screenHeightPx = 800f,
             direction = FanDirection.DOWN,
@@ -382,7 +395,7 @@ class MatchFan520Test {
         // Issue #539：已锁定时扇形锁定项改「解锁」，未锁定保持「锁定」。
         assertEquals("锁定", FanAction.LOCK.displayLabel(locked = false))
         assertEquals("解锁", FanAction.LOCK.displayLabel(locked = true))
-        assertEquals("换一件", FanAction.REPLACE.displayLabel(locked = true))
+        assertEquals("不穿", FanAction.SKIP.displayLabel(locked = true))
         val controller = demoMatchController()
         assertTrue(controller.isLocked(MatchSlot.TOP))
         assertTrue(controller.setLocked(MatchSlot.TOP, locked = false))

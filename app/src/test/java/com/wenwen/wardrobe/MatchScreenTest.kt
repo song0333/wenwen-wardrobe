@@ -137,7 +137,7 @@ class MatchScreenTest {
         val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
         setMatch(controller = controller)
         composeRule
-            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         assertTrue(controller.itemOf(MatchSlot.BOTTOM) != bottomBefore)
@@ -149,7 +149,7 @@ class MatchScreenTest {
         setMatch(controller = controller)
         composeRule.mainClock.autoAdvance = false
         composeRule
-            .onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+            .onNodeWithContentDescription("下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performTouchInput {
                 down(center)
                 advanceEventTime(600)

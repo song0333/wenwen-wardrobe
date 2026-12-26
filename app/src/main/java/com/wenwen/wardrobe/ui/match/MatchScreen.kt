@@ -5,7 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -60,6 +63,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -109,6 +117,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 private fun PointerInputChange.changedToUpOrCanceled(): Boolean =
     previousPressed && !pressed
 
+/**
+ * 手势仲裁共享状态（Issue #599）：整页纵向仲裁、部位带长按
+ * 扇形与卡片点按共用一个指针状态机口径。方向一旦锁定，
+ * 长按等待立即中止；扇形接管后整页松手不再换套。
+ */
+private class MatchGestureHolder {
+    var direction: MatchGestureDirection = MatchGestureDirection.UNDECIDED
+    var fanTakenOver: Boolean = false
+    fun reset() {
+        direction = MatchGestureDirection.UNDECIDED
+        fanTakenOver = false
+    }
+}
+
 /** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色用暖黑产品卡容器（Issue #369）。 */
 @Composable
 private fun garmentBoxColor() =
@@ -149,8 +171,10 @@ fun MatchScreen(
     onUnfavoriteOutfit: suspend (String) -> Boolean = { false },
     /** 真实照片文件解析，宿主按 LIST 档给；缺省无照片走占位。 */
     photoFileFor: (String) -> File? = { null },
-    /** 部位带点按入口：宿主提供时进 18 单品选择器。 */
+    /** 空槽点按入口：宿主提供时进 18 单品选择器（Issue #599）。 */
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
+    /** 已有单品点按进大图详情（Issue #599），宿主带 itemId 导航。 */
+    onOpenItemDetail: ((String) -> Unit)? = null,
     /** 预览进试穿带当前套（Issue #233），宿主存所选套再导航。 */
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit = {
         onNavigate(WenwenRoute.TryOn)
@@ -357,6 +381,9 @@ fun MatchScreen(
                         },
                         photoFileFor = photoFileFor,
                         onOpenSelector = onOpenSelector,
+                        onOpenItemDetail = onOpenItemDetail,
+                        // 错误态禁用整页上下滑换套（Issue #599）。
+                        pageGestureEnabled = false,
                         onOpenTryOn = onOpenTryOn,
                         tryOnEntryFor = tryOnEntryFor,
                         tryOnUnseenFor = tryOnUnseenFor,
@@ -405,6 +432,8 @@ fun MatchScreen(
                     },
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
+                    onOpenItemDetail = onOpenItemDetail,
+                    pageGestureEnabled = true,
                     onOpenTryOn = onOpenTryOn,
                     tryOnEntryFor = tryOnEntryFor,
                     tryOnUnseenFor = tryOnUnseenFor,
@@ -500,6 +529,9 @@ private fun MatchBuilderSection(
     onFanClear: (Long) -> Unit = {},
     photoFileFor: (String) -> File?,
     onOpenSelector: ((MatchSlot) -> Unit)? = null,
+    onOpenItemDetail: ((String) -> Unit)? = null,
+    /** 整页上下滑换套开关：错误态禁用（Issue #599）。 */
+    pageGestureEnabled: Boolean = true,
     onOpenTryOn: (com.wenwen.wardrobe.ui.today.TodayOutfit) -> Unit,
     tryOnEntryFor: (String?, List<String>) -> TryOnEntryState = { _, _ ->
         TryOnEntryState.TRY_THIS
@@ -512,6 +544,13 @@ private fun MatchBuilderSection(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    val density = LocalDensity.current
+    val gestureScope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val gestureHolder = remember { MatchGestureHolder() }
+    // 整页跟手预览位移（像素，Issue #599）：只平移带区，
+    // 顶栏与底部按钮不动；半拖松手弹簧回弹不执行。
+    val previewOffsetPx = remember { Animatable(0f) }
     // 四带入场只在首次出现播（Issue #348）：返回页面不重播，
     // 标志随保存态保留；本次是否播在首帧锁存，不被标志翻转打断。
     var enteredOnce by rememberSaveable { mutableStateOf(false) }
@@ -530,12 +569,7 @@ private fun MatchBuilderSection(
         val item = controller.itemOf(slot)
         onNotice(
             when (action) {
-                FanAction.REPLACE -> when {
-                    item == null -> "${slot.label}还没有单品，先横滑或点按挑选。"
-                    controller.rotate(slot) ->
-                        "${slot.label}已换成${controller.itemOf(slot)?.name}。"
-                    else -> "${slot.label}没有备选，同部位要有别的单品才能换。"
-                }
+                // 扇形三项（Issue #599）：换一件移出扇形归横滑。
                 // 扇形与角标共用统一锁命令（Issue #550）。
                 FanAction.LOCK -> toggleMatchLockNotice(controller, slot)
                 FanAction.AROUND -> when {
@@ -562,11 +596,175 @@ private fun MatchBuilderSection(
         )
     }
 
+    // 整页上下滑换一套（Issue #599）：未锁定全换，锁定与
+    // 亲手留空不动，复用 shuffleUnlocked；无可换明说不静默。
+    fun onPageShuffle() {
+        if (saving) {
+            onNotice("正在收藏，稍等一下再换。")
+            return
+        }
+        val changed = controller.shuffleUnlocked()
+        onNotice(
+            if (changed > 0) {
+                "已换一套，锁定的和留空的没动。"
+            } else {
+                "没有能换的，锁定的和留空的没动，其余没有备选。"
+            },
+        )
+    }
+
+    // 已有单品点按进大图详情（Issue #599）：收藏中只读放行，
+    // 不改搭配；宿主未接详情时明说不假装跳转。
+    fun onItemTap(item: MatchItem) {
+        if (onOpenItemDetail != null) {
+            onOpenItemDetail(item.id)
+        } else {
+            onNotice("${item.name}的详情还没接好，当前选择还在。")
+        }
+    }
+
+    // 双击当前单品快速锁定/解锁（Issue #599）：与扇形、角标
+    // 共用统一锁命令，收藏中拦截明说。
+    fun onItemDoubleTap(slot: MatchSlot) {
+        if (saving) {
+            onNotice("正在收藏，稍等一下再改搭配。")
+            return
+        }
+        onNotice(toggleMatchLockNotice(controller, slot))
+    }
+
     Column(modifier = modifier) {
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .pointerInput(pageGestureEnabled, saving, reduceMotion) {
+                    if (!pageGestureEnabled || saving) {
+                        return@pointerInput
+                    }
+                    val lockPx = WenwenTokens.Match.gestureDirectionLock.toPx()
+                    val triggerDp = WenwenTokens.Match.gestureShuffleTrigger.value
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitFirstDown(
+                                pass = PointerEventPass.Initial,
+                                requireUnconsumed = false,
+                            )
+                            gestureHolder.reset()
+                            val tracker = VelocityTracker()
+                            tracker.addPosition(down.uptimeMillis, down.position)
+                            var direction = MatchGestureDirection.UNDECIDED
+                            var cancelled = false
+                            var lastDyPx = 0f
+                            while (true) {
+                                val event = awaitPointerEvent(
+                                    PointerEventPass.Initial,
+                                )
+                                // 第二根手指落下取消整页手势，防误触。
+                                if (event.changes.count { it.pressed } > 1) {
+                                    cancelled = true
+                                }
+                                val change = event.changes.firstOrNull {
+                                    it.id == down.id
+                                } ?: continue
+                                tracker.addPosition(
+                                    change.uptimeMillis, change.position,
+                                )
+                                val dxPx = change.position.x - down.position.x
+                                val dyPx = change.position.y - down.position.y
+                                lastDyPx = dyPx
+                                if (direction ==
+                                    MatchGestureDirection.UNDECIDED
+                                ) {
+                                    direction = matchGestureDirection(
+                                        dxDp = with(density) { dxPx.toDp().value },
+                                        dyDp = with(density) { dyPx.toDp().value },
+                                        lockDp = WenwenTokens.Match
+                                            .gestureDirectionLock.value,
+                                        verticalRatio = WenwenTokens.Match
+                                            .gestureVerticalRatio,
+                                    )
+                                    gestureHolder.direction = direction
+                                }
+                                val scrollable = scrollState.maxValue > 0
+                                if (direction ==
+                                    MatchGestureDirection.VERTICAL &&
+                                    !scrollable && !cancelled &&
+                                    !gestureHolder.fanTakenOver
+                                ) {
+                                    // 纵向接管：消费移动阻止 Pager 与
+                                    // 页面滚动，跟手预览阻尼平移；
+                                    // reduce-motion 不平移只判定。
+                                    if (change.positionChange() != Offset.Zero) {
+                                        change.consume()
+                                    }
+                                    if (!reduceMotion) {
+                                        val previewDp = matchPreviewOffsetDp(
+                                            dragDp = with(density) {
+                                                dyPx.toDp().value
+                                            },
+                                            damping = WenwenTokens.Match
+                                                .gesturePreviewDamping,
+                                            triggerDp = triggerDp,
+                                        )
+                                        gestureScope.launch {
+                                            previewOffsetPx.snapTo(
+                                                with(density) {
+                                                    previewDp.dp.toPx()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (change.changedToUpOrCanceled()) {
+                                    if (direction ==
+                                        MatchGestureDirection.VERTICAL &&
+                                        !cancelled &&
+                                        !gestureHolder.fanTakenOver
+                                    ) {
+                                        if (!scrollable) change.consume()
+                                        val velocityDpPerSec = with(density) {
+                                            tracker.calculateVelocity().y
+                                                .toDp().value
+                                        }
+                                        val shouldShuffle = matchShouldShuffle(
+                                            offsetDp = with(density) {
+                                                lastDyPx.toDp().value
+                                            },
+                                            velocityDpPerSec = velocityDpPerSec,
+                                            scrollable = scrollable,
+                                            triggerDp = triggerDp,
+                                            flingVelocityDpPerSec =
+                                                WenwenTokens.Match
+                                                    .gestureFlingVelocityDpPerSec,
+                                            flingMinOffsetDp = WenwenTokens.Match
+                                                .gestureFlingMinOffset.value,
+                                        )
+                                        if (shouldShuffle) onPageShuffle()
+                                    }
+                                    // 半拖松手回弹；触发后新套从
+                                    // 偏移处弹簧滑回原位。
+                                    gestureScope.launch {
+                                        if (reduceMotion) {
+                                            previewOffsetPx.snapTo(0f)
+                                        } else {
+                                            previewOffsetPx.animateTo(
+                                                0f, spring(),
+                                            )
+                                        }
+                                    }
+                                    gestureHolder.reset()
+                                    break
+                                }
+                            }
+                        }
+                    }
+                },
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = previewOffsetPx.value }
+                .verticalScroll(scrollState)
                 .padding(bottom = WenwenTokens.Spacing.compactGap),
         ) {
             // AI 理由一行（Issue #598）：有真实理由才显示胶囊行，
@@ -621,6 +819,10 @@ private fun MatchBuilderSection(
                     onFanStateChange = onFanStateChange,
                     onFanClear = onFanClear,
                     onFanAction = { action -> onFanAction(slot, action) },
+                    gestureHolder = gestureHolder,
+                    onItemTap = { item -> onItemTap(item) },
+                    onItemDoubleTap = { onItemDoubleTap(slot) },
+                    // 空槽点按仍进选择器（Issue #599）。
                     onCardClick = {
                         when {
                             saving -> onNotice("正在收藏，稍等一下再换。")
@@ -638,6 +840,7 @@ private fun MatchBuilderSection(
                     Spacer(Modifier.height(WenwenTokens.Match.bandGap))
                 }
             }
+        }
         }
         val navigationBarBottom =
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -845,6 +1048,9 @@ private fun SlotBand(
     onFanStateChange: (FanMenuState?) -> Unit,
     onFanClear: (Long) -> Unit = {},
     onFanAction: (FanAction) -> Unit,
+    gestureHolder: MatchGestureHolder,
+    onItemTap: (MatchItem) -> Unit,
+    onItemDoubleTap: () -> Unit,
     onCardClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -1022,6 +1228,10 @@ private fun SlotBand(
                                     it.id == down.id
                                 } ?: continue
                                 if (change.changedToUpOrCanceled() ||
+                                    // 方向已锁定横滑或整页纵向，
+                                    // 长按扇形中止（Issue #599）。
+                                    gestureHolder.direction !=
+                                        MatchGestureDirection.UNDECIDED ||
                                     (change.position - downPosition)
                                         .getDistance() >
                                     viewConfiguration.touchSlop
@@ -1094,6 +1304,9 @@ private fun SlotBand(
                         }
                         val inflatePx = WenwenTokens.Match
                             .fanPressAreaInflate.toPx()
+                        // 扇形接管指针：整页仲裁松手不再换套，
+                        // Pager 与滚动后续事件被消费（#599）。
+                        gestureHolder.fanTakenOver = true
                         haptic.performHapticFeedback(
                             HapticFeedbackType.LongPress,
                         )
@@ -1252,6 +1465,8 @@ private fun SlotBand(
             saving = saving,
             photoFileFor = photoFileFor,
             onCardClick = onCardClick,
+            onItemTap = onItemTap,
+            onItemDoubleTap = onItemDoubleTap,
             onFanAction = onFanAction,
             onToggleLock = { onFanAction(FanAction.LOCK) },
         )
@@ -1293,6 +1508,8 @@ private fun BoxWithConstraintsBandPager(
     saving: Boolean,
     photoFileFor: (String) -> File?,
     onCardClick: () -> Unit,
+    onItemTap: (MatchItem) -> Unit,
+    onItemDoubleTap: () -> Unit,
     onFanAction: (FanAction) -> Unit,
     onToggleLock: () -> Unit,
 ) {
@@ -1334,7 +1551,8 @@ private fun BoxWithConstraintsBandPager(
                         locked = locked && bandPage.item.id == item?.id,
                         isDemo = isDemo,
                         photoFileFor = photoFileFor,
-                        onCardClick = onCardClick,
+                        onItemTap = { onItemTap(bandPage.item) },
+                        onItemDoubleTap = onItemDoubleTap,
                         onFanAction = onFanAction,
                         onToggleLock = onToggleLock,
                     )
@@ -1362,11 +1580,25 @@ private fun BandItemCard(
     locked: Boolean,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
-    onCardClick: () -> Unit,
+    onItemTap: () -> Unit,
+    onItemDoubleTap: () -> Unit,
     onFanAction: (FanAction) -> Unit,
     onToggleLock: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
+    // 单击等双击判定窗约 220ms（Issue #599）：只收窄本卡
+    // 子树的 doubleTapTimeout，横滑/长按/取消由手势检测
+    // 自行取消单击任务；备选件双击仍进详情不锁槽位。
+    val baseViewConfiguration = LocalViewConfiguration.current
+    val tapViewConfiguration = remember(baseViewConfiguration) {
+        object : ViewConfiguration by baseViewConfiguration {
+            override val doubleTapTimeoutMillis: Long =
+                WenwenTokens.Match.gestureDoubleTapWindowMs.toLong()
+        }
+    }
+    CompositionLocalProvider(
+        LocalViewConfiguration provides tapViewConfiguration,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1383,15 +1615,23 @@ private fun BandItemCard(
                     Modifier
                 },
             )
-            .clickable { onCardClick() }
+            .pointerInput(isCurrent) {
+                detectTapGestures(
+                    onTap = { onItemTap() },
+                    onDoubleTap = {
+                        if (isCurrent) onItemDoubleTap() else onItemTap()
+                    },
+                )
+            }
             .semantics {
                 role = Role.Button
                 selected = isCurrent
+                onClick { onItemTap(); true }
                 contentDescription = when {
                     isCurrent && locked ->
-                        "${slot.label}，${item.name}，已锁定，横滑换件，长按选动作"
+                        "${slot.label}，${item.name}，已锁定，点按看详情，双击解锁，横滑换件，长按选动作"
                     isCurrent ->
-                        "${slot.label}，${item.name}，未锁定，横滑换件，长按选动作"
+                        "${slot.label}，${item.name}，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
                     else -> "${slot.label}备选，${item.name}"
                 }
                 if (isCurrent) {
@@ -1467,6 +1707,7 @@ private fun BandItemCard(
                 }
             }
         }
+    }
     }
 }
 
