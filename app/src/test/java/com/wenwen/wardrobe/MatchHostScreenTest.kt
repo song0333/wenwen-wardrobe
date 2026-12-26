@@ -190,7 +190,8 @@ class MatchHostScreenTest {
         val saved = outfits.outfits.value.single()
         assertTrue(saved.isFavorite)
         assertEquals(false, saved.isLiked)
-        assertEquals(5, saved.itemIds.size)
+        // Issue #597：新搭配只保存四槽，真实包不进保存清单。
+        assertEquals(4, saved.itemIds.size)
         assertTrue(saved.itemIds.all { it.startsWith("r-") })
         waitForText("已收藏，可在收藏里查看。")
         composeRule.onNodeWithContentDescription("取消收藏").assertExists()

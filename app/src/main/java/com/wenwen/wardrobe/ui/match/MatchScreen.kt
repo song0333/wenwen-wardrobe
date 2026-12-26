@@ -813,6 +813,10 @@ private fun SlotBand(
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
         options.isEmpty() -> listOf(BandPage.Empty)
+        // 无历史附加件时配饰带只剩空态页（Issue #597）：不展示包候选页，
+        // 选中页不落到「不穿」页；有历史件时保留候选预览与横滑弹回，
+        // 片1 基准不变，片2 整带去掉。
+        slot == MatchSlot.ACCESSORY && item == null -> listOf(BandPage.Empty)
         else -> options.map { BandPage.Item(it) } + BandPage.Empty
     }
     val selectedIndex = when {
