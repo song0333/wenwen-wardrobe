@@ -23,7 +23,11 @@ import com.wenwen.wardrobe.ui.today.TodayOutfit
 import java.security.MessageDigest
 import com.wenwen.wardrobe.ui.wardrobe.toGarmentKind
 
-/** 搭配页五个部位，顺序和设计图一致：上衣、下装、外套、鞋、配饰。 */
+/**
+ * 搭配部位枚举。ACCESSORY 只作历史兼容层保留（Issue #597）：
+ * 旧保存态、旧搭配 itemIds 与历史会话附加件继续可读，搭配页
+ * 可见槽位只剩外套、上衣、下装、鞋四槽，见 matchVisibleSlots。
+ */
 enum class MatchSlot(val label: String, val category: Category) {
     TOP("上衣", Category.TOP),
     BOTTOM("下装", Category.BOTTOM),
@@ -33,21 +37,27 @@ enum class MatchSlot(val label: String, val category: Category) {
 }
 
 /**
- * 搭配页部位带展示顺序（Issue #520）：外套、上衣、下装、鞋、配饰
- * 自上而下按穿着层序排。枚举顺序不变，保存、试穿与缺口文案仍按
- * 枚举序，只有页面展示走本表。
+ * 搭配页可见槽位真源（Issue #597）：外套、上衣、下装、鞋四槽，
+ * 包随配饰槽离开搭配页。自动补全、洗牌、随机换件、缺口判定
+ * 只认本表；ACCESSORY 已选只作历史附加件保留会话与保存。
  */
-val matchDisplaySlots: List<MatchSlot> = listOf(
+val matchVisibleSlots: List<MatchSlot> = listOf(
     MatchSlot.OUTERWEAR,
     MatchSlot.TOP,
     MatchSlot.BOTTOM,
     MatchSlot.SHOES,
-    MatchSlot.ACCESSORY,
 )
 
 /**
- * 分类到搭配部位的唯一映射（Issue #165）：裙装归下装，包、配饰和
- * 其他归配饰，和衣橱筛选口径一致，真实单品不因分类在搭配池静默消失。
+ * 现行页面部位带展示顺序：片1 不改页面截图，仍五带渲染；
+ * 片2（#598）四槽布局切换到 matchVisibleSlots 后删除本表。
+ */
+val matchDisplaySlots: List<MatchSlot> = matchVisibleSlots + MatchSlot.ACCESSORY
+
+/**
+ * 分类到搭配部位的历史映射（Issue #165、#597）：裙装归下装，
+ * 包、配饰和其他归 ACCESSORY 兼容槽。映射保留供旧搭配、详情与
+ * 心动按原单品清单展示；新搭配自动操作不从该池选件，不并入鞋槽。
  */
 fun matchSlotFor(category: Category): MatchSlot = when (category) {
     Category.TOP -> MatchSlot.TOP
@@ -93,7 +103,8 @@ fun WardrobeItem.toMatchItem(): MatchItem = MatchItem(
 /**
  * 搭配池单品转推荐候选单品。演示池与真实池同一形状进推荐请求；
  * 真实条目 photoHash 用实际照片哈希，演示条目用图资源占位，只作候选标识。
- * 其他分类按配饰进推荐管线，推荐器才挑得到它；裙装保留裙装分类。
+ * 其他分类按配饰保留历史分类口径；搭配补全候选已过滤配饰槽，
+ * 今日推荐管线口径不动。裙装保留裙装分类。
  */
 internal fun MatchItem.toCandidateItem(): WardrobeItem = WardrobeItem(
     id = id,
@@ -277,8 +288,8 @@ const val MATCH_OUTFIT_NAME = "我的搭配"
  * 搭配页交互状态。纯逻辑不依赖界面，方便单元测试。
  * 规则：AI 补全只填空位，已选单品不论锁定与否都不换（Issue #235）；
  * 随机换一件只换未锁定的已选部位，真随机选部位和单品；
- * 部位选择列出候选单品；保存允许不满五件，至少选一件，
- * 配饰等部位可留空；只有宿主落库成功回执才进已保存，
+ * 部位选择列出候选单品；保存允许不满四件，至少选一件，
+ * 历史配饰附加件保存不丢、新试穿不带；只有宿主落库成功回执才进已保存，
  * 失败保留选择可重试。
  * 真实候选池由宿主随 Room 发射 reconcilePool 同步，
  * 已删单品的已选部位清空解锁，其余已选和锁定保留。
@@ -412,11 +423,11 @@ class MatchController(
 
     val lockedCount: Int get() = locked.size
 
-    /** 还空着的部位，按部位顺序。补全只填这些，保存不要求填满。 */
+    /** 还空着的可见部位。配饰空不算缺口（Issue #597），补全只填这些。 */
     val emptySlots: List<MatchSlot>
-        get() = MatchSlot.entries.filter { selections[it] == null }
+        get() = matchVisibleSlots.filter { selections[it] == null }
 
-    /** 至少选一件就能保存（Issue #235），不满五件、配饰留空都可。 */
+    /** 至少选一件就能保存（Issue #235）；只剩历史附加件也可原样保存。 */
     val canSave: Boolean get() = selectedCount > 0
 
     /** 下装已选连衣裙时上衣不适用（Issue #364）：不算空位、不补上衣。 */
@@ -425,7 +436,7 @@ class MatchController(
 
     /** 随机换一件是否有可换件：已选、未锁定且同部位有备选（Issue #364 置灰判定）。 */
     val canRandomReplace: Boolean
-        get() = !isSaving && MatchSlot.entries.any {
+        get() = !isSaving && matchVisibleSlots.any {
             it !in locked && selections[it] != null && optionsOf(it).size >= 2
         }
 
@@ -437,7 +448,9 @@ class MatchController(
      * 理由留空，不造假 AI 理由；照片哈希原样带过去。
      */
     fun currentTryOnOutfit(): TodayOutfit? {
-        val items = selectedItems()
+        // 新试穿只带可见四槽（Issue #597）：历史配饰附加件不带入，
+        // 历史试穿与穿了记录按原清单不变。
+        val items = matchVisibleSlots.mapNotNull { selections[it] }
         if (items.isEmpty()) return null
         val key = items.map { it.id }.sorted().joinToString(",")
         val digest = MessageDigest.getInstance("SHA-256")
@@ -573,7 +586,8 @@ class MatchController(
     fun shuffleUnlocked(random: Random = Random.Default): Int {
         if (isSaving) return 0
         var changed = 0
-        MatchSlot.entries.forEach { slot ->
+        // 历史配饰附加件不被洗牌替换（Issue #597），只洗可见槽。
+        matchVisibleSlots.forEach { slot ->
             if (slot in locked || slot in explicitEmpty) return@forEach
             val current = selections[slot] ?: return@forEach
             val alternatives = optionsOf(slot).filter { option ->
@@ -596,7 +610,7 @@ class MatchController(
 
     /** 骰子洗牌是否有可换部位（Issue #520 顶栏置灰判定）。 */
     val canShuffleUnlocked: Boolean
-        get() = !isSaving && MatchSlot.entries.any { slot ->
+        get() = !isSaving && matchVisibleSlots.any { slot ->
             slot !in locked && slot !in explicitEmpty &&
                 selections[slot] != null && optionsOf(slot).size >= 2
         }
@@ -608,6 +622,10 @@ class MatchController(
      * 部位不回填。保存中或本部位没选时不执行，返回未变更结果。
      */
     fun aroundSlot(slot: MatchSlot): MatchCompleteOutcome {
+        // 配饰不进搭配（Issue #597）：历史附加件不作锚点、无状态变更。
+        if (slot == MatchSlot.ACCESSORY) {
+            return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
+        }
         val item = selections[slot]
         if (isSaving || item == null) {
             return MatchCompleteOutcome(changed = false, missingSlots = missingSlots())
@@ -623,6 +641,8 @@ class MatchController(
      */
     fun replace(slot: MatchSlot, item: MatchItem): Boolean {
         if (isSaving) return false
+        // 配饰槽只保留历史附加件（Issue #597）：不新建、不换历史件。
+        if (slot == MatchSlot.ACCESSORY) return false
         // 锁定只防随机/AI 自动改（Issue #441）：亲手换件放行且保持锁态。
         if (item.slot != slot) return false
         // 连衣裙与上衣互斥（Issue #364/#520 终审 P1）：上衣已选时
@@ -650,6 +670,8 @@ class MatchController(
      */
     fun selectAndLock(item: MatchItem): Boolean {
         if (isSaving) return false
+        // 包、配饰和其他不进搭配页（Issue #597），入口文案由 LockGate 明示。
+        if (item.slot == MatchSlot.ACCESSORY) return false
         val slot = item.slot
         if (selections[slot]?.id == item.id && slot in locked) return true
         // 亲手用它搭以本件为准（Issue #520 终审 P1）：连衣裙与
@@ -674,6 +696,7 @@ class MatchController(
     /** 同部位轮换到下一件单品。锁定、空部位、保存中或没有备选时返回 false。 */
     fun rotate(slot: MatchSlot): Boolean {
         if (isSaving) return false
+        if (slot == MatchSlot.ACCESSORY) return false
         // 亲手轮换放行锁定部位并保持锁态（Issue #441）。
         val current = selections[slot] ?: return false
         // 连衣裙互斥（Issue #520 终审 P1）：上衣已选时下装轮换
@@ -701,6 +724,8 @@ class MatchController(
      */
     fun clearSlot(slot: MatchSlot): Boolean {
         if (isSaving) return false
+        // 历史附加件不亲手清掉（Issue #597），保存不丢；显式空旧状态只读保留。
+        if (slot == MatchSlot.ACCESSORY) return false
         selections[slot] = null
         explicitEmpty.add(slot)
         userTouched = true
@@ -715,6 +740,13 @@ class MatchController(
      * 挑不到（池里没有该部位）保留原选择，理由一句话说清。
      */
     fun aiPickForSlot(slot: MatchSlot): MatchAiPickOutcome {
+        if (slot == MatchSlot.ACCESSORY) {
+            return MatchAiPickOutcome(
+                false,
+                selections[slot],
+                "包和配饰不进搭配页了，衣橱里照常能看。",
+            )
+        }
         if (isSaving) {
             return MatchAiPickOutcome(false, selections[slot], "正在保存，稍等一下再挑。")
         }
@@ -793,8 +825,12 @@ class MatchController(
         }
         val before = selections.toMap()
         val request = RecommendationRequest(
-            candidateItems = poolItems.map { it.toCandidateItem() },
-            lockedItemIds = selectedItemIds(),
+            // 候选与锁定只传可见槽（Issue #597）：不从包、配饰、其他池选件，
+            // 历史附加件不在候选内也不让推荐器整套返回空。
+            candidateItems = poolItems
+                .filter { it.slot in matchVisibleSlots }
+                .map { it.toCandidateItem() },
+            lockedItemIds = matchVisibleSlots.mapNotNull { selections[it]?.id },
             count = 1,
             wearSignals = wearSignals,
         )
@@ -872,7 +908,7 @@ class MatchController(
      */
     fun randomReplaceOne(random: Random = Random.Default): Boolean {
         if (isSaving) return false
-        val candidates = MatchSlot.entries.filter {
+        val candidates = matchVisibleSlots.filter {
             it !in locked && selections[it] != null && optionsOf(it).size >= 2
         }
         if (candidates.isEmpty()) return false
@@ -916,8 +952,8 @@ class MatchController(
     }
 
     /**
-     * 开始保存（Issue #165、#235）：至少选一件（不满五件、配饰留空
-     * 都可保存）、没在保存中、当前选择还没保存过才返回请求并进
+     * 开始保存（Issue #165、#235）：至少选一件（不满四件也可保存，
+     * 历史配饰附加件一并写入 itemIds 不丢）、没在保存中、当前选择还没保存过才返回请求并进
      * 保存中，否则返回 null，界面按状态提示原因。
      * 每次成功保存都是一套新收藏；失败重试复用同一次尝试的 id，
      * 不因重试重复建收藏。落库由宿主执行，成功回执才算已保存。
@@ -996,7 +1032,11 @@ class MatchController(
     }
 }
 
-/** 演示候选池，只在显式演示会话、Preview、截图和测试里带演示标签使用。 */
+/**
+ * 演示候选池，只在显式演示会话、Preview、截图和测试里带演示标签使用。
+ * 三只包保留在池中不移除（Issue #597）：演示、详情与今日演示仍用，
+ * 新搭配自动操作不从配饰池选件，真实单品不静默消失原则不变。
+ */
 val demoMatchPool: List<MatchItem> = listOf(
     MatchItem("top-knit", MatchSlot.TOP, "针织打底", "奶白", GarmentKind.TOP, colorTier = 1, imageRes = R.drawable.demo_item_knit),
     MatchItem("top-stripe", MatchSlot.TOP, "条纹衬衫", "蓝白", GarmentKind.TOP, colorTier = 2, imageRes = R.drawable.demo_alt_stripe_shirt),
@@ -1019,7 +1059,9 @@ val demoMatchPool: List<MatchItem> = listOf(
 )
 
 /**
- * 演示初始搭配，对齐设计图：五件选齐，上衣锁定。
+ * 演示初始搭配：四可见槽选齐加一只历史包附加件，上衣锁定。
+ * 初始包是历史含配饰会话夹具（Issue #597），不是新搭配填充结果；
+ * 片1 不改截图靠它保持基准，片2 四带布局时同步改夹具口径。
  * emptySlot 指定一个空部位时，该部位未选择，用来展示空部位引导。
  * 只给显式演示会话、Preview、截图和测试，生产不调用。
  */

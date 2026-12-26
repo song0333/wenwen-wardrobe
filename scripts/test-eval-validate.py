@@ -32,8 +32,8 @@ def bad_card_errors(mutate):
 
 
 cards, errors = ev.validate_directory(ROOT / "docs" / "evals" / "tasks", ROOT)
-check("19 real cards validate", not errors and len(cards) == 19, str(errors))
-check("card ids T01-T19", sorted(cards) == [f"T{i:02d}" for i in range(1, 20)])
+check("20 real cards validate", not errors and len(cards) == 20, str(errors))
+check("card ids T01-T20", sorted(cards) == [f"T{i:02d}" for i in range(1, 21)])
 check("all shadow regression zero external calls",
       all(c["mode"] == "shadow" and c["suite"] == "regression" and c["cost"]["external_calls"] == 0
           for c in cards.values()))

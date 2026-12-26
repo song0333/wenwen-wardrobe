@@ -77,7 +77,7 @@ AFFECTED_RULES = [
     (("workers/tryon-queue/", "scripts/tryon-operator/"), {"T01", "T02", "T04"}),
     (("tryonconfig", "configimport"), {"T03"}),
     (("flowimport", "/imports/", "pending"), {"T05", "T13"}),
-    (("/match/", "/shuffle/", "recommendation"), {"T06", "T14", "T15"}),
+    (("/match/", "/shuffle/", "recommendation"), {"T06", "T14", "T15", "T20"}),
     (("e2e/flows/01-",), {"T13"}),
     (("e2e/flows/02-",), {"T14"}),
     (("e2e/flows/03-",), {"T15"}),

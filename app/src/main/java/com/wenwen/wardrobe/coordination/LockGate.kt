@@ -29,10 +29,15 @@ object LockGate {
 
         /** 预锁定成功，切搭配页并浮层明示已锁定。 */
         data class Locked(val notice: String) : PreLockDecision
+
+        /** 包、配饰和其他不进搭配页（Issue #597），留在当前页明示。 */
+        data class NotInMatch(val message: String) : PreLockDecision
     }
 
     const val NOT_SYNCED_MESSAGE: String = "这件衣服还没同步好，稍后再试。"
     const val SAVING_MESSAGE: String = "搭配正在保存，这件没能换上，稍后再试。"
+    const val NOT_IN_MATCH_MESSAGE: String =
+        "包和配饰不进搭配页了，衣橱里照常能看。"
 
     /** 隐式锁定到达明示文案（Issue #550）。 */
     fun lockedNotice(itemName: String): String =
@@ -45,9 +50,12 @@ object LockGate {
     fun preLockAttempt(
         source: EntrySource,
         itemResolved: Boolean,
+        inMatchSlots: Boolean = true,
     ): PreLockDecision =
         if (!itemResolved) {
             PreLockDecision.NotSynced(NOT_SYNCED_MESSAGE)
+        } else if (!inMatchSlots) {
+            PreLockDecision.NotInMatch(NOT_IN_MATCH_MESSAGE)
         } else {
             PreLockDecision.Attempt(
                 fillAroundSlot = source == EntrySource.WardrobeAround,
@@ -82,6 +90,9 @@ object LockGate {
 
             /** 生产会话选中件已不在 Room 列表。 */
             ItemDeleted,
+
+            /** 配饰槽不进搭配（Issue #597），旧选择器上下文也不回写。 */
+            NotInMatch,
         }
     }
 
@@ -95,7 +106,13 @@ object LockGate {
         itemResolved: Boolean,
         demoSession: Boolean,
         stillInWardrobe: Boolean,
+        inMatchSlots: Boolean = true,
     ): SelectorSubmitDecision = when {
+        // 配饰选择器提交防御（Issue #597）：入口已拦，旧上下文恢复也不回写。
+        !inMatchSlots ->
+            SelectorSubmitDecision.Reject(
+                SelectorSubmitDecision.Reason.NotInMatch,
+            )
         submittedLockedItemIds != currentLockedItemIds ->
             SelectorSubmitDecision.Reject(
                 SelectorSubmitDecision.Reason.LockSetChanged,

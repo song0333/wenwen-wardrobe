@@ -573,6 +573,8 @@ private fun MatchBuilderSection(
         onNotice(
             when (action) {
                 FanAction.REPLACE -> when {
+                    slot == MatchSlot.ACCESSORY ->
+                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先横滑或点按挑选。"
                     controller.rotate(slot) ->
                         "${slot.label}已换成${controller.itemOf(slot)?.name}。"
@@ -581,6 +583,8 @@ private fun MatchBuilderSection(
                 // 扇形与角标共用统一锁命令（Issue #550）。
                 FanAction.LOCK -> toggleMatchLockNotice(controller, slot)
                 FanAction.AROUND -> when {
+                    slot == MatchSlot.ACCESSORY ->
+                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先选一件再围绕它搭。"
                     else -> {
                         val outcome = controller.aroundSlot(slot)
@@ -595,9 +599,11 @@ private fun MatchBuilderSection(
                         }
                     }
                 }
-                FanAction.SKIP -> {
-                    controller.clearSlot(slot)
+                FanAction.SKIP -> if (controller.clearSlot(slot)) {
                     "${slot.label}已留空，不穿这一件。"
+                } else {
+                    // 历史附加件清不掉不报假成功（Issue #597 终审 P1）。
+                    "包和配饰不进搭配页了，衣橱里照常能看。"
                 }
             },
         )
@@ -661,7 +667,7 @@ private fun MatchBuilderSection(
         Text(
             "当前搭配共 ${controller.selectedCount} 件" +
                 if (missing.isEmpty()) {
-                    "，不满五件也能收藏"
+                    "，不满四件也能收藏"
                 } else {
                     "，还空着" + missing.joinToString("、") { it.label }
                 },
@@ -804,10 +810,17 @@ private fun SlotBand(
             it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
             controller.itemOf(MatchSlot.TOP) != null
     }
+    // 无历史附加件时配饰带按无候选呈现（Issue #597）：空态文案
+    // 「还没有配饰」，不落「不穿」页；有历史件保留候选预览。
+    val displayOptions = if (slot == MatchSlot.ACCESSORY && item == null) {
+        emptyList()
+    } else {
+        options
+    }
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
-        options.isEmpty() -> listOf(BandPage.Empty)
-        else -> options.map { BandPage.Item(it) } + BandPage.Empty
+        displayOptions.isEmpty() -> listOf(BandPage.Empty)
+        else -> displayOptions.map { BandPage.Item(it) } + BandPage.Empty
     }
     val selectedIndex = when {
         item != null -> pages.indexOfFirst {
@@ -865,20 +878,28 @@ private fun SlotBand(
                 return@collect
             }
             if (saving || notApplicable) return@collect
+            // 配饰带横滑不换件不清历史件（Issue #597）：replace/clearSlot
+            // 拒绝后选中页不变，既有程序同步效应把 Pager 弹回选中页，
+            // 片1 视觉与基准不变，片2 整带去掉。
             when (val page = pages.getOrNull(settled)) {
                 is BandPage.Item -> {
-                    if (controller.itemOf(slot)?.id != page.item.id &&
-                        controller.replace(slot, page.item)
-                    ) {
-                        onNotice("${slot.label}已换成${page.item.name}。")
+                    if (controller.itemOf(slot)?.id != page.item.id) {
+                        if (controller.replace(slot, page.item)) {
+                            onNotice("${slot.label}已换成${page.item.name}。")
+                        } else if (slot == MatchSlot.ACCESSORY) {
+                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
+                        }
                     }
                 }
                 BandPage.Empty -> {
                     if (options.isNotEmpty() &&
                         !controller.isExplicitEmpty(slot)
                     ) {
-                        controller.clearSlot(slot)
-                        onNotice("${slot.label}已留空，不穿这一件。")
+                        if (controller.clearSlot(slot)) {
+                            onNotice("${slot.label}已留空，不穿这一件。")
+                        } else if (slot == MatchSlot.ACCESSORY) {
+                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
+                        }
                     }
                 }
                 null -> Unit
@@ -892,7 +913,9 @@ private fun SlotBand(
     )
     var bandRootOffset by remember(slot) { mutableStateOf(Offset.Zero) }
     var bandWidthPx by remember(slot) { mutableStateOf(0f) }
-    val fanEnabled = !saving && !notApplicable && item != null
+    // 配饰历史附加件不长按扇形（Issue #597），锁角标仍可点按。
+    val fanEnabled = !saving && !notApplicable && item != null &&
+        slot != MatchSlot.ACCESSORY
     // 长按等待环形进度（Issue #534）：旁观期手指处画环，
     // 超 slop/抬手立即撤下放行横竖滑，不消费手势。
     val fanScope = rememberCoroutineScope()
@@ -1163,8 +1186,8 @@ private fun SlotBand(
                 when {
                     notApplicable -> "连衣裙已覆盖，不适用"
                     item != null -> item.name
+                    displayOptions.isEmpty() -> "还没有${slot.label}"
                     explicitEmpty -> "已留空 · 不穿"
-                    options.isEmpty() -> "还没有${slot.label}"
                     else -> "未选择"
                 },
                 style = WenwenTokens.Typography.caption
@@ -1186,7 +1209,7 @@ private fun SlotBand(
             locked = locked,
             explicitEmpty = explicitEmpty,
             notApplicable = notApplicable,
-            hasOptions = options.isNotEmpty(),
+            hasOptions = displayOptions.isNotEmpty(),
             isDemo = isDemo,
             saving = saving,
             photoFileFor = photoFileFor,
@@ -1334,7 +1357,14 @@ private fun BandItemCard(
                     else -> "${slot.label}备选，${item.name}"
                 }
                 if (isCurrent) {
-                    customActions = FanAction.entries.map { action ->
+                    // 配饰历史带读屏只留锁定动作（Issue #597 终审 P1），
+                    // 不暴露换件、围绕它、跳过等必然拒绝的动作。
+                    val actions = if (slot == MatchSlot.ACCESSORY) {
+                        listOf(FanAction.LOCK)
+                    } else {
+                        FanAction.entries
+                    }
+                    customActions = actions.map { action ->
                         CustomAccessibilityAction(
                             action.displayLabel(locked),
                         ) {
@@ -1426,15 +1456,15 @@ private fun BandEmptyCard(
     val colors = LocalWenwenColors.current
     val title = when {
         notApplicable -> "不适用"
-        explicitEmpty -> "已留空 · 不穿"
         !hasOptions -> "还没有${slot.label}"
+        explicitEmpty -> "已留空 · 不穿"
         else -> "不穿"
     }
     val caption = when {
         notApplicable -> "连衣裙已覆盖上衣"
+        !hasOptions -> "点按去挑选"
         explicitEmpty && locked -> "已锁定留空，AI 补全不会填"
         explicitEmpty -> "AI 补全不会填这里"
-        !hasOptions -> "点按去挑选"
         else -> "滑到这里留空这一部位"
     }
     Box(modifier = Modifier.fillMaxSize()) {

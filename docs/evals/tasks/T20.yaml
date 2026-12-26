@@ -1,0 +1,58 @@
+id: "T20"
+version: 1
+title: "历史含配饰搭配可打开保存不丢新搭配不选配饰"
+suite: "regression"
+mode: "shadow"
+severity: "P1"
+owner: "marley"
+source:
+  - "#597"
+  - "#596"
+  - "#433"
+preconditions:
+  - "合成衣橱含上衣下装外套鞋与包配饰其他各至少一件"
+  - "旧保存态含 ACCESSORY 已选锁定与显式空两份夹具"
+steps:
+  - "恢复含历史包的旧保存态并打开搭配会话"
+  - "AI 补全洗牌随机换件围绕它各跑一轮"
+  - "保存本套并核对 itemIds"
+  - "进新试穿核对带件清单"
+  - "空控制器 AI 补全新建一套"
+expected: "历史包保留会话保存不丢且不被自动操作替换，新试穿只带四槽，新搭配不从包配饰其他池选件，配饰空不报缺口"
+assertions:
+  - kind: "exit-code"
+    criterion: "Gradle 单测判卷：MatchNoAccessory597Test 历史恢复保存不丢与自动操作不选配饰池"
+  - kind: "exit-code"
+    criterion: "Gradle 单测判卷：新试穿四槽清单不含历史包，保存 itemIds 含历史包"
+evidence:
+  - "MatchNoAccessory597Test 结果"
+fixture:
+  id: "fx-match-lock-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "unit"
+  detail: "单元测试，合成衣橱与旧保存态夹具"
+repeats: 1
+cost:
+  p95_seconds: 60
+  external_calls: 0
+existing_tests:
+  - "MatchNoAccessory597Test"
+  - "MatchControllerTest"
+data_sources:
+  - "单测结果"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-27"
+    change: "首版冻结：搭配片1 去配饰兼容与规则新增历史兼容卡"
+    reason: "Issue #597 要求 Eval 任务卡同步历史含配饰搭配可打开，不只测隐藏 UI"
+    confirmed_by: "marley"
