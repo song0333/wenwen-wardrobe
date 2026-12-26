@@ -64,7 +64,7 @@ class MatchScreenTest {
         composeRule
             .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
             .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("心动本套搭配")
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
             .assertDoesNotExist()
         composeRule.onNodeWithText("横滑换件，长按选动作").assertDoesNotExist()
     }

@@ -119,9 +119,22 @@ class MatchLayout598Test {
         assertEquals(reason, controller.aiReason)
     }
 
-    @Test fun aiCompleteAfterClearWritesNewReason() {
-        val controller = autoCompleted()
-        assertTrue(controller.clearSlot(MatchSlot.SHOES))
+    @Test fun aiCompleteFillingEmptyWritesReason() {
+        // 鞋位未选（非亲手留空）时 AI 补全填入并写入真实理由。
+        val pool = listOf(
+            realItem("t1", Category.TOP, "上衣一"),
+            realItem("b1", Category.BOTTOM, "下装一"),
+            realItem("o1", Category.OUTERWEAR, "外套一"),
+            realItem("s1", Category.SHOES, "鞋一"),
+        )
+        val controller = MatchController(
+            pool = pool,
+            initialSelections = mapOf(
+                MatchSlot.TOP to pool[0],
+                MatchSlot.BOTTOM to pool[1],
+                MatchSlot.OUTERWEAR to pool[2],
+            ),
+        )
         assertNull(controller.aiReason)
         val outcome = controller.aiComplete()
         assertTrue(outcome.changed)
