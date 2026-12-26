@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
@@ -240,7 +242,15 @@ class MatchHostScreenTest {
             topNode.config[SemanticsActions.CustomActions]
                 .first { it.label == "锁定" }.action()
         }
+        // Issue #599：点按已有单品进详情，空槽点按进选择器。
+        // 横滑下装到不穿空位后点空槽进选择器换真实牛仔裤。
         composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
+            .performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("下装，我的牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
+            .performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里")
             .performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
