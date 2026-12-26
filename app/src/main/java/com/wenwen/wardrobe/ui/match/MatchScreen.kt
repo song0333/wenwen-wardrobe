@@ -552,7 +552,7 @@ private fun MatchBuilderSection(
     val gestureHolder = remember { MatchGestureHolder() }
     // 整页跟手预览位移（像素，Issue #599）：只平移带区，
     // 顶栏与底部按钮不动；半拖松手弹簧回弹不执行。
-    val previewOffsetPx = remember { Animatable(0f) }
+    var previewOffsetPx by remember { mutableStateOf(0f) }
     // 四带入场只在首次出现播（Issue #348）：返回页面不重播，
     // 标志随保存态保留；本次是否播在首帧锁存，不被标志翻转打断。
     var enteredOnce by rememberSaveable { mutableStateOf(false) }
@@ -725,11 +725,9 @@ private fun MatchBuilderSection(
                                         )
                                         // 同一手势协程内直接跟手，
                                         // 不逐事件启动协程防竞态抖动。
-                                        previewOffsetPx.snapTo(
-                                            with(density) {
-                                                previewDp.dp.toPx()
-                                            },
-                                        )
+                                        previewOffsetPx = with(density) {
+                                            previewDp.dp.toPx()
+                                        }
                                     }
                                 }
                                 if (change.changedToUpOrCanceled()) {
@@ -765,13 +763,14 @@ private fun MatchBuilderSection(
                                     }
                                     // 半拖松手回弹；触发后新套从
                                     // 偏移处弹簧滑回原位。
+                                    val reboundFrom = previewOffsetPx
                                     gestureScope.launch {
-                                        if (reduceMotion) {
-                                            previewOffsetPx.snapTo(0f)
+                                        if (reduceMotion || reboundFrom == 0f) {
+                                            previewOffsetPx = 0f
                                         } else {
-                                            previewOffsetPx.animateTo(
+                                            Animatable(reboundFrom).animateTo(
                                                 0f, spring(),
-                                            )
+                                            ) { previewOffsetPx = value }
                                         }
                                     }
                                     gestureHolder.reset()
@@ -785,7 +784,7 @@ private fun MatchBuilderSection(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationY = previewOffsetPx.value }
+                .graphicsLayer { translationY = previewOffsetPx }
                 .verticalScroll(scrollState)
                 .padding(bottom = WenwenTokens.Spacing.compactGap),
         ) {
