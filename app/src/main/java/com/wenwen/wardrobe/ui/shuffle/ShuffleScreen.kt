@@ -1270,7 +1270,7 @@ private fun ShuffleCollageCell(
             )
             else -> Canvas(modifier = Modifier.fillMaxSize()) {
                 drawOval(
-                    WenwenTokens.lightColors.textPrimary.copy(alpha = WenwenTokens.Alpha.garmentShadow),
+                    WenwenTokens.IllustrationColors.ink.copy(alpha = WenwenTokens.Alpha.garmentShadow),
                     topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
                     size = Size(size.width * 0.56f, size.height * 0.07f),
                 )
@@ -1508,7 +1508,7 @@ private fun ShuffleItemStrip(
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             // 单品下方柔和投影，图卡不再是平贴色块
                             drawOval(
-                                WenwenTokens.lightColors.textPrimary.copy(alpha = WenwenTokens.Alpha.garmentShadow),
+                                WenwenTokens.IllustrationColors.ink.copy(alpha = WenwenTokens.Alpha.garmentShadow),
                                 topLeft = Offset(size.width * 0.22f, size.height * 0.86f),
                                 size = Size(size.width * 0.56f, size.height * 0.07f),
                             )

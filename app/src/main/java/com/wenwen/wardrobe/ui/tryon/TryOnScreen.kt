@@ -1550,20 +1550,20 @@ private fun TryOnDisplay(
                     }
                 }
                 if (isDemo) {
-                    val photo = WenwenTokens.lightColors
+                    val photo = WenwenTokens.IllustrationColors
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(WenwenTokens.Spacing.looseGap)
                             .clip(WenwenTokens.Radius.capsule)
-                            .background(photo.accentPink.copy(alpha = WenwenTokens.Alpha.tryOnDisplayAlpha))
+                            .background(photo.pink.copy(alpha = WenwenTokens.Alpha.tryOnDisplayAlpha))
                             .padding(horizontal = WenwenTokens.Spacing.inlineGap, vertical = 1.dp)
                             .semantics { contentDescription = "演示数据" },
                     ) {
                         Text(
                             "演示",
                             style = WenwenTokens.Typography.labelLine,
-                            color = photo.textSecondary,
+                            color = photo.gray,
                             maxLines = 1,
                         )
                     }

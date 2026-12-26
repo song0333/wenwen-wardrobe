@@ -179,6 +179,19 @@ object WenwenTokens {
         addGradientEnd = Color(0xFFFF93A2),
     )
 
+    // 图示固定色板（Issue #611 片3）：衣服图示/色块/粉底固定前景
+    // 不随亮暗主题变，原借 lightColors 字段，亮换色后会连带改暗图，
+    // 故冻结旧值独立成板，亮暗共用；不是界面语义令牌。
+    object IllustrationColors {
+        val ink = Color(0xFF111111)              // 原 light textPrimary
+        val gray = Color(0xFF6E6E6E)             // 原 light textSecondary
+        val pink = Color(0xFFF6B8C6)             // 原 light accentPink
+        val camel = Color(0xFFB98A5E)            // accentCamel 图示驼
+        val white = Color(0xFFFFFFFF)            // 原 light onPrimaryButton
+        val backdrop = Color(0xFFF0F0F0)         // 原 light iconBackground
+        val segment = Color(0xFFF3EEE6)          // 原 light settingsSegmentTrack
+    }
+
     val darkColors = ColorTokens(
         pageBackground = Color(0xFF100E0C),
         surface = Color(0xFF1E1A16),

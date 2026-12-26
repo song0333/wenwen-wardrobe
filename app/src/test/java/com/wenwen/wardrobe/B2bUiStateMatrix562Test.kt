@@ -304,15 +304,15 @@ class B2bUiStateMatrix562Test {
     // ---- Artwork 输入契约 ----
 
     @Test fun garmentColorTiersMapToTokensAndFallbackIsStable() {
-        val photo = WenwenTokens.lightColors
-        assertEquals(photo.onPrimaryButton, garmentColor(1))
-        assertEquals(photo.textSecondary, garmentColor(2))
-        assertEquals(photo.textPrimary, garmentColor(3))
-        assertEquals(photo.accentPink, garmentColor(4))
+        val photo = WenwenTokens.IllustrationColors
+        assertEquals(photo.white, garmentColor(1))
+        assertEquals(photo.gray, garmentColor(2))
+        assertEquals(photo.ink, garmentColor(3))
+        assertEquals(photo.pink, garmentColor(4))
         // 越界分档统一回退驼色，不抛错、不随机
-        assertEquals(photo.accentCamel, garmentColor(0))
-        assertEquals(photo.accentCamel, garmentColor(5))
-        assertEquals(photo.accentCamel, garmentColor(-1))
+        assertEquals(photo.camel, garmentColor(0))
+        assertEquals(photo.camel, garmentColor(5))
+        assertEquals(photo.camel, garmentColor(-1))
         val tiers = (1..4).map { garmentColor(it) }.toSet()
         assertEquals(4, tiers.size)
     }
