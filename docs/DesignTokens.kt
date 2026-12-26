@@ -62,6 +62,12 @@ object WenwenTokens {
         val drawerScrim: Color,  // 抽屉遮罩，黑 32%（Issue #291）
         val overlayBase: Color,  // 浮层压暗/阴影基色，纯黑，alpha 由调用点动态给（Issue #578）
         val bottomBarShadow: Color,     // 底栏手工阴影色，亮暗分开取值（Issue #145）
+        val bottomBarSolid: Color,      // 实心贴底栏栏体（Issue #613，#606 修正值）
+        val bottomBarSolidBorder: Color, // 实心栏顶边发丝线，等值 outlineSubtle（未验证）
+        val bottomBarSolidPill: Color,  // 实心选中胶囊，等值 accentSoft
+        val bottomBarSolidPillPressed: Color, // 实心胶囊按下，accentSoft 向 accent 推导（未验证）
+        val bottomBarSolidSelected: Color, // 实心选中图标标签，等值 accentStrong
+        val bottomBarSolidUnselected: Color, // 实心未选中，等值 textSecondary
         val chipSelected: Color,        // 分类胶囊选中底，等值 accentSoft（亮片3/暗片4）
         val onChipSelected: Color,      // 分类胶囊选中文字，等值 accentStrong（亮片3/暗片4）
         val stateSelected: Color,       // 单品状态胶囊选中底，等值 accentSoft（亮片3/暗片4）
@@ -153,6 +159,12 @@ object WenwenTokens {
         drawerScrim = Color(0x52000000),
         overlayBase = Color(0xFF000000),
         bottomBarShadow = Color(0x0D000000),     // 黑 5%，8% 仍偏重再调淡（Issue #551）
+        bottomBarSolid = Color(0xFFFFFFFF),      // #606 修正值亮栏体
+        bottomBarSolidBorder = Color(0xFFEFE3E1), // 等值 outlineSubtle，未验证
+        bottomBarSolidPill = lightAccentSoft,
+        bottomBarSolidPillPressed = Color(0xFFFFD3D9), // accentSoft 向 accent 推导，未验证
+        bottomBarSolidSelected = lightAccentStrong,
+        bottomBarSolidUnselected = Color(0xFF7D7370), // 等值 textSecondary
         chipSelected = lightAccentSoft,
         onChipSelected = lightAccentStrong,
         stateSelected = lightAccentSoft,
@@ -231,6 +243,12 @@ object WenwenTokens {
         drawerScrim = Color(0x52000000),
         overlayBase = Color(0xFF000000),
         bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗色同步评估保留：暖棕底黑影本就弱，再淡失落地感（Issue #551）
+        bottomBarSolid = Color(0xFF2A241E),      // #606 修正值暗栏体
+        bottomBarSolidBorder = Color(0xFF4A423B), // 等值 outlineSubtle，未验证
+        bottomBarSolidPill = darkAccentSoft,
+        bottomBarSolidPillPressed = Color(0xFF63402B), // accentSoft 向 accent 推导，未验证
+        bottomBarSolidSelected = darkAccentStrong,
+        bottomBarSolidUnselected = darkTextSecondary,
         chipSelected = darkAccentSoft,
         onChipSelected = darkAccentStrong,
         stateSelected = darkAccentSoft,
@@ -923,6 +941,18 @@ object WenwenTokens {
         const val fanRevealScaleStart: Float = 0.4f // 展开起点缩放，落位 1
         const val fanIconHighlightScale: Float = 1.06f // 高亮图标放大 6%
         const val fanDarkScrimBoost: Float = 1.25f  // 暗色聚光加深系数
+        // 手势正交（Issue #599）：方向锁超 12dp 定向，纵向比
+        // 1.3 进整页候选；整页上下滑跟手预览阻尼 0.5，位移
+        // 72dp 或快甩 800dp/s（位移至少 24dp）触发换一套，
+        // 半拖松手回弹；内容超高慢拖滚动只认快甩。单击等
+        // 双击判定窗 220ms。初值真机校准归 #467。
+        val gestureDirectionLock: Dp = 12.dp // 方向锁位移，超此定向
+        const val gestureVerticalRatio: Float = 1.3f // abs(dy)>=abs(dx)*1.3 进纵向
+        val gestureShuffleTrigger: Dp = 72.dp // 整页跟手位移触发换一套
+        val gestureFlingMinOffset: Dp = 24.dp // 快甩触发最小位移
+        const val gestureFlingVelocityDpPerSec: Float = 800f // 快甩速度门槛 dp/s
+        const val gesturePreviewDamping: Float = 0.5f // 跟手预览阻尼
+        const val gestureDoubleTapWindowMs: Int = 220 // 单击等双击判定窗
     }
 
     // 洗牌页组件几何（Issue #487 第三波 E3 第一片，零差异同值
@@ -982,7 +1012,9 @@ object WenwenTokens {
         val imageHeight: Dp = 72.dp // 单品图高，圆角取 Radius.cardSmall 16
     }
 
-    // 底栏定版 2026-12-17 D2 毛玻璃悬浮胶囊；2026-12-20 方案 A 四 Tab 加中间凸起加号（Issue #291），栏体总占用 76dp 不压缩，加号凸起 8dp，内容留白 92dp 不变。
+    // 底栏双材质（Issue #605/#613）：毛玻璃悬浮胶囊与实心贴底栏
+    // 共用椭圆凸起轮廓，加号圆 40dp 约栏高六成嵌鼓包，默认实心；
+    // 栏高 64dp、内容留白 92dp 不变。
     object BottomBar {
         val height: Dp = 64.dp          // 栏高
         val bottomMargin: Dp = 12.dp    // 底距，总占用 76dp
@@ -990,19 +1022,26 @@ object WenwenTokens {
         val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
         val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
         val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
-        val pillWidth: Dp = 56.dp       // 滑动药丸宽，罩住图标文字
-        val pillHeight: Dp = 52.dp      // 滑动药丸高
-        val pillCornerRadius: Dp = 26.dp // 药丸圆角，半高全圆
+        val pillWidth: Dp = 56.dp       // 毛玻璃滑动药丸宽，罩住图标文字
+        val solidPillWidth: Dp = 62.dp  // 实心选中胶囊宽，全宽槽位 72.2 内留边
+        val pillHeight: Dp = 52.dp      // 滑动药丸高，两式共用
+        val pillCornerRadius: Dp = 18.dp // 药丸圆角，两式共用（#605 确认图）
         // 底栏组件时长已迁入 Motion 语义令牌（Issue #389），
         // 见 bottomBarPillMs 与 bottomBarPressMs，数值不变。
         const val pressScale: Float = 0.95f    // 按下缩放
         val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
-        // 中间加号总入口（Issue #291 方案 A）：四 Tab 五槽位，槽宽均分栏宽
-        val addButtonSize: Dp = 56.dp   // 加号圆钮直径
-        val addButtonProtrusion: Dp = 8.dp // 圆钮顶边高出栏体顶边
-        val addIconSize: Dp = 24.dp     // 加号本体
+        // 中间加号总入口：四 Tab 五槽位，槽宽均分栏宽。椭圆鼓包
+        // 两式共用（Issue #613，codex 几何裁决）：鼓包宽 76、高出
+        // 栏顶 20，加号圆 40 圆心在栏顶下 4，圆顶距鼓包顶 4。
+        val bumpWidth: Dp = 76.dp       // 椭圆鼓包底宽
+        val bumpHeight: Dp = 20.dp      // 鼓包高出栏顶
+        val solidTopCornerRadius: Dp = 20.dp // 实心贴底栏顶边两角圆角
+        val addButtonSize: Dp = 40.dp   // 加号圆钮直径，约栏高六成
+        val addButtonProtrusion: Dp = 16.dp // 圆钮顶边高出栏体顶边
+        val addTouchSize: Dp = 48.dp    // 加号触摸热区，视觉圆居中
+        val addIconSize: Dp = 30.dp     // 加号图标盒，本体约 15dp
         val addDotSize: Dp = 10.dp      // 待确认粉点直径
         val ringBorderWidth: Dp = 2.dp  // 加号圆钮与粉点描边宽（Issue #485）
         val dotOffset: Dp = 1.dp        // 待确认粉点外探偏移（Issue #485）

@@ -491,6 +491,7 @@ object BackupArchive {
         .put("reduceMotionManual", settings.reduceMotionManual)
         .apply {
             settings.contentFontScalePercent?.let { put("contentFontScalePercent", it) }
+            settings.bottomBarStyle?.let { put("bottomBarStyle", it) }
         }
         .put("likedItemIds", JSONArray(settings.likedItemIds.sorted()))
 
@@ -695,11 +696,21 @@ object BackupArchive {
             } else {
                 null
             },
+            // 旧备份缺字段保留 null（恢复不覆盖本机材质）；有字段才读，白名单校验在下。
+            bottomBarStyle = if (json.has("bottomBarStyle") &&
+                !json.isNull("bottomBarStyle")
+            ) {
+                json.optString("bottomBarStyle")
+            } else {
+                null
+            },
             likedItemIds = json.optJSONArray("likedItemIds")?.strings()?.toSet()
                 ?: emptySet(),
         )
         if (settings.appearance !in setOf("system", "light", "dark") ||
-            settings.reminderHour !in 0..23 || settings.reminderMinute !in 0..59
+            settings.reminderHour !in 0..23 || settings.reminderMinute !in 0..59 ||
+            (settings.bottomBarStyle != null &&
+                settings.bottomBarStyle !in setOf("glass", "solid"))
         ) {
             throw BackupException.Corrupt("设置数据不合规")
         }

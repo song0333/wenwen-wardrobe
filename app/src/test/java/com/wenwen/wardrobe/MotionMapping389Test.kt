@@ -18,11 +18,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
@@ -258,9 +259,40 @@ class MotionMapping389Test {
     }
 
 
+    @Test fun bottomBarPillCrossAddFrames613() {
+        // Issue #613 动效证据：实心底栏药丸从今日滑到搭配，
+        // 跨加号时淡出，逐帧捕获入 build 目录拼 GIF 自检，
+        // 不作基准。160ms 全程取 0/40/80/120/160 五帧。
+        composeRule.mainClock.autoAdvance = false
+        var tab by mutableStateOf(WenwenRoute.Today)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    WenwenBottomBar(
+                        selectedTab = tab,
+                        onSelectTab = { tab = it },
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(16)
+        captureEvidence("613-pill-0")
+        composeRule.onNodeWithText("搭配").performClick()
+        for ((index, step) in listOf(40L, 40L, 40L, 40L).withIndex()) {
+            composeRule.mainClock.advanceTimeBy(step)
+            captureEvidence("613-pill-${(index + 1) * 40}")
+        }
+        composeRule.onNodeWithText("搭配").assertIsDisplayed()
+    }
+
     private fun captureEvidence(name: String) {
         val dir = File("build/motion-evidence").apply { mkdirs() }
-        composeRule.onRoot().captureRoboImage(filePath = "${dir.path}/$name.png")
+        // captureRoboImage(filePath) 在当前 Roborazzi 版本不落文件
+        // （实测长度 0），改 captureToImage 手工写 PNG。
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { out ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
         println("MOTION_EVIDENCE_389 $name ${File(dir, "$name.png").length()}")
     }
 

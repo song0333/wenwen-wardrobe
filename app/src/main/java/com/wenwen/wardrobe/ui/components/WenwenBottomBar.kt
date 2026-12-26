@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -34,9 +36,15 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,10 +56,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.PI
 
 /** 底栏细线图标用共享图标集（assets/icons），不用 Material 实心图标。 */
 private fun tabIconRes(route: WenwenRoute): Int = when (route) {
@@ -73,10 +84,86 @@ fun bottomBarSlotWidth(barWidth: Dp): Dp =
     barWidth / WenwenTokens.BottomBar.slotCount
 
 /** 药丸左边缘 x：药丸中心对齐选中 Tab 槽位中心。 */
-fun bottomBarPillX(barWidth: Dp, selectedTab: WenwenRoute): Dp {
+fun bottomBarPillX(
+    barWidth: Dp,
+    selectedTab: WenwenRoute,
+    pillWidth: Dp = WenwenTokens.BottomBar.pillWidth,
+): Dp {
     val slot = WenwenRoute.bottomBarSlotIndex(selectedTab).coerceAtLeast(0)
     val slotWidth = bottomBarSlotWidth(barWidth)
-    return slotWidth * slot + (slotWidth - WenwenTokens.BottomBar.pillWidth) / 2
+    return slotWidth * slot + (slotWidth - pillWidth) / 2
+}
+
+/**
+ * 底栏轮廓（Issue #613）：两种材质共用椭圆凸起，顶边在
+ * 加号处以余弦剖面平滑隆起成鼓包（底宽 76dp、高出栏顶
+ * 20dp），加号圆嵌在鼓包内。毛玻璃四角圆角 28dp 悬浮；
+ * 实心全宽贴底、顶角 20dp、底边方角，栏体向下延伸进
+ * 导航栏区（容器高含导航栏 inset）。坐标系含鼓包
+ * 区：栏顶在 bumpHeight 处，栏高 64dp 在其下。
+ */
+fun bottomBarShape(style: BottomBarStyle): Shape =
+    object : Shape {
+        override fun createOutline(
+            size: Size,
+            layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+            density: androidx.compose.ui.unit.Density,
+        ): Outline {
+            val path = Path()
+            with(density) {
+                buildBottomBarPath(path, style, size)
+            }
+            return Outline.Generic(path)
+        }
+    }
+
+private fun androidx.compose.ui.unit.Density.buildBottomBarPath(
+    path: Path,
+    style: BottomBarStyle,
+    size: Size,
+) {
+    with(path) {
+        val bumpH = WenwenTokens.BottomBar.bumpHeight.toPx()
+        val bumpHalf = WenwenTokens.BottomBar.bumpWidth.toPx() / 2f
+        val topR = if (style == BottomBarStyle.Solid) {
+            WenwenTokens.BottomBar.solidTopCornerRadius.toPx()
+        } else {
+            WenwenTokens.BottomBar.cornerRadius.toPx()
+        }
+        val bottomR = if (style == BottomBarStyle.Solid) {
+            0f
+        } else {
+            WenwenTokens.BottomBar.cornerRadius.toPx()
+        }
+        val w = size.width
+        val h = size.height
+        val topY = bumpH
+        val cx = w / 2f
+        moveTo(0f, topY + topR)
+        arcTo(Rect(0f, topY, topR * 2f, topY + topR * 2f), 180f, 90f, false)
+        lineTo(cx - bumpHalf, topY)
+        // 余弦剖面采样：两端切线水平，与平直顶边平滑相接，
+        // 顶端切线水平成椭圆鼓包。
+        val steps = 24
+        for (i in 1..steps) {
+            val t = i.toFloat() / steps
+            val x = cx - bumpHalf + bumpHalf * 2f * t
+            val y = topY - bumpH * ((cos(PI * (2.0 * t - 1.0)) + 1.0) / 2.0).toFloat()
+            lineTo(x, y)
+        }
+        lineTo(w - topR, topY)
+        arcTo(Rect(w - topR * 2f, topY, w, topY + topR * 2f), 270f, 90f, false)
+        if (bottomR > 0f) {
+            lineTo(w, h - bottomR)
+            arcTo(Rect(w - bottomR * 2f, h - bottomR * 2f, w, h), 0f, 90f, false)
+            lineTo(bottomR, h)
+            arcTo(Rect(0f, h - bottomR * 2f, bottomR * 2f, h), 90f, 90f, false)
+        } else {
+            lineTo(w, h)
+            lineTo(0f, h)
+        }
+        close()
+    }
 }
 
 /**
@@ -85,8 +172,12 @@ fun bottomBarPillX(barWidth: Dp, selectedTab: WenwenRoute): Dp {
  * 停在任一 Tab 槽位中心时为 1。减少动效时药丸直接落位，
  * 不经过中间，透明度恒为停靠值。
  */
-fun bottomBarPillAlpha(barWidth: Dp, pillX: Dp): Float {
-    val pillCenter = pillX + WenwenTokens.BottomBar.pillWidth / 2
+fun bottomBarPillAlpha(
+    barWidth: Dp,
+    pillX: Dp,
+    pillWidth: Dp = WenwenTokens.BottomBar.pillWidth,
+): Float {
+    val pillCenter = pillX + pillWidth / 2
     val distance = abs((pillCenter - barWidth / 2).value)
     val fadeStart = WenwenTokens.BottomBar.addButtonSize.value / 2
     val fadeSpan = bottomBarSlotWidth(barWidth).value - fadeStart
@@ -106,29 +197,34 @@ fun bottomBarAddDescription(pendingCount: Int?): String =
     }
 
 /**
- * D2 毛玻璃悬浮胶囊底栏，2026-12-20 方案 A（Issue #291）：
- * 四 Tab（今日/衣橱/搭配/设置）加中间凸起加号总入口，五槽位。
- * 栏高 64dp、底距 12dp、栏体总占用 76dp 不压缩；加号圆钮
- * 56dp，顶边高出栏体 8dp；选中药丸 56x52dp。内容底部留白
- * 92dp 不变，凸起上方仍有 8dp 间距。
- * 外层完全透明，只负责导航栏避让和定位，不进胶囊本体；
- * 不许给外层加底色，否则亮色下胶囊下方会出现白色轨道条。
- * 阴影不用 Modifier.shadow：它的阴影层会透过半透明玻璃，
- * 在指示线那一排留下一条亮白横带（test.12 真机和模拟器实测，
- * 去掉 shadow 后胶囊均匀、白条消失）。改手工均匀阴影层垫在
- * 胶囊后面，模糊只 feather 边缘，内部暗化均匀，内容照常透出。
- * 选中态滑动药丸托底：药丸在四 Tab 间滑动 160ms，跨加号时
- * 淡出跨过，按下缩放 0.95、选中放大 1.04，无 ripple，切换
- * 轻震动。药丸颜色亮驼棕 12%/按下 18%，暗蜜桃 20%/按下 26%。
- * 图标文字加深加粗保留，不只靠药丸区分选中。
- * 加号点开录入抽屉，不改变当前 Tab 选中态；待确认件数大于
- * 零时加号右上带蜜桃粉点，件数在抽屉待确认行和读屏描述里。
+ * 底栏双材质（Issue #605/#613，用户 2026-12-27 确认）：
+ * 实心贴底栏为默认，毛玻璃悬浮胶囊可选，设置页切换持久化。
+ * 两式共用椭圆凸起轮廓：顶边在加号处隆起鼓包（宽 76dp、
+ * 高出栏顶 20dp），加号圆 40dp 约栏高六成嵌在鼓包内，
+ * 圆心在栏顶下 4dp，触摸热区 48dp。栏高 64dp、五槽位、
+ * 内容底部留白 92dp 两式不变。
+ * 毛玻璃：左右内缩 16dp、底距 12dp、四角圆角 28dp，内容
+ * 从半透明栏体后透出；外层透明只定位，不加底色（亮色下
+ * 会出现白色轨道条，test.4 实测）。
+ * 实心：全宽贴底、顶角圆角 20dp、底边方角，栏体背景
+ * 向下延伸进导航栏区，手势条区域与栏体同色；槽位区仍
+ * 抬升在导航栏 inset 之上。
+ * 阴影不用 Modifier.shadow：阴影层会透过半透明玻璃留亮白
+ * 横带（test.12 实测），手工均匀阴影层同轮廓垫在栏体后。
+ * 选中药丸两式共用滑动逻辑：160ms、跨加号淡出、按下
+ * 缩放 0.95、选中放大 1.04、无 ripple、轻震动；药丸高
+ * 52dp 圆角 18dp，毛玻璃宽 56dp、实心宽 62dp，选中
+ * 图标标签 accentStrong、未选中 textSecondary 口径。
+ * 加号点开录入抽屉，不改变当前 Tab 选中态；待确认件数
+ * 大于零时加号右上带粉点，件数在抽屉行和读屏描述里。
  */
 @Composable
 fun WenwenBottomBar(
     selectedTab: WenwenRoute,
     onSelectTab: (WenwenRoute) -> Unit,
     modifier: Modifier = Modifier,
+    /** 底栏材质（Issue #613）：默认实心贴底栏。 */
+    style: BottomBarStyle = BottomBarStyle.Solid,
     /** 减少动效（Issue #239）：药丸滑动与按压缩放直接落位，不动画。 */
     reduceMotion: Boolean = false,
     /** 待确认真实件数；为空表示未知（读取失败），不显粉点不报零。 */
@@ -143,6 +239,20 @@ fun WenwenBottomBar(
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
     val tabs = WenwenRoute.tabs
+    val solid = style == BottomBarStyle.Solid
+    val density = LocalDensity.current
+    // 实心栏体延伸进导航栏区：inset 只加背景高度，槽位不上移。
+    val navInset = if (solid) {
+        with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    } else {
+        0.dp
+    }
+    val shape = bottomBarShape(style)
+    val pillWidth = if (solid) {
+        WenwenTokens.BottomBar.solidPillWidth
+    } else {
+        WenwenTokens.BottomBar.pillWidth
+    }
     val addInteraction = remember { MutableInteractionSource() }
     val addPressed by addInteraction.collectIsPressedAsState()
     val addScale by animateFloatAsState(
@@ -150,54 +260,53 @@ fun WenwenBottomBar(
         animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
         label = "bottomBarAddScale",
     )
-    // 透明定位外层：导航栏 inset 只在这里避让，不进带背景的胶囊本体。
-    // 外层高含加号凸起，栏体锚底，加号锚顶居中。
     Box(
         modifier = modifier
-            .navigationBarsPadding()
-            .padding(
-                start = WenwenTokens.BottomBar.sideMargin,
-                end = WenwenTokens.BottomBar.sideMargin,
-                bottom = WenwenTokens.BottomBar.bottomMargin,
+            .then(
+                if (solid) {
+                    Modifier
+                } else {
+                    Modifier.navigationBarsPadding().padding(
+                        start = WenwenTokens.BottomBar.sideMargin,
+                        end = WenwenTokens.BottomBar.sideMargin,
+                        bottom = WenwenTokens.BottomBar.bottomMargin,
+                    )
+                },
             )
             .fillMaxWidth()
             .height(
-                WenwenTokens.BottomBar.height +
-                    WenwenTokens.BottomBar.addButtonProtrusion,
+                WenwenTokens.BottomBar.bumpHeight +
+                    WenwenTokens.BottomBar.height + navInset,
             ),
     ) {
         BoxWithConstraints(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(WenwenTokens.BottomBar.height),
+            modifier = Modifier.fillMaxSize(),
         ) {
             val barWidth = maxWidth
-            // 手工均匀阴影：下移加模糊，内部 alpha 均匀，不留横带。
-            // Issue #145 真机反馈胶囊下方灰影过重：下移 6 改 3dp、模糊
-            // 10 改 6dp、黑 16% 改亮 8% 暗 6%；#551 亮色再调淡到
-            // 5%，暗色评估保留 6%，数值在底栏令牌里。
+            // 手工均匀阴影：同轮廓下移加模糊，内部 alpha 均匀。
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .offset(y = WenwenTokens.BottomBar.shadowOffsetY)
                     .blur(WenwenTokens.BottomBar.shadowBlur)
-                    .clip(RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
+                    .clip(shape)
                     .background(colors.bottomBarShadow),
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius))
-                    .background(colors.bottomBarGlass)
+                    .clip(shape)
+                    .background(
+                        if (solid) colors.bottomBarSolid else colors.bottomBarGlass,
+                    )
                     .border(
                         1.dp,
-                        colors.bottomBarBorder,
-                        RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),
+                        if (solid) colors.bottomBarSolidBorder else colors.bottomBarBorder,
+                        shape,
                     ),
             ) {
                 val pillX by animateDpAsState(
-                    targetValue = bottomBarPillX(barWidth, selectedTab),
+                    targetValue = bottomBarPillX(barWidth, selectedTab, pillWidth),
                     animationSpec = WenwenMotion.bottomBarPillSpec(reduceMotion),
                     label = "bottomBarPillX",
                 )
@@ -208,12 +317,16 @@ fun WenwenBottomBar(
                 val anyPressed = pressedStates.any { it.second.value }
                 Box(
                     modifier = Modifier
-                        .offset(x = pillX)
-                        .align(Alignment.CenterStart)
-                        .width(WenwenTokens.BottomBar.pillWidth)
+                        .offset(
+                            x = pillX,
+                            y = WenwenTokens.BottomBar.bumpHeight +
+                                (WenwenTokens.BottomBar.height -
+                                    WenwenTokens.BottomBar.pillHeight) / 2,
+                        )
+                        .width(pillWidth)
                         .height(WenwenTokens.BottomBar.pillHeight)
                         .graphicsLayer {
-                            alpha = bottomBarPillAlpha(barWidth, pillX)
+                            alpha = bottomBarPillAlpha(barWidth, pillX, pillWidth)
                         }
                         .clip(
                             RoundedCornerShape(
@@ -221,19 +334,24 @@ fun WenwenBottomBar(
                             ),
                         )
                         .background(
-                            if (anyPressed) {
-                                colors.bottomBarPillPressed
-                            } else {
-                                colors.bottomBarPill
+                            when {
+                                solid && anyPressed ->
+                                    colors.bottomBarSolidPillPressed
+                                solid -> colors.bottomBarSolidPill
+                                anyPressed -> colors.bottomBarPillPressed
+                                else -> colors.bottomBarPill
                             },
                         ),
                 )
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(WenwenTokens.BottomBar.height)
+                        .offset(y = WenwenTokens.BottomBar.bumpHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 五槽位：今日、衣橱、加号占位、搭配、设置。
-                    // 加号本体画在栏体上方居中，占位槽不接点击，
+                    // 加号本体画在鼓包内居中，占位槽不接点击，
                     // 四个 Tab 触摸区与加号互不重叠且都大于 44dp。
                     tabs.forEachIndexed { index, tab ->
                         if (index == 2) {
@@ -253,6 +371,12 @@ fun WenwenBottomBar(
                             animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
                             label = "bottomBarTabScale",
                         )
+                        val contentColor = when {
+                            isSelected && solid -> colors.bottomBarSolidSelected
+                            isSelected -> colors.accentStrong
+                            solid -> colors.bottomBarSolidUnselected
+                            else -> colors.bottomBarUnselected
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -284,11 +408,7 @@ fun WenwenBottomBar(
                             Icon(
                                 painterResource(tabIconRes(tab)),
                                 contentDescription = null,
-                                tint = if (isSelected) {
-                                    colors.textPrimary
-                                } else {
-                                    colors.bottomBarUnselected
-                                },
+                                tint = contentColor,
                                 modifier = Modifier
                                     .size(WenwenTokens.BottomBar.iconSize),
                             )
@@ -301,26 +421,19 @@ fun WenwenBottomBar(
                                         FontWeight.Normal
                                     },
                                 ),
-                                color = if (isSelected) {
-                                    colors.textPrimary
-                                } else {
-                                    colors.bottomBarUnselected
-                                },
+                                color = contentColor,
                             )
                         }
                     }
                 }
             }
         }
-        // 中间凸起加号：渐变圆钮（Issue #611 片3），顶边高出栏体 8dp。
+        // 中间加号：渐变圆钮嵌鼓包，热区 48dp 圆心在栏顶下
+        // 4dp（容器顶即鼓包顶，热区顶与容器顶齐平）。
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .size(WenwenTokens.BottomBar.addButtonSize)
-                .graphicsLayer {
-                    scaleX = addScale
-                    scaleY = addScale
-                }
+                .size(WenwenTokens.BottomBar.addTouchSize)
                 .then(
                     if (addFocusRequester != null) {
                         Modifier.focusRequester(addFocusRequester)
@@ -342,29 +455,48 @@ fun WenwenBottomBar(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // 圆钮本体单独裁剪，粉点画在裁剪外才不被圆边吃掉
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(colors.addBrush())
-                    .border(WenwenTokens.BottomBar.ringBorderWidth, colors.bottomBarAddBorder, CircleShape),
-            )
-            Icon(
-                painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
-                contentDescription = null,
-                tint = colors.onBottomBarAdd,
-                modifier = Modifier.size(WenwenTokens.BottomBar.addIconSize),
-            )
+                modifier = Modifier.graphicsLayer {
+                    scaleX = addScale
+                    scaleY = addScale
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                // 圆钮本体单独裁剪，粉点画在裁剪外才不被圆边吃掉
+                Box(
+                    modifier = Modifier
+                        .size(WenwenTokens.BottomBar.addButtonSize)
+                        .clip(CircleShape)
+                        .background(colors.addBrush())
+                        .border(
+                            WenwenTokens.BottomBar.ringBorderWidth,
+                            colors.bottomBarAddBorder,
+                            CircleShape,
+                        ),
+                )
+                Icon(
+                    painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
+                    contentDescription = null,
+                    tint = colors.onBottomBarAdd,
+                    modifier = Modifier.size(WenwenTokens.BottomBar.addIconSize),
+                )
+            }
             if (pendingCount != null && pendingCount > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = WenwenTokens.BottomBar.dotOffset, y = -WenwenTokens.BottomBar.dotOffset)
+                        .offset(
+                            x = -WenwenTokens.BottomBar.addDotSize / 2,
+                            y = WenwenTokens.BottomBar.addDotSize / 2,
+                        )
                         .size(WenwenTokens.BottomBar.addDotSize)
                         .clip(CircleShape)
                         .background(colors.accentPink)
-                        .border(WenwenTokens.BottomBar.ringBorderWidth, colors.pageBackground, CircleShape),
+                        .border(
+                            WenwenTokens.BottomBar.ringBorderWidth,
+                            colors.pageBackground,
+                            CircleShape,
+                        ),
                 )
             }
         }

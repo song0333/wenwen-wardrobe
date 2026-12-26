@@ -365,8 +365,15 @@ class SettingsDetailScreenTest {
         assertEquals(AppearanceMode.Dark, saved?.appearance)
         composeRule.onNodeWithContentDescription("减少动效，跟随系统").performClick()
         assertEquals(true, saved?.reduceMotionManual)
-        composeRule.onNodeWithContentDescription("底栏形态，悬浮胶囊滑动药丸")
+        // 底栏材质两行可选（Issue #613），默认贴底栏选中。
+        composeRule.onNodeWithContentDescription("贴底栏，实心底栏，选中项浅色胶囊")
             .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("悬浮胶囊，半透明，内容从下面透出")
+            .performScrollTo().performClick()
+        assertEquals(
+            com.wenwen.wardrobe.ui.theme.BottomBarStyle.Glass,
+            saved?.bottomBarStyle,
+        )
     }
 
     @Test

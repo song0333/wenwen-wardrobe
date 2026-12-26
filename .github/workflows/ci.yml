@@ -514,7 +514,7 @@ jobs:
               print(f"{label}: diff={len(diff)}")
               for n in diff: print("DIFF", label, n)
               fail = fail or bool(diff)
-          if len(base) != 194 or len(p1) != 194 or len(p2) != 194:
+          if len(base) != 196 or len(p1) != 196 or len(p2) != 196:
               print(f"count mismatch baseline={len(base)} pass1={len(p1)} pass2={len(p2)}")
               fail = True
           sys.exit(1 if fail else 0)
@@ -527,7 +527,7 @@ jobs:
           unexpected="$(git status --porcelain --untracked-files=all | grep '^??' \
             | grep -vE 'docs/pr-evidence/(365-after-(light|dark)|tryon-import-(confirm|failure)-(light|dark))\.png' || true)"
           if [ -n "$unexpected" ]; then echo "unexpected untracked: $unexpected" >&2; exit 1; fi
-          echo "Screenshot replay 双跑 194 张逐字节一致，无仓库副作用"
+          echo "Screenshot replay 双跑 196 张逐字节一致，无仓库副作用"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

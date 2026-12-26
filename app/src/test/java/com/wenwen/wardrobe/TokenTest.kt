@@ -17,18 +17,42 @@ import org.junit.Test
 
 class TokenTest {
     @Test fun bottomBarTokensSchemeA() {
-        // Issue #291 方案 A：四 Tab 五槽位，药丸 56x52，
-        // 加号 56 凸起 8，栏高底距与内容留白不变
+        // Issue #613 双材质：四 Tab 五槽位，椭圆鼓包宽 76 高出
+        // 栏顶 20，加号圆 40 约栏高六成嵌鼓包、热区 48，药丸
+        // 高 52 圆角 18（毛玻璃宽 56、实心宽 62），栏高与
+        // 内容留白不变。实心字段只从 #606 修正令牌派生。
         assertEquals(24f, WenwenTokens.Size.tabIconSize.value)
         assertEquals(22f, WenwenTokens.BottomBar.iconSize.value)
         assertTrue(WenwenTokens.Spacing.minTouchTarget.value >= 44f)
         assertEquals(56f, WenwenTokens.BottomBar.pillWidth.value)
+        assertEquals(62f, WenwenTokens.BottomBar.solidPillWidth.value)
         assertEquals(52f, WenwenTokens.BottomBar.pillHeight.value)
-        assertEquals(56f, WenwenTokens.BottomBar.addButtonSize.value)
-        assertEquals(8f, WenwenTokens.BottomBar.addButtonProtrusion.value)
+        assertEquals(18f, WenwenTokens.BottomBar.pillCornerRadius.value)
+        assertEquals(76f, WenwenTokens.BottomBar.bumpWidth.value)
+        assertEquals(20f, WenwenTokens.BottomBar.bumpHeight.value)
+        assertEquals(20f, WenwenTokens.BottomBar.solidTopCornerRadius.value)
+        assertEquals(40f, WenwenTokens.BottomBar.addButtonSize.value)
+        assertEquals(16f, WenwenTokens.BottomBar.addButtonProtrusion.value)
+        assertEquals(48f, WenwenTokens.BottomBar.addTouchSize.value)
         assertEquals(10f, WenwenTokens.BottomBar.addDotSize.value)
         assertEquals(5, WenwenTokens.BottomBar.slotCount)
         assertEquals(92f, WenwenTokens.BottomBar.contentBottomPadding.value)
+        val light = WenwenTokens.lightColors
+        val dark = WenwenTokens.darkColors
+        assertEquals(light.surface, light.bottomBarSolid)
+        assertEquals(light.outlineSubtle, light.bottomBarSolidBorder)
+        assertEquals(light.accentSoft, light.bottomBarSolidPill)
+        assertEquals(light.accentStrong, light.bottomBarSolidSelected)
+        assertEquals(light.textSecondary, light.bottomBarSolidUnselected)
+        assertEquals(dark.outlineSubtle, dark.bottomBarSolidBorder)
+        assertEquals(dark.accentSoft, dark.bottomBarSolidPill)
+        assertEquals(dark.accentStrong, dark.bottomBarSolidSelected)
+        assertEquals(dark.textSecondary, dark.bottomBarSolidUnselected)
+        fun argb(c: androidx.compose.ui.graphics.Color): Long =
+            (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
+                (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
+        assertEquals(0xFFFFFFFFL, argb(light.bottomBarSolid))
+        assertEquals(0xFF2A241EL, argb(dark.bottomBarSolid))
     }
     @Test fun bottomBarShadowStaysLight() {
         // Issue #145：胶囊下方灰影过重，下移 3dp、模糊 6dp；

@@ -188,8 +188,8 @@ def border_scan(rel_path, text):
             whitelisted = (
                 not whitelist_used
                 and rel_path.endswith("ui/components/WenwenBottomBar.kt")
-                and norm == "(1.dp, colors.bottomBarBorder, "
-                            "RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)")
+                and norm == "(1.dp, if (solid) colors.bottomBarSolidBorder "
+                            "else colors.bottomBarBorder, shape,)")
             if whitelisted:
                 whitelist_used = True
             if not whitelisted:

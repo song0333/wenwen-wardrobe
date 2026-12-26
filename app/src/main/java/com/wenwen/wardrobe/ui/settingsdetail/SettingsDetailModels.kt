@@ -1,6 +1,7 @@
 package com.wenwen.wardrobe.ui.settingsdetail
 
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.ContentFontScale
 import com.wenwen.wardrobe.update.UpdateSourceConfig
 
@@ -143,6 +144,8 @@ data class SettingsDetailState(
     val backupOverdueDot: Boolean = false,
     // 27 主题外观
     val appearance: AppearanceMode = AppearanceMode.System,
+    /** 底栏材质（Issue #613）：默认实心贴底栏，切换即时生效落盘。 */
+    val bottomBarStyle: BottomBarStyle = BottomBarStyle.Solid,
     /** 内容字体缩放百分比（Issue #122）：80–140，5 步进，默认 100。 */
     val contentFontScalePercent: Int = ContentFontScale.DEFAULT_PERCENT,
     val reduceMotionManual: Boolean = false,
@@ -437,6 +440,10 @@ class SettingsDetailController(initial: SettingsDetailState = SettingsDetailStat
     /** 切换即时生效，调用方同步 AppearancePrefs。 */
     fun setAppearance(mode: AppearanceMode): SettingsDetailState =
         update(state.copy(appearance = mode))
+
+    fun setBottomBarStyle(
+        style: BottomBarStyle,
+    ): SettingsDetailState = update(state.copy(bottomBarStyle = style))
 
     fun setContentFontScalePercent(percent: Int): SettingsDetailState =
         update(state.copy(contentFontScalePercent = ContentFontScale.normalizePercent(percent)))

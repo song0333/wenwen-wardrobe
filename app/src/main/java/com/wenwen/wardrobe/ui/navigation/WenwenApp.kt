@@ -56,6 +56,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import com.wenwen.wardrobe.ui.theme.AppearanceMode
+import com.wenwen.wardrobe.ui.theme.BottomBarStyle
+import com.wenwen.wardrobe.ui.theme.BottomBarStylePrefs
 import com.wenwen.wardrobe.ui.notice.TopNoticeController
 import com.wenwen.wardrobe.ui.theme.ContentFontScalePrefs
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -279,6 +281,9 @@ fun WenwenApp(
     onAppearanceChange: (AppearanceMode) -> Unit = {},
     contentFontScalePercent: Int = 100,
     onContentFontScaleChange: (Int) -> Unit = {},
+    /** 底栏材质（Issue #613）：默认实心，设置页切换即时生效落盘。 */
+    bottomBarStyle: BottomBarStyle = BottomBarStyle.Solid,
+    onBottomBarStyleChange: (BottomBarStyle) -> Unit = {},
     /** 23-29 备份/恢复/清空共用同一数据库实例；为空时执行入口明示未接线。 */
     database: WardrobeDatabase? = null,
     /** 20/21 本地库仓储。生产由 MainActivity 同一数据库注入；为空时只走演示会话。 */
@@ -2710,6 +2715,7 @@ fun WenwenApp(
                     1f,
                 ) == 0f,
                 appearance = appearance,
+                bottomBarStyle = bottomBarStyle,
                 contentFontScalePercent = contentFontScalePercent,
                 executionWired = database != null,
             ),
@@ -2832,6 +2838,9 @@ fun WenwenApp(
             .putBoolean("reduce-motion", next.reduceMotionManual)
             .apply()
         if (next.appearance != appearance) onAppearanceChange(next.appearance)
+        if (next.bottomBarStyle != bottomBarStyle) {
+            onBottomBarStyleChange(next.bottomBarStyle)
+        }
         if (next.contentFontScalePercent != prev.contentFontScalePercent) {
             onContentFontScaleChange(next.contentFontScalePercent)
         }
@@ -2848,6 +2857,12 @@ fun WenwenApp(
     LaunchedEffect(appearance) {
         if (settingsDetailState.appearance != appearance) {
             settingsDetailState = settingsDetailState.copy(appearance = appearance)
+        }
+    }
+    LaunchedEffect(bottomBarStyle) {
+        if (settingsDetailState.bottomBarStyle != bottomBarStyle) {
+            settingsDetailState =
+                settingsDetailState.copy(bottomBarStyle = bottomBarStyle)
         }
     }
     fun openSystemNotificationSettings() {
@@ -3316,6 +3331,9 @@ fun WenwenApp(
             contentFontScalePercent = applied.contentFontScalePercent
                 ?.let { com.wenwen.wardrobe.ui.theme.ContentFontScale.normalizePercent(it) }
                 ?: settingsDetailState.contentFontScalePercent,
+            bottomBarStyle = applied.bottomBarStyle
+                ?.let { BottomBarStyle.fromStorage(it) }
+                ?: settingsDetailState.bottomBarStyle,
         )
         if (mode != appearance) onAppearanceChange(mode)
         applied.contentFontScalePercent?.let { percent ->
@@ -3324,6 +3342,10 @@ fun WenwenApp(
             if (normalized != contentFontScalePercent) {
                 onContentFontScaleChange(normalized)
             }
+        }
+        applied.bottomBarStyle?.let { stored ->
+            val style = BottomBarStyle.fromStorage(stored)
+            if (style != bottomBarStyle) onBottomBarStyleChange(style)
         }
         likedIds = applied.likedItemIds
         ReminderScheduler.reschedule(context)
@@ -3343,12 +3365,17 @@ fun WenwenApp(
             // 必须重读偏好同步到主题与设置页，旧备份缺字段时偏好未改、
             // 重读即本机原值，不覆盖。普通恢复/撤销走 syncAppliedSettings。
             val recoveredPercent = ContentFontScalePrefs.load(context)
+            val recoveredStyle = BottomBarStylePrefs.load(context)
             settingsDetailState = settingsDetailState.copy(
                 restoreMessage = recoveryMessage,
                 contentFontScalePercent = recoveredPercent,
+                bottomBarStyle = recoveredStyle,
             )
             if (recoveredPercent != contentFontScalePercent) {
                 onContentFontScaleChange(recoveredPercent)
+            }
+            if (recoveredStyle != bottomBarStyle) {
+                onBottomBarStyleChange(recoveredStyle)
             }
         }
         refreshSettingsData()
@@ -4279,6 +4306,7 @@ fun WenwenApp(
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,
             topNoticeController = topNoticeController,
+            bottomBarStyle = bottomBarStyle,
         )
     } else {
         WenwenShell(
@@ -4292,6 +4320,7 @@ fun WenwenApp(
             onAddEntry = { entry -> handleAddEntry(entry) },
             contentAlpha = contentAlpha,
             topNoticeController = topNoticeController,
+            bottomBarStyle = bottomBarStyle,
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(

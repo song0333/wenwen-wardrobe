@@ -126,7 +126,7 @@ class SettingsDetailHostScreenTest {
         openAndBack("备份与恢复", "照片和记录都在本机", scroll = true)
         openAndBack("检查更新", "更新渠道", scroll = true)
         openAndBack("关于文文衣橱", "设计与规范", scroll = true)
-        openAndBack("主题外观", "底栏形态", scroll = true)
+        openAndBack("主题外观", "贴底栏", scroll = true)
         openAndBack("通知", "更新可用", scroll = true)
         openAndBack("隐私与数据", "导出我的数据", scroll = true, markerScroll = true)
     }

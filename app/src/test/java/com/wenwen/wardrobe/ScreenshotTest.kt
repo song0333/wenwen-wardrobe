@@ -1200,6 +1200,8 @@ MyOutfitsShot(
         isDemo: Boolean = true,
         controller: ShuffleController? = null,
         initialNotice: String? = null,
+        bottomBarStyle: com.wenwen.wardrobe.ui.theme.BottomBarStyle =
+            com.wenwen.wardrobe.ui.theme.BottomBarStyle.Solid,
     ) {
         TodayRouteContent(
             onNavigate = {},
@@ -1209,6 +1211,7 @@ MyOutfitsShot(
             shuffleController = controller,
             dateLine = ScreenshotBaselineEnvironment.FIXED_DATE_LINE,
             initialNotice = initialNotice,
+            bottomBarStyle = bottomBarStyle,
         )
     }
 
@@ -1285,6 +1288,34 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/today-content-dark.png")
+    }
+
+    // 毛玻璃材质基准（Issue #613）：默认实心后另录毛玻璃亮暗，
+    // 与 today-content 实心亮暗凑四态同屏核对。
+    @Test fun todayGlassLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    bottomBarStyle =
+                        com.wenwen.wardrobe.ui.theme.BottomBarStyle.Glass,
+                )
+            }
+        }
+        capture("src/test/screenshots/today-glass-light.png")
+    }
+
+    @Test fun todayGlassDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                TodayWithBottomBar(
+                    ShuffleUiState.Content(demoShuffleOutfits),
+                    bottomBarStyle =
+                        com.wenwen.wardrobe.ui.theme.BottomBarStyle.Glass,
+                )
+            }
+        }
+        capture("src/test/screenshots/today-glass-dark.png")
     }
 
     @Test fun todayEmptyLight() {
