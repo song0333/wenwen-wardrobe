@@ -7,7 +7,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import com.wenwen.wardrobe.ui.theme.wenwenColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,6 +106,68 @@ class TokenTest {
             assertEquals(colors.primaryButton, colors.primaryGradientEnd)
             assertEquals(colors.bottomBarAdd, colors.addGradientStart)
             assertEquals(colors.bottomBarAdd, colors.addGradientEnd)
+        }
+    }
+    @Test fun m3MappingAndDangerWiringEqualBaseline() {
+        // Issue #610 片2：M3 映射逐角色核消费者后等值接线。
+        // primary 保持 primaryButton（切 accent 会改对话框
+        // TextButton 色，归换色片）；secondary/tertiary 等值改指
+        // accentStrong/accentSoft；danger 四角色接线，容器对
+        // 等值承接基线 M3 默认实值（tona 探针实测当前 BOM 默认
+        // errorContainer/onErrorContainer）；无消费者角色保留
+        // M3 默认未接线，断言防意外改动。danger 亮值本片不变。
+        fun argb(c: androidx.compose.ui.graphics.Color): Long =
+            (c.alpha * 255).toLong().shl(24) or (c.red * 255).toLong().shl(16) or
+                (c.green * 255).toLong().shl(8) or (c.blue * 255).toLong()
+        assertEquals(0xFFF9DEDCL, argb(WenwenTokens.lightColors.dangerContainer))
+        assertEquals(0xFF410E0BL, argb(WenwenTokens.lightColors.onDangerContainer))
+        assertEquals(0xFF8C1D18L, argb(WenwenTokens.darkColors.dangerContainer))
+        assertEquals(0xFFF9DEDCL, argb(WenwenTokens.darkColors.onDangerContainer))
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
+            val (hi, lo) = maxOf(a.luminance(), b.luminance()) to minOf(a.luminance(), b.luminance())
+            return (hi + 0.05f) / (lo + 0.05f)
+        }
+        for (dark in listOf(false, true)) {
+            val colors = if (dark) WenwenTokens.darkColors else WenwenTokens.lightColors
+            val scheme = wenwenColorScheme(dark)
+            val base = if (dark) darkColorScheme() else lightColorScheme()
+            assertEquals(colors.primaryButton, scheme.primary)
+            assertEquals(colors.onPrimaryButton, scheme.onPrimary)
+            assertEquals(colors.pageBackground, scheme.background)
+            assertEquals(colors.textPrimary, scheme.onBackground)
+            assertEquals(colors.surface, scheme.surface)
+            assertEquals(colors.textPrimary, scheme.onSurface)
+            assertEquals(colors.textSecondary, scheme.onSurfaceVariant)
+            assertEquals(colors.accentStrong, scheme.secondary)
+            assertEquals(colors.accentSoft, scheme.tertiary)
+            assertEquals(colors.danger, scheme.error)
+            assertEquals(colors.onAccent, scheme.onError)
+            assertEquals(colors.dangerContainer, scheme.errorContainer)
+            assertEquals(colors.onDangerContainer, scheme.onErrorContainer)
+            assertEquals(colors.surface, scheme.surfaceContainerLow)
+            assertEquals(colors.surfaceRaised, scheme.surfaceContainer)
+            assertEquals(colors.surfaceRaised, scheme.surfaceContainerHigh)
+            assertEquals(colors.surface, scheme.surfaceTint)
+            // 未接线角色保持 M3 默认（无消费者或映射会改观感）。
+            assertEquals(base.primaryContainer, scheme.primaryContainer)
+            assertEquals(base.onPrimaryContainer, scheme.onPrimaryContainer)
+            assertEquals(base.secondaryContainer, scheme.secondaryContainer)
+            assertEquals(base.onSecondaryContainer, scheme.onSecondaryContainer)
+            assertEquals(base.tertiaryContainer, scheme.tertiaryContainer)
+            assertEquals(base.onTertiaryContainer, scheme.onTertiaryContainer)
+            assertEquals(base.onSecondary, scheme.onSecondary)
+            assertEquals(base.onTertiary, scheme.onTertiary)
+            assertEquals(base.surfaceVariant, scheme.surfaceVariant)
+            assertEquals(base.outline, scheme.outline)
+            assertEquals(base.outlineVariant, scheme.outlineVariant)
+            assertEquals(base.inverseSurface, scheme.inverseSurface)
+            assertEquals(base.inverseOnSurface, scheme.inverseOnSurface)
+            assertEquals(base.inversePrimary, scheme.inversePrimary)
+            assertEquals(base.scrim, scheme.scrim)
+            assertEquals(base.surfaceContainerLowest, scheme.surfaceContainerLowest)
+            assertEquals(base.surfaceContainerHighest, scheme.surfaceContainerHighest)
+            assertTrue(contrast(colors.onAccent, colors.danger) >= 4.5f)
+            assertTrue(contrast(colors.onDangerContainer, colors.dangerContainer) >= 4.5f)
         }
     }
     @Test fun motionDurationsAreFiveTiers() {
