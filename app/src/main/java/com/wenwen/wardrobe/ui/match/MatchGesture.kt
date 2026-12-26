@@ -25,6 +25,9 @@ fun matchGestureDirection(
     lockDp: Float = 12f,
     verticalRatio: Float = 1.3f,
 ): MatchGestureDirection {
+    if (!dxDp.isFinite() || !dyDp.isFinite()) {
+        return MatchGestureDirection.UNDECIDED
+    }
     if (hypot(dxDp, dyDp) <= lockDp) return MatchGestureDirection.UNDECIDED
     return if (abs(dyDp) >= abs(dxDp) * verticalRatio) {
         MatchGestureDirection.VERTICAL
