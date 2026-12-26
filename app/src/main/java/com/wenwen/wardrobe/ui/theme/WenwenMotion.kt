@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -136,6 +137,10 @@ object WenwenMotion {
     )
 
     /** 扇形展开 220ms easeOutCubic（Issue #534）；减少动效直切。 */
+    /** 搭配整页半拖回弹（Issue #599）：临界阻尼弹簧不 overshoot。 */
+    fun matchReboundSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) snap() else spring(dampingRatio = 1f)
+
     fun fanEnterSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
         if (reduceMotion) {
             snap()

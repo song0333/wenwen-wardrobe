@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -769,7 +769,7 @@ private fun MatchBuilderSection(
                                             previewOffsetPx = 0f
                                         } else {
                                             Animatable(reboundFrom).animateTo(
-                                                0f, spring(),
+                                                0f, WenwenMotion.matchReboundSpec(false),
                                             ) { previewOffsetPx = value }
                                         }
                                     }
