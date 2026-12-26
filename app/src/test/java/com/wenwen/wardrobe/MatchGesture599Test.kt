@@ -242,16 +242,29 @@ class MatchGesture599Test {
         MatchSlot.entries.forEach { slot ->
             assertEquals(before[slot], controller.itemOf(slot))
         }
-        // 快甩：速度达标换一套，锁定上衣不动。
-        val topBefore = controller.itemOf(MatchSlot.TOP)
-        composeRule.onNodeWithContentDescription(
-            "上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作",
-        ).performTouchInput { swipeUp() }
+    }
+
+    /** 内容超高快甩换套（Issue #599）：速度达标才触发。 */
+    @Test fun scrollableFastFlingShuffles() {
+        val controller = demoMatchController()
+        val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.height(520.dp)) {
+                    MatchScreen(
+                        onNavigate = {},
+                        state = MatchUiState.Content(),
+                        controller = controller,
+                        isDemo = true,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput { swipeUp() }
         composeRule.waitForIdle()
-        assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
+        assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
         assertTrue(
-            "fling should shuffle, before=$before after=" +
-                MatchSlot.entries.associateWith { controller.itemOf(it) },
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
     }
