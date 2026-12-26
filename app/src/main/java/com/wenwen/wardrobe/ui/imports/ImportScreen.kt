@@ -413,7 +413,7 @@ private fun CategoryCard(
         Row(Modifier.fillMaxWidth().height(WenwenTokens.Import.categoryCardHeight44), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(WenwenTokens.Import.categoryCardSize).clip(WenwenTokens.Radius.capsule)
-                    .background(colors.iconBackground),
+                    .background(colors.surfaceMuted),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -539,7 +539,7 @@ private fun EntryCard(
         ) {
             Box(
                 Modifier.size(WenwenTokens.Import.entryCardSize).clip(WenwenTokens.Radius.capsule)
-                    .background(colors.iconBackground),
+                    .background(colors.surfaceMuted),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -589,7 +589,7 @@ private fun EntryCard(
         Icon(
             painter = painterResource(R.drawable.ic_arrow_right),
             contentDescription = null,
-            tint = colors.accentCamel,
+            tint = colors.accentStrong,
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.cardGap).size(WenwenTokens.Import.entryCardSize16),
         )
@@ -668,7 +668,7 @@ private fun MuseImportRow(
     Row(
         Modifier.fillMaxWidth().height(WenwenTokens.Import.importLightPreviewHeight).clip(shape)
             .background(colors.settingsCardSurface)
-            .border(WenwenTokens.Import.importLightPreviewBorder, colors.accentPink, shape)
+            .border(WenwenTokens.Import.importLightPreviewBorder, colors.selectedBorder, shape)
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (importing) "取消导入" else "Muse 标签包导入",
@@ -686,7 +686,7 @@ private fun MuseImportRow(
     ) {
         Box(
             Modifier.size(WenwenTokens.Import.museImportRowSize).clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
+                .background(colors.surfaceMuted),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -733,7 +733,7 @@ private fun MuseImportRow(
             Text(
                 "取消",
                 style = WenwenTokens.Typography.bodyStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
             )
         } else {
             Icon(

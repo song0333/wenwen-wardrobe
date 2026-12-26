@@ -401,7 +401,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             Text(
                 "$normalized%",
                 style = WenwenTokens.Typography.captionStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
                 modifier = Modifier.clearAndSetSemantics {},
             )
         }
@@ -412,8 +412,8 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             steps = (ContentFontScale.MAX_PERCENT - ContentFontScale.MIN_PERCENT) /
                 ContentFontScale.STEP_PERCENT - 1,
             colors = SliderDefaults.colors(
-                thumbColor = colors.accentCamel,
-                activeTrackColor = colors.accentCamel,
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
                 inactiveTrackColor = colors.settingsSegmentTrack,
             ),
             modifier = Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge)

@@ -138,10 +138,10 @@ fun TryOnQueueConfigCard(
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onImport, enabled = !busy) {
-                    Text("导入新配置文件", color = colors.accentCamel)
+                    Text("导入新配置文件", color = colors.accentStrong)
                 }
                 TextButton(onClick = onManual, enabled = !busy) {
-                    Text("手动填写", color = colors.accentCamel)
+                    Text("手动填写", color = colors.accentStrong)
                 }
                 TextButton(onClick = onClear, enabled = !busy) {
                     Text("清空配置", color = colors.textSecondary)
@@ -167,7 +167,7 @@ private fun StatusPill(text: String, active: Boolean) {
     ) {
         Box(
             Modifier.width(WenwenTokens.TryOn.statusPillWidth).height(WenwenTokens.TryOn.statusPillHeight).clip(CircleShape)
-                .background(if (active) colors.accentCamel else colors.textSecondary),
+                .background(if (active) colors.accent else colors.textSecondary),
         )
         Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
         Text(
@@ -274,14 +274,14 @@ private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
                 Box(
                     Modifier.width(WenwenTokens.TryOn.healthStepsWidth).height(WenwenTokens.TryOn.healthStepsHeight).clip(CircleShape)
                         .background(
-                            if (passed) colors.accentCamel else colors.surface,
+                            if (passed) colors.accent else colors.surface,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (passed) "✓" else "!",
                         style = WenwenTokens.Typography.healthStepsText,
-                        color = if (passed) colors.onPrimaryButton else colors.textSecondary,
+                        color = if (passed) colors.onAccent else colors.textSecondary,
                     )
                 }
                 Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))

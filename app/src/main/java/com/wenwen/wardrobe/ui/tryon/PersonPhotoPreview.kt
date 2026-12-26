@@ -150,7 +150,7 @@ fun PersonPhotoRow(
         Text(
             if (hasPhoto) "更换" else "添加",
             style = WenwenTokens.Typography.bodyTight,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
             maxLines = 1,
         )
     }

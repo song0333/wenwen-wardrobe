@@ -107,7 +107,7 @@ private fun StyleLoading() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
     ) {
-        CircularProgressIndicator(color = colors.accentCamel, modifier = Modifier.size(WenwenTokens.Style.styleLoadingSize))
+        CircularProgressIndicator(color = colors.accent, modifier = Modifier.size(WenwenTokens.Style.styleLoadingSize))
         Text(
             "正在看你的风格",
             style = WenwenTokens.Typography.caption,

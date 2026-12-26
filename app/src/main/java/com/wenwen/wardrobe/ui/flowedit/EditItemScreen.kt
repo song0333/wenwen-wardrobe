@@ -465,7 +465,7 @@ private fun EditItemContent(
                 onValueChange = { nameDraft = it },
                 singleLine = true,
                 textStyle = WenwenTokens.Typography.bodyStrong.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.accentCamel),
+                cursorBrush = SolidColor(colors.accentStrong),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     controller.rename(nameDraft)
@@ -565,7 +565,7 @@ private fun EditItemContent(
                 Text(
                     "撤销",
                     style = WenwenTokens.Typography.bodyStrong,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                 )
             }
         }
@@ -808,7 +808,7 @@ private fun EditPhotoCarousel(
                             Icon(
                                 painter = painterResource(R.drawable.ic_dress),
                                 contentDescription = null,
-                                tint = colors.accentCamel,
+                                tint = colors.accentStrong,
                                 modifier = Modifier.size(WenwenTokens.EditItem.editPhotoCarouselSize),
                             )
                             Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -946,7 +946,7 @@ private fun EditPhotoStrip(
                         .border(
                             width = WenwenTokens.EditItem.editPhotoStripWidth,
                             color = if (photo.isCover) {
-                                colors.accentPink
+                                colors.selectedBorder
                             } else {
                                 colors.productCardBackground
                             },
@@ -968,7 +968,7 @@ private fun EditPhotoStrip(
                         Icon(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.EditItem.editPhotoStripSize24),
                         )
                     }
@@ -1052,7 +1052,7 @@ private fun EditPhotoStrip(
                     Icon(
                         painter = painterResource(R.drawable.ic_plus),
                         contentDescription = null,
-                        tint = colors.accentCamel,
+                        tint = colors.accentStrong,
                         modifier = Modifier.size(WenwenTokens.EditItem.editPhotoStripSize20),
                     )
                     Text(
@@ -1191,7 +1191,7 @@ internal fun EditCaptionDialog(
                         textStyle = WenwenTokens.Typography.body.copy(
                             color = colors.textPrimary,
                         ),
-                        cursorBrush = SolidColor(colors.accentCamel),
+                        cursorBrush = SolidColor(colors.accentStrong),
                         modifier = Modifier.fillMaxWidth()
                             .semantics { contentDescription = "角度说明" },
                     )

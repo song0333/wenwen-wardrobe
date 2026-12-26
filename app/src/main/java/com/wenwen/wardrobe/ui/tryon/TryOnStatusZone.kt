@@ -74,7 +74,7 @@ internal fun TryOnStatusZone(
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
                         if (model.activeDot) {
-                            colors.accentCamel
+                            colors.accent
                         } else {
                             colors.accentPink
                         },
@@ -234,9 +234,9 @@ internal fun TryOnPrimaryButton(
             .clip(WenwenTokens.Radius.capsule)
             .background(
                 if (action.enabled) {
-                    colors.accentCamel
+                    colors.accent
                 } else {
-                    colors.accentCamel.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha)
+                    colors.accent.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha)
                 },
             )
             .clickable(enabled = action.enabled) { onClick() }

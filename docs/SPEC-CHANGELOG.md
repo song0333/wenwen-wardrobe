@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 令牌606片1：语义字段新增与旧名分类迁移（Issue #609）
+
+- 改了什么：新增 14 个颜色语义字段（accent/accentStrong/accentSoft/onAccent/surfaceRaised/surfaceMuted/selectedWash/aiStrip/selectedBorder/shadowAccent/primaryGradientStart/primaryGradientEnd/addGradientStart/addGradientEnd，颜色语义 36 档增为 50 档），全部等值承接旧用途（accent/accentStrong/shadowAccent 等值驼色、accentSoft/selectedBorder/aiStrip 等值蜜桃粉、onAccent 等值 onPrimaryButton 现值亮白暗 #100E0C、surfaceRaised/selectedWash 等值 surface、surfaceMuted 等值 iconBackground、渐变起止同值等值 primaryButton 与 bottomBarAdd），不换任何色值、渐变不启用渲染、aiStrip 与渐变四字段为预备零消费者登记。旧名按用途分类迁移：驼色文字/光标/小图标 69 处迁 accentStrong、大填充/开关轨/进度/驼色描边 12 处迁 accent、阴影 spot/ambient 8 处迁 shadowAccent；粉色浅底 alpha 胶囊 4 处迁 accentSoft、粉色选中/封面描边 6 处迁 selectedBorder，粉色实心/tint/文字/开关 46 处等值承接不了保留 accentPink 登记留片3/片4；图标托底 5 处迁 surfaceMuted，弹层/浮条容器 2 处迁 surfaceRaised，选中选项行 1 处迁 selectedWash，accent 填充上前景 1 处迁 onAccent。accentCamel/accentPink/iconBackground 保留不删（片6 删），Theme M3 secondary/tertiary 映射不改（片2），底栏实心字段归片5、dangerSoft 无消费者不加。DESIGN-TOKENS 字段表同步，docs/DesignTokens.kt 镜像逐字一致，TokenTest 断言 14 字段亮暗等值来源。
+- 为什么改：#606 修正色卡用户 2026-12-26 确认推进，旧版色值作废；换色前先把按长相命名的旧强调名按用途拆开并等值证明零差异，片3 亮换色与片4 暗换色才不会一处改值牵动多职。codex 方案评审裁决粉色实心保留、selectedBorder 取粉等值、预备字段零消费者登记。
+- 影响页面：全部页面颜色引用来源等值替换，数值逐字段相等、零视觉差异；截图基准 195 张不重录，CI Screenshot tests 零阈值逐张把关。
+- 谁确认：用户 2026-12-26 确认色卡按修正令牌推进并定版队列片1 先行；codex 方案评审加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #609、Refs #606，不关闭母项原因：六片串行未完）。合入不发版。
+
 ## 2026-12-26 语义层片4收尾：删零调用档、暗色判定与固定亮暗登记（Issue #578）
 
 - 改了什么：删除零调用颜色档 tabSelectedCapsule（字段、亮暗取值、DESIGN-TOKENS 表行，颜色语义 37 档减为 36 档且零调用档清零）；bottomBarShadow 补 DESIGN-TOKENS 颜色表行（亮黑 5%、暗黑 6%）；4 处颜色等值判暗色改 LocalWenwenDarkTheme（FanMenu/MatchScreen 原比 surface、ShuffleScreen/StyleScreen 原比整组 colors），token-audit 新增等值判亮暗拦截加自测；固定亮暗直引余 20 处逐处分类登记进 SEMANTIC-TOKEN-GAPS 收尾表（相机预览固定暗 4、全屏结果固定暗 2、图示固定亮色板 6、粉底固定深色前景 3、图片上固定白前景 3、主按钮固定白字 2），tint 75 处裁决不新增 icon 语义登记结论；借名清零全量重数写入清单（描边借名 0、colorScheme 直引 0、原始颜色主题外 0、等值判暗 0）。AGENT-RULES/TOKEN-AUDIT 同步，镜像逐字一致；今日页指纹在截图零差异证明后刷新。

@@ -732,10 +732,10 @@ private fun ShuffleGlassIsland(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                     WenwenTokens.Shuffle.islandCornerRadius,
                 ),
-                ambientColor = colors.accentCamel.copy(
+                ambientColor = colors.shadowAccent.copy(
                     alpha = WenwenTokens.Alpha.cardShadow,
                 ),
-                spotColor = colors.accentCamel.copy(
+                spotColor = colors.shadowAccent.copy(
                     alpha = WenwenTokens.Alpha.cardShadow,
                 ),
             )
@@ -936,8 +936,8 @@ private fun ShuffleCard(
             .shadow(
                 elevation = WenwenTokens.Shuffle.cardShadowElevation,
                 shape = WenwenTokens.Radius.cardLarge,
-                ambientColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.cardShadow),
-                spotColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.cardShadow),
+                ambientColor = colors.shadowAccent.copy(alpha = WenwenTokens.Alpha.cardShadow),
+                spotColor = colors.shadowAccent.copy(alpha = WenwenTokens.Alpha.cardShadow),
             )
             .clip(WenwenTokens.Radius.cardLarge)
             // 卡面照基准图：亮色纯白靠阴影分层，暗色用暖黑表面托住照片
@@ -1462,8 +1462,8 @@ private fun ShuffleItemStrip(
                         .shadow(
                             elevation = WenwenTokens.Shuffle.itemShadowElevation,
                             shape = WenwenTokens.Radius.smallSurface,
-                            ambientColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.itemShadow),
-                            spotColor = colors.accentCamel.copy(alpha = WenwenTokens.Alpha.itemShadow),
+                            ambientColor = colors.shadowAccent.copy(alpha = WenwenTokens.Alpha.itemShadow),
+                            spotColor = colors.shadowAccent.copy(alpha = WenwenTokens.Alpha.itemShadow),
                         )
                         .clip(WenwenTokens.Radius.smallSurface)
                         .background(
@@ -1478,7 +1478,7 @@ private fun ShuffleItemStrip(
                             if (slot == selectedSlot) {
                                 Modifier.border(
                                     WenwenTokens.Shuffle.selectedBorderWidth,
-                                    colors.accentPink,
+                                    colors.selectedBorder,
                                     WenwenTokens.Radius.smallSurface,
                                 )
                             } else {
@@ -1740,7 +1740,7 @@ private fun ShuffleFinishedCard(
             modifier = Modifier
                 .size(WenwenTokens.Shuffle.finishedIconHolderSize)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
+                .background(colors.surfaceMuted),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

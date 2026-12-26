@@ -247,7 +247,7 @@ fun ItemDetailScreen(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_dress),
                                             contentDescription = "${hero.name}照片暂不可用",
-                                            tint = colors.accentCamel,
+                                            tint = colors.accentStrong,
                                             modifier = Modifier.size(
                                                 WenwenTokens.Size.missingPhotoIconSize,
                                             ),
@@ -368,7 +368,7 @@ fun ItemDetailScreen(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_dress),
                                         contentDescription = "${data.name}照片暂不可用",
-                                        tint = colors.accentCamel,
+                                        tint = colors.accentStrong,
                                         modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                                     )
                                     Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -565,7 +565,7 @@ fun ItemDetailScreen(
                                     .clip(WenwenTokens.Radius.capsule)
                                     .background(
                                         if (data.excludeFromRecommendation) {
-                                            colors.accentCamel
+                                            colors.accent
                                         } else {
                                             colors.switchTrackOff
                                         },
@@ -867,7 +867,7 @@ private fun ComboPhoto(
             else -> Icon(
                 painter = painterResource(R.drawable.ic_dress),
                 contentDescription = null,
-                tint = colors.accentCamel,
+                tint = colors.accentStrong,
                 modifier = Modifier.size(WenwenTokens.ItemDetail.comboPlaceholderIconSize),
             )
         }
@@ -1093,7 +1093,7 @@ private fun DetailMultiPhoto(
                         Icon(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                         )
                         Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -1199,7 +1199,7 @@ private fun DetailMultiPhoto(
                     .border(
                         width = WenwenTokens.ItemDetail.thumbBorderWidth,
                         color = if (isCurrent) {
-                            colors.accentCamel
+                            colors.accent
                         } else {
                             colors.pageBackground
                         },
@@ -1231,7 +1231,7 @@ private fun DetailMultiPhoto(
                         .border(
                             width = WenwenTokens.ItemDetail.thumbBorderWidth,
                             color = if (photo.isCover) {
-                                colors.accentPink
+                                colors.selectedBorder
                             } else {
                                 colors.productCardBackground
                             },
@@ -1253,7 +1253,7 @@ private fun DetailMultiPhoto(
                         Icon(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.Size.iconGrid),
                         )
                     }

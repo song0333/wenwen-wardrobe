@@ -40,6 +40,18 @@
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
 | weatherCapsuleBackground | 天气胶囊底 | #FCE4E9 | #FCE4E9 | 今日天气胶囊浅粉底亮暗同值，驼棕线两版一致（Issue #401） |
+| accent | 强调填充 | #B98A5E | #B98A5E | 大面积填充/实心图形/开关轨，等值驼色（Issue #609 片1，换色归片3/片4） |
+| accentStrong | 强调小字 | #B98A5E | #B98A5E | 强调小字/小图标/光标，等值驼色（Issue #609 片1） |
+| accentSoft | 强调浅底 | #F6B8C6 | #F2A7B8 | 浅底/胶囊托底，等值蜜桃粉（Issue #609 片1） |
+| onAccent | 强调填充前景 | #FFFFFF | #100E0C | accent 填充上前景，等值 onPrimaryButton 现值（Issue #609 片1） |
+| surfaceRaised | 弹层容器 | #F5F5F5 | #1E1A16 | 弹层/浮条容器，等值 surface（Issue #609 片1） |
+| surfaceMuted | 图标托底 | #F0F0F0 | #2A241E | 图标托底，等值 iconBackground（Issue #609 片1） |
+| selectedWash | 选中洗底 | #F5F5F5 | #1E1A16 | 选中选项行洗底，等值 surface（Issue #609 片1） |
+| aiStrip | AI 理由条 | #F6B8C6 | #F2A7B8 | 预备字段现无条带消费者，等值 accentSoft（Issue #609 片1） |
+| selectedBorder | 选中描边 | #F6B8C6 | #F2A7B8 | 选中/封面描边，等值蜜桃粉（Issue #609 片1） |
+| shadowAccent | 强调阴影基色 | #B98A5E | #B98A5E | spot/ambient 阴影，等值驼色（Issue #609 片1） |
+| primaryGradientStart / primaryGradientEnd | 主按钮渐变起止 | #000000 / #000000 | #F0E6D6 / #F0E6D6 | 预备字段不启用渲染，等值 primaryButton（Issue #609 片1） |
+| addGradientStart / addGradientEnd | 加号渐变起止 | #B98A5E / #B98A5E | #B98A5E / #B98A5E | 预备字段不启用渲染，等值 bottomBarAdd（Issue #609 片1） |
 
 照片不随模式变暗。界面低饱和，颜色留给衣服。正文和次级文字对比度不低于 4.5:1，自动检查。
 

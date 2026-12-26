@@ -214,7 +214,7 @@ fun MyOutfitsScreen(
                         Box(
                             Modifier.padding(start = WenwenTokens.Spacing.compactGap)
                                 .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
+                                .background(colors.accentSoft.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
                                 .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.miniGap),
                         ) {
                             Text(
@@ -449,7 +449,7 @@ private fun WarningRow(
                     }
                     .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.cardGap),
             ) {
-                Text("重新读取", style = WenwenTokens.Typography.label, color = colors.accentCamel)
+                Text("重新读取", style = WenwenTokens.Typography.label, color = colors.accentStrong)
             }
         }
     }
@@ -760,7 +760,7 @@ private fun SavedPhoto(
                 Icon(
                     painterResource(R.drawable.ic_dress),
                     contentDescription = contentDescription?.let { "$it，照片暂不可用" },
-                    tint = colors.accentCamel,
+                    tint = colors.accentStrong,
                     modifier = Modifier.size(WenwenTokens.MyOutfits.placeholderIconSize),
                 )
             }

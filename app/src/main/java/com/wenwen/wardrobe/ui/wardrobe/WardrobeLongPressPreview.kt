@@ -268,7 +268,7 @@ internal fun WardrobeLongPressPreview(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_dress),
                                     contentDescription = null,
-                                    tint = colors.accentCamel,
+                                    tint = colors.accentStrong,
                                     modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                                 )
                                 Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -327,7 +327,7 @@ internal fun WardrobeLongPressPreview(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = onRetryPhotos) {
-                        Text("重新读取", color = colors.accentCamel)
+                        Text("重新读取", color = colors.accentStrong)
                     }
                 }
             }
