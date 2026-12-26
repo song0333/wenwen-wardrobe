@@ -95,4 +95,7 @@ accent_samples = [
 for src, rel, want in accent_samples:
     hits = m.accent_text_scan(rel, src)
     assert len(hits) == want, (src, hits)
+assert m.accent_text_scan("ui/x/X.kt", 'androidx.compose.material3.Text("x", color = colors.accent)')
+assert m.accent_text_scan("ui/x/X.kt", 'Text("x", color = when (s) { 1 -> colors.accent else -> colors.textPrimary })')
+assert m.accent_text_scan("ui/x/X.kt", 'Text("x", color = (colors.accent))')
 print("test-token-audit PASS", exempt)

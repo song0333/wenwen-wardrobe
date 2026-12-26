@@ -229,7 +229,7 @@ def accent_text_scan(rel_path, text):
     bad, used = [], set()
     clean = strip_comments_strings(text)
     # 首参文本需原文（含字符串），在原文同偏移取
-    for m in re.finditer(r"(?<![\w.])Text\s*\(", clean):
+    for m in re.finditer(r"(?:[\w]+\s*\.\s*)*Text\s*\(", clean):
         i, depth, j = m.end() - 1, 0, m.end() - 1
         while j < len(clean):
             if clean[j] == "(": depth += 1
@@ -238,7 +238,16 @@ def accent_text_scan(rel_path, text):
                 if depth == 0: break
             j += 1
         args = clean[i:j + 1]
-        if not re.search(r"color\s*=\s*(?:if\s*\([^)]*\)\s*)?[\w.]*\.accent(?![A-Za-z])", args):
+        cm = re.search(r"color\s*=", args)
+        if not cm:
+            continue
+        seg, depth = args[cm.end():], 0
+        for k, ch in enumerate(seg):
+            if ch in "([{": depth += 1
+            elif ch in ")]}": depth -= 1
+            elif ch == "," and depth == 0:
+                seg = seg[:k]; break
+        if not re.search(r"\.accent(?![A-Za-z])", seg):
             continue
         raw = text[i:j + 1]
         first = raw[1:].split(",", 1)[0].strip()
@@ -277,7 +286,6 @@ def audit(ui=UI):
         color_bad, color_exempt = color_scan(str(p.relative_to(ROOT)), text)
         bad += color_bad
         bad += border_scan(str(p.relative_to(ROOT)), text)
-        bad += legacy_scan(str(p.relative_to(ROOT)), text)
         bad += accent_text_scan(rel, text)
         for k, v in color_exempt.items():
             exempt[k] += v
@@ -291,8 +299,7 @@ def audit(ui=UI):
                     bad.append(f"{p.relative_to(ROOT)}:{i} copy(fontWeight) 非白名单，须走复合档")
     # 旧名全仓禁回潮：主题定义与测试同样扫描（#614）
     for p in sorted((ROOT / "app/src").rglob("*.kt")):
-        if "ui/theme" in str(p) or "/test/" in str(p):
-            bad += legacy_scan(str(p.relative_to(ROOT)), p.read_text())
+        bad += legacy_scan(str(p.relative_to(ROOT)), p.read_text())
     tokens = UI / "ui/theme/DesignTokens.kt"
     mirror = ROOT / "docs/DesignTokens.kt"
     if not mirror.exists() or mirror.read_bytes() != tokens.read_bytes():
