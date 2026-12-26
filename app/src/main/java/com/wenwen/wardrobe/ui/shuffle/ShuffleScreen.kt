@@ -750,7 +750,7 @@ private fun ShuffleGlassIsland(
             )
             .border(
                 1.dp,
-                colors.iconBackground,
+                colors.outlineStrong,
                 androidx.compose.foundation.shape.RoundedCornerShape(
                     WenwenTokens.Shuffle.islandCornerRadius,
                 ),
@@ -847,7 +847,7 @@ private fun ShuffleIslandCircleButton(
             }
             .clip(WenwenTokens.Radius.capsule)
             .background(container)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
             .clickable(interactionSource = interaction, indication = null) {
                 onClick()
             }
@@ -949,7 +949,7 @@ private fun ShuffleCard(
             )
             .border(
                 1.dp,
-                colors.iconBackground.copy(alpha = WenwenTokens.Alpha.cardBorder),
+                colors.outlineStrong.copy(alpha = WenwenTokens.Alpha.cardBorder),
                 WenwenTokens.Radius.cardLarge,
             )
             .padding(
@@ -1109,7 +1109,7 @@ private fun ShuffleHeroPhoto(
                     }
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface.copy(alpha = WenwenTokens.Alpha.shuffleLikeButtonBackground))
-                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+                    .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

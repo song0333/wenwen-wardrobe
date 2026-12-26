@@ -115,7 +115,7 @@ internal fun FlowFieldRow(
         modifier = modifier.fillMaxWidth().height(WenwenTokens.FlowEdit.fieldRowHeight)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
             .padding(horizontal = WenwenTokens.Spacing.contentGap),

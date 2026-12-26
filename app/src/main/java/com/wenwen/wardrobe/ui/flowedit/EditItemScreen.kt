@@ -457,7 +457,7 @@ private fun EditItemContent(
             Modifier.fillMaxWidth().height(WenwenTokens.EditItem.fieldHeight52)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+                .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
                 .padding(horizontal = WenwenTokens.Spacing.contentGap),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -492,7 +492,7 @@ private fun EditItemContent(
             Modifier.fillMaxWidth().height(WenwenTokens.EditItem.fieldHeight52)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+                .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
                 .clickable(role = Role.Button) { showCategorySheet = true }
                 .semantics {
                     contentDescription = "品类，${controller.item.categoryLabel}，点开拉框更换"
@@ -684,7 +684,7 @@ private fun EditHeaderAction(
             .background(if (filled) colors.primaryButton else colors.surface)
             .border(
                 1.dp,
-                if (filled) colors.primaryButton else colors.iconBackground,
+                if (filled) colors.primaryButton else colors.outlineStrong,
                 WenwenTokens.Radius.capsule,
             )
             .clickable(role = Role.Button, onClick = onClick)
@@ -1046,7 +1046,7 @@ private fun EditPhotoStrip(
             ) {
                 Column(
                     Modifier.size(WenwenTokens.EditItem.editPhotoStripSize56).clip(WenwenTokens.Radius.smallSurface)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface),
+                        .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.smallSurface),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1181,7 +1181,7 @@ internal fun EditCaptionDialog(
                     Modifier.fillMaxWidth().height(WenwenTokens.EditItem.editCaptionDialogHeight)
                         .clip(WenwenTokens.Radius.cardSmall)
                         .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+                        .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
                         .padding(horizontal = WenwenTokens.Spacing.contentGap),
                     contentAlignment = Alignment.CenterStart,
                 ) {

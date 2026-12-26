@@ -111,7 +111,7 @@ fun PhotoCropRotateContent(
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardMedium)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardMedium)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardMedium)
             .padding(WenwenTokens.Spacing.contentGap),
     ) {
         Text(

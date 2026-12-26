@@ -50,6 +50,20 @@ class TokenTest {
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.green, 0.001f)
         assertEquals(0f, WenwenTokens.lightColors.overlayBase.blue, 0.001f)
     }
+    @Test fun outlineTokensEqualBorrowedValues() {
+        // Issue #578 片2：outlineSubtle 等值承接 bottomBarBorder、
+        // outlineStrong 等值承接 iconBackground 描边值、
+        // switchTrackOff 等值承接开关轨原借值，零视觉差异；
+        // 两档值不同不并档，底栏专属 bottomBarBorder 保留。
+        assertEquals(WenwenTokens.lightColors.bottomBarBorder, WenwenTokens.lightColors.outlineSubtle)
+        assertEquals(WenwenTokens.darkColors.bottomBarBorder, WenwenTokens.darkColors.outlineSubtle)
+        assertEquals(WenwenTokens.lightColors.iconBackground, WenwenTokens.lightColors.outlineStrong)
+        assertEquals(WenwenTokens.darkColors.iconBackground, WenwenTokens.darkColors.outlineStrong)
+        assertEquals(WenwenTokens.lightColors.outlineSubtle, WenwenTokens.lightColors.switchTrackOff)
+        assertEquals(WenwenTokens.darkColors.outlineSubtle, WenwenTokens.darkColors.switchTrackOff)
+        assertTrue(WenwenTokens.lightColors.outlineSubtle != WenwenTokens.lightColors.outlineStrong)
+        assertTrue(WenwenTokens.darkColors.outlineSubtle != WenwenTokens.darkColors.outlineStrong)
+    }
     @Test fun motionDurationsAreFiveTiers() {
         val tiers = setOf(
             WenwenTokens.Motion.durationFast, WenwenTokens.Motion.durationFeedback,

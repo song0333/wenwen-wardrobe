@@ -18,7 +18,7 @@
 | SCAN-TYPE-01 | `WenwenTokens.Typography` 语义字阶 | `ui/theme/DesignTokens.kt` Typography 对象 | 共 54 档（#577 1a 新增 5 复合档、删除 6 无调用档）；字号只许 24/15/13sp；39 档带 lineHeight、15 档无；letterSpacing 全仓 0 处，中文不加非零字距、无设计证据不写装饰性 0.sp |
 | SCAN-COPY-01 | 页面 `.copy(fontSize/fontWeight/fontFamily = ...)` | `ui/theme` 外全部 Kotlin，括号配平跨行扫描（token-audit.py 机器执行） | 固定 fontWeight 与 fontSize/fontFamily copy 判违规，须走复合档；只许状态条件字重白名单 B 类。只改 color/lineHeight 的 copy 不在本扫描内 |
 | SCAN-BARE-01 | 裸 dp/sp/alpha 与第四字号档 | `scripts/token-audit.py` 现行口径 | 例外只认下方 EXC 编号；其余裸值判失败 |
-| SCAN-COLOR-01 | 裸 `Color(...)` 构造、Compose 具名原始颜色、`colorScheme.*` 直引 | `ui/theme` 外全部 Kotlin（先抹注释与字符串） | 已接线机器拦截（Issue #578 片1，2026-12-26 用户改判 1.0 前四片）：Color(0x) 基线 0、FanMenu Color.Black 2 处已等值迁移 overlayBase；允许 Color.Unspecified 无色哨兵 2 处（计 color_unspecified）、android.graphics.Color 全大写平台常量 2 处（计 android_color_const）；colorScheme.error 7 处暂计 color_scheme_error 例外，danger 片迁移后启用全禁，其余 colorScheme 角色现已判违规。禁项/允许项与四片计划见 docs/SEMANTIC-TOKEN-GAPS.md |
+| SCAN-COLOR-01 | 裸 `Color(...)` 构造、Compose 具名原始颜色、`colorScheme.*` 直引 | `ui/theme` 外全部 Kotlin（先抹注释与字符串） | 已接线机器拦截（Issue #578 片1，2026-12-26 用户改判 1.0 前四片）：Color(0x) 基线 0、FanMenu Color.Black 2 处已等值迁移 overlayBase；允许 Color.Unspecified 无色哨兵 2 处（计 color_unspecified）、android.graphics.Color 全大写平台常量 2 处（计 android_color_const）；colorScheme.error 7 处暂计 color_scheme_error 例外，danger 片迁移后启用全禁，其余 colorScheme 角色现已判违规。描边借名同步拦截（#578 片2）：.border/BorderStroke/HorizontalDivider 内禁借 iconBackground/bottomBarBorder，通用描边走 outlineStrong/outlineSubtle，WenwenBottomBar 自身 bottomBarBorder 精确白名单。禁项/允许项与四片计划见 docs/SEMANTIC-TOKEN-GAPS.md |
 
 计数口径更正（#576 实测）：母项 #575 记「.copy(font*) 34 处」是单行正则计数；
 括号配平跨行扫描实测 66 处（单行 34 + 跨行 32），全部只覆盖 fontWeight，

@@ -550,7 +550,7 @@ private fun FullscreenActionButton(
                 } else {
                     Modifier
                         .background(colors.surface)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                        .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
                 },
             )
             .clickable(enabled = enabled) { onClick() }

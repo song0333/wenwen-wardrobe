@@ -996,7 +996,7 @@ private fun SheetHeader(title: String, countText: String, subtitle: String) {
         Box(
             Modifier.clip(RoundedCornerShape(50))
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, RoundedCornerShape(50))
+                .border(1.dp, colors.outlineStrong, RoundedCornerShape(50))
                 .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap)
                 .semantics { contentDescription = countText },
         ) {
@@ -1093,7 +1093,7 @@ private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
             .height(WenwenTokens.TagParams.sheetSearchFieldHeight)
             .clip(WenwenTokens.Radius.smallSurface)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.smallSurface)
             .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -35,6 +35,9 @@ object WenwenTokens {
         val pageBackground: Color,      // 页面底
         val surface: Color,             // 卡片表面
         val iconBackground: Color,      // 图标底
+        val outlineSubtle: Color,       // 通用发丝描边/分隔，低对比（Issue #578）
+        val outlineStrong: Color,       // 通用卡片/输入/胶囊描边，不透明（Issue #578）
+        val switchTrackOff: Color,      // 自定义开关关态轨（Issue #578）
         val textPrimary: Color,         // 主文字
         val textSecondary: Color,       // 次级文字
         val primaryButton: Color,       // 主按钮底
@@ -71,6 +74,9 @@ object WenwenTokens {
         pageBackground = Color(0xFFFFFFFF),
         surface = Color(0xFFF5F5F5),
         iconBackground = Color(0xFFF0F0F0),
+        outlineSubtle = Color(0x1A111111),
+        outlineStrong = Color(0xFFF0F0F0),
+        switchTrackOff = Color(0x1A111111),
         textPrimary = Color(0xFF111111),
         textSecondary = Color(0xFF6E6E6E),
         primaryButton = Color(0xFF000000),
@@ -107,6 +113,9 @@ object WenwenTokens {
         pageBackground = Color(0xFF100E0C),
         surface = Color(0xFF1E1A16),
         iconBackground = Color(0xFF2A241E),
+        outlineSubtle = Color(0x33F3EDE4),
+        outlineStrong = Color(0xFF2A241E),
+        switchTrackOff = Color(0x33F3EDE4),
         textPrimary = Color(0xFFF3EDE4),
         textSecondary = Color(0xFFA89C8D),
         primaryButton = Color(0xFFF0E6D6),

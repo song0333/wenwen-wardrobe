@@ -386,7 +386,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .background(colors.settingsCardSurface, WenwenTokens.Radius.cardSmall)
-            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.cardGap),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

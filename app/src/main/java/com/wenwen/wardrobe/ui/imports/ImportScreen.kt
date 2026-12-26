@@ -403,7 +403,7 @@ private fun CategoryCard(
     Column(
         Modifier.fillMaxWidth().height(WenwenTokens.Import.categoryCardHeight).clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.bottomBarBorder, shape)
+            .border(1.dp, colors.outlineSubtle, shape)
             .padding(horizontal = WenwenTokens.Import.categoryCardHorizontal)
             .padding(top = WenwenTokens.Spacing.contentGap, bottom = WenwenTokens.Spacing.cardGap)
             .semantics {
@@ -526,7 +526,7 @@ private fun EntryCard(
     Box(
         modifier.height(WenwenTokens.Import.entryCardHeight).clip(shape)
             .background(colors.settingsCardSurface)
-            .border(1.dp, colors.bottomBarBorder, shape)
+            .border(1.dp, colors.outlineSubtle, shape)
             .clickable(role = Role.Button, onClickLabel = entry.title, onClick = onClick)
             .semantics {
                 contentDescription = "${entry.title}，${entry.line1}，${entry.line2}" +

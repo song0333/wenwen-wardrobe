@@ -55,7 +55,7 @@ fun TryOnQueueConfigCard(
     Column(
         Modifier.fillMaxWidth()
             .background(colors.settingsCardSurface, WenwenTokens.Radius.cardSmall)
-            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardSmall)
             .padding(WenwenTokens.Spacing.contentGap),
     ) {
         Row(
@@ -240,7 +240,7 @@ private fun SecondaryButton(text: String, enabled: Boolean, onClick: () -> Unit)
     Box(
         Modifier.fillMaxWidth().heightIn(min = WenwenTokens.TryOn.primaryButtonMin)
             .clip(WenwenTokens.Radius.cardLarge)
-            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardLarge)
+            .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardLarge)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center,

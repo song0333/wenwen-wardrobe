@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 语义层片2：outline 描边语义与借名清零（Issue #578）
+
+- 改了什么：新增颜色语义 outlineSubtle（亮 #111111 10%、暗 #F3EDE4 20%，等值承接 bottomBarBorder）、outlineStrong（亮 #F0F0F0、暗 #2A241E，等值承接 iconBackground 描边值）、switchTrackOff（等值承接开关关态轨原借值）；45 处描边借名调用等值迁移（.border/BorderStroke 内 iconBackground 35 处迁 outlineStrong、bottomBarBorder 10 处迁 outlineSubtle，含跨行与条件分支），HorizontalDivider 与详情页 1dp 分隔线迁 outlineSubtle，详情页开关关态轨迁 switchTrackOff；bottomBarBorder 只剩底栏自身 1 处组件专属语义，iconBackground 保留图标底/弱填充/渐变/图示不迁移。token-audit 新增描边借名拦截（括号配平枚举 .border/BorderStroke/Divider 参数借旧名判违规，WenwenBottomBar 自身精确白名单），自测覆盖；TokenTest 断言三新档与原借值逐字段相等且两 outline 档互不相等；DESIGN-TOKENS/AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS 同步，docs/DesignTokens.kt 镜像逐字一致；今日页指纹随令牌输入变化在截图零差异证明后刷新。
+- 为什么改：通用描边无语义、借图标底与底栏边框两专用名 45 调用（整体排查重数，初版行级 36 漏计），两值不同不能并一档；codex 协调裁决 outlineSubtle/outlineStrong 命名与边界，用户 2026-12-26 改判 1.0 前四片串行。
+- 影响页面：编辑/录入/选择/导入/设置/详情/试穿配置/衣橱/搭配/洗牌/风格等页描边颜色来源等值替换，数值逐字段相等、零视觉差异；截图基准不重录，CI Screenshot tests 零阈值逐张把关。
+- 谁确认：用户 2026-12-26 改判 1.0 前四片串行合入不发版；codex 协调裁决加绑最终 head 终审。
+- 关联 PR：本 PR（Refs #578、Refs #575，不关闭原因：danger/收尾两片未做）。合入不发版。
+
 ## 2026-12-26 语义层片1：SCAN-COLOR-01 审计接线与 overlayBase 基色（Issue #578）
 
 - 改了什么：用户改判语义层 1.0 前四片串行（审计接线→border→danger→收尾，替代 1.0 后口径，语义层先于纯粉不变），与 codex 协调会话整体排查后本片落审计接线：token-audit.py 接线 SCAN-COLOR-01，ui/theme 外裸 Color(...) 构造、Compose 具名原始颜色、MaterialTheme.colorScheme 直引判违规（先抹注释与字符串；Color.Unspecified 哨兵 2 处与 android.graphics.Color 全大写平台常量 2 处计例外允许，colorScheme.error 7 处暂计例外待 danger 片迁移后全禁）；新增颜色语义 overlayBase（亮暗纯黑 #000000，alpha 由调用点动态给），FanMenu 聚光压暗与弧盘阴影 2 处 Color.Black.copy 等值迁移，零视觉差异；TokenTest 断言 overlayBase 亮暗纯黑不透明；自测覆盖禁项命中与允许项不误杀；AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS/DESIGN-TOKENS 同步，docs/DesignTokens.kt 镜像逐字一致。整体排查重数修正清单行级漏计：描边借名实际 45 调用、tint 共 75 处，写入 SEMANTIC-TOKEN-GAPS。
