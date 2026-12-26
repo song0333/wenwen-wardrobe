@@ -699,7 +699,7 @@ private fun MatchBuilderSection(
                     .fillMaxWidth()
                     .height(WenwenTokens.Size.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.primaryButton)
+                    .background(colors.primaryBrush())
                     .clickable {
                         val outfit = controller.currentTryOnOutfit()
                         if (outfit == null) {

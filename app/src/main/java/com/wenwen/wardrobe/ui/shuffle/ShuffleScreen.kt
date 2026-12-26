@@ -890,7 +890,7 @@ private fun ShuffleIslandTryOnCapsule(
                 scaleY = scale
             }
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton)
+            .background(colors.primaryBrush())
             .clickable(interactionSource = interaction, indication = null) {
                 onClick()
             }

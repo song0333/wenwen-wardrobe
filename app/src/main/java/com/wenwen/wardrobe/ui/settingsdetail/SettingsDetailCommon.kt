@@ -138,7 +138,9 @@ internal fun SettingsDetailScaffold(
                     .height(WenwenTokens.Settings.primaryButtonHeight)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(
-                        colors.primaryButton.copy(alpha = if (primaryButtonEnabled) 1f else WenwenTokens.Alpha.disabledContainer),
+                        colors.primaryBrush(
+                            alpha = if (primaryButtonEnabled) 1f else WenwenTokens.Alpha.disabledContainer,
+                        ),
                     )
                     .clickable(
                         enabled = primaryButtonEnabled,

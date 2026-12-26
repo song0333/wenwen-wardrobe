@@ -14,9 +14,10 @@ class DarkCream369ControllerTest {
         assertEquals(Color(0xFFEFE7DA), WenwenTokens.darkColors.photoBackdrop)
     }
 
-    @Test fun lightTokensUnchanged() {
-        assertEquals(Color(0xFFF5F5F5), WenwenTokens.lightColors.productCardBackground)
-        assertEquals(Color(0xFFF5F5F5), WenwenTokens.lightColors.photoBackdrop)
+    @Test fun lightTokensRecalibratedSlice3() {
+        // Issue #611 片3：亮产品卡换白、照片衬底换暖白。
+        assertEquals(Color(0xFFFFFFFF), WenwenTokens.lightColors.productCardBackground)
+        assertEquals(Color(0xFFFBF6F3), WenwenTokens.lightColors.photoBackdrop)
     }
 
     @Test fun darkTextContrastOnContainer() {

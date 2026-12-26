@@ -546,7 +546,7 @@ private fun FullscreenActionButton(
             .clip(WenwenTokens.Radius.capsule)
             .then(
                 if (filled) {
-                    Modifier.background(colors.primaryButton)
+                    Modifier.background(colors.primaryBrush())
                 } else {
                     Modifier
                         .background(colors.surface)

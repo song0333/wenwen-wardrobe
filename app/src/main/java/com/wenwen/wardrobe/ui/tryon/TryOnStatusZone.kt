@@ -233,11 +233,13 @@ internal fun TryOnPrimaryButton(
             .height(WenwenTokens.Size.primaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
             .background(
-                if (action.enabled) {
-                    colors.accent
-                } else {
-                    colors.accent.copy(alpha = WenwenTokens.Alpha.tryOnPrimaryButtonAlpha)
-                },
+                colors.primaryBrush(
+                    alpha = if (action.enabled) {
+                        1f
+                    } else {
+                        WenwenTokens.Alpha.tryOnPrimaryButtonAlpha
+                    },
+                ),
             )
             .clickable(enabled = action.enabled) { onClick() }
             .semantics {

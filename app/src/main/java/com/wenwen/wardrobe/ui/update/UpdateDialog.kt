@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -165,13 +166,14 @@ fun UpdateDialogCard(
                 Button(
                     onClick = onUpdateNow,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryButton,
+                        containerColor = colors.primaryButton.copy(alpha = WenwenTokens.Alpha.transparentContainer),
                         contentColor = colors.onPrimaryButton,
                     ),
                     shape = WenwenTokens.Radius.capsule,
                     modifier = Modifier.heightIn(
                         min = WenwenTokens.Spacing.minTouchTarget,
-                    ),
+                    ).clip(WenwenTokens.Radius.capsule)
+                        .background(colors.primaryBrush()),
                 ) {
                     Text("立即更新", style = WenwenTokens.Typography.body)
                 }

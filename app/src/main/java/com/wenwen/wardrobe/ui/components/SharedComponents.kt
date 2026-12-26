@@ -69,15 +69,23 @@ fun WenwenPrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            // 渐变底（Issue #611 片3）：容器透明，Brush 画在 modifier 层；
+            // 禁用/加载整体 alpha 降到 disabledContainer，与原平涂一致。
+            .clip(WenwenTokens.Radius.capsule)
+            .background(
+                colors.primaryBrush(
+                    alpha = if (clickable) 1f else WenwenTokens.Alpha.disabledContainer,
+                ),
+            )
             .semantics {
                 contentDescription = if (loading) "$text，正在处理" else text
             },
         enabled = clickable,
         shape = WenwenTokens.Radius.capsule,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primaryButton,
+            containerColor = colors.primaryButton.copy(alpha = WenwenTokens.Alpha.transparentContainer),
             contentColor = colors.onPrimaryButton,
-            disabledContainerColor = colors.primaryButton.copy(alpha = WenwenTokens.Alpha.disabledContainer),
+            disabledContainerColor = colors.primaryButton.copy(alpha = WenwenTokens.Alpha.transparentContainer),
             disabledContentColor = colors.onPrimaryButton,
         ),
         elevation = null,

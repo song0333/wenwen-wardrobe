@@ -119,7 +119,7 @@ fun MuseImportSummaryView(
         if (primaryLabel != null && onPrimary != null) {
             Box(
                 Modifier.fillMaxWidth().height(WenwenTokens.Size.primaryButtonHeight)
-                    .clip(WenwenTokens.Radius.capsule).background(colors.primaryButton)
+                    .clip(WenwenTokens.Radius.capsule).background(colors.primaryBrush())
                     .clickable(role = Role.Button) { onPrimary() }
                     .semantics { contentDescription = primaryLabel },
                 contentAlignment = Alignment.Center,

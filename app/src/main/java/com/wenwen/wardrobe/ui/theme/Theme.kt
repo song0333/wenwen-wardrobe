@@ -32,8 +32,8 @@ val LocalContentFontScale = staticCompositionLocalOf { 1f }
  * M3 角色映射（Issue #610 片2，逐角色核消费者后等值接线，零视觉差异）。
  *
  * 已映射（消费者）：primary/onPrimary=primaryButton/onPrimaryButton
- * （对话框 TextButton 文字、文本选择色；切 accent 会改对话框按钮色，
- * 属换色归片3/片4 重新核消费者）、background/onBackground、
+ * （对话框 TextButton 文字、文本选择色；片3 亮 primaryButton
+ * 等值 accent，对话框按钮随亮色换粉、暗不变）、background/onBackground、
  * surface/onSurface、onSurfaceVariant=textSecondary（对话框正文）、
  * secondary=accentStrong（对话框图标，等值原 accentCamel）、
  * tertiary=accentSoft（等值原 accentPink，现无明确消费者，保留既有

@@ -602,7 +602,7 @@ private fun PrimaryAction(text: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(WenwenTokens.Size.primaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton)
+            .background(colors.primaryBrush())
             .clickable(role = Role.Button, onClickLabel = text, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

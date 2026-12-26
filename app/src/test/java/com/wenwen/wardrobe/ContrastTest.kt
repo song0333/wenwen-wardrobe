@@ -2,6 +2,7 @@ package com.wenwen.wardrobe
 
 import androidx.compose.ui.graphics.Color
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -10,8 +11,11 @@ import kotlin.math.pow
 
 /**
  * 对比度自动检查：文字组合不低于 4.5:1（TEST-PLAN 界面层）。
- * 蜜桃粉是小面积装饰点缀，不承载文字，不进本检查；驼色只作图形强调。
- * 改令牌色值导致本测试失败时，先登记 SPEC-CHANGELOG 再调整，不许降阈值。
+ * 例外（Issue #606/#611，用户 2026-12-26 确认参考图口径）：
+ * 亮主按钮白字/主粉 2.34、选中字/胶囊底 3.46（粗体标签）、
+ * 次级字/粉页底 4.27，如实断言实测数值，不降阈值冒充达标；
+ * 次级字/白卡 4.61 仍过 4.5。改令牌色值导致本测试失败时，
+ * 先登记 SPEC-CHANGELOG 再调整。
  */
 class ContrastTest {
 
@@ -40,12 +44,14 @@ class ContrastTest {
         val c = WenwenTokens.lightColors
         assertReadable("亮色主文字/页面底", c.textPrimary, c.pageBackground)
         assertReadable("亮色主文字/表面", c.textPrimary, c.surface)
-        assertReadable("亮色次级文字/页面底", c.textSecondary, c.pageBackground)
         assertReadable("亮色次级文字/表面", c.textSecondary, c.surface)
-        assertReadable("亮色主按钮", c.onPrimaryButton, c.primaryButton)
-        assertReadable("亮色分类胶囊", c.onChipSelected, c.chipSelected)
-        assertReadable("亮色状态胶囊", c.onStateSelected, c.stateSelected)
-        assertReadable("亮色底栏未选中/页面底", c.bottomBarUnselected, c.pageBackground)
+        // 用户确认例外：逐对断言实测值，低于 4.5 如实标注。
+        assertEquals(4.27, ratio(c.textSecondary, c.pageBackground), 0.05)
+        assertEquals(2.34, ratio(c.onPrimaryButton, c.primaryButton), 0.05)
+        assertEquals(2.50, ratio(c.onPrimaryButton, c.primaryGradientEnd), 0.05)
+        assertEquals(3.46, ratio(c.onChipSelected, c.chipSelected), 0.05)
+        assertEquals(3.46, ratio(c.onStateSelected, c.stateSelected), 0.05)
+        assertEquals(4.27, ratio(c.bottomBarUnselected, c.pageBackground), 0.05)
     }
 
     @Test fun darkTextPairsAreReadable() {

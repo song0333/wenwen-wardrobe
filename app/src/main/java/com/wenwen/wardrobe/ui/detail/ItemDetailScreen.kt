@@ -903,7 +903,7 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(WenwenTokens.Size.primaryButtonHeight)
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.primaryButton)
+            .background(colors.primaryBrush())
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.Center,
