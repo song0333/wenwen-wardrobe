@@ -11,6 +11,9 @@
 | pageBackground | 页面底 | #FFFFFF | #100E0C | 页面背景，系统栏后延伸 |
 | surface | 表面 | #F5F5F5 | #1E1A16 | 卡片、搜索框 |
 | iconBackground | 图标底 | #F0F0F0 | #2A241E | 图标托底 |
+| outlineSubtle | 通用发丝描边 | #111111 10% | #F3EDE4 20% | 卡片/输入发丝描边与分隔线（Issue #578 片2） |
+| outlineStrong | 通用描边 | #F0F0F0 | #2A241E | 卡片/输入/胶囊不透明描边（Issue #578 片2） |
+| switchTrackOff | 开关关态轨 | #111111 10% | #F3EDE4 20% | 详情页自定义开关关态轨（Issue #578 片2） |
 | settingsCardSurface | 设置卡面 | #FFFFFF | #2A211B | 09 设置白卡/暖棕卡 |
 | settingsSegmentTrack | 设置分段轨 | #F3EEE6 | #3A3129 | 09 外观分段米底 |
 | settingsSwitchThumb | 设置开关钮 | #FFFFFF | #F0E6D6 | 09 蜜桃小开关钮 |

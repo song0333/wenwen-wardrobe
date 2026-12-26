@@ -19,6 +19,15 @@ android_color_const；colorScheme.error 7 处暂计 color_scheme_error
 原 Color.Black.copy(alpha 动态) 2 处等值迁移新语义基色 overlayBase
 （亮暗纯黑、alpha 仍由调用点给，零视觉差异），不借 drawerScrim 名、
 不设永久豁免。自测 scripts/test-token-audit.py 覆盖禁项命中与允许项不误杀。
+2026-12-26 #578 片2 描边语义：新增 outlineSubtle（等值 bottomBarBorder
+亮 #111111 10% 暗 #F3EDE4 20%）与 outlineStrong（等值 iconBackground
+亮 #F0F0F0 暗 #2A241E）两档，45 处描边借名调用等值迁移
+（iconBackground 35、bottomBarBorder 10），HorizontalDivider 与 1dp
+分隔线迁 outlineSubtle，开关关态轨迁 switchTrackOff（等值承接）；
+bottomBarBorder 只剩底栏自身 1 处组件专属，iconBackground 保留
+图标底/弱填充/渐变/图示。token-audit 新增描边借名拦截
+（括号配平枚举 .border/BorderStroke/Divider，底栏自身白名单），
+自测覆盖借名命中与合法描边不误杀。
 
 ## 例外（不收，数值原样保留）
 

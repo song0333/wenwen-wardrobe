@@ -57,4 +57,22 @@ hits, ex = m.color_scan("ui/x/X.kt", "color = MaterialTheme.colorScheme.error")
 assert not hits and ex["color_scheme_error"] == 1, (hits, ex)
 hits, ex = m.color_scan("ui/x/X.kt", "tint = Color.Unspecified")
 assert not hits and ex["color_unspecified"] == 1, (hits, ex)
+# 描边借名拦截（#578 片2）
+border_samples = [
+    ("Modifier.border(1.dp, colors.iconBackground, shape)", "ui/x/X.kt", 1),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/x/X.kt", 1),
+    ("border = BorderStroke(1.dp, colors.iconBackground)", "ui/x/X.kt", 1),
+    ("HorizontalDivider(color = colors.bottomBarBorder)", "ui/x/X.kt", 1),
+    ("Modifier.border(\n 1.dp,\n if (x) colors.accentPink else colors.iconBackground)", "ui/x/X.kt", 1),
+    ("Modifier.border(1.dp, colors.outlineStrong, shape)", "ui/x/X.kt", 0),
+    ("Modifier.border(1.dp, colors.outlineSubtle, shape)", "ui/x/X.kt", 0),
+    ("Modifier.background(colors.iconBackground)", "ui/x/X.kt", 0),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)", "ui/components/WenwenBottomBar.kt", 0),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/components/WenwenBottomBar.kt", 1),
+    ("Modifier.border(1.dp, colors.bottomBarBorder, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)\nModifier.border(1.dp, colors.bottomBarBorder, RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)", "ui/components/WenwenBottomBar.kt", 1),
+    ("// Modifier.border(1.dp, colors.iconBackground)", "ui/x/X.kt", 0),
+]
+for src, rel, want in border_samples:
+    hits = m.border_scan(rel, src)
+    assert len(hits) == want, (src, hits)
 print("test-token-audit PASS", exempt)

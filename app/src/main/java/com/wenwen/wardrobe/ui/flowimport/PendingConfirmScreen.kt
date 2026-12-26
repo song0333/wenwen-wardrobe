@@ -1256,7 +1256,7 @@ private fun PendingOverviewRow(
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button) { onClick() }
             .semantics {
                 contentDescription = when (batchSelected) {
@@ -1348,7 +1348,7 @@ private fun PendingOverviewRow(
                 Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize24)
                     .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7))
                     .background(if (batchSelected) colors.accentPink else colors.surface)
-                    .border(1.dp, colors.iconBackground, RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7)),
+                    .border(1.dp, colors.outlineStrong, RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (batchSelected) {
@@ -1456,7 +1456,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                             color = if (photo.isCover) {
                                 colors.accentPink
                             } else {
-                                colors.iconBackground
+                                colors.outlineStrong
                             },
                             shape = RoundedCornerShape(WenwenTokens.PendingConfirm.pendingPhotoStripCornerRadius),
                         )
@@ -1628,7 +1628,7 @@ private fun PendingForm(
         Modifier.fillMaxWidth().height(WenwenTokens.PendingConfirm.pendingFormHeight48)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .clickable(role = Role.Button) { showCategorySheet = true }
             .semantics { contentDescription = "品类，${item.categoryLabel}，点开拉框更换" }
             .padding(horizontal = WenwenTokens.Spacing.contentGap),
@@ -1668,7 +1668,7 @@ private fun PendingForm(
         Modifier.fillMaxWidth().height(WenwenTokens.PendingConfirm.pendingFormHeight48)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = WenwenTokens.Spacing.contentGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1815,7 +1815,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
         Modifier.height(WenwenTokens.Spacing.minTouchTarget)
             .clip(WenwenTokens.Radius.capsule)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
             .clickable(role = Role.Button) { onAccept() }
             .semantics { contentDescription = "$text 核对无误，接受原值" }
             .padding(horizontal = WenwenTokens.Spacing.compactGap),

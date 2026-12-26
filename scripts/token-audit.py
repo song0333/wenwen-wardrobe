@@ -13,6 +13,10 @@ Compose 具名原始颜色（Color.Black/Red 等）与 MaterialTheme.colorScheme
 color_scheme_error 例外）；允许 Color.Unspecified 无色哨兵与
 android.graphics.Color 全大写平台常量（如系统栏 TRANSPARENT）。
 颜色只引用语义令牌，压暗/阴影基色走 overlayBase 动态 alpha。
+描边借名拦截（Issue #578 片2）：.border/BorderStroke/HorizontalDivider
+调用内禁借 iconBackground/bottomBarBorder，通用描边走
+outlineSubtle/outlineStrong；WenwenBottomBar 自身 bottomBarBorder
+为组件专属语义，精确白名单。
 """
 import pathlib, re, sys
 
@@ -101,7 +105,7 @@ def copy_args(text):
                base.group(1) if base else None)
 
 def is_copy_whitelisted(rel_path, base, args):
-    norm = " ".join(args.split()).rstrip(",")
+    norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")").rstrip(",")
     return (rel_path, base, norm) in COPY_WHITELIST
 
 def color_scan(rel_path, text):
@@ -158,6 +162,41 @@ def color_scan(rel_path, text):
             bad.append(f"{rel_path}:{line_of(m.start())} 直引 colorScheme.{role}，须走语义令牌")
     return bad, exempt
 
+def border_scan(rel_path, text):
+    """描边借名拦截：返回违规列表。括号配平枚举描边/分隔调用，
+    参数内出现 iconBackground/bottomBarBorder 判违规；
+    WenwenBottomBar.kt 内底栏胶囊那一处精确调用（文件+归一化参数
+    全对）为组件专属语义放行，同文件新增借名仍判违规。"""
+    bad = []
+    clean = strip_comments_strings(text)
+    whitelist_used = False
+    for m in re.finditer(r"\.(border)\s*\(|(?<![\w.])(BorderStroke|HorizontalDivider|VerticalDivider)\s*\(", clean):
+        i, depth, j = m.end() - 1, 0, m.end() - 1
+        while j < len(clean):
+            if clean[j] == "(":
+                depth += 1
+            elif clean[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        args = clean[i:j + 1]
+        line = clean[:m.start()].count("\n") + 1
+        if re.search(r"\biconBackground\b", args):
+            bad.append(f"{rel_path}:{line} 描边借 iconBackground，须走 outlineStrong")
+        if re.search(r"\bbottomBarBorder\b", args):
+            norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")")
+            whitelisted = (
+                not whitelist_used
+                and rel_path.endswith("ui/components/WenwenBottomBar.kt")
+                and norm == "(1.dp, colors.bottomBarBorder, "
+                            "RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)")
+            if whitelisted:
+                whitelist_used = True
+            if not whitelisted:
+                bad.append(f"{rel_path}:{line} 描边借 bottomBarBorder，须走 outlineSubtle")
+    return bad
+
 def audit(ui=UI):
     bad, exempt = [], {"hairline": 0, "zero": 0, "artwork_alpha": 0,
                        "alpha_formula": 0, "copy_conditional": 0,
@@ -182,6 +221,7 @@ def audit(ui=UI):
         rel = str(p.relative_to(UI))
         color_bad, color_exempt = color_scan(str(p.relative_to(ROOT)), text)
         bad += color_bad
+        bad += border_scan(str(p.relative_to(ROOT)), text)
         for k, v in color_exempt.items():
             exempt[k] += v
         for i, args, base in copy_args(text):

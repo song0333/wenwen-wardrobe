@@ -196,7 +196,7 @@ private fun Group(title: String, content: @Composable () -> Unit) {
         Column(
             Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
                 .background(colors.settingsCardSurface)
-                .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+                .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardSmall)
                 .padding(horizontal = WenwenTokens.Spacing.contentGap),
         ) { content() }
     }
@@ -204,7 +204,7 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Divider() {
-    HorizontalDivider(color = LocalWenwenColors.current.bottomBarBorder)
+    HorizontalDivider(color = LocalWenwenColors.current.outlineSubtle)
 }
 
 @Composable

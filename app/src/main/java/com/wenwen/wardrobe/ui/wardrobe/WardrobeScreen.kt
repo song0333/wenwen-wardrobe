@@ -1334,7 +1334,7 @@ private fun WardrobeFilterIconButton(
                 contentDescription = null,
                 modifier = Modifier.size(WenwenTokens.Wardrobe.headerIconButtonSize)
                     .clip(WenwenTokens.Radius.capsule)
-                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule),
+                    .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule),
             )
             if (appliedCount > 0) {
                 Box(
@@ -1918,7 +1918,7 @@ private fun WardrobeChip(
                 .height(WenwenTokens.Wardrobe.chipHeight)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(background)
-                .border(1.dp, if (selected) background else colors.iconBackground, WenwenTokens.Radius.capsule)
+                .border(1.dp, if (selected) background else colors.outlineStrong, WenwenTokens.Radius.capsule)
                 .padding(horizontal = WenwenTokens.Spacing.cardGap),
             contentAlignment = Alignment.Center,
         ) {
@@ -2195,7 +2195,7 @@ private fun WardrobeNoResult(
                 .height(WenwenTokens.Spacing.minTouchTarget)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
                 .clickable { action() }
                 .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                 .semantics {
@@ -2213,7 +2213,7 @@ private fun WardrobeNoResult(
                     .height(WenwenTokens.Spacing.minTouchTarget)
                     .clip(WenwenTokens.Radius.capsule)
                     .background(colors.surface)
-                    .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                    .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
                     .clickable { onOpenFilter() }
                     .padding(horizontal = WenwenTokens.Spacing.pageMargin)
                     .semantics {

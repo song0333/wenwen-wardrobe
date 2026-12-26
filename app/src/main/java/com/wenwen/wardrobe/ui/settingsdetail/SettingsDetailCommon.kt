@@ -202,7 +202,7 @@ internal fun SettingsCardRow(
         modifier.fillMaxWidth().heightIn(min = WenwenTokens.Settings.cardRowMinHeight)
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.settingsCardSurface)
-            .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardSmall)
             .then(interaction)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$title，$description"
@@ -321,7 +321,7 @@ internal fun SettingsSmallButton(
                 .background(if (filled) colors.chipSelected else colors.surface)
                 .border(
                     1.dp,
-                    if (filled) colors.chipSelected else colors.bottomBarBorder,
+                    if (filled) colors.chipSelected else colors.outlineSubtle,
                     WenwenTokens.Settings.smallButtonRadius,
                 )
                 .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.inlineGap),

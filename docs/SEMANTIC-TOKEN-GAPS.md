@@ -5,7 +5,9 @@
 协调会话整体排查后四片串行落码：审计接线→border→danger→收尾，
 每片单独 PR、绑最终 head 终审，合入不发版。片1 审计接线已落
 （SCAN-COLOR-01 接线、FanMenu 2 处 Color.Black 等值迁移新语义
-基色 overlayBase）；其余三片按下方计划推进，收尾片关闭 #578。
+基色 overlayBase）；片2 border 已落（outlineSubtle/outlineStrong
+两档等值迁移 45 调用加分隔/开关轨 3 处，审计禁描边借旧名）；
+其余两片按下方计划推进，收尾片关闭 #578。
 整体排查重数（基线 80d006ef，括号配平调用点口径）修正行级漏计：
 描边借名实际 45 调用（.border/BorderStroke 内 iconBackground 35
 加 bottomBarBorder 10，另底栏自身 1 处名实相符；清单原行级 36
@@ -24,7 +26,7 @@ SolidColor 光标 8 调用全用语义令牌色，copy(alpha=令牌) 39 处
 
 ## 现状（无缺口部分）
 
-- 颜色语义原 32 个字段（片1 新增 overlayBase 后 33 个）（`DesignTokens.kt` ColorTokens，亮暗各一份），
+- 颜色语义原 32 个字段（片1 overlayBase、片2 outline 两档加 switchTrackOff 后 36 个）（`DesignTokens.kt` ColorTokens，亮暗各一份），
   无原始色阶层，属实：`Color(0x...)` 全仓 64 处全部在
   `ui/theme/DesignTokens.kt` 亮暗定义内，主题外 0 处。
 - 文字语义已由 #577 收口：54 档字阶、固定字重 copy 迁移复合档、
@@ -46,7 +48,7 @@ WardrobeScreen 1 处），均为删除类危险动作文字色。
 colorScheme.error。无证据不扩：只加错误色一档，不顺带加
 warning/success 等无调用点语义。
 
-## 真缺口二：通用描边借名（45 调用）
+## 真缺口二：通用描边借名（45 调用，片2 已落）
 
 没有通用描边语义，卡片/输入框描边借两个专用名：括号配平
 调用点口径 `.border`/`BorderStroke` 内借 `iconBackground`
@@ -122,7 +124,7 @@ scripts/token-audit.py 已接线机器拦截（docs/AGENT-RULES.md
    FanMenu 2 处 Color.Black 等值迁移 overlayBase（codex 裁决新增
    语义基色，不借 drawerScrim、不设永久豁免），基线违规 0 开闸；
    colorScheme 非 error 角色同步禁直引，error 暂计例外待 danger 片。
-2. border 片：45 处描边借名等值迁移 outlineSubtle/outlineStrong
+2. border 片（已落）：45 处描边借名等值迁移 outlineSubtle/outlineStrong
    两档（codex 裁决命名与边界），审计禁描边借旧名；
    tint 75 处不新增 icon 语义，结论收尾片登记。
 3. danger 片：新增 danger 错误色语义等值承接现行 M3 error

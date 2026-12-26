@@ -138,7 +138,7 @@ fun WenwenSecondaryButton(
             disabledContainerColor = colors.surface,
             disabledContentColor = colors.textSecondary,
         ),
-        border = BorderStroke(1.dp, colors.iconBackground),
+        border = BorderStroke(1.dp, colors.outlineStrong),
         contentPadding = PaddingValues(0.dp),
     ) {
         Text(

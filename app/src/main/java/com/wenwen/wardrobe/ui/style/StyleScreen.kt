@@ -160,7 +160,7 @@ private fun StyleContent(profile: StyleProfile) {
                         Modifier.size(WenwenTokens.Style.sectionSpacerSize54)
                             .clip(WenwenTokens.Radius.capsule)
                             .background(swatchColor(color.colorTier))
-                            .border(1.dp, LocalWenwenColors.current.iconBackground, WenwenTokens.Radius.capsule)
+                            .border(1.dp, LocalWenwenColors.current.outlineStrong, WenwenTokens.Radius.capsule)
                             .semantics { contentDescription = "衣橱颜色 ${color.name}" },
                     )
                     Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -218,7 +218,7 @@ private fun StyleTagChip(tag: StyleTag) {
             Modifier.height(WenwenTokens.Size.capsuleHeight)
                 .clip(WenwenTokens.Radius.capsule)
                 .background(colors.pageBackground)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
                 .padding(horizontal = WenwenTokens.Style.styleTagChipHorizontal),
             verticalAlignment = Alignment.CenterVertically,
         ) {

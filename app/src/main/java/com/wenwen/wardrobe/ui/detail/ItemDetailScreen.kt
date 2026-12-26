@@ -567,7 +567,7 @@ fun ItemDetailScreen(
                                         if (data.excludeFromRecommendation) {
                                             colors.accentCamel
                                         } else {
-                                            colors.bottomBarBorder
+                                            colors.switchTrackOff
                                         },
                                     )
                                     .padding(WenwenTokens.Spacing.miniGap),
@@ -614,7 +614,7 @@ fun ItemDetailScreen(
                     .padding(top = WenwenTokens.ItemDetail.menuTopOffset, end = WenwenTokens.Spacing.pageMargin)
                     .clip(WenwenTokens.Radius.cardSmall)
                     .background(colors.settingsCardSurface)
-                    .border(1.dp, colors.bottomBarBorder, WenwenTokens.Radius.cardSmall)
+                    .border(1.dp, colors.outlineSubtle, WenwenTokens.Radius.cardSmall)
                     .padding(vertical = WenwenTokens.Spacing.inlineGap),
             ) {
                 // 复制一件进草稿（Issue #339）：真实单品才显，
@@ -810,13 +810,13 @@ private fun DetailFieldTable(fields: List<DetailField>) {
     Column(
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.ItemDetail.fieldTableShape)
-            .border(1.dp, colors.bottomBarBorder, WenwenTokens.ItemDetail.fieldTableShape),
+            .border(1.dp, colors.outlineSubtle, WenwenTokens.ItemDetail.fieldTableShape),
     ) {
         fields.forEachIndexed { index, field ->
             if (index > 0) {
                 Box(
                     Modifier.fillMaxWidth().height(1.dp)
-                        .background(colors.bottomBarBorder),
+                        .background(colors.outlineSubtle),
                 )
             }
             Row(Modifier.fillMaxWidth()) {

@@ -1314,7 +1314,7 @@ private fun BandItemCard(
                 if (isCurrent) {
                     Modifier.border(
                         WenwenTokens.Match.lockBorderWidth,
-                        if (locked) colors.accentPink else colors.iconBackground,
+                        if (locked) colors.accentPink else colors.outlineStrong,
                         WenwenTokens.Radius.cardSmall,
                     )
                 } else {

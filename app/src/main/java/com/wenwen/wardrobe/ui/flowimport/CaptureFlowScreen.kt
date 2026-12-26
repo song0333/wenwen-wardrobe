@@ -601,7 +601,7 @@ private fun QualityNoticeCard(message: String) {
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .padding(horizontal = WenwenTokens.Spacing.pageMargin, vertical = WenwenTokens.Spacing.looseGap),
         contentAlignment = Alignment.Center,
     ) {
@@ -697,7 +697,7 @@ private fun ThumbnailRow(
             Modifier.weight(1f).height(WenwenTokens.Capture.thumbnailRowHeight)
                 .clip(WenwenTokens.Radius.smallSurface)
                 .background(colors.surface)
-                .border(1.dp, colors.iconBackground, WenwenTokens.Radius.smallSurface)
+                .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.smallSurface)
                 .clickable(role = Role.Button, onClick = onAdd)
                 .semantics { contentDescription = "从相册添加" },
             contentAlignment = Alignment.Center,

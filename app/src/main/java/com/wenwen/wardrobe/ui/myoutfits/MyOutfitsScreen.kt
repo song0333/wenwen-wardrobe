@@ -710,7 +710,7 @@ private fun SavedOutfitOverlay(
                 Box(
                     Modifier.weight(1f).height(WenwenTokens.Size.secondaryButtonHeight)
                         .clip(WenwenTokens.Radius.capsule)
-                        .border(1.dp, colors.iconBackground, WenwenTokens.Radius.capsule)
+                        .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
                         .background(colors.surface)
                         .clickable(enabled = !removing) { onRemove() }
                         .semantics {

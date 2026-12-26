@@ -122,7 +122,7 @@ internal fun SelectorChip(
                 .background(background)
                 .border(
                     1.dp,
-                    if (selected) background else colors.iconBackground,
+                    if (selected) background else colors.outlineStrong,
                     WenwenTokens.Radius.cardSmall,
                 )
                 .padding(horizontal = WenwenTokens.Spacing.contentGap),
@@ -171,7 +171,7 @@ internal fun SelectorMessageCard(
         modifier = modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.surface)
-            .border(1.dp, colors.iconBackground, WenwenTokens.Radius.cardSmall)
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardSmall)
             .padding(WenwenTokens.Spacing.pageMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
