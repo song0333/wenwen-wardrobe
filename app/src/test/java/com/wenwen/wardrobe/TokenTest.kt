@@ -317,7 +317,7 @@ class TokenTest {
         // Issue #614 片6：旧名字段不存在（反射枚举 ColorTokens
         // 字段名，54 档），图示驼色走 IllustrationColors 固定板。
         val names = WenwenTokens.ColorTokens::class.java.declaredFields
-            .filter { it.type == androidx.compose.ui.graphics.Color::class.java }
+            .filter { !it.name.contains("$") && it.name != "Companion" }
             .map { it.name }.toSet()
         assertEquals(54, names.size)
         for (legacy in listOf("accentCamel", "accentPink", "iconBackground",
