@@ -803,20 +803,10 @@ private fun SlotBand(
         slot == MatchSlot.BOTTOM &&
             it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
             controller.itemOf(MatchSlot.TOP) != null
-    }.let { all ->
-        // 配饰带片1 只展示历史附加件一页（Issue #597）：不横滑换件、
-        // 不滑到留空，视觉与改前选中页一致，片2 整带去掉。
-        if (slot == MatchSlot.ACCESSORY) {
-            listOfNotNull(item).filter { current -> all.any { it.id == current.id } }
-        } else {
-            all
-        }
     }
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
         options.isEmpty() -> listOf(BandPage.Empty)
-        // 配饰历史页不带留空页（Issue #597），滑不出清掉历史件。
-        slot == MatchSlot.ACCESSORY -> options.map { BandPage.Item(it) }
         else -> options.map { BandPage.Item(it) } + BandPage.Empty
     }
     val selectedIndex = when {
@@ -875,20 +865,28 @@ private fun SlotBand(
                 return@collect
             }
             if (saving || notApplicable) return@collect
+            // 配饰带横滑不换件不清历史件（Issue #597）：replace/clearSlot
+            // 拒绝后选中页不变，既有程序同步效应把 Pager 弹回选中页，
+            // 片1 视觉与基准不变，片2 整带去掉。
             when (val page = pages.getOrNull(settled)) {
                 is BandPage.Item -> {
-                    if (controller.itemOf(slot)?.id != page.item.id &&
-                        controller.replace(slot, page.item)
-                    ) {
-                        onNotice("${slot.label}已换成${page.item.name}。")
+                    if (controller.itemOf(slot)?.id != page.item.id) {
+                        if (controller.replace(slot, page.item)) {
+                            onNotice("${slot.label}已换成${page.item.name}。")
+                        } else if (slot == MatchSlot.ACCESSORY) {
+                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
+                        }
                     }
                 }
                 BandPage.Empty -> {
                     if (options.isNotEmpty() &&
                         !controller.isExplicitEmpty(slot)
                     ) {
-                        controller.clearSlot(slot)
-                        onNotice("${slot.label}已留空，不穿这一件。")
+                        if (controller.clearSlot(slot)) {
+                            onNotice("${slot.label}已留空，不穿这一件。")
+                        } else if (slot == MatchSlot.ACCESSORY) {
+                            onNotice("包和配饰不进搭配页了，衣橱里照常能看。")
+                        }
                     }
                 }
                 null -> Unit
