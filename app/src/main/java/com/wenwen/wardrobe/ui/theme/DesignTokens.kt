@@ -72,28 +72,28 @@ object WenwenTokens {
         val imageBadgeBackground: Color, // 图片上页码/提示胶囊底，亮暗同值
         val onImageBadge: Color,        // 图片上页码/提示胶囊文字，亮暗同值
         val weatherCapsuleBackground: Color, // 今日天气胶囊底，亮暗同浅粉（Issue #401 第三组定版）
-        // 语义字段（Issue #609 片1 新增；亮值片3 #611 换修正色板，暗值片4）
+        // 语义字段（Issue #609 片1 新增；亮值片3 #611、暗值片4 #612 换修正色板）
         val accent: Color,              // 大面积填充/实心图形/开关轨
         val accentStrong: Color,        // 强调小字/小图标/光标/选中字
         val accentSoft: Color,          // 浅底/选中胶囊托底
-        val onAccent: Color,            // accent/渐变填充上前景（亮白字参考图口径）
+        val onAccent: Color,            // accent/渐变填充上前景（亮白字/暗奶油字参考图口径）
         val surfaceRaised: Color,       // 弹层容器
         val surfaceMuted: Color,        // 图标托底/弱填充
         val selectedWash: Color,        // 选中洗底
         val aiStrip: Color,             // AI 理由条（现无条带消费者，预备）
         val selectedBorder: Color,      // 选中/封面描边
         val shadowAccent: Color,        // spot/ambient 阴影基色，等值 accent
-        val primaryGradientStart: Color, // 主按钮渐变起（片3 启用渲染）
-        val primaryGradientEnd: Color,   // 主按钮渐变止（片3 启用渲染）
-        val addGradientStart: Color,     // 加号渐变起（片3 启用渲染）
-        val addGradientEnd: Color,       // 加号渐变止（片3 启用渲染）
+        val primaryGradientStart: Color, // 主按钮渐变起（片3 亮/片4 暗启用渲染）
+        val primaryGradientEnd: Color,   // 主按钮渐变止（片3 亮/片4 暗启用渲染）
+        val addGradientStart: Color,     // 加号渐变起（片3 亮/片4 暗启用渲染）
+        val addGradientEnd: Color,       // 加号渐变止（片3 亮/片4 暗启用渲染）
     ) {
-        // 渐变渲染（Issue #611 片3）：组件内由起止色字段建 Brush，
-        // 横向与参考图横剖方向一致；暗色起止等值，渲染与平涂逐像素一致，
-        // 片4 换暗值后自动成渐变。alpha 供禁用态整体降透明。
+        // 渐变渲染（Issue #611 片3 亮、#612 片4 暗）：组件内由起止色
+        // 字段建 Brush，横向与参考图横剖方向一致；起止等值时走
+        // SolidColor 实心路径。alpha 供禁用态整体降透明。
         fun primaryBrush(alpha: Float = 1f): Brush =
             if (primaryGradientStart == primaryGradientEnd) {
-                // 起止等值（暗色片4 前）走实心路径，与平涂逐像素一致。
+                // 起止等值走实心路径，与平涂逐像素一致。
                 SolidColor(primaryGradientStart.copy(alpha = alpha))
             } else {
                 Brush.horizontalGradient(
@@ -192,59 +192,69 @@ object WenwenTokens {
         val segment = Color(0xFFF3EEE6)          // 原 light settingsSegmentTrack
     }
 
+    // 暗色单源别名（Issue #612 片4）：旧字段与语义字段共用同一
+    // 色值定义，不复制字面量；亮值全不动，旧名字面删除留片6。
+    private val darkAccent = Color(0xFFCD7049)
+    private val darkAccentStrong = Color(0xFFDE8F66)
+    private val darkAccentSoft = Color(0xFF533423)
+    private val darkOnAccent = Color(0xFFFFF4E1)
+    private val darkSurface = Color(0xFF3B352F)
+    private val darkSurfaceMuted = Color(0xFF4A423A)
+    private val darkTextSecondary = Color(0xFFAEA196)
+
     val darkColors = ColorTokens(
-        pageBackground = Color(0xFF100E0C),
-        surface = Color(0xFF1E1A16),
-        iconBackground = Color(0xFF2A241E),
-        outlineSubtle = Color(0x33F3EDE4),
-        outlineStrong = Color(0xFF2A241E),
+        pageBackground = Color(0xFF28221D),
+        surface = darkSurface,
+        iconBackground = darkSurfaceMuted,
+        outlineSubtle = Color(0xFF4A423B),
+        outlineStrong = Color(0xFF5D534A),
         switchTrackOff = Color(0x33F3EDE4),
-        textPrimary = Color(0xFFF3EDE4),
-        textSecondary = Color(0xFFA89C8D),
-        primaryButton = Color(0xFFF0E6D6),
-        onPrimaryButton = Color(0xFF100E0C),
+        textPrimary = Color(0xFFF7EFE3),
+        textSecondary = darkTextSecondary,
+        primaryButton = darkAccent,
+        onPrimaryButton = darkOnAccent,
         accentCamel = Color(0xFFB98A5E),
-        accentPink = Color(0xFFF2A7B8),
+        accentPink = darkAccent,
         danger = Color(0xFFF2B8B5),
         dangerContainer = Color(0xFF8C1D18),
         onDangerContainer = Color(0xFFF9DEDC),
-        productCardBackground = Color(0xFF2A241E), // 暖黑容器，与页面底和 surface 拉开层级
-        photoBackdrop = Color(0xFFEFE7DA), // 奶油只留小图衬底托住白色衣服
+        productCardBackground = darkSurface,
+        photoBackdrop = Color(0xFF453D36),
         bottomBarGlass = Color(0xCC3A3129),
         bottomBarBorder = Color(0x33F3EDE4),
-        bottomBarUnselected = Color(0xFFD3C2AC),
-        bottomBarPill = Color(0x33F2A7B8),        // 蜜桃 20%
-        bottomBarPillPressed = Color(0x42F2A7B8), // 蜜桃 26%
-        bottomBarAdd = Color(0xFFB98A5E),
-        onBottomBarAdd = Color(0xFFF3EDE4),
-        bottomBarAddBorder = Color(0xFFF3EDE4),
+        bottomBarUnselected = darkTextSecondary,
+        bottomBarPill = Color(0x33CD7049),        // accent 20% 推导（片5 定版，未校准）
+        bottomBarPillPressed = Color(0x42CD7049), // accent 26% 推导（片5 定版，未校准）
+        bottomBarAdd = darkAccent,
+        onBottomBarAdd = darkOnAccent,
+        bottomBarAddBorder = darkOnAccent,
         drawerScrim = Color(0x52000000),
         overlayBase = Color(0xFF000000),
-        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗色同步评估保留：暖黑底黑影本就弱，再淡失落地感（Issue #551）
-        chipSelected = Color(0xFFF0E6D6),
-        onChipSelected = Color(0xFF100E0C),
-        stateSelected = Color(0xFFB98A5E),
-        onStateSelected = Color(0xFF100E0C),
-        settingsCardSurface = Color(0xFF2A211B),
-        settingsSegmentTrack = Color(0xFF3A3129),
+        bottomBarShadow = Color(0x0F000000),     // 黑 6%，暗色同步评估保留：暖棕底黑影本就弱，再淡失落地感（Issue #551）
+        chipSelected = darkAccentSoft,
+        onChipSelected = darkAccentStrong,
+        stateSelected = darkAccentSoft,
+        onStateSelected = darkAccentStrong,
+        settingsCardSurface = darkSurface,
+        settingsSegmentTrack = darkSurfaceMuted,
         settingsSwitchThumb = Color(0xFFF0E6D6),
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
-        weatherCapsuleBackground = Color(0xFFFCE4E9), // 暗色胶囊底仍浅粉，驼棕线两版一致
-        accent = Color(0xFFB98A5E),
-        accentStrong = Color(0xFFB98A5E),
-        accentSoft = Color(0xFFF2A7B8),
-        onAccent = Color(0xFF100E0C),
-        surfaceRaised = Color(0xFF1E1A16),
-        surfaceMuted = Color(0xFF2A241E),
-        selectedWash = Color(0xFF1E1A16),
-        aiStrip = Color(0xFFF2A7B8),
-        selectedBorder = Color(0xFFF2A7B8),
-        shadowAccent = Color(0xFFB98A5E),
-        primaryGradientStart = Color(0xFFF0E6D6),
-        primaryGradientEnd = Color(0xFFF0E6D6),
-        addGradientStart = Color(0xFFB98A5E),
-        addGradientEnd = Color(0xFFB98A5E),
+        weatherCapsuleBackground = Color(0xFFFCE4E9), // 无参考元素冻结浅粉，协调性逐页登记（Issue #612）
+        accent = darkAccent,
+        accentStrong = darkAccentStrong,
+        accentSoft = darkAccentSoft,
+        onAccent = darkOnAccent,
+        surfaceRaised = Color(0xFF453D36),
+        surfaceMuted = darkSurfaceMuted,
+        selectedWash = Color(0xFF4C4039),
+        aiStrip = Color(0xFF453228),
+        selectedBorder = Color(0xFFB57553),
+        shadowAccent = darkAccent,
+        primaryGradientStart = Color(0xFFCD7049),
+        primaryGradientEnd = Color(0xFFC96A44),
+        addGradientStart = Color(0xFFCD7049),
+        addGradientEnd = Color(0xFFC66A45),
     )
 
     // ---------- 字号 ----------

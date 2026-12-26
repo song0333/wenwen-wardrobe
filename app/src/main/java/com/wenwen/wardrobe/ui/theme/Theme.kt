@@ -32,17 +32,18 @@ val LocalContentFontScale = staticCompositionLocalOf { 1f }
  * M3 角色映射（Issue #610 片2，逐角色核消费者后等值接线，零视觉差异）。
  *
  * 已映射（消费者）：primary/onPrimary=primaryButton/onPrimaryButton
- * （对话框 TextButton 文字、文本选择色；片3 亮 primaryButton
- * 等值 accent，对话框按钮随亮色换粉、暗不变）、background/onBackground、
+ * （对话框 TextButton 文字、文本选择色；片3 亮/片4 暗 primaryButton
+ * 等值 accent，对话框按钮随换色）、background/onBackground、
  * surface/onSurface、onSurfaceVariant=textSecondary（对话框正文）、
- * secondary=accentStrong（对话框图标，等值原 accentCamel）、
- * tertiary=accentSoft（等值原 accentPink，现无明确消费者，保留既有
- * 映射不重新暴露默认色）、error=danger、onError=onAccent、
+ * secondary=accentStrong（对话框图标）、
+ * tertiary=accentSoft（现无明确消费者，保留既有
+ * 映射不重新暴露默认色）、error=danger、onError=pageBackground
+ * （片4 暗 onAccent 奶油对 danger 仅 1.57，改页底亮 5.04/暗 9.20
+ * 均过 4.5，不新增 onDanger 字段，codex 方案裁决）、
  * errorContainer=dangerContainer、onErrorContainer=onDangerContainer
  * （danger 四角色接线收口，容器对等值承接基线 M3 默认实值）、
  * surfaceContainerLow=surface、surfaceContainer/surfaceContainerHigh=
- * surfaceRaised（菜单/对话框容器，等值 surface 现值，语义分档不声称
- * 已有视觉层级差）、surfaceTint=surface（保持现值：改 accent 会经
+ * surfaceRaised（菜单/对话框容器）、surfaceTint=surface（保持现值：改 accent 会经
  * tonal elevation 改变弹层底色，属换色，偏差登记 SPEC-CHANGELOG）。
  *
  * 未映射保留 M3 默认（当前无有效消费者或映射会改变观感，登记
@@ -71,7 +72,7 @@ internal fun wenwenColorScheme(darkTheme: Boolean): ColorScheme {
         secondary = tokens.accentStrong,
         tertiary = tokens.accentSoft,
         error = tokens.danger,
-        onError = tokens.onAccent,
+        onError = tokens.pageBackground,
         errorContainer = tokens.dangerContainer,
         onErrorContainer = tokens.onDangerContainer,
         surfaceContainerLow = tokens.surface,

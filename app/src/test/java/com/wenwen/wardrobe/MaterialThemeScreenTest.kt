@@ -55,7 +55,7 @@ class MaterialThemeScreenTest {
                 assertEquals(tokens.accentStrong, scheme.secondary)
                 assertEquals(tokens.accentSoft, scheme.tertiary)
                 assertEquals(tokens.danger, scheme.error)
-                assertEquals(tokens.onAccent, scheme.onError)
+                assertEquals(tokens.pageBackground, scheme.onError) // #612 片4：暗奶油对 danger 仅 1.57，onError 改页底
                 assertEquals(tokens.dangerContainer, scheme.errorContainer)
                 assertEquals(tokens.onDangerContainer, scheme.onErrorContainer)
             }
