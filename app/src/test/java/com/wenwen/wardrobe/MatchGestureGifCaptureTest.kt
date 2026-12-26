@@ -52,19 +52,19 @@ class MatchGestureGifCaptureTest {
         node.performTouchInput {
             down(center)
             advanceEventTime(50)
-            moveBy(Offset(0f, 40f))
+            moveBy(Offset(0f, 15f))
         }
         composeRule.mainClock.advanceTimeBy(16)
         capture("f01-drag40")
         node.performTouchInput {
             advanceEventTime(50)
-            moveBy(Offset(0f, 40f))
+            moveBy(Offset(0f, 15f))
         }
         composeRule.mainClock.advanceTimeBy(16)
         capture("f02-drag80")
         node.performTouchInput {
             advanceEventTime(50)
-            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 20f))
         }
         composeRule.mainClock.advanceTimeBy(16)
         capture("f03-drag140")
