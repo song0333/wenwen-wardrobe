@@ -9,6 +9,16 @@
 2026-12-25 #577 1b 接线：token-audit.py 新增 SCAN-COPY-01 括号配平跨行扫描，
 固定 fontWeight copy 与 fontSize/fontFamily copy 判违规（须走复合档），
 状态条件字重 9 处计 copy_conditional 白名单；Typography letterSpacing 判违规。
+2026-12-26 #578 片1 接线 SCAN-COLOR-01（用户改判语义层 1.0 前四片串行）：
+ui/theme 外裸 Color(...) 构造、Compose 具名原始颜色（Color.Black/Red 等）、
+MaterialTheme.colorScheme 直引判违规，先抹注释与字符串防误报；允许
+Color.Unspecified 无色哨兵 2 处、android.graphics.Color 全大写平台常量
+（系统栏 TRANSPARENT）2 处，分别计 color_unspecified 与
+android_color_const；colorScheme.error 7 处暂计 color_scheme_error
+例外，danger 片迁移到错误色语义后启用全禁。FanMenu 聚光压暗与弧盘阴影
+原 Color.Black.copy(alpha 动态) 2 处等值迁移新语义基色 overlayBase
+（亮暗纯黑、alpha 仍由调用点给，零视觉差异），不借 drawerScrim 名、
+不设永久豁免。自测 scripts/test-token-audit.py 覆盖禁项命中与允许项不误杀。
 
 ## 例外（不收，数值原样保留）
 

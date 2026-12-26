@@ -30,6 +30,7 @@
 | onBottomBarAdd | 加号本体 | #FFFFFF | #F3EDE4 | 亮白暗奶油 |
 | bottomBarAddBorder | 加号描边 | #FFFFFF | #F3EDE4 | 隔开毛玻璃，暗色奶油环 |
 | drawerScrim | 抽屉遮罩 | #000000 32% | #000000 32% | 加号抽屉模态遮罩（Issue #291） |
+| overlayBase | 浮层压暗基色 | #000000 | #000000 | FanMenu 聚光压暗与弧盘阴影基色，alpha 由调用点动态给（Issue #578 片1） |
 | chipSelected / onChipSelected | 分类胶囊选中底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 分类和状态选中 |
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
