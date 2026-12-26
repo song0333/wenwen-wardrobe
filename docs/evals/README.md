@@ -1,7 +1,8 @@
 # 文文衣橱 Eval（影子回归集）
 
-专题 Issue #433。本目录冻结评测的题目与判卷规则：19 张任务卡（T01-T12
-首批回归题加 T13-T19 七条主流程旅程卡，Issue #593 合并 E2E 冒烟）、任务卡与
+专题 Issue #433。本目录冻结评测的题目与判卷规则：20 张任务卡（T01-T12
+首批回归题加 T13-T19 七条主流程旅程卡，Issue #593 合并 E2E 冒烟；
+T20 历史含配饰搭配兼容卡，Issue #597）、任务卡与
 报告的 JSON Schema、fixture 登记与基线引用方式。影子运行器与过程指标在
 后续 PR 落地，接口以本目录 schema 为准，运行器不反过来定义契约。
 
@@ -21,7 +22,7 @@
 
 ## 目录约定
 
-- `tasks/T01.yaml` 至 `T19.yaml`：任务卡，id 全仓唯一，退役不复用；
+- `tasks/T01.yaml` 至 `T20.yaml`：任务卡，id 全仓唯一，退役不复用；
   文件名与卡内 id 一致，id 从 T01 连续编号。
 - `schema/task-card.schema.json`：任务卡契约，draft 2020-12，
   additionalProperties 为 false，防字段漂移。
@@ -55,7 +56,7 @@ data_sources、privacy、failure_attribution、retirement、changelog。
 
 新题准入：来自真实事故、用户反馈或已定版契约；预期一句话可判定且至少
 一条确定性断言；fixture 合成或已授权匿名；单题 p95 成本在卡内预算内；
-已有测试或证据路径可核查。19 张全为 suite=regression、mode=shadow，
+已有测试或证据路径可核查。20 张全为 suite=regression、mode=shadow，
 severity 分档为数据、隐私、重复扣费类 P0，功能正确性与可用性 P1，
 纯一致性 P2；旅程卡 T13-T19 按故障影响分 P1（录入、试穿、备份）
 与 P2（推荐、搭配、心动收藏、穿了记录），repeats=1 只记单次冒烟

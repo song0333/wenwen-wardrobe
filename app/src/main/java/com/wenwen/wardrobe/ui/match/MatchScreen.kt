@@ -573,6 +573,8 @@ private fun MatchBuilderSection(
         onNotice(
             when (action) {
                 FanAction.REPLACE -> when {
+                    slot == MatchSlot.ACCESSORY ->
+                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先横滑或点按挑选。"
                     controller.rotate(slot) ->
                         "${slot.label}已换成${controller.itemOf(slot)?.name}。"
@@ -581,6 +583,8 @@ private fun MatchBuilderSection(
                 // 扇形与角标共用统一锁命令（Issue #550）。
                 FanAction.LOCK -> toggleMatchLockNotice(controller, slot)
                 FanAction.AROUND -> when {
+                    slot == MatchSlot.ACCESSORY ->
+                        "包和配饰不进搭配页了，衣橱里照常能看。"
                     item == null -> "${slot.label}还没有单品，先选一件再围绕它搭。"
                     else -> {
                         val outcome = controller.aroundSlot(slot)
@@ -595,9 +599,11 @@ private fun MatchBuilderSection(
                         }
                     }
                 }
-                FanAction.SKIP -> {
-                    controller.clearSlot(slot)
+                FanAction.SKIP -> if (controller.clearSlot(slot)) {
                     "${slot.label}已留空，不穿这一件。"
+                } else {
+                    // 历史附加件清不掉不报假成功（Issue #597 终审 P1）。
+                    "包和配饰不进搭配页了，衣橱里照常能看。"
                 }
             },
         )
@@ -1344,7 +1350,14 @@ private fun BandItemCard(
                     else -> "${slot.label}备选，${item.name}"
                 }
                 if (isCurrent) {
-                    customActions = FanAction.entries.map { action ->
+                    // 配饰历史带读屏只留锁定动作（Issue #597 终审 P1），
+                    // 不暴露换件、围绕它、跳过等必然拒绝的动作。
+                    val actions = if (slot == MatchSlot.ACCESSORY) {
+                        listOf(FanAction.LOCK)
+                    } else {
+                        FanAction.entries
+                    }
+                    customActions = actions.map { action ->
                         CustomAccessibilityAction(
                             action.displayLabel(locked),
                         ) {
