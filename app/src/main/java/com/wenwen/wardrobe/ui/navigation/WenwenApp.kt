@@ -4694,6 +4694,7 @@ fun WenwenApp(
                                             name = request.name,
                                             itemIds = request.itemIds,
                                             lockedItemIds = request.lockedItemIds,
+                                            aiReason = request.aiReason,
                                             isFavorite = true,
                                         ),
                                     ),
@@ -4709,7 +4710,7 @@ fun WenwenApp(
                     },
                     photoFileFor = photoFileFor,
                     onUnfavoriteOutfit = { outfitId ->
-                        // 顶栏书签取消收藏（Issue #364）：清收藏标记，
+                        // 底部心动取消收藏（Issue #364、#598）：清收藏标记，
                         // 搭配行保留，成功才回未收藏态。
                         val repository = outfitRepository
                         if (demoSession || repository == null) {
@@ -4719,8 +4720,8 @@ fun WenwenApp(
                         }
                     },
                     onOpenSelector = { slot ->
-                        // 配饰不进搭配页（Issue #597）：片1 带还在，
-                        // 点按明示不打开选择器，片2 整带去掉。
+                        // 配饰不进搭配页（Issue #597、#598）：四槽外
+                        // 点按明示不打开选择器，防御旧入口。
                         if (slot in matchVisibleSlots) {
                             selectorSlotName = slot.name
                             navigator.navigate(WenwenRoute.ItemSelector)

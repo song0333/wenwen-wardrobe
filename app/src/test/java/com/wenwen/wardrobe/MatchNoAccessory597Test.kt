@@ -10,7 +10,6 @@ import com.wenwen.wardrobe.ui.match.MatchSavedStateSaver
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.demoMatchPool
-import com.wenwen.wardrobe.ui.match.matchDisplaySlots
 import com.wenwen.wardrobe.ui.match.matchSlotFor
 import com.wenwen.wardrobe.ui.match.matchVisibleSlots
 import com.wenwen.wardrobe.ui.match.toMatchItem
@@ -27,7 +26,7 @@ import kotlin.random.Random
  * Issue #597 搭配片1：去配饰兼容与规则。
  * 可见槽四带、自动操作不选包/配饰/其他池、历史附加件恢复保存不丢、
  * 新试穿不带历史附加件、手动入口拦截、演示池三只包保留。
- * 片1 不改页面：matchDisplaySlots 仍五带，片2 #598 切四带。
+ * 片2 #598 页面已切四带，matchDisplaySlots 已删除。
  */
 class MatchNoAccessory597Test {
 
@@ -50,8 +49,6 @@ class MatchNoAccessory597Test {
             ),
             matchVisibleSlots,
         )
-        // 片1 页面仍五带渲染不改截图，片2 切 matchVisibleSlots。
-        assertEquals(matchVisibleSlots + MatchSlot.ACCESSORY, matchDisplaySlots)
     }
 
     @Test fun historyCategoryMappingStable() {

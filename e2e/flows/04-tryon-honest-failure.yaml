@@ -11,4 +11,4 @@ appId: com.wenwen.wardrobe
 - assertVisible: "去配置"
 - assertVisible: "手动发给 Marley"
 - back
-- assertVisible: "横滑换件，长按选动作"
+- assertVisible: "心动"

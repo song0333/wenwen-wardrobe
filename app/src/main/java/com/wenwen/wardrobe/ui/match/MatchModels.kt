@@ -49,12 +49,6 @@ val matchVisibleSlots: List<MatchSlot> = listOf(
 )
 
 /**
- * 现行页面部位带展示顺序：片1 不改页面截图，仍五带渲染；
- * 片2（#598）四槽布局切换到 matchVisibleSlots 后删除本表。
- */
-val matchDisplaySlots: List<MatchSlot> = matchVisibleSlots + MatchSlot.ACCESSORY
-
-/**
  * 分类到搭配部位的历史映射（Issue #165、#597）：裙装归下装，
  * 包、配饰和其他归 ACCESSORY 兼容槽。映射保留供旧搭配、详情与
  * 心动按原单品清单展示；新搭配自动操作不从该池选件，不并入鞋槽。
@@ -240,6 +234,8 @@ data class SaveOutfitRequest(
     val name: String,
     val itemIds: List<String>,
     val lockedItemIds: List<String>,
+    /** 当前套的真实 AI 理由（Issue #598），无理由为空，落库不造假。 */
+    val aiReason: String? = null,
 )
 
 /** 保存结果由宿主落库后给出，界面只认 Success 才显示已保存。 */
@@ -329,6 +325,17 @@ class MatchController(
     var saveState: MatchSaveState by mutableStateOf(MatchSaveState.Idle)
         private set
 
+    /**
+     * 当前套的 AI 理由一行（Issue #598）：只认真实推荐管线理由，
+     * 与当前选择绑定。AI 补全或起始自动补全成功应用推荐套且理由
+     * 非空才写入；亲手换件、清槽、洗牌、单部位 AI 挑一件等实际
+     * 改变当前套的操作清除，AI 应用新套但无理由同样清空旧理由，
+     * 不让旧理由挂在新套上。锁定、保存、心动不清除。无理由整行
+     * 隐藏，不造假、不写暂无理由。
+     */
+    var aiReason: String? by mutableStateOf(null)
+        private set
+
     /** 单次收藏固定的搭配 id，失败/取消重试复用，成功后清空下次新建。 */
     private var pendingAttemptId: String? = null
 
@@ -402,6 +409,8 @@ class MatchController(
             }.filter { selections[it] != null || it in explicitEmpty },
         )
         userTouched = state.userTouched || selectedCount > 0
+        // 恢复的选择没有随附真实理由，旧理由不挂恢复套（Issue #598）。
+        aiReason = null
         pendingRestore = null
         revision++
     }
@@ -445,7 +454,7 @@ class MatchController(
      * 当前已选套转试穿套（Issue #233）：搭配预览进试穿必须带当前套，
      * 不拿今日牌组顶替。一件没选返回空，调用方明示先选。
      * id 按单品集合确定性生成，同一套重复进试穿/收藏不建重复行；
-     * 理由留空，不造假 AI 理由；照片哈希原样带过去。
+     * 理由只带当前套真实 AI 理由，无理由留空不造假；照片哈希原样带过去。
      */
     fun currentTryOnOutfit(): TodayOutfit? {
         // 新试穿只带可见四槽（Issue #597）：历史配饰附加件不带入，
@@ -458,7 +467,7 @@ class MatchController(
         return TodayOutfit(
             id = "match-" + digest.joinToString("") { "%02x".format(it) }.take(32),
             weatherLine = "",
-            reason = "",
+            reason = aiReason.orEmpty(),
             items = items.map { item ->
                 TodayItem(
                     name = item.name,
@@ -540,7 +549,11 @@ class MatchController(
         }
         val poolChanged = poolItems != newPool
         poolItems = newPool.toList()
-        if (selectionCleared) resetSaveAfterMutation()
+        if (selectionCleared) {
+            // 已选被删当前套已变，旧理由清除（Issue #598）。
+            aiReason = null
+            resetSaveAfterMutation()
+        }
         if (!userTouched && selectedCount == 0 && poolItems.isNotEmpty() && !isSaving) {
             aiCompleteInternal(fail = false, fillFallback = false)
         }
@@ -601,6 +614,7 @@ class MatchController(
             changed++
         }
         if (changed > 0) {
+            aiReason = null
             userTouched = true
             revision++
             resetSaveAfterMutation()
@@ -652,6 +666,7 @@ class MatchController(
             selections[MatchSlot.TOP] != null
         ) return false
         if (slot == MatchSlot.TOP && dressSelected) return false
+        if (selections[slot]?.id != item.id) aiReason = null
         selections[slot] = item
         explicitEmpty.remove(slot)
         userTouched = true
@@ -677,13 +692,16 @@ class MatchController(
         // 亲手用它搭以本件为准（Issue #520 终审 P1）：连衣裙与
         // 上衣冲突时清空冲突部位，不拼出上衣加连衣裙叠穿。
         if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS) {
+            if (selections[MatchSlot.TOP] != null) aiReason = null
             selections[MatchSlot.TOP] = null
             locked.remove(MatchSlot.TOP)
         }
         if (slot == MatchSlot.TOP && dressSelected) {
+            aiReason = null
             selections[MatchSlot.BOTTOM] = null
             locked.remove(MatchSlot.BOTTOM)
         }
+        if (selections[slot]?.id != item.id) aiReason = null
         selections[slot] = item
         explicitEmpty.remove(slot)
         locked.add(slot)
@@ -710,6 +728,7 @@ class MatchController(
         val index = options.indexOfFirst { it.id == current.id }
         if (index < 0) return false
         val next = options[(index + 1).mod(options.size)]
+        aiReason = null
         selections[slot] = next
         userTouched = true
         revision++
@@ -726,6 +745,7 @@ class MatchController(
         if (isSaving) return false
         // 历史附加件不亲手清掉（Issue #597），保存不丢；显式空旧状态只读保留。
         if (slot == MatchSlot.ACCESSORY) return false
+        if (selections[slot] != null) aiReason = null
         selections[slot] = null
         explicitEmpty.add(slot)
         userTouched = true
@@ -755,10 +775,13 @@ class MatchController(
         selections[slot] = null
         explicitEmpty.remove(slot)
         userTouched = true
+        // 单部位挑一件的理由只属于这一件，不作整套理由（Issue #598）：
+        // 成功换件清整套旧理由，失败回滚保留。
         val outcome = aiCompleteInternal(
             fail = false,
             fillFallback = true,
             onlySlot = slot,
+            recordReason = false,
         )
         val picked = selections[slot]
         if (!outcome.changed || picked == null) {
@@ -815,6 +838,7 @@ class MatchController(
         fail: Boolean,
         fillFallback: Boolean,
         onlySlot: MatchSlot? = null,
+        recordReason: Boolean = true,
     ): MatchCompleteOutcome {
         // 亲手留空不回填（Issue #441）；onlySlot 时只挑该部位。
         val targetSlots = emptySlots.filter {
@@ -865,6 +889,13 @@ class MatchController(
         }
         val changed = selections != before
         if (changed) {
+            // 理由与应用后的当前套绑定（Issue #598）：有真实理由
+            // 写入，应用了新套但无理由清空旧理由不残留。
+            aiReason = if (recordReason) {
+                recommendedOutfit?.reason?.trim()?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
             revision++
             resetSaveAfterMutation()
         }
@@ -973,6 +1004,7 @@ class MatchController(
             name = MATCH_OUTFIT_NAME,
             itemIds = selectedItemIds(),
             lockedItemIds = lockedItemIds(),
+            aiReason = aiReason,
         )
     }
 

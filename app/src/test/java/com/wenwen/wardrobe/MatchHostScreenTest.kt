@@ -180,8 +180,8 @@ class MatchHostScreenTest {
     fun hostSavePersistsFavoriteOutfit() {
         val outfits = setHost(FakeItemRepository(realItems()))
         waitForText("我的针织衫")
-        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
-        composeRule.onNodeWithContentDescription("收藏本套搭配")
+        // 保存走底部心动（Issue #598），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -192,9 +192,11 @@ class MatchHostScreenTest {
         assertEquals(false, saved.isLiked)
         // Issue #597：新搭配只保存四槽，真实包不进保存清单。
         assertEquals(4, saved.itemIds.size)
+        // Issue #598：起始自动补全真实理由随心动落库，不写空覆盖。
+        assertTrue(!saved.aiReason.isNullOrBlank())
         assertTrue(saved.itemIds.all { it.startsWith("r-") })
         waitForText("已收藏，可在收藏里查看。")
-        composeRule.onNodeWithContentDescription("取消收藏").assertExists()
+        composeRule.onNodeWithContentDescription("取消心动").assertExists()
     }
 
     @Test
@@ -202,19 +204,19 @@ class MatchHostScreenTest {
         val outfits = FakeOutfitRepository().apply { failNextUpsert = true }
         setHost(FakeItemRepository(realItems()), outfits)
         waitForText("我的针织衫")
-        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
-        composeRule.onNodeWithContentDescription("收藏本套搭配")
+        // 保存走底部心动（Issue #598），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed()
             .performClick()
         waitForText("保存失败，当前选择还在，可以再试一次。")
-        composeRule.onNodeWithContentDescription("取消收藏").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("取消心动").assertDoesNotExist()
         assertTrue(outfits.outfits.value.isEmpty())
         // 选择原样保留
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithText("我的直筒裤").assertExists()
 
-        // 保存收进顶栏收藏（Issue #520），首屏直接可见可点。
-        composeRule.onNodeWithContentDescription("收藏本套搭配")
+        // 保存走底部心动（Issue #598），首屏直接可见可点。
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -245,7 +247,7 @@ class MatchHostScreenTest {
         composeRule.onNodeWithContentDescription("我的牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
 
-        waitForText("横滑换件，长按选动作")
+        waitForText("心动")
         composeRule.onNodeWithText("我的牛仔裤").assertExists()
         composeRule.onNodeWithText("我的针织衫").assertExists()
         composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")

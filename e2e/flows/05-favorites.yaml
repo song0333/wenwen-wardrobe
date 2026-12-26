@@ -1,15 +1,15 @@
-# 心动收藏（Issue #562）：搭配页收藏本套后离开再回来，
-# 收藏态仍在（取消收藏入口），不靠内存假状态。
+# 心动收藏（Issue #562、#598）：搭配页点底部心动后离开再回来，
+# 已心动态仍在（取消心动入口），不靠内存假状态。
 appId: com.wenwen.wardrobe
 ---
 - launchApp
 - tapOn: "搭配"
 - tapOn:
-    text: "收藏本套搭配"
+    text: "心动本套搭配"
     optional: true
 - waitForAnimationToEnd
-- assertVisible: "取消收藏"
+- assertVisible: "取消心动"
 - tapOn: "今日"
 - assertVisible: "今日穿搭"
 - tapOn: "搭配"
-- assertVisible: "取消收藏"
+- assertVisible: "取消心动"

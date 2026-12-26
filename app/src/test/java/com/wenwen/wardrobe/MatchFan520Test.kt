@@ -15,7 +15,7 @@ import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.demoMatchPool
-import com.wenwen.wardrobe.ui.match.matchDisplaySlots
+import com.wenwen.wardrobe.ui.match.matchVisibleSlots
 import com.wenwen.wardrobe.ui.match.shuffleUnlockedNotice
 import kotlin.math.cos
 import kotlin.math.sin
@@ -39,14 +39,18 @@ class MatchFan520Test {
             (-sin(Math.toRadians(degreesFromRight)) * radius).toFloat(),
         )
 
-    @Test fun displayOrderIsOuterTopBottomShoesAccessory() {
+    @Test fun displayOrderIsOuterTopBottomShoes() {
         assertEquals(
             listOf(
                 MatchSlot.OUTERWEAR, MatchSlot.TOP, MatchSlot.BOTTOM,
-                MatchSlot.SHOES, MatchSlot.ACCESSORY,
+                MatchSlot.SHOES,
             ),
-            matchDisplaySlots,
+            matchVisibleSlots,
         )
+        // Issue #598 带高权重令牌：上衣下装 120 大于外套 104 大于鞋 84。
+        assertEquals(104f, WenwenTokens.Match.bandCardHeightOuter.value, 0.01f)
+        assertEquals(120f, WenwenTokens.Match.bandCardHeightTopBottom.value, 0.01f)
+        assertEquals(84f, WenwenTokens.Match.bandCardHeightShoes.value, 0.01f)
         // 枚举序不变，保存与试穿序不受展示序影响。
         assertEquals(MatchSlot.TOP, MatchSlot.entries.first())
     }

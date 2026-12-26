@@ -887,13 +887,18 @@ object WenwenTokens {
         val unseenDotSize: Dp = 8.dp        // 试穿未查看红点直径
         val dashOnLength: Dp = 6.dp         // 空位虚线框实线段长
         val dashOffLength: Dp = 4.dp        // 空位虚线框间隔段长
-        // 部位横滑带与扇形菜单几何（Issue #520）：361dp 五带加顶栏
-        // 加底部主按钮加悬浮底栏的高度预算定版，带高含标签行与卡，
-        // 相邻露边由居中内距推导，不写死露边宽。
+        // 部位横滑带与扇形菜单几何（Issue #520 建、#598 四槽权重）：
+        // 361x800 四带加顶栏加底部双按钮加悬浮底栏的高度预算定版，
+        // 上衣下装带高大于外套与鞋（确认图比例 120/104 约高 15%、
+        // 鞋 84 约低 30%，有 AI 理由行时 361x800 首屏四带全露），带高含标签行与卡，相邻露边由居中内距
+        // 推导，不写死露边宽；140% 字体纵向滚动兜底不硬挤。
         val bandLabelHeight: Dp = 20.dp     // 部位带标签行高（部位名加当前件名）
         val bandCardWidth: Dp = 184.dp      // 部位带当前件大卡宽，相邻件两侧露边
-        val bandCardHeight: Dp = 80.dp      // 部位带大卡高，五带纵向预算定版
-        val bandGap: Dp = 6.dp              // 部位带之间纵向间隔，与 inlineGap 同值分名
+        val bandCardHeightOuter: Dp = 104.dp // 外套带大卡高（Issue #598 权重定版）
+        val bandCardHeightTopBottom: Dp = 120.dp // 上衣与下装带大卡高，权重最高
+        val bandCardHeightShoes: Dp = 84.dp // 鞋带大卡高，权重最低
+        val bandGap: Dp = 4.dp              // 部位带之间纵向间隔，与 inlineGap 同值分名
+        val heartButtonBorderWidth: Dp = 1.5.dp // 底部心动描边钮描边宽，与锁定描边同档分名
         // 扇形菜单 fluxdo 对齐几何（Issue #534，用户 2026-12-24 确认）：
         // 半径 92、钮 48、死区 18（参数化，真机 A/B 可调）、端项到水平线。
         val fanRadius: Dp = 92.dp           // 扇形菜单动作钮圆心到锚点半径

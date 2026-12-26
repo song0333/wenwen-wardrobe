@@ -14,15 +14,15 @@ preconditions:
   - "种子包 fx-e2e-seed6-01 已预置设备 Downloads，模拟器或真机已装 debug 包"
   - "全套串行先跑 flow01 清数据入库 6 件建立种子衣橱，单卡单独跑本 flow 前同样先跑 flow01，不依赖偶然残留状态"
 steps:
-  - "搭配页收藏本套搭配"
+  - "搭配页点底部心动本套搭配"
   - "切到今日页再回搭配页"
-  - "核对取消收藏入口"
-expected: "收藏后离开再回来收藏态仍在，不靠内存假状态"
+  - "核对取消心动入口"
+expected: "心动后离开再回来已心动态仍在，不靠内存假状态"
 assertions:
   - kind: "ui-bounds"
-    criterion: "Maestro 旅程判卷：收藏后取消收藏入口可见"
+    criterion: "Maestro 旅程判卷：心动后取消心动入口可见"
   - kind: "db"
-    criterion: "Maestro 旅程判卷：离开再回来取消收藏入口仍可见，收藏已落盘"
+    criterion: "Maestro 旅程判卷：离开再回来取消心动入口仍可见，收藏已落盘"
 evidence:
   - "Maestro JUnit 05-favorites.xml"
   - "搭配页界面状态"
@@ -53,6 +53,10 @@ failure_attribution:
   - "unknown"
 retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
 changelog:
+  - date: "2026-12-27"
+    change: "入口口径同步 #598：顶栏书签改底部心动描边按钮"
+    reason: "Issue #598 底部心动试穿，Maestro flow05 同步"
+    confirmed_by: "marley"
   - date: "2026-12-26"
     change: "首版冻结：E2E 冒烟与 Eval 任务卡合并新增旅程卡"
     reason: "Issue #593 用户已确认合并，七条主流程有卡有冒烟双保险"

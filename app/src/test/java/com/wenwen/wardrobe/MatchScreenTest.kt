@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 03 搭配页 Issue #520：五部位横滑带、扇形入口、底部唯一主按钮。 */
+/** 03 搭配页 Issue #520 建、#598 四槽：四部位横滑带、扇形入口、底部心动加试穿。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -53,8 +53,8 @@ class MatchScreenTest {
         }
     }
 
-    /** Issue #520：顶栏次级三图标 AI 补全、洗牌未锁、收藏，无更多无返回。 */
-    @Test fun headerSecondaryIcons() {
+    /** Issue #598：顶栏只留 AI 补全，无洗牌、无书签、无副标题小字。 */
+    @Test fun headerOnlyAiComplete() {
         setMatch()
         composeRule.onNodeWithContentDescription("更多操作").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("返回").assertDoesNotExist()
@@ -63,17 +63,20 @@ class MatchScreenTest {
             .assertIsDisplayed()
         composeRule
             .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("收藏本套搭配").assertIsDisplayed()
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("收藏本套搭配")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("横滑换件，长按选动作").assertDoesNotExist()
     }
 
-    /** Issue #520：361x800 五部位带全露，旧五格与五行重复消失。 */
-    @Test fun fiveBandsVisibleAndOldDuplicationGone() {
+    /** Issue #598：361x800 四部位带全露，配饰带与旧重复消失。 */
+    @Test fun fourBandsVisibleAndOldDuplicationGone() {
         setMatch()
-        listOf("外套", "上衣", "下装", "鞋", "配饰").forEach { label ->
+        listOf("外套", "上衣", "下装", "鞋").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
-        composeRule.onNodeWithText("小号托特包").assertIsDisplayed()
+        composeRule.onNodeWithText("配饰").assertDoesNotExist()
+        composeRule.onNodeWithText("小号托特包").assertDoesNotExist()
         composeRule.onNodeWithText("选择单品").assertDoesNotExist()
         composeRule.onNodeWithText("随机换一件").assertDoesNotExist()
         composeRule.onNodeWithText("保存搭配").assertDoesNotExist()
@@ -81,22 +84,29 @@ class MatchScreenTest {
             .assertDoesNotExist()
         composeRule
             .onNodeWithText("长按单品滑选动作，横滑换件。")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("当前搭配共 4 件，不满四件也能收藏")
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
+        composeRule.onNodeWithText("心动").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 4 件")
             .assertIsDisplayed()
     }
 
-    /** Issue #520：骰子洗牌只换未锁部位，锁定上衣不动。 */
-    @Test fun diceShuffleKeepsLockedTop() {
-        val controller = demoMatchController()
-        val lockedTop = controller.itemOf(MatchSlot.TOP)
-        setMatch(controller = controller)
-        composeRule
-            .onNodeWithContentDescription("洗牌未锁部位，锁定的单品不动")
+    /** Issue #598：底部心动即保存收藏动作，失败不冒充已心动。 */
+    @Test fun heartButtonDelegatesSave() {
+        var saveRequests = 0
+        setMatch(onSaveOutfit = {
+            saveRequests++
+            SaveOutfitResult.Failure("演示数据不能保存，录入真实衣服后就能保存。")
+        })
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .performClick()
         composeRule.waitForIdle()
-        assertEquals(lockedTop, controller.itemOf(MatchSlot.TOP))
-        assertTrue(controller.isLocked(MatchSlot.TOP))
+        assertEquals(1, saveRequests)
+        composeRule.onNodeWithContentDescription("取消心动").assertDoesNotExist()
+        composeRule.onNodeWithText("已心动").assertDoesNotExist()
     }
 
     /** Issue #520、#597：AI 补全顶栏次级入口只填可见空位。 */
@@ -116,7 +126,7 @@ class MatchScreenTest {
     @Test fun tryOnPrimaryButtonNavigates() {
         var navigated: WenwenRoute? = null
         setMatch(onNavigate = { navigated = it })
-        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 5 件")
+        composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 4 件")
             .assertIsDisplayed().performClick()
         assertEquals(WenwenRoute.TryOn, navigated)
     }
@@ -153,33 +163,33 @@ class MatchScreenTest {
         assertTrue(controller.isLocked(MatchSlot.BOTTOM))
     }
 
-    /** Issue #165/#520：保存收进顶栏收藏，失败不显示已保存，选择保留。 */
+    /** Issue #165/#598：保存走底部心动，失败不显示已保存，选择保留。 */
     @Test fun saveFailureKeepsSelectionAndDoesNotClaimSaved() {
         setMatch(
             onSaveOutfit = {
                 SaveOutfitResult.Failure("保存失败，当前选择还在，可以再试一次。")
             },
         )
-        composeRule.onNodeWithContentDescription("收藏本套搭配")
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("保存失败，当前选择还在，可以再试一次。")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("取消收藏").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("取消心动").assertDoesNotExist()
         composeRule.onNodeWithText("针织打底").assertExists()
     }
 
-    /** Issue #235/#520/#597：无历史附加件不满五件点收藏能发起落库。 */
+    /** Issue #235/#598：不满四件点心动能发起落库。 */
     @Test fun partialOutfitSaveReachesHost() {
         var saveRequests = 0
         setMatch(
-            controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY),
+            controller = demoMatchController(emptySlot = MatchSlot.SHOES),
             onSaveOutfit = {
                 saveRequests++
                 SaveOutfitResult.Failure("演示数据不能保存，录入真实衣服后就能保存。")
             },
         )
-        composeRule.onNodeWithContentDescription("收藏本套搭配")
+        composeRule.onNodeWithContentDescription("心动本套搭配")
             .assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(1, saveRequests)
