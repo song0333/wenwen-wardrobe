@@ -262,8 +262,9 @@ class MatchGesture599Test {
                 }
             }
         }
-        composeRule.onNodeWithContentDescription(bottomNode)
-            .performTouchInput {
+        composeRule.onNodeWithContentDescription(
+            "外套，羊绒大衣，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
+        ).performTouchInput {
                 down(center)
                 repeat(6) {
                     advanceEventTime(16)
@@ -275,7 +276,7 @@ class MatchGesture599Test {
         composeRule.waitForIdle()
         assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
         assertTrue(
-            "tree=" + composeRule.onRoot().printToString(),
+            
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
     }

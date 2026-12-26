@@ -739,13 +739,6 @@ private fun MatchBuilderSection(
                                             flingMinOffsetDp = WenwenTokens.Match
                                                 .gestureFlingMinOffset.value,
                                         )
-                                        onNotice(
-                                            "DBG dir=$direction off=" +
-                                                with(density) { lastDyPx.toDp().value } +
-                                                " vel=$velocityDpPerSec scrollable=$scrollable" +
-                                                " cancelled=$cancelled fan=${gestureHolder.fanTakenOver}" +
-                                                " should=$shouldShuffle",
-                                        )
                                         if (shouldShuffle) onPageShuffle()
                                     }
                                     // 半拖松手回弹；触发后新套从
