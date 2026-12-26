@@ -23,7 +23,7 @@ assertions:
   - kind: "ui-bounds"
     criterion: "Maestro 旅程判卷：横滑换件长按选动作与上衣未锁定状态可见"
   - kind: "ui-bounds"
-    criterion: "Maestro 旅程判卷：死区取消后上衣仍未锁定且当前搭配共 5 件"
+    criterion: "Maestro 旅程判卷：死区取消后上衣仍未锁定且当前搭配共 4 件（#597 新搭配四槽）"
 evidence:
   - "Maestro JUnit 03-match-fanmenu.xml"
   - "搭配页界面状态"
@@ -55,6 +55,10 @@ failure_attribution:
   - "unknown"
 retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
 changelog:
+  - date: "2026-12-27"
+    change: "件数口径同步 #597：新搭配四槽共 4 件，五部位带片2 再改"
+    reason: "Issue #597 去配饰规则，Maestro flow03 实测断言同步"
+    confirmed_by: "marley"
   - date: "2026-12-26"
     change: "首版冻结：E2E 冒烟与 Eval 任务卡合并新增旅程卡"
     reason: "Issue #593 用户已确认合并，七条主流程有卡有冒烟双保险"

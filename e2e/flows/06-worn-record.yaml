@@ -1,4 +1,4 @@
-# 穿了记录（Issue #562）：试穿页就穿这套进定版确认，
+# 穿了记录（Issue #562，#597 新试穿四槽无包）：试穿页就穿这套进定版确认，
 # 逐件核对后确认，记入穿着记录，按钮变已记入记录。
 appId: com.wenwen.wardrobe
 ---
@@ -13,7 +13,6 @@ appId: com.wenwen.wardrobe
 - tapOn: "外套 米色大衣，未核对"
 - scroll
 - tapOn: "鞋 白色运动鞋，未核对"
-- tapOn: "包 绿色托特包，未核对"
 - scrollUntilVisible:
     element:
       text: "就穿这套"
