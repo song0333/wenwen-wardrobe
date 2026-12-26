@@ -95,9 +95,9 @@ fun bottomBarPillX(
 }
 
 /**
- * 底栏轮廓（Issue #613）：两种材质共用椭圆凸起，顶边在
- * 加号处以余弦剖面平滑隆起成鼓包（底宽 76dp、高出栏顶
- * 20dp），加号圆嵌在鼓包内。毛玻璃四角圆角 28dp 悬浮；
+ * 底栏轮廓（Issue #613 建、#625 几何修正）：两种材质共用
+ * 椭圆凸起，顶边在加号处以余弦剖面平滑隆起成浅鼓包
+ * （底宽 60dp、高出栏顶 6dp），加号圆基本嵌在栏内。毛玻璃四角圆角 28dp 悬浮；
  * 实心全宽贴底、顶角 20dp、底边方角，栏体向下延伸进
  * 导航栏区（容器高含导航栏 inset）。坐标系含鼓包
  * 区：栏顶在 bumpHeight 处，栏高 64dp 在其下。
@@ -167,8 +167,9 @@ private fun androidx.compose.ui.unit.Density.buildBottomBarPath(
 }
 
 /**
- * 药丸跨中间加号时淡出、跨过后淡入，避免药丸滑到加号下面
- * 造成选中关系混淆。药丸中心离栏中心越近越淡，最低 0.15；
+ * 选中胶囊跨中间加号时淡出、跨过后淡入，避免胶囊滑到
+ * 加号下面造成选中关系混淆。胶囊中心离栏中心越近越淡，
+ * 最低 0.15；
  * 停在任一 Tab 槽位中心时为 1。减少动效时药丸直接落位，
  * 不经过中间，透明度恒为停靠值。
  */
@@ -197,12 +198,13 @@ fun bottomBarAddDescription(pendingCount: Int?): String =
     }
 
 /**
- * 底栏双材质（Issue #605/#613，用户 2026-12-27 确认）：
- * 实心贴底栏为默认，毛玻璃悬浮胶囊可选，设置页切换持久化。
- * 两式共用椭圆凸起轮廓：顶边在加号处隆起鼓包（宽 76dp、
- * 高出栏顶 20dp），加号圆 40dp 约栏高六成嵌在鼓包内，
- * 圆心在栏顶下 4dp，触摸热区 48dp。栏高 64dp、五槽位、
- * 内容底部留白 92dp 两式不变。
+ * 底栏双材质（Issue #605/#613，用户 2026-12-27 确认；
+ * 加号几何 #625 修正对齐预期效果图）：实心贴底栏为默认，
+ * 毛玻璃悬浮胶囊可选，设置页切换持久化。两式共用椭圆
+ * 凸起轮廓：顶边在加号处浅隆起鼓包（宽 60dp、高出栏顶
+ * 6dp），加号圆 34dp 基本嵌在栏内，圆心在栏顶下 20dp、
+ * 圆顶低于栏顶 3dp，触摸热区 48dp 不缩。栏高 64dp、
+ * 五槽位、内容底部留白 92dp 两式不变。
  * 毛玻璃：左右内缩 16dp、底距 12dp、四角圆角 28dp，内容
  * 从半透明栏体后透出；外层透明只定位，不加底色（亮色下
  * 会出现白色轨道条，test.4 实测）。
@@ -211,10 +213,11 @@ fun bottomBarAddDescription(pendingCount: Int?): String =
  * 抬升在导航栏 inset 之上。
  * 阴影不用 Modifier.shadow：阴影层会透过半透明玻璃留亮白
  * 横带（test.12 实测），手工均匀阴影层同轮廓垫在栏体后。
- * 选中药丸两式共用滑动逻辑：160ms、跨加号淡出、按下
- * 缩放 0.95、选中放大 1.04、无 ripple、轻震动；药丸高
- * 52dp 圆角 18dp，毛玻璃宽 56dp、实心宽 62dp，选中
- * 图标标签 accentStrong、未选中 textSecondary 口径。
+ * 选中胶囊两式共用滑动逻辑：160ms、跨加号淡出、按下
+ * 缩放 0.95、选中放大 1.04、无 ripple、轻震动；胶囊
+ * 51x20dp 圆角 10dp 只罩图标不罩标签（#625），顶距栏顶
+ * 13dp 对齐图标中心，选中图标标签 accentStrong、未选中
+ * textSecondary 口径。
  * 加号点开录入抽屉，不改变当前 Tab 选中态；待确认件数
  * 大于零时加号右上带粉点，件数在抽屉行和读屏描述里。
  */
@@ -320,8 +323,7 @@ fun WenwenBottomBar(
                         .offset(
                             x = pillX,
                             y = WenwenTokens.BottomBar.bumpHeight +
-                                (WenwenTokens.BottomBar.height -
-                                    WenwenTokens.BottomBar.pillHeight) / 2,
+                                WenwenTokens.BottomBar.pillTopInset,
                         )
                         .width(pillWidth)
                         .height(WenwenTokens.BottomBar.pillHeight)
@@ -428,11 +430,17 @@ fun WenwenBottomBar(
                 }
             }
         }
-        // 中间加号：渐变圆钮嵌鼓包，热区 48dp 圆心在栏顶下
-        // 4dp（容器顶即鼓包顶，热区顶与容器顶齐平）。
+        // 中间加号：渐变圆钮基本嵌在栏内，热区 48dp 圆心在
+        // 栏顶下 20dp（容器顶即鼓包顶，栏顶在容器顶下
+        // bumpHeight，热区顶偏移由此推导，不写死）。
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .offset(
+                    y = WenwenTokens.BottomBar.bumpHeight +
+                        WenwenTokens.BottomBar.addCenterOffset -
+                        WenwenTokens.BottomBar.addTouchSize / 2,
+                )
                 .size(WenwenTokens.BottomBar.addTouchSize)
                 .then(
                     if (addFocusRequester != null) {

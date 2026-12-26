@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 底栏加号几何对齐预期图（Issue #625 片1）
+
+- 改了什么：底栏加号与选中胶囊几何按用户最终裁决对齐预期效果图（约 34dp 档）。鼓包宽 76 改 60、高出栏顶 20 改 6（浅隆起，余弦剖面不变）；加号圆直径 40 改 34，圆心由栏顶下 4 改栏顶下 20（新增令牌 addCenterOffset，与 Tab 图标行大致齐平），圆顶由高出栏顶 16 改低于栏顶 3（addButtonProtrusion 16 改 -3），图标盒 30 改 26，触摸热区 48 不缩，热区顶偏移由令牌推导。选中胶囊由罩图标加标签改只罩图标：两式统一 51x20、圆角 18 改 10，顶距栏顶 13（新增 pillTopInset，图标中心栏顶下 23 实测量测）。栏高 64 不变。contentBottomPadding 92 不减并记录量测依据：毛玻璃式栏总占用 82（底距 12 加鼓包 6 加栏高 64），92 留净空 10；减到 78 会让四根页末行钻进毛玻璃栏顶 4dp，实心式占用 70 净空 22。AGENTS、design-spec、DESIGN-TOKENS、ELEMENT-CONTRACT 底栏节同步现行数值（契约表旧 56 圆钮口径一并修正）。
+- 为什么改：test.43 真机反馈加号太突出；#605 确认口径是圆基本嵌栏内、顶边只轻轻隆起，#613 落地参数（鼓包 20 加圆 40 加圆心栏顶下 4）与口径和预期图不符，属参数定版错误。用户 2026-12-27 裁决 34 档、圆心取 20、胶囊 51x20 只罩图标、栏高保持 64，覆盖 codex 此前 36 档倾向。
+- 影响页面：四个根页底栏两式亮暗，截图基准逐张分类重录（预期变化只在底栏区）；数据结构、备份、偏好键不动。真机点归 #467（加号观感、胶囊只罩图标、粉点位置、滚到底末行不遮两式），一加 Ace 2 Pro 未验。
+- 谁确认：用户 2026-12-27 最终裁决；codex 独立会话终审绑最终 head。
+- 关联 PR：本 PR（Refs #625，不关闭原因：片2 容器卡与强制一屏未落）。合入不发版。
+
 ## 2026-12-27 令牌606片6：文档扫描旧名删除与收尾（Issue #614）
 
 - 改了什么：删除旧名字段 accentCamel/accentPink/iconBackground 与零消费者 bottomBarAdd（颜色字段 58 档减为 54 档），不改任何色值。消费者先分类等值迁移再删：accentPink main 40 处等值迁 accent（亮 #FF8493/暗 #CD7049，心/锁/开关轨/点缀与 4 处小字参考图口径原样）、iconBackground main 15 处等值迁 surfaceMuted（亮 #F7F2F0/暗 #4A423A）、accentCamel main 消费者 0、测试图示 1 处迁 IllustrationColors.camel 等值 #B98A5E。primaryButton/onPrimaryButton、chipSelected/onChipSelected、stateSelected/onStateSelected、bottomBarSolid 系为组件语义字段保留，单源等值指向 accent/onAccent/accentSoft/accentStrong 不复制字面量，登记收口不留借名。token-audit 新增旧名回潮全禁（app/src 全部 Kotlin 含 ui/theme 与测试，含 accentSoftPressed 未设字段防自创）、accent 小字拦截（Text color=accent 判违规，既有 4 处文件加首参精确白名单）、docs/DesignTokens.kt 镜像逐字一致机器校验，自测负例覆盖。TokenTest 新增旧字段不存在反射断言（54 档）与对比度逐对断言（surfaceMuted/accentSoft/selectedWash/aiStrip/surfaceRaised 上主字亮暗达标、次级字对浅底数值登记不达标、accentStrong 对页底/洗底/AI 条、底栏栏体选中未选中与药丸、danger 对 surfaceMuted、danger 容器对；例外三项亮白字 2.34/渐变深端 2.50、暗奶油字 3.21 单列数值不断言达标）。文档同步：DESIGN-TOKENS 删旧名行、AGENTS 颜色口径改修正色板三档、AGENT-RULES SCAN-COLOR-01 登记新扫描、ELEMENT-CONTRACT 与 FLOW-DESIGN-SPEC 现行令牌名替换、SEMANTIC-TOKEN-GAPS 与 TOKEN-AUDIT 登记六片闭环，历史条目与 pr-evidence 保留不重写。

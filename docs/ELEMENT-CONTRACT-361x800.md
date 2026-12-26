@@ -93,23 +93,23 @@
 
 ## 四、底栏单验契约（361x800 锚底重算）
 
-底栏 D2 毛玻璃悬浮胶囊加方案 A 中间凸起加号定版（Issue #291，四 Tab 五槽位），数值来自 `DesignTokens.kt` 的 `BottomBar` 令牌。800 视口内锚底重算如下：
+底栏双材质（Issue #605/#613 默认实心、毛玻璃可选，四 Tab 五槽位；加号几何 Issue #625 对齐预期效果图），数值来自 `DesignTokens.kt` 的 `BottomBar` 令牌。下表按毛玻璃式 800 视口锚底重算，实心式全宽贴底（x 0、w 361、底距 0、顶角 20），其余几何两式一致：
 
 | 项 | 契约值 | 算法 |
 | --- | --- | --- |
 | 栏高 h | 64dp | 令牌 `BottomBar.height` |
 | 底距 | 12dp | 令牌 `BottomBar.bottomMargin` |
-| 栏体总占用 | 76dp | 64 加 12，加号凸起另计 8dp |
+| 栏体总占用 | 82dp | 底距 12 加鼓包 6 加栏高 64（实心式 70dp） |
 | y | 724dp | 800 减底距 12 减栏高 64 |
 | x | 16dp | 令牌 `BottomBar.sideMargin` |
 | w | 329dp | 361 减左右内缩各 16 |
 | 圆角 | 28dp | 令牌 `BottomBar.cornerRadius` |
 | 图标本体 | 22dp | 令牌 `BottomBar.iconSize` |
 | 槽位 | 五槽均分 65.8dp | 栏宽 329 除以 5；今日、衣橱、加号、搭配、设置，触摸区不重叠且不小于 44dp |
-| 滑动药丸 | 56x52dp，圆角 26dp，中心对齐选中 Tab 槽位中心，y 居中栏高 | 令牌 `BottomBar.pillWidth`、`pillHeight`、`pillCornerRadius`；滑动 160ms 跨加号淡出，按下缩放 0.95，选中放大 1.04，无 ripple |
-| 中间加号 | 56x56dp 圆钮，x 中心 180.5dp，顶边 y 716dp（高出栏体顶边 724dp 共 8dp） | 令牌 `BottomBar.addButtonSize`、`addButtonProtrusion`；加号本体 24dp，待确认粉点 10dp 在圆钮右上 |
-| 药丸颜色 | 亮驼棕 12%/按下 18%，暗蜜桃 20%/按下 26% | 令牌 `bottomBarPill`、`bottomBarPillPressed` |
-| 内容底部留白 | 92dp | 令牌 `BottomBar.contentBottomPadding`，内容安全底边 y 不超过 708 |
+| 选中胶囊 | 51x20dp，圆角 10dp，只罩图标，中心对齐选中 Tab 槽位中心，顶距栏顶 13dp | 令牌 `BottomBar.pillWidth`、`pillHeight`、`pillCornerRadius`、`pillTopInset`；滑动 160ms 跨加号淡出，按下缩放 0.95，选中放大 1.04，无 ripple |
+| 中间加号 | 34dp 圆钮，x 中心 180.5dp，圆心栏顶下 20dp、圆顶低于栏顶 3dp，鼓包宽 60dp 高出栏顶 6dp，热区 48dp | 令牌 `BottomBar.addButtonSize`、`addCenterOffset`、`addButtonProtrusion`、`bumpWidth`、`bumpHeight`、`addTouchSize`；加号图标盒 26dp，待确认粉点 10dp 在热区右上 |
+| 胶囊颜色 | 语义令牌派生（实心 accentSoft 底，毛玻璃 bottomBarPill） | 令牌 `bottomBarSolidPill`、`bottomBarPill`、`bottomBarPillPressed` |
+| 内容底部留白 | 92dp | 令牌 `BottomBar.contentBottomPadding`，毛玻璃占用 82dp 留净空 10dp（#625 量测定版不减），内容安全底边 y 不超过 708 |
 | 颜色令牌 | `bottomBarGlass`、`bottomBarBorder`、`bottomBarUnselected`、`bottomBarAdd`、`onBottomBarAdd`、`bottomBarAddBorder`、`accent` | 亮暗各一份令牌值，表里只写令牌名 |
 
 底栏单验规则：逐项量、逐项判，容差 1dp；不计入页面元素差，不进量测脚本退出码；设计图平底栏与 D2 的形态差是保留差异，依据是 D2 定版决定，逐条写，不许摊进页面差掩盖页面超差。无底栏的页面在契约表底栏行写不适用，并注明该页无底栏。

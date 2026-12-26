@@ -259,8 +259,8 @@ class MotionMapping389Test {
     }
 
 
-    @Test fun bottomBarPillCrossAddFrames613() {
-        // Issue #613 动效证据：实心底栏药丸从今日滑到搭配，
+    @Test fun bottomBarPillCrossAddFrames625() {
+        // Issue #625 动效证据：实心底栏胶囊从今日滑到搭配，
         // 跨加号时淡出，逐帧捕获入 build 目录拼 GIF 自检，
         // 不作基准。160ms 全程取 0/40/80/120/160 五帧。
         composeRule.mainClock.autoAdvance = false
@@ -276,11 +276,11 @@ class MotionMapping389Test {
             }
         }
         composeRule.mainClock.advanceTimeBy(16)
-        captureEvidence("613-pill-0")
+        captureEvidence("625-pill-0")
         composeRule.onNodeWithText("搭配").performClick()
         for ((index, step) in listOf(40L, 40L, 40L, 40L).withIndex()) {
             composeRule.mainClock.advanceTimeBy(step)
-            captureEvidence("613-pill-${(index + 1) * 40}")
+            captureEvidence("625-pill-${(index + 1) * 40}")
         }
         composeRule.onNodeWithText("搭配").assertIsDisplayed()
     }
