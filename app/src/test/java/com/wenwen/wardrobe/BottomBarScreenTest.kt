@@ -79,26 +79,31 @@ class BottomBarScreenTest {
             ).value,
             0.01f,
         )
-        // 两式都渲染四 Tab 与加号，语义一致（默认实心）。
-        for (style in BottomBarStyle.entries) {
-            composeRule.setContent {
-                WenwenWardrobeTheme(darkTheme = style == BottomBarStyle.Glass) {
-                    Box(Modifier.fillMaxSize()) {
-                        WenwenBottomBar(
-                            selectedTab = WenwenRoute.Match,
-                            onSelectTab = {},
-                            style = style,
-                            pendingCount = 3,
-                        )
-                    }
+        // 两式都渲染四 Tab 与加号，语义一致（默认实心，状态切换毛玻璃）。
+        var style by androidx.compose.runtime.mutableStateOf(BottomBarStyle.Solid)
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = style == BottomBarStyle.Glass) {
+                Box(Modifier.fillMaxSize()) {
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Match,
+                        onSelectTab = {},
+                        style = style,
+                        pendingCount = 3,
+                    )
                 }
             }
-            composeRule.onNodeWithContentDescription("搭配，已选中")
-                .assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(
-                "添加，按钮，打开录入菜单，3件待确认",
-            ).assertIsDisplayed()
         }
+        composeRule.onNodeWithContentDescription("搭配，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "添加，按钮，打开录入菜单，3件待确认",
+        ).assertIsDisplayed()
+        composeRule.runOnIdle { style = BottomBarStyle.Glass }
+        composeRule.onNodeWithContentDescription("搭配，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "添加，按钮，打开录入菜单，3件待确认",
+        ).assertIsDisplayed()
     }
 
     @Test fun addDescriptionAndDrawerRows() {
