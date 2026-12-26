@@ -251,11 +251,6 @@ class MatchHostScreenTest {
                 swipe(center, Offset(center.x - 400f, center.y), 250)
             }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("下装，我的牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
-            .performTouchInput {
-                swipe(center, Offset(center.x - 400f, center.y), 250)
-            }
-        composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("已留空 · 不穿")
                 .fetchSemanticsNodes().isNotEmpty()

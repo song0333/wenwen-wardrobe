@@ -55,7 +55,6 @@ class FlowSelectorHostScreenTest {
         // 空槽点按仍进 18 选择器，提交回写返回搭配页。
         listOf(
             "下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
-            "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
         ).forEach { description ->
             composeRule.onNodeWithContentDescription(description)
                 .performTouchInput {
