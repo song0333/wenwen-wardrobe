@@ -1,0 +1,54 @@
+name: Capture 611 temp
+on:
+  push:
+    branches: [feat/611-light-palette]
+    paths: [.github/workflows/capture-611-temp.yml]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Capture fullscreen today light dark
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p shots
+            adb shell wm size 1264x2800
+            adb shell wm density 560
+            adb shell settings put system font_scale 1.0
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            for mode in light dark; do
+              if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
+              adb shell am force-stop com.wenwen.wardrobe
+              adb shell am start -n com.wenwen.wardrobe/.MainActivity
+              sleep 15
+              adb shell settings put global sysui_demo_allowed 1
+              adb shell am broadcast -a com.android.systemui.demo -e command enter
+              adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930
+              adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
+              adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true
+              adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+              sleep 3
+              adb exec-out screencap -p > shots/after-$mode.png
+              ls -lh shots/after-$mode.png
+            done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capture-611-${{ github.run_id }}
+          path: shots/
+          retention-days: 7
