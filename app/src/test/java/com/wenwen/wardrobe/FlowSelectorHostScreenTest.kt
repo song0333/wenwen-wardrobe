@@ -6,6 +6,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import org.junit.Assert.assertTrue
@@ -36,29 +40,52 @@ class FlowSelectorHostScreenTest {
         composeRule.onNodeWithText("心动").assertIsDisplayed()
     }
 
-    @Test fun matchSlotOpensSelectorAndSubmitWritesBack() {
+    @Test fun tapItemOpensDetailAndEmptySlotSelectorWritesBack() {
         launchToMatch()
-        // 下装未锁定，点行进 18
-        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，横滑换件，长按选动作")
+        // Issue #599：点按已有单品进大图详情，不再进选择器。
+        composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("单品详情")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.onNodeWithText("心动").assertIsDisplayed()
+        // 横滑下装带到不穿空位（西裤、牛仔裤、半裙后空位），
+        // 空槽点按仍进 18 选择器，提交回写返回搭配页。
+        listOf(
+            "下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
+        ).forEach { description ->
+            composeRule.onNodeWithContentDescription(description)
+                .performTouchInput {
+                swipe(center, Offset(center.x - 400f, center.y), 250)
+            }
+            composeRule.waitForIdle()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已留空 · 不穿")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里").performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
-        // 回到 03 且下装已更新
         composeRule.onNodeWithText("心动").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("直筒牛仔裤").fetchSemanticsNodes().isNotEmpty(),
         )
     }
 
-    @Test fun lockedSlotManualSelectorAllowed() {
+    @Test fun lockedSlotTapOpensDetail() {
         launchToMatch()
-        // Issue #441：锁定只防自动改，亲手点锁定行进选择页换/留空/AI 挑
-        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，横滑换件，长按选动作")
+        // Issue #599：锁定单品点按同样进详情；锁定只防自动改，
+        // 亲手横滑换件与双击解锁仍可用。
+        composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作")
             .performClick()
-        composeRule.onNodeWithText("换一件上衣").assertIsDisplayed()
-        composeRule.onNodeWithText("不穿这一件").assertIsDisplayed()
-        composeRule.onNodeWithText("让 AI 挑一件").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("单品详情")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun aiCompleteStaysOnMatchPage() {

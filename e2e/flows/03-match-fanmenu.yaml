@@ -1,14 +1,14 @@
 # 搭配 FanMenu（Issue #562）：四部位带齐全（#598），底部心动与试穿可见；长按单品触发扇形
 # 菜单后死区松手取消、不误改锁定态。Maestro 无「按住滑选」
-# 手势，扇形四动作的扇区判定由 MatchFan520Test 单测覆盖，
+# 手势，扇形三动作的扇区判定由 MatchFan520Test 单测覆盖，
 # 本冒烟只验入口手势不崩、状态诚实不变。
 appId: com.wenwen.wardrobe
 ---
 - launchApp
 - tapOn: "搭配"
 - assertVisible: "心动"
-- assertVisible: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
-- longPressOn: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
+- assertVisible: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
+- longPressOn: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
 - waitForAnimationToEnd
-- assertVisible: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
+- assertVisible: "上衣，粉色针织开衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作"
 - assertVisible: "试穿这套"

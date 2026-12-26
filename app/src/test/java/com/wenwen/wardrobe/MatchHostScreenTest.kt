@@ -8,6 +8,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
 import com.wenwen.wardrobe.domain.model.Category
 import com.wenwen.wardrobe.domain.model.Outfit
 import com.wenwen.wardrobe.domain.model.Season
@@ -234,14 +238,24 @@ class MatchHostScreenTest {
         waitForText("我的针织衫")
         // 扇形自定义动作锁定上衣（Issue #520），再进下装选择器换真实牛仔裤
         val topNode = composeRule
-            .onNodeWithContentDescription("上衣，我的针织衫，未锁定，横滑换件，长按选动作")
+            .onNodeWithContentDescription("上衣，我的针织衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .fetchSemanticsNode()
         composeRule.runOnIdle {
             topNode.config[SemanticsActions.CustomActions]
                 .first { it.label == "锁定" }.action()
         }
-        composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，横滑换件，长按选动作")
-            .performClick()
+        // Issue #599：点按已有单品进详情，空槽点按进选择器。
+        // 横滑下装到不穿空位后点空槽进选择器换真实牛仔裤。
+        composeRule.onNodeWithContentDescription("下装，我的直筒裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
+            .performTouchInput {
+                swipe(center, Offset(center.x - 400f, center.y), 250)
+            }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已留空 · 不穿")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里").performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的牛仔裤，四季").performClick()
@@ -250,11 +264,11 @@ class MatchHostScreenTest {
         waitForText("心动")
         composeRule.onNodeWithText("我的牛仔裤").assertExists()
         composeRule.onNodeWithText("我的针织衫").assertExists()
-        composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")
+        composeRule.onNodeWithContentDescription("上衣，我的针织衫，已锁定，点按看详情，双击解锁，横滑换件，长按选动作")
             .assertExists()
         // Issue #539：已锁定时扇形动作改「解锁」，点选真正解锁。
         val lockedTopNode = composeRule
-            .onNodeWithContentDescription("上衣，我的针织衫，已锁定，横滑换件，长按选动作")
+            .onNodeWithContentDescription("上衣，我的针织衫，已锁定，点按看详情，双击解锁，横滑换件，长按选动作")
             .fetchSemanticsNode()
         val labels = lockedTopNode.config[SemanticsActions.CustomActions]
             .map { it.label }
@@ -265,7 +279,7 @@ class MatchHostScreenTest {
                 .first { it.label == "解锁" }.action()
         }
         waitForText("已解锁上衣，洗牌和 AI 补全可以换它。")
-        composeRule.onNodeWithContentDescription("上衣，我的针织衫，未锁定，横滑换件，长按选动作")
+        composeRule.onNodeWithContentDescription("上衣，我的针织衫，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .assertExists()
     }
 

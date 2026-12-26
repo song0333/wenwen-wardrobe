@@ -42,7 +42,7 @@ app/src/main、e2e、构建文件或该 workflow 的 PR；非必需检查，逐�
 
 ## 已知限制
 
-- Maestro 无「按住滑选」手势：FanMenu 四动作的扇区判定由
+- Maestro 无「按住滑选」手势：FanMenu 三动作的扇区判定由
   MatchFan520Test 单测覆盖，冒烟只验长按入口与死区取消。
 - 系统文件选择器文案随系统语言变化（Downloads/SAVE），
   GitHub 夜间模拟器默认英文系统语言，真机跑前先确认系统语言为英文。

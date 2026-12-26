@@ -94,9 +94,11 @@ import kotlin.math.sin
  * 展示层只消费结果，手势跟踪在 MatchScreen 部位带。
  */
 
-/** 扇形四动作，顺序即弧上从左到右的排布。 */
+/**
+ * 扇形三动作（Issue #599：换一件移出扇形，横滑已承担换件），
+ * 顺序即弧上从左到右的排布，三扇区中心 150/90/30 度。
+ */
 enum class FanAction(val label: String) {
-    REPLACE("换一件"),
     LOCK("锁定"),
     AROUND("围绕它"),
     SKIP("不穿"),
@@ -197,8 +199,8 @@ object FanGeometry {
     fun itemPhi(
         index: Int,
         count: Int,
-        sweepStart: Double = -PI / 2,
-        sweepEnd: Double = PI / 2,
+        sweepStart: Double = -PI / 3,
+        sweepEnd: Double = PI / 3,
     ): Double {
         if (count <= 1) return (sweepStart + sweepEnd) / 2.0
         val step = (sweepEnd - sweepStart) / (count - 1)
@@ -214,14 +216,14 @@ object FanGeometry {
         )
     }
 
-    /** 动作钮圆心相对锚点的偏移（像素），端项到水平线。 */
+    /** 动作钮圆心相对锚点的偏移（像素），三扇区中心 150/90/30 度。 */
     fun actionOffset(
         index: Int,
         count: Int,
         direction: FanDirection,
         radiusPx: Float,
-        sweepStart: Double = -PI / 2,
-        sweepEnd: Double = PI / 2,
+        sweepStart: Double = -PI / 3,
+        sweepEnd: Double = PI / 3,
     ): Offset = arcOffset(itemPhi(index, count, sweepStart, sweepEnd), radiusPx, direction)
 
     /**
@@ -237,8 +239,8 @@ object FanGeometry {
         direction: FanDirection,
         deadZonePx: Float,
         count: Int = FanAction.entries.size,
-        sweepStart: Double = -PI / 2,
-        sweepEnd: Double = PI / 2,
+        sweepStart: Double = -PI / 3,
+        sweepEnd: Double = PI / 3,
         onPressArea: Boolean = false,
     ): Int? {
         if (hypot(offsetX, offsetY) < deadZonePx || onPressArea) return null
@@ -316,27 +318,33 @@ object FanGeometry {
             min(maxRadiusPx.toDouble(), frontRoom.toDouble()),
         )
         var radius = baseRadiusPx.toDouble()
-        var sweepStart = -PI / 2
-        var sweepEnd = PI / 2
+        // 三项偏好窗口正负 60 度，扇区中心 150/90/30 度
+        // （Issue #599）；贴边求解可旋转收窄，不再默认半圆。
+        val preferredHalfSweep = if (itemCount == 3) PI / 3 else PI / 2
+        var sweepStart = -preferredHalfSweep
+        var sweepEnd = preferredHalfSweep
         for (i in 0 until 6) {
             val backCos = -backRoom / radius
+            // 三项窗口硬钳制正负 90 度内（Issue #599），
+            // 贴边只旋转收窄不越水平线扩展。
+            val tiltCap = min(maxTilt, PI / 2)
             val tilt = if (backCos <= -1.0) {
-                maxTilt
+                tiltCap
             } else {
-                min(maxTilt, acos(backCos.coerceIn(-1.0, 1.0)))
+                min(tiltCap, acos(backCos.coerceIn(-1.0, 1.0)))
             }
             val sMin = (xMin - cx) / radius
             val sMax = (xMax - cx) / radius
             val lo = max(
                 -tilt,
-                if (sMin <= -1.0) -maxTilt else asin(sMin.coerceIn(-1.0, 1.0)),
+                if (sMin <= -1.0) -tiltCap else asin(sMin.coerceIn(-1.0, 1.0)),
             )
             val hi = min(
                 tilt,
-                if (sMax >= 1.0) maxTilt else asin(sMax.coerceIn(-1.0, 1.0)),
+                if (sMax >= 1.0) tiltCap else asin(sMax.coerceIn(-1.0, 1.0)),
             )
-            val loPref = max(lo, -PI / 2)
-            val hiPref = min(hi, PI / 2)
+            val loPref = max(lo, -preferredHalfSweep)
+            val hiPref = min(hi, preferredHalfSweep)
             val needed = if (itemCount > 1) {
                 minArcPerItemPx * (itemCount - 1) / radius
             } else {
@@ -447,7 +455,6 @@ fun fanSessionAccepts(currentSessionId: Long?, nextSessionId: Long): Boolean =
     currentSessionId == null || nextSessionId >= currentSessionId
 
 private fun FanAction.iconRes(locked: Boolean): Int = when (this) {
-    FanAction.REPLACE -> R.drawable.ic_replace
     FanAction.LOCK -> if (locked) R.drawable.ic_lock_open else R.drawable.ic_lock
     FanAction.AROUND -> R.drawable.ic_ai_sparkle
     FanAction.SKIP -> R.drawable.ic_skip
@@ -487,7 +494,7 @@ fun FanPressRing(progress: Float, modifier: Modifier = Modifier) {
 }
 
 /**
- * 扇形菜单展示层：聚光压暗加弧形底盘加双弹簧高亮胶囊加四
+ * 扇形菜单展示层：聚光压暗加弧形底盘加双弹簧高亮胶囊加三
  * 动作图标加外置标签药丸。动画只更新本层 Animatable 与弹簧
  * 状态，Canvas 与 graphicsLayer 隔离重组，不触发搭配页整页
  * 重组。phase 由手势层驱动：Opening 展开、Closing 收回，
@@ -518,8 +525,9 @@ private fun FanMenuOverlayContent(
     val density = LocalDensity.current
     val window = state.window ?: FanWindow(
         radiusPx = with(density) { WenwenTokens.Match.fanRadius.toPx() },
-        sweepStart = -PI / 2,
-        sweepEnd = PI / 2,
+        // 无窗口求解时默认三扇区 150/90/30 度（Issue #599）。
+        sweepStart = -PI / 3,
+        sweepEnd = PI / 3,
     )
     val buttonPx = with(density) { WenwenTokens.Match.fanButtonSize.toPx() }
     val indicatorPx = with(density) { WenwenTokens.Match.fanIndicatorSize.toPx() }
@@ -795,7 +803,7 @@ private fun FanMenuOverlayContent(
                 }
             }
         }
-        // 四动作图标：固定尺寸盒加 graphicsLayer 位移缩放，
+        // 三动作图标：固定尺寸盒加 graphicsLayer 位移缩放，
         // 高亮覆盖程度驱动图标放大 6% 与颜色过渡。
         FanAction.entries.forEachIndexed { index, action ->
             val phi = shownPhi(

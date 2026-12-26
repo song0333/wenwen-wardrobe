@@ -4731,6 +4731,8 @@ fun WenwenApp(
                             )
                         }
                     },
+                    // 点按已有单品进大图详情（Issue #599）。
+                    onOpenItemDetail = { itemId -> openItem(itemId) },
                     onOpenTryOn = { outfit -> openTryOn(outfit) },
                     tryOnEntryFor = { outfitId, itemIds ->
                         val hasResult = roomOutfits?.any {
