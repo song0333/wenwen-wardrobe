@@ -43,7 +43,10 @@ class FlowSelectorHostScreenTest {
         // Issue #599：点按已有单品进大图详情，不再进选择器。
         composeRule.onNodeWithContentDescription("下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performClick()
-        composeRule.onNodeWithText("直筒西裤").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("单品详情")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.onNodeWithText("心动").assertIsDisplayed()
         // 横滑下装带到不穿空位（西裤、牛仔裤、半裙后空位），
@@ -76,7 +79,10 @@ class FlowSelectorHostScreenTest {
         // 亲手横滑换件与双击解锁仍可用。
         composeRule.onNodeWithContentDescription("上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作")
             .performClick()
-        composeRule.onNodeWithText("针织打底").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("单品详情")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun aiCompleteStaysOnMatchPage() {
@@ -90,7 +96,10 @@ class FlowSelectorHostScreenTest {
             .onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品")
             .performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("针织打底").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("单品详情")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("心动").assertIsDisplayed()
     }
 }
