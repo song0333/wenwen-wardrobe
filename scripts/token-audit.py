@@ -169,6 +169,7 @@ def border_scan(rel_path, text):
     全对）为组件专属语义放行，同文件新增借名仍判违规。"""
     bad = []
     clean = strip_comments_strings(text)
+    whitelist_used = False
     for m in re.finditer(r"\.(border)\s*\(|(?<![\w.])(BorderStroke|HorizontalDivider|VerticalDivider)\s*\(", clean):
         i, depth, j = m.end() - 1, 0, m.end() - 1
         while j < len(clean):
@@ -186,9 +187,12 @@ def border_scan(rel_path, text):
         if re.search(r"\bbottomBarBorder\b", args):
             norm = " ".join(args.split()).replace("( ", "(").replace(" )", ")")
             whitelisted = (
-                rel_path.endswith("ui/components/WenwenBottomBar.kt")
+                not whitelist_used
+                and rel_path.endswith("ui/components/WenwenBottomBar.kt")
                 and norm == "(1.dp, colors.bottomBarBorder, "
                             "RoundedCornerShape(WenwenTokens.BottomBar.cornerRadius),)")
+            if whitelisted:
+                whitelist_used = True
             if not whitelisted:
                 bad.append(f"{rel_path}:{line} 描边借 bottomBarBorder，须走 outlineSubtle")
     return bad
