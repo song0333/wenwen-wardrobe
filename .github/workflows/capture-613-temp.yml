@@ -1,0 +1,50 @@
+name: Capture 613 temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    name: Capture 613 temp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TZ: UTC
+      LANG: en_US.UTF-8
+      JAVA_TOOL_OPTIONS: -Duser.language=en -Duser.country=US -Duser.timezone=UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Motion frames
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests "com.wenwen.wardrobe.MotionMapping389Test" --no-daemon
+          mkdir -p capture-out/motion
+          cp app/build/motion-evidence/613-pill-*.png capture-out/motion/
+          ls -la capture-out/motion/
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture fullscreen today
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash capture613.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capture-613-${{ github.run_id }}
+          path: capture-out/
+          retention-days: 7
+          if-no-files-found: warn
