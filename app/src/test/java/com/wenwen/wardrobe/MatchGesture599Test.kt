@@ -72,6 +72,11 @@ class MatchGesture599Test {
             MatchGestureDirection.HORIZONTAL,
             matchGestureDirection(-40f, 0f),
         )
+        // 异常输入不定方向，不误触发整页换套。
+        assertEquals(
+            MatchGestureDirection.UNDECIDED,
+            matchGestureDirection(Float.NaN, 40f),
+        )
     }
 
     @Test fun shuffleTriggerThresholdAndFling() {
@@ -293,6 +298,37 @@ class MatchGesture599Test {
             
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
+    }
+
+    /** 锁定角标点按只解锁，不进详情（Issue #550/#599）。 */
+    @Test fun lockBadgeTapOnlyUnlocks() {
+        var detailId: String? = null
+        val controller = demoMatchController()
+        assertTrue(controller.isLocked(MatchSlot.TOP))
+        setMatch(controller = controller, onOpenItemDetail = { detailId = it })
+        composeRule.onNodeWithContentDescription("上衣已锁定，点按解锁")
+            .performTouchInput { down(center); up() }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        assertFalse(controller.isLocked(MatchSlot.TOP))
+        assertEquals(null, detailId)
+    }
+
+    /** 备选件双击无动作：不进详情、不锁槽位。 */
+    @Test fun peekDoubleTapDoesNothing() {
+        var detailId: String? = null
+        val controller = demoMatchController()
+        setMatch(controller = controller, onOpenItemDetail = { detailId = it })
+        composeRule.onNodeWithContentDescription("下装备选，直筒牛仔裤")
+            .performTouchInput {
+                down(center); up()
+                advanceEventTime(80)
+                down(center); up()
+            }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        assertEquals(null, detailId)
+        assertFalse(controller.isLocked(MatchSlot.BOTTOM))
     }
 
     /** 错误态禁用整页换套，已选保留。 */

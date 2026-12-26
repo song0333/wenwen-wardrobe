@@ -218,6 +218,29 @@ class MatchFan520Test {
         assertTrue(downward.sweepEnd > downward.sweepStart)
     }
 
+    @Test fun fanWindowClampedWithinHalfCircleAtEdges() {
+        // 左、右边缘与顶部朝下：窗口钳制正负 90 度内，
+        // 三项完整落在安全区（Issue #599）。
+        listOf(
+            Triple(30f, 412f, FanDirection.UP),
+            Triple(331f, 412f, FanDirection.UP),
+            Triple(180f, 220f, FanDirection.DOWN),
+        ).forEach { (anchorX, anchorY, direction) ->
+            val window = FanGeometry.solveWindow(
+                itemCount = 3,
+                anchorX = anchorX, anchorY = anchorY,
+                screenWidthPx = 361f, screenHeightPx = 800f,
+                direction = direction,
+                baseRadiusPx = 92f, itemHalfPx = 29f, edgeMarginPx = 8f,
+                minArcPerItemPx = 56f, maxRadiusPx = 260f, maxTilt = 2.0,
+                safeTopPx = 72f, safeBottomPx = 76f,
+            )
+            assertTrue(window.sweepStart >= -Math.PI / 2 - 1e-9)
+            assertTrue(window.sweepEnd <= Math.PI / 2 + 1e-9)
+            assertTrue(window.sweepEnd > window.sweepStart)
+        }
+    }
+
     @Test fun criticalSpringPortSettlesWithoutOvershoot() {
         // fluxdo _CriticalSpring 移植：领先 0.13s 比尾随 0.30s
         // 先到位，临界阻尼不过冲，settled 判定与原文件一致。

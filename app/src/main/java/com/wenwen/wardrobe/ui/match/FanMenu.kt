@@ -325,20 +325,23 @@ object FanGeometry {
         var sweepEnd = preferredHalfSweep
         for (i in 0 until 6) {
             val backCos = -backRoom / radius
+            // 三项窗口硬钳制正负 90 度内（Issue #599），
+            // 贴边只旋转收窄不越水平线扩展。
+            val tiltCap = min(maxTilt, PI / 2)
             val tilt = if (backCos <= -1.0) {
-                maxTilt
+                tiltCap
             } else {
-                min(maxTilt, acos(backCos.coerceIn(-1.0, 1.0)))
+                min(tiltCap, acos(backCos.coerceIn(-1.0, 1.0)))
             }
             val sMin = (xMin - cx) / radius
             val sMax = (xMax - cx) / radius
             val lo = max(
                 -tilt,
-                if (sMin <= -1.0) -maxTilt else asin(sMin.coerceIn(-1.0, 1.0)),
+                if (sMin <= -1.0) -tiltCap else asin(sMin.coerceIn(-1.0, 1.0)),
             )
             val hi = min(
                 tilt,
-                if (sMax >= 1.0) maxTilt else asin(sMax.coerceIn(-1.0, 1.0)),
+                if (sMax >= 1.0) tiltCap else asin(sMax.coerceIn(-1.0, 1.0)),
             )
             val loPref = max(lo, -preferredHalfSweep)
             val hiPref = min(hi, preferredHalfSweep)
@@ -800,7 +803,7 @@ private fun FanMenuOverlayContent(
                 }
             }
         }
-        // 四动作图标：固定尺寸盒加 graphicsLayer 位移缩放，
+        // 三动作图标：固定尺寸盒加 graphicsLayer 位移缩放，
         // 高亮覆盖程度驱动图标放大 6% 与颜色过渡。
         FanAction.entries.forEachIndexed { index, action ->
             val phi = shownPhi(
