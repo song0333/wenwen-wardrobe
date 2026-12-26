@@ -84,6 +84,27 @@ class TokenTest {
             assertTrue(contrast(colors.danger, colors.surface) >= 4.5f)
         }
     }
+    @Test fun semanticAccentFieldsEqualLegacyValues() {
+        // Issue #609 片1：14 个语义字段等值承接旧用途，零视觉差异；
+        // 换色归片3/片4，onAccent 片1 等值 onPrimaryButton 现值
+        // （亮白/暗 #100E0C），未来值不在本片落码。
+        for (colors in listOf(WenwenTokens.lightColors, WenwenTokens.darkColors)) {
+            assertEquals(colors.accentCamel, colors.accent)
+            assertEquals(colors.accentCamel, colors.accentStrong)
+            assertEquals(colors.accentCamel, colors.shadowAccent)
+            assertEquals(colors.accentPink, colors.accentSoft)
+            assertEquals(colors.accentPink, colors.selectedBorder)
+            assertEquals(colors.accentPink, colors.aiStrip)
+            assertEquals(colors.onPrimaryButton, colors.onAccent)
+            assertEquals(colors.surface, colors.surfaceRaised)
+            assertEquals(colors.surface, colors.selectedWash)
+            assertEquals(colors.iconBackground, colors.surfaceMuted)
+            assertEquals(colors.primaryButton, colors.primaryGradientStart)
+            assertEquals(colors.primaryButton, colors.primaryGradientEnd)
+            assertEquals(colors.bottomBarAdd, colors.addGradientStart)
+            assertEquals(colors.bottomBarAdd, colors.addGradientEnd)
+        }
+    }
     @Test fun motionDurationsAreFiveTiers() {
         val tiers = setOf(
             WenwenTokens.Motion.durationFast, WenwenTokens.Motion.durationFeedback,

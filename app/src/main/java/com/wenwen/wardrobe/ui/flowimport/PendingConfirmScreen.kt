@@ -862,7 +862,7 @@ fun PendingConfirmScreen(
                 Text(
                     "还差${item.missingFields.joinToString("、") { it.label }}，填完就能入库",
                     style = WenwenTokens.Typography.caption,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1191,7 +1191,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
     Row(
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.smallSurface)
-            .background(colors.surface)
+            .background(colors.surfaceRaised)
             .padding(horizontal = WenwenTokens.Spacing.contentGap, vertical = WenwenTokens.Spacing.inlineGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1211,7 +1211,7 @@ private fun PendingUndoBar(text: String, actionDescription: String, onUndo: () -
             Text(
                 "撤销",
                 style = WenwenTokens.Typography.bodyStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
             )
         }
     }
@@ -1235,7 +1235,7 @@ private fun PendingNavText(
         Text(
             label,
             style = WenwenTokens.Typography.caption,
-            color = if (enabled) colors.accentCamel else colors.textSecondary,
+            color = if (enabled) colors.accentStrong else colors.textSecondary,
             maxLines = 1,
             softWrap = false,
         )
@@ -1293,7 +1293,7 @@ private fun PendingOverviewRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_dress),
                     contentDescription = null,
-                    tint = colors.accentCamel,
+                    tint = colors.accentStrong,
                     modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize28),
                 )
             }
@@ -1405,7 +1405,7 @@ private fun PendingPhotoZoom(item: PendingItem, onDismiss: () -> Unit) {
                     Icon(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
-                        tint = colors.accentCamel,
+                        tint = colors.accentStrong,
                         modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingPhotoZoomSize),
                     )
                 }
@@ -1454,7 +1454,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                         .border(
                             width = if (photo.isCover) WenwenTokens.PendingConfirm.pendingPhotoStripSize2 else 1.dp,
                             color = if (photo.isCover) {
-                                colors.accentPink
+                                colors.selectedBorder
                             } else {
                                 colors.outlineStrong
                             },
@@ -1490,7 +1490,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                         Icon(
                             painter = painterResource(R.drawable.ic_dress),
                             contentDescription = null,
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingPhotoStripSize24),
                         )
                     }
@@ -1562,7 +1562,7 @@ private fun PendingForm(
                     Icon(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
-                        tint = colors.accentCamel,
+                        tint = colors.accentStrong,
                         modifier = Modifier.size(WenwenTokens.PendingConfirm.pendingFormSize),
                     )
                     Spacer(Modifier.height(WenwenTokens.Spacing.pageMargin))
@@ -1601,7 +1601,7 @@ private fun PendingForm(
                 Text(
                     item.lowConfidenceReason,
                     style = WenwenTokens.Typography.caption,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                 )
             }
             // 裁剪旋转真入口（Issue #338）：宿主接了变换且本件有照片才显示，
@@ -1660,7 +1660,7 @@ private fun PendingForm(
         Text(
             "品类还没选，选完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
         )
     }
     Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -1690,7 +1690,7 @@ private fun PendingForm(
                 onValueChange = onNameChange,
                 singleLine = true,
                 textStyle = WenwenTokens.Typography.bodyMedium.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.accentCamel),
+                cursorBrush = SolidColor(colors.accentStrong),
                 modifier = Modifier.fillMaxWidth()
                     .semantics { contentDescription = "名称，必填，最长 30 字" },
             )
@@ -1704,7 +1704,7 @@ private fun PendingForm(
         Text(
             "名称还没填，填完就能入库；暂不确定可以先跳过这件",
             style = WenwenTokens.Typography.caption,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
         )
     }
     Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
@@ -1737,7 +1737,7 @@ private fun PendingForm(
         Text(
             "季节还没选，选完就能入库；暂不确定可以先跳过这件，留在待确认",
             style = WenwenTokens.Typography.caption,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
         )
     }
     Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
@@ -1777,14 +1777,14 @@ private fun RequiredLabel(text: String, uncertain: Boolean, stacked: Boolean = f
             Text(
                 text.substringBefore("（"),
                 style = WenwenTokens.Typography.captionStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
                 maxLines = 1,
                 softWrap = false,
             )
             Text(
                 "请核对",
                 style = WenwenTokens.Typography.captionStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -1796,7 +1796,7 @@ private fun RequiredLabel(text: String, uncertain: Boolean, stacked: Boolean = f
         style = WenwenTokens.Typography.caption.copy(
             fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal,
         ),
-        color = if (uncertain) colors.accentCamel else colors.textSecondary,
+        color = if (uncertain) colors.accentStrong else colors.textSecondary,
         maxLines = 1,
         modifier = Modifier.semantics {
             contentDescription = if (uncertain) "$text，不确定，请核对" else text
@@ -1824,7 +1824,7 @@ private fun AcceptChip(text: String, onAccept: () -> Unit) {
         Text(
             "核对无误",
             style = WenwenTokens.Typography.captionStrong,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
             maxLines = 1,
             softWrap = false,
         )

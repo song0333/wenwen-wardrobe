@@ -530,7 +530,7 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
                 Icon(
                     painter = painterResource(R.drawable.ic_camera),
                     contentDescription = null,
-                    tint = colors.accentCamel,
+                    tint = colors.accentStrong,
                     modifier = Modifier.size(WenwenTokens.Capture.latestShotPreviewSize),
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
@@ -558,7 +558,7 @@ private fun LatestShotPreview(shot: CapturedShot?, onDeleteLatest: () -> Unit) {
                     Icon(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
-                        tint = colors.accentCamel,
+                        tint = colors.accentStrong,
                         modifier = Modifier.size(WenwenTokens.Capture.latestShotPreviewSize),
                     )
                     Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
@@ -637,7 +637,7 @@ private fun ThumbnailRow(
                 ) {
                     when (shot.status) {
                         ShotStatus.RECOGNIZING -> CircularProgressIndicator(
-                            color = colors.accentCamel,
+                            color = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.Capture.thumbnailRowSize),
                         )
                         ShotStatus.FAILED -> Text(
@@ -663,7 +663,7 @@ private fun ThumbnailRow(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_dress),
                                     contentDescription = null,
-                                    tint = colors.accentCamel,
+                                    tint = colors.accentStrong,
                                     modifier = Modifier.size(WenwenTokens.Capture.thumbnailRowSize40),
                                 )
                             }

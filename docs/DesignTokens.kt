@@ -68,6 +68,21 @@ object WenwenTokens {
         val imageBadgeBackground: Color, // 图片上页码/提示胶囊底，亮暗同值
         val onImageBadge: Color,        // 图片上页码/提示胶囊文字，亮暗同值
         val weatherCapsuleBackground: Color, // 今日天气胶囊底，亮暗同浅粉（Issue #401 第三组定版）
+        // 语义字段（Issue #609 片1，等值承接旧用途零视觉差异，换色归片3/片4）
+        val accent: Color,              // 大面积填充/实心图形/开关轨，等值驼色
+        val accentStrong: Color,        // 强调小字/小图标/光标，等值驼色
+        val accentSoft: Color,          // 浅底/胶囊托底，等值蜜桃粉
+        val onAccent: Color,            // accent 填充上前景，等值 onPrimaryButton 现值
+        val surfaceRaised: Color,       // 弹层容器，等值 surface
+        val surfaceMuted: Color,        // 图标托底，等值 iconBackground
+        val selectedWash: Color,        // 选中洗底，等值 surface
+        val aiStrip: Color,             // AI 理由条预备（现无条带消费者），等值 accentSoft
+        val selectedBorder: Color,      // 选中/封面描边，等值蜜桃粉
+        val shadowAccent: Color,        // spot/ambient 阴影基色，等值驼色
+        val primaryGradientStart: Color, // 主按钮渐变起预备（不启用渲染），等值 primaryButton
+        val primaryGradientEnd: Color,   // 主按钮渐变止预备（不启用渲染），等值 primaryButton
+        val addGradientStart: Color,     // 加号渐变起预备（不启用渲染），等值 bottomBarAdd
+        val addGradientEnd: Color,       // 加号渐变止预备（不启用渲染），等值 bottomBarAdd
     )
 
     val lightColors = ColorTokens(
@@ -107,6 +122,20 @@ object WenwenTokens {
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
         weatherCapsuleBackground = Color(0xFFFCE4E9), // 蜜桃粉 38% 叠白，亮暗同值
+        accent = Color(0xFFB98A5E),
+        accentStrong = Color(0xFFB98A5E),
+        accentSoft = Color(0xFFF6B8C6),
+        onAccent = Color(0xFFFFFFFF),
+        surfaceRaised = Color(0xFFF5F5F5),
+        surfaceMuted = Color(0xFFF0F0F0),
+        selectedWash = Color(0xFFF5F5F5),
+        aiStrip = Color(0xFFF6B8C6),
+        selectedBorder = Color(0xFFF6B8C6),
+        shadowAccent = Color(0xFFB98A5E),
+        primaryGradientStart = Color(0xFF000000),
+        primaryGradientEnd = Color(0xFF000000),
+        addGradientStart = Color(0xFFB98A5E),
+        addGradientEnd = Color(0xFFB98A5E),
     )
 
     val darkColors = ColorTokens(
@@ -146,6 +175,20 @@ object WenwenTokens {
         imageBadgeBackground = Color(0x52000000), // 黑 32%
         onImageBadge = Color(0xEBFFFFFF),         // 白 92%
         weatherCapsuleBackground = Color(0xFFFCE4E9), // 暗色胶囊底仍浅粉，驼棕线两版一致
+        accent = Color(0xFFB98A5E),
+        accentStrong = Color(0xFFB98A5E),
+        accentSoft = Color(0xFFF2A7B8),
+        onAccent = Color(0xFF100E0C),
+        surfaceRaised = Color(0xFF1E1A16),
+        surfaceMuted = Color(0xFF2A241E),
+        selectedWash = Color(0xFF1E1A16),
+        aiStrip = Color(0xFFF2A7B8),
+        selectedBorder = Color(0xFFF2A7B8),
+        shadowAccent = Color(0xFFB98A5E),
+        primaryGradientStart = Color(0xFFF0E6D6),
+        primaryGradientEnd = Color(0xFFF0E6D6),
+        addGradientStart = Color(0xFFB98A5E),
+        addGradientEnd = Color(0xFFB98A5E),
     )
 
     // ---------- 字号 ----------

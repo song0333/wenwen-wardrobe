@@ -259,7 +259,7 @@ internal fun SettingsCardRow(
             Icon(
                 painter = painterResource(R.drawable.ic_check),
                 contentDescription = null,
-                tint = colors.accentCamel,
+                tint = colors.accentStrong,
                 modifier = Modifier.size(WenwenTokens.Size.iconLarge),
             )
         } else if (showChevron) {

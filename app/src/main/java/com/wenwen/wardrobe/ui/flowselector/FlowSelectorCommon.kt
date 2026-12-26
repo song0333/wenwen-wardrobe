@@ -211,7 +211,7 @@ internal fun GarmentPlaceholder(modifier: Modifier = Modifier) {
         }
         drawPath(
             path = path,
-            color = colors.accentCamel,
+            color = colors.accentStrong,
             style = Stroke(
                 width = 2.2f,
                 cap = StrokeCap.Round,
@@ -219,7 +219,7 @@ internal fun GarmentPlaceholder(modifier: Modifier = Modifier) {
             ),
         )
         drawLine(
-            color = colors.accentCamel,
+            color = colors.accentStrong,
             start = Offset(w * 0.36f, h * 0.16f),
             end = Offset(w * 0.64f, h * 0.16f),
             strokeWidth = 2.2f,

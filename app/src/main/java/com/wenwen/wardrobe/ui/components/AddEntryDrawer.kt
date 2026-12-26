@@ -181,7 +181,7 @@ fun AddEntryDrawerContent(
                         modifier = Modifier
                             .size(WenwenTokens.Drawer.iconHolderSize)
                             .clip(CircleShape)
-                            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.iconTintBackground)),
+                            .background(colors.accentSoft.copy(alpha = WenwenTokens.Alpha.iconTintBackground)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

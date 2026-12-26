@@ -158,7 +158,7 @@ internal fun FlowPhotoPlaceholder(
         Icon(
             painter = painterResource(R.drawable.ic_dress),
             contentDescription = null,
-            tint = colors.accentCamel,
+            tint = colors.accentStrong,
             modifier = Modifier.size(iconSize.dp),
         )
         if (!label.isNullOrBlank()) {

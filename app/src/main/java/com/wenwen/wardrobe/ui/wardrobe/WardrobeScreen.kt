@@ -1830,7 +1830,7 @@ private fun DrawerSectionTitle(title: String) {
     Text(
         title,
         style = WenwenTokens.Typography.captionStrong,
-        color = colors.accentCamel,
+        color = colors.accentStrong,
         modifier = Modifier.padding(top = WenwenTokens.Spacing.looseGap, bottom = WenwenTokens.Spacing.microGap),
     )
 }
@@ -2029,7 +2029,7 @@ private fun WardrobeItemCell(
                         Icon(
                             painterResource(R.drawable.ic_dress),
                             contentDescription = "${entry.name}照片暂不可用",
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.Size.missingPhotoIconSize),
                         )
                     }
@@ -2255,7 +2255,7 @@ private fun WardrobePendingBanner(pendingCount: Int, onClick: () -> Unit) {
         Icon(
             painterResource(R.drawable.ic_info),
             contentDescription = null,
-            tint = colors.accentCamel,
+            tint = colors.accentStrong,
             modifier = Modifier.size(WenwenTokens.Size.iconMedium),
         )
         Text(

@@ -1315,7 +1315,7 @@ private fun BandItemCard(
                 if (isCurrent) {
                     Modifier.border(
                         WenwenTokens.Match.lockBorderWidth,
-                        if (locked) colors.accentPink else colors.outlineStrong,
+                        if (locked) colors.selectedBorder else colors.outlineStrong,
                         WenwenTokens.Radius.cardSmall,
                     )
                 } else {
@@ -1550,7 +1550,7 @@ private fun MatchLoadingCard() {
             modifier = Modifier
                 .size(WenwenTokens.Size.touchLarge)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
+                .background(colors.surfaceMuted),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

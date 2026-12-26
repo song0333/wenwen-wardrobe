@@ -228,7 +228,7 @@ fun DemoBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
+            .background(colors.accentSoft.copy(alpha = WenwenTokens.Alpha.demoBadgeBackground))
             .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap)
             .semantics { contentDescription = "演示数据" },
     ) {

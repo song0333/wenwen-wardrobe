@@ -314,10 +314,10 @@ fun TopNoticeHost(
                         .shadow(
                             elevation = WenwenTokens.TopNotice.shadowElevation,
                             shape = WenwenTokens.Radius.capsule,
-                            ambientColor = colors.accentCamel.copy(
+                            ambientColor = colors.shadowAccent.copy(
                                 alpha = WenwenTokens.Alpha.cardShadow,
                             ),
-                            spotColor = colors.accentCamel.copy(
+                            spotColor = colors.shadowAccent.copy(
                                 alpha = WenwenTokens.Alpha.cardShadow,
                             ),
                         )

@@ -657,13 +657,13 @@ fun TagParamsSection(
                     if (checkMore > 0) append(" · 请核对 $checkMore 项")
                 },
                 style = WenwenTokens.Typography.caption,
-                color = if (checkMore > 0) colors.accentCamel else colors.textSecondary,
+                color = if (checkMore > 0) colors.accentStrong else colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 if (expanded) "收起" else "展开",
                 style = WenwenTokens.Typography.caption,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
             )
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_right),
@@ -686,7 +686,7 @@ fun TagParamsSection(
                 Text(
                     group,
                     style = WenwenTokens.Typography.captionStrong,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 groupSpecs.forEach { spec ->
@@ -731,13 +731,13 @@ fun TagParamsSection(
                         "适合鞋型通常不适用于${categoryLabel(category!!)}，" +
                             "已有值仍保留 · 请核对",
                         style = WenwenTokens.Typography.caption,
-                        color = colors.accentCamel,
+                        color = colors.accentStrong,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         "清除",
                         style = WenwenTokens.Typography.captionStrong,
-                        color = colors.accentCamel,
+                        color = colors.accentStrong,
                     )
                 }
             }
@@ -770,7 +770,7 @@ fun TagParamsSection(
                 Text(
                     if (showAll) "只看已填" else "显示全部参数",
                     style = WenwenTokens.Typography.captionStrong,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                 )
             }
         }
@@ -819,7 +819,7 @@ private fun ParamRow(
         Text(
             value + if (uncertain) " · 请核对" else "",
             style = WenwenTokens.Typography.body,
-            color = if (uncertain) colors.accentCamel else colors.textPrimary,
+            color = if (uncertain) colors.accentStrong else colors.textPrimary,
             maxLines = 1,
         )
         Icon(
@@ -965,7 +965,7 @@ internal fun ParamOptionSheetContent(
             Text(
                 "最多选择 $maxSelect 个${title.removePrefix("适合")}",
                 style = WenwenTokens.Typography.captionStrong,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
                 modifier = Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
                 },
@@ -1048,7 +1048,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier.fillMaxWidth()
             .height(WenwenTokens.TagParams.optionRowHeight)
             .clip(WenwenTokens.Radius.smallSurface)
-            .background(if (selected) colors.surface else colors.pageBackground)
+            .background(if (selected) colors.selectedWash else colors.pageBackground)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 this.selected = selected
@@ -1062,7 +1062,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
             style = WenwenTokens.Typography.body.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
-            color = if (selected) colors.accentCamel else colors.textPrimary,
+            color = if (selected) colors.accentStrong else colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -1071,7 +1071,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
             Box(
                 Modifier.size(WenwenTokens.TagParams.optionRowSize)
                     .clip(CircleShape)
-                    .background(colors.accentCamel),
+                    .background(colors.accent),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1110,7 +1110,7 @@ private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = WenwenTokens.Typography.body.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.accentCamel),
+                cursorBrush = SolidColor(colors.accentStrong),
                 modifier = Modifier.fillMaxWidth()
                     .semantics { contentDescription = "搜索选项" },
             )
@@ -1190,7 +1190,7 @@ internal fun CategorySubcategorySheetContent(
                         Text(
                             categoryLabel(category),
                             style = WenwenTokens.Typography.captionStrong,
-                            color = colors.accentCamel,
+                            color = colors.accentStrong,
                             modifier = Modifier.padding(top = WenwenTokens.Spacing.cardGap, bottom = WenwenTokens.Spacing.microGap),
                         )
                     }

@@ -598,7 +598,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.accentCamel),
+                cursorBrush = SolidColor(colors.accentStrong),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {}),
                 modifier = Modifier.weight(1f)
@@ -661,7 +661,7 @@ private fun SelectorCard(
                 .background(colors.productCardBackground)
                 .then(
                     if (selected) {
-                        Modifier.border(WenwenTokens.Selector.selectorCardBorder, colors.accentCamel, WenwenTokens.Radius.smallSurface)
+                        Modifier.border(WenwenTokens.Selector.selectorCardBorder, colors.accent, WenwenTokens.Radius.smallSurface)
                     } else {
                         Modifier
                     },
@@ -709,7 +709,7 @@ private fun SelectorCard(
                 Icon(
                     painter = painterResource(R.drawable.ic_check),
                     contentDescription = null,
-                    tint = colors.accentCamel,
+                    tint = colors.accentStrong,
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(WenwenTokens.Spacing.inlineGap).size(WenwenTokens.Selector.selectorCardSize16),
                 )

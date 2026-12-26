@@ -110,7 +110,7 @@ fun PhotoCropRotateContent(
         Modifier
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardMedium)
-            .background(colors.surface)
+            .background(colors.surfaceRaised)
             .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.cardMedium)
             .padding(WenwenTokens.Spacing.contentGap),
     ) {
@@ -199,7 +199,7 @@ fun PhotoCropRotateContent(
                     Icon(
                         painter = painterResource(R.drawable.ic_dress),
                         contentDescription = null,
-                        tint = colors.accentCamel,
+                        tint = colors.accentStrong,
                         modifier = Modifier.size(WenwenTokens.Capture.photoCropRotateContentSize),
                     )
                     Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -247,7 +247,7 @@ fun PhotoCropRotateContent(
             Text(
                 errorText,
                 style = WenwenTokens.Typography.caption,
-                color = colors.accentCamel,
+                color = colors.accentStrong,
                 modifier = Modifier.semantics {
                     contentDescription = errorText
                 },

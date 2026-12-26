@@ -88,7 +88,7 @@ fun MuseAttentionBadge(
     Box(
         modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.accentPink.copy(alpha = WenwenTokens.Alpha.museAttentionBadgeAlpha))
+            .background(colors.accentSoft.copy(alpha = WenwenTokens.Alpha.museAttentionBadgeAlpha))
             .semantics { contentDescription = parts.joinToString("，") }
             .padding(horizontal = WenwenTokens.Spacing.looseGap, vertical = WenwenTokens.Spacing.tinyGap),
     ) {
@@ -141,7 +141,7 @@ fun MuseImportSummaryView(
                     .semantics { contentDescription = secondaryLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(secondaryLabel, style = WenwenTokens.Typography.body, color = colors.accentCamel)
+                Text(secondaryLabel, style = WenwenTokens.Typography.body, color = colors.accentStrong)
             }
         }
     }

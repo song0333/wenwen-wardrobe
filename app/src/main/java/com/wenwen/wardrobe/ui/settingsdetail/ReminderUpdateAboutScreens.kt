@@ -428,7 +428,7 @@ private fun UpdateSourceDialog(
                         Text(
                             if (picked == kind) "●" else "○",
                             style = WenwenTokens.Typography.body,
-                            color = LocalWenwenColors.current.accentCamel,
+                            color = LocalWenwenColors.current.accentStrong,
                         )
                         Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
                         Text(label, style = WenwenTokens.Typography.body)
@@ -452,7 +452,7 @@ private fun UpdateSourceDialog(
                             onValueChange = { prefix = it },
                             singleLine = true,
                             textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accentCamel),
+                            cursorBrush = SolidColor(colors.accentStrong),
                             modifier = Modifier.fillMaxWidth()
                                 .semantics { contentDescription = "自定义更新源前缀" },
                         )
@@ -593,7 +593,7 @@ fun AboutSettingsScreen(
                         }
                     },
                     textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accentCamel),
+                    cursorBrush = SolidColor(colors.accentStrong),
                     modifier = Modifier.fillMaxWidth().height(WenwenTokens.Settings.feedbackInputHeight)
                         .semantics { contentDescription = "反馈内容" },
                 )

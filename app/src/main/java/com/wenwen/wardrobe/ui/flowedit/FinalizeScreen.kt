@@ -425,7 +425,7 @@ private fun FinalizeContent(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            tint = colors.accentCamel,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(WenwenTokens.Finalize.checkIconSize),
                         )
                     }
@@ -480,7 +480,7 @@ private fun FinalizeContent(
                 Text(
                     "误确认纠正",
                     style = WenwenTokens.Typography.captionStrong,
-                    color = colors.accentCamel,
+                    color = colors.accentStrong,
                 )
             }
         }
