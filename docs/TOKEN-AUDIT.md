@@ -64,3 +64,11 @@ Theme 映射 error=danger；对页面底/卡面对比度亮 6.54/6.00、
 新代码裸 dp/sp/alpha（例外口径外）由 token-audit.py 判失败；
 离群改值（5/7/9/13dp 等同值入令牌者）不在本片改值，留改值清单
 单独 PR 附设计依据与亮暗截图。
+2026-12-26 #578 片4 收尾：删除零调用 tabSelectedCapsule，
+bottomBarShadow 补 DESIGN-TOKENS.md 表行；4 处颜色等值判暗色
+（FanMenu/MatchScreen 比 surface、ShuffleScreen/StyleScreen 比
+整组）改 LocalWenwenDarkTheme，token-audit 新增等值判亮暗拦截；
+固定亮暗直引余 20 处逐处分类登记（照片/相机/全屏/图示/固定
+前景，见 SEMANTIC-TOKEN-GAPS.md 收尾表），tint 75 处裁决不新增
+icon 语义。四片收口后借名清零：描边借名 0、colorScheme 直引 0、
+原始颜色主题外 0、零调用颜色档 0。

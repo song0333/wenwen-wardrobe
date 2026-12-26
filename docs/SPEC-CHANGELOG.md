@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-26 语义层片4收尾：删零调用档、暗色判定与固定亮暗登记（Issue #578）
+
+- 改了什么：删除零调用颜色档 tabSelectedCapsule（字段、亮暗取值、DESIGN-TOKENS 表行，颜色语义 37 档减为 36 档且零调用档清零）；bottomBarShadow 补 DESIGN-TOKENS 颜色表行（亮黑 5%、暗黑 6%）；4 处颜色等值判暗色改 LocalWenwenDarkTheme（FanMenu/MatchScreen 原比 surface、ShuffleScreen/StyleScreen 原比整组 colors），token-audit 新增等值判亮暗拦截加自测；固定亮暗直引余 20 处逐处分类登记进 SEMANTIC-TOKEN-GAPS 收尾表（相机预览固定暗 4、全屏结果固定暗 2、图示固定亮色板 6、粉底固定深色前景 3、图片上固定白前景 3、主按钮固定白字 2），tint 75 处裁决不新增 icon 语义登记结论；借名清零全量重数写入清单（描边借名 0、colorScheme 直引 0、原始颜色主题外 0、等值判暗 0）。AGENT-RULES/TOKEN-AUDIT 同步，镜像逐字一致；今日页指纹在截图零差异证明后刷新。
+- 为什么改：#578 四片收尾，用户 2026-12-26 改判 1.0 前做完；零调用档与文档缺行是清单观察项，等值判暗在令牌改值时会静默失效，固定亮暗须逐处登记防误改。
+- 影响页面：搭配 FanMenu/Match、洗牌卡面、风格总结卡暗色判定来源替换，主题提供值不变、零视觉差异；截图基准不重录，CI Screenshot tests 零阈值逐张把关（亮暗双份在集内）。
+- 谁确认：用户 2026-12-26 改判 1.0 前四片串行合入不发版；codex 协调裁决加绑最终 head 终审。
+- 关联 PR：本 PR（Closes #578、Refs #575，不关闭母项原因：母项待协调线核对三子项后手动关闭）。合入不发版。
+
 ## 2026-12-26 语义层片3：danger 错误色语义（Issue #578）
 
 - 改了什么：新增颜色语义 danger，亮 #B3261E、暗 #F2B8B5，等值承接迁移前 MaterialTheme.colorScheme.error 实际渲染值（tona 探针实测当前 Compose BOM lightColorScheme/darkColorScheme 默认 error，非旧基线 #BA1A1A/#FFB4AB）；EditItemScreen 4 处、WardrobeLongPressPreview 2 处、WardrobeScreen 1 处删除类危险动作文字迁 colors.danger，三文件 MaterialTheme 导入随之删除；Theme 亮暗 colorScheme 映射 error=danger，弹层等 M3 组件错误色与令牌同源，errorContainer/onError 等角色不扩。对比度核查：对页面底/卡面亮 6.54/6.00、暗 11.28/10.13，均不低于 4.5:1，TokenTest 断言精确值与对比度，MaterialThemeScreenTest 断言 scheme.error 等于 danger。token-audit colorScheme 全禁（含 error），color_scheme_error 例外退役，自测同步；DESIGN-TOKENS/AGENT-RULES/TOKEN-AUDIT/SEMANTIC-TOKEN-GAPS 同步，镜像逐字一致；今日页指纹在截图零差异证明后刷新。

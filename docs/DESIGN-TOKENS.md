@@ -27,6 +27,7 @@
 | photoBackdrop | 商品小图衬底 | #F5F5F5 | #EFE7DA | 宽高不超过 72dp 的小图框托住白色衣服，不用于大卡整行主图 |
 | bottomBarGlass | 底栏毛玻璃底 | #FFFFFF 80% | #3A3129 80% | D2 悬浮底栏半透明底，暗色不黑 |
 | bottomBarBorder | 底栏边框 | #111111 10% | #F3EDE4 20% | 悬浮底栏细边框 |
+| bottomBarShadow | 底栏阴影 | #000000 5% | #000000 6% | 悬浮底栏手工阴影（Issue #145/#551，#578 片4 补表行） |
 | bottomBarUnselected | 底栏未选中 | #6E6E6E | #D3C2AC | 未选中图标文字，暗色浅驼不虚 |
 | bottomBarPill | 底栏药丸 | #B98A5E 12% | #F2A7B8 20% | 滑动药丸托底，亮驼棕暗蜜桃 |
 | bottomBarPillPressed | 底栏药丸按下 | #B98A5E 18% | #F2A7B8 26% | 按下态透明度加深一档 |
@@ -38,7 +39,6 @@
 | chipSelected / onChipSelected | 分类胶囊选中底/字 | #000000 / #FFFFFF | #F0E6D6 / #100E0C | 分类和状态选中 |
 | stateSelected / onStateSelected | 状态胶囊选中底/字 | #000000 / #FFFFFF | #B98A5E / #100E0C | 单品四态选中 |
 | imageBadgeBackground / onImageBadge | 图片胶囊底/字 | #000000 32% / #FFFFFF 92% | #000000 32% / #FFFFFF 92% | 图片上页码与左右滑提示胶囊，亮暗同值（Issue #137 新增） |
-| tabSelectedCapsule | 旧 Tab 选中胶囊 | #F0F0F0 | #B98A5E | 后期主题形态一兼容，现版 D2 不使用 |
 | weatherCapsuleBackground | 天气胶囊底 | #FCE4E9 | #FCE4E9 | 今日天气胶囊浅粉底亮暗同值，驼棕线两版一致（Issue #401） |
 
 照片不随模式变暗。界面低饱和，颜色留给衣服。正文和次级文字对比度不低于 4.5:1，自动检查。
