@@ -810,14 +810,17 @@ private fun SlotBand(
             it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
             controller.itemOf(MatchSlot.TOP) != null
     }
+    // 无历史附加件时配饰带按无候选呈现（Issue #597）：空态文案
+    // 「还没有配饰」，不落「不穿」页；有历史件保留候选预览。
+    val displayOptions = if (slot == MatchSlot.ACCESSORY && item == null) {
+        emptyList()
+    } else {
+        options
+    }
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
-        options.isEmpty() -> listOf(BandPage.Empty)
-        // 无历史附加件时配饰带只剩空态页（Issue #597）：不展示包候选页，
-        // 选中页不落到「不穿」页；有历史件时保留候选预览与横滑弹回，
-        // 片1 基准不变，片2 整带去掉。
-        slot == MatchSlot.ACCESSORY && item == null -> listOf(BandPage.Empty)
-        else -> options.map { BandPage.Item(it) } + BandPage.Empty
+        displayOptions.isEmpty() -> listOf(BandPage.Empty)
+        else -> displayOptions.map { BandPage.Item(it) } + BandPage.Empty
     }
     val selectedIndex = when {
         item != null -> pages.indexOfFirst {
@@ -1184,7 +1187,7 @@ private fun SlotBand(
                     notApplicable -> "连衣裙已覆盖，不适用"
                     item != null -> item.name
                     explicitEmpty -> "已留空 · 不穿"
-                    options.isEmpty() -> "还没有${slot.label}"
+                    displayOptions.isEmpty() -> "还没有${slot.label}"
                     else -> "未选择"
                 },
                 style = WenwenTokens.Typography.caption
@@ -1206,7 +1209,7 @@ private fun SlotBand(
             locked = locked,
             explicitEmpty = explicitEmpty,
             notApplicable = notApplicable,
-            hasOptions = options.isNotEmpty(),
+            hasOptions = displayOptions.isNotEmpty(),
             isDemo = isDemo,
             saving = saving,
             photoFileFor = photoFileFor,
