@@ -251,7 +251,7 @@ fun StatusBadge(label: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(WenwenTokens.Radius.capsule)
-            .background(colors.iconBackground)
+            .background(colors.surfaceMuted)
             .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
     ) {
         Text(label, style = WenwenTokens.Typography.label, color = colors.textSecondary)

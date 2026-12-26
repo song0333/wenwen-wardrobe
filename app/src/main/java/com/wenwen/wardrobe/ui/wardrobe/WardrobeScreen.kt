@@ -1091,7 +1091,7 @@ private fun WardrobeSearchFlightShell(
                 ),
             )
             .background(
-                colors.iconBackground.copy(
+                colors.surfaceMuted.copy(
                     alpha = wardrobeSearchBackgroundAlpha(
                         progress,
                         WenwenTokens.Alpha.searchCapsuleBackground,
@@ -1429,7 +1429,7 @@ private fun WardrobeSearchAndFilters(
                                         WenwenTokens.Wardrobe.searchCapsuleRadius,
                                     ),
                                 ).background(
-                                    colors.iconBackground.copy(
+                                    colors.surfaceMuted.copy(
                                         alpha = WenwenTokens.Alpha
                                             .searchCapsuleBackground,
                                     ),
@@ -2362,7 +2362,7 @@ private fun WardrobeWarningBar(warning: String, canRetry: Boolean, onRetry: () -
         modifier = Modifier
             .fillMaxWidth()
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(colors.iconBackground)
+            .background(colors.surfaceMuted)
             .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.compactGap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),

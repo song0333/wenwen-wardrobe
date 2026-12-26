@@ -64,20 +64,35 @@ hits, ex = m.color_scan("ui/x/X.kt", "tint = Color.Unspecified")
 assert not hits and ex["color_unspecified"] == 1, (hits, ex)
 # 描边借名拦截（#578 片2）
 border_samples = [
-    ("Modifier.border(1.dp, colors.iconBackground, shape)", "ui/x/X.kt", 1),
     ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/x/X.kt", 1),
-    ("border = BorderStroke(1.dp, colors.iconBackground)", "ui/x/X.kt", 1),
     ("HorizontalDivider(color = colors.bottomBarBorder)", "ui/x/X.kt", 1),
-    ("Modifier.border(\n 1.dp,\n if (x) colors.accentPink else colors.iconBackground)", "ui/x/X.kt", 1),
+    ("Modifier.border(\n 1.dp,\n if (x) colors.accent else colors.surfaceMuted)", "ui/x/X.kt", 0),
     ("Modifier.border(1.dp, colors.outlineStrong, shape)", "ui/x/X.kt", 0),
     ("Modifier.border(1.dp, colors.outlineSubtle, shape)", "ui/x/X.kt", 0),
-    ("Modifier.background(colors.iconBackground)", "ui/x/X.kt", 0),
+    ("Modifier.background(colors.surfaceMuted)", "ui/x/X.kt", 0),
     ("Modifier.border(1.dp, if (solid) colors.bottomBarSolidBorder else colors.bottomBarBorder, shape,)", "ui/components/WenwenBottomBar.kt", 0),
     ("Modifier.border(1.dp, colors.bottomBarBorder, shape)", "ui/components/WenwenBottomBar.kt", 1),
     ("Modifier.border(1.dp, if (solid) colors.bottomBarSolidBorder else colors.bottomBarBorder, shape,)\nModifier.border(1.dp, if (solid) colors.bottomBarSolidBorder else colors.bottomBarBorder, shape,)", "ui/components/WenwenBottomBar.kt", 1),
-    ("// Modifier.border(1.dp, colors.iconBackground)", "ui/x/X.kt", 0),
+    ("// Modifier.border(1.dp, colors.bottomBarBorder)", "ui/x/X.kt", 0),
 ]
 for src, rel, want in border_samples:
     hits = m.border_scan(rel, src)
+    assert len(hits) == want, (src, hits)
+# 旧名回潮与 accent 小字拦截（#614 片6）
+for name in m.LEGACY_NAMES:
+    hits = m.legacy_scan("ui/x/X.kt", f"val c = colors.{name}")
+    assert len(hits) == 1, (name, hits)
+assert not m.legacy_scan("ui/x/X.kt", "// accentPink 只在注释")
+assert not m.legacy_scan("ui/x/X.kt", 'val s = "iconBackground"')
+accent_samples = [
+    ('Text("x", color = colors.accent)', "ui/x/X.kt", 1),
+    ('Text("x", color = colors.accentStrong)', "ui/x/X.kt", 0),
+    ('Text("x", color = colors.textPrimary, modifier = Modifier.background(colors.accent))', "ui/x/X.kt", 0),
+    ('Text("解锁", color = colors.accent)', "ui/flowselector/ItemSelectorScreen.kt", 1),
+    ('Text(if (locked) "解锁" else "锁定", color = colors.accent)', "ui/flowselector/ItemSelectorScreen.kt", 0),
+    ('Text(if (locked) "解锁" else "锁定", color = colors.accent)\nText(if (locked) "解锁" else "锁定", color = colors.accent)', "ui/flowselector/ItemSelectorScreen.kt", 1),
+]
+for src, rel, want in accent_samples:
+    hits = m.accent_text_scan(rel, src)
     assert len(hits) == want, (src, hits)
 print("test-token-audit PASS", exempt)

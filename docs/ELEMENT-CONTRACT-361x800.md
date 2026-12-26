@@ -52,7 +52,7 @@
 | x / y / w / h | 契约坐标系 361x800 内的左上角坐标和宽高，单位 dp |
 | 字号/行高 | 文字元素写字号 sp 和行高 sp，并注明衬线或无衬线、字重；非文字元素写不适用 |
 | 图标本体 | 图标元素写图标本体宽高 dp 和线宽，托底另写托底宽高和圆角；非图标元素写不适用 |
-| 颜色令牌 | 只写 `DesignTokens.kt` 里的令牌名，如 `pageBackground`、`textPrimary`、`accentPink`；写死色值退回 |
+| 颜色令牌 | 只写 `DesignTokens.kt` 里的令牌名，如 `pageBackground`、`textPrimary`、`accent`；写死色值退回 |
 | 容差 | 统一 1dp；保留差异行写明依据后容差写不适用 |
 | 底栏单验 | 底栏元素写「是，单列」；其余元素写「否」 |
 | 状态 | 已定版、保留差异、超差待裁决、待量测、待实现，五选一 |
@@ -110,7 +110,7 @@
 | 中间加号 | 56x56dp 圆钮，x 中心 180.5dp，顶边 y 716dp（高出栏体顶边 724dp 共 8dp） | 令牌 `BottomBar.addButtonSize`、`addButtonProtrusion`；加号本体 24dp，待确认粉点 10dp 在圆钮右上 |
 | 药丸颜色 | 亮驼棕 12%/按下 18%，暗蜜桃 20%/按下 26% | 令牌 `bottomBarPill`、`bottomBarPillPressed` |
 | 内容底部留白 | 92dp | 令牌 `BottomBar.contentBottomPadding`，内容安全底边 y 不超过 708 |
-| 颜色令牌 | `bottomBarGlass`、`bottomBarBorder`、`bottomBarUnselected`、`bottomBarAdd`、`onBottomBarAdd`、`bottomBarAddBorder`、`accentPink` | 亮暗各一份令牌值，表里只写令牌名 |
+| 颜色令牌 | `bottomBarGlass`、`bottomBarBorder`、`bottomBarUnselected`、`bottomBarAdd`、`onBottomBarAdd`、`bottomBarAddBorder`、`accent` | 亮暗各一份令牌值，表里只写令牌名 |
 
 底栏单验规则：逐项量、逐项判，容差 1dp；不计入页面元素差，不进量测脚本退出码；设计图平底栏与 D2 的形态差是保留差异，依据是 D2 定版决定，逐条写，不许摊进页面差掩盖页面超差。无底栏的页面在契约表底栏行写不适用，并注明该页无底栏。
 
@@ -133,10 +133,10 @@
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01 今日 | 一级 Header（标题加日期） | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 headerPrimarySubtitle 11.5/15sp 带粉点 | 不适用 | textPrimary、textSecondary、accentPink | 1dp | 否 | Issue #521 | 根页无返回箭头 |
+| 01 今日 | 一级 Header（标题加日期） | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 headerPrimarySubtitle 11.5/15sp 带粉点 | 不适用 | textPrimary、textSecondary、accent | 1dp | 否 | Issue #521 | 根页无返回箭头 |
 | 01 今日 | 天气图标胶囊热区 | 右对齐 | Header 内居中 | 44 | 48 | 无文字，TalkBack 查看天气 | 生成位图图标 24 | weatherCapsuleBackground 浅粉亮暗同值、驼棕线、蜜桃粉点 | 1dp | 否 | Issue #401 | 视觉胶囊高 40、距右 16 |
 | 01 今日 | 洗牌主卡（hero 加单品条） | 16 | 72 | 329 | 约 489 | 单品名 labelLine | 喜欢圆钮 28 | surface、pageBackground | 1dp | 否 | Issue #521 | hero 宽 309、宽高比 0.85 高约 363，单品条图高 70 |
-| 01 今日 | 玻璃浮岛三按钮 | 16 | 约 577 | 329 | 80 | 试穿 labelLarge 15sp 半粗 | skip/like 22 | surface 0.92、iconBackground、primaryButton、accentPink | 1dp | 否 | Issue #536 | 跳过/喜欢圆钮 52、试穿胶囊 170x64、岛内距 12/8、间距 12、圆角 40 |
+| 01 今日 | 玻璃浮岛三按钮 | 16 | 约 577 | 329 | 80 | 试穿 labelLarge 15sp 半粗 | skip/like 22 | surface 0.92、surfaceMuted、primaryButton、accent | 1dp | 否 | Issue #536 | 跳过/喜欢圆钮 52、试穿胶囊 170x64、岛内距 12/8、间距 12、圆角 40 |
 | 01 今日 | 状态浮层（浮岛上方） | 居中 | 约 533 | 自适应 | 约 36 | labelLine 13sp | 不适用 | primaryButton、onPrimaryButton | 1dp | 否 | Issue #536 | 左右滑小字已删不补；浮层底距浮岛顶 8，错误停留 4000ms |
 | 01 今日 | 底栏 | 16 | 724 | 329 | 64 | 标签待量测 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 已定版 | DesignTokens.kt BottomBar 令牌锚底重算 |
 
@@ -146,7 +146,7 @@
 
 口径：过渡期共同窗口 361x800，顶边 (0, 0) 对齐；设计图来源坐标 361x812（内屏裁剪 x 106 到 982、y 190 到 2160，共 876x1970px，换算 dp = px × 361 / 876），底部 12dp 在共同窗口外单列，不计页面差。实现截图视口 361x800。数值表由 `scripts/measure-elements.py docs/pr-evidence/wardrobe-elements-361x800.json` 生成并已进 CI Screenshot tests job，脚本退出码 0，页面元素 10 个判定字段全部在 1dp 内。原整页下移约 11dp 的来源是网格顶部内边距 14dp 与设计顶边口径不一致，已改 3dp 并补安全区避让；顶栏圆钮视觉位置改贴右上角，44x48dp 触摸盒向内重叠，不再把视觉圆钮推离。入口行排在首屏九件之后，十二件演示数据不减，第一行底边 718dp 在底栏顶 724dp 上方，首屏可见。字形宽高与字号不是同一个量，量测脚本用 check_fields 只判定字形位置 x/y，宽高展示作参考，不写成字号通过。
 
-下表 x、y、w、h 记实现实测值，设计值和差值见数值清单。颜色令牌按实现代码登记：页底 `pageBackground`、搜索框和入口托底 `surface`/`iconBackground`、标题 `textPrimary`、副标题 `textSecondary`、选中胶囊 `chipSelected`/`onChipSelected`、图卡 `productCardBackground`。
+下表 x、y、w、h 记实现实测值，设计值和差值见数值清单。颜色令牌按实现代码登记：页底 `pageBackground`、搜索框和入口托底 `surface`/`surfaceMuted`、标题 `textPrimary`、副标题 `textSecondary`、选中胶囊 `chipSelected`/`onChipSelected`、图卡 `productCardBackground`。
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -154,15 +154,15 @@
 | 02 衣橱 | 一级 Header 标题 | 16 | 8 | 329 | 56（总高 64） | headerPrimaryTitle 24/30sp 衬线 SemiBold | 不适用 | textPrimary | 1dp | 否 | Issue #401 | 方案 C，Header 边距 16，搜索与网格边距保留 13，内容顺移 +7dp |
 | 02 衣橱 | 一级 Header 副标题 | 16 | 38 | 329 | 15 | headerPrimarySubtitle 11.5/15sp | 不适用 | textSecondary | 1dp | 否 | Issue #401 | 动态件数文案不变 |
 | 02 衣橱 | 顶栏加号和设置圆钮 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 1dp | 否 | 已删除 | Issue #291 去重，录入走底栏中间加号、设置走设置 Tab；原量测行作历史保留在本行说明 |
-| 02 衣橱 | 搜索加筛选一行（展开态） | 13 | 64 | 335 | 48 | 提示 13sp/17sp，搜索胶囊高 40 全胶囊圆角 20 居中 | 搜索图标 20 左距 16；筛选生成图圆钮本体 27x27，热区 48x48 | iconBackground alpha 0.5、textSecondary | 1dp | 否 | Issue #255 | fluxdo 完整版，头部擦洗区 48，量测见 PR |
-| 02 衣橱 | 双图标收起态 | 252 | 12 | 96 | 48 | 不适用 | 搜索胶囊落位宽 44 高 40、放大镜 24 左距 10；筛选圆钮 27，角标高 16；双热区各 48x48 并排 | iconBackground alpha 0、textPrimary、primaryButton | 1dp | 否 | Issue #255 | 胶囊矩形插值飞入标题行左格，量测见 PR |
+| 02 衣橱 | 搜索加筛选一行（展开态） | 13 | 64 | 335 | 48 | 提示 13sp/17sp，搜索胶囊高 40 全胶囊圆角 20 居中 | 搜索图标 20 左距 16；筛选生成图圆钮本体 27x27，热区 48x48 | surfaceMuted alpha 0.5、textSecondary | 1dp | 否 | Issue #255 | fluxdo 完整版，头部擦洗区 48，量测见 PR |
+| 02 衣橱 | 双图标收起态 | 252 | 12 | 96 | 48 | 不适用 | 搜索胶囊落位宽 44 高 40、放大镜 24 左距 10；筛选圆钮 27，角标高 16；双热区各 48x48 并排 | surfaceMuted alpha 0、textPrimary、primaryButton | 1dp | 否 | Issue #255 | 胶囊矩形插值飞入标题行左格，量测见 PR |
 | 02 衣橱 | 已选胶囊行 | 13 | 126 | 335 | 44 | 13sp/17sp | 胶囊视觉高 30，触摸高 44，清空固定右侧 | chipSelected、onChipSelected | 1dp | 否 | Issue #361 | 有已应用筛选才出现，随网格滚 |
 | 02 衣橱 | 分类胶囊（旧平铺） | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 1dp | 否 | 已删除 | Issue #361 条件进抽屉，旧量测作历史 |
 | 02 衣橱 | 首张商品图卡 | 13 | 166 | 104.3 | 120.6 | 不适用 | 不适用 | productCardBackground | 1dp | 否 | 已定版 | 数值清单，差 +0.2/-0.1/0/-0.1，圆角 16 |
 | 02 衣橱 | 网格列间距 | 不适用 | 不适用 | 11（设计 11.1） | 不适用 | 不适用 | 不适用 | 不适用 | 1dp | 否 | 待量测 | PR #18 清单，差 0.1 |
 | 02 衣橱 | 单品名字形 | 41 | 294 | 50 | 13 | 13sp/16sp Medium | 不适用 | textPrimary | 1dp | 否 | 已定版 | 数值清单，位置差 -1/-0.6，字形宽高参考 |
 | 02 衣橱 | 单品详情字形 | 46 | 312 | 39 | 10 | 11sp/13sp | 不适用 | textSecondary | 1dp | 否 | 已定版 | 数值清单，位置差 -0.6/-0.4，字形宽高参考 |
-| 02 衣橱 | 入口行 | 13 | 668 | 335 | 57 | 标题 14sp/17sp、副标题 11.5sp/14sp | 托底 36，图标 25，箭头 17 | iconBackground、textPrimary、textSecondary | 1dp | 否 | 已定版 | 数值清单，差 +0.2/-0.7/-0.8/+0.2，首屏九件后可见 |
+| 02 衣橱 | 入口行 | 13 | 668 | 335 | 57 | 标题 14sp/17sp、副标题 11.5sp/14sp | 托底 36，图标 25，箭头 17 | surfaceMuted、textPrimary、textSecondary | 1dp | 否 | 已定版 | 数值清单，差 +0.2/-0.7/-0.8/+0.2，首屏九件后可见 |
 | 02 衣橱 | 底栏 | 16 | 724 | 329 | 64 | 标签 11sp（令牌 label） | 22 | bottomBarGlass、bottomBarPill 等，见第四节 | 1dp | 是，单列 | 已定版 | 方案 A 版（Issue #291）：四 Tab 五槽位、药丸 56x52、中间加号 56 凸起 8；D2 形态差为保留差异 |
 
 数值清单（脚本生成，差值 = 实现 - 设计，容差 1dp）：
@@ -200,14 +200,14 @@
 
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 03 搭配 | 一级 Header | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 11.5/15sp「横滑换件，长按选动作」 | AI、洗牌、收藏 24、热区 48x48、间距 8 | textPrimary、textSecondary、accentPink（已收藏） | 1dp | 否 | Issue #520 | 次级三图标，保存收进收藏 |
+| 03 搭配 | 一级 Header | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 11.5/15sp「横滑换件，长按选动作」 | AI、洗牌、收藏 24、热区 48x48、间距 8 | textPrimary、textSecondary、accent（已收藏） | 1dp | 否 | Issue #520 | 次级三图标，保存收进收藏 |
 | 03 搭配 | 首次轻提示 | 16 | 72 | 329 | 18 | 说明 13sp | 不适用 | textSecondary | 1dp | 否 | Issue #520 | 首次长按成功后消失 |
-| 03 搭配 | 部位带标签行 | 16 | 带顶 | 329 | 20 | 部位名正文 15sp 半粗、件名说明 13sp | 锁定标记 16 | textPrimary、textSecondary、accentPink | 1dp | 否 | Issue #520 | 字号三档 |
-| 03 搭配 | 部位带当前卡 | 88 | 标签行下 4 | 184 | 80 | 不适用 | 锁定角标钮 34、锁 22 | garmentBox、accentPink（锁定描边） | 1dp | 否 | Issue #520 | 居中大卡，相邻露边约 61，露边透明度 0.55 |
+| 03 搭配 | 部位带标签行 | 16 | 带顶 | 329 | 20 | 部位名正文 15sp 半粗、件名说明 13sp | 锁定标记 16 | textPrimary、textSecondary、accent | 1dp | 否 | Issue #520 | 字号三档 |
+| 03 搭配 | 部位带当前卡 | 88 | 标签行下 4 | 184 | 80 | 不适用 | 锁定角标钮 34、锁 22 | garmentBox、accent（锁定描边） | 1dp | 否 | Issue #520 | 居中大卡，相邻露边约 61，露边透明度 0.55 |
 | 03 搭配 | 五部位带 | 16 | 98 | 329 | 5 带各 104、带距 6 | 同上 | 同上 | 同上 | 1dp | 否 | Issue #520 | 361x800 五带全露，140% 字体滚动 |
-| 03 搭配 | 扇形菜单 | 锚点钳制不出屏 | 顶部带朝下、其余朝上 | 半径 96 | 动作钮 56 | 说明 13sp | 动作图标 22 | surface、accentPink（高亮）、drawerScrim | 1dp | 否 | Issue #520 | 长按 500ms，死区半径 36 |
+| 03 搭配 | 扇形菜单 | 锚点钳制不出屏 | 顶部带朝下、其余朝上 | 半径 96 | 动作钮 56 | 说明 13sp | 动作图标 22 | surface、accent（高亮）、drawerScrim | 1dp | 否 | Issue #520 | 长按 500ms，死区半径 36 |
 | 03 搭配 | 共几件摘要 | 16 | 主按钮上 | 329 | 18 | 说明 13sp | 不适用 | textSecondary | 1dp | 否 | Issue #520 | 空位部位一句说清 |
-| 03 搭配 | 试穿主按钮 | 16 | 摘要下 8 | 329 | 56 | 正文 15sp 半粗 | 展开图标 16、未查看红点 8 | primaryButton、onPrimaryButton、accentPink | 1dp | 否 | Issue #520 | 底部唯一主按钮，状态变脸 |
+| 03 搭配 | 试穿主按钮 | 16 | 摘要下 8 | 329 | 56 | 正文 15sp 半粗 | 展开图标 16、未查看红点 8 | primaryButton、onPrimaryButton、accent | 1dp | 否 | Issue #520 | 底部唯一主按钮，状态变脸 |
 | 03 搭配 | 底栏 | 16 | 724 | 329 | 64 | 标签待量测 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 已定版 | 令牌锚底重算 |
 
 ### 04 试穿页
@@ -247,10 +247,10 @@
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 06 录入 | 二级 Header | 16 | 8 | 329 | 44（顶栏 52） | 标题 17sp/22 衬线 SemiBold，副题 10.5sp/14 | 返回/更多 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 设计图 06 像素扫描，标题字形 y36.5-52.5 |
-| 06 录入 | 进度卡 | 10 | 98 | 341 | 134 | 件数 titleSmall 17sp/22 衬线，说明 caption 13sp | 衣架 24，托底 40 圆 | surface、iconBackground、accentCamel、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计 x6 左偏 4dp、边距与令牌 pageMargin 20 差 -10，标注版已登记 |
-| 06 录入 | 四宫格入口 | 10 | 254 | 164.5 | 199 | 标题 19sp/24 衬线 SemiBold，说明 caption 13sp/19 | 本体 30，托底 58 圆，箭头 16 | settingsCardSurface、iconBackground、accentCamel、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计卡宽 156.5 差 +8、圆角设计约 12/令牌 20/实现 16；扫描框/人像相机/剪贴板图标缺素材，暂用共享集 camera/dress/check 待确认补齐 |
+| 06 录入 | 进度卡 | 10 | 98 | 341 | 134 | 件数 titleSmall 17sp/22 衬线，说明 caption 13sp | 衣架 24，托底 40 圆 | surface、surfaceMuted、accentStrong、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计 x6 左偏 4dp、边距与令牌 pageMargin 20 差 -10，标注版已登记 |
+| 06 录入 | 四宫格入口 | 10 | 254 | 164.5 | 199 | 标题 19sp/24 衬线 SemiBold，说明 caption 13sp/19 | 本体 30，托底 58 圆，箭头 16 | settingsCardSurface、surfaceMuted、accentStrong、textPrimary、textSecondary | 1dp | 否 | 超差待裁决 | 设计卡宽 156.5 差 +8、圆角设计约 12/令牌 20/实现 16；扫描框/人像相机/剪贴板图标缺素材，暂用共享集 camera/dress/check 待确认补齐 |
 | 06 录入 | 主按钮 | 10 | 690 | 341 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 高按令牌 56，图面 50.5，标注版口径 56 |
-| 06 录入 | 按钮下说明 | 93 | 760 | 175 | 16 | caption 13sp/16 | sparkle 14 | accentPink、textSecondary | 1dp | 否 | 已定版 | 字形宽高不等于字号，按配置判定 |
+| 06 录入 | 按钮下说明 | 93 | 760 | 175 | 16 | caption 13sp/16 | sparkle 14 | accent、textSecondary | 1dp | 否 | 已定版 | 字形宽高不等于字号，按配置判定 |
 | 06 录入 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏，路由 showsBottomBar=false |
 
 ### 07 周计划页（已退役，历史契约不再验收）
@@ -260,8 +260,8 @@
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 07 周计划 | 标题区 | 7 | 24 | 347 | 50 | 标题 titleLarge 28sp/34 衬线，副标题 caption 13sp/16 | 日历 22，圆钮 38 触摸 44 | textPrimary、textSecondary、settingsCardSurface | 1dp | 否 | 已定版 | 设计图 07 像素扫描；日历用共享集 today 形状差登记 |
-| 07 周计划 | 日期条 | 7 | 103 | 347 | 62 | 周几 17sp/21，日期 body 15sp/19 | 今天粉点 5 | chipSelected、onChipSelected、accentPink | 1dp | 否 | 已定版 | 选中块 45x53 圆角 12，标注版登记 |
-| 07 周计划 | 计划卡 | 7 | 183 | 347 | 98 | 周几 19sp/24 SemiBold，搭配名 caption 13sp/18，状态 caption 13sp | 缩略图 76x78 两件拼图 | surface、productCardBackground、iconBackground、chipSelected | 1dp | 否 | 超差待裁决 | 设计边距约 3.5、令牌 20、实现 7；卡距 8 对令牌 12 |
+| 07 周计划 | 日期条 | 7 | 103 | 347 | 62 | 周几 17sp/21，日期 body 15sp/19 | 今天粉点 5 | chipSelected、onChipSelected、accent | 1dp | 否 | 已定版 | 选中块 45x53 圆角 12，标注版登记 |
+| 07 周计划 | 计划卡 | 7 | 183 | 347 | 98 | 周几 19sp/24 SemiBold，搭配名 caption 13sp/18，状态 caption 13sp | 缩略图 76x78 两件拼图 | surface、productCardBackground、surfaceMuted、chipSelected | 1dp | 否 | 超差待裁决 | 设计边距约 3.5、令牌 20、实现 7；卡距 8 对令牌 12 |
 | 07 周计划 | 未安排虚线卡 | 14 | 611 | 76 | 80 | 周几 19sp/24，说明 caption 13sp/18 | plus 22 | surface、bottomBarBorder、textSecondary | 1dp | 否 | 已定版 | 虚线框加号 |
 | 07 周计划 | 主按钮 | 7 | 713 | 347 | 56 | body 15sp/20 SemiBold，说明 caption 13sp/16 | 箭头 18 | primaryButton、onPrimaryButton、textSecondary | 1dp | 否 | 已定版 | 高令牌 56 |
 | 07 周计划 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏，路由 showsBottomBar=false |
@@ -273,7 +273,7 @@
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 08 单品详情 | 二级 Header | 16 | 8 | 329 | 44（顶栏 52） | 标题 17sp/22 SemiBold | 返回/更多 22，触摸 44 | textPrimary | 1dp | 否 | 已定版 | 设计图 08 像素扫描 |
-| 08 单品详情 | 大图卡 | 20 | 52 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accentPink | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
+| 08 单品详情 | 大图卡 | 20 | 52 | 321 | 282 | 角标 caption 13sp/17 | ai-sparkle 13、like 20 圆钮 36 | productCardBackground、accent | 1dp | 否 | 已定版 | 用户裁决2026-12-18边距按令牌20（设计图左右各17相等，生图偏差）；大图Fit完整显示；照片不随暗色变暗 |
 | 08 单品详情 | 常搭组合 | 20 | 443 | 321 | 124 | 标题 17sp/23，标签 caption 13sp/17 | 两件拼图卡 154.5x110 | productCardBackground、textPrimary | 1dp | 否 | 已定版 | 无组合空状态文案；卡像素 y441-548、标签在其下 |
 | 08 单品详情 | 主按钮 | 20 | 581 | 321 | 56 | body 15sp/20 SemiBold | 箭头 18 | primaryButton、onPrimaryButton | 1dp | 否 | 已定版 | 默认锁定本件进搭配 |
 | 08 单品详情 | 次级动作 | 20 | 637 | 321 | 44 | caption 13sp/17 | edit 18、plus 18 | textPrimary | 1dp | 否 | 缺素材登记 | 记录穿着设计日历加号不在共享集，暂用 plus |
@@ -336,10 +336,10 @@
 | 13 我的风格 | 页边距 | 13 | 不适用 | 335 | 不适用 | 不适用 | 不适用 | pageBackground | 1dp | 否 | 保留差异 | 设计图扫描约13，与令牌20差-7，数值清单 |
 | 13 我的风格 | 标题字形 | 141 | 9 | 80 | 24 | 20sp/24sp 衬线 SemiBold | 不适用 | textPrimary | 1dp | 否 | 已定版 | 数值清单，位置差0/0，字形宽高参考 |
 | 13 我的风格 | 副标题 | 待量测 | 36 | 待量测 | 14 | 11sp/14sp | 不适用 | textSecondary | 1dp | 否 | 待量测 | 设计图字形y36.5，实现行高14 |
-| 13 我的风格 | 风格标签选中 | 13 | 129 | 79 | 36 | 15sp/18sp | check 16 | accentPink/textPrimary | 1dp | 否 | 已定版 | 数值清单，差0/-1/0 |
-| 13 我的风格 | 风格标签未选 | 192 | 129 | 59 | 36 | 15sp/18sp | 不适用 | pageBackground/textSecondary | 1dp | 否 | 已定版 | 数值清单，描边 iconBackground |
+| 13 我的风格 | 风格标签选中 | 13 | 129 | 79 | 36 | 15sp/18sp | check 16 | accent/textPrimary | 1dp | 否 | 已定版 | 数值清单，差0/-1/0 |
+| 13 我的风格 | 风格标签未选 | 192 | 129 | 59 | 36 | 15sp/18sp | 不适用 | pageBackground/textSecondary | 1dp | 否 | 已定版 | 数值清单，描边 surfaceMuted |
 | 13 我的风格 | 常穿颜色色块 | 13 | 294 | 54 | 54 | 名称13sp/16sp | 不适用 | 令牌映射色块加名称文字 | 1dp | 否 | 保留差异 | 扫描h56含描边，差-2登记 |
-| 13 我的风格 | 品类占比条 | 62 | 472 | 237 | 4 | 15sp/18sp | 不适用 | accentPink/iconBackground | 1dp | 否 | 已定版 | 数值清单，条长与百分比一致 |
+| 13 我的风格 | 品类占比条 | 62 | 472 | 237 | 4 | 15sp/18sp | 不适用 | accent/surfaceMuted | 1dp | 否 | 已定版 | 数值清单，条长与百分比一致 |
 | 13 我的风格 | AI 风格总结卡 | 13 | 611 | 335 | 174 | 标题17.5sp/22sp，正文14sp/20sp | ai-sparkle 20 | settingsSegmentTrack/settingsCardSurface | 1dp | 否 | 已定版 | 数值清单，大卡圆角24 |
 | 13 我的风格 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 保留差异 | 二级页无底栏，不适用 |
 
@@ -375,10 +375,10 @@
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 16 录入过程 | 标题区 | 20 | 20 | 321 | 58 | 标题 19sp/24 衬线 SemiBold，副题 10.5sp/14 | chevron-left 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | FLOW 契约标题 y34/副题 y64 中心口径 |
-| 16 录入过程 | 取景框 | 20 | 92 | 321 | 378 | micro 9.5sp | dress 64 占位 | darkColors.surface、darkColors.productCardBackground、accentCamel | 1dp | 否 | 缺素材登记 | 设计衣架线稿不在共享集，暂用 dress 语义图标；取景框亮暗都深色 |
+| 16 录入过程 | 取景框 | 20 | 92 | 321 | 378 | micro 9.5sp | dress 64 占位 | darkColors.surface、darkColors.productCardBackground、accentStrong | 1dp | 否 | 缺素材登记 | 设计衣架线稿不在共享集，暂用 dress 语义图标；取景框亮暗都深色 |
 | 16 录入过程 | 已拍计数 | 20 | 483 | 321 | 16 | caption 13sp | 无 | textSecondary | 1dp | 否 | 已定版 | 设计字形 y490-500 |
-| 16 录入过程 | 缩略图行 | 20 | 512 | 321 | 80 | micro 9.5sp | dress 40，移除触摸 44 | darkColors.productCardBackground、surface、iconBackground | 1dp | 否 | 已定版 | 三件加添加格，识别中占位 |
-| 16 录入过程 | 快门行 | 20 | 620 | 321 | 56 | body 15sp | 快门 56，粉芯 40 | accentPink、textPrimary | 1dp | 否 | 超差待裁决 | 标注版写快门 72dp，FLOW 契约 56dp，实现按契约；闪光图标缺素材用文字 |
+| 16 录入过程 | 缩略图行 | 20 | 512 | 321 | 80 | micro 9.5sp | dress 40，移除触摸 44 | darkColors.productCardBackground、surface、surfaceMuted | 1dp | 否 | 已定版 | 三件加添加格，识别中占位 |
+| 16 录入过程 | 快门行 | 20 | 620 | 321 | 56 | body 15sp | 快门 56，粉芯 40 | accent、textPrimary | 1dp | 否 | 超差待裁决 | 标注版写快门 72dp，FLOW 契约 56dp，实现按契约；闪光图标缺素材用文字 |
 | 16 录入过程 | 主按钮 | 20 | 700 | 321 | 52 | body 15sp SemiBold | 无 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 高 52 圆角 26 按 FLOW 契约，共享令牌 56 |
 | 16 录入过程 | 底栏 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 不适用 | 是，单列 | 已定版 | 二级页无底栏，路由 showsBottomBar=false |
 
@@ -389,9 +389,9 @@
 | 页 | 元素 | x | y | w | h | 字号/行高 | 图标本体 | 颜色令牌 | 容差 | 底栏单验 | 状态 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 17 待确认 | 标题区 | 20 | 20 | 321 | 58 | 标题 19sp/24 衬线 SemiBold，副题 10.5sp/14 | chevron-left 22，触摸 44 | textPrimary、textSecondary | 1dp | 否 | 已定版 | 同 16 |
-| 17 待确认 | 照片卡 | 20 | 92 | 130 | 170 | micro 9.5sp | dress 56 占位 | darkColors.productCardBackground、accentCamel | 1dp | 否 | 缺素材登记 | 照片卡亮暗都浅米底，不随暗色变暗 |
-| 17 待确认 | AI 摘要 | 166 | 92 | 175 | 170 | caption 13sp，titleSmall 17sp SemiBold | 无 | accentCamel、textPrimary、textSecondary | 1dp | 否 | 缺素材登记 | 重拍/裁剪旋转图标缺素材用文字胶囊 |
-| 17 待确认 | 品类行 | 20 | 306 | 321 | 56 | caption 13sp 标签，body 15sp Medium 值 | chevron-right 18，触摸 56 | surface、iconBackground、textPrimary | 1dp | 否 | 已定版 | 字段 y282 起，必填三项之一（品类含子品类、名称、季节） |
+| 17 待确认 | 照片卡 | 20 | 92 | 130 | 170 | micro 9.5sp | dress 56 占位 | darkColors.productCardBackground、accentStrong | 1dp | 否 | 缺素材登记 | 照片卡亮暗都浅米底，不随暗色变暗 |
+| 17 待确认 | AI 摘要 | 166 | 92 | 175 | 170 | caption 13sp，titleSmall 17sp SemiBold | 无 | accentStrong、textPrimary、textSecondary | 1dp | 否 | 缺素材登记 | 重拍/裁剪旋转图标缺素材用文字胶囊 |
+| 17 待确认 | 品类行 | 20 | 306 | 321 | 56 | caption 13sp 标签，body 15sp Medium 值 | chevron-right 18，触摸 56 | surface、surfaceMuted、textPrimary | 1dp | 否 | 已定版 | 字段 y282 起，必填三项之一（品类含子品类、名称、季节） |
 | 17 待确认 | 季节胶囊 | 20 | 384 | 321 | 32 | caption 13sp 标签，胶囊字 12sp | 胶囊视觉 32，触摸 44 | chipSelected、onChipSelected、surface | 1dp | 否 | 保留差异 | 胶囊高 32 按 FLOW 契约，共享令牌 36 |
 | 17 待确认 | 主按钮 | 20 | 700 | 321 | 52 | body 15sp SemiBold | 无 | primaryButton、onPrimaryButton | 1dp | 否 | 保留差异 | 同 16 |
 | 17 待确认 | 跳过行 | 20 | 752 | 321 | 44 | caption 13sp | 触摸 44 | textSecondary | 1dp | 否 | 已定版 | 设计字形 y768-777，跳过保留队列 |

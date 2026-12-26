@@ -724,7 +724,7 @@ private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(WenwenTokens.Capture.shutterButtonSize40).clip(CircleShape).background(colors.accentPink),
+            Modifier.size(WenwenTokens.Capture.shutterButtonSize40).clip(CircleShape).background(colors.accent),
         )
     }
 }

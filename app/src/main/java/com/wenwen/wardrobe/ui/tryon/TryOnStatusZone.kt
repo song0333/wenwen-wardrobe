@@ -77,7 +77,7 @@ internal fun TryOnStatusZone(
                         if (model.activeDot) {
                             colors.accent
                         } else {
-                            colors.accentPink
+                            colors.accent
                         },
                     ),
             )

@@ -338,7 +338,7 @@ fun ImportScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_ai_sparkle),
                             contentDescription = null,
-                            tint = colors.accentPink,
+                            tint = colors.accent,
                             modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                         )
                         Spacer(Modifier.width(WenwenTokens.Spacing.badgeGap))
@@ -468,7 +468,7 @@ private fun CategoryCard(
                 Box(
                     Modifier.weight(1f).height(WenwenTokens.Import.categoryCardHeight44)
                         .clip(WenwenTokens.Radius.capsule)
-                        .background(colors.iconBackground)
+                        .background(colors.surfaceMuted)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = "去衣橱看${filter.label}",
@@ -576,7 +576,7 @@ private fun EntryCard(
             Box(
                 Modifier.align(Alignment.TopEnd).padding(WenwenTokens.Spacing.looseGap)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.accentPink)
+                    .background(colors.accent)
                     .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
             ) {
                 Text(
@@ -708,7 +708,7 @@ private fun MuseImportRow(
                 Spacer(Modifier.width(WenwenTokens.Spacing.compactGap))
                 Box(
                     Modifier.clip(WenwenTokens.Radius.capsule)
-                        .background(colors.accentPink)
+                        .background(colors.accent)
                         .padding(horizontal = WenwenTokens.Spacing.compactGap, vertical = WenwenTokens.Spacing.microGap),
                 ) {
                     Text(

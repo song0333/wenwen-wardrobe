@@ -1347,7 +1347,7 @@ private fun PendingOverviewRow(
             Box(
                 Modifier.size(WenwenTokens.PendingConfirm.pendingOverviewRowSize24)
                     .clip(RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7))
-                    .background(if (batchSelected) colors.accentPink else colors.surface)
+                    .background(if (batchSelected) colors.accent else colors.surface)
                     .border(1.dp, colors.outlineStrong, RoundedCornerShape(WenwenTokens.PendingConfirm.pendingOverviewRowCornerRadius7)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1500,7 +1500,7 @@ private fun PendingPhotoStrip(item: PendingItem, onSetCover: (String) -> Unit) {
                             style = WenwenTokens.Typography.nano,
                             color = colors.textPrimary,
                             modifier = Modifier.align(Alignment.BottomCenter)
-                                .background(colors.accentPink)
+                                .background(colors.accent)
                                 .padding(horizontal = WenwenTokens.Spacing.tinyGap),
                         )
                     }

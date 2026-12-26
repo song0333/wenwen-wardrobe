@@ -230,7 +230,7 @@ internal fun SettingsCardRow(
                     Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
                     Box(
                         Modifier.size(WenwenTokens.Settings.dotSize).clip(WenwenTokens.Radius.capsule)
-                            .background(colors.accentPink)
+                            .background(colors.accent)
                             .semantics { contentDescription = "有待处理提醒" },
                     )
                 }
@@ -247,7 +247,7 @@ internal fun SettingsCardRow(
             Box(
                 Modifier.size(width = WenwenTokens.Settings.switchWidth, height = WenwenTokens.Settings.switchHeight)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(if (switchChecked) colors.accentPink else colors.settingsSegmentTrack)
+                    .background(if (switchChecked) colors.accent else colors.settingsSegmentTrack)
                     .padding(WenwenTokens.Spacing.microGap),
             ) {
                 Box(

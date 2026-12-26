@@ -264,12 +264,12 @@ private fun CategoryRow(category: StyleCategory) {
         Box(
             Modifier.weight(1f).height(WenwenTokens.Style.categoryRowHeight)
                 .clip(WenwenTokens.Radius.capsule)
-                .background(colors.iconBackground),
+                .background(colors.surfaceMuted),
         ) {
             Box(
                 Modifier.fillMaxWidth(category.percent / 100f).height(WenwenTokens.Style.categoryRowHeight)
                     .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.accentPink),
+                    .background(colors.accent),
             )
         }
         Text(

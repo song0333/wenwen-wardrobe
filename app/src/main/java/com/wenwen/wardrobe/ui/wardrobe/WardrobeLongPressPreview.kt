@@ -345,7 +345,7 @@ internal fun WardrobeLongPressPreview(
                             modifier = Modifier
                                 .heightIn(min = WenwenTokens.WardrobePreview.tagMinHeight)
                                 .clip(WenwenTokens.Radius.capsule)
-                                .background(colors.iconBackground)
+                                .background(colors.surfaceMuted)
                                 .padding(horizontal = WenwenTokens.Spacing.cardGap, vertical = WenwenTokens.Spacing.chipGap),
                         )
                     }
