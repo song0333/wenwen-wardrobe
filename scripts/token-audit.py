@@ -135,9 +135,10 @@ def color_scan(rel_path, text):
             if chars[k] != "\n":
                 chars[k] = " "
     clean = "".join(chars)
-    for m in re.finditer(r"(?<![\w.])Color\s*\(", clean):
+    for m in re.finditer(r"\bColor\s*\(", clean):
+        # 含全限定 androidx.compose.ui.graphics.Color(...) 构造
         bad.append(f"{rel_path}:{line_of(m.start())} 裸 Color(...) 构造，须走语义令牌")
-    for m in re.finditer(r"(?<![\w.])Color\s*\.\s*([A-Za-z_]\w*)", clean):
+    for m in re.finditer(r"(?<![\w.])(?<!\.\s)Color\s*\.\s*([A-Za-z_]\w*)", clean):
         name = m.group(1)
         if name == "Unspecified":
             exempt["color_unspecified"] += 1

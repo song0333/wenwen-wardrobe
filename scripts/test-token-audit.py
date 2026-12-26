@@ -42,6 +42,8 @@ color_samples = [
     ("val c = Color . Black", 1),
     ("val c = MaterialTheme.colorScheme\n    .primary", 1),
     ("val c = Color(1f, 0f, 0f)", 1),
+    ("val c = androidx.compose.ui.graphics.Color(0xFF112233)", 1),
+    ("val c = Foo . Color . RED", 1),
     ("val c = colors.overlayBase.copy(alpha = p)", 0),
     ("val c = colors.danger", 0),
     ("// Color(0xFF000000) 与 Color.Black 只在注释", 0),
