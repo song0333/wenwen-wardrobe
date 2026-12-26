@@ -46,6 +46,7 @@ import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryHeader
@@ -285,7 +286,7 @@ private fun CategoryRow(category: StyleCategory) {
 @Composable
 private fun SummaryCard(summary: String) {
     val colors = LocalWenwenColors.current
-    val dark = colors == WenwenTokens.darkColors
+    val dark = LocalWenwenDarkTheme.current
     Box(
         Modifier.fillMaxWidth()
             .clip(WenwenTokens.Radius.cardLarge)

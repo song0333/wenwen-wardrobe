@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import kotlin.math.PI
@@ -527,7 +528,7 @@ private fun FanMenuOverlayContent(
     val spotlightReachPx = with(density) {
         WenwenTokens.Match.fanSpotlightReach.toPx()
     }
-    val darkTheme = colors.surface == WenwenTokens.darkColors.surface
+    val darkTheme = LocalWenwenDarkTheme.current
 
     val progress = remember {
         Animatable(if (state.phase == FanPhase.Opening) 0f else 1f)

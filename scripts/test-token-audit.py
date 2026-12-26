@@ -46,6 +46,11 @@ color_samples = [
     ("val c = Foo . Color . RED", 1),
     ("val c = colors.overlayBase.copy(alpha = p)", 0),
     ("val c = colors.danger", 0),
+    ("val dark = colors == WenwenTokens.darkColors", 1),
+    ("val dark = colors.surface == WenwenTokens.darkColors.surface", 1),
+    ("val dark = WenwenTokens.darkColors == colors", 1),
+    ("val dark = LocalWenwenDarkTheme.current", 0),
+    ("val c = WenwenTokens.darkColors.surface", 0),
     ("// Color(0xFF000000) 与 Color.Black 只在注释", 0),
     ('val s = "Color.Red"', 0),
 ]

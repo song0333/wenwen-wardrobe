@@ -15,7 +15,9 @@ android.graphics.Color 全大写平台常量（如系统栏 TRANSPARENT）。
 描边借名拦截（Issue #578 片2）：.border/BorderStroke/HorizontalDivider
 调用内禁借 iconBackground/bottomBarBorder，通用描边走
 outlineSubtle/outlineStrong；WenwenBottomBar 自身 bottomBarBorder
-为组件专属语义，精确白名单。
+为组件专属语义，精确白名单。暗色判定禁颜色等值比较
+（colors == darkColors 等），须走 LocalWenwenDarkTheme；
+固定亮暗直引（照片/相机/全屏/图示）登记见 SEMANTIC-TOKEN-GAPS。
 """
 import pathlib, re, sys
 
@@ -154,6 +156,9 @@ def color_scan(rel_path, text):
                    f"Color.{m.group(1)}，须走语义令牌")
     for m in re.finditer(r"colorScheme\s*\.\s*(\w+)", clean):
         bad.append(f"{rel_path}:{line_of(m.start())} 直引 colorScheme.{m.group(1)}，须走语义令牌")
+    for m in re.finditer(r"(==|!=)\s*WenwenTokens\s*\.\s*(?:lightColors|darkColors)\b"
+                         r"|WenwenTokens\s*\.\s*(?:lightColors|darkColors)(?:\s*\.\s*\w+)?\s*(==|!=)", clean):
+        bad.append(f"{rel_path}:{line_of(m.start())} 颜色等值判亮暗，须走 LocalWenwenDarkTheme")
     return bad, exempt
 
 def border_scan(rel_path, text):

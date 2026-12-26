@@ -8,7 +8,8 @@
 基色 overlayBase）；片2 border 已落（outlineSubtle/outlineStrong
 两档等值迁移 45 调用加分隔/开关轨 3 处，审计禁描边借旧名）；
 片3 danger 已落（等值承接实测 M3 error、7 处迁移、审计全禁）；
-收尾片按下方计划推进并关闭 #578。
+片4 收尾已落（删零调用档、补文档行、等值判暗改 Local、
+固定亮暗登记），四片全合入后关闭 #578。
 整体排查重数（基线 80d006ef，括号配平调用点口径）修正行级漏计：
 描边借名实际 45 调用（.border/BorderStroke 内 iconBackground 35
 加 bottomBarBorder 10，另底栏自身 1 处名实相符；清单原行级 36
@@ -27,7 +28,7 @@ SolidColor 光标 8 调用全用语义令牌色，copy(alpha=令牌) 39 处
 
 ## 现状（无缺口部分）
 
-- 颜色语义原 32 个字段（片1 overlayBase、片2 outline 两档加 switchTrackOff、片3 danger 后 37 个）（`DesignTokens.kt` ColorTokens，亮暗各一份），
+- 颜色语义原 32 个字段（片1 overlayBase、片2 outline 两档加 switchTrackOff、片3 danger、片4 删 tabSelectedCapsule 后 36 个，零调用档 0）（`DesignTokens.kt` ColorTokens，亮暗各一份），
   无原始色阶层，属实：`Color(0x...)` 全仓 64 处全部在
   `ui/theme/DesignTokens.kt` 亮暗定义内，主题外 0 处。
 - 文字语义已由 #577 收口：54 档字阶、固定字重 copy 迁移复合档、
@@ -80,18 +81,14 @@ iconBackground 描边值）两档等值迁移，bottomBarBorder 保留
   onChipSelected 1 为组件前景色名实相符。codex 整体排查裁决：
   tint 只是语义色的消费方式，图标色与文字/强调同步是设计意图，
   不新增 icon 语义档，收尾片登记结论。
-- `tabSelectedCapsule` 零调用遗留档：定义与亮暗取值在
-  DesignTokens.kt，主题外调用 0 处，注释自认底栏定版后保留兼容。
-  收尾片删除或登记保留理由，删除须 TokenTest 同步。
-- `bottomBarShadow` 缺 docs/DESIGN-TOKENS.md 颜色表行：
-  代码在用（WenwenBottomBar 引用），文档表未登记。收尾片补行，
-  数值以 DesignTokens.kt 为准。
-- 固定亮暗直引：主题外 `lightColors`/`darkColors` 共 24 行、
-  9 个文件。其中以颜色等值判暗色 4 处（FanMenu、MatchScreen 比
-  surface，ShuffleScreen、StyleScreen 比整组 colors），已有
-  `LocalWenwenDarkTheme`（Theme.kt 定义、WardrobeScreen 已用），
-  收尾片改走该 CompositionLocal；其余多为照片/相机/全屏结果
-  固定亮暗场景，逐处登记例外或语义化，不一刀切。
+- `tabSelectedCapsule` 零调用遗留档已于片4 删除（字段、亮暗
+  取值、DESIGN-TOKENS 表行；TokenTest 原无引用）。
+- `bottomBarShadow` 已于片4 补 docs/DESIGN-TOKENS.md 表行
+  （亮黑 5%、暗黑 6%，以 DesignTokens.kt 为准）。
+- 固定亮暗直引：原 24 行，4 处等值判暗色已于片4 改
+  `LocalWenwenDarkTheme`（FanMenu、MatchScreen、ShuffleScreen、
+  StyleScreen），审计新增等值判亮暗拦截；余 20 处固定场景
+  逐处登记见文末收尾表，不一刀切。
 - `Color.Black.copy(alpha = 动态)` 2 处（FanMenu）已于片1
   等值迁移 overlayBase 语义基色并被 SCAN-COLOR-01 拦截回潮；
   `Color.Unspecified` 2 处（ShuffleScreen tint）为无色哨兵，
@@ -132,7 +129,7 @@ scripts/token-audit.py 已接线机器拦截（docs/AGENT-RULES.md
 3. danger 片（已落）：新增 danger 错误色语义等值承接现行 M3 error
    实际值（先实测证值加对比度核查，不新定色），7 处迁移，
    Theme 映射 error=danger，审计启用 colorScheme 全禁。
-4. 收尾片：tabSelectedCapsule 删除或登记、bottomBarShadow 补
+4. 收尾片（已落）：tabSelectedCapsule 删除、bottomBarShadow 补
    DESIGN-TOKENS.md 表行、暗色等值判定 4 处改
    LocalWenwenDarkTheme、固定亮暗直引逐处登记例外；
    四片全合入后关闭 #578。
@@ -140,3 +137,25 @@ scripts/token-audit.py 已接线机器拦截（docs/AGENT-RULES.md
 每片验收：token-audit 自测、TokenTest、受影响页截图逐张清单、
 SPEC-CHANGELOG 登记；改令牌数值单独 PR 附亮暗截图经用户确认
 （AGENTS.md 令牌规则）。纯粉刷新排在本四片之后，不混基准变更。
+
+## 收尾核查（片4，基线片3合入后重数）
+
+借名清零：描边借 iconBackground/bottomBarBorder 0（底栏自身
+1 处组件专属保留）；colorScheme.* 主题外 0；裸 Color(0x) 与
+具名原始颜色主题外 0（全仓 Color(0x) 72 处全在 DesignTokens
+亮暗定义，36 字段乘 2）；零调用颜色档 0；等值判暗色 0。
+新语义调用：overlayBase 2、outlineStrong 35、outlineSubtle 12、
+switchTrackOff 1、danger 7。iconBackground 主题外余 21 处为
+图标底/弱填充/渐变/图示名实相符。tint 75 处裁决不新增 icon
+语义：tint 是语义色消费方式，图标与文字/强调同步为设计意图。
+
+固定亮暗直引 20 处登记例外（固定场景，不随主题切换）：
+
+| 类别 | 处数 | 位置与理由 |
+|---|---|---|
+| 相机预览固定暗底 | 4 | CaptureFlowScreen 最近一张预览底与空态文字，照片预览恒暗 |
+| 全屏结果固定暗 | 2 | TryOnResultFullscreen 整页 colors 取 darkColors |
+| 图示绘制固定亮色板 | 6 | TodayArtwork 3、ShuffleScreen 衣物投影 2、StyleScreen 色块映射 1，衣服/图示不随暗色变暗 |
+| 粉底固定深色前景 | 3 | MatchScreen 锁角标 2、FanMenu 高亮图标 lerp 终点 1，accentPink 底上恒深色 |
+| 图片上固定白前景 | 3 | TryOnScreen 展开图标、人物照标签、演示徽标底，压在照片/徽标上恒白 |
+| 主按钮固定白字 | 2 | TryOnStatusZone 主按钮标签与副标题，按钮底恒定 |

@@ -47,7 +47,6 @@ object WenwenTokens {
         val danger: Color,              // 删除/错误危险动作文字色（Issue #578）
         val productCardBackground: Color, // 产品卡容器底，暗色暖黑（Issue #369）
         val photoBackdrop: Color,       // 商品小图衬底，宽高不超过 72dp 才可用（Issue #369）
-        val tabSelectedCapsule: Color,  // 旧底部导航选中胶囊，底栏定版后保留兼容
         val bottomBarGlass: Color,      // 毛玻璃悬浮底栏底，半透明
         val bottomBarBorder: Color,     // 毛玻璃悬浮底栏细边框
         val bottomBarUnselected: Color, // 底栏未选中图标文字，暗色不黑不虚
@@ -87,7 +86,6 @@ object WenwenTokens {
         danger = Color(0xFFB3261E),
         productCardBackground = Color(0xFFF5F5F5),
         photoBackdrop = Color(0xFFF5F5F5),
-        tabSelectedCapsule = Color(0xFFF0F0F0),
         bottomBarGlass = Color(0xCCFFFFFF),
         bottomBarBorder = Color(0x1A111111),
         bottomBarUnselected = Color(0xFF6E6E6E),
@@ -127,7 +125,6 @@ object WenwenTokens {
         danger = Color(0xFFF2B8B5),
         productCardBackground = Color(0xFF2A241E), // 暖黑容器，与页面底和 surface 拉开层级
         photoBackdrop = Color(0xFFEFE7DA), // 奶油只留小图衬底托住白色衣服
-        tabSelectedCapsule = Color(0xFFB98A5E),
         bottomBarGlass = Color(0xCC3A3129),
         bottomBarBorder = Color(0x33F3EDE4),
         bottomBarUnselected = Color(0xFFD3C2AC),

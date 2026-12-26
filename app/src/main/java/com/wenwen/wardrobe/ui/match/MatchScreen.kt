@@ -93,6 +93,7 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
 import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.today.drawGarment
@@ -111,7 +112,7 @@ private fun PointerInputChange.changedToUpOrCanceled(): Boolean =
 /** 单品图框底色：亮色用纯白页面底和灰卡面拉开，暗色用暖黑产品卡容器（Issue #369）。 */
 @Composable
 private fun garmentBoxColor() =
-    if (LocalWenwenColors.current.surface == WenwenTokens.darkColors.surface) {
+    if (LocalWenwenDarkTheme.current) {
         LocalWenwenColors.current.productCardBackground
     } else {
         LocalWenwenColors.current.pageBackground

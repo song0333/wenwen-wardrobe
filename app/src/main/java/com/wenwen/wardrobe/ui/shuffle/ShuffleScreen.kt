@@ -101,6 +101,7 @@ import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
 import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
@@ -941,7 +942,7 @@ private fun ShuffleCard(
             .clip(WenwenTokens.Radius.cardLarge)
             // 卡面照基准图：亮色纯白靠阴影分层，暗色用暖黑表面托住照片
             .background(
-                if (colors == WenwenTokens.darkColors) {
+                if (LocalWenwenDarkTheme.current) {
                     colors.surface
                 } else {
                     colors.pageBackground
