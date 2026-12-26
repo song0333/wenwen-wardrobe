@@ -290,6 +290,9 @@ class BottomBarScreenTest {
                         selectedTab = WenwenRoute.Today,
                         onSelectTab = {},
                         style = BottomBarStyle.Solid,
+                        modifier = Modifier.align(
+                            androidx.compose.ui.Alignment.BottomCenter,
+                        ),
                     )
                 }
             }
