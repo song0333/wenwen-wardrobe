@@ -579,7 +579,7 @@ private fun MatchBuilderSection(
                         .background(colors.aiStrip)
                         .padding(
                             horizontal = WenwenTokens.Spacing.contentGap,
-                            vertical = WenwenTokens.Spacing.compactGap,
+                            vertical = WenwenTokens.Spacing.tinyGap,
                         )
                         .semantics {
                             contentDescription = "AI 理由，$reason"
@@ -604,7 +604,7 @@ private fun MatchBuilderSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
+                Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
             }
             matchVisibleSlots.forEachIndexed { index, slot ->
                 SlotBand(

@@ -2183,7 +2183,7 @@ MyOutfitsShot(
 
 
     // Issue #534 扇形展开态：纯展示 overlay 摆在搭配页上录制，
-    // 锚点贴下装卡上沿（#598 四带权重后下装卡上沿 396dp）、
+    // 锚点贴下装卡上沿（#598 四带权重后下装卡上沿 376dp）、
     // 高亮锁定、标签外置药丸，亮暗同定义。
     private fun setMatchFan(darkTheme: Boolean) {
         composeRule.setContent {
@@ -2196,7 +2196,7 @@ MyOutfitsShot(
                             slot = MatchSlot.BOTTOM,
                             anchor = androidx.compose.ui.geometry.Offset(
                                 with(density) { 180.dp.toPx() },
-                                with(density) { 396.dp.toPx() },
+                                with(density) { 376.dp.toPx() },
                             ),
                             direction = FanDirection.UP,
                             highlighted = FanAction.LOCK,

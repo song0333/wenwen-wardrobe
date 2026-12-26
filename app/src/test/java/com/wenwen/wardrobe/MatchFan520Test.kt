@@ -47,10 +47,10 @@ class MatchFan520Test {
             ),
             matchVisibleSlots,
         )
-        // Issue #598 带高权重令牌：上衣下装 128 大于外套 112 大于鞋 92。
-        assertEquals(112f, WenwenTokens.Match.bandCardHeightOuter.value, 0.01f)
-        assertEquals(128f, WenwenTokens.Match.bandCardHeightTopBottom.value, 0.01f)
-        assertEquals(92f, WenwenTokens.Match.bandCardHeightShoes.value, 0.01f)
+        // Issue #598 带高权重令牌：上衣下装 120 大于外套 104 大于鞋 84。
+        assertEquals(104f, WenwenTokens.Match.bandCardHeightOuter.value, 0.01f)
+        assertEquals(120f, WenwenTokens.Match.bandCardHeightTopBottom.value, 0.01f)
+        assertEquals(84f, WenwenTokens.Match.bandCardHeightShoes.value, 0.01f)
         // 枚举序不变，保存与试穿序不受展示序影响。
         assertEquals(MatchSlot.TOP, MatchSlot.entries.first())
     }
