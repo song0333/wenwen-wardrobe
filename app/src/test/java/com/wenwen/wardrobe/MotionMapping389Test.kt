@@ -18,11 +18,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenTransitions
@@ -286,7 +287,12 @@ class MotionMapping389Test {
 
     private fun captureEvidence(name: String) {
         val dir = File("build/motion-evidence").apply { mkdirs() }
-        composeRule.onRoot().captureRoboImage(filePath = "${dir.path}/$name.png")
+        // captureRoboImage(filePath) 在当前 Roborazzi 版本不落文件
+        // （实测长度 0），改 captureToImage 手工写 PNG。
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { out ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
         println("MOTION_EVIDENCE_389 $name ${File(dir, "$name.png").length()}")
     }
 
