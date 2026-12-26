@@ -1,6 +1,9 @@
 name: Capture 612 temp
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/612-dark-palette]
+    paths: ['.github/workflows/capture-612-temp.yml', 'capture612.sh']
 permissions:
   contents: read
 jobs:
