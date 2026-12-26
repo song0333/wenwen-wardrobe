@@ -246,15 +246,7 @@ class MatchGesture599Test {
         val topBefore = controller.itemOf(MatchSlot.TOP)
         composeRule.onNodeWithContentDescription(
             "上衣，针织打底，已锁定，点按看详情，双击解锁，横滑换件，长按选动作",
-        ).performTouchInput {
-            down(center)
-            repeat(6) {
-                advanceEventTime(16)
-                moveBy(Offset(0f, -50f))
-            }
-            advanceEventTime(16)
-            up()
-        }
+        ).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
         assertTrue(
