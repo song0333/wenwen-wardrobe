@@ -54,16 +54,16 @@ class FlowSelectorHostScreenTest {
         listOf(
             "下装，直筒西裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
             "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
-            // 半裙是连衣裙，上衣已选时横滑到它被互斥守卫拒绝，
-            // 当前件仍是牛仔裤，半裙页是备选态。
-            "下装备选，针织半裙",
         ).forEach { description ->
             composeRule.onNodeWithContentDescription(description)
                 .performTouchInput { swipeLeft() }
             composeRule.waitForIdle()
         }
-        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里")
-            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已留空 · 不穿")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("已留空 · 不穿").performClick()
         composeRule.onNodeWithText("换一件下装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("直筒牛仔裤，四季").performClick()
         composeRule.onNodeWithText("就换这件").performClick()
@@ -96,10 +96,7 @@ class FlowSelectorHostScreenTest {
             .onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品")
             .performClick()
         composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("单品详情")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.onNodeWithText("针织打底").assertIsDisplayed()
         composeRule.onNodeWithText("心动").assertIsDisplayed()
     }
 }

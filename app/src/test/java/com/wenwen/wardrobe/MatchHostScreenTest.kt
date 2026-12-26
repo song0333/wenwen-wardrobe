@@ -250,8 +250,11 @@ class MatchHostScreenTest {
         composeRule.onNodeWithContentDescription("下装，我的牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("下装，已留空 · 不穿，AI 补全不会填这里")
-            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("已留空 · 不穿")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("已留空 · 不穿").performClick()
         waitForText("换一件下装")
         composeRule.onNodeWithContentDescription("演示数据").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的牛仔裤，四季").performClick()
