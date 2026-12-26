@@ -244,9 +244,8 @@ class MatchGesture599Test {
         }
         // 快甩：速度达标换一套，锁定上衣不动。
         val topBefore = controller.itemOf(MatchSlot.TOP)
-        composeRule.onNodeWithContentDescription(
-            "外套，羊绒大衣，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
-        ).performTouchInput {
+        composeRule.onNodeWithContentDescription(bottomNode)
+            .performTouchInput {
             down(center)
             advanceEventTime(30)
             moveBy(Offset(0f, -60f))
