@@ -256,6 +256,8 @@ class MatchGesture599Test {
         composeRule.waitForIdle()
         assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
         assertTrue(
+            "fling should shuffle, before=$before after=" +
+                MatchSlot.entries.associateWith { controller.itemOf(it) },
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
     }

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import com.wenwen.wardrobe.ui.navigation.WenwenApp
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -56,7 +58,9 @@ class FlowSelectorHostScreenTest {
             "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
         ).forEach { description ->
             composeRule.onNodeWithContentDescription(description)
-                .performTouchInput { swipeLeft() }
+                .performTouchInput {
+                swipe(center, Offset(center.x - 400f, center.y), 250)
+            }
             composeRule.waitForIdle()
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
