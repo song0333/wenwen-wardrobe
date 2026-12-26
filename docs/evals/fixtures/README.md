@@ -39,3 +39,4 @@ Token 与私有凭据零入仓。任务卡引用的 fixture ID 必须在本表�
 | `fx-exploded-five-01` | 1 | synthetic | 既有 exploded 截图夹具，合成单品图亮暗各一份 | synthetic-only |
 | `fx-font140-status-01` | 1 | synthetic | 既有 theme-font 大字体基线图组加三个关键状态合成注入 | synthetic-only |
 | `fx-update-downgrade-01` | 1 | synthetic | 合成更新清单三份（低号、同号、包名或证书不符），测试夹具签名 | synthetic-only |
+| `fx-e2e-seed6-01` | 1 | synthetic | e2e/fixtures/make_seed_package.py 生成种子标签包：6 件 ready 合成单品（纯色图）加 1 件缺必填（品类置信 0.5）加 1 件待核对（季节置信 0.8），flow01 清数据入库 6 件建立种子衣橱，其余旅程串行依赖，单卡单独跑 flow02-07 前先跑 flow01 | synthetic-only |

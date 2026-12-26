@@ -1,0 +1,61 @@
+id: "T15"
+version: 1
+title: "搭配五部位带长按扇形死区取消不误改"
+suite: "regression"
+mode: "shadow"
+severity: "P2"
+owner: "marley"
+source:
+  - "#593"
+  - "#433"
+  - "#562 E2E 冒烟七条主流程"
+  - "e2e/flows/03-match-fanmenu.yaml"
+preconditions:
+  - "种子包 fx-e2e-seed6-01 已预置设备 Downloads，模拟器或真机已装 debug 包"
+  - "全套串行先跑 flow01 清数据入库 6 件建立种子衣橱，单卡单独跑本 flow 前同样先跑 flow01，不依赖偶然残留状态"
+  - "Maestro 无按住滑选手势，扇形四动作扇区判定由 MatchFan520Test 单测覆盖"
+steps:
+  - "进搭配页核对五部位带"
+  - "长按上衣单品触发扇形后死区松手取消"
+  - "核对锁定态与当前搭配件数"
+expected: "五部位带齐全，长按入口不崩，死区取消不误改锁定态"
+assertions:
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：横滑换件长按选动作与上衣未锁定状态可见"
+  - kind: "ui-bounds"
+    criterion: "Maestro 旅程判卷：死区取消后上衣仍未锁定且当前搭配共 5 件"
+evidence:
+  - "Maestro JUnit 03-match-fanmenu.xml"
+  - "搭配页界面状态"
+fixture:
+  id: "fx-e2e-seed6-01"
+  version: 1
+  kind: "synthetic"
+environment:
+  kind: "e2e-maestro"
+  detail: "Maestro 冒烟真跑走既有非必需 CI 或夜间，影子报告无 JUnit 结果记 NOT_RUN 不假报 PASS"
+repeats: 1
+cost:
+  p95_seconds: 120
+  external_calls: 0
+existing_tests:
+  - "e2e/flows/03-match-fanmenu.yaml"
+  - "MatchFan520Test"
+  - "MatchControllerTest"
+data_sources:
+  - "Maestro JUnit"
+  - "搭配页界面状态"
+privacy: "synthetic-only"
+failure_attribution:
+  - "product"
+  - "env"
+  - "fixture"
+  - "judge"
+  - "flaky"
+  - "unknown"
+retirement: "连续影子运行无真实回归且已有等价门禁覆盖时，经用户批准降观察或退役，id 不复用"
+changelog:
+  - date: "2026-12-26"
+    change: "首版冻结：E2E 冒烟与 Eval 任务卡合并新增旅程卡"
+    reason: "Issue #593 用户已确认合并，七条主流程有卡有冒烟双保险"
+    confirmed_by: "marley"

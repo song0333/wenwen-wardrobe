@@ -27,7 +27,7 @@
 - DEV-ACCEPTANCE-PROCESS.md：开发与验收流程定版，设计冻结到真机验收五步、分类容差、基准更新、并行规则与 PR 九步总流程（第九节）
 - ELEMENT-CONTRACT-361x800.md：十五页元素契约，361x800 长期唯一坐标系，过渡期共同窗口和 812 换算方法
 - ci-spec.md：CI 流水线、门禁、测试和视觉基线流程
-- evals/README.md：Eval 影子回归集（Issue #433），12 张任务卡、任务卡与报告 schema、fixture 登记与基线引用、影子运行器 scripts/eval-run.py 用法与报告锚点、过程指标 evals/process/README.md，影子运行不拦合入、不新增必需 CI
+- evals/README.md：Eval 影子回归集（Issue #433），19 张任务卡（T13-T19 旅程卡对 E2E 七条冒烟）、任务卡与报告 schema、fixture 登记与基线引用、影子运行器 scripts/eval-run.py 用法与报告锚点、过程指标 evals/process/README.md，影子运行不拦合入、不新增必需 CI
 - IMPLEMENTATION-PLAN-DETAILED.md：实施计划，批次和逐 PR 目标依赖验收
 - TEST-PLAN.md：测试计划，三层面门禁和覆盖率阈值
 - COVERAGE-BASELINE.md：覆盖率基线冻结（B0，Issue #559），门禁与全量分子分母、七条主流程基线、排除清单、CI 与本地一致命令

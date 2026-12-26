@@ -1,6 +1,7 @@
 # 文文衣橱 Eval（影子回归集）
 
-专题 Issue #433。本目录冻结评测的题目与判卷规则：12 张任务卡、任务卡与
+专题 Issue #433。本目录冻结评测的题目与判卷规则：19 张任务卡（T01-T12
+首批回归题加 T13-T19 七条主流程旅程卡，Issue #593 合并 E2E 冒烟）、任务卡与
 报告的 JSON Schema、fixture 登记与基线引用方式。影子运行器与过程指标在
 后续 PR 落地，接口以本目录 schema 为准，运行器不反过来定义契约。
 
@@ -20,7 +21,7 @@
 
 ## 目录约定
 
-- `tasks/T01.yaml` 至 `T12.yaml`：任务卡，id 全仓唯一，退役不复用；
+- `tasks/T01.yaml` 至 `T19.yaml`：任务卡，id 全仓唯一，退役不复用；
   文件名与卡内 id 一致，id 从 T01 连续编号。
 - `schema/task-card.schema.json`：任务卡契约，draft 2020-12，
   additionalProperties 为 false，防字段漂移。
@@ -54,9 +55,11 @@ data_sources、privacy、failure_attribution、retirement、changelog。
 
 新题准入：来自真实事故、用户反馈或已定版契约；预期一句话可判定且至少
 一条确定性断言；fixture 合成或已授权匿名；单题 p95 成本在卡内预算内；
-已有测试或证据路径可核查。首批 12 张全为 suite=regression、mode=shadow，
+已有测试或证据路径可核查。19 张全为 suite=regression、mode=shadow，
 severity 分档为数据、隐私、重复扣费类 P0，功能正确性与可用性 P1，
-纯一致性 P2。
+纯一致性 P2；旅程卡 T13-T19 按故障影响分 P1（录入、试穿、备份）
+与 P2（推荐、搭配、心动收藏、穿了记录），repeats=1 只记单次冒烟
+结果不称稳定性证据，cost.p95_seconds 为单次预算估值待夜间样本校准。
 
 影子期退出与升级：影子运行达到至少 10 个 PR 或至少 30 个 Trial 后汇总
 误报率、阻塞率、单题 p95、全量增量耗时、证据完整率与真实回归数；
@@ -67,6 +70,31 @@ Agent 历史重放留 1.0 后，接口即 schema 的 suite=capability 与 fixtur
 止损：影子增量超五项 CI 总耗时 10% 或超 3 分钟，退回只跑受影响题；
 非产品误报超 2%，相关题降观察；连续两次靠调截图阈值消失败，暂停该题；
 删除审计无法证明时 T04 保持 BLOCKED，真实样本永不启用。
+
+## 旅程覆盖矩阵（Issue #593）
+
+合并的是任务清单不是两套系统：每条主流程有卡、有冒烟，双保险。
+Maestro 真跑走既有非必需 CI 与夜间（e2e/README.md），影子报告无
+JUnit 结果时旅程卡记 NOT_RUN（U）不假报 PASS；用
+`python3 scripts/eval-run.py --tasks T13,T19 --e2e-junit e2e-report`
+引用逐 flow JUnit，或 --fill 回填。T13、T19 另有 gradle 单测
+适配器判演示问题单测层口径，聚合 FAIL 大于 BLOCKED 大于 NOT_RUN
+大于 FLAKY 大于 PASS，单测 PASS 不替代旅程结果。每条断言在卡内
+标明判卷来源（Maestro 旅程或 Gradle 单测）。
+
+| 主流程 | 旅程卡 | Maestro flow | 演示问题 | 判卷适配器 |
+|---|---|---|---|---|
+| 录入批量导入 | T13 | e2e/flows/01-import-batch.yaml | #565 跳过件明示与逐件入口 | gradle+e2e |
+| 推荐洗牌 | T14 | e2e/flows/02-today-shuffle.yaml | 无 | e2e |
+| 搭配 FanMenu | T15 | e2e/flows/03-match-fanmenu.yaml | 无 | e2e |
+| 试穿诚实失败 | T16 | e2e/flows/04-tryon-honest-failure.yaml | 无 | e2e |
+| 心动收藏 | T17 | e2e/flows/05-favorites.yaml | 无 | e2e |
+| 穿了记录 | T18 | e2e/flows/06-worn-record.yaml | 无 | e2e |
+| 备份恢复 | T19 | e2e/flows/07-backup-restore.yaml | #566 双向误选精确指引 | gradle+e2e |
+
+种子 fixture fx-e2e-seed6-01 七卡共用：6 件 ready 入库加 1 件缺
+必填加 1 件待核对，flow01 清数据入库 6 件建立种子衣橱，其余
+旅程串行依赖，单卡单独跑 flow02-07 前先跑 flow01 建前置。
 
 ## 修改保护规则
 
@@ -136,7 +164,9 @@ python3 scripts/eval-run.py --collect-only --pr <PR号>
 跑 `node --test`；screenshot 查 catalog 张数与 manifest 校验；
 synthetic-queue 跑 tryon-operator 本地端到端（MemoryStore 假
 provider），环境里有真实后端凭据指向时拒绝执行记 BLOCKED；
-device-manual 只产待填清单记 NOT_RUN（U），真机验后用
+e2e-maestro 旅程卡（T13-T19）无 JUnit 记 NOT_RUN（U），--e2e-junit
+引用非必需 CI 或夜间 e2e-report 逐 flow XML 映射 PASS/FAIL，
+缺文件 NOT_RUN、坏 XML 或零 testcase BLOCKED；device-manual 只产待填清单记 NOT_RUN（U），真机验后用
 `--fill <json>` 回填，条目须带 status、device、at、evidence，
 缺一仍记 U。受影响题映射写死在运行器并有自测，宁多跑不漏跑。
 

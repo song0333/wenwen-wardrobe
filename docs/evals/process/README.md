@@ -33,6 +33,8 @@ python3 scripts/eval-process.py --since 2026-12-16 --limit 10 --out .eval/proces
 | 影子增量耗时 | 单题 p95、全量总耗时 | Eval 报告 duration | 无报告记数据不足 |
 | 队列卫生 | 分支数、活跃工作流数与名单 | gh branches/workflows | 查询失败记 unknown |
 
+旅程卡 T13-T19（Issue #593）无 Maestro JUnit 结果时记 NOT_RUN 计入 U，不计影子真实回归，引用口径见 docs/evals/README.md 旅程覆盖矩阵。
+
 与既有脚本分工：ci-metrics.py 看区间一次绿率与耗时分布（巡检面板），
 compliance-audit.py 判单 PR 锚点合规，eval-process.py 把单 PR 与区间
 过程指标和影子统计拼成一张诊断表，三者口径不互相替代。

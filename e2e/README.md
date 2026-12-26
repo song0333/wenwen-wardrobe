@@ -7,21 +7,27 @@ Issue #562（母项 #558）B2B 轴：七条主流程各一条冒烟。B4（Issue
 
 | 流程 | 文件 | 断言要点 |
 |---|---|---|
-| 录入批量导入 | flows/01-import-batch.yaml | 标签包导入 6 件、待确认批量入库、重复导入识别 |
+| 录入批量导入 | flows/01-import-batch.yaml | 标签包导入 8 件（6 ready 加缺必填加待核对）、批量只入库 6 件且跳过明示逐件入口、重复导入识别 |
 | 推荐洗牌 | flows/02-today-shuffle.yaml | 今日整套拼图、跳过、喜欢 |
 | 搭配 FanMenu | flows/03-match-fanmenu.yaml | 五部位带、长按扇形入口死区取消不误改状态 |
 | 试穿诚实失败 | flows/04-tryon-honest-failure.yaml | 未配置明说、配置与手动转发入口 |
 | 心动收藏 | flows/05-favorites.yaml | 收藏后离开再回来收藏态仍在 |
 | 穿了记录 | flows/06-worn-record.yaml | 定版逐件核对、确认记入穿着记录 |
-| 备份恢复 | flows/07-backup-restore.yaml | 备份落盘、误选文件不假报、预览合并恢复 |
+| 备份恢复 | flows/07-backup-restore.yaml | 备份落盘、双向误选明示包身份与正确入口不假报、预览合并恢复 |
 
 ## 前置
 
 - 模拟器或真机已装 debug 包（`./gradlew :app:assembleDebug` 后 `adb install`）。
 - 种子包预置到设备 Downloads：`python3 e2e/fixtures/make_seed_package.py seed.wenwen-muse`
   后 `adb push seed.wenwen-muse /sdcard/Download/`。种子是合成数据
-  （6 件纯色图），不是真人衣物。
-- 流程按文件名顺序串行跑，01 清数据并种子入库，其余流程依赖这份衣橱。
+  （8 件纯色图：6 件 ready 入库加 1 件缺必填加 1 件待核对留队列），
+  不是真人衣物。Eval fixture 登记为 fx-e2e-seed6-01。
+- 流程按文件名顺序串行跑，01 清数据并种子入库 6 件，其余流程依赖这份
+  衣橱。单跑 flow02-07 前先跑 flow01 建种子前置，不依赖残留状态。
+- 七条流程与 Eval 旅程卡 T13-T19 一一对应（Issue #593），覆盖矩阵与
+  判卷口径见 docs/evals/README.md；影子报告用
+  `python3 scripts/eval-run.py --e2e-junit e2e-report` 引用本目录
+  逐 flow JUnit（<flow 名>.xml），无结果记 NOT_RUN 不假报 PASS。
 
 ## 跑法
 

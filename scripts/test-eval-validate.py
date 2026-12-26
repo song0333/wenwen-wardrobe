@@ -32,8 +32,8 @@ def bad_card_errors(mutate):
 
 
 cards, errors = ev.validate_directory(ROOT / "docs" / "evals" / "tasks", ROOT)
-check("12 real cards validate", not errors and len(cards) == 12, str(errors))
-check("card ids T01-T12", sorted(cards) == [f"T{i:02d}" for i in range(1, 13)])
+check("19 real cards validate", not errors and len(cards) == 19, str(errors))
+check("card ids T01-T19", sorted(cards) == [f"T{i:02d}" for i in range(1, 20)])
 check("all shadow regression zero external calls",
       all(c["mode"] == "shadow" and c["suite"] == "regression" and c["cost"]["external_calls"] == 0
           for c in cards.values()))
@@ -77,6 +77,29 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(ROOT / "docs" / "evals" / "tasks" / "T01.yaml", Path(tmp) / "T02.yaml")
     _, dup_errors = ev.validate_directory(tmp, ROOT)
 check("duplicate or mismatched id caught", bool(dup_errors), str(dup_errors))
+
+def bad_e2e_errors(mutate):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "T13.yaml"
+        text = (ROOT / "docs" / "evals" / "tasks" / "T13.yaml").read_text(encoding="utf-8")
+        path.write_text(mutate(text), encoding="utf-8")
+        _, errors = ev.validate_paths([path], ROOT)
+        return errors
+
+check("e2e card wrong flow number caught",
+      any("e2e-maestro card must reference" in e for e in bad_e2e_errors(
+          lambda t: t.replace("e2e/flows/01-import-batch.yaml",
+                              "e2e/flows/02-today-shuffle.yaml"))))
+check("e2e card missing flow caught",
+      any("e2e-maestro card must reference" in e for e in bad_e2e_errors(
+          lambda t: t.replace('  - "e2e/flows/01-import-batch.yaml"\n', ""))))
+check("e2e card without unit class caught",
+      any("at least one unit test class" in e for e in bad_e2e_errors(
+          lambda t: t.replace('  - "BatchSkip565Test"\n', "")
+                      .replace('  - "FlowImportControllerTest"\n', ""))))
+check("unknown environment kind caught",
+      any("not in" in e for e in bad_e2e_errors(
+          lambda t: t.replace('kind: "e2e-maestro"', 'kind: "e2e-unknown"'))))
 
 report_schema = ev.load_schema(ROOT, "report.schema.json")
 sha = "a" * 40

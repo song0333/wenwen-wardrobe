@@ -1,6 +1,8 @@
-# 备份恢复含误入口（Issue #562）：立即备份经系统保存对话框
-# 落盘；恢复时误选种子标签包不产生预览、不假报成功；
-# 选对备份文件出校验预览，合并恢复后衣橱件数不变。
+# 备份恢复含误入口（Issue #562，旅程卡 T19）：立即备份经系统保存
+# 对话框落盘；恢复时误选种子标签包明示这是 Muse 标签包并指引
+# 加号入口、不产生预览；选对备份文件出校验预览，合并恢复后衣橱
+# 件数不变；备份包误入 Muse 标签包入口明示这是备份包并指引
+# 设置到备份与恢复，不报文件太多（Issue #566/#593）。
 appId: com.wenwen.wardrobe
 ---
 - launchApp
@@ -23,6 +25,8 @@ appId: com.wenwen.wardrobe
 - tapOn: "seed.wenwen-muse"
 - waitForAnimationToEnd
 - assertVisible: "备份与存储"
+# 双向误选指引一：标签包误入备份入口，明示身份与正确入口（#566）
+- assertVisible: ".*这是 Muse 标签包，不是备份包.*"
 - assertNotVisible: "合并恢复"
 - tapOn: "选择备份文件"
 - tapOn:
@@ -34,3 +38,23 @@ appId: com.wenwen.wardrobe
 - back
 - tapOn: "衣橱"
 - assertVisible: "共 6 件"
+# 双向误选指引二：备份包误入标签包入口，明示身份与恢复路径，
+# 不先报文件太多（#566 演示问题）
+- tapOn: "添加，按钮，打开录入菜单"
+- tapOn: "Muse 标签包"
+- tapOn:
+    text: "Show roots"
+    optional: true
+- tapOn:
+    text: "Downloads"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: '.*\.wenwen-backup'
+- tapOn:
+    text: '.*\.wenwen-backup'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible: ".*这是备份包，不是 Muse 标签包.*"
+- assertNotVisible: ".*文件太多.*"
+- tapOn: "知道了"
