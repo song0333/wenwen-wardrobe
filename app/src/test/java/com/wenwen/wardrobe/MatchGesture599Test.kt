@@ -295,7 +295,7 @@ class MatchGesture599Test {
         composeRule.waitForIdle()
         assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
         assertTrue(
-            
+
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
     }
@@ -329,6 +329,40 @@ class MatchGesture599Test {
         composeRule.waitForIdle()
         assertEquals(null, detailId)
         assertFalse(controller.isLocked(MatchSlot.BOTTOM))
+    }
+
+    /** 横滑换件不误触发点按详情（共享会话互斥）。 */
+    @Test fun horizontalSwipeDoesNotOpenDetail() {
+        var detailId: String? = null
+        val controller = demoMatchController()
+        setMatch(controller = controller, onOpenItemDetail = { detailId = it })
+        composeRule.onNodeWithContentDescription(
+            "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
+        ).performTouchInput {
+            swipeLeft(startX = centerX, endX = centerX - 200f, durationMillis = 200)
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.waitForIdle()
+        assertEquals(null, detailId)
+    }
+
+    /** 长按扇形接管不误触发详情与整页换套。 */
+    @Test fun longPressFanDoesNotOpenDetailOrShuffle() {
+        var detailId: String? = null
+        val controller = demoMatchController()
+        val beforeBottom = controller.itemOf(MatchSlot.BOTTOM)?.id
+        setMatch(controller = controller, onOpenItemDetail = { detailId = it })
+        composeRule.onNodeWithContentDescription(
+            "下装，直筒牛仔裤，未锁定，点按看详情，双击锁定，横滑换件，长按选动作",
+        ).performTouchInput {
+            down(center)
+            advanceEventTime(600)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.waitForIdle()
+        assertEquals(null, detailId)
+        assertEquals(beforeBottom, controller.itemOf(MatchSlot.BOTTOM)?.id)
     }
 
     /** 错误态禁用整页换套，已选保留。 */

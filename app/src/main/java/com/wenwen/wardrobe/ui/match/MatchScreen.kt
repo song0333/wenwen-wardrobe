@@ -435,7 +435,8 @@ fun MatchScreen(
                     photoFileFor = photoFileFor,
                     onOpenSelector = onOpenSelector,
                     onOpenItemDetail = onOpenItemDetail,
-                    pageGestureEnabled = true,
+                    // 内容带错误横幅同错误态禁用整页换套（#599）。
+                    pageGestureEnabled = state.warning == null,
                     onOpenTryOn = onOpenTryOn,
                     tryOnEntryFor = tryOnEntryFor,
                     tryOnUnseenFor = tryOnUnseenFor,
@@ -773,7 +774,9 @@ private fun MatchBuilderSection(
                                             ) { previewOffsetPx = value }
                                         }
                                     }
-                                    gestureHolder.reset()
+                                    // 会话状态保留到下一次按下，
+                                    // 单击等双击窗回调仍可读
+                                    // 本次方向/取消结论（#599）。
                                     break
                                 }
                             }
@@ -1328,6 +1331,7 @@ private fun SlotBand(
                         // 扇形接管指针：整页仲裁松手不再换套，
                         // Pager 与滚动后续事件被消费（#599）。
                         gestureHolder.fanTakenOver = true
+                        gestureHolder.tapCancelled = true
                         haptic.performHapticFeedback(
                             HapticFeedbackType.LongPress,
                         )
@@ -1387,9 +1391,9 @@ private fun SlotBand(
                                 direction = direction,
                                 deadZonePx = deadZonePx,
                                 sweepStart = window?.sweepStart
-                                    ?: (-Math.PI / 2),
+                                    ?: (-Math.PI / 3),
                                 sweepEnd = window?.sweepEnd
-                                    ?: (Math.PI / 2),
+                                    ?: (Math.PI / 3),
                                 onPressArea = onPressArea,
                             )?.let { FanAction.entries[it] }
                             if (next != highlighted) {
@@ -1572,6 +1576,7 @@ private fun BoxWithConstraintsBandPager(
                         locked = locked && bandPage.item.id == item?.id,
                         isDemo = isDemo,
                         photoFileFor = photoFileFor,
+                        gestureHolder = gestureHolder,
                         onItemTap = { onItemTap(bandPage.item) },
                         onItemDoubleTap = onItemDoubleTap,
                         onFanAction = onFanAction,
@@ -1601,6 +1606,7 @@ private fun BandItemCard(
     locked: Boolean,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
+    gestureHolder: MatchGestureHolder,
     onItemTap: () -> Unit,
     onItemDoubleTap: () -> Unit,
     onFanAction: (FanAction) -> Unit,
@@ -1638,11 +1644,26 @@ private fun BandItemCard(
             )
             .pointerInput(isCurrent) {
                 detectTapGestures(
-                    onTap = { onItemTap() },
+                    onTap = {
+                        // 共享会话结论：方向锁定或扇形接管
+                        // 已取消点按，不进详情（#599）。
+                        if (!gestureHolder.tapCancelled &&
+                            !gestureHolder.fanTakenOver &&
+                            gestureHolder.direction ==
+                            MatchGestureDirection.UNDECIDED
+                        ) {
+                            onItemTap()
+                        }
+                    },
                     onDoubleTap = {
                         // 备选件双击无动作：不进详情、不锁槽位；
                         // 单击备选件仍进该件详情。
-                        if (isCurrent) onItemDoubleTap()
+                        if (isCurrent &&
+                            !gestureHolder.tapCancelled &&
+                            !gestureHolder.fanTakenOver
+                        ) {
+                            onItemDoubleTap()
+                        }
                     },
                 )
             }
