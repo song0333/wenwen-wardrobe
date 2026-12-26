@@ -37,7 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.GenericShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -97,11 +99,30 @@ fun bottomBarPillX(
  * 加号处以余弦剖面平滑隆起成鼓包（底宽 76dp、高出栏顶
  * 20dp），加号圆嵌在鼓包内。毛玻璃四角圆角 28dp 悬浮；
  * 实心全宽贴底、顶角 20dp、底边方角，栏体向下延伸进
- * 导航栏区（extraBottom 为导航栏 inset）。坐标系含鼓包
+ * 导航栏区（容器高含导航栏 inset）。坐标系含鼓包
  * 区：栏顶在 bumpHeight 处，栏高 64dp 在其下。
  */
-fun bottomBarShape(style: BottomBarStyle, extraBottom: Dp = 0.dp): Shape =
-    GenericShape { size, _ ->
+fun bottomBarShape(style: BottomBarStyle): Shape =
+    object : Shape {
+        override fun createOutline(
+            size: Size,
+            layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+            density: androidx.compose.ui.unit.Density,
+        ): Outline {
+            val path = Path()
+            with(density) {
+                buildBottomBarPath(path, style, size)
+            }
+            return Outline.Generic(path)
+        }
+    }
+
+private fun androidx.compose.ui.unit.Density.buildBottomBarPath(
+    path: Path,
+    style: BottomBarStyle,
+    size: Size,
+) {
+    with(path) {
         val bumpH = WenwenTokens.BottomBar.bumpHeight.toPx()
         val bumpHalf = WenwenTokens.BottomBar.bumpWidth.toPx() / 2f
         val topR = if (style == BottomBarStyle.Solid) {
@@ -143,6 +164,7 @@ fun bottomBarShape(style: BottomBarStyle, extraBottom: Dp = 0.dp): Shape =
         }
         close()
     }
+}
 
 /**
  * 药丸跨中间加号时淡出、跨过后淡入，避免药丸滑到加号下面
@@ -225,7 +247,7 @@ fun WenwenBottomBar(
     } else {
         0.dp
     }
-    val shape = bottomBarShape(style, navInset)
+    val shape = bottomBarShape(style)
     val pillWidth = if (solid) {
         WenwenTokens.BottomBar.solidPillWidth
     } else {
