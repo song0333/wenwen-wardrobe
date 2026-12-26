@@ -661,7 +661,7 @@ class MatchController(
         if (item.slot != slot) return false
         // 连衣裙与上衣互斥（Issue #364/#520 终审 P1）：上衣已选时
         // 下装不许换成连衣裙，下装已选连衣裙时上衣不许换入，
-        // 横滑、选择器、扇形换一件共用本守卫，不拼出叠穿。
+        // 横滑、选择器共用本守卫，不拼出叠穿。
         if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS &&
             selections[MatchSlot.TOP] != null
         ) return false

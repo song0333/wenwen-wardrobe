@@ -494,7 +494,7 @@ fun FanPressRing(progress: Float, modifier: Modifier = Modifier) {
 }
 
 /**
- * 扇形菜单展示层：聚光压暗加弧形底盘加双弹簧高亮胶囊加四
+ * 扇形菜单展示层：聚光压暗加弧形底盘加双弹簧高亮胶囊加三
  * 动作图标加外置标签药丸。动画只更新本层 Animatable 与弹簧
  * 状态，Canvas 与 graphicsLayer 隔离重组，不触发搭配页整页
  * 重组。phase 由手势层驱动：Opening 展开、Closing 收回，

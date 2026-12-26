@@ -551,6 +551,11 @@ private fun MatchBuilderSection(
     val gestureScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val gestureHolder = remember { MatchGestureHolder() }
+    // 整页手势禁用（warning/错误/saving）时清空共享会话，
+    // 防旧方向/取消态让后续点按双击长按持续失效（#599）。
+    LaunchedEffect(pageGestureEnabled, saving) {
+        if (!pageGestureEnabled || saving) gestureHolder.reset()
+    }
     // 整页跟手预览位移（像素，Issue #599）：只平移带区，
     // 顶栏与底部按钮不动；半拖松手弹簧回弹不执行。
     var previewOffsetPx by remember { mutableStateOf(0f) }
