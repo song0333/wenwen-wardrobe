@@ -273,6 +273,10 @@ class MatchGesture599Test {
         composeRule.waitForIdle()
         assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
         assertTrue(
+            "notice=" + composeRule.onAllNodesWithText("DBG", substring = true)
+                .fetchSemanticsNodes().map {
+                    it.config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+                },
             MatchSlot.entries.any { controller.itemOf(it) != before[it] },
         )
     }
