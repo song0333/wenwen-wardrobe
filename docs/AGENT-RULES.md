@@ -66,5 +66,5 @@ token-audit.py 已按 SCAN-COPY-01/SCAN-TYPE-01 接线机器拦截（#577 1b）�
 固定字重 copy、fontSize/fontFamily copy、第四字号档与 letterSpacing 判违规；
 EXC 例外计数仍按 TOKEN-AUDIT.md 口径。SCAN-COLOR-01 已于 #578 片1
 接线（2026-12-26）：裸 Color 构造、具名原始颜色、colorScheme 直引
-（error 暂例外）判违规，例外计数 color_unspecified 2、
+（含 error 全禁）判违规，例外计数 color_unspecified 2、
 android_color_const 2；danger 片后 colorScheme 全禁。
