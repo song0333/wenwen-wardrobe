@@ -11,4 +11,4 @@ appId: com.wenwen.wardrobe
 - longPressOn: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
 - waitForAnimationToEnd
 - assertVisible: "上衣，粉色针织开衫，未锁定，横滑换件，长按选动作"
-- assertVisible: "当前搭配共 4 件，不满五件也能收藏"
+- assertVisible: "当前搭配共 4 件，不满四件也能收藏"

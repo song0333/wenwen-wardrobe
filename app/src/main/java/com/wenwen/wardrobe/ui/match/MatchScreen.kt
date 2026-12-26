@@ -667,7 +667,7 @@ private fun MatchBuilderSection(
         Text(
             "当前搭配共 ${controller.selectedCount} 件" +
                 if (missing.isEmpty()) {
-                    "，不满五件也能收藏"
+                    "，不满四件也能收藏"
                 } else {
                     "，还空着" + missing.joinToString("、") { it.label }
                 },
@@ -1186,8 +1186,8 @@ private fun SlotBand(
                 when {
                     notApplicable -> "连衣裙已覆盖，不适用"
                     item != null -> item.name
-                    explicitEmpty -> "已留空 · 不穿"
                     displayOptions.isEmpty() -> "还没有${slot.label}"
+                    explicitEmpty -> "已留空 · 不穿"
                     else -> "未选择"
                 },
                 style = WenwenTokens.Typography.caption
@@ -1456,15 +1456,15 @@ private fun BandEmptyCard(
     val colors = LocalWenwenColors.current
     val title = when {
         notApplicable -> "不适用"
-        explicitEmpty -> "已留空 · 不穿"
         !hasOptions -> "还没有${slot.label}"
+        explicitEmpty -> "已留空 · 不穿"
         else -> "不穿"
     }
     val caption = when {
         notApplicable -> "连衣裙已覆盖上衣"
+        !hasOptions -> "点按去挑选"
         explicitEmpty && locked -> "已锁定留空，AI 补全不会填"
         explicitEmpty -> "AI 补全不会填这里"
-        !hasOptions -> "点按去挑选"
         else -> "滑到这里留空这一部位"
     }
     Box(modifier = Modifier.fillMaxSize()) {
