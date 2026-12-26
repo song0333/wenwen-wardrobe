@@ -261,7 +261,15 @@ class MatchGesture599Test {
             }
         }
         composeRule.onNodeWithContentDescription(bottomNode)
-            .performTouchInput { swipeUp() }
+            .performTouchInput {
+                down(center)
+                repeat(6) {
+                    advanceEventTime(16)
+                    moveBy(Offset(0f, -50f))
+                }
+                advanceEventTime(16)
+                up()
+            }
         composeRule.waitForIdle()
         assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
         assertTrue(
