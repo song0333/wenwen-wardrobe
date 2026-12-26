@@ -5,7 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
-import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import com.wenwen.wardrobe.ui.match.MatchScreen
 import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.demoMatchController
@@ -27,7 +28,10 @@ class MatchGestureGifCaptureTest {
 
     private fun capture(name: String) {
         val dir = File("build/gesture-evidence").apply { mkdirs() }
-        composeRule.onRoot().captureRoboImage(filePath = "${dir.path}/$name.png")
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
         println("GESTURE_EVIDENCE $name ${File(dir, "$name.png").length()}")
     }
 
