@@ -302,13 +302,16 @@ class MatchFan520Test {
     @Test fun shuffleUnlockedKeepsLockedAndExplicitEmpty() {
         val controller = demoMatchController()
         val lockedTop = controller.itemOf(MatchSlot.TOP)
-        controller.clearSlot(MatchSlot.ACCESSORY)
+        val historyBag = controller.itemOf(MatchSlot.ACCESSORY)
+        assertTrue(controller.clearSlot(MatchSlot.SHOES))
         val changed = controller.shuffleUnlocked(Random(520))
         assertTrue("未锁部位应有换件", changed > 0)
         assertEquals(lockedTop, controller.itemOf(MatchSlot.TOP))
         assertTrue(controller.isLocked(MatchSlot.TOP))
-        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
-        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertNull(controller.itemOf(MatchSlot.SHOES))
+        assertTrue(controller.isExplicitEmpty(MatchSlot.SHOES))
+        // Issue #597：历史包不被洗牌替换。
+        assertEquals(historyBag, controller.itemOf(MatchSlot.ACCESSORY))
     }
 
     @Test fun shuffleUnlockedAllLockedChangesNothing() {
@@ -340,7 +343,7 @@ class MatchFan520Test {
     }
 
     @Test fun aroundSlotLocksAnchorAndFillsOnlyEmpty() {
-        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val controller = demoMatchController(emptySlot = MatchSlot.SHOES)
         val topBefore = controller.itemOf(MatchSlot.TOP)
         val bottomBefore = controller.itemOf(MatchSlot.BOTTOM)
         val outcome = controller.aroundSlot(MatchSlot.BOTTOM)
@@ -348,15 +351,15 @@ class MatchFan520Test {
         assertEquals(bottomBefore, controller.itemOf(MatchSlot.BOTTOM))
         assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
         assertTrue(outcome.changed)
-        assertTrue(controller.itemOf(MatchSlot.ACCESSORY) != null)
+        assertTrue(controller.itemOf(MatchSlot.SHOES) != null)
     }
 
     @Test fun aroundSlotKeepsExplicitEmptyUnfilled() {
         val controller = demoMatchController()
-        controller.clearSlot(MatchSlot.ACCESSORY)
+        assertTrue(controller.clearSlot(MatchSlot.SHOES))
         controller.aroundSlot(MatchSlot.TOP)
-        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
-        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertNull(controller.itemOf(MatchSlot.SHOES))
+        assertTrue(controller.isExplicitEmpty(MatchSlot.SHOES))
         assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
@@ -387,11 +390,11 @@ class MatchFan520Test {
     @Test fun emptySlotFanLockRejectedAndSkipIsExplicitEmpty() {
         val controller = MatchController(demoMatchPool)
         assertFalse(controller.setLocked(MatchSlot.TOP, locked = true))
-        assertTrue(controller.clearSlot(MatchSlot.ACCESSORY))
-        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertTrue(controller.clearSlot(MatchSlot.SHOES))
+        assertTrue(controller.isExplicitEmpty(MatchSlot.SHOES))
         // 亲手留空后 AI 补全不回填，空位虚线语义成立。
         controller.aiComplete()
-        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
+        assertNull(controller.itemOf(MatchSlot.SHOES))
     }
 
     @Test fun manualReplaceAndRotateNeverPutDressUnderTop() {
@@ -430,13 +433,15 @@ class MatchFan520Test {
     @Test fun lockedStateSurvivesSavedStateRestore() {
         val controller = demoMatchController()
         controller.setLocked(MatchSlot.BOTTOM, locked = true)
-        controller.clearSlot(MatchSlot.ACCESSORY)
+        assertTrue(controller.clearSlot(MatchSlot.SHOES))
         val saved = controller.savedState(menuExpanded = false)
         val restored = MatchController(demoMatchPool)
         restored.restoreSavedState(saved)
         assertTrue(restored.isLocked(MatchSlot.TOP))
         assertTrue(restored.isLocked(MatchSlot.BOTTOM))
-        assertTrue(restored.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertTrue(restored.isExplicitEmpty(MatchSlot.SHOES))
+        // Issue #597：历史包随保存态恢复不丢。
+        assertEquals("bag-tote", restored.itemOf(MatchSlot.ACCESSORY)?.id)
         assertEquals(
             controller.itemOf(MatchSlot.BOTTOM)?.id,
             restored.itemOf(MatchSlot.BOTTOM)?.id,

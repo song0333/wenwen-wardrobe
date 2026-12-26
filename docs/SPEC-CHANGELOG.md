@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 搭配596片1：去配饰兼容与规则（Issue #597）
+
+- 改了什么：搭配页可见槽位数据口径改四槽（外套、上衣、下装、鞋，matchVisibleSlots 为真源），包随配饰槽离开搭配页；MatchSlot.ACCESSORY 枚举与 matchSlotFor 历史映射（包、配饰、其他归配饰兼容槽）保留，MatchSavedState 的 selectedBySlot、lockedSlots、explicitEmptySlots 继续读写 ACCESSORY 字符串，旧保存态恢复不崩不丢。AI 补全、洗牌、围绕它、随机换件、AI 挑一件只认可见槽，候选池与锁定清单过滤配饰槽，不从包、配饰、其他池选件进搭配页，不并入鞋槽；配饰空不算缺口，显式空旧状态可读不误判。旧搭配含配饰作历史附加件保留会话：itemIds 不清洗不丢件，保存与收藏判定含历史件，自动操作不替换，手动换件、轮换、清槽、预锁定对配饰槽拒绝，详情与衣橱入口明示包和配饰不进搭配页；详情、心动、喜欢、试穿记录、穿了记录、备份恢复按原单品清单不变。新试穿定口径只带可见四槽，历史附加件不带入。演示池三只包保留在池中不移除，演示初始包为历史含配饰会话夹具。AGENTS.md 五部位保存口径同步修正，今日洗牌、AI 推荐、衣橱筛选与录入分类不动。新增 Eval 任务卡 T20 历史兼容卡，T15 与 Maestro flow03 本片不改（页面仍五带）。
+- 为什么改：母项 #596 已确认四槽布局与手势方案，拆片片1 先落兼容与规则、片2 再改四槽布局截图，避免数据口径与布局截图同 PR 混杂；旧数据不丢是硬要求，回滚 revert 本 PR、无数据清理迁移。
+- 影响页面：搭配页数据规则与入口拦截（片1 页面仍五带渲染，matchDisplaySlots 保留供现 UI，片2 #598 切四带后删除）；截图基准预期仅 match-real 亮暗因真实池自动补全不再填包而变化，逐张清单核对禁整体重录，其余基准不变。真机点归 #467，一加 Ace 2 Pro 未验如实标注。
+- 谁确认：用户 2026-12-26 确认 #596 方案，codex 方案评审裁决历史附加件保存与试穿拆开、入口与提交双重拦截、演示包作历史夹具保留。
+- 关联 PR：本 PR（Closes #597、Refs #596，不关闭母项原因：四片串行未完）。合入不发版。
+
 ## 2026-12-26 令牌606片4：暗色换修正色板吸收 #600（Issue #612）
 
 - 改了什么：darkColors 换 #606 确认修正色板（pageBackground #28221D、surface/productCardBackground/settingsCardSurface #3B352F、surfaceRaised/photoBackdrop #453D36、surfaceMuted/iconBackground/settingsSegmentTrack #4A423A、selectedWash #4C4039、textPrimary #F7EFE3、textSecondary/bottomBarUnselected #AEA196、accent #CD7049、primaryGradient #CD7049 到 #C96A44、addGradient #CD7049 到 #C66A45、onAccent #FFF4E1 奶油字、accentStrong #DE8F66、accentSoft/chipSelected/stateSelected #533423、aiStrip #453228、outlineSubtle #4A423B、outlineStrong #5D534A、selectedBorder #B57553），lightColors 全不动、亮基准零变化证明（tryon-fullscreen-light 固定 darkColors 渲染单列）。旧字段暗值单源等值指向语义字段（primaryButton/accentPink/bottomBarAdd/shadowAccent 等值 accent，onPrimaryButton/onBottomBarAdd/bottomBarAddBorder 等值 onAccent，onChip/onState 等值 accentStrong），共用同一色值定义不复制字面量，旧名删除留片6；accentCamel 图示固定色板冻结。暗色渐变启用渲染（primaryBrush/addBrush 横向，片3 已接 CTA 与加号）。M3 primary 随 primaryButton 等值 accent、secondary/tertiary 随 accentStrong/accentSoft 暗值；onError 由 onAccent 改 pageBackground（暗奶油对 danger 仅 1.57，改页底亮 5.04/暗 9.20 均过 4.5，不新增 onDanger 字段，codex 方案裁决）；outline/outlineVariant 仍未接线登记后续统一处理，避免亮暗映射不对称。吸收 #600：#600 暗色单点换色旧值（背景 #262624、卡片 #30302E、陶土 #D97757、主按钮暖炭字等）全部作废不落码，本片合入闭合后 #600 以被 #606 片4 替代关闭、#596 母项登记。

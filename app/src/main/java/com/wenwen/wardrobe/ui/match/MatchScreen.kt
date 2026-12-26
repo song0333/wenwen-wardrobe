@@ -803,10 +803,20 @@ private fun SlotBand(
         slot == MatchSlot.BOTTOM &&
             it.category == com.wenwen.wardrobe.domain.model.Category.DRESS &&
             controller.itemOf(MatchSlot.TOP) != null
+    }.let { all ->
+        // 配饰带片1 只展示历史附加件一页（Issue #597）：不横滑换件、
+        // 不滑到留空，视觉与改前选中页一致，片2 整带去掉。
+        if (slot == MatchSlot.ACCESSORY) {
+            listOfNotNull(item).filter { current -> all.any { it.id == current.id } }
+        } else {
+            all
+        }
     }
     val pages: List<BandPage> = when {
         notApplicable -> listOf(BandPage.Empty)
         options.isEmpty() -> listOf(BandPage.Empty)
+        // 配饰历史页不带留空页（Issue #597），滑不出清掉历史件。
+        slot == MatchSlot.ACCESSORY -> options.map { BandPage.Item(it) }
         else -> options.map { BandPage.Item(it) } + BandPage.Empty
     }
     val selectedIndex = when {
@@ -892,7 +902,9 @@ private fun SlotBand(
     )
     var bandRootOffset by remember(slot) { mutableStateOf(Offset.Zero) }
     var bandWidthPx by remember(slot) { mutableStateOf(0f) }
-    val fanEnabled = !saving && !notApplicable && item != null
+    // 配饰历史附加件不长按扇形（Issue #597），锁角标仍可点按。
+    val fanEnabled = !saving && !notApplicable && item != null &&
+        slot != MatchSlot.ACCESSORY
     // 长按等待环形进度（Issue #534）：旁观期手指处画环，
     // 超 slop/抬手立即撤下放行横竖滑，不消费手势。
     val fanScope = rememberCoroutineScope()

@@ -22,10 +22,11 @@ class MatchEmptyAiPick441Test {
 
     @Test fun explicitEmptyNotRefilledByAiComplete() {
         val controller = demoMatchController()
-        assertTrue(controller.clearSlot(MatchSlot.ACCESSORY))
-        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertTrue(controller.clearSlot(MatchSlot.SHOES))
+        assertTrue(controller.isExplicitEmpty(MatchSlot.SHOES))
         val outcome = controller.aiComplete()
-        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
+        assertNull(controller.itemOf(MatchSlot.SHOES))
+        assertFalse(MatchSlot.SHOES in outcome.missingSlots)
         assertFalse(MatchSlot.ACCESSORY in outcome.missingSlots)
     }
 
@@ -70,21 +71,21 @@ class MatchEmptyAiPick441Test {
 
     @Test fun aiPickFailureRestoresExplicitEmpty() {
         // 终审 P1：已留空部位 AI 挑失败，留空标记恢复不被补全回填
-        val poolWithoutAccessory = demoMatchPool.filter {
-            it.slot != MatchSlot.ACCESSORY
+        val poolWithoutShoes = demoMatchPool.filter {
+            it.slot != MatchSlot.SHOES
         }
         val controller = MatchController(
-            pool = poolWithoutAccessory,
+            pool = poolWithoutShoes,
             initialSelections = MatchSlot.entries.associateWith { slot ->
-                poolWithoutAccessory.firstOrNull { it.slot == slot }
+                poolWithoutShoes.firstOrNull { it.slot == slot }
             },
+            initialExplicitEmpty = setOf(MatchSlot.SHOES),
         )
-        assertTrue(controller.clearSlot(MatchSlot.ACCESSORY))
-        val outcome = controller.aiPickForSlot(MatchSlot.ACCESSORY)
+        val outcome = controller.aiPickForSlot(MatchSlot.SHOES)
         assertFalse(outcome.changed)
-        assertTrue(controller.isExplicitEmpty(MatchSlot.ACCESSORY))
+        assertTrue(controller.isExplicitEmpty(MatchSlot.SHOES))
         controller.aiComplete()
-        assertNull(controller.itemOf(MatchSlot.ACCESSORY))
+        assertNull(controller.itemOf(MatchSlot.SHOES))
     }
 
     @Test fun explicitEmptyAndLockSurviveSavedState() {

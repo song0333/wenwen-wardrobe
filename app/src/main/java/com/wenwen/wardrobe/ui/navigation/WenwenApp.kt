@@ -99,6 +99,7 @@ import com.wenwen.wardrobe.ui.match.MatchUiState
 import com.wenwen.wardrobe.ui.match.SaveOutfitResult
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.matchSlotFor
+import com.wenwen.wardrobe.ui.match.matchVisibleSlots
 import com.wenwen.wardrobe.ui.match.matchUiState
 import com.wenwen.wardrobe.ui.match.toMatchItem
 import com.wenwen.wardrobe.ui.shuffle.ShuffleController
@@ -2350,8 +2351,15 @@ fun WenwenApp(
         item: MatchItem?,
         setMessage: (String?) -> Unit,
     ) {
-        when (val attempt = LockGate.preLockAttempt(source, item != null)) {
+        when (
+            val attempt = LockGate.preLockAttempt(
+                source,
+                item != null,
+                inMatchSlots = item?.slot in matchVisibleSlots,
+            )
+        ) {
             is LockGate.PreLockDecision.NotSynced -> setMessage(attempt.message)
+            is LockGate.PreLockDecision.NotInMatch -> setMessage(attempt.message)
             is LockGate.PreLockDecision.Attempt -> {
                 val locked = item != null && matchController.selectAndLock(item)
                 when (val result = LockGate.preLockResult(item?.name.orEmpty(), locked)) {
@@ -4711,8 +4719,16 @@ fun WenwenApp(
                         }
                     },
                     onOpenSelector = { slot ->
-                        selectorSlotName = slot.name
-                        navigator.navigate(WenwenRoute.ItemSelector)
+                        // 配饰不进搭配页（Issue #597）：片1 带还在，
+                        // 点按明示不打开选择器，片2 整带去掉。
+                        if (slot in matchVisibleSlots) {
+                            selectorSlotName = slot.name
+                            navigator.navigate(WenwenRoute.ItemSelector)
+                        } else {
+                            topNoticeController.show(
+                                LockGate.NOT_IN_MATCH_MESSAGE,
+                            )
+                        }
                     },
                     onOpenTryOn = { outfit -> openTryOn(outfit) },
                     tryOnEntryFor = { outfitId, itemIds ->
@@ -5737,6 +5753,7 @@ fun WenwenApp(
                                     stillInWardrobe = roomItems?.any {
                                         it.id == result.selectedId
                                     } == true,
+                                    inMatchSlots = slot in matchVisibleSlots,
                                 )
                                 val ok = decision ==
                                     LockGate.SelectorSubmitDecision.Proceed &&

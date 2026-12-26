@@ -99,9 +99,9 @@ class MatchScreenTest {
         assertTrue(controller.isLocked(MatchSlot.TOP))
     }
 
-    /** Issue #520：AI 补全顶栏次级入口只填空位。 */
+    /** Issue #520、#597：AI 补全顶栏次级入口只填可见空位。 */
     @Test fun aiCompleteFillsEmptySlotOnly() {
-        val controller = demoMatchController(emptySlot = MatchSlot.ACCESSORY)
+        val controller = demoMatchController(emptySlot = MatchSlot.SHOES)
         val topBefore = controller.itemOf(MatchSlot.TOP)
         setMatch(controller = controller)
         composeRule
@@ -109,7 +109,7 @@ class MatchScreenTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(topBefore, controller.itemOf(MatchSlot.TOP))
-        assertTrue(controller.itemOf(MatchSlot.ACCESSORY) != null)
+        assertTrue(controller.itemOf(MatchSlot.SHOES) != null)
     }
 
     /** Issue #520：试穿主按钮带当前套进试穿页。 */
@@ -169,7 +169,7 @@ class MatchScreenTest {
         composeRule.onNodeWithText("针织打底").assertExists()
     }
 
-    /** Issue #235/#520：配饰留空不满五件点收藏能发起落库。 */
+    /** Issue #235/#520/#597：无历史附加件不满五件点收藏能发起落库。 */
     @Test fun partialOutfitSaveReachesHost() {
         var saveRequests = 0
         setMatch(
