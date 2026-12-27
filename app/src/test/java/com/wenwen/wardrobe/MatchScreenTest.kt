@@ -199,9 +199,9 @@ class MatchScreenTest {
             .assertIsDisplayed()
     }
 
-    /** Issue #625 强制一屏：按钮热区 48 独立外扩、视觉 40，
+    /** Issue #642 强制一屏：按钮热区 48 独立外扩、视觉 40，
      * 底边按高度账落在栏顶上 4 加底边距 8；无 AI 理由不留白；
-     * 分页点多页显示；标题顶锚点与根页同高。 */
+     * 旧版主体无分页点，卡外标题部位加件名；标题顶锚点同高。 */
     @Test fun oneScreenContainerLayout625() {
         setMatch()
         val title = composeRule.onNodeWithText("搭配").getBoundsInRoot()
@@ -212,11 +212,11 @@ class MatchScreenTest {
         // 无真实 AI 理由：AI 条整行不组合
         composeRule.onNodeWithContentDescription("AI 理由", substring = true)
             .assertDoesNotExist()
-        // 分页点：演示池每槽多页，页码语义存在
+        // 旧版主体：无分页点页码语义，卡外标题部位加件名存在
         composeRule.onNodeWithContentDescription("外套第", substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("鞋第", substring = true)
-            .assertIsDisplayed()
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("外套").assertIsDisplayed()
+        composeRule.onNodeWithText("羊绒大衣").assertIsDisplayed()
         // 试穿按钮热区高 48，底边 800-8-64-4+4=728（视觉底
         // 724 加热区下探 4），不占布局高。
         val tryOn = composeRule

@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
  *
  * 修改本文件任何数值算大改版，流程固定：
  * 1. 先在 SPEC-CHANGELOG.md 新增一条记录，写清改了什么、为什么改、影响哪些页面、谁确认。
- * 2. 经用户确认后单独提 PR，不和页面改动混。
+ * 2. 经用户确认后提 PR：页面专属令牌随页面 PR，全 App 令牌单独提 PR。
  * 3. PR 附涉及页面改前改后同屏截图，亮暗双份，361dp 宽。
  * 没有登记记录的令牌改动，评审直接退回。
  *
@@ -739,7 +739,7 @@ object WenwenTokens {
         const val tryOnPrimaryButtonTextAlpha: Float = 0.85f
         // 搭配部位带露边透明度（Issue #520）：扇形遮罩复用
         // drawerScrim 黑 32%，不另设 alpha 档。
-        const val fanPeekCard: Float = 0.55f         // 部位带相邻露边卡透明度，与 stackBackLayer 同值分名
+        const val fanPeekCard: Float = 0.8f         // 部位带相邻露边卡透明度，与 stackBackLayer 同值分名
         // 扇形聚光压暗三档（Issue #534，fluxdo 对齐）：圆心最暗、
         // 半程居中、外缘最淡，暗色再乘 Motion.fanDarkScrimBoost。
         const val fanSpotlightInner: Float = 0.5f
@@ -892,26 +892,21 @@ object WenwenTokens {
         val unseenDotSize: Dp = 8.dp        // 试穿未查看红点直径
         val dashOnLength: Dp = 6.dp         // 空位虚线框实线段长
         val dashOffLength: Dp = 4.dp        // 空位虚线框间隔段长
-        // 四槽白色容器卡与强制一屏（Issue #625 用户裁决对齐
-        // 确认图）：每槽一个容器卡，标题进卡（图标 chip 加
-        // 部位名加件数加当前件名截断），中列洗色区单品
-        // contain 完整显示，两侧露边在容器内渐隐，分页点
-        // 仅多页。权重行高 148/156/156/100 合计 560（#634），
-        // 实际卡高按构建区可用高弹性收缩闭合一屏（AI 理由
-        // 出现、小屏与 140% 字体同样收缩）；按钮视觉 40、
-        // 底栏 64 不动，不滚动、不裁字、不缩热区。
-        val containerCardHeightOuter: Dp = 148.dp // 外套容器卡总高含标题与分页点
-        val containerCardHeightTopBottom: Dp = 156.dp // 上衣与下装容器卡总高
-        val containerCardHeightShoes: Dp = 100.dp // 鞋容器卡总高
-        val containerCardGap: Dp = 4.dp     // 容器卡之间纵向间隔
-        val containerTitleRowHeight: Dp = 26.dp // 卡内标题行高（chip 加部位名加件数）
-        val containerChipSize: Dp = 24.dp   // 标题行部位图标 chip 边长
-        val containerPaddingH: Dp = 12.dp   // 容器卡标题行左右内距
-        val containerPaddingTop: Dp = 8.dp  // 容器卡顶内距，标题行上沿
-        val centerWashWidth: Dp = 190.dp    // 中列洗色区宽，单品 contain 完整显示
-        val containerPageSpacing: Dp = 8.dp // 横滑页间距，露边在容器内
-        val containerFadeWidth: Dp = 24.dp  // 两侧露边渐隐到容器底的宽度
-        val containerDotsHeight: Dp = 12.dp // 分页点行高，仅多页占高
+        // 四槽部位带与强制一屏（Issue #642 用户裁决对齐旧版
+        // 主体布局）：部位加当前件名标题在卡外上方，中间大卡
+        // 照片裁切填满，两侧露边为相邻单品卡，无白容器、
+        // 无渐隐、无分页点。权重槽总高 148/156/156/100 合计
+        // 560（#634），含卡外标题行与标题卡距，实际按构建区
+        // 可用高弹性收缩闭合一屏（AI 理由出现、小屏与 140%
+        // 字体同样收缩）；按钮视觉 40、底栏 64 不动，不滚动、
+        // 不裁字、不缩热区。
+        val containerCardHeightOuter: Dp = 148.dp // 外套槽总高含卡外标题
+        val containerCardHeightTopBottom: Dp = 156.dp // 上衣与下装槽总高
+        val containerCardHeightShoes: Dp = 100.dp // 鞋槽总高
+        val containerCardGap: Dp = 4.dp     // 槽之间纵向间隔，兼标题到卡距
+        val containerTitleRowHeight: Dp = 20.dp // 卡外标题行高（部位加件名）
+        val centerWashWidth: Dp = 190.dp    // 中间大卡宽，照片裁切填满
+        val containerPageSpacing: Dp = 8.dp // 横滑页间距
         val headerContentGap: Dp = 4.dp     // 标题下距，省出高度归内容区
         val aiStripHeight: Dp = 24.dp       // AI 理由条视觉高，有真实理由才显示
         val aiStripGap: Dp = 6.dp           // AI 条到首卡间距，与条高合计 30 入账
