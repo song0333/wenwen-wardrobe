@@ -17,25 +17,35 @@ import org.junit.Test
 
 class TokenTest {
     @Test fun bottomBarTokensSchemeA() {
-        // Issue #613 双材质：四 Tab 五槽位，椭圆鼓包宽 76 高出
-        // 栏顶 20，加号圆 40 约栏高六成嵌鼓包、热区 48，药丸
-        // 高 52 圆角 18（毛玻璃宽 56、实心宽 62），栏高与
-        // 内容留白不变。实心字段只从 #606 修正令牌派生。
+        // Issue #625 加号几何对齐预期效果图（用户裁决约 34dp
+        // 档）：鼓包宽 60 高出栏顶 6，加号圆 34 圆心栏顶下
+        // 20、圆顶低于栏顶 3、热区 48 不缩，选中胶囊 56x52
+        // 圆角 26 罩图标+文字（用户新裁决），栏高 64 与留白 92 不变
+        // （92 量测依据见令牌注释：毛玻璃占用 82 留净空 10）。
+        // 实心字段只从 #606 修正令牌派生。
         assertEquals(24f, WenwenTokens.Size.tabIconSize.value)
         assertEquals(22f, WenwenTokens.BottomBar.iconSize.value)
         assertTrue(WenwenTokens.Spacing.minTouchTarget.value >= 44f)
         assertEquals(56f, WenwenTokens.BottomBar.pillWidth.value)
-        assertEquals(62f, WenwenTokens.BottomBar.solidPillWidth.value)
+        assertEquals(56f, WenwenTokens.BottomBar.solidPillWidth.value)
         assertEquals(52f, WenwenTokens.BottomBar.pillHeight.value)
-        assertEquals(18f, WenwenTokens.BottomBar.pillCornerRadius.value)
-        assertEquals(76f, WenwenTokens.BottomBar.bumpWidth.value)
-        assertEquals(20f, WenwenTokens.BottomBar.bumpHeight.value)
+        assertEquals(26f, WenwenTokens.BottomBar.pillCornerRadius.value)
+        assertEquals(60f, WenwenTokens.BottomBar.bumpWidth.value)
+        assertEquals(6f, WenwenTokens.BottomBar.bumpHeight.value)
         assertEquals(20f, WenwenTokens.BottomBar.solidTopCornerRadius.value)
-        assertEquals(40f, WenwenTokens.BottomBar.addButtonSize.value)
-        assertEquals(16f, WenwenTokens.BottomBar.addButtonProtrusion.value)
+        assertEquals(34f, WenwenTokens.BottomBar.addButtonSize.value)
+        assertEquals(-3f, WenwenTokens.BottomBar.addButtonProtrusion.value)
         assertEquals(48f, WenwenTokens.BottomBar.addTouchSize.value)
         assertEquals(10f, WenwenTokens.BottomBar.addDotSize.value)
         assertEquals(5, WenwenTokens.BottomBar.slotCount)
+        assertEquals(20f, WenwenTokens.BottomBar.addCenterOffset.value)
+        assertEquals(6f, WenwenTokens.BottomBar.pillTopInset.value)
+        // 圆顶低于栏顶：圆心偏移减半径等于 3，protrusion 取负
+        assertEquals(
+            WenwenTokens.BottomBar.addCenterOffset.value -
+                WenwenTokens.BottomBar.addButtonSize.value / 2,
+            -WenwenTokens.BottomBar.addButtonProtrusion.value,
+        )
         assertEquals(92f, WenwenTokens.BottomBar.contentBottomPadding.value)
         val light = WenwenTokens.lightColors
         val dark = WenwenTokens.darkColors

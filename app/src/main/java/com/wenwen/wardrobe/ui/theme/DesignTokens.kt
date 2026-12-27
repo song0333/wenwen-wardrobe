@@ -1001,19 +1001,26 @@ object WenwenTokens {
     }
 
     // 底栏双材质（Issue #605/#613）：毛玻璃悬浮胶囊与实心贴底栏
-    // 共用椭圆凸起轮廓，加号圆 40dp 约栏高六成嵌鼓包，默认实心；
-    // 栏高 64dp、内容留白 92dp 不变。
+    // 共用椭圆凸起轮廓，默认实心；栏高 64dp、内容留白 92dp
+    // 不变。加号几何按 Issue #625 用户裁决对齐预期效果图：
+    // 圆 34dp 基本嵌在栏内、圆顶低于栏顶 3dp、鼓包浅隆起
+    // 高 6dp 宽 60dp，选中胶囊 56x52dp 罩图标+文字。
     object BottomBar {
         val height: Dp = 64.dp          // 栏高
-        val bottomMargin: Dp = 12.dp    // 底距，总占用 76dp
+        val bottomMargin: Dp = 12.dp    // 毛玻璃底距，总占用 82dp 含鼓包
         val sideMargin: Dp = 16.dp      // 左右内缩
         val cornerRadius: Dp = 28.dp    // 悬浮胶囊圆角
         val iconSize: Dp = 22.dp        // 底栏图标本体，跟设计稿对齐，选中未选同造型
-        val contentBottomPadding: Dp = 92.dp // 内容底部留白，栏总占用加间距
-        val pillWidth: Dp = 56.dp       // 毛玻璃滑动药丸宽，罩住图标文字
-        val solidPillWidth: Dp = 62.dp  // 实心选中胶囊宽，全宽槽位 72.2 内留边
-        val pillHeight: Dp = 52.dp      // 滑动药丸高，两式共用
-        val pillCornerRadius: Dp = 18.dp // 药丸圆角，两式共用（#605 确认图）
+        // 内容底部留白 92dp 不随鼓包变浅而减（Issue #625 量测
+        // 定版）：毛玻璃式栏总占用 82dp（底距 12 加鼓包 6 加
+        // 栏高 64），92 留 10dp 净空；减到 78 会让四根页末行
+        // 钻进毛玻璃栏顶 4dp。实心式占用 70dp，净空 22dp。
+        val contentBottomPadding: Dp = 92.dp // 内容底部留白，两式净空见上
+        val pillWidth: Dp = 56.dp       // 毛玻璃选中胶囊宽，罩图标+文字（#625 用户新裁决）
+        val solidPillWidth: Dp = 56.dp  // 实心选中胶囊宽，两式同值（#625）
+        val pillHeight: Dp = 52.dp      // 选中胶囊高，罩图标+标签、不撑满栏高（#625）
+        val pillCornerRadius: Dp = 26.dp // 胶囊圆角，取高一半全圆（#625）
+        val pillTopInset: Dp = 6.dp     // 胶囊顶距栏顶，上下各留白 6（栏高 64）
         // 底栏组件时长已迁入 Motion 语义令牌（Issue #389），
         // 见 bottomBarPillMs 与 bottomBarPressMs，数值不变。
         const val pressScale: Float = 0.95f    // 按下缩放
@@ -1021,15 +1028,18 @@ object WenwenTokens {
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
         // 中间加号总入口：四 Tab 五槽位，槽宽均分栏宽。椭圆鼓包
-        // 两式共用（Issue #613，codex 几何裁决）：鼓包宽 76、高出
-        // 栏顶 20，加号圆 40 圆心在栏顶下 4，圆顶距鼓包顶 4。
-        val bumpWidth: Dp = 76.dp       // 椭圆鼓包底宽
-        val bumpHeight: Dp = 20.dp      // 鼓包高出栏顶
+        // 两式共用（Issue #625 用户裁决对齐预期效果图，替代
+        // #613 的 76x20 鼓包加 40 圆）：鼓包宽 60、高出栏顶
+        // 6，加号圆 34 圆心在栏顶下 20（与 Tab 图标行大致
+        // 齐平），圆顶低于栏顶 3，圆身基本嵌在栏内。
+        val bumpWidth: Dp = 60.dp       // 椭圆鼓包底宽（#625）
+        val bumpHeight: Dp = 6.dp       // 鼓包高出栏顶，浅隆起（#625）
         val solidTopCornerRadius: Dp = 20.dp // 实心贴底栏顶边两角圆角
-        val addButtonSize: Dp = 40.dp   // 加号圆钮直径，约栏高六成
-        val addButtonProtrusion: Dp = 16.dp // 圆钮顶边高出栏体顶边
-        val addTouchSize: Dp = 48.dp    // 加号触摸热区，视觉圆居中
-        val addIconSize: Dp = 30.dp     // 加号图标盒，本体约 15dp
+        val addButtonSize: Dp = 34.dp   // 加号圆钮直径（#625 约 34dp 档）
+        val addCenterOffset: Dp = 20.dp // 加号圆心距栏顶（#625 取 20）
+        val addButtonProtrusion: Dp = (-3).dp // 圆顶高出栏顶为负：低于栏顶 3
+        val addTouchSize: Dp = 48.dp    // 加号触摸热区，视觉圆居中不缩
+        val addIconSize: Dp = 26.dp     // 加号图标盒，随圆 34 等比
         val addDotSize: Dp = 10.dp      // 待确认粉点直径
         val ringBorderWidth: Dp = 2.dp  // 加号圆钮与粉点描边宽（Issue #485）
         val dotOffset: Dp = 1.dp        // 待确认粉点外探偏移（Issue #485）

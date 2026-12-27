@@ -50,7 +50,7 @@ class BottomBarScreenTest {
         // 栏宽 329 五槽均分 65.8，触摸区大于 44 且不重叠
         assertEquals(65.8f, bottomBarSlotWidth(329.dp).value, 0.01f)
         assertTrue(bottomBarSlotWidth(329.dp).value >= 44f)
-        // 药丸 56 宽中心对齐槽位中心：今日槽中心 32.9，设置槽中心 296.1
+        // 胶囊 51 宽中心对齐槽位中心：今日槽中心 32.9，设置槽中心 296.1
         assertEquals(4.9f, bottomBarPillX(329.dp, WenwenRoute.Today).value, 0.01f)
         assertEquals(
             268.1f,
@@ -72,10 +72,10 @@ class BottomBarScreenTest {
     }
 
     @Test fun solidPillGeometryAndBothStylesRender() {
-        // 实心全宽 361 五槽 72.2，胶囊 62 宽中心对齐槽位中心。
+        // 实心全宽 361 五槽 72.2，胶囊 51 宽中心对齐槽位中心。
         assertEquals(72.2f, bottomBarSlotWidth(361.dp).value, 0.01f)
         assertEquals(
-            5.1f,
+            8.1f,
             bottomBarPillX(
                 361.dp, WenwenRoute.Today, WenwenTokens.BottomBar.solidPillWidth,
             ).value,
@@ -278,5 +278,38 @@ class BottomBarScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("我的衣橱").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("衣橱，已选中").assertIsDisplayed()
+    }
+
+    @Test fun addButtonBoundsMatch625Geometry() {
+        // Issue #625：热区 48 圆心在栏顶下 20，容器顶为鼓包顶
+        // （栏顶上 6），故热区顶距容器顶 2、圆顶低于栏顶 3。
+        composeRule.setContent {
+            WenwenWardrobeTheme {
+                Box(Modifier.fillMaxSize()) {
+                    WenwenBottomBar(
+                        selectedTab = WenwenRoute.Today,
+                        onSelectTab = {},
+                        style = BottomBarStyle.Solid,
+                        modifier = Modifier.align(
+                            androidx.compose.ui.Alignment.BottomCenter,
+                        ),
+                    )
+                }
+            }
+        }
+        val barTop = 800f - WenwenTokens.BottomBar.height.value -
+            WenwenTokens.BottomBar.bumpHeight.value
+        val bounds = composeRule
+            .onNodeWithContentDescription("添加，按钮，打开录入菜单")
+            .fetchSemanticsNode().boundsInRoot
+        // Robolectric 361x800 视口 dp 与 px 1:1
+        assertEquals(barTop + 2f, bounds.top, 1f)
+        assertEquals(48f, bounds.height, 1f)
+        assertEquals(48f, bounds.width, 1f)
+        assertEquals(
+            barTop + WenwenTokens.BottomBar.bumpHeight.value +
+                WenwenTokens.BottomBar.addCenterOffset.value,
+            bounds.center.y, 1f,
+        )
     }
 }

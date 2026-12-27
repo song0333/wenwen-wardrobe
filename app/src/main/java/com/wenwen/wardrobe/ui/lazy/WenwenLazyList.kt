@@ -25,7 +25,7 @@ object WenwenLazyContentType {
     const val SECTION = "section"
 }
 
-/** 集合页默认底部留白：底栏总占用 76dp 加间距，令牌口径 92dp，最后一项完整可点。 */
+/** 集合页默认底部留白：毛玻璃底栏总占用 82dp 加净空 10dp，令牌口径 92dp（#625 量测），最后一项完整可点。 */
 fun wenwenLazyBottomPadding(): PaddingValues =
     PaddingValues(bottom = WenwenTokens.BottomBar.contentBottomPadding)
 
