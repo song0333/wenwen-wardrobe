@@ -13,11 +13,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.components.WenwenBottomBar
 import com.wenwen.wardrobe.ui.components.addEntryRows
 import com.wenwen.wardrobe.ui.components.bottomBarAddDescription
+import com.wenwen.wardrobe.ui.components.bottomBarDragPillX
+import com.wenwen.wardrobe.ui.components.bottomBarDragSlot
+import com.wenwen.wardrobe.ui.components.bottomBarDragTargetTab
 import com.wenwen.wardrobe.ui.components.bottomBarPillAlpha
 import com.wenwen.wardrobe.ui.components.bottomBarPillX
 import com.wenwen.wardrobe.ui.components.bottomBarSlotWidth
@@ -369,5 +374,70 @@ class BottomBarScreenTest {
                 WenwenTokens.BottomBar.addCenterOffset.value,
             bounds.center.y, 1f,
         )
+    }
+
+    @Test fun dragSlotRoundingAndAddFallback() {
+        // 实心栏宽 361 五槽 72.2，槽中心 36.1/108.3/180.5/252.7/324.9
+        assertEquals(0, bottomBarDragSlot(36.1.dp, 361.dp))
+        assertEquals(1, bottomBarDragSlot(108.3.dp, 361.dp))
+        assertEquals(2, bottomBarDragSlot(180.5.dp, 361.dp))
+        assertEquals(3, bottomBarDragSlot(252.7.dp, 361.dp))
+        assertEquals(4, bottomBarDragSlot(324.9.dp, 361.dp))
+        // 未跨相邻槽中点回原槽，越界钳首尾
+        assertEquals(0, bottomBarDragSlot(70.dp, 361.dp))
+        assertEquals(1, bottomBarDragSlot(75.dp, 361.dp))
+        assertEquals(0, bottomBarDragSlot((-50).dp, 361.dp))
+        assertEquals(4, bottomBarDragSlot(500.dp, 361.dp))
+        // 落加号槽回退起点 Tab，不呈选中、不触发录入
+        assertEquals(
+            WenwenRoute.Today,
+            bottomBarDragTargetTab(180.5.dp, 361.dp, WenwenRoute.Today),
+        )
+        assertEquals(
+            WenwenRoute.Settings,
+            bottomBarDragTargetTab(180.5.dp, 361.dp, WenwenRoute.Settings),
+        )
+        assertEquals(
+            WenwenRoute.Match,
+            bottomBarDragTargetTab(252.7.dp, 361.dp, WenwenRoute.Today),
+        )
+        // 拖中胶囊钳在栏内
+        assertEquals(0f, bottomBarDragPillX(8.dp, (-100).dp, 361.dp).value, 0.01f)
+        assertEquals(
+            305f,
+            bottomBarDragPillX(297.dp, 100.dp, 361.dp).value,
+            0.01f,
+        )
+    }
+
+    @Test fun dragSelectsTabOnReleaseAndAddDragDoesNotOpenDrawer() {
+        var selected by androidx.compose.runtime.mutableStateOf(WenwenRoute.Today)
+        var addClicks = 0
+        var dragActive = false
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    WenwenBottomBar(
+                        selectedTab = selected,
+                        onSelectTab = { selected = it },
+                        onAddClick = { addClicks += 1 },
+                        onDragActiveChange = { dragActive = it },
+                    )
+                }
+            }
+        }
+        // 从今日槽横拖到搭配槽松手：切页、拖拽 hold 已释放
+        composeRule.onNodeWithContentDescription("今日，已选中")
+            .performTouchInput { swipeRight(startX = centerX, endX = centerX + 220f) }
+        composeRule.waitForIdle()
+        assertEquals(WenwenRoute.Match, selected)
+        assertEquals(false, dragActive)
+        assertEquals(0, addClicks)
+        // 从加号起拖一小段落回加号槽：不开抽屉、不切页
+        composeRule.onNodeWithContentDescription("添加，按钮，打开录入菜单")
+            .performTouchInput { swipeRight(startX = centerX, endX = centerX + 30f) }
+        composeRule.waitForIdle()
+        assertEquals(0, addClicks)
+        assertEquals(WenwenRoute.Match, selected)
     }
 }

@@ -6,11 +6,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +35,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -48,6 +54,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +76,8 @@ import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** 底栏细线图标用共享图标集（assets/icons），不用 Material 实心图标。 */
 private fun tabIconRes(route: WenwenRoute): Int = when (route) {
@@ -98,6 +107,46 @@ fun bottomBarPillX(
     val slot = WenwenRoute.bottomBarSlotIndex(selectedTab).coerceAtLeast(0)
     val slotWidth = bottomBarSlotWidth(barWidth)
     return slotWidth * slot + (slotWidth - pillWidth) / 2
+}
+
+/**
+ * 滑动选择落点槽位（Issue #630）：胶囊中心按五槽四舍五入
+ * 到最近槽位（含中间加号槽 2），越界钳到首尾槽。快甩只按
+ * 位置不加格，速度不参与落点。
+ */
+fun bottomBarDragSlot(pillCenterX: Dp, barWidth: Dp): Int {
+    val slotWidth = bottomBarSlotWidth(barWidth).value
+    if (slotWidth <= 0f) return 0
+    return (pillCenterX.value / slotWidth - 0.5f).roundToInt()
+        .coerceIn(0, WenwenTokens.BottomBar.slotCount - 1)
+}
+
+/**
+ * 滑动选择预览与落点 Tab（Issue #630）：最近槽是加号槽时
+ * 回退拖拽起点 Tab，加号永不呈选中态、拖过加号不触发录入；
+ * 其余槽位映射对应 Tab。
+ */
+fun bottomBarDragTargetTab(
+    pillCenterX: Dp,
+    barWidth: Dp,
+    originTab: WenwenRoute,
+): WenwenRoute = when (bottomBarDragSlot(pillCenterX, barWidth)) {
+    0 -> WenwenRoute.Today
+    1 -> WenwenRoute.Wardrobe
+    3 -> WenwenRoute.Match
+    4 -> WenwenRoute.Settings
+    else -> originTab
+}
+
+/** 拖中胶囊左边缘（Issue #630）：起点加累计位移，钳在栏内。 */
+fun bottomBarDragPillX(
+    startPillX: Dp,
+    dragDx: Dp,
+    barWidth: Dp,
+    pillWidth: Dp = WenwenTokens.BottomBar.pillWidth,
+): Dp {
+    val maxX = (barWidth - pillWidth).value.coerceAtLeast(0f)
+    return (startPillX.value + dragDx.value).coerceIn(0f, maxX).dp
 }
 
 /**
@@ -224,6 +273,12 @@ fun bottomBarAddDescription(pendingCount: Int?): String =
  * 56x52dp 圆角 26dp 罩图标+标签（#625 用户新裁决），顶距栏顶 6 上下留白，顶距栏顶
  * 13dp 对齐图标中心，选中图标标签 accentStrong、未选中
  * textSecondary 口径。
+ * 滑动选择（Issue #630，参考 kudo 拖拽透镜机制）：容器横向
+ * 拖拽超 touchSlop 接管并消费后续事件防误点击，胶囊 snap
+ * 跟手、预览高亮最近 Tab、页面松手才切；落点五槽四舍五入，
+ * 落加号槽回原选中不触发录入；松手临界阻尼弹簧落定，拖中
+ * 胶囊放大不超过 1.05；与自动隐藏互锁，拖中底栏 hold 常驻、
+ * 回顶态拖中恢复原图标且拖拽不触发回顶。
  * 加号点开录入抽屉，不改变当前 Tab 选中态；待确认件数
  * 大于零时加号右上带粉点，件数在抽屉行和读屏描述里。
  */
@@ -248,6 +303,8 @@ fun WenwenBottomBar(
     backToTop: Boolean = false,
     /** 点回顶态衣橱 Tab 平滑回顶，不走 Tab 切换。 */
     onBackToTop: () -> Unit = {},
+    /** 滑动选择拖拽进行中（Issue #630）：宿主据此 hold 底栏常驻。 */
+    onDragActiveChange: (Boolean) -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
@@ -292,10 +349,46 @@ fun WenwenBottomBar(
                     WenwenTokens.BottomBar.height + navInset,
             ),
     ) {
+        // 滑动选择状态（Issue #630）：胶囊位置单一所有权归
+        // pillAnim，拖中 snap 跟手、松手弹簧落定、点按切页走
+        // 同一动画，不双驱动。suppressClickUntil 吞掉拖拽结束
+        // 后可能迟到的点按（落加号不开抽屉、落点以预览为准）。
+        var dragging by remember { mutableStateOf(false) }
+        var previewTab by remember { mutableStateOf<WenwenRoute?>(null) }
+        var settleTab by remember { mutableStateOf<WenwenRoute?>(null) }
+        var suppressClickUntil by remember { mutableStateOf(0L) }
+        val dragScope = rememberCoroutineScope()
+        DisposableEffect(Unit) {
+            onDispose { onDragActiveChange(false) }
+        }
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
         ) {
             val barWidth = maxWidth
+            val pillAnim = remember {
+                Animatable(bottomBarPillX(barWidth, selectedTab, pillWidth).value)
+            }
+            LaunchedEffect(selectedTab, settleTab, barWidth, pillWidth, reduceMotion, dragging) {
+                if (dragging) return@LaunchedEffect
+                val targetTab = settleTab ?: selectedTab
+                val target = bottomBarPillX(barWidth, targetTab, pillWidth).value
+                if (reduceMotion) {
+                    pillAnim.snapTo(target)
+                } else if (settleTab != null) {
+                    pillAnim.animateTo(
+                        target,
+                        WenwenMotion.bottomBarPillSettleSpec(reduceMotion),
+                    )
+                } else {
+                    pillAnim.animateTo(
+                        target,
+                        WenwenMotion.bottomBarPillSpec(reduceMotion),
+                    )
+                }
+                if (settleTab != null && settleTab == targetTab) {
+                    settleTab = null
+                }
+            }
             // 手工均匀阴影：同轮廓下移加模糊，内部 alpha 均匀。
             Box(
                 modifier = Modifier
@@ -316,18 +409,73 @@ fun WenwenBottomBar(
                         1.dp,
                         if (solid) colors.bottomBarSolidBorder else colors.bottomBarBorder,
                         shape,
-                    ),
+                    )
+                    .pointerInput(barWidth, pillWidth, selectedTab, reduceMotion) {
+                        var originTab = selectedTab
+                        var startPillX = 0.dp
+                        var totalDx = 0.dp
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                originTab = selectedTab
+                                startPillX = pillAnim.value.dp
+                                totalDx = 0.dp
+                                dragging = true
+                                previewTab = originTab
+                                settleTab = null
+                                onDragActiveChange(true)
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDx += with(density) { dragAmount.toDp() }
+                                val nextX = bottomBarDragPillX(
+                                    startPillX, totalDx, barWidth, pillWidth,
+                                )
+                                dragScope.launch { pillAnim.snapTo(nextX.value) }
+                                previewTab = bottomBarDragTargetTab(
+                                    nextX + pillWidth / 2, barWidth, originTab,
+                                )
+                            },
+                            onDragEnd = {
+                                val target = previewTab ?: originTab
+                                dragging = false
+                                previewTab = null
+                                suppressClickUntil =
+                                    System.currentTimeMillis() + 350L
+                                onDragActiveChange(false)
+                                settleTab = target
+                                if (target != originTab) {
+                                    haptic.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove,
+                                    )
+                                    onSelectTab(target)
+                                }
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                previewTab = null
+                                suppressClickUntil =
+                                    System.currentTimeMillis() + 350L
+                                onDragActiveChange(false)
+                                settleTab = originTab
+                            },
+                        )
+                    },
             ) {
-                val pillX by animateDpAsState(
-                    targetValue = bottomBarPillX(barWidth, selectedTab, pillWidth),
-                    animationSpec = WenwenMotion.bottomBarPillSpec(reduceMotion),
-                    label = "bottomBarPillX",
+                val pillX = pillAnim.value.dp
+                val pillScale by animateFloatAsState(
+                    targetValue = if (dragging && !reduceMotion) {
+                        WenwenTokens.BottomBar.dragPillScale
+                    } else {
+                        1f
+                    },
+                    animationSpec = WenwenMotion.bottomBarPressSpec(reduceMotion),
+                    label = "bottomBarDragPillScale",
                 )
                 val pressedStates = tabs.map { tab ->
                     val source = remember(tab) { MutableInteractionSource() }
                     source to source.collectIsPressedAsState()
                 }
-                val anyPressed = pressedStates.any { it.second.value }
+                val anyPressed = dragging || pressedStates.any { it.second.value }
                 Box(
                     modifier = Modifier
                         .offset(
@@ -339,6 +487,8 @@ fun WenwenBottomBar(
                         .height(WenwenTokens.BottomBar.pillHeight)
                         .graphicsLayer {
                             alpha = bottomBarPillAlpha(barWidth, pillX, pillWidth)
+                            scaleX = pillScale
+                            scaleY = pillScale
                         }
                         .clip(
                             RoundedCornerShape(
@@ -370,8 +520,12 @@ fun WenwenBottomBar(
                             Spacer(Modifier.weight(1f))
                         }
                         val isSelected = selectedTab == tab
-                        val isBackToTopTab = backToTop && isSelected &&
-                            tab == WenwenRoute.Wardrobe
+                        // 拖中预览高亮最近 Tab（#630），语义选中仍报真实 Tab。
+                        val isVisualSelected =
+                            (if (dragging) previewTab else null) == tab ||
+                                (!dragging && isSelected)
+                        val isBackToTopTab = backToTop && !dragging &&
+                            isSelected && tab == WenwenRoute.Wardrobe
                         val label = if (isBackToTopTab) {
                             "回到顶部"
                         } else {
@@ -382,7 +536,7 @@ fun WenwenBottomBar(
                             targetValue = when {
                                 pressedState.value ->
                                     WenwenTokens.BottomBar.pressScale
-                                isSelected ->
+                                isVisualSelected ->
                                     WenwenTokens.BottomBar.selectedScale
                                 else -> 1f
                             },
@@ -390,8 +544,9 @@ fun WenwenBottomBar(
                             label = "bottomBarTabScale",
                         )
                         val contentColor = when {
-                            isSelected && solid -> colors.bottomBarSolidSelected
-                            isSelected -> colors.accentStrong
+                            isVisualSelected && solid ->
+                                colors.bottomBarSolidSelected
+                            isVisualSelected -> colors.accentStrong
                             solid -> colors.bottomBarSolidUnselected
                             else -> colors.bottomBarUnselected
                         }
@@ -403,6 +558,11 @@ fun WenwenBottomBar(
                                     interactionSource = interactionSource,
                                     indication = null,
                                 ) {
+                                    if (System.currentTimeMillis() <
+                                        suppressClickUntil
+                                    ) {
+                                        return@clickable
+                                    }
                                     if (!isSelected || isBackToTopTab) {
                                         haptic.performHapticFeedback(
                                             HapticFeedbackType.TextHandleMove,
@@ -457,7 +617,7 @@ fun WenwenBottomBar(
                             Text(
                                 label,
                                 style = WenwenTokens.Typography.label.copy(
-                                    fontWeight = if (isSelected) {
+                                    fontWeight = if (isVisualSelected) {
                                         FontWeight.Bold
                                     } else {
                                         FontWeight.Normal
@@ -468,85 +628,88 @@ fun WenwenBottomBar(
                         }
                     }
                 }
-            }
-        }
-        // 中间加号：渐变圆钮基本嵌在栏内，热区 48dp 圆心在
-        // 栏顶下 20dp（容器顶即鼓包顶，栏顶在容器顶下
-        // bumpHeight，热区顶偏移由此推导，不写死）。
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(
-                    y = WenwenTokens.BottomBar.bumpHeight +
-                        WenwenTokens.BottomBar.addCenterOffset -
-                        WenwenTokens.BottomBar.addTouchSize / 2,
-                )
-                .size(WenwenTokens.BottomBar.addTouchSize)
-                .then(
-                    if (addFocusRequester != null) {
-                        Modifier.focusRequester(addFocusRequester)
-                    } else {
-                        Modifier
-                    },
-                )
-                .clickable(
-                    interactionSource = addInteraction,
-                    indication = null,
-                ) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAddClick()
-                }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = bottomBarAddDescription(pendingCount)
-                    stateDescription = if (addExpanded) "已展开" else "已收起"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+            // 中间加号：渐变圆钮基本嵌在栏内，热区 48dp 圆心在
+            // 栏顶下 20dp（容器顶即鼓包顶，栏顶在容器顶下
+            // bumpHeight，热区顶偏移由此推导，不写死）。
             Box(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = addScale
-                    scaleY = addScale
-                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(
+                        y = WenwenTokens.BottomBar.bumpHeight +
+                            WenwenTokens.BottomBar.addCenterOffset -
+                            WenwenTokens.BottomBar.addTouchSize / 2,
+                    )
+                    .size(WenwenTokens.BottomBar.addTouchSize)
+                    .then(
+                        if (addFocusRequester != null) {
+                            Modifier.focusRequester(addFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(
+                        interactionSource = addInteraction,
+                        indication = null,
+                    ) {
+                        if (System.currentTimeMillis() < suppressClickUntil) {
+                            return@clickable
+                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddClick()
+                    }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = bottomBarAddDescription(pendingCount)
+                        stateDescription = if (addExpanded) "已展开" else "已收起"
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                // 圆钮本体单独裁剪，粉点画在裁剪外才不被圆边吃掉
                 Box(
-                    modifier = Modifier
-                        .size(WenwenTokens.BottomBar.addButtonSize)
-                        .clip(CircleShape)
-                        .background(colors.addBrush())
-                        .border(
-                            WenwenTokens.BottomBar.ringBorderWidth,
-                            colors.bottomBarAddBorder,
-                            CircleShape,
-                        ),
-                )
-                Icon(
-                    painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
-                    contentDescription = null,
-                    tint = colors.onBottomBarAdd,
-                    modifier = Modifier.size(WenwenTokens.BottomBar.addIconSize),
-                )
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = addScale
+                        scaleY = addScale
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // 圆钮本体单独裁剪，粉点画在裁剪外才不被圆边吃掉
+                    Box(
+                        modifier = Modifier
+                            .size(WenwenTokens.BottomBar.addButtonSize)
+                            .clip(CircleShape)
+                            .background(colors.addBrush())
+                            .border(
+                                WenwenTokens.BottomBar.ringBorderWidth,
+                                colors.bottomBarAddBorder,
+                                CircleShape,
+                            ),
+                    )
+                    Icon(
+                        painterResource(com.wenwen.wardrobe.R.drawable.ic_plus),
+                        contentDescription = null,
+                        tint = colors.onBottomBarAdd,
+                        modifier = Modifier.size(WenwenTokens.BottomBar.addIconSize),
+                    )
+                }
+                if (pendingCount != null && pendingCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(
+                                x = -WenwenTokens.BottomBar.addDotSize / 2,
+                                y = WenwenTokens.BottomBar.addDotSize / 2,
+                            )
+                            .size(WenwenTokens.BottomBar.addDotSize)
+                            .clip(CircleShape)
+                            .background(colors.accent)
+                            .border(
+                                WenwenTokens.BottomBar.ringBorderWidth,
+                                colors.pageBackground,
+                                CircleShape,
+                            ),
+                    )
+                }
             }
-            if (pendingCount != null && pendingCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(
-                            x = -WenwenTokens.BottomBar.addDotSize / 2,
-                            y = WenwenTokens.BottomBar.addDotSize / 2,
-                        )
-                        .size(WenwenTokens.BottomBar.addDotSize)
-                        .clip(CircleShape)
-                        .background(colors.accent)
-                        .border(
-                            WenwenTokens.BottomBar.ringBorderWidth,
-                            colors.pageBackground,
-                            CircleShape,
-                        ),
-                )
-            }
+        }
         }
     }
 }

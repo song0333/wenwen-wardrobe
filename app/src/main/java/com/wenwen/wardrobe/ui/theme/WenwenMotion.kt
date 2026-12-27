@@ -144,6 +144,17 @@ object WenwenMotion {
     fun <T> bottomBarPillSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else tween(WenwenTokens.Motion.bottomBarPillMs)
 
+    /** 滑动选择松手落定（#630）：临界阻尼弹簧刚度 1000，减少动效直切。 */
+    fun bottomBarPillSettleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 1f,
+                stiffness = WenwenTokens.Motion.bottomBarPillSettleStiffness,
+            )
+        }
+
     /** 今日收藏书签脉冲单段 80ms 默认曲线；减少动效由调用方不缩放。 */
     fun bookmarkPulseSpec(): FiniteAnimationSpec<Float> =
         tween(WenwenTokens.Motion.bookmarkPulseLegMs)

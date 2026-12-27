@@ -83,6 +83,12 @@ class WardrobeBottomBarController {
         setHold(activeGeneration, WardrobeBottomBarHold.ADD_DRAWER, active)
     }
 
+    /** 滑动选择拖拽 hold 由脚手架驱动（Issue #630），代次取当前活跃代次。 */
+    fun setTabDragHold(active: Boolean) {
+        if (activeGeneration < 0) return
+        setHold(activeGeneration, WardrobeBottomBarHold.TAB_DRAG, active)
+    }
+
     fun registerPageActions(
         generation: Int,
         scrollToTop: () -> Unit,
