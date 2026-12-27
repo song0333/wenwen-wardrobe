@@ -19,10 +19,19 @@ import com.wenwen.wardrobe.data.tryon.TryOnConfigQr
  * TRY_HARDER，覆盖微信压缩截图。解不出回 QR_NOT_FOUND，解出
  * 但不是配置载荷回 QR_NOT_CONFIG，不打开浏览器、不跳转。
  * 调用方负责放后台线程，拍照临时文件解码后由调用方删除。
+ *
+ * 内存口径（终审 P1 修正）：采样保证解码后长边不超过
+ * [MAX_FIRST_EDGE]，单档像素数组不超过 [MAX_PIXELS] 个 Int
+ * （4096x4096x4B=64MiB 上限）；多档逐档解码、逐档释放，
+ * 不把各档像素数组同时囤积，峰值只有原图位图加当前档像素。
  */
 object TryOnQrImageDecoder {
     /** 首档长边上限：原图先试，但超大图采样到此上限防 OOM。 */
-    private const val MAX_FIRST_EDGE = 4096
+    internal const val MAX_FIRST_EDGE = 4096
+
+    /** 单档像素数组上限：长边上限的平方，超出直接放弃该档。 */
+    internal const val MAX_PIXELS = MAX_FIRST_EDGE * MAX_FIRST_EDGE
+
     private val RETRY_EDGES = listOf(2048, 1024, 512)
 
     sealed interface Result {
@@ -34,26 +43,92 @@ object TryOnQrImageDecoder {
         data class Failed(val failure: TryOnConfigImport.Failure) : Result
     }
 
+    /**
+     * 采样倍数纯函数：取最小的 2 的幂，使采样后长边
+     * ceil(longEdge / sample) 不超过 [maxEdge]。长边已在上限内
+     * 回 1（不采样，原图先试保分辨率）；5000 回 2（2500），
+     * 8192 回 2（4096），8193 回 4（2049），10000 回 4（2500）。
+     */
+    internal fun sampleSizeFor(
+        longEdge: Int,
+        maxEdge: Int = MAX_FIRST_EDGE,
+    ): Int {
+        require(maxEdge > 0) { "maxEdge must be positive" }
+        if (longEdge <= maxEdge) return 1
+        var sample = 1L
+        while ((longEdge.toLong() + sample - 1) / sample > maxEdge) {
+            sample *= 2
+        }
+        return sample.toInt()
+    }
+
+    /** 采样后长边（向上取整口径，与采样保证一致）。 */
+    internal fun sampledEdge(longEdge: Int, sample: Int): Int {
+        require(sample > 0) { "sample must be positive" }
+        if (longEdge <= 0) return 0
+        return ((longEdge.toLong() + sample - 1) / sample).toInt()
+    }
+
+    /**
+     * EXIF 方向到几何变换的纯映射：先绕中心旋转
+     * [rotateDegrees] 度（顺时针），再按 [scaleX]/[scaleY]
+     * 翻转。未知或未定义方向回恒等变换（原图不动）。
+     */
+    internal data class OrientationTransform(
+        val rotateDegrees: Float,
+        val scaleX: Float,
+        val scaleY: Float,
+    ) {
+        val isIdentity: Boolean
+            get() = rotateDegrees == 0f && scaleX == 1f && scaleY == 1f
+
+        /** 旋转 90/270 度（含转置类）后宽高互换。 */
+        val swapsDimensions: Boolean
+            get() = rotateDegrees == 90f || rotateDegrees == 270f
+    }
+
+    internal fun orientationTransform(orientation: Int): OrientationTransform =
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 ->
+                OrientationTransform(90f, 1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 ->
+                OrientationTransform(180f, 1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_270 ->
+                OrientationTransform(270f, 1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                OrientationTransform(0f, -1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                OrientationTransform(0f, 1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE ->
+                OrientationTransform(90f, -1f, 1f)
+            ExifInterface.ORIENTATION_TRANSVERSE ->
+                OrientationTransform(270f, -1f, 1f)
+            else -> OrientationTransform(0f, 1f, 1f)
+        }
+
     fun decode(context: Context, uri: Uri): Result {
         val bitmap = runCatching { loadOrientedBitmap(context, uri) }
             .getOrNull()
             ?: return Result.Failed(TryOnConfigImport.Failure.QR_NOT_FOUND)
         try {
-            val attempts = mutableListOf<TryOnConfigQr.PixelImage>()
-            attempts += bitmap.toPixelImage()
-            for (edge in RETRY_EDGES) {
-                if (maxOf(bitmap.width, bitmap.height) <= edge) continue
-                val scaled = scaleToEdge(bitmap, edge) ?: continue
-                try {
-                    attempts += scaled.toPixelImage()
-                } finally {
-                    if (scaled !== bitmap) scaled.recycle()
+            // 逐档解码、逐档释放：每档像素数组只活在 decodeBitmap
+            // 一次调用内，解不出才缩下一档，不同时囤积多档像素。
+            var text = decodeBitmap(bitmap)
+            if (text == null) {
+                for (edge in RETRY_EDGES) {
+                    if (maxOf(bitmap.width, bitmap.height) <= edge) continue
+                    val scaled = scaleToEdge(bitmap, edge) ?: continue
+                    try {
+                        text = decodeBitmap(scaled)
+                    } finally {
+                        if (scaled !== bitmap) scaled.recycle()
+                    }
+                    if (text != null) break
                 }
             }
-            val text = TryOnConfigQr.decodeFirst(attempts)
-                ?: return Result.Failed(
-                    TryOnConfigImport.Failure.QR_NOT_FOUND,
-                )
+            if (text == null) {
+                return Result.Failed(TryOnConfigImport.Failure.QR_NOT_FOUND)
+            }
             return when (val payload = TryOnConfigQr.parsePayload(text)) {
                 is TryOnConfigQr.PayloadResult.Ok -> Result.Code(payload.code)
                 TryOnConfigQr.PayloadResult.Invalid -> Result.Failed(
@@ -65,27 +140,48 @@ object TryOnQrImageDecoder {
         }
     }
 
+    /**
+     * 单档解码：像素数组上限 [MAX_PIXELS]，超出放弃该档回 null；
+     * 像素数组不带出本函数，调用返回即释放引用。
+     */
+    private fun decodeBitmap(bitmap: Bitmap): String? {
+        val pixelCount = bitmap.width.toLong() * bitmap.height.toLong()
+        if (pixelCount <= 0 || pixelCount > MAX_PIXELS) return null
+        val pixels = IntArray(pixelCount.toInt())
+        bitmap.getPixels(
+            pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height,
+        )
+        return TryOnConfigQr.decodeText(bitmap.width, bitmap.height, pixels)
+    }
+
     private fun loadOrientedBitmap(context: Context, uri: Uri): Bitmap? {
         val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val bounds = BitmapFactory.Options()
+            .apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, bounds)
         } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (
-            maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >=
-            MAX_FIRST_EDGE
-        ) {
-            sample *= 2
-        }
         val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
+            inSampleSize = sampleSizeFor(
+                maxOf(bounds.outWidth, bounds.outHeight),
+            )
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val decoded = resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, options)
         } ?: return null
+        // 采样已保证长边不超上限；解码器取整若仍超限，缩放兜底，
+        // 不让超限位图进入像素提取。
+        val bounded = if (
+            maxOf(decoded.width, decoded.height) > MAX_FIRST_EDGE
+        ) {
+            val scaled = scaleToEdge(decoded, MAX_FIRST_EDGE)
+            decoded.recycle()
+            scaled ?: return null
+        } else {
+            decoded
+        }
         val orientation = runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 ExifInterface(input).getAttributeInt(
@@ -94,28 +190,18 @@ object TryOnQrImageDecoder {
                 )
             }
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-        return applyOrientation(decoded, orientation)
+        return applyOrientation(bounded, orientation)
     }
 
-    private fun applyOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    internal fun applyOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val transform = orientationTransform(orientation)
+        if (transform.isIdentity) return bitmap
         val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
-                matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL ->
-                matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
+        if (transform.rotateDegrees != 0f) {
+            matrix.postRotate(transform.rotateDegrees)
+        }
+        if (transform.scaleX != 1f || transform.scaleY != 1f) {
+            matrix.postScale(transform.scaleX, transform.scaleY)
         }
         val rotated = runCatching {
             Bitmap.createBitmap(
@@ -135,11 +221,5 @@ object TryOnQrImageDecoder {
         return runCatching {
             Bitmap.createScaledBitmap(bitmap, width, height, true)
         }.getOrNull()
-    }
-
-    private fun Bitmap.toPixelImage(): TryOnConfigQr.PixelImage {
-        val pixels = IntArray(width * height)
-        getPixels(pixels, 0, width, 0, 0, width, height)
-        return TryOnConfigQr.PixelImage(width, height, pixels)
     }
 }
