@@ -1160,7 +1160,7 @@ private fun SlotBand(
         }.coerceAtLeast(0)
         else -> pages.lastIndex
     }
-    // 首尾哨兵循环（Issue #634）：首项左侧也有上一件露边，
+    // 首尾哨兵循环（Issue #634）：首项左侧也有末件露边（空位页不作左哨兵），
     // 末项右侧也有下一件；哨兵页与真实页同内容，滑停后
     // 无动画跳回真实页，分页点与语义只报真实页码。
     val loopPager = pages.size > 1
@@ -1169,7 +1169,7 @@ private fun SlotBand(
         pagerPage
     } else {
         when (pagerPage) {
-            0 -> pages.lastIndex
+            0 -> (pages.size - 2).coerceAtLeast(0)
             pages.size + 1 -> 0
             else -> pagerPage - 1
         }
