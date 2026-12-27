@@ -1805,7 +1805,7 @@ private fun BoxWithConstraintsBandPager(
                         .horizontalGradient(
                             listOf(
                                 colors.surface,
-                                colors.surface.copy(alpha = 0f),
+                                androidx.compose.ui.graphics.Color.Transparent,
                             ),
                         ),
                 )
@@ -1826,7 +1826,7 @@ private fun BoxWithConstraintsBandPager(
                     androidx.compose.ui.graphics.Brush
                         .horizontalGradient(
                             listOf(
-                                colors.surface.copy(alpha = 0f),
+                                androidx.compose.ui.graphics.Color.Transparent,
                                 colors.surface,
                             ),
                         ),
@@ -2064,7 +2064,6 @@ private fun BandEmptyCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
     }
     }
 }
