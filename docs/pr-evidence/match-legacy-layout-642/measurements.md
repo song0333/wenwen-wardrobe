@@ -2,6 +2,7 @@
 
 旧版图：用户 2026-12-27 真机图 924x2048，按宽归一 361dp（高 800dp）。
 新图：match-content-light/dark 基准 361x800，tona 重录亲眼核对。
+base SHA：1f3de5d1（origin/main，test.44 发版合入）；head SHA 见 PR 正文 preflight 锚点（证据图 raw 链接固定提交号）。
 
 | 元素 | 旧版实测约 | 新版实现 | 差 |
 |---|---|---|---|

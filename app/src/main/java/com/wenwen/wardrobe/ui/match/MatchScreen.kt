@@ -1146,6 +1146,10 @@ private fun SlotBand(
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    // 卡外标题行高随内容字号缩放（140% 不裁字，#642 终审）：
+    // 标题行、横滑区、锁徽标与扇形锚点共用同一缩放值。
+    val titleRowHeight = WenwenTokens.Match.containerTitleRowHeight *
+        LocalContentFontScale.current
     @Suppress("UNUSED_EXPRESSION")
     controller.revision
     val item = controller.itemOf(slot)
@@ -1362,12 +1366,12 @@ private fun SlotBand(
                         // 锚点贴中间大卡上沿（#642 卡外标题）：
                         // 槽顶加标题行加标题卡距即横滑区上沿。
                         val cardTopY = bandRootOffset.y + (
-                            WenwenTokens.Match.containerTitleRowHeight +
+                            titleRowHeight +
                                 WenwenTokens.Match.containerCardGap
                             ).toPx()
                         val cardHeightPx = (
                             cardHeight -
-                                WenwenTokens.Match.containerTitleRowHeight -
+                                titleRowHeight -
                                 WenwenTokens.Match.containerCardGap
                             ).toPx()
                         val cardWidthPx =
@@ -1544,7 +1548,7 @@ private fun SlotBand(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .height(WenwenTokens.Match.containerTitleRowHeight),
+                .height(titleRowHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
                 WenwenTokens.Spacing.compactGap,
@@ -1598,7 +1602,7 @@ private fun SlotBand(
             onFanAction = onFanAction,
             onToggleLock = { onFanAction(FanAction.LOCK) },
             pagerHeight = cardHeight -
-                WenwenTokens.Match.containerTitleRowHeight -
+                titleRowHeight -
                 WenwenTokens.Match.containerCardGap,
             logicalPageOf = ::logicalPageOf,
             pagerOffset = pagerOffset,
@@ -1614,7 +1618,7 @@ private fun SlotBand(
                 .offset(
                     x = WenwenTokens.Match.centerWashWidth / 2 -
                         WenwenTokens.Size.touchLarge / 2,
-                    y = WenwenTokens.Match.containerTitleRowHeight +
+                    y = titleRowHeight +
                         WenwenTokens.Match.containerCardGap -
                         WenwenTokens.Spacing.compactGap,
                 )
@@ -1928,7 +1932,7 @@ private fun BandEmptyCard(
             .fillMaxSize()
             .clip(WenwenTokens.Radius.cardSmall)
             .background(colors.selectedWash)
-            .dashedBorder(colors.textSecondary)
+            .dashedBorder(if (locked && explicitEmpty) colors.accent else colors.textSecondary)
             .clickable { onCardClick() }
             .semantics {
                 role = Role.Button
