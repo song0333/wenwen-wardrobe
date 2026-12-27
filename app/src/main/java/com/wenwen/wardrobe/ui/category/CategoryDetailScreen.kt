@@ -657,11 +657,23 @@ fun CategoryDetailScreen(
                             onDismissRequest = {
                                 if (!actionBusy) confirmDelete = false
                             },
-                            title = { Text("删除「${data.name}」？") },
+                            title = {
+                                Text(
+                                    "删除「${data.name}」？",
+                                    style = WenwenTokens.Typography.bodyStrong
+                                        .scaledContent(
+                                            LocalContentFontScale.current,
+                                        ),
+                                )
+                            },
                             text = {
                                 Text(
                                     "删除后可撤销。已保存的搭配不会被删，收藏里会提示移除。" +
                                         "试穿缓存标记会一并撤销，撤销删除不会恢复它。",
+                                    style = WenwenTokens.Typography.bodyLine
+                                        .scaledContent(
+                                            LocalContentFontScale.current,
+                                        ),
                                 )
                             },
                             confirmButton = {
@@ -683,13 +695,29 @@ fun CategoryDetailScreen(
                                             actionBusy = false
                                         }
                                     },
-                                ) { Text("删除") }
+                                ) {
+                                    Text(
+                                        "删除",
+                                        style = WenwenTokens.Typography.bodyStrong
+                                            .scaledContent(
+                                                LocalContentFontScale.current,
+                                            ),
+                                    )
+                                }
                             },
                             dismissButton = {
                                 TextButton(
                                     enabled = !actionBusy,
                                     onClick = { confirmDelete = false },
-                                ) { Text("取消") }
+                                ) {
+                                    Text(
+                                        "取消",
+                                        style = WenwenTokens.Typography.bodyLine
+                                            .scaledContent(
+                                                LocalContentFontScale.current,
+                                            ),
+                                    )
+                                }
                             },
                         )
                     }

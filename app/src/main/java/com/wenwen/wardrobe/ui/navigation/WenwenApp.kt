@@ -3712,7 +3712,9 @@ fun WenwenApp(
         persisted: Boolean,
         applyDemo: (() -> Unit)? = null,
     ): Boolean {
-        if (!persisted && applyDemo == null) return false
+        if ((persisted && itemRepository == null) ||
+            (!persisted && applyDemo == null)
+        ) return false
         val result = runCatching {
             editMutex.withLock {
                 if (persisted && itemRepository != null) {
@@ -3756,6 +3758,9 @@ fun WenwenApp(
             ?.takeIf { expectedId == null || it.first.id == expectedId }
             ?: return false
         val (data, persisted) = snapshot
+        if ((persisted && itemRepository == null) ||
+            (!persisted && applyDemo == null)
+        ) return false
         val result = runCatching {
             editMutex.withLock {
                 if (persisted && itemRepository != null) {
