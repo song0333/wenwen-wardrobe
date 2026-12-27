@@ -55,7 +55,7 @@ class TryOnSemiAutoController(
      * 记录失败由实现层静默吞掉，永不阻塞生成与通知。
      */
     private val telemetry: TryOnTelemetrySink = TryOnTelemetrySink.NONE,
-    /** 短码兑换客户端（Issue #645 片 2），单测注入假传输。 */
+    /** 兑换码客户端（Issue #645 片 2 短码、片 3 扫码），单测注入假传输。 */
     private val configCodeClient: TryOnConfigCodeClient =
         TryOnConfigCodeClient(pendingStore = store),
 ) {
@@ -143,13 +143,13 @@ class TryOnSemiAutoController(
         health
     }
 
-    /** 短码兑换结果：暂存待确认，或失败分类（旧配置原样保留）。 */
-    sealed interface ShortCodeRedeemOutcome {
+    /** 兑换码兑换结果：暂存待确认，或失败分类（旧配置原样保留）。 */
+    sealed interface ConfigCodeRedeemOutcome {
         data class Staged(val staged: TryOnConfigImport.StagedConfig) :
-            ShortCodeRedeemOutcome
+            ConfigCodeRedeemOutcome
 
         data class Failed(val failure: TryOnConfigImport.Failure) :
-            ShortCodeRedeemOutcome
+            ConfigCodeRedeemOutcome
     }
 
     /**
@@ -163,10 +163,35 @@ class TryOnSemiAutoController(
         code: String,
         nowMillis: Long = System.currentTimeMillis(),
         trustedKeys: Map<String, String> = TryOnConfigImport.TRUSTED_PUBLIC_KEYS,
-    ): ShortCodeRedeemOutcome = synchronized(lock) {
-        when (val result = configCodeClient.redeemShortCode(code)) {
+    ): ConfigCodeRedeemOutcome =
+        redeemConfigCode(code, nowMillis, trustedKeys) {
+            configCodeClient.redeemShortCode(it)
+        }
+
+    /**
+     * 扫码长码兑换（Issue #645 片 3，kind=qr）：与短码同一兑换
+     * 客户端、同一幂等口径（绑码哈希）、同一验签暂存管线。
+     * 调用方先用 TryOnConfigQr.parsePayload 严格解析载荷，非法
+     * 载荷不走到这里、不发请求。
+     */
+    fun redeemQrCode(
+        code: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        trustedKeys: Map<String, String> = TryOnConfigImport.TRUSTED_PUBLIC_KEYS,
+    ): ConfigCodeRedeemOutcome =
+        redeemConfigCode(code, nowMillis, trustedKeys) {
+            configCodeClient.redeemQrCode(it)
+        }
+
+    private fun redeemConfigCode(
+        code: String,
+        nowMillis: Long,
+        trustedKeys: Map<String, String>,
+        redeem: (String) -> TryOnConfigCodeClient.RedeemResult,
+    ): ConfigCodeRedeemOutcome = synchronized(lock) {
+        when (val result = redeem(code)) {
             is TryOnConfigCodeClient.RedeemResult.Failed ->
-                ShortCodeRedeemOutcome.Failed(result.failure)
+                ConfigCodeRedeemOutcome.Failed(result.failure)
             is TryOnConfigCodeClient.RedeemResult.Ok ->
                 when (
                     val parsed = TryOnConfigImport.parse(
@@ -176,10 +201,10 @@ class TryOnSemiAutoController(
                     )
                 ) {
                     is TryOnConfigImport.ParseResult.Ok ->
-                        ShortCodeRedeemOutcome.Staged(parsed.staged)
+                        ConfigCodeRedeemOutcome.Staged(parsed.staged)
                     is TryOnConfigImport.ParseResult.Failed -> {
                         store.clearPendingConfigCodeRedeem()
-                        ShortCodeRedeemOutcome.Failed(parsed.failure)
+                        ConfigCodeRedeemOutcome.Failed(parsed.failure)
                     }
                 }
         }

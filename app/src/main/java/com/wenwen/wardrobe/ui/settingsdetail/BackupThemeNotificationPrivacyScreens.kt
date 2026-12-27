@@ -32,7 +32,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.core.content.FileProvider
+import com.wenwen.wardrobe.ui.flowimport.CameraAccess
+import com.wenwen.wardrobe.ui.flowimport.classifyCameraAccess
+import com.wenwen.wardrobe.ui.tryon.TryOnQrImageDecoder
+import com.wenwen.wardrobe.ui.tryon.TryOnQrScanDialog
+import java.io.File
 import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
 import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.data.analytics.AnalyticsPrefs
@@ -707,7 +719,20 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     var shortCodeFailure by remember(semiAuto) {
         mutableStateOf<TryOnConfigImport.Failure?>(null)
     }
-    var stagedFromShortCode by remember(semiAuto) { mutableStateOf(false) }
+    // 暂存来源（文件/短码/扫码）：决定成功提示是否提醒删原件、
+    // 失败弹窗点重试回哪个入口。扫码片 3 加入后三通道共用。
+    var importSource by remember(semiAuto) {
+        mutableStateOf(ConfigImportSource.FILE)
+    }
+    // 扫码导入（Issue #645 片 3）：弹窗开关、解码失败提示（留在
+    // 扫码弹窗内明说并保留相册/短码/文件出口）、相机拒绝提示
+    // （拒绝后相册仍可用）、拍照临时文件引用。
+    var showQrScan by remember(semiAuto) { mutableStateOf(false) }
+    var qrFailure by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.Failure?>(null)
+    }
+    var qrCameraNotice by remember(semiAuto) { mutableStateOf<String?>(null) }
+    var pendingQrPhotoFile by remember(semiAuto) { mutableStateOf<File?>(null) }
     var personCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var itemCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var cacheConsentScope by remember(semiAuto) {
@@ -785,10 +810,10 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             when (result) {
                 is TryOnConfigImport.ParseResult.Ok -> {
                     staged = result.staged
-                    stagedFromShortCode = false
+                    importSource = ConfigImportSource.FILE
                 }
                 is TryOnConfigImport.ParseResult.Failed -> {
-                    stagedFromShortCode = false
+                    importSource = ConfigImportSource.FILE
                     importFailure = result.failure
                 }
             }
@@ -796,7 +821,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     }
     fun launchImport() {
         importFailure = null
-        stagedFromShortCode = false
+        importSource = ConfigImportSource.FILE
         importLauncher.launch(
             arrayOf("application/json", "application/octet-stream", "text/plain"),
         )
@@ -810,12 +835,12 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             }
             configBusy = false
             when (outcome) {
-                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Staged -> {
+                is TryOnSemiAutoController.ConfigCodeRedeemOutcome.Staged -> {
                     showShortCode = false
                     staged = outcome.staged
-                    stagedFromShortCode = true
+                    importSource = ConfigImportSource.SHORT_CODE
                 }
-                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed -> {
+                is TryOnSemiAutoController.ConfigCodeRedeemOutcome.Failed -> {
                     // 兑换类失败（码无效、限流、连不上）与验签失败
                     // 统一走文件导入失败弹窗：明示旧配置仍保留，
                     // 给重试与改用手动填写出口（终审 P1）。关输码
@@ -823,10 +848,148 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     // 点重试重开时还能看到上次失败原因。
                     shortCodeFailure = outcome.failure
                     staged = null
-                    stagedFromShortCode = true
+                    importSource = ConfigImportSource.SHORT_CODE
                     showShortCode = false
                     importFailure = outcome.failure
                 }
+            }
+        }
+    }
+    // 扫码导入（Issue #645 片 3）：相册选图主路径、系统拍照覆盖
+    // 二维码在另一台设备屏幕上的情况；解码在本机、扫到合法载荷
+    // 自动兑换，兑换与验签失败走共用失败弹窗（旧配置保留加手动
+    // 填写出口，点重试重开扫码弹窗）。解码失败留在扫码弹窗明说，
+    // 相册、短码、文件出口都在；相机拒绝后相册仍可用。
+    fun decodeQrImage(uri: Uri, tempFile: File?) {
+        configBusy = true
+        qrFailure = null
+        scope.launch {
+            try {
+                val decoded = withContext(Dispatchers.IO) {
+                    TryOnQrImageDecoder.decode(context, uri)
+                }
+                when (decoded) {
+                    is TryOnQrImageDecoder.Result.Failed ->
+                        qrFailure = decoded.failure
+                    is TryOnQrImageDecoder.Result.Code -> {
+                        val outcome = withContext(Dispatchers.IO) {
+                            semiAuto.redeemQrCode(decoded.code)
+                        }
+                        when (outcome) {
+                            is TryOnSemiAutoController
+                                .ConfigCodeRedeemOutcome.Staged -> {
+                                showQrScan = false
+                                staged = outcome.staged
+                                importSource = ConfigImportSource.QR
+                            }
+                            is TryOnSemiAutoController
+                                .ConfigCodeRedeemOutcome.Failed -> {
+                                staged = null
+                                importSource = ConfigImportSource.QR
+                                showQrScan = false
+                                importFailure = outcome.failure
+                            }
+                        }
+                    }
+                }
+            } finally {
+                // 拍照临时图只为解码，解完即删，不留原图。
+                tempFile?.delete()
+                configBusy = false
+            }
+        }
+    }
+    val qrAlbumLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        // 取消选图留在扫码弹窗，相册、拍照、短码出口都还在。
+        if (uri != null) decodeQrImage(uri, tempFile = null)
+    }
+    fun launchQrAlbum() {
+        try {
+            qrAlbumLauncher.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        } catch (e: Exception) {
+            qrCameraNotice = "相册打不开，可以拍照扫码，或改用输入短码。"
+        }
+    }
+    val qrCameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingQrPhotoFile
+        pendingQrPhotoFile = null
+        if (success && file != null) {
+            decodeQrImage(Uri.fromFile(file), tempFile = file)
+        } else {
+            file?.delete()
+            qrCameraNotice = "已取消拍照，可以从相册选二维码图片。"
+        }
+    }
+    fun launchQrCamera() {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "config-qr-${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            pendingQrPhotoFile = file
+            qrCameraNotice = null
+            qrCameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            pendingQrPhotoFile?.delete()
+            pendingQrPhotoFile = null
+            qrCameraNotice = "相机打不开，可以从相册选二维码图片，或改用输入短码。"
+        }
+    }
+    fun qrCameraAccessNow(): CameraAccess {
+        val prefs = context.getSharedPreferences(
+            "settings-ui", Context.MODE_PRIVATE,
+        )
+        return classifyCameraAccess(
+            granted = context.checkSelfPermission(Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED,
+            askedBefore = prefs.getBoolean("camera-permission-asked", false),
+            shouldShowRationale = (context as? Activity)
+                ?.shouldShowRequestPermissionRationale(
+                    Manifest.permission.CAMERA,
+                ) ?: false,
+        )
+    }
+    val qrCameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            qrCameraNotice = null
+            launchQrCamera()
+        } else {
+            // 相机拒绝不堵扫码：相册选图仍可用，明说出口。
+            qrCameraNotice =
+                if (qrCameraAccessNow() == CameraAccess.DENIED_PERMANENT) {
+                    "相机权限已关闭。仍可从相册选二维码图片，" +
+                        "或去系统设置里开启相机。"
+                } else {
+                    "相机权限没开。仍可从相册选二维码图片。"
+                }
+        }
+    }
+    fun launchQrPhoto() {
+        when (qrCameraAccessNow()) {
+            CameraAccess.GRANTED -> launchQrCamera()
+            CameraAccess.DENIED_PERMANENT -> {
+                qrCameraNotice = "相机权限已关闭。仍可从相册选二维码图片，" +
+                    "或去系统设置里开启相机。"
+            }
+            CameraAccess.DENIED_RETRYABLE -> {
+                context.getSharedPreferences("settings-ui", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("camera-permission-asked", true)
+                    .apply()
+                qrCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             }
         }
     }
@@ -847,9 +1010,9 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     .format(java.time.Instant.ofEpochMilli(pending.expiresAtMillis))
                 notice = "试穿队列配置导入成功，连接测试三步都通过。" +
                     "令牌尾号 •••• ${pending.tokenTail}，有效期到 $expiry。" +
-                    (if (stagedFromShortCode) "" else "请删除刚才的配置文件原件。") +
+                    (if (importSource == ConfigImportSource.FILE) "请删除刚才的配置文件原件。" else "") +
                     "同意仍单独处理，未同意前照片不会上传。"
-                stagedFromShortCode = false
+                importSource = ConfigImportSource.FILE
                 refreshKey++
             } else {
                 importFailure = result.failure
@@ -858,7 +1021,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     }
     fun retest() {
         // 重测的是已保存配置，失败重试不回输码弹窗。
-        stagedFromShortCode = false
+        importSource = ConfigImportSource.FILE
         configBusy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { semiAuto.testConnection() }
@@ -879,6 +1042,12 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         health = health,
         busy = configBusy,
         onImport = { launchImport() },
+        onScan = {
+            importFailure = null
+            qrFailure = null
+            qrCameraNotice = null
+            showQrScan = true
+        },
         onShortCode = {
             importFailure = null
             shortCodeFailure = null
@@ -1112,7 +1281,30 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             onConfirm = { confirmImport() },
             onDismiss = {
                 staged = null
-                stagedFromShortCode = false
+                importSource = ConfigImportSource.FILE
+            },
+        )
+    }
+    if (showQrScan) {
+        TryOnQrScanDialog(
+            busy = configBusy,
+            failure = qrFailure,
+            cameraNotice = qrCameraNotice,
+            onPickAlbum = { launchQrAlbum() },
+            onTakePhoto = { launchQrPhoto() },
+            onShortCode = {
+                showQrScan = false
+                shortCodeFailure = null
+                showShortCode = true
+            },
+            onImportFile = {
+                showQrScan = false
+                launchImport()
+            },
+            onDismiss = {
+                showQrScan = false
+                qrFailure = null
+                qrCameraNotice = null
             },
         )
     }
@@ -1135,9 +1327,13 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 importFailure = null
                 when {
                     staged != null -> confirmImport()
-                    stagedFromShortCode -> {
+                    importSource == ConfigImportSource.SHORT_CODE -> {
                         // 重开输码弹窗，保留简短失败提示供核对改码。
                         showShortCode = true
+                    }
+                    importSource == ConfigImportSource.QR -> {
+                        // 重开扫码弹窗，可换图或拍照再识别。
+                        showQrScan = true
                     }
                     else -> launchImport()
                 }
@@ -1145,17 +1341,19 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             onManual = {
                 importFailure = null
                 staged = null
-                stagedFromShortCode = false
+                importSource = ConfigImportSource.FILE
                 shortCodeFailure = null
                 showShortCode = false
+                showQrScan = false
                 showConfig = true
             },
             onDismiss = {
                 importFailure = null
                 staged = null
-                stagedFromShortCode = false
+                importSource = ConfigImportSource.FILE
                 shortCodeFailure = null
                 showShortCode = false
+                showQrScan = false
             },
         )
     }
@@ -1353,3 +1551,6 @@ private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
         )
     }
 }
+
+/** 配置导入来源（Issue #645）：文件、短码、扫码三通道共用管线。 */
+private enum class ConfigImportSource { FILE, SHORT_CODE, QR }

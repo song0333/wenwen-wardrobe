@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 204,
+  "expectedImageCount": 208,
   "coreGateCount": 64,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
@@ -888,7 +888,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "correction": "预期变更（#645 片2）：未配置卡新增输入短码次级入口，复录仅此对、已配置对与新增输码对变化"
+      "correction": "预期变更（#645 片3）：未配置卡新增扫码导入次级入口，复录仅此对、已配置对与新增扫码对变化"
     },
     {
       "path": "app/src/test/screenshots/privacy-semi-auto-light.png",
@@ -897,7 +897,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "correction": "预期变更（#645 片2）：未配置卡新增输入短码次级入口，复录仅此对、已配置对与新增输码对变化"
+      "correction": "预期变更（#645 片3）：未配置卡新增扫码导入次级入口，复录仅此对、已配置对与新增扫码对变化"
     },
     {
       "path": "app/src/test/screenshots/privacy-tryon-configured-dark.png",
@@ -906,7 +906,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "newly-added",
-      "correction": "预期变更（#645 片2）：已配置卡新增输入短码入口、入口行分两行，复录仅此对、未配置对与新增输码对变化"
+      "correction": "预期变更（#645 片3）：已配置卡新增扫码导入入口，复录仅此对、未配置对与新增扫码对变化"
     },
     {
       "path": "app/src/test/screenshots/privacy-tryon-configured-light.png",
@@ -915,7 +915,43 @@
       "theme": "light",
       "riskTags": [],
       "origin": "newly-added",
-      "correction": "预期变更（#645 片2）：已配置卡新增输入短码入口、入口行分两行，复录仅此对、未配置对与新增输码对变化"
+      "correction": "预期变更（#645 片3）：已配置卡新增扫码导入入口，复录仅此对、未配置对与新增扫码对变化"
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-qr-scan-dark.png",
+      "producer": "ScreenshotTest.privacyTryOnQrScanDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnQrScanScreenshotContent failure=null"
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-qr-scan-failure-dark.png",
+      "producer": "ScreenshotTest.privacyTryOnQrScanFailureDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnQrScanScreenshotContent failure=QR_NOT_FOUND"
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-qr-scan-failure-light.png",
+      "producer": "ScreenshotTest.privacyTryOnQrScanFailureLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnQrScanScreenshotContent failure=QR_NOT_FOUND"
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-qr-scan-light.png",
+      "producer": "ScreenshotTest.privacyTryOnQrScanLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnQrScanScreenshotContent failure=null"
     },
     {
       "path": "app/src/test/screenshots/privacy-tryon-short-code-dark.png",

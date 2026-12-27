@@ -124,6 +124,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnOptimisticState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
+import com.wenwen.wardrobe.ui.tryon.TryOnQrScanScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnShortCodeScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
@@ -3319,6 +3320,7 @@ MyOutfitsShot(
                         ),
                         busy = false,
                         onImport = {},
+                        onScan = {},
                         onShortCode = {},
                         onManual = {},
                         onRetest = {},
@@ -3389,6 +3391,55 @@ MyOutfitsShot(
                     onManual = {},
                     onDismiss = {},
                 )
+            }
+        }
+    }
+
+    // 扫码导入整屏形态（Issue #645 片 3）：相册主路径加拍照入口，
+    // 基准不放真二维码图；361x800 亮暗进基准目录。
+    @Test fun privacyTryOnQrScanLight() {
+        setTryOnQrScan(darkTheme = false, failure = null)
+        capture("src/test/screenshots/privacy-tryon-qr-scan-light.png")
+    }
+
+    @Test fun privacyTryOnQrScanDark() {
+        setTryOnQrScan(darkTheme = true, failure = null)
+        capture("src/test/screenshots/privacy-tryon-qr-scan-dark.png")
+    }
+
+    // 扫码解码失败态（Issue #645 片 3）：没找到二维码明说，
+    // 相册、输入短码、导入配置文件出口都在；361x800 亮暗。
+    @Test fun privacyTryOnQrScanFailureLight() {
+        setTryOnQrScan(
+            darkTheme = false,
+            failure = TryOnConfigImport.Failure.QR_NOT_FOUND,
+        )
+        capture("src/test/screenshots/privacy-tryon-qr-scan-failure-light.png")
+    }
+
+    @Test fun privacyTryOnQrScanFailureDark() {
+        setTryOnQrScan(
+            darkTheme = true,
+            failure = TryOnConfigImport.Failure.QR_NOT_FOUND,
+        )
+        capture("src/test/screenshots/privacy-tryon-qr-scan-failure-dark.png")
+    }
+
+    private fun setTryOnQrScan(
+        darkTheme: Boolean,
+        failure: TryOnConfigImport.Failure?,
+    ) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TryOnQrScanScreenshotContent(
+                        failure = failure,
+                        onDismiss = {},
+                    )
+                }
             }
         }
     }
