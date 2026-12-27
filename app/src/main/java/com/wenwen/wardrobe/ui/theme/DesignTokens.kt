@@ -747,7 +747,7 @@ object WenwenTokens {
         const val fanSpotlightOuter: Float = 0.1f
         const val fanDialShadow: Float = 0.18f      // 弧形底盘投影，随展开进度乘系数
         const val fanIndicatorShadow: Float = 0.35f // 高亮胶囊投影，随胶囊不透明度乘系数
-        const val searchCapsuleBackground: Float = 0.5f // 搜索胶囊灰底（Issue #255，收尾渐隐到 0）
+        const val searchCapsuleBackground: Float = 1f // 搜索胶囊 surface 底不透明（Issue #626），飞行尾段与 outlineStrong 描边共用此 alpha 同步渐隐到 0
     }
 
     // 设置页与设置详情组件几何（Issue #490 第三波 E5，零差异同值
@@ -801,9 +801,8 @@ object WenwenTokens {
         val pageMargin: Dp = 13.dp          // 搜索/网格/筛选抽屉内容边距，Header 16 的登记差异
         val gridColumnGap: Dp = 11.dp       // 三列网格列间距，与横条 gridColumnGap 10 分名
         val searchGridGap: Dp = 14.dp       // 展开搜索行到网格首项间距，随收起进度乘系数收到 0
-        val headerIconButtonSize: Dp = 27.dp // 收起态搜索/筛选圆钮直径，热区取 touchLarge 48
-        val filterBadgeOffsetX: Dp = 7.dp   // 筛选计数角标右探偏移
-        val filterBadgeOffsetY: Dp = (-5).dp // 筛选计数角标上探偏移
+        val filterBadgeOffsetX: Dp = 8.5.dp // 筛选计数角标右探偏移（图标 27 改 24 后加半差 1.5，角标绝对位置不变，Issue #626）
+        val filterBadgeOffsetY: Dp = (-6.5).dp // 筛选计数角标上探偏移（同上，Issue #626）
         val filterBadgeMinHeight: Dp = 16.dp // 筛选计数角标最小高，140% 字体随内容长高
         val chipHeight: Dp = 30.dp          // 筛选胶囊视觉高，触摸区外层补 minTouchTarget 44
         val detailTopOffset: Dp = (-1).dp   // 网格单品副信息上移贴合单品名

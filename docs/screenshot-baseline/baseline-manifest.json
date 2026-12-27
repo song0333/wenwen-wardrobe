@@ -34,7 +34,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "bb008ac9a2900d14369b37818d9f3000f70fa2075ad7ca621386e44d3e2dfb2c",
+      "sha256": "a46b127843813f23f4d2d94f353232c65e9f1395ee37075e5180eb6349292bba",
       "width": 361,
       "height": 800
     },
@@ -48,7 +48,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "d5954b85d748fd0ce8870b7d660bae10ae5e187e93c142f8de6e8cedde444f20",
+      "sha256": "f9c9f81839702d523c69f19e1c90447d43c55d017680bb019ffe801af783e833",
       "width": 361,
       "height": 800
     },
@@ -2160,7 +2160,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "fe743408a74e6c9aff2e4f9a8d62bdaee7ebe426de143906c9174aee4ee9362c",
+      "sha256": "1820d54aa1c1e13791edd10c2c3827630909420ac245fee9e3e44aca3fbb7307",
       "width": 361,
       "height": 800
     },
@@ -2173,7 +2173,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "725068a4a8c301eeb6261d1e3013cc89fd5c01a2dc00c74717a709e03c7e06c3",
+      "sha256": "8a99a49fbf425caacccbbed2670b972abe9ca70f6a7fddd32313153c1a85eac8",
       "width": 361,
       "height": 800
     },
@@ -2186,7 +2186,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "a19f0e9fede45e6d163b9bdc33a48f66651bd88bb41b59b4e41c180885a1353f",
+      "sha256": "c43d8a270f245d920aa39180ed4ef824e5cd1aa8fc3d7c734ebcac82079fe2f6",
       "width": 361,
       "height": 800
     },
@@ -2199,7 +2199,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "482488305cc697f1c2858e5a8904de9e847ed5a7c4c2d665eeaca8d3234f0379",
+      "sha256": "bbbabe1c34905defb10b95cb908740a34f1ba66c75e565fdc212426b6748f040",
       "width": 361,
       "height": 800
     },
@@ -2212,7 +2212,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "00b825262cbd53c15186f2e8fa179cdadb22384b2485d56bf684b60527a9e919",
+      "sha256": "06484be47276c031e27de286f6130e2698f32931dd76763fb17b24ab46b2b078",
       "width": 361,
       "height": 800
     },
@@ -2225,7 +2225,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "d3a3b6e36a39bf4c1136e06c07c6c9b2f5ba734c6411317c4a7ef42cb1e53df0",
+      "sha256": "fb228e9b674ff10843d2eadfad39e99152dfef5667e4f722219048b1097fbd00",
       "width": 361,
       "height": 800
     },
@@ -2284,7 +2284,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "b8c9dae0283ee6e14c9b5efc620d4fd8f4de99d214cbc66cc79f6a50e70b7e2c",
+      "sha256": "cd323d9e729d5e17009f55580d58336e2ef7af94ca186b98ffca1c341e8dac25",
       "width": 361,
       "height": 800
     },
@@ -2326,7 +2326,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "e3a7381621c2471125a97f9896d9155c4d3b544cc4063a9cfa241d820f043a00",
+      "sha256": "02160c9a730b95d3c17da64123d0cc0cfaf587b36c0a5cef562085d0b8434fd2",
       "width": 361,
       "height": 800
     },
@@ -2340,7 +2340,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "6aa280f1fe9138844c0e4eb085f9394ef09ae09ee19fdfe33915d141506ab8e3",
+      "sha256": "fce64cd00e5ab5cb406ea59b580f5958029cbb2b81b8ab7c9499f3d2f2b0ac19",
       "width": 361,
       "height": 800
     },
@@ -2354,7 +2354,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "d772d06a74d9a7c178f15cf9cf0814ff3a64b20aa57be6864bd7a78087bccff3",
+      "sha256": "0b0c026db3971ea263095c3cd00c5f6a84caf353f25938fa54ea3bad0bf69317",
       "width": 361,
       "height": 800
     },
@@ -2369,7 +2369,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "4fb7c9c22351e6ed4fe03a13ccadc45c7746fe31e5709cf842246071995603e5",
+      "sha256": "cbef9dbe236f2502f4a49d10f81b489e4a570921eab28b6e99bc63c68bef3782",
       "width": 361,
       "height": 800
     },
@@ -2384,7 +2384,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "fa14a8f4433e1954622a00bad9b52985bade899a902f1f432f962cb7740e3684",
+      "sha256": "32b97047244ac3c26497305fb3edb8869666ca21091e5c7425fda878d6e2efbd",
       "width": 361,
       "height": 800
     },
@@ -2423,7 +2423,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "8e5c7368deff00d328c4b8539064eb07be176072290b3bb98bbcc3e5a0cef447",
+      "sha256": "2330b5934fbe374e91553aed2c71d86b1072c141531766ca5d608bbd9bb87cf0",
       "width": 361,
       "height": 800
     },
@@ -2434,7 +2434,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "5a784f8cb361681436f65f1fc0cd5a5601c4f9475a68734984a71acf95ed5873",
+      "sha256": "67ab64f593a39eaa68f0f575b1c01cebcaf09d812c878db1467c1d2b42174e24",
       "width": 361,
       "height": 800
     },
@@ -2445,7 +2445,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "46a76e8ba9af8059404da79c404fe6169855c4ab53dec98b7dad25b446ef4093",
+      "sha256": "fd6e0f44afb67a0148bef0395b1e421e8fe9de162b636882ef5d4b898bb91b03",
       "width": 361,
       "height": 800
     },
@@ -2456,7 +2456,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "b0b3721e41d8d66faf72cdb7bd83f0c3716d9b00d73196a4bd0b11e592e9ee0b",
+      "sha256": "198ada2acb57027bb4d06ec029f55b60b2e853f1caa858f143ed578da463feab",
       "width": 361,
       "height": 800
     },
@@ -2467,7 +2467,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "5b8285bac2a3b888bd43d2063d8e596c785d4a55d1e007cd0371663c9ac1e515",
+      "sha256": "15f805e75e07fbe0a5662cff06317db929b15e052f99ff5e9e1a16d4a6c91d57",
       "width": 361,
       "height": 800
     },
@@ -2478,7 +2478,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "1d0fd1ec656cf0fc77c538f8ab20afeb8429bb317f4a368564c4f4cacb98889f",
+      "sha256": "d3266a7c1f0bc07cf4f1ff19750da84dae73b2d1b8d1ab2a99b5e2d1df1a0877",
       "width": 361,
       "height": 800
     }

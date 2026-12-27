@@ -1,0 +1,6 @@
+<!-- Source: assets/icons/filter-funnel.svg, 24 grid, stroke 1.8. Wardrobe filter funnel (Issue #626). Tint applied by Icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4.2,4.8h15.6l-5.8,7v5.4l-4,2v-7.4L4.2,4.8Z" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+</vector>

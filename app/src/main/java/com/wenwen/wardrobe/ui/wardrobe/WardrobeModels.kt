@@ -975,19 +975,19 @@ private fun wardrobeSearchSmoothStep(x: Float): Float {
 
 /**
  * 提示文字先淡（Issue #549）：斜坡放宽到进度前 55% 并平滑步进，
- * 旧 35% 线性斜坡被弹簧一帧跨过，提示像突然出现/消失；灰底后隐。
+ * 旧 35% 线性斜坡被弹簧一帧跨过，提示像突然出现/消失；胶囊底后隐。
  */
 fun wardrobeSearchHintAlpha(progress: Float): Float =
     1f - wardrobeSearchSmoothStep(progress.coerceIn(0f, 1f) / 0.55f)
 
-/** 灰底后隐：进度后 35% 才从登记 alpha 渐隐到 0。 */
+/** 胶囊底与描边同步后隐（Issue #626）：进度后 35% 才从登记 alpha 渐隐到 0，两者共用本函数同一返回值，描边不先于底色消失。 */
 fun wardrobeSearchBackgroundAlpha(progress: Float, baseAlpha: Float): Float {
     val tail = ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
     return baseAlpha * (1f - tail)
 }
 
 /**
- * 飞行图标 tint 插值比例（Issue #549）：与灰底尾段同区间
+ * 飞行图标 tint 插值比例（Issue #549）：与胶囊底尾段同区间
  * 0.65..1 平滑步进，0 为展开灰、1 为收起黑，落点不再一帧变色。
  */
 fun wardrobeSearchIconTintFraction(progress: Float): Float =
