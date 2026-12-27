@@ -131,11 +131,23 @@ class WardrobeSearchCapsuleScreenTest {
         val mid = wardrobeSearchRectLerp(start, end, 0.5f)
         assertEquals(133f, mid.left, 0f)
         assertEquals(60f, mid.top, 0f)
-        // 提示先淡完、灰底后隐。
+        // 提示先淡完、胶囊底与描边同步后隐（Issue #626）：
+        // 底色与描边共用同一 alpha 返回值，尾段中间帧同值
+        // 渐隐，描边不先于底色消失，落稳同归零。
         assertEquals(1f, wardrobeSearchHintAlpha(0f), 0f)
         assertEquals(0f, wardrobeSearchHintAlpha(0.55f), 0f)
-        assertEquals(0.5f, wardrobeSearchBackgroundAlpha(0.65f, 0.5f), 0f)
-        assertEquals(0f, wardrobeSearchBackgroundAlpha(1f, 0.5f), 0f)
+        assertEquals(1f, wardrobeSearchBackgroundAlpha(0f, 1f), 0f)
+        assertEquals(1f, wardrobeSearchBackgroundAlpha(0.65f, 1f), 0f)
+        assertEquals(0.5f, wardrobeSearchBackgroundAlpha(0.825f, 1f), 0.001f)
+        assertEquals(0f, wardrobeSearchBackgroundAlpha(1f, 1f), 0f)
+        var prevCapsule = 1f
+        for (i in 0..1000) {
+            val p = i / 1000f
+            val capsule = wardrobeSearchBackgroundAlpha(p, 1f)
+            assertTrue(capsule in 0f..1f)
+            assertTrue("capsule jump at $p", prevCapsule - capsule in 0f..0.01f)
+            prevCapsule = capsule
+        }
     }
 
     @Test

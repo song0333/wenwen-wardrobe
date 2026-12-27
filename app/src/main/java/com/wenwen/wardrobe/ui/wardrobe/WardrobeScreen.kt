@@ -135,7 +135,6 @@ import com.wenwen.wardrobe.ui.navigation.WenwenSharedTransition
 import com.wenwen.wardrobe.ui.navigation.rememberSharedItemBoundsModifier
 import com.wenwen.wardrobe.ui.navigation.rememberSharedItemImageModifier
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
-import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenMotion
@@ -1076,6 +1075,11 @@ private fun WardrobeSearchFlightShell(
     val iconLeft = WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded +
         (WenwenTokens.Wardrobe.searchIconLeftPaddingCollapsed -
             WenwenTokens.Wardrobe.searchIconLeftPaddingExpanded) * progress
+    // 胶囊底色与描边共用一条尾段淡出曲线（Issue #626）。
+    val capsuleAlpha = wardrobeSearchBackgroundAlpha(
+        progress,
+        WenwenTokens.Alpha.searchCapsuleBackground,
+    )
     Box(
         modifier = Modifier
             .offset {
@@ -1091,11 +1095,17 @@ private fun WardrobeSearchFlightShell(
                 ),
             )
             .background(
-                colors.surfaceMuted.copy(
-                    alpha = wardrobeSearchBackgroundAlpha(
-                        progress,
-                        WenwenTokens.Alpha.searchCapsuleBackground,
-                    ),
+                colors.surface.copy(alpha = capsuleAlpha),
+            )
+            // 描边与底色共用同一 alpha（Issue #626）：飞行尾段
+            // 同步淡出，中间帧描边不先于底色消失，落稳同归零
+            // 只剩裸图标，与展开静态同形（surface 底加
+            // outlineStrong 1dp 描边）。
+            .border(
+                1.dp,
+                colors.outlineStrong.copy(alpha = capsuleAlpha),
+                RoundedCornerShape(
+                    WenwenTokens.Wardrobe.searchCapsuleRadius,
                 ),
             )
             .then(
@@ -1112,7 +1122,7 @@ private fun WardrobeSearchFlightShell(
         Icon(
             painterResource(R.drawable.ic_search),
             contentDescription = null,
-            // tint 与灰底尾段同区间连续插值（Issue #549），
+            // tint 与胶囊底尾段同区间连续插值（Issue #549），
             // 落点不再一帧由灰变黑，展开起始反向同样连续。
             tint = lerp(
                 colors.textSecondary,
@@ -1272,9 +1282,8 @@ private fun WardrobeHeader(
                 Box(
                     modifier = Modifier.align(Alignment.TopEnd),
                 ) {
-                    // 筛选圆钮在 48 格内居中，与飞入胶囊图标同中心线
-                    // （胶囊高 40 居中、图标 24 中心在格心）；贴顶会
-                    // 比搜索图标高 10.5dp 且角标探出标题行被裁。
+                    // 筛选图标在 48 格内居中，与飞入胶囊图标同中心线
+                    // （胶囊高 40 居中、双图标 24 中心同在格心）。
                     WardrobeFilterIconButton(
                         appliedCount = appliedFilterCount,
                         onClick = onFilterClick,
@@ -1287,9 +1296,10 @@ private fun WardrobeHeader(
 }
 
 /**
- * 筛选图标钮（Issue #361）：展开态筛选钮与收起态筛选图标共用。
- * 48x48dp 热区，27dp 生成图圆钮（亮色白圆驼棕漏斗、暗色黑圆奶油漏斗，
- * 与搜索圆钮同尺寸），角标只数已应用筛选，0 项不显示，不单独获焦。
+ * 筛选图标钮（Issue #361/#626）：展开、收起与飞行副本三处同形。
+ * 48x48dp 热区，24dp 描边漏斗矢量（ic_filter_funnel，线宽 1.8
+ * 圆头）tint textPrimary，与收起态搜索图标同尺寸同色同线宽，
+ * 不再带圆圈底；角标只数已应用筛选，0 项不显示，不单独获焦。
  */
 @Composable
 private fun WardrobeFilterIconButton(
@@ -1301,7 +1311,6 @@ private fun WardrobeFilterIconButton(
     interactive: Boolean = true,
 ) {
     val colors = LocalWenwenColors.current
-    val darkTheme = LocalWenwenDarkTheme.current
     Box(
         modifier = Modifier.size(WenwenTokens.Size.touchLarge)
             .then(
@@ -1322,18 +1331,13 @@ private fun WardrobeFilterIconButton(
         contentAlignment = visualAlignment,
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            Image(
-                painter = painterResource(
-                    if (darkTheme) {
-                        R.drawable.ic_filter_funnel_dark
-                    } else {
-                        R.drawable.ic_filter_funnel_light
-                    },
-                ),
+            Icon(
+                painterResource(R.drawable.ic_filter_funnel),
                 contentDescription = null,
-                modifier = Modifier.size(WenwenTokens.Wardrobe.headerIconButtonSize)
-                    .clip(WenwenTokens.Radius.capsule)
-                    .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule),
+                tint = colors.textPrimary,
+                modifier = Modifier.size(
+                    WenwenTokens.Wardrobe.searchIconCollapsedSize,
+                ),
             )
             if (appliedCount > 0) {
                 Box(
@@ -1357,9 +1361,10 @@ private fun WardrobeFilterIconButton(
 }
 
 /**
- * 顶部展开态一行（Issue #361/#255）：搜索胶囊加筛选钮，条件
- * 全部进底部抽屉。行高 48dp 随收起进度收到 0，胶囊高 40 全
- * 胶囊圆角 20、图标 20、灰底登记 alpha；展开落稳才挂真输入
+ * 顶部展开态一行（Issue #361/#255/#626）：搜索胶囊加筛选钮，
+ * 条件全部进底部抽屉。行高 48dp 随收起进度收到 0，胶囊高 40
+ * 全胶囊圆角 20、图标 20、surface 底加 outlineStrong 1dp
+ * 描边与飞行壳同形；展开落稳才挂真输入
  * 框，飞行途中整行让位给根层飞行壳，筛选钮单图标飞行。筛选
  * 已选胶囊行在网格内常驻不联动。
  */
@@ -1428,12 +1433,15 @@ private fun WardrobeSearchAndFilters(
                                     RoundedCornerShape(
                                         WenwenTokens.Wardrobe.searchCapsuleRadius,
                                     ),
-                                ).background(
-                                    colors.surfaceMuted.copy(
-                                        alpha = WenwenTokens.Alpha
-                                            .searchCapsuleBackground,
-                                    ),
-                                )
+                                ).background(colors.surface)
+                                    .border(
+                                        1.dp,
+                                        colors.outlineStrong,
+                                        RoundedCornerShape(
+                                            WenwenTokens.Wardrobe
+                                                .searchCapsuleRadius,
+                                        ),
+                                    )
                             } else {
                                 Modifier
                             },
