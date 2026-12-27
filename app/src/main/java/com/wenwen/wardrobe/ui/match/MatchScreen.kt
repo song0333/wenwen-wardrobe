@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -827,7 +829,7 @@ private fun MatchBuilderSection(
                 }
                 Spacer(Modifier.height(WenwenTokens.Match.aiStripGap))
             }
-            // 四卡弹性区：可用高不足名义 508 时按比例收缩保
+            // 四卡弹性区：可用高不足名义 560 时按比例收缩保
             // 一屏，多出余量落末卡下方（卡按钮距承接，按钮
             // 位置不变）。
             androidx.compose.foundation.layout.BoxWithConstraints(
@@ -1081,6 +1083,18 @@ private fun MatchBuilderSection(
  * 映射，上衣下装最高、外套次之、鞋最低；配饰不进搭配
  * 页，防御映射取鞋档不渲染。弹性收缩在构建区按比例乘。
  */
+/** 首尾哨兵页到真实页映射（Issue #634）：左哨兵映末件（空位页不作左哨兵），右哨兵映首件，单页不循环原样映射。 */
+internal fun matchLogicalPageOf(pagerPage: Int, pageCount: Int): Int =
+    if (pageCount <= 1) {
+        pagerPage
+    } else {
+        when (pagerPage) {
+            0 -> (pageCount - 2).coerceAtLeast(0)
+            pageCount + 1 -> 0
+            else -> pagerPage - 1
+        }
+    }
+
 private fun containerCardHeightFor(slot: MatchSlot) = when (slot) {
     MatchSlot.OUTERWEAR ->
         WenwenTokens.Match.containerCardHeightOuter
@@ -1158,9 +1172,16 @@ private fun SlotBand(
         }.coerceAtLeast(0)
         else -> pages.lastIndex
     }
+    // 首尾哨兵循环（Issue #634）：首项左侧也有末件露边（空位页不作左哨兵），
+    // 末项右侧也有下一件；哨兵页与真实页同内容，滑停后
+    // 无动画跳回真实页，分页点与语义只报真实页码。
+    val loopPager = pages.size > 1
+    val pagerOffset = if (loopPager) 1 else 0
+    fun logicalPageOf(pagerPage: Int): Int =
+        matchLogicalPageOf(pagerPage, pages.size)
     val pagerState = rememberPagerState(
-        initialPage = selectedIndex,
-        pageCount = { pages.size },
+        initialPage = selectedIndex + pagerOffset,
+        pageCount = { pages.size + pagerOffset * 2 },
     )
     // 用户滑停回写与程序同步消费的区分（Issue #520 codex 方案）：
     // 程序滚动先登记目标页，用户滚动不登记；滑停时只有用户
@@ -1188,12 +1209,13 @@ private fun SlotBand(
         }
     }
     LaunchedEffect(selectedIndex, pages.size, pagerState.isScrollInProgress) {
+        val targetPagerPage = selectedIndex + pagerOffset
         if (!pagerState.isScrollInProgress &&
-            pagerState.currentPage != selectedIndex
+            pagerState.currentPage != targetPagerPage
         ) {
-            programmaticTarget = selectedIndex
+            programmaticTarget = targetPagerPage
             try {
-                pagerState.scrollToPage(selectedIndex)
+                pagerState.scrollToPage(targetPagerPage)
             } finally {
                 programmaticTarget = null
             }
@@ -1203,12 +1225,21 @@ private fun SlotBand(
         snapshotFlow { pagerState.settledPage }.collect { settled ->
             if (!userScrolled) return@collect
             userScrolled = false
+            val logicalSettled = logicalPageOf(settled)
+            if (loopPager && settled != logicalSettled + pagerOffset) {
+                programmaticTarget = logicalSettled + pagerOffset
+                try {
+                    pagerState.scrollToPage(logicalSettled + pagerOffset)
+                } finally {
+                    programmaticTarget = null
+                }
+            }
             if (externalChangeDuringScroll) {
                 externalChangeDuringScroll = false
                 return@collect
             }
             if (saving || notApplicable) return@collect
-            when (val page = pages.getOrNull(settled)) {
+            when (val page = pages.getOrNull(logicalSettled)) {
                 is BandPage.Item -> {
                     if (controller.itemOf(slot)?.id != page.item.id &&
                         controller.replace(slot, page.item)
@@ -1247,7 +1278,7 @@ private fun SlotBand(
             .fillMaxWidth()
             .height(cardHeight),
     ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .alpha(entranceAlpha)
@@ -1343,17 +1374,8 @@ private fun SlotBand(
                         // 贴边靠窗口旋转/收窄求解防出屏。
                         // 锚点贴中列洗色区上沿（#625 容器卡）：
                         // 卡顶加顶内距加标题行即横滑区上沿。
-                        val cardTopY = bandRootOffset.y + (
-                            WenwenTokens.Match.containerPaddingTop +
-                                WenwenTokens.Match
-                                    .containerTitleRowHeight
-                            ).toPx()
-                        val cardHeightPx = (
-                            cardHeight -
-                                WenwenTokens.Match.containerPaddingTop -
-                                WenwenTokens.Match
-                                    .containerTitleRowHeight
-                            ).toPx()
+                        val cardTopY = bandRootOffset.y
+                        val cardHeightPx = cardHeight.toPx()
                         val cardWidthPx =
                             WenwenTokens.Match.centerWashWidth.toPx()
                         val anchorX = bandRootOffset.x + bandWidthPx / 2f
@@ -1522,13 +1544,24 @@ private fun SlotBand(
                 }
             },
     ) {
+        // 标题浮层（Issue #634）：不占布局高，衣服撑满卡高；
+        // 只占自身区域，不挡横滑与长按。
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.TopStart)
+                .zIndex(1f)
                 .padding(
                     start = WenwenTokens.Match.containerPaddingH,
-                    end = WenwenTokens.Match.containerPaddingH,
                     top = WenwenTokens.Match.containerPaddingTop,
+                )
+                .clip(WenwenTokens.Radius.capsule)
+                .background(
+                    colors.surface.copy(
+                        alpha = WenwenTokens.Alpha.badgeBackground,
+                    ),
+                )
+                .padding(
+                    horizontal = WenwenTokens.Spacing.compactGap,
                 )
                 .height(WenwenTokens.Match.containerTitleRowHeight),
             verticalAlignment = Alignment.CenterVertically,
@@ -1602,7 +1635,7 @@ private fun SlotBand(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f)
+                    .widthIn(max = WenwenTokens.Match.centerWashWidth)
                     .semantics {
                         contentDescription =
                             "${slot.label}，共 ${displayOptions.size} 件，$currentName"
@@ -1629,9 +1662,9 @@ private fun SlotBand(
             onItemDoubleTap = onItemDoubleTap,
             onFanAction = onFanAction,
             onToggleLock = { onFanAction(FanAction.LOCK) },
-            pagerHeight = cardHeight -
-                WenwenTokens.Match.containerPaddingTop -
-                WenwenTokens.Match.containerTitleRowHeight,
+            pagerHeight = cardHeight,
+            logicalPageOf = ::logicalPageOf,
+            pagerOffset = pagerOffset,
         )
     }
     if (locked) {
@@ -1720,10 +1753,13 @@ private fun BoxWithConstraintsBandPager(
     onFanAction: (FanAction) -> Unit,
     onToggleLock: () -> Unit,
     pagerHeight: androidx.compose.ui.unit.Dp,
+    logicalPageOf: (Int) -> Int,
+    pagerOffset: Int,
 ) {
     val colors = LocalWenwenColors.current
     val showDots = pages.size > 1
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val logicalCurrentPage = logicalPageOf(pagerState.currentPage)
+    Box(modifier = Modifier.fillMaxWidth().height(pagerHeight)) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1734,20 +1770,14 @@ private fun BoxWithConstraintsBandPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(
-                    pagerHeight - if (showDots) {
-                        WenwenTokens.Match.containerDotsHeight
-                    } else {
-                        0.dp
-                    },
-                ),
+                .height(pagerHeight),
             contentPadding = PaddingValues(horizontal = sidePadding),
             pageSpacing = WenwenTokens.Match.containerPageSpacing,
             userScrollEnabled = !saving && !notApplicable && pages.size > 1,
             key = { page ->
-                when (val bandPage = pages[page]) {
-                    is BandPage.Item -> bandPage.item.id
-                    BandPage.Empty -> "empty-${slot.name}"
+                when (val bandPage = pages[logicalPageOf(page)]) {
+                    is BandPage.Item -> "$page-${bandPage.item.id}"
+                    BandPage.Empty -> "$page-empty-${slot.name}"
                 }
             },
         ) { page ->
@@ -1759,9 +1789,18 @@ private fun BoxWithConstraintsBandPager(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
+                    .then(
+                        if (pagerOffset > 0 &&
+                            (page == 0 || page == pages.size + 1)
+                        ) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                        },
+                    )
                     .graphicsLayer { alpha = pageAlpha },
             ) {
-                when (val bandPage = pages[page]) {
+                when (val bandPage = pages[logicalPageOf(page)]) {
                     is BandPage.Item -> BandItemCard(
                         slot = slot,
                         item = bandPage.item,
@@ -1793,13 +1832,7 @@ private fun BoxWithConstraintsBandPager(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .width(WenwenTokens.Match.containerFadeWidth)
-                .height(
-                    pagerHeight - if (showDots) {
-                        WenwenTokens.Match.containerDotsHeight
-                    } else {
-                        0.dp
-                    },
-                )
+                .height(pagerHeight)
                 .background(
                     androidx.compose.ui.graphics.Brush
                         .horizontalGradient(
@@ -1815,13 +1848,7 @@ private fun BoxWithConstraintsBandPager(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .width(WenwenTokens.Match.containerFadeWidth)
-                .height(
-                    pagerHeight - if (showDots) {
-                        WenwenTokens.Match.containerDotsHeight
-                    } else {
-                        0.dp
-                    },
-                )
+                .height(pagerHeight)
                 .background(
                     androidx.compose.ui.graphics.Brush
                         .horizontalGradient(
@@ -1838,22 +1865,29 @@ private fun BoxWithConstraintsBandPager(
         // 分页点仅多页（#625）：当前粉色长点，点数封顶 7，
         // 超出以当前页为中心窗口滑动，语义报页码。
         val dotCount = minOf(pages.size, 7)
-        val dotStart = (pagerState.currentPage - dotCount / 2)
+        val dotStart = (logicalCurrentPage - dotCount / 2)
             .coerceIn(0, pages.size - dotCount)
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
                 .height(WenwenTokens.Match.containerDotsHeight)
+                .clip(WenwenTokens.Radius.capsule)
+                .background(
+                    colors.surface.copy(
+                        alpha = WenwenTokens.Alpha.badgeBackground,
+                    ),
+                )
+                .padding(horizontal = WenwenTokens.Spacing.compactGap)
                 .semantics {
                     contentDescription =
-                        "${slot.label}第 ${pagerState.currentPage + 1} 页，共 ${pages.size} 页"
+                        "${slot.label}第 ${logicalCurrentPage + 1} 页，共 ${pages.size} 页"
                 },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(dotCount) { index ->
                 val pageIndex = dotStart + index
-                val active = pageIndex == pagerState.currentPage
+                val active = pageIndex == logicalCurrentPage
                 Box(
                     modifier = Modifier
                         .padding(horizontal = WenwenTokens.Spacing.microGap)
