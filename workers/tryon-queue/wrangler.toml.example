@@ -87,6 +87,12 @@ crons = ["*/15 * * * *"]
 # Secrets (set via `wrangler secret put`, never in this file):
 #   APP_TOKEN       App-side bearer token
 #   OPERATOR_TOKEN  side-chat operator bearer token (must differ)
+#   CONFIG_CODE_SECRET  dedicated config-code key material (#645),
+#     >= 32 random chars; HKDF-derived HMAC/AES keys, never derived
+#     from OPERATOR_TOKEN. Rotation: CONFIG_CODE_SECRET_PREVIOUS +
+#     CONFIG_CODE_KEY_VERSION (var, default "1", bump on rotation).
+#     Config codes additionally require the Supabase adapter; on
+#     DO+KV / D1+R2 the endpoints answer 503 fail-closed.
 
 # --- Alternative pair, kept but not configured: D1 + R2 ---
 # Enabling R2 is expected to require a payment method on the account

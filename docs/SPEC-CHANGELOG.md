@@ -8,6 +8,14 @@
 - 谁确认：用户 2026-12-27 批准实现扫码加短码双通道；codex 方案评审定 BC 路线，终审绑最终 head。
 - 关联 PR：本 PR（Refs #603、#645、#467）。合入不发版。
 
+## 2026-12-27 配置扫码加短码双通道片1 Worker 口径（Issue #645）
+
+- 改了什么：试穿配置导入新增一次性兑换码通道的 Worker 侧（片1，App 输码片2、扫码片3随后，串行合入在片0 #646 之后）。二维码载荷定为 `wenwen-tryon://config-code?v=1&c=<22 位长码>`，不带地址参数，App 只向内置兑换地址兑换，兑换地址硬编码的取舍在片2 落码时登记；短码 8 位数字。申请端只认主 OPERATOR_TOKEN 并服务端 Ed25519 验签（受信公钥表与 App 同源、规范化串共享向量），码过期固定为 min(申请加 72 小时, 签名 import_deadline)；兑换端点是全仓唯一免鉴权路由且精确匹配，失败同形 404，首次成功后 10 分钟内只许同幂等键重试最多 4 次。专用 CONFIG_CODE_SECRET 经 HKDF 域分离派生 HMAC 与 AES-256-GCM 键并带 key version，不从 OPERATOR_TOKEN 派生；库中只存码哈希与配置密文，密文撤销、过期、重试窗后删除。限速分层：per-IP 内存软桶 5 次每分钟，落库全局短码 10 次每分钟、300 次每天，长码单独桶，故障 503 失败关闭，主令牌可重置额度。存储只走 Supabase 两表四 RPC（RLS 全开无策略、RPC 只授 service_role），DO 加 KV 与 D1 加 R2 回 503。operator CLI 新增 config-code 申请与 config-code-reset 重置命令。细则见 workers/tryon-queue/README.md 配置兑换码节。
+- 为什么改：文件导入对文文酱太繁琐，旧文件导入窗已过期；双通道只搬运签名配置不产生信任，验签与导入管线不变。方案经 codex 评审修订九条 P0（删二维码地址参数、专用密钥、幂等键重试、服务端验签固定过期、RPC 原子、公开路由精确匹配、限速分层、同形 404、密文到期删除）后分片落码。
+- 影响页面：本片无界面变化，只改 Worker、operator CLI 与文档；App 侧入口、输码与扫码界面在片2、片3。合入不发版、不部署、不建生产表，生产部署（Supabase 建表加 Worker 部署加设置 CONFIG_CODE_SECRET）另行批准。真库 RPC 并发、Workers WebCrypto Ed25519 实测、电信直连可达性未验证。
+- 谁确认：用户 2026-12-27 批准实现扫码加短码双通道；修订口径以 codex 评审为准。
+- 关联 PR：本 PR（Refs #645，不关闭原因：片2 App 短码、片3 App 扫码、片4 文档收尾未落；串行合入排在片0 PR #646 之后）。
+
 ## 2026-12-27 令牌与基准同行口径（Issue #642 / PR #643）
 
 - 改了什么：页面专属令牌与该页截图基准随页面 PR 同行，PR 正文说明并逐张核对；全 App 令牌（颜色、字阶、间距档位等跨页数值）与跨页基准更新仍单独提 PR。同步 ENGINEERING-SPECS、AGENTS、design-spec、ci-spec、visual-baseline、DESIGN-TOKENS 与 DesignTokens 头注释（源文件与 docs 镜像，今日页指纹随注释刷新、整屏图不变）。

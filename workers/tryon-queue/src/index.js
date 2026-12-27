@@ -40,6 +40,13 @@
 import { D1R2Store, DoKvStore } from "./store.js";
 import { SupabaseStore } from "./supabase.js";
 import { notifyFromEnv } from "./notify.js";
+import {
+  CONFIG_CODE_LIMITS, ConfigValidationError, IDEMPOTENCY_KEY_PATTERN,
+  LONG_CODE_PATTERN, SHORT_CODE_PATTERN, TRUSTED_CONFIG_PUBLIC_KEYS,
+  configCodeHmacHex, decryptConfig, deriveConfigCodeKeys, encryptConfig,
+  generateLongCode, generateShortCode, parseJsonObjectStrict,
+  verifySignedConfig,
+} from "./config-codes.js";
 
 // The Durable Object classes must be exported from the Worker entry
 // for their bindings (SQLite-backed, see wrangler.toml.example).
@@ -716,6 +723,14 @@ export async function sweep(store, nowMs, cfg = DEFAULTS, log = defaultLog, noti
   if (store.supportsAudit && typeof store.purgeAudit === "function") {
     summary.auditPurged = await store
       .purgeAudit(nowMs - 30 * 24 * 60 * 60 * 1000).catch(() => 0);
+  }
+  // Config codes (#645): delete ciphertexts of revoked/expired/
+  // retry-window-passed records; metadata rows stay for audit.
+  if (store.supportsConfigCodes &&
+      typeof store.purgeConfigCodes === "function") {
+    summary.configCodesPurged = await store.purgeConfigCodes({
+      nowMs, retryWindowMs: CONFIG_CODE_LIMITS.retryWindowMs,
+    }).catch(() => 0);
   }
 
   const candidates = await store.listSweepCandidates(nowMs, cfg);
@@ -1961,6 +1976,245 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     return notifier.upgrade(request);
   }
 
+  // ------------------------------------------- config codes (#645 slice 1)
+  // One-time redemption codes for signed config import. Create is
+  // master-operator only (route action "general": scoped read/claim/
+  // result tokens get 403, no token 401; OPERATOR_TOKEN_NEXT counts
+  // as master during its rotation window). Redeem is the only
+  // unauthenticated route and is matched exactly in fetchHandler;
+  // the code itself is the credential. Codes and config plaintext
+  // are never logged or audited; audit carries event names only.
+
+  const configCodeUnavailable = () => new ApiError(
+    503, "config_code_unavailable", "配置兑换暂不可用，请改走文件导入");
+  const configCodeKeyCache = new Map(); // version -> derived keys
+  const redeemIpBuckets = new Map();
+
+  function requireConfigCodeStore() {
+    if (!store.supportsConfigCodes ||
+        typeof store.createConfigCode !== "function" ||
+        typeof store.redeemConfigCode !== "function" ||
+        typeof store.resetConfigCodeRate !== "function")
+      throw configCodeUnavailable();
+  }
+
+  /** Current (and, during rotation, previous) CONFIG_CODE_SECRET
+   *  entries. Missing/short secret or a bad key version fails
+   *  closed with 503: codes are never keyed from OPERATOR_TOKEN. */
+  function configCodeSecretEntries() {
+    requireConfigCodeStore();
+    // A deployment without queue tokens is broken; do not let a
+    // redeem consume a code for a config that cannot work.
+    if (!env.APP_TOKEN || !env.OPERATOR_TOKEN ||
+        env.APP_TOKEN === env.OPERATOR_TOKEN)
+      throw configCodeUnavailable();
+    const secret = env.CONFIG_CODE_SECRET;
+    const versionRaw = env.CONFIG_CODE_KEY_VERSION;
+    const version = versionRaw === undefined ? 1 : Number(versionRaw);
+    if (typeof secret !== "string" || secret.length < 32 ||
+        !Number.isInteger(version) || version <= 0)
+      throw configCodeUnavailable();
+    const entries = [{ version, secret }];
+    const previous = env.CONFIG_CODE_SECRET_PREVIOUS;
+    if (previous !== undefined) {
+      if (typeof previous !== "string" || previous.length < 32 || version <= 1)
+        throw configCodeUnavailable();
+      entries.push({ version: version - 1, secret: previous });
+    }
+    return entries;
+  }
+
+  async function configCodeKeys(entry) {
+    if (!configCodeKeyCache.has(entry.version))
+      configCodeKeyCache.set(entry.version,
+        await deriveConfigCodeKeys(entry.secret, entry.version));
+    return configCodeKeyCache.get(entry.version);
+  }
+
+  /** Strict JSON body for the config-code routes: bounded read,
+   *  fatal UTF-8, duplicate keys and unknown fields rejected. */
+  async function readStrictJsonBody(request, maxBytes, allowedKeys) {
+    const bytes = await readBodyBounded(request, maxBytes);
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw err.invalid("请求体必须是 UTF-8 JSON");
+    }
+    let body;
+    try {
+      body = parseJsonObjectStrict(text);
+    } catch (e) {
+      if (e instanceof ConfigValidationError) throw err.invalid(e.message);
+      throw e;
+    }
+    rejectUnknownKeys(body, allowedKeys);
+    return body;
+  }
+
+  async function createConfigCode(request, nowMs) {
+    const [current] = configCodeSecretEntries();
+    const body = await readStrictJsonBody(
+      request, CONFIG_CODE_LIMITS.createBodyBytes, new Set(["config"]));
+    if (typeof body.config !== "string")
+      throw err.invalid("config 必须是签名配置 JSON 原文");
+    let verified;
+    try {
+      verified = await verifySignedConfig(body.config, {
+        nowMs,
+        // Test-only injection point; productionHandler never sets
+        // it, so production always uses the built-in table that
+        // mirrors the App's trusted keys.
+        trustedKeys: config.trustedConfigKeys ?? TRUSTED_CONFIG_PUBLIC_KEYS,
+      });
+    } catch (e) {
+      if (e instanceof ConfigValidationError)
+        throw new ApiError(422, "config_invalid", e.message);
+      throw configCodeUnavailable();
+    }
+    // Pinned at create time from the verified signature; redeem
+    // only ever reads this stored value.
+    const expiresAtMs = Math.min(
+      nowMs + CONFIG_CODE_LIMITS.codeTtlMs, verified.importDeadlineMs);
+    const keys = await configCodeKeys(current);
+    // Hash collisions (in practice only a reissued short code) get
+    // fresh codes; the previous pair is revoked by the store in the
+    // same transaction that inserts the new one.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const qrCode = generateLongCode();
+      const shortCode = generateShortCode();
+      const recordId = crypto.randomUUID();
+      const [qrHash, shortHash, ciphertext] = await Promise.all([
+        configCodeHmacHex(keys.hmacKey, "long", qrCode),
+        configCodeHmacHex(keys.hmacKey, "short", shortCode),
+        encryptConfig(keys.aesKey, recordId, body.config),
+      ]);
+      let out;
+      try {
+        out = await store.createConfigCode({
+          id: recordId, qrHash, shortHash, ciphertext,
+          cryptoKeyVersion: current.version,
+          createdAtMs: nowMs, expiresAtMs,
+        });
+      } catch {
+        throw configCodeUnavailable();
+      }
+      if (out?.status === "conflict") continue;
+      if (out?.status !== "created") throw configCodeUnavailable();
+      await audit("config_code_created", null, "operator", nowMs);
+      // Codes are returned exactly once, in this response only.
+      return jsonResponse(201, {
+        qrCode,
+        qrPayload: `wenwen-tryon://config-code?v=1&c=${qrCode}`,
+        shortCode,
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      });
+    }
+    throw configCodeUnavailable();
+  }
+
+  /** Per-IP soft bucket (per isolate, 5/minute per kind). The hard
+   *  global caps live in the store transaction; this layer only
+   *  sheds obvious single-source spam before it writes to the DB. */
+  async function checkRedeemIpLimit(request, kind, nowMs) {
+    const ip = request.headers.get("cf-connecting-ip") ?? "";
+    const windowStart = Math.floor(nowMs / 60000);
+    const key = await sha256Hex(encoder.encode(`${kind}|${ip}|${windowStart}`));
+    const next = (redeemIpBuckets.get(key)?.count ?? 0) + 1;
+    redeemIpBuckets.set(key, { windowStart, count: next });
+    if (redeemIpBuckets.size > 5000)
+      for (const [k, v] of redeemIpBuckets)
+        if (v.windowStart !== windowStart) redeemIpBuckets.delete(k);
+    if (next > CONFIG_CODE_LIMITS.perIpPerMinute) throw err.rateLimited();
+  }
+
+  async function redeemConfigCode(request, nowMs) {
+    const entries = configCodeSecretEntries();
+    const body = await readStrictJsonBody(
+      request, CONFIG_CODE_LIMITS.redeemBodyBytes,
+      new Set(["kind", "code", "idempotency_key"]));
+    const { kind, code, idempotency_key: idempotencyKey } = body;
+    const codePattern = kind === "qr" ? LONG_CODE_PATTERN
+      : kind === "short" ? SHORT_CODE_PATTERN : null;
+    if (!codePattern || typeof code !== "string" ||
+        !codePattern.test(code) ||
+        typeof idempotencyKey !== "string" ||
+        !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))
+      throw err.invalid("兑换请求格式不合法");
+    await checkRedeemIpLimit(request, kind, nowMs);
+    const codeHashes = [];
+    const idempotencyHashes = {};
+    for (const entry of entries) {
+      const keys = await configCodeKeys(entry);
+      codeHashes.push(await configCodeHmacHex(
+        keys.hmacKey, kind === "qr" ? "long" : "short", code));
+      idempotencyHashes[String(entry.version)] =
+        await configCodeHmacHex(keys.hmacKey, "idempotency", idempotencyKey);
+    }
+    const nowDate = new Date(nowMs);
+    let out;
+    try {
+      out = await store.redeemConfigCode({
+        kind, codeHashes, idempotencyHashes, nowMs,
+        minuteBucketMs: Math.floor(nowMs / 60000) * 60000,
+        dayBucketMs: Date.UTC(
+          nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()),
+        minuteLimit: kind === "short"
+          ? CONFIG_CODE_LIMITS.shortPerMinute : CONFIG_CODE_LIMITS.qrPerMinute,
+        dayLimit: kind === "short"
+          ? CONFIG_CODE_LIMITS.shortPerDay : CONFIG_CODE_LIMITS.qrPerDay,
+        retryWindowMs: CONFIG_CODE_LIMITS.retryWindowMs,
+        maxRedeemCount: CONFIG_CODE_LIMITS.maxRedeemCount,
+      });
+    } catch {
+      // Dependency failure fails closed as 503, never disguised as
+      // a wrong code and never waved through without the global cap.
+      throw configCodeUnavailable();
+    }
+    if (out?.status === "rate_limited") throw err.rateLimited();
+    // Wrong, expired, revoked, already-redeemed and wrong-
+    // idempotency-key all return the identical 404 shape.
+    if (out?.status === "not_found") throw err.notFound();
+    if (out?.status !== "ok") throw configCodeUnavailable();
+    const entry = entries.find((e) => e.version === out.cryptoKeyVersion);
+    if (!entry) throw configCodeUnavailable();
+    let configText;
+    try {
+      configText = await decryptConfig(
+        (await configCodeKeys(entry)).aesKey, out.recordId, out.ciphertext);
+    } catch {
+      throw configCodeUnavailable();
+    }
+    await audit("config_code_redeemed", null, "public", nowMs);
+    return jsonResponse(200, { config: configText });
+  }
+
+  /** Operator quota reset (master token only, via route action):
+   *  recovery when guessing spam exhausts the short-code quota.
+   *  Re-issuing codes alone does not reset the buckets. */
+  async function resetConfigCodeRate(request, nowMs) {
+    requireConfigCodeStore();
+    const body = await readStrictJsonBody(
+      request, CONFIG_CODE_LIMITS.redeemBodyBytes, new Set(["kind"]));
+    if (!["qr", "short", "all"].includes(body.kind))
+      throw err.invalid("kind 必须是 qr、short 或 all");
+    const nowDate = new Date(nowMs);
+    let out;
+    try {
+      out = await store.resetConfigCodeRate({
+        kind: body.kind,
+        minuteBucketMs: Math.floor(nowMs / 60000) * 60000,
+        dayBucketMs: Date.UTC(
+          nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()),
+      });
+    } catch {
+      throw configCodeUnavailable();
+    }
+    if (out?.status !== "reset") throw configCodeUnavailable();
+    await audit("config_code_rate_reset", null, "operator", nowMs);
+    return jsonResponse(200, { reset: true, kind: body.kind });
+  }
+
   // ---------------------------------------------------------------- router
 
   // Explicit route whitelist (P0): method + path shape + role +
@@ -2055,6 +2309,15 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       run: (req, p, nowMs, ctx) => uploadResult(p.id, req, nowMs, ctx) },
     { method: "POST", seg: ["v1", "operator", "requests", ":id", "fail"], role: "operator", action: "result", cls: "operator",
       run: (req, p, nowMs, ctx) => fail(p.id, req, nowMs, ctx) },
+    // Config codes (#645): action "general" is deliberate - no
+    // scoped operator token (read/claim/result) holds it, so only
+    // the master OPERATOR_TOKEN (and its *_NEXT rotation twin) can
+    // create codes or reset the redeem quota. Do not "fix" this to
+    // a scoped action.
+    { method: "POST", seg: ["v1", "operator", "config-codes"], role: "operator", action: "general", cls: "config-code",
+      run: (req, _p, nowMs) => createConfigCode(req, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "config-codes", "rate-reset"], role: "operator", action: "general", cls: "config-code",
+      run: (req, _p, nowMs) => resetConfigCodeRate(req, nowMs) },
   ];
 
   function matchRoute(method, seg) {
@@ -2078,6 +2341,12 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       const path = url.pathname.replace(/\/+$/, "") || "/";
       const method = request.method.toUpperCase();
       const seg = path.split("/").filter(Boolean);
+      // The one public route (#645): exact method + exact raw path
+      // only. A trailing slash, a sub-path or another method falls
+      // through to the authenticated router below, so the public
+      // surface cannot grow by prefix or normalization accident.
+      if (method === "POST" && url.pathname === "/v1/config-codes/redeem")
+        return await redeemConfigCode(request, nowMs);
       const matched = matchRoute(method, seg);
       // Authenticate against the matched route's role; unmatched
       // paths still require a valid app token before the 404, so

@@ -6,8 +6,9 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CliError, detectImageType, isInsideGitWorktree, parseArgs,
-  salvageDownloadedPaths, validateBaseUrl,
+  CliError, detectImageType, formatShortCode, isInsideGitWorktree,
+  parseArgs, salvageDownloadedPaths, validateBaseUrl,
+  validateConfigCodeResponse,
 } from "./tryon-operator.mjs";
 
 test("https base accepted and normalized", () => {
@@ -103,4 +104,28 @@ test("corrupt state salvage keeps custom-dir photo paths deletable", () => {
   assert.deepEqual(salvageDownloadedPaths("not json at all"), []);
   assert.deepEqual(salvageDownloadedPaths('{"file":"/tmp/a\\"b.png"}'),
     [{ file: '/tmp/a"b.png' }], "escaped quotes survive salvage");
+});
+
+test("config-code helpers: short code grouping and payload validation", () => {
+  assert.equal(formatShortCode("12345678"), "1234 5678");
+  const qrCode = "A".repeat(22);
+  const good = {
+    qrCode, shortCode: "12345678",
+    qrPayload: `wenwen-tryon://config-code?v=1&c=${qrCode}`,
+    expiresAt: "2026-12-30T00:00:00.000Z",
+  };
+  assert.equal(validateConfigCodeResponse(good), good);
+  // A payload carrying a u parameter (or any other host) is refused
+  // before anything is printed for the friend.
+  assert.throws(() => validateConfigCodeResponse({
+    ...good,
+    qrPayload: `wenwen-tryon://config-code?v=1&u=https://evil.example&c=${qrCode}`,
+  }), CliError);
+  assert.throws(() => validateConfigCodeResponse(
+    { ...good, shortCode: "1234567" }), CliError);
+  assert.throws(() => validateConfigCodeResponse(
+    { ...good, qrCode: "short" }), CliError);
+  const parsed = parseArgs(["config-code-reset", "--kind", "all"]);
+  assert.equal(parsed.command, "config-code-reset");
+  assert.equal(parsed.flags.kind, "all");
 });
