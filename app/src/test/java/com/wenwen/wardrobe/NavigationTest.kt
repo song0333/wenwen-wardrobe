@@ -308,10 +308,10 @@ class NavigationTest {
             rest = rest.substring(colon + 1 + len)
         }
         // 字段: 2, Wardrobe, Today栈大小2, Today,.., MyOutfits,.., Wardrobe栈大小2, ...
-        val wardrobeSizeIndex = 2 + 1 + 2 * 4
+        val wardrobeSizeIndex = 2 + 1 + 2 * 6
         assertEquals("2", fields[wardrobeSizeIndex])
         fields[wardrobeSizeIndex] = "0"
-        repeat(2 * 4) { fields.removeAt(wardrobeSizeIndex + 1) }
+        repeat(2 * 6) { fields.removeAt(wardrobeSizeIndex + 1) }
         val restored = WenwenNavState.decodeOrDefault(
             fields.joinToString("") { "${it.length}:$it" },
         )
