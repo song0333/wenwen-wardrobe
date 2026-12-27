@@ -699,8 +699,10 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         mutableStateOf<TryOnConfigImport.HealthResult?>(null)
     }
     var configBusy by remember(semiAuto) { mutableStateOf(false) }
-    // 短码兑换（Issue #645 片 2）：弹窗开关、兑换失败留弹窗内明示，
-    // 暂存来源决定成功提示与失败重试出口，流程与文件导入共用。
+    // 短码兑换（Issue #645 片 2）：弹窗开关与上次兑换失败的简短
+    // 提示，暂存来源决定成功提示与失败重试出口。兑换与验签失败
+    // 与文件导入共用失败弹窗（旧配置保留说明加手动填写出口），
+    // 输码框内只留简短提示，不单独承担失败说明（终审 P1）。
     var showShortCode by remember(semiAuto) { mutableStateOf(false) }
     var shortCodeFailure by remember(semiAuto) {
         mutableStateOf<TryOnConfigImport.Failure?>(null)
@@ -785,13 +787,16 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     staged = result.staged
                     stagedFromShortCode = false
                 }
-                is TryOnConfigImport.ParseResult.Failed ->
+                is TryOnConfigImport.ParseResult.Failed -> {
+                    stagedFromShortCode = false
                     importFailure = result.failure
+                }
             }
         }
     }
     fun launchImport() {
         importFailure = null
+        stagedFromShortCode = false
         importLauncher.launch(
             arrayOf("application/json", "application/octet-stream", "text/plain"),
         )
@@ -810,8 +815,18 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     staged = outcome.staged
                     stagedFromShortCode = true
                 }
-                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed ->
+                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed -> {
+                    // 兑换类失败（码无效、限流、连不上）与验签失败
+                    // 统一走文件导入失败弹窗：明示旧配置仍保留，
+                    // 给重试与改用手动填写出口（终审 P1）。关输码
+                    // 弹窗避免双弹窗叠放；简短提示留在输码框，
+                    // 点重试重开时还能看到上次失败原因。
                     shortCodeFailure = outcome.failure
+                    staged = null
+                    stagedFromShortCode = true
+                    showShortCode = false
+                    importFailure = outcome.failure
+                }
             }
         }
     }
@@ -842,6 +857,8 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         }
     }
     fun retest() {
+        // 重测的是已保存配置，失败重试不回输码弹窗。
+        stagedFromShortCode = false
         configBusy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { semiAuto.testConnection() }
@@ -1119,7 +1136,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 when {
                     staged != null -> confirmImport()
                     stagedFromShortCode -> {
-                        shortCodeFailure = null
+                        // 重开输码弹窗，保留简短失败提示供核对改码。
                         showShortCode = true
                     }
                     else -> launchImport()
@@ -1129,12 +1146,16 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 importFailure = null
                 staged = null
                 stagedFromShortCode = false
+                shortCodeFailure = null
+                showShortCode = false
                 showConfig = true
             },
             onDismiss = {
                 importFailure = null
                 staged = null
                 stagedFromShortCode = false
+                shortCodeFailure = null
+                showShortCode = false
             },
         )
     }

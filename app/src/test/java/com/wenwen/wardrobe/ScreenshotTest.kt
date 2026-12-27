@@ -3358,6 +3358,41 @@ MyOutfitsShot(
         }
     }
 
+    // 短码兑换失败弹窗（Issue #645 终审 P1）：兑换类失败与文件导入
+    // 共用失败弹窗，旧配置保留说明加重试与改用手动填写出口都在
+    // 弹窗里；361x800 亮暗进基准目录，已有旧配置形态。
+    @Test fun privacyTryOnShortCodeFailureLight() {
+        setTryOnShortCodeFailure(darkTheme = false)
+        captureDialog(
+            "src/test/screenshots/privacy-tryon-short-code-failure-light.png",
+        )
+    }
+
+    @Test fun privacyTryOnShortCodeFailureDark() {
+        setTryOnShortCodeFailure(darkTheme = true)
+        captureDialog(
+            "src/test/screenshots/privacy-tryon-short-code-failure-dark.png",
+        )
+    }
+
+    private fun setTryOnShortCodeFailure(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnImportFailureDialog(
+                    failure = TryOnConfigImport.Failure.CODE_INVALID,
+                    hadConfig = true,
+                    onRetry = {},
+                    onManual = {},
+                    onDismiss = {},
+                )
+            }
+        }
+    }
+
     // 确认导入与导入失败弹窗证据（Issue #402 四屏之二、四）：
     // AlertDialog 窗口按内容 wrap，不进 361x800 基准目录。
     @Test fun tryOnImportConfirmDialogLight() {

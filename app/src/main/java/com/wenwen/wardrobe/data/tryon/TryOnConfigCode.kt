@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -64,6 +65,24 @@ object TryOnConfigCode {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
+    /**
+     * 码的绑定哈希（Issue #645 终审 P2）：幂等暂存只绑哈希不存明文
+     * 码，域分离串防与其它 SHA-256 用途混淆。同码同哈希可复用同键
+     * 重试，改输新码哈希不同必须换新键，否则新码首兑带旧键会被
+     * 服务端按异键重放拒掉。哈希落盘再加密存（见 TryOnSemiAutoStore），
+     * 8 位码空间小，明文哈希可离线枚举，不裸存。
+     */
+    fun codeHash(kind: String, code: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(
+            "wenwen-config-code-pending:v1:$kind:$code"
+                .toByteArray(Charsets.UTF_8),
+        )
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun isValidCodeHash(hash: String): Boolean =
+        hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }
+
     fun redeemRequestJson(kind: String, code: String, idempotencyKey: String): String =
         JSONObject()
             .put("kind", kind)
@@ -73,11 +92,17 @@ object TryOnConfigCode {
 }
 
 /**
- * 待完成兑换的幂等暂存：kind 加幂等键，私有存储跨进程死亡保留。
- * 服务端首次兑换成功后 10 分钟窗内只认同幂等键重试，App 被杀后
- * 换键会被拒，所以键必须在发请求前落盘。toString 不带键内容。
+ * 待完成兑换的幂等暂存：kind 加码哈希加幂等键，私有存储跨进程
+ * 死亡保留，不存明文码。服务端首次兑换成功后 10 分钟窗内只认
+ * 同幂等键重试，App 被杀后换键会被拒，所以键必须在发请求前
+ * 落盘；码哈希绑住这把键只给同一个码用，改输新码换新键。
+ * toString 不带哈希与键内容。
  */
-data class PendingConfigCodeRedeem(val kind: String, val idempotencyKey: String) {
+data class PendingConfigCodeRedeem(
+    val kind: String,
+    val codeHash: String,
+    val idempotencyKey: String,
+) {
     override fun toString(): String = "PendingConfigCodeRedeem(kind=$kind)"
 }
 
@@ -177,12 +202,18 @@ class TryOnConfigCodeClient(
                 TryOnConfigImport.Failure.CODE_INVALID, terminal = true,
             )
         }
+        // 同码重试复用同键；改输新码哈希不同，生成新键覆盖暂存，
+        // 不让新码首兑带上旧码的键被服务端按异键重放拒掉（P2）。
+        val codeHash = TryOnConfigCode.codeHash(KIND_SHORT, code)
         val pending = pendingStore.loadPendingConfigCodeRedeem()
             ?.takeIf {
                 it.kind == KIND_SHORT &&
+                    it.codeHash == codeHash &&
                     TryOnConfigCode.isValidIdempotencyKey(it.idempotencyKey)
             }
-            ?: PendingConfigCodeRedeem(KIND_SHORT, keyGenerator()).also {
+            ?: PendingConfigCodeRedeem(
+                KIND_SHORT, codeHash, keyGenerator(),
+            ).also {
                 pendingStore.savePendingConfigCodeRedeem(it)
             }
         val response = try {

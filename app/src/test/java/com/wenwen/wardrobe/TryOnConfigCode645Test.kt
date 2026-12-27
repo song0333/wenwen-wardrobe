@@ -254,7 +254,11 @@ class TryOnConfigCode645Test {
 
     @Test fun invalidLocalCodeDoesNotCallNetworkOrClearPending() {
         val pending = MemoryPendingStore().apply {
-            pending = PendingConfigCodeRedeem("short", "AAAAAAAAAAAAAAAAAAAAAA")
+            pending = PendingConfigCodeRedeem(
+                "short",
+                TryOnConfigCode.codeHash("short", fakeCode),
+                "AAAAAAAAAAAAAAAAAAAAAA",
+            )
         }
         val transport = FakeRedeemTransport { _, _ -> TryOnHttpResponse(200, "{}") }
         val result = client(transport, pending).redeemShortCode("123")
@@ -271,16 +275,88 @@ class TryOnConfigCode645Test {
         val store = TryOnSemiAutoStore(filesDir, FakeCipher())
         // 非回文假键：假加密是反转，全同字符反转后与原文相同测不出加密。
         val key = "AbCdEfGhIjKlMnOpQrStUv"
-        store.savePendingConfigCodeRedeem(PendingConfigCodeRedeem("short", key))
+        val codeHash = TryOnConfigCode.codeHash("short", fakeCode)
+        store.savePendingConfigCodeRedeem(
+            PendingConfigCodeRedeem("short", codeHash, key),
+        )
         val raw = File(
             filesDir, "tryon-semi-auto/config-code-pending.properties",
         ).readText()
         assertFalse(raw.contains(key))
-        // 新实例模拟进程死亡后重启，暂存还在。
+        // 不存明文码，码哈希也不裸存（8 位码空间可离线枚举）。
+        assertFalse(raw.contains(fakeCode))
+        assertFalse(raw.contains(codeHash))
+        // 新实例模拟进程死亡后重启，暂存还在，哈希绑的还是同一个码。
         val reopened = TryOnSemiAutoStore(filesDir, FakeCipher())
         assertEquals(key, reopened.loadPendingConfigCodeRedeem()?.idempotencyKey)
+        assertEquals(codeHash, reopened.loadPendingConfigCodeRedeem()?.codeHash)
         reopened.clearPendingConfigCodeRedeem()
         assertNull(reopened.loadPendingConfigCodeRedeem())
+    }
+
+    @Test fun changedCodeAfterNetworkFailureGetsFreshKeySameCodeKeepsKey() {
+        // 终审 P2：码 A 网络失败后改输 B，B 首兑不能带 A 的旧键，
+        // 否则服务端按异键重放拒掉，B 必 404；同码重试仍同键。
+        val pending = MemoryPendingStore()
+        var online = false
+        val transport = FakeRedeemTransport { _, _ ->
+            if (!online) throw SocketTimeoutException("timeout")
+            TryOnHttpResponse(
+                200, JSONObject().put("config", signedConfigText()).toString(),
+            )
+        }
+        val keys = ArrayDeque(
+            listOf(
+                "AAAAAAAAAAAAAAAAAAAAAA",
+                "BBBBBBBBBBBBBBBBBBBBBB",
+                "CCCCCCCCCCCCCCCCCCCCCC",
+            ),
+        )
+        val redeemClient = client(transport, pending, keys)
+        val sentKeys = mutableListOf<String>()
+        fun redeem(code: String): TryOnConfigCodeClient.RedeemResult {
+            val result = redeemClient.redeemShortCode(code)
+            sentKeys += JSONObject(transport.lastBody!!)
+                .getString("idempotency_key")
+            return result
+        }
+        // A 网络失败保留暂存；A 同码重试同键。
+        assertTrue(
+            redeem(fakeCode) is TryOnConfigCodeClient.RedeemResult.Failed,
+        )
+        assertTrue(
+            redeem(fakeCode) is TryOnConfigCodeClient.RedeemResult.Failed,
+        )
+        // 改输 B：必须换新键，暂存哈希随之绑 B。
+        assertTrue(
+            redeem("87654321") is TryOnConfigCodeClient.RedeemResult.Failed,
+        )
+        assertEquals(
+            TryOnConfigCode.codeHash("short", "87654321"),
+            pending.pending?.codeHash,
+        )
+        // B 同码重试同新键，成功也不再换键。
+        online = true
+        assertTrue(
+            redeem("87654321") is TryOnConfigCodeClient.RedeemResult.Ok,
+        )
+        assertEquals(
+            listOf(
+                "AAAAAAAAAAAAAAAAAAAAAA",
+                "AAAAAAAAAAAAAAAAAAAAAA",
+                "BBBBBBBBBBBBBBBBBBBBBB",
+                "BBBBBBBBBBBBBBBBBBBBBB",
+            ),
+            sentKeys,
+        )
+        // 哈希不等于明文码，不同码哈希不同。
+        assertFalse(
+            TryOnConfigCode.codeHash("short", fakeCode) == fakeCode,
+        )
+        assertFalse(
+            TryOnConfigCode.codeHash("short", fakeCode) ==
+                TryOnConfigCode.codeHash("short", "87654321"),
+        )
     }
 
     private class HealthTransport(var response: TryOnHttpResponse) : TryOnTransport {

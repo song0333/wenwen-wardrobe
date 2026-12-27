@@ -418,8 +418,10 @@ fun TryOnImportFailureDialog(
 
 /**
  * 输码弹窗（Issue #645 片 2）：8 位数字、4+4 分组显示、数字键盘，
- * 粘贴自动去空格。兑换失败留在弹窗内明说，码还在可改了再试；
- * 兑换成功进现有确认导入弹窗，同意不随短码导入。
+ * 粘贴自动去空格。兑换与验签失败由调用方关本弹窗、统一弹文件
+ * 导入失败弹窗（旧配置保留说明加手动填写出口，终审 P1）；点重试
+ * 重开本弹窗时输入框下只留简短失败提示。兑换成功进现有确认
+ * 导入弹窗，同意不随短码导入。
  */
 @Composable
 fun TryOnShortCodeDialog(
@@ -454,7 +456,7 @@ fun TryOnShortCodeDialog(
     )
 }
 
-/** 输码表单（说明加输入框加失败明示），弹窗与整屏证据形态共用。 */
+/** 输码表单（说明加输入框加简短失败提示），弹窗与整屏证据形态共用。 */
 @Composable
 fun TryOnShortCodeForm(
     code: String,
@@ -483,7 +485,9 @@ fun TryOnShortCodeForm(
             supportingText = {
                 Text(
                     when {
-                        failure != null -> failure.title + "。" + failure.detail
+                        // 简短提示即可，完整失败说明、旧配置保留与
+                        // 手动填写出口在共用失败弹窗里（终审 P1）。
+                        failure != null -> failure.title + "。可核对后重试。"
                         code.isEmpty() -> "可以粘贴，空格会自动去掉。"
                         code.length < TryOnConfigCode.SHORT_CODE_LENGTH ->
                             "还差 ${TryOnConfigCode.SHORT_CODE_LENGTH - code.length} 位。"

@@ -171,17 +171,22 @@ class TryOnSemiAutoStore(
     }
 
     /**
-     * 待完成兑换的幂等暂存（Issue #645 片 2）：kind 明文、幂等键
-     * 与令牌同口径加密存私有目录，跨进程死亡保留到兑换终局。
-     * 形状不对或解不开按无暂存处理，调用方生成新键。
+     * 待完成兑换的幂等暂存（Issue #645 片 2）：kind 明文，码哈希
+     * 与幂等键都与令牌同口径加密存私有目录，不存明文码；码哈希
+     * 加密存防 8 位码空间被离线枚举。跨进程死亡保留到兑换终局。
+     * 形状不对、缺码哈希（旧格式）或解不开按无暂存处理，调用方
+     * 生成新键。
      */
     @Synchronized
     override fun loadPendingConfigCodeRedeem(): PendingConfigCodeRedeem? {
         val props = readProps(pendingConfigCodeFile)
         val kind = props["kind"]?.takeIf { it.isNotBlank() } ?: return null
+        val codeHash = props["codeHashEnc"]?.let { cipher.decrypt(it) }
+            ?: return null
+        if (!TryOnConfigCode.isValidCodeHash(codeHash)) return null
         val key = props["keyEnc"]?.let { cipher.decrypt(it) } ?: return null
         if (!TryOnConfigCode.isValidIdempotencyKey(key)) return null
-        return PendingConfigCodeRedeem(kind, key)
+        return PendingConfigCodeRedeem(kind, codeHash, key)
     }
 
     @Synchronized
@@ -189,7 +194,9 @@ class TryOnSemiAutoStore(
         dir.mkdirs()
         writeAtomic(
             pendingConfigCodeFile,
-            "kind=${pending.kind}\nkeyEnc=${cipher.encrypt(pending.idempotencyKey)}\n",
+            "kind=${pending.kind}\n" +
+                "codeHashEnc=${cipher.encrypt(pending.codeHash)}\n" +
+                "keyEnc=${cipher.encrypt(pending.idempotencyKey)}\n",
         )
     }
 
