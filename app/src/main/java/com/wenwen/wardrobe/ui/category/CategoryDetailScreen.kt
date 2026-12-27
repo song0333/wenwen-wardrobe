@@ -85,7 +85,9 @@ import com.wenwen.wardrobe.ui.detail.ComboSuggestion
 import com.wenwen.wardrobe.ui.detail.DetailField
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.notice.ForwardTopNotice
+import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import java.io.File
@@ -377,7 +379,7 @@ fun CategoryDetailScreen(
                                 if (caption != null) {
                                     Text(
                                         caption,
-                                        style = WenwenTokens.Typography.imageBadgeLine,
+                                        style = WenwenTokens.Typography.imageBadgeLine.scaledContent(LocalContentFontScale.current),
                                         color = colors.onImageBadge,
                                         maxLines = 1,
                                         modifier = Modifier.align(Alignment.BottomStart)
@@ -443,7 +445,7 @@ fun CategoryDetailScreen(
                             ) {
                                 Text(
                                     data.name,
-                                    style = WenwenTokens.Typography.sectionTitle,
+                                    style = WenwenTokens.Typography.sectionTitle.scaledContent(LocalContentFontScale.current),
                                     color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -526,7 +528,7 @@ fun CategoryDetailScreen(
                                 ) {
                                     Text(
                                         "编辑",
-                                        style = WenwenTokens.Typography.bodyStrong,
+                                        style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                                         color = colors.textPrimary,
                                     )
                                 }
@@ -594,7 +596,7 @@ fun CategoryDetailScreen(
                             ) {
                                 Text(
                                     "常搭组合",
-                                    style = WenwenTokens.Typography.bodyStrong,
+                                    style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                                     color = colors.textPrimary,
                                 )
                                 Spacer(
@@ -635,7 +637,7 @@ fun CategoryDetailScreen(
                                         )
                                         Text(
                                             combo.label,
-                                            style = WenwenTokens.Typography.bodyLine,
+                                            style = WenwenTokens.Typography.bodyLine.scaledContent(LocalContentFontScale.current),
                                             color = colors.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -715,14 +717,14 @@ fun CategoryDetailScreen(
             ) {
                 Text(
                     "已删除「${deleted.name}」",
-                    style = WenwenTokens.Typography.captionDense,
+                    style = WenwenTokens.Typography.captionDense.scaledContent(LocalContentFontScale.current),
                     color = colors.onChipSelected,
                     maxLines = 1,
                 )
                 Spacer(Modifier.width(WenwenTokens.Spacing.inlineGap))
                 Text(
                     "撤销",
-                    style = WenwenTokens.Typography.captionDenseStrong,
+                    style = WenwenTokens.Typography.captionDenseStrong.scaledContent(LocalContentFontScale.current),
                     color = colors.onChipSelected,
                     modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                         .clickable(role = Role.Button) {
@@ -747,7 +749,7 @@ fun CategoryDetailScreen(
                 )
                 Text(
                     "关闭",
-                    style = WenwenTokens.Typography.captionDense,
+                    style = WenwenTokens.Typography.captionDense.scaledContent(LocalContentFontScale.current),
                     color = colors.onChipSelected,
                     modifier = Modifier.clip(WenwenTokens.Radius.capsule)
                         .clickable(role = Role.Button) {
@@ -817,7 +819,7 @@ private fun CategoryPhotoPage(
                     } else {
                         "照片暂不可用"
                     },
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                 )
             }
@@ -853,7 +855,7 @@ private fun CategoryIntroPage(data: ItemDetailData, onEdit: () -> Unit) {
         ) {
             Text(
                 data.name,
-                style = WenwenTokens.Typography.titleLarge,
+                style = WenwenTokens.Typography.titleLarge.scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 modifier = Modifier.semantics { heading() },
             )
@@ -861,7 +863,7 @@ private fun CategoryIntroPage(data: ItemDetailData, onEdit: () -> Unit) {
                 Spacer(Modifier.height(WenwenTokens.Spacing.tinyGap))
                 Text(
                     data.meta,
-                    style = WenwenTokens.Typography.caption,
+                    style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                     color = colors.textSecondary,
                 )
             }
@@ -869,13 +871,13 @@ private fun CategoryIntroPage(data: ItemDetailData, onEdit: () -> Unit) {
                 Spacer(Modifier.height(WenwenTokens.Spacing.contentGap))
                 Text(
                     "介绍",
-                    style = WenwenTokens.Typography.bodyStrong,
+                    style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.compactGap))
                 Text(
                     note,
-                    style = WenwenTokens.Typography.bodyLine,
+                    style = WenwenTokens.Typography.bodyLine.scaledContent(LocalContentFontScale.current),
                     color = colors.textPrimary,
                 )
             }
@@ -897,7 +899,7 @@ private fun CategoryIntroPage(data: ItemDetailData, onEdit: () -> Unit) {
                             data.tags.forEach { tag ->
                                 Text(
                                     tag,
-                                    style = WenwenTokens.Typography.caption,
+                                    style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
                                     color = colors.accentStrong,
                                     maxLines = 1,
                                     modifier = Modifier
@@ -937,13 +939,13 @@ private fun CategoryFieldRow(field: DetailField) {
     ) {
         Text(
             field.label,
-            style = WenwenTokens.Typography.caption,
+            style = WenwenTokens.Typography.caption.scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
             modifier = Modifier.width(WenwenTokens.ItemDetail.fieldLabelWidth),
         )
         Text(
             field.value,
-            style = WenwenTokens.Typography.bodyLine,
+            style = WenwenTokens.Typography.bodyLine.scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
@@ -1098,7 +1100,7 @@ private fun CategoryMenuItem(label: String, onClick: () -> Unit) {
     val colors = LocalWenwenColors.current
     Text(
         label,
-        style = WenwenTokens.Typography.bodyLine,
+        style = WenwenTokens.Typography.bodyLine.scaledContent(LocalContentFontScale.current),
         color = colors.textPrimary,
         modifier = Modifier.clickable(role = Role.Button) { onClick() }
             .padding(
@@ -1160,7 +1162,7 @@ private fun CategoryMessageCard(message: String) {
     ) {
         Text(
             message,
-            style = WenwenTokens.Typography.bodyLine,
+            style = WenwenTokens.Typography.bodyLine.scaledContent(LocalContentFontScale.current),
             color = colors.textSecondary,
         )
     }

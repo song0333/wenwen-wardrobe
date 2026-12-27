@@ -3704,6 +3704,127 @@ fun WenwenApp(
             demoVersion++
         }
     }
+    // 详情页与类别页共用删除/撤销/复制落库（Issue #651 codex 终审
+    // P1）：同一实现注入两个入口，标记清理与文案不漂移。演示件
+    // 由调用方传 applyDemo 回写演示会话，真实件走 Room。
+    suspend fun deleteDetailItem(
+        data: ItemDetailData,
+        persisted: Boolean,
+        applyDemo: (() -> Unit)? = null,
+    ): Boolean {
+        if (!persisted && applyDemo == null) return false
+        val result = runCatching {
+            editMutex.withLock {
+                if (persisted && itemRepository != null) {
+                    withContext(Dispatchers.IO) {
+                        itemRepository.deleteItem(data.id)
+                        // 删单品即撤销试穿缓存标记，撤销删除不恢复；
+                        // 标记撤销失败不推翻已落库删除，只明示待重试。
+                        runCatching {
+                            tryOnSemiAuto.onItemPhotosRemoved(
+                                data.id, System.currentTimeMillis(),
+                            )
+                        }.isFailure
+                    }
+                } else {
+                    applyDemo?.invoke()
+                    false
+                }
+            }
+        }
+        return result.fold(
+            onSuccess = { markerCleanupFailed ->
+                detailDeletedSnapshot = data to persisted
+                detailExternalMessage = if (markerCleanupFailed) {
+                    "已删除，试穿标记待下次重试撤销"
+                } else {
+                    null
+                }
+                true
+            },
+            onFailure = {
+                detailExternalMessage = "删除没成功，这件还在，可以再试一次"
+                false
+            },
+        )
+    }
+    suspend fun undoDetailDelete(
+        expectedId: String? = null,
+        applyDemo: ((ItemDetailData) -> Unit)? = null,
+    ): Boolean {
+        val snapshot = detailDeletedSnapshot
+            ?.takeIf { expectedId == null || it.first.id == expectedId }
+            ?: return false
+        val (data, persisted) = snapshot
+        val result = runCatching {
+            editMutex.withLock {
+                if (persisted && itemRepository != null) {
+                    withContext(Dispatchers.IO) {
+                        itemRepository.restoreItem(data.id)
+                    }
+                } else {
+                    applyDemo?.invoke(data)
+                }
+            }
+        }
+        return result.fold(
+            onSuccess = {
+                detailDeletedSnapshot = null
+                detailExternalMessage = null
+                true
+            },
+            onFailure = {
+                detailExternalMessage =
+                    "撤销没成功，这件还没回来，可以再点撤销"
+                false
+            },
+        )
+    }
+    suspend fun cloneDetailItem(source: WardrobeItem?): Boolean {
+        val service = intakeService
+        return when {
+            service == null || !intakeReal || source == null -> {
+                detailExternalMessage = "本地库还没接好，暂时不能复制"
+                false
+            }
+            intakeQueueLoadFailed || intakeDraftCorrupt -> {
+                detailExternalMessage =
+                    "待确认队列读取失败，先别重复录入，重启 App 再试"
+                false
+            }
+            else -> {
+                val result = runCatching {
+                    val draft = clonePendingItem(
+                        source = source,
+                        pendingId = "pending-clone-" +
+                            IntakeService.newShotId().removePrefix("shot-"),
+                        photoPath = photoFileFor(source.photoHash)
+                            ?.absolutePath,
+                        coverEditedAt = System.currentTimeMillis(),
+                    )
+                    withContext(intakePersistDispatcher) {
+                        intakePersistMutex.withLock {
+                            service.enqueueClone(draft)
+                        }
+                    }
+                }
+                result.fold(
+                    onSuccess = { enqueued ->
+                        intakeQueue = refreshPhotoPaths(enqueued.queue)
+                        detailExternalMessage = null
+                        openPendingQueue(focusItemId = enqueued.item.id)
+                        true
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        detailExternalMessage =
+                            "复制没存上，原来的这件没动，可以再试一次"
+                        false
+                    },
+                )
+            }
+        }
+    }
     fun applyEditChange(editable: EditableItem, deleted: Boolean) {
         editSnapshotById[editable.id] = EditUiState.Content(editable)
         // 已落库删除状态只在回写成功后更新，且在锁内读取：恢复失败保留
@@ -4940,136 +5061,28 @@ fun WenwenApp(
                     onDataChanged = { applyDetailChange(it) },
                     onRecordWear = ::applyDetailRecordWear,
                     onDeleted = { data ->
-                        val persisted =
-                            roomItems?.any { it.id == data.id } == true
-                        val result = runCatching {
-                            editMutex.withLock {
-                                if (persisted && itemRepository != null) {
-                                    withContext(Dispatchers.IO) {
-                                        itemRepository.deleteItem(data.id)
-                                        runCatching {
-                                            tryOnSemiAuto
-                                                .onItemPhotosRemoved(
-                                                    data.id,
-                                                    System
-                                                        .currentTimeMillis(),
-                                                )
-                                        }.isFailure
-                                    }
-                                } else {
-                                    false
-                                }
-                            }
-                        }
-                        result.fold(
-                            onSuccess = { markerCleanupFailed ->
-                                detailDeletedSnapshot = data to persisted
-                                detailExternalMessage =
-                                    if (markerCleanupFailed) {
-                                        "已删除，试穿标记待下次重试撤销"
-                                    } else {
-                                        null
-                                    }
-                                persisted
-                            },
-                            onFailure = {
-                                detailExternalMessage =
-                                    "删除没成功，这件还在，可以再试一次"
-                                false
-                            },
+                        deleteDetailItem(
+                            data,
+                            persisted = roomItems?.any {
+                                it.id == data.id
+                            } == true,
                         )
                     },
                     onUndoDelete = { data ->
-                        val snapshot = detailDeletedSnapshot
-                            ?.takeIf { it.first.id == data.id }
-                        if (snapshot == null) {
-                            false
-                        } else {
-                            val result = runCatching {
-                                editMutex.withLock {
-                                    if (snapshot.second &&
-                                        itemRepository != null
-                                    ) {
-                                        withContext(Dispatchers.IO) {
-                                            itemRepository.restoreItem(data.id)
-                                        }
-                                    }
-                                }
-                            }
-                            result.fold(
-                                onSuccess = {
-                                    detailDeletedSnapshot = null
-                                    detailExternalMessage = null
-                                    true
-                                },
-                                onFailure = {
-                                    detailExternalMessage =
-                                        "撤销没成功，这件还没回来，可以再点撤销"
-                                    false
-                                },
-                            )
-                        }
+                        undoDetailDelete(expectedId = data.id)
                     },
                     onClone = { data ->
-                        val service = intakeService
-                        val source = roomItems
-                            ?.firstOrNull { it.id == data.id }
-                        when {
-                            service == null || !intakeReal || source == null -> {
-                                detailExternalMessage =
-                                    "本地库还没接好，暂时不能复制"
-                                false
-                            }
-                            intakeQueueLoadFailed || intakeDraftCorrupt -> {
-                                detailExternalMessage =
-                                    "待确认队列读取失败，先别重复录入，重启 App 再试"
-                                false
-                            }
-                            else -> {
-                                val result = runCatching {
-                                    val draft = clonePendingItem(
-                                        source = source.copy(
-                                            photos = categoryPhotos
-                                                .orEmpty()
-                                                .ifEmpty { source.photos },
-                                        ),
-                                        pendingId = "pending-clone-" +
-                                            IntakeService.newShotId()
-                                                .removePrefix("shot-"),
-                                        photoPath = photoFileFor(
-                                            source.photoHash,
-                                        )?.absolutePath,
-                                        coverEditedAt =
-                                            System.currentTimeMillis(),
-                                    )
-                                    withContext(intakePersistDispatcher) {
-                                        intakePersistMutex.withLock {
-                                            service.enqueueClone(draft)
-                                        }
-                                    }
-                                }
-                                result.fold(
-                                    onSuccess = { enqueued ->
-                                        intakeQueue = refreshPhotoPaths(
-                                            enqueued.queue,
-                                        )
-                                        detailExternalMessage = null
-                                        openPendingQueue(
-                                            focusItemId = enqueued.item.id,
-                                        )
-                                        true
-                                    },
-                                    onFailure = { error ->
-                                        if (error is CancellationException) {
-                                            throw error
-                                        }
-                                        detailExternalMessage =
-                                            "复制没存上，原来的这件没动，可以再试一次"
-                                        false
-                                    },
-                                )
-                            }
-                        }
+                        cloneDetailItem(
+                            roomItems?.firstOrNull { it.id == data.id }
+                                ?.copy(
+                                    photos = categoryPhotos.orEmpty()
+                                        .ifEmpty {
+                                            roomItems?.firstOrNull {
+                                                it.id == data.id
+                                            }?.photos.orEmpty()
+                                        },
+                                ),
+                        )
                     },
                     onUseInOutfit = { id ->
                         val item = matchController.poolItems
@@ -5166,159 +5179,39 @@ fun WenwenApp(
                     onDataChanged = { applyDetailChange(it) },
                     onRecordWear = ::applyDetailRecordWear,
                     onDeleted = {
-                        // 确认后才删（信任批 P0-7）：与编辑回写同一把锁
-                        // 串行，落库成功才报 true 进已删除态；失败明示
-                        // 原因，页面留原样可重试，不假报已删。
                         val data = (detailState as? ItemDetailUiState.Content)?.data
-                        val persisted = resolution is ItemResolution.Persisted
                         if (data == null) {
                             false
                         } else {
-                            val result = runCatching {
-                                editMutex.withLock {
-                                    if (persisted && itemRepository != null) {
-                                        withContext(Dispatchers.IO) {
-                                            itemRepository.deleteItem(data.id)
-                                            // 删单品即撤销其试穿缓存标记，
-                                            // 服务端删除待下次队列交互重试；
-                                            // 撤销删除不恢复该标记。标记撤销
-                                            // 失败不推翻已落库的删除，只明示
-                                            // 待重试，不假报这件还在。
-                                            runCatching {
-                                                tryOnSemiAuto
-                                                    .onItemPhotosRemoved(
-                                                        data.id,
-                                                        System
-                                                            .currentTimeMillis(),
-                                                    )
-                                            }.isFailure
-                                        }
-                                    } else {
-                                        demoStore.applyDetail(data, deleted = true)
-                                        demoVersion++
-                                        false
-                                    }
-                                }
-                            }
-                            result.fold(
-                                onSuccess = { markerCleanupFailed ->
-                                    detailDeletedSnapshot = data to persisted
-                                    detailExternalMessage =
-                                        if (markerCleanupFailed) {
-                                            "已删除，试穿标记待下次重试撤销"
-                                        } else {
-                                            null
-                                        }
-                                    true
-                                },
-                                onFailure = {
-                                    detailExternalMessage =
-                                        "删除没成功，这件还在，可以再试一次"
-                                    false
+                            deleteDetailItem(
+                                data,
+                                persisted =
+                                    resolution is ItemResolution.Persisted,
+                                applyDemo = {
+                                    demoStore.applyDetail(
+                                        data, deleted = true,
+                                    )
+                                    demoVersion++
                                 },
                             )
                         }
                     },
                     onUndoDelete = {
-                        // 按删除时快照的来源恢复（信任批 P0-7）：真实
-                        // 单品清删除标记，演示单品回写演示会话；成功
-                        // 才清快照，失败保留已删除态与入口可重试。
-                        val snapshot = detailDeletedSnapshot
-                        if (snapshot == null) {
-                            false
-                        } else {
-                            val (data, persisted) = snapshot
-                            val result = runCatching {
-                                editMutex.withLock {
-                                    if (persisted && itemRepository != null) {
-                                        withContext(Dispatchers.IO) {
-                                            itemRepository.restoreItem(data.id)
-                                        }
-                                    } else {
-                                        demoStore.applyDetail(
-                                            data, deleted = false,
-                                        )
-                                        demoVersion++
-                                    }
-                                }
-                            }
-                            result.fold(
-                                onSuccess = {
-                                    detailDeletedSnapshot = null
-                                    detailExternalMessage = null
-                                    true
-                                },
-                                onFailure = {
-                                    detailExternalMessage =
-                                        "撤销没成功，这件还没回来，可以再点撤销"
-                                    false
-                                },
-                            )
-                        }
+                        undoDetailDelete(
+                            applyDemo = { data ->
+                                demoStore.applyDetail(data, deleted = false)
+                                demoVersion++
+                            },
+                        )
                     },
                     onClone = if (resolution is ItemResolution.Persisted) {
                         {
-                            // 复制一件进草稿（Issue #339）：原品预填
-                            // 待确认草稿并直达那件换照片改信息；
-                            // 队列或本地库没接好时留在详情明示，
-                            // 不假报已复制，原件不动。演示件不显菜单。
-                            val service = intakeService
-                            when {
-                                service == null || !intakeReal -> {
-                                    detailExternalMessage =
-                                        "本地库还没接好，暂时不能复制"
-                                    false
-                                }
-                                intakeQueueLoadFailed || intakeDraftCorrupt -> {
-                                    detailExternalMessage =
-                                        "待确认队列读取失败，先别重复录入，重启 App 再试"
-                                    false
-                                }
-                                else -> {
-                                    val source = resolution.item.copy(
-                                        photos = detailPhotos.orEmpty()
-                                            .ifEmpty { resolution.item.photos },
-                                    )
-                                    val result = runCatching {
-                                        val draft = clonePendingItem(
-                                            source = source,
-                                            pendingId = "pending-clone-" +
-                                                IntakeService.newShotId()
-                                                    .removePrefix("shot-"),
-                                            photoPath =
-                                                photoFileFor(source.photoHash)
-                                                    ?.absolutePath,
-                                            coverEditedAt =
-                                                System.currentTimeMillis(),
-                                        )
-                                        withContext(intakePersistDispatcher) {
-                                            intakePersistMutex.withLock {
-                                                service.enqueueClone(draft)
-                                            }
-                                        }
-                                    }
-                                    result.fold(
-                                        onSuccess = { enqueued ->
-                                            intakeQueue = refreshPhotoPaths(
-                                                enqueued.queue,
-                                            )
-                                            detailExternalMessage = null
-                                            openPendingQueue(
-                                                focusItemId = enqueued.item.id,
-                                            )
-                                            true
-                                        },
-                                        onFailure = { error ->
-                                            if (error is CancellationException) {
-                                                throw error
-                                            }
-                                            detailExternalMessage =
-                                                "复制没存上，原来的这件没动，可以再试一次"
-                                            false
-                                        },
-                                    )
-                                }
-                            }
+                            cloneDetailItem(
+                                resolution.item.copy(
+                                    photos = detailPhotos.orEmpty()
+                                        .ifEmpty { resolution.item.photos },
+                                ),
+                            )
                         }
                     } else {
                         null

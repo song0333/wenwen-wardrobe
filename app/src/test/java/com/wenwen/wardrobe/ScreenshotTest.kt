@@ -3671,6 +3671,38 @@ MyOutfitsShot(
         capture("src/test/screenshots/match-font140-dark.png")
     }
 
+    @Test fun wardrobeCategoryFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                CategoryDetailScreen(
+                    category = WardrobeCategory.TOP,
+                    items = demoCategoryItems(),
+                    focusItemId = "demo-knit",
+                    isDemo = true,
+                    reduceMotion = true,
+                    returnIntroToken = 1L,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-category-font140-light.png")
+    }
+
+    @Test fun wardrobeCategoryFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                CategoryDetailScreen(
+                    category = WardrobeCategory.TOP,
+                    items = demoCategoryItems(),
+                    focusItemId = "demo-knit",
+                    isDemo = true,
+                    reduceMotion = true,
+                    returnIntroToken = 1L,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-category-font140-dark.png")
+    }
+
     @Test fun itemDetailFont140Light() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {

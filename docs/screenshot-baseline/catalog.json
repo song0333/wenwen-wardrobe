@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 212,
-  "coreGateCount": 68,
+  "expectedImageCount": 214,
+  "coreGateCount": 70,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
     {
@@ -1752,6 +1752,26 @@
       "producer": "ScreenshotTest.wardrobeCategoryDark",
       "group": "衣橱",
       "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-category-font140-dark.png",
+      "producer": "ScreenshotTest.wardrobeCategoryFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing"
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-category-font140-light.png",
+      "producer": "ScreenshotTest.wardrobeCategoryFont140Light",
+      "group": "衣橱",
+      "theme": "light",
       "riskTags": [
         "core-gate"
       ],
