@@ -297,7 +297,7 @@ fun WenwenBottomBar(
     onAddClick: () -> Unit = {},
     /** 抽屉关闭后焦点回加号，脚手架持有并传入。 */
     addFocusRequester: FocusRequester? = null,
-    /** 衣橱回顶态（Issue #627）：衣橱 Tab 图标变 B 半圆代钩、标签变回到顶部。 */
+    /** 衣橱回顶态（Issue #627/#639）：只换 B 半圆代钩图标，可见标签保持「衣橱」，读屏报回到顶部。 */
     backToTop: Boolean = false,
     /** 点回顶态衣橱 Tab 平滑回顶，不走 Tab 切换。 */
     onBackToTop: () -> Unit = {},
@@ -531,10 +531,14 @@ fun WenwenBottomBar(
                                 (!dragging && isSelected)
                         val isBackToTopTab = backToTop && !dragging &&
                             isSelected && tab == WenwenRoute.Wardrobe
-                        val label = if (isBackToTopTab) {
+                        // 可见标签恒为 Tab 名（Issue #639 用户定版：
+                        // 回顶态只换图标）；读屏描述与可见标签解耦，
+                        // 回顶态保留「回到顶部」说明点按动作。
+                        val label = tabLabel(tab)
+                        val a11yLabel = if (isBackToTopTab) {
                             "回到顶部"
                         } else {
-                            tabLabel(tab)
+                            label
                         }
                         val (interactionSource, pressedState) = pressedStates[index]
                         val scale by animateFloatAsState(
@@ -583,7 +587,11 @@ fun WenwenBottomBar(
                                     role = Role.Tab
                                     selected = isSelected
                                     contentDescription =
-                                        if (isSelected) "$label，已选中" else label
+                                        if (isSelected) {
+                                            "$a11yLabel，已选中"
+                                        } else {
+                                            a11yLabel
+                                        }
                                 }
                                 .graphicsLayer {
                                     scaleX = scale

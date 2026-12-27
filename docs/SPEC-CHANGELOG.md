@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 底栏回顶态只换图标、标签保持衣橱（Issue #639）
+
+- 改了什么：衣橱页底栏回顶态可见标签恒为「衣橱」，不再变四字「回到顶部」，只换 B 半圆代钩图标（ic_wardrobe_top）；读屏描述与可见标签解耦，回顶态 contentDescription 保留「回到顶部，已选中」，常态仍「衣橱，已选中」，Role.Tab 与 selected 不变。胶囊 56x52、栏高 64、字号、状态机、点按回顶、拖中恢复原图标全部不变，不缩字号。BottomBarScreenTest 改断言（可见「衣橱」、无可见「回到顶部」文字、读屏描述点按回顶不切 Tab）；重录 wardrobeBottomBarBackToTopLight/Dark 两张 361x800 基准并刷 manifest/catalog 核对；design-spec、AGENTS、assets/icons/README 同步新口径。
+- 为什么改：用户 2026-12-27 定版回顶态只换图标、可见标签保持「衣橱」；四字标签在 56dp 胶囊内与邻居两字标签留白不一致。发现性靠口头告知文文酱，不加常驻提示小字。
+- 影响页面：只衣橱根页底栏回顶态（双材质同行为）；数据结构、备份、偏好键不动。真机观感归 #467，荣耀 Magic6 与一加 Ace 2 Pro 未验。
+- 谁确认：用户 2026-12-27 定版；codex 终审绑最终 head。
+- 关联 PR：本 PR（Closes #639，Refs #467 真机清单）。合入不发版。
+
 ## 2026-12-27 底栏滑动选择（Issue #630）
 
 - 改了什么：底栏新增滑动选择（参考 kudo 拖拽透镜机制，形变保守）。容器横向拖拽超过 touchSlop 接管并消费后续事件防误点击，点按路径不变；胶囊 snap 跟手、预览高亮最近 Tab、页面松手才切，胶囊位置单一 Animatable 所有权不双驱动；落点按五槽四舍五入（含加号槽），落加号槽回原选中、加号永不呈选中态、拖过加号与加号起拖不触发录入，拖拽结束吞迟到点按；未跨相邻槽中点回原位，快甩只按位置不加格；松手临界阻尼弹簧刚度 1000 落定（Motion.bottomBarPillSettleStiffness），拖中胶囊放大上限 1.05（BottomBar.dragPillScale），不做速度拉伸与 panelOffset；双材质共用；减少动效无形变无弹簧直切、保留跟手；无障碍 Role.Tab 与 selected 语义不变，TalkBack 点按不变。与 #627 自动隐藏互锁：新增 TAB_DRAG hold，拖中底栏常驻、结束按真实位置重判，回顶态拖中恢复原图标与衣橱标签、拖拽不触发回顶。令牌同步 DESIGN-TOKENS 与 design-spec、AGENTS 底栏节。
