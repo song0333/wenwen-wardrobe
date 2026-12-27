@@ -10,6 +10,8 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.ui.tryon.TryOnQrImageDecoder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -190,41 +193,54 @@ class TryOnQrImageDecoder645Test {
         return bitmap
     }
 
-    private fun writeTempImage(
+    private fun imageBytes(
         bitmap: Bitmap,
         format: Bitmap.CompressFormat,
-        suffix: String,
-    ): File {
-        val file = File.createTempFile("qr645", suffix)
-        file.outputStream().use { out -> bitmap.compress(format, 95, out) }
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        bitmap.compress(format, 95, out)
         bitmap.recycle()
-        return file
+        return out.toByteArray()
     }
 
-    @Test fun decodeFromUriReadsQrImageFile() {
-        val file = writeTempImage(
-            qrBitmap(payload, 800), Bitmap.CompressFormat.PNG, ".png",
+    /**
+     * 生产路径是 Photo Picker 的 content Uri，经 ContentResolver
+     * 多次打开流（bounds、解码、EXIF 各一次）；注册流供应商
+     * 每次给新流，和真机行为一致。Robolectric 不处理 file Uri
+     * 的 openInputStream，不拿它冒充成功路径。
+     */
+    private fun contentUriFor(bytes: ByteArray): Uri {
+        val uri = Uri.parse(
+            "content://com.wenwen.wardrobe.test/qr-${System.nanoTime()}",
         )
-        try {
-            val result = TryOnQrImageDecoder.decode(
-                context, Uri.fromFile(file),
-            )
-            assertTrue(result is TryOnQrImageDecoder.Result.Code)
-            assertEquals(
-                fakeLongCode,
-                (result as TryOnQrImageDecoder.Result.Code).code,
-            )
-        } finally {
-            file.delete()
-        }
+        shadowOf(context.contentResolver)
+            .registerInputStreamSupplier(uri) {
+                ByteArrayInputStream(bytes)
+            }
+        return uri
+    }
+
+    @Test fun decodeFromUriReadsQrImage() {
+        val uri = contentUriFor(
+            imageBytes(qrBitmap(payload, 800), Bitmap.CompressFormat.PNG),
+        )
+        val result = TryOnQrImageDecoder.decode(context, uri)
+        assertTrue(result is TryOnQrImageDecoder.Result.Code)
+        assertEquals(
+            fakeLongCode,
+            (result as TryOnQrImageDecoder.Result.Code).code,
+        )
     }
 
     @Test fun decodeFromUriWithExifRotationStillReadsCode() {
         // JPEG 带 EXIF 旋转标记走完整链路：读方向、摆正、解码。
-        val file = writeTempImage(
-            qrBitmap(payload, 800), Bitmap.CompressFormat.JPEG, ".jpg",
-        )
+        val file = File.createTempFile("qr645", ".jpg")
         try {
+            file.writeBytes(
+                imageBytes(
+                    qrBitmap(payload, 800), Bitmap.CompressFormat.JPEG,
+                ),
+            )
             val exif = ExifInterface(file.absolutePath)
             exif.setAttribute(
                 ExifInterface.TAG_ORIENTATION,
@@ -232,7 +248,7 @@ class TryOnQrImageDecoder645Test {
             )
             exif.saveAttributes()
             val result = TryOnQrImageDecoder.decode(
-                context, Uri.fromFile(file),
+                context, contentUriFor(file.readBytes()),
             )
             assertTrue(result is TryOnQrImageDecoder.Result.Code)
             assertEquals(
@@ -245,35 +261,28 @@ class TryOnQrImageDecoder645Test {
     }
 
     @Test fun decodeFromUriRejectsNonConfigQrAndBlankImage() {
-        val other = writeTempImage(
-            qrBitmap("https://example.com", 400),
-            Bitmap.CompressFormat.PNG, ".png",
+        val otherUri = contentUriFor(
+            imageBytes(
+                qrBitmap("https://example.com", 400),
+                Bitmap.CompressFormat.PNG,
+            ),
         )
         val blankBitmap =
             Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
         blankBitmap.eraseColor(Color.WHITE)
-        val blank = writeTempImage(
-            blankBitmap, Bitmap.CompressFormat.PNG, ".png",
+        val blankUri = contentUriFor(
+            imageBytes(blankBitmap, Bitmap.CompressFormat.PNG),
         )
-        try {
-            val otherResult = TryOnQrImageDecoder.decode(
-                context, Uri.fromFile(other),
-            )
-            assertEquals(
-                TryOnConfigImport.Failure.QR_NOT_CONFIG,
-                (otherResult as TryOnQrImageDecoder.Result.Failed).failure,
-            )
-            val blankResult = TryOnQrImageDecoder.decode(
-                context, Uri.fromFile(blank),
-            )
-            assertEquals(
-                TryOnConfigImport.Failure.QR_NOT_FOUND,
-                (blankResult as TryOnQrImageDecoder.Result.Failed).failure,
-            )
-        } finally {
-            other.delete()
-            blank.delete()
-        }
+        val otherResult = TryOnQrImageDecoder.decode(context, otherUri)
+        assertEquals(
+            TryOnConfigImport.Failure.QR_NOT_CONFIG,
+            (otherResult as TryOnQrImageDecoder.Result.Failed).failure,
+        )
+        val blankResult = TryOnQrImageDecoder.decode(context, blankUri)
+        assertEquals(
+            TryOnConfigImport.Failure.QR_NOT_FOUND,
+            (blankResult as TryOnQrImageDecoder.Result.Failed).failure,
+        )
     }
 
     @Test fun decodeFromUriFailsCleanlyOnUnreadableInput() {
@@ -289,20 +298,14 @@ class TryOnQrImageDecoder645Test {
             (missingResult as TryOnQrImageDecoder.Result.Failed).failure,
         )
 
-        // 不是图片的字节：bounds 解不出尺寸，同样收口。
-        val garbage = File.createTempFile("qr645", ".png")
-        try {
-            garbage.writeBytes("not an image".toByteArray())
-            val garbageResult = TryOnQrImageDecoder.decode(
-                context, Uri.fromFile(garbage),
-            )
-            assertEquals(
-                TryOnConfigImport.Failure.QR_NOT_FOUND,
-                (garbageResult as TryOnQrImageDecoder.Result.Failed).failure,
-            )
-        } finally {
-            garbage.delete()
-        }
+        // 不是图片的字节：流能打开但 bounds 解不出尺寸，同样收口。
+        val garbageResult = TryOnQrImageDecoder.decode(
+            context, contentUriFor("not an image".toByteArray()),
+        )
+        assertEquals(
+            TryOnConfigImport.Failure.QR_NOT_FOUND,
+            (garbageResult as TryOnQrImageDecoder.Result.Failed).failure,
+        )
 
         // content Uri 指向不存在的 provider：抛错或回空都不崩。
         val contentResult = TryOnQrImageDecoder.decode(
