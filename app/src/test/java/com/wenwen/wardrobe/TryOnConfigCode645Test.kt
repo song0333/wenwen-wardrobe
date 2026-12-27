@@ -269,19 +269,16 @@ class TryOnConfigCode645Test {
     @Test fun pendingStoreSurvivesNewInstanceAndEncryptsKey() {
         val filesDir = temp.newFolder("pending")
         val store = TryOnSemiAutoStore(filesDir, FakeCipher())
-        store.savePendingConfigCodeRedeem(
-            PendingConfigCodeRedeem("short", "AAAAAAAAAAAAAAAAAAAAAA"),
-        )
+        // 非回文假键：假加密是反转，全同字符反转后与原文相同测不出加密。
+        val key = "AbCdEfGhIjKlMnOpQrStUv"
+        store.savePendingConfigCodeRedeem(PendingConfigCodeRedeem("short", key))
         val raw = File(
             filesDir, "tryon-semi-auto/config-code-pending.properties",
         ).readText()
-        assertFalse(raw.contains("AAAAAAAAAAAAAAAAAAAAAA"))
+        assertFalse(raw.contains(key))
         // 新实例模拟进程死亡后重启，暂存还在。
         val reopened = TryOnSemiAutoStore(filesDir, FakeCipher())
-        assertEquals(
-            "AAAAAAAAAAAAAAAAAAAAAA",
-            reopened.loadPendingConfigCodeRedeem()?.idempotencyKey,
-        )
+        assertEquals(key, reopened.loadPendingConfigCodeRedeem()?.idempotencyKey)
         reopened.clearPendingConfigCodeRedeem()
         assertNull(reopened.loadPendingConfigCodeRedeem())
     }

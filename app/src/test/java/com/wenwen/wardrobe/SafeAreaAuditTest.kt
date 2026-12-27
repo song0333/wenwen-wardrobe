@@ -59,6 +59,8 @@ class SafeAreaAuditTest {
         "tagparams/TagParamsComponents.kt" to "tagparams/TagParamsComponents.kt",
         // 队列配置弹窗由 29 隐私页脚手架承载，键盘避让走 SettingsDetailCommon
         "tryon/TryOnSemiAutoUi.kt" to "settingsdetail/SettingsDetailCommon.kt",
+        // 输码弹窗同由 29 隐私页脚手架承载（Issue #645 片 2）
+        "tryon/TryOnConfigImportUi.kt" to "settingsdetail/SettingsDetailCommon.kt",
     )
 
     private fun uiSourceRoot(): File {
