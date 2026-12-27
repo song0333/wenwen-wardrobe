@@ -4,6 +4,7 @@ import com.wenwen.wardrobe.data.analytics.AnalyticsEventName
 import com.wenwen.wardrobe.data.analytics.TryOnTelemetrySink
 import com.wenwen.wardrobe.data.tryon.TryOnCacheConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
+import com.wenwen.wardrobe.data.tryon.TryOnConfigCodeClient
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnMarkerState
@@ -54,6 +55,9 @@ class TryOnSemiAutoController(
      * 记录失败由实现层静默吞掉，永不阻塞生成与通知。
      */
     private val telemetry: TryOnTelemetrySink = TryOnTelemetrySink.NONE,
+    /** 短码兑换客户端（Issue #645 片 2），单测注入假传输。 */
+    private val configCodeClient: TryOnConfigCodeClient =
+        TryOnConfigCodeClient(pendingStore = store),
 ) {
     /** 结果在试穿页实际可见时由页面调用（Issue #445）。 */
     fun recordVisible(record: TryOnRemoteRecord) {
@@ -132,8 +136,53 @@ class TryOnSemiAutoController(
         val health = client.healthCheck(staged.queueUrl, staged.token)
         if (health.allPassed) {
             store.saveConfig(staged.toConfig())
+            // 导入真正成功才清幂等暂存（Issue #645）：连通性失败时
+            // 保留同键，进程被杀后同码同键可在重试窗内再兑换。
+            store.clearPendingConfigCodeRedeem()
         }
         health
+    }
+
+    /** 短码兑换结果：暂存待确认，或失败分类（旧配置原样保留）。 */
+    sealed interface ShortCodeRedeemOutcome {
+        data class Staged(val staged: TryOnConfigImport.StagedConfig) :
+            ShortCodeRedeemOutcome
+
+        data class Failed(val failure: TryOnConfigImport.Failure) :
+            ShortCodeRedeemOutcome
+    }
+
+    /**
+     * 输入短码兑换（Issue #645 片 2）：向内置 rendezvous 地址兑换回
+     * 签名配置原文，喂现有 [TryOnConfigImport.parse] 验签暂存，与
+     * 文件导入共用确认弹窗、连通性三步与原子替换，不复制一份。
+     * 兑换失败、验签失败都只回分类，旧配置与同意都不动；验签失败
+     * 是终局，清幂等暂存；可重试兑换失败保留同键。
+     */
+    fun redeemShortCode(
+        code: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        trustedKeys: Map<String, String> = TryOnConfigImport.TRUSTED_PUBLIC_KEYS,
+    ): ShortCodeRedeemOutcome = synchronized(lock) {
+        when (val result = configCodeClient.redeemShortCode(code)) {
+            is TryOnConfigCodeClient.RedeemResult.Failed ->
+                ShortCodeRedeemOutcome.Failed(result.failure)
+            is TryOnConfigCodeClient.RedeemResult.Ok ->
+                when (
+                    val parsed = TryOnConfigImport.parse(
+                        result.configText.toByteArray(Charsets.UTF_8),
+                        nowMillis,
+                        trustedKeys,
+                    )
+                ) {
+                    is TryOnConfigImport.ParseResult.Ok ->
+                        ShortCodeRedeemOutcome.Staged(parsed.staged)
+                    is TryOnConfigImport.ParseResult.Failed -> {
+                        store.clearPendingConfigCodeRedeem()
+                        ShortCodeRedeemOutcome.Failed(parsed.failure)
+                    }
+                }
+        }
     }
 
     /** 对已保存配置重新测试连通性三步，只读，不改配置与同意。 */

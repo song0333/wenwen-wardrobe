@@ -15,17 +15,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wenwen.wardrobe.data.tryon.TryOnConfigCode
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -46,6 +58,7 @@ fun TryOnQueueConfigCard(
     health: TryOnConfigImport.HealthResult?,
     busy: Boolean,
     onImport: () -> Unit,
+    onShortCode: () -> Unit,
     onManual: () -> Unit,
     onRetest: () -> Unit,
     onClear: () -> Unit,
@@ -81,12 +94,14 @@ fun TryOnQueueConfigCard(
         Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         if (!configured) {
             Text(
-                "尚未连接试穿队列，导入或手动填写后即可开始使用。",
+                "尚未连接试穿队列，导入配置、输入短码或手动填写后即可开始使用。",
                 style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             PrimaryButton("导入配置文件", enabled = !busy, onClick = onImport)
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+            SecondaryButton("输入短码", enabled = !busy, onClick = onShortCode)
             Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             SecondaryButton("手动填写", enabled = !busy, onClick = onManual)
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
@@ -140,6 +155,11 @@ fun TryOnQueueConfigCard(
                 TextButton(onClick = onImport, enabled = !busy) {
                     Text("导入新配置文件", color = colors.accentStrong)
                 }
+                TextButton(onClick = onShortCode, enabled = !busy) {
+                    Text("输入短码", color = colors.accentStrong)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onManual, enabled = !busy) {
                     Text("手动填写", color = colors.accentStrong)
                 }
@@ -394,6 +414,156 @@ fun TryOnImportFailureDialog(
             }
         },
     )
+}
+
+/**
+ * 输码弹窗（Issue #645 片 2）：8 位数字、4+4 分组显示、数字键盘，
+ * 粘贴自动去空格。兑换与验签失败由调用方关本弹窗、统一弹文件
+ * 导入失败弹窗（旧配置保留说明加手动填写出口，终审 P1）；点重试
+ * 重开本弹窗时输入框下只留简短失败提示。兑换成功进现有确认
+ * 导入弹窗，同意不随短码导入。
+ */
+@Composable
+fun TryOnShortCodeDialog(
+    busy: Boolean,
+    failure: TryOnConfigImport.Failure?,
+    onRedeem: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("输入短码") },
+        text = {
+            TryOnShortCodeForm(
+                code = code,
+                onCodeChange = { code = it },
+                busy = busy,
+                failure = failure,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRedeem(code) },
+                enabled = !busy && TryOnConfigCode.isValidShortCode(code),
+            ) {
+                Text(if (busy) "兑换中…" else "兑换")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+        },
+    )
+}
+
+/** 输码表单（说明加输入框加简短失败提示），弹窗与整屏证据形态共用。 */
+@Composable
+fun TryOnShortCodeForm(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    busy: Boolean,
+    failure: TryOnConfigImport.Failure?,
+) {
+    val colors = LocalWenwenColors.current
+    Column {
+        Text(
+            "输入 Marley 发给你的 8 位短码。兑换后会先核对配置信息，" +
+                "再自动测试连接，三步都通过才换成新配置。",
+            style = WenwenTokens.Typography.captionNotice,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        OutlinedTextField(
+            value = code,
+            onValueChange = { onCodeChange(TryOnConfigCode.normalizeShortCodeInput(it)) },
+            label = { Text("8 位短码") },
+            singleLine = true,
+            enabled = !busy,
+            isError = failure != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            visualTransformation = ShortCodeVisualTransformation,
+            supportingText = {
+                Text(
+                    when {
+                        // 简短提示即可，完整失败说明、旧配置保留与
+                        // 手动填写出口在共用失败弹窗里（终审 P1）。
+                        failure != null -> failure.title + "。可核对后重试。"
+                        code.isEmpty() -> "可以粘贴，空格会自动去掉。"
+                        code.length < TryOnConfigCode.SHORT_CODE_LENGTH ->
+                            "还差 ${TryOnConfigCode.SHORT_CODE_LENGTH - code.length} 位。"
+                        else -> "核对无误后点兑换。"
+                    },
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+                .semantics { contentDescription = "8 位短码输入框" },
+        )
+        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+        Text(
+            "同意单独处理，不随短码导入。兑换只包含队列地址与令牌信息。",
+            style = WenwenTokens.Typography.bodyCompact,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+/**
+ * 输码整屏证据形态（361x800 截图基准用假码）：标题、表单、按钮行，
+ * 与弹窗同一表单、同一文案。基准假码只作排版证据，不是真码。
+ */
+@Composable
+fun TryOnShortCodeScreenshotContent(
+    initialCode: String,
+    onRedeem: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    var code by remember { mutableStateOf(initialCode) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
+    ) {
+        Text(
+            "输入短码",
+            style = WenwenTokens.Typography.titleLarge,
+            color = colors.textPrimary,
+        )
+        TryOnShortCodeForm(
+            code = code,
+            onCodeChange = { code = it },
+            busy = false,
+            failure = null,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(
+                enabled = TryOnConfigCode.isValidShortCode(code),
+                onClick = { onRedeem(code) },
+            ) { Text("兑换") }
+        }
+    }
+}
+
+/** 4+4 分组显示变换：存储只留 8 位数字，显示在第 4 位后加空格。 */
+internal object ShortCodeVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = TryOnConfigCode.normalizeShortCodeInput(text.text)
+        return TransformedText(
+            AnnotatedString(TryOnConfigCode.formatShortCode(digits)),
+            ShortCodeOffsetMapping(digits.length),
+        )
+    }
+}
+
+internal class ShortCodeOffsetMapping(private val digitCount: Int) : OffsetMapping {
+    override fun originalToTransformed(offset: Int): Int =
+        if (offset <= 4) offset else offset + 1
+
+    override fun transformedToOriginal(offset: Int): Int =
+        (if (offset <= 4) offset else offset - 1).coerceIn(0, digitCount)
 }
 
 private fun formatDate(millis: Long): String =

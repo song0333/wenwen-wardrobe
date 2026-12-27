@@ -124,6 +124,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnOptimisticState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
+import com.wenwen.wardrobe.ui.tryon.TryOnShortCodeScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
@@ -3318,11 +3319,76 @@ MyOutfitsShot(
                         ),
                         busy = false,
                         onImport = {},
+                        onShortCode = {},
                         onManual = {},
                         onRetest = {},
                         onClear = {},
                     )
                 }
+            }
+        }
+    }
+
+    // 输入短码整屏形态（Issue #645 片 2）：假码 1234 5678 只作排版
+    // 证据，不是真码；361x800 亮暗进基准目录。
+    @Test fun privacyTryOnShortCodeLight() {
+        setTryOnShortCode(darkTheme = false)
+        capture("src/test/screenshots/privacy-tryon-short-code-light.png")
+    }
+
+    @Test fun privacyTryOnShortCodeDark() {
+        setTryOnShortCode(darkTheme = true)
+        capture("src/test/screenshots/privacy-tryon-short-code-dark.png")
+    }
+
+    private fun setTryOnShortCode(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TryOnShortCodeScreenshotContent(
+                        initialCode = "12345678",
+                        onRedeem = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+    }
+
+    // 短码兑换失败弹窗（Issue #645 终审 P1）：兑换类失败与文件导入
+    // 共用失败弹窗，旧配置保留说明加重试与改用手动填写出口都在
+    // 弹窗里；361x800 亮暗进基准目录，已有旧配置形态。
+    @Test fun privacyTryOnShortCodeFailureLight() {
+        setTryOnShortCodeFailure(darkTheme = false)
+        captureDialog(
+            "src/test/screenshots/privacy-tryon-short-code-failure-light.png",
+        )
+    }
+
+    @Test fun privacyTryOnShortCodeFailureDark() {
+        setTryOnShortCodeFailure(darkTheme = true)
+        captureDialog(
+            "src/test/screenshots/privacy-tryon-short-code-failure-dark.png",
+        )
+    }
+
+    private fun setTryOnShortCodeFailure(darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                )
+                TryOnImportFailureDialog(
+                    failure = TryOnConfigImport.Failure.CODE_INVALID,
+                    hadConfig = true,
+                    onRetry = {},
+                    onManual = {},
+                    onDismiss = {},
+                )
             }
         }
     }

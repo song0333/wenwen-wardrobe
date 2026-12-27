@@ -56,6 +56,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
+import com.wenwen.wardrobe.ui.tryon.TryOnShortCodeDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -698,6 +699,15 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         mutableStateOf<TryOnConfigImport.HealthResult?>(null)
     }
     var configBusy by remember(semiAuto) { mutableStateOf(false) }
+    // 短码兑换（Issue #645 片 2）：弹窗开关与上次兑换失败的简短
+    // 提示，暂存来源决定成功提示与失败重试出口。兑换与验签失败
+    // 与文件导入共用失败弹窗（旧配置保留说明加手动填写出口），
+    // 输码框内只留简短提示，不单独承担失败说明（终审 P1）。
+    var showShortCode by remember(semiAuto) { mutableStateOf(false) }
+    var shortCodeFailure by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.Failure?>(null)
+    }
+    var stagedFromShortCode by remember(semiAuto) { mutableStateOf(false) }
     var personCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var itemCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var cacheConsentScope by remember(semiAuto) {
@@ -773,17 +783,52 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             }
             configBusy = false
             when (result) {
-                is TryOnConfigImport.ParseResult.Ok -> staged = result.staged
-                is TryOnConfigImport.ParseResult.Failed ->
+                is TryOnConfigImport.ParseResult.Ok -> {
+                    staged = result.staged
+                    stagedFromShortCode = false
+                }
+                is TryOnConfigImport.ParseResult.Failed -> {
+                    stagedFromShortCode = false
                     importFailure = result.failure
+                }
             }
         }
     }
     fun launchImport() {
         importFailure = null
+        stagedFromShortCode = false
         importLauncher.launch(
             arrayOf("application/json", "application/octet-stream", "text/plain"),
         )
+    }
+    fun redeemShortCode(code: String) {
+        configBusy = true
+        shortCodeFailure = null
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                semiAuto.redeemShortCode(code)
+            }
+            configBusy = false
+            when (outcome) {
+                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Staged -> {
+                    showShortCode = false
+                    staged = outcome.staged
+                    stagedFromShortCode = true
+                }
+                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed -> {
+                    // 兑换类失败（码无效、限流、连不上）与验签失败
+                    // 统一走文件导入失败弹窗：明示旧配置仍保留，
+                    // 给重试与改用手动填写出口（终审 P1）。关输码
+                    // 弹窗避免双弹窗叠放；简短提示留在输码框，
+                    // 点重试重开时还能看到上次失败原因。
+                    shortCodeFailure = outcome.failure
+                    staged = null
+                    stagedFromShortCode = true
+                    showShortCode = false
+                    importFailure = outcome.failure
+                }
+            }
+        }
     }
     fun confirmImport() {
         val pending = staged ?: return
@@ -796,8 +841,15 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             health = result
             if (result.allPassed) {
                 staged = null
+                val expiry = java.time.format.DateTimeFormatter
+                    .ofPattern("yyyy-MM-dd")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.Instant.ofEpochMilli(pending.expiresAtMillis))
                 notice = "试穿队列配置导入成功，连接测试三步都通过。" +
-                    "请删除刚才的配置文件原件。同意仍单独处理，未同意前照片不会上传。"
+                    "令牌尾号 •••• ${pending.tokenTail}，有效期到 $expiry。" +
+                    (if (stagedFromShortCode) "" else "请删除刚才的配置文件原件。") +
+                    "同意仍单独处理，未同意前照片不会上传。"
+                stagedFromShortCode = false
                 refreshKey++
             } else {
                 importFailure = result.failure
@@ -805,6 +857,8 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         }
     }
     fun retest() {
+        // 重测的是已保存配置，失败重试不回输码弹窗。
+        stagedFromShortCode = false
         configBusy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { semiAuto.testConnection() }
@@ -825,6 +879,11 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         health = health,
         busy = configBusy,
         onImport = { launchImport() },
+        onShortCode = {
+            importFailure = null
+            shortCodeFailure = null
+            showShortCode = true
+        },
         onManual = { showConfig = true },
         onRetest = { retest() },
         onClear = {
@@ -1051,7 +1110,21 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             },
             busy = configBusy,
             onConfirm = { confirmImport() },
-            onDismiss = { staged = null },
+            onDismiss = {
+                staged = null
+                stagedFromShortCode = false
+            },
+        )
+    }
+    if (showShortCode) {
+        TryOnShortCodeDialog(
+            busy = configBusy,
+            failure = shortCodeFailure,
+            onRedeem = { code -> redeemShortCode(code) },
+            onDismiss = {
+                showShortCode = false
+                shortCodeFailure = null
+            },
         )
     }
     importFailure?.let { failure ->
@@ -1060,16 +1133,29 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             hadConfig = config.isConfigured,
             onRetry = {
                 importFailure = null
-                if (staged != null) confirmImport() else launchImport()
+                when {
+                    staged != null -> confirmImport()
+                    stagedFromShortCode -> {
+                        // 重开输码弹窗，保留简短失败提示供核对改码。
+                        showShortCode = true
+                    }
+                    else -> launchImport()
+                }
             },
             onManual = {
                 importFailure = null
                 staged = null
+                stagedFromShortCode = false
+                shortCodeFailure = null
+                showShortCode = false
                 showConfig = true
             },
             onDismiss = {
                 importFailure = null
                 staged = null
+                stagedFromShortCode = false
+                shortCodeFailure = null
+                showShortCode = false
             },
         )
     }
