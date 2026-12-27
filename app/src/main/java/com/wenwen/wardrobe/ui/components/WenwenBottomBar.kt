@@ -1,5 +1,11 @@
 package com.wenwen.wardrobe.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -238,6 +244,10 @@ fun WenwenBottomBar(
     onAddClick: () -> Unit = {},
     /** 抽屉关闭后焦点回加号，脚手架持有并传入。 */
     addFocusRequester: FocusRequester? = null,
+    /** 衣橱回顶态（Issue #627）：衣橱 Tab 图标变 B 半圆代钩、标签变回到顶部。 */
+    backToTop: Boolean = false,
+    /** 点回顶态衣橱 Tab 平滑回顶，不走 Tab 切换。 */
+    onBackToTop: () -> Unit = {},
 ) {
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
@@ -360,7 +370,13 @@ fun WenwenBottomBar(
                             Spacer(Modifier.weight(1f))
                         }
                         val isSelected = selectedTab == tab
-                        val label = tabLabel(tab)
+                        val isBackToTopTab = backToTop && isSelected &&
+                            tab == WenwenRoute.Wardrobe
+                        val label = if (isBackToTopTab) {
+                            "回到顶部"
+                        } else {
+                            tabLabel(tab)
+                        }
                         val (interactionSource, pressedState) = pressedStates[index]
                         val scale by animateFloatAsState(
                             targetValue = when {
@@ -387,12 +403,16 @@ fun WenwenBottomBar(
                                     interactionSource = interactionSource,
                                     indication = null,
                                 ) {
-                                    if (!isSelected) {
+                                    if (!isSelected || isBackToTopTab) {
                                         haptic.performHapticFeedback(
                                             HapticFeedbackType.TextHandleMove,
                                         )
                                     }
-                                    onSelectTab(tab)
+                                    if (isBackToTopTab) {
+                                        onBackToTop()
+                                    } else {
+                                        onSelectTab(tab)
+                                    }
                                 }
                                 .semantics {
                                     role = Role.Tab
@@ -407,13 +427,33 @@ fun WenwenBottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                painterResource(tabIconRes(tab)),
-                                contentDescription = null,
-                                tint = contentColor,
-                                modifier = Modifier
-                                    .size(WenwenTokens.BottomBar.iconSize),
-                            )
+                            AnimatedContent(
+                                targetState = isBackToTopTab,
+                                transitionSpec = {
+                                    val spec = WenwenMotion
+                                        .wardrobeBottomBarIconMorphSpec<Float>(
+                                            reduceMotion,
+                                        )
+                                    (fadeIn(spec) + scaleIn(spec)) togetherWith
+                                        (fadeOut(spec) + scaleOut(spec))
+                                },
+                                label = "bottomBarBackToTopIcon",
+                            ) { top ->
+                                Icon(
+                                    painterResource(
+                                        if (top) {
+                                            com.wenwen.wardrobe.R.drawable
+                                                .ic_wardrobe_top
+                                        } else {
+                                            tabIconRes(tab)
+                                        },
+                                    ),
+                                    contentDescription = null,
+                                    tint = contentColor,
+                                    modifier = Modifier
+                                        .size(WenwenTokens.BottomBar.iconSize),
+                                )
+                            }
                             Text(
                                 label,
                                 style = WenwenTokens.Typography.label.copy(

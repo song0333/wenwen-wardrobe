@@ -27,6 +27,8 @@ import com.wenwen.wardrobe.ui.navigation.WenwenShell
 import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarController
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -278,6 +280,62 @@ class BottomBarScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("我的衣橱").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("衣橱，已选中").assertIsDisplayed()
+    }
+
+    @Test fun backToTopTabMorphsLabelAndClicksBackToTop() {
+        // Issue #627：回顶态只变形衣橱 Tab，点按走回顶不走切 Tab。
+        var backToTopClicks = 0
+        var selectClicks = 0
+        composeRule.setContent {
+            WenwenWardrobeTheme {
+                WenwenBottomBar(
+                    selectedTab = WenwenRoute.Wardrobe,
+                    onSelectTab = { selectClicks++ },
+                    backToTop = true,
+                    onBackToTop = { backToTopClicks++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("回到顶部").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("回到顶部，已选中")
+            .performClick()
+        assertEquals(1, backToTopClicks)
+        assertEquals(0, selectClicks)
+        // 其他 Tab 标签与语义不变。
+        composeRule.onNodeWithContentDescription("今日").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("搭配").assertIsDisplayed()
+    }
+
+    @Test fun hiddenBottomBarLeavesSemanticsTree() {
+        // Issue #627：隐藏态底栏移出无障碍树，TalkBack 不聚焦屏外栏。
+        val controller = WardrobeBottomBarController().apply {
+            presetStateForTest(
+                WardrobeBottomBarState(visible = false, atTop = false),
+            )
+        }
+        composeRule.setContent {
+            WenwenWardrobeTheme {
+                WenwenShell(
+                    showsBottomBar = true,
+                    selectedTab = WenwenRoute.Wardrobe,
+                    onSelectTab = {},
+                    reduceMotion = true,
+                    wardrobeBottomBarController = controller,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithContentDescription("衣橱，已选中")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            composeRule.onAllNodesWithContentDescription(
+                "添加，按钮，打开录入菜单",
+            ).fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test fun addButtonBoundsMatch625Geometry() {

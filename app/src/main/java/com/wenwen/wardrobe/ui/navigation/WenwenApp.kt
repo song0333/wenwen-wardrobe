@@ -255,6 +255,7 @@ import com.wenwen.wardrobe.ui.style.styleUiState
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.TodayPreferenceStore
 import com.wenwen.wardrobe.ui.today.TodayViewModel
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarController
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteController
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeDeleteState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
@@ -500,6 +501,8 @@ fun WenwenApp(
     var outfitReloadKey by remember { mutableIntStateOf(0) }
     // 衣橱删除/撤销状态机在宿主，落库成功才报已删除，切页不丢撤销窗口。
     val wardrobeDeleteController = remember { WardrobeDeleteController() }
+    // 衣橱底栏自动隐藏控制器在宿主（Issue #627），只接衣橱根页。
+    val wardrobeBottomBarController = remember { WardrobeBottomBarController() }
     var roomOutfits by remember {
         mutableStateOf<List<Outfit>?>(if (outfitRepository == null) emptyList() else null)
     }
@@ -4321,6 +4324,11 @@ fun WenwenApp(
             contentAlpha = contentAlpha,
             topNoticeController = topNoticeController,
             bottomBarStyle = bottomBarStyle,
+            wardrobeBottomBarController = if (route == WenwenRoute.Wardrobe) {
+                wardrobeBottomBarController
+            } else {
+                null
+            },
         ) {
             if (route == WenwenRoute.Settings) {
                 SettingsScreen(
@@ -4524,6 +4532,7 @@ fun WenwenApp(
                     // 围绕它搭配把单品预锁定带进搭配页并补空位
                     // （Issue #522），再切搭配 Tab。
                     pendingCount = intakeQueue.size,
+                    bottomBarController = wardrobeBottomBarController,
                     actionMessage = wardrobeActionMessage,
                     onDismissActionMessage = { wardrobeActionMessage = null },
                     onEditItem = { id ->

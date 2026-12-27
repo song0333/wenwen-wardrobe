@@ -118,6 +118,28 @@ object WenwenMotion {
     fun <T> bottomBarPressSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else tween(WenwenTokens.Motion.bottomBarPressMs)
 
+    /** 衣橱底栏滑出滑入 220ms easeOutCubic（#627），减少动效直切。 */
+    fun <T> wardrobeBottomBarAutoHideSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.wardrobeBottomBarAutoHideMs,
+                easing = WenwenTokens.Motion.easingEaseOutCubic,
+            )
+        }
+
+    /** 回顶图标变形 220ms easeOutCubic（#627），减少动效直切。 */
+    fun <T> wardrobeBottomBarIconMorphSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = WenwenTokens.Motion.wardrobeBottomBarIconMorphMs,
+                easing = WenwenTokens.Motion.easingEaseOutCubic,
+            )
+        }
+
     /** 底栏药丸滑动 160ms 默认曲线，减少动效静态落位。 */
     fun <T> bottomBarPillSpec(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else tween(WenwenTokens.Motion.bottomBarPillMs)

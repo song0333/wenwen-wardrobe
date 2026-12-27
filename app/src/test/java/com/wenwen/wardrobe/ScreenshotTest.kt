@@ -85,6 +85,8 @@ import com.wenwen.wardrobe.ui.flowimport.demoPendingParams
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarController
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
@@ -902,6 +904,80 @@ MyOutfitsShot(
         capture("src/test/screenshots/wardrobe-search-midflight-dark.png")
     }
 
+    // 底栏隐藏态（Issue #627）：下滑隐藏后底栏整体滑出，
+    // 内容 92dp 留白保留，搜索收起双图标不回归。
+    @Test fun wardrobeBottomBarHiddenLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                    bottomBarState = WardrobeBottomBarState(
+                        visible = false,
+                        atTop = false,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-bottombar-hidden-light.png")
+    }
+
+    @Test fun wardrobeBottomBarHiddenDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                    bottomBarState = WardrobeBottomBarState(
+                        visible = false,
+                        atTop = false,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-bottombar-hidden-dark.png")
+    }
+
+    // 底栏回顶态（Issue #627）：上滑显示，衣橱图标变 B 半圆
+    // 代钩、标签回到顶部，选中胶囊罩图标加文字不变。
+    @Test fun wardrobeBottomBarBackToTopLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                    bottomBarState = WardrobeBottomBarState(
+                        visible = true,
+                        backToTop = true,
+                        atTop = false,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-bottombar-backtotop-light.png")
+    }
+
+    @Test fun wardrobeBottomBarBackToTopDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                WardrobeWithBottomBar(
+                    WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    initialSearchCollapsed = true,
+                    bottomBarState = WardrobeBottomBarState(
+                        visible = true,
+                        backToTop = true,
+                        atTop = false,
+                    ),
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-bottombar-backtotop-dark.png")
+    }
+
     // 生产真实态（Issue #164）：真实条目加照片文件、缺图占位，无演示徽标。
     @Test fun wardrobeRealLight() {
         setWardrobeReal(darkTheme = false)
@@ -1024,12 +1100,26 @@ MyOutfitsShot(
         initialSearchCollapsed: Boolean = false,
         initialParamFilter: WardrobeParamFilter = WardrobeParamFilter(),
         initialSearchProgress: Float? = null,
+        bottomBarState: WardrobeBottomBarState? = null,
     ) {
+        // 底栏三态基准（Issue #627）：注入控制器初态，减少动效
+        // 直接落位；收起搜索使整页非顶部，位置报告不复位初态。
+        val bottomBarController = androidx.compose.runtime.remember(
+            bottomBarState,
+        ) {
+            bottomBarState?.let { preset ->
+                WardrobeBottomBarController().apply {
+                    presetStateForTest(preset)
+                }
+            }
+        }
         // 与生产宿主同一脚手架：底栏悬浮叠加，内容铺满整屏（Issue #164）。
         WenwenShell(
             showsBottomBar = true,
             selectedTab = WenwenRoute.Wardrobe,
             onSelectTab = {},
+            reduceMotion = bottomBarState != null,
+            wardrobeBottomBarController = bottomBarController,
         ) {
             WardrobeScreen(
                 onNavigate = {},
@@ -1043,6 +1133,7 @@ MyOutfitsShot(
                     initialSearchProgress != null,
                 initialSearchCollapsed = initialSearchCollapsed,
                 initialSearchProgress = initialSearchProgress,
+                bottomBarController = bottomBarController,
                 modifier = Modifier.fillMaxSize(),
             )
         }
