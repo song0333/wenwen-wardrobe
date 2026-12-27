@@ -15,6 +15,7 @@ import com.wenwen.wardrobe.ui.match.MatchController
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.demoMatchController
 import com.wenwen.wardrobe.ui.match.demoMatchPool
+import com.wenwen.wardrobe.ui.match.matchLogicalPageOf
 import com.wenwen.wardrobe.ui.match.matchVisibleSlots
 import com.wenwen.wardrobe.ui.match.shuffleUnlockedNotice
 import kotlin.math.cos
@@ -47,23 +48,42 @@ class MatchFan520Test {
             ),
             matchVisibleSlots,
         )
-        // Issue #625 容器卡总高令牌（高度账）：外套 132、
-        // 上衣下装 140、鞋 96，合计 508。
+        // Issue #634 权重行高令牌：外套 148、上衣下装 156、
+        // 鞋 100，合计 560，实际卡高按可用高弹性收缩。
         assertEquals(
-            132f,
+            148f,
             WenwenTokens.Match.containerCardHeightOuter.value, 0.01f,
         )
         assertEquals(
-            140f,
+            156f,
             WenwenTokens.Match.containerCardHeightTopBottom.value,
             0.01f,
         )
         assertEquals(
-            96f,
+            100f,
             WenwenTokens.Match.containerCardHeightShoes.value, 0.01f,
         )
         // 枚举序不变，保存与试穿序不受展示序影响。
         assertEquals(MatchSlot.TOP, MatchSlot.entries.first())
+    }
+
+    @Test fun sentinelLoopMapsToRealPages() {
+        // Issue #634：pages=4（3 件加空位页），pager 共 6 页，
+        // 左哨兵 0 映末件 2（空位页 3 不作左哨兵），
+        // 右哨兵 5 映首件 0，真实页 1..4 映 0..3。
+        assertEquals(2, matchLogicalPageOf(0, pageCount = 4))
+        assertEquals(0, matchLogicalPageOf(1, pageCount = 4))
+        assertEquals(1, matchLogicalPageOf(2, pageCount = 4))
+        assertEquals(2, matchLogicalPageOf(3, pageCount = 4))
+        assertEquals(3, matchLogicalPageOf(4, pageCount = 4))
+        assertEquals(0, matchLogicalPageOf(5, pageCount = 4))
+        // 单件加空位 pages=2：左哨兵映唯一件 0，右哨兵映 0。
+        assertEquals(0, matchLogicalPageOf(0, pageCount = 2))
+        assertEquals(0, matchLogicalPageOf(1, pageCount = 2))
+        assertEquals(1, matchLogicalPageOf(2, pageCount = 2))
+        assertEquals(0, matchLogicalPageOf(3, pageCount = 2))
+        // 单页不循环，原样映射。
+        assertEquals(0, matchLogicalPageOf(0, pageCount = 1))
     }
 
     @Test fun fanSectorsUpwardThreeCenters150_90_30() {

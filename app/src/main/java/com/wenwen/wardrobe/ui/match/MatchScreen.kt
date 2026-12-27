@@ -1083,6 +1083,18 @@ private fun MatchBuilderSection(
  * 映射，上衣下装最高、外套次之、鞋最低；配饰不进搭配
  * 页，防御映射取鞋档不渲染。弹性收缩在构建区按比例乘。
  */
+/** 首尾哨兵页到真实页映射（Issue #634）：左哨兵映末件（空位页不作左哨兵），右哨兵映首件，单页不循环原样映射。 */
+internal fun matchLogicalPageOf(pagerPage: Int, pageCount: Int): Int =
+    if (pageCount <= 1) {
+        pagerPage
+    } else {
+        when (pagerPage) {
+            0 -> (pageCount - 2).coerceAtLeast(0)
+            pageCount + 1 -> 0
+            else -> pagerPage - 1
+        }
+    }
+
 private fun containerCardHeightFor(slot: MatchSlot) = when (slot) {
     MatchSlot.OUTERWEAR ->
         WenwenTokens.Match.containerCardHeightOuter
@@ -1165,15 +1177,8 @@ private fun SlotBand(
     // 无动画跳回真实页，分页点与语义只报真实页码。
     val loopPager = pages.size > 1
     val pagerOffset = if (loopPager) 1 else 0
-    fun logicalPageOf(pagerPage: Int): Int = if (!loopPager) {
-        pagerPage
-    } else {
-        when (pagerPage) {
-            0 -> (pages.size - 2).coerceAtLeast(0)
-            pages.size + 1 -> 0
-            else -> pagerPage - 1
-        }
-    }
+    fun logicalPageOf(pagerPage: Int): Int =
+        matchLogicalPageOf(pagerPage, pages.size)
     val pagerState = rememberPagerState(
         initialPage = selectedIndex + pagerOffset,
         pageCount = { pages.size + pagerOffset * 2 },
