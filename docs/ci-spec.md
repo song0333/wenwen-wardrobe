@@ -75,7 +75,7 @@
 - 分支命名、分支寿命、PR 大小、界面 PR 改前改后截图硬性要求、权限和性能预算：repo-ready/ENGINEERING-SPECS.md。分支前缀五种 feat/、fix/、baseline/、docs/、chore/，分支短命，目标一周内合并。
 - 提交和 PR 标题格式、提交类型八种（feat、fix、refactor、perf、test、baseline、docs、chore）、范围词表、标签规则、squash 合并：repo-ready/COMMIT-CONVENTION.md。
 - PR 描述用 repo-ready/../.github/pull_request_template.md 模板，界面 PR 附涉及页面改前改后同屏截图，亮暗双份，361dp 宽同一套数据。
-- 基准图更新走 baseline/ 分支单独 PR，规则见第 10 节。
+- 该页截图基准随页面 PR 同行；跨页基准更新走 baseline/ 分支单独 PR，规则见第 10 节。
 
 CI 侧配合的自动检查：PR 标题格式、界面文件改动时描述含截图、改规范或令牌时同 PR 登记 SPEC-CHANGELOG.md、写死颜色扫描、对比度检查。检查不过标红，补齐才许合并。
 
@@ -199,7 +199,7 @@ Secrets 清单（只此四项，多了要说明）：
 
 ### 更新审批
 
-1. 基准图更新走单独 `baseline/` 分支单独 PR，不与功能改动混。
+1. 该页截图基准随页面 PR 同行并逐张核对；跨页基准更新走单独 `baseline/` 分支单独 PR，不与功能改动混。
 2. PR 附每屏改前改后同屏对比图和更新理由，亮暗双份。
 3. 人工确认是改进不是回退后才合。AI 只提议不执行更新。
 4. 修订版不许更新基准；次版本可加新屏基准，已有屏不回退；主版本大改先出新 UI 设计图确认，再全量更新基准。
