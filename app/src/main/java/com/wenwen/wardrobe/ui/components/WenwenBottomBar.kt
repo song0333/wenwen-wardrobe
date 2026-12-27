@@ -40,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +76,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 /** 底栏细线图标用共享图标集（assets/icons），不用 Material 实心图标。 */
 private fun tabIconRes(route: WenwenRoute): Int = when (route) {
@@ -357,7 +355,9 @@ fun WenwenBottomBar(
         var previewTab by remember { mutableStateOf<WenwenRoute?>(null) }
         var settleTab by remember { mutableStateOf<WenwenRoute?>(null) }
         var suppressClickUntil by remember { mutableStateOf(0L) }
-        val dragScope = rememberCoroutineScope()
+        // 拖中胶囊位置同步写状态跟手，不逐事件 launch snapTo，
+        // 避免协程排队与松手 settle 动画竞态（终审 P2）。
+        var dragPillX by remember { mutableStateOf<Float?>(null) }
         DisposableEffect(Unit) {
             onDispose { onDragActiveChange(false) }
         }
@@ -372,6 +372,10 @@ fun WenwenBottomBar(
                 if (dragging) return@LaunchedEffect
                 val targetTab = settleTab ?: selectedTab
                 val target = bottomBarPillX(barWidth, targetTab, pillWidth).value
+                // 先把拖拽终点同步进 Animatable 再落定，渲染在
+                // 清除 dragPillX 前后同值，不闪回拖前位置。
+                dragPillX?.let { pillAnim.snapTo(it) }
+                dragPillX = null
                 if (reduceMotion) {
                     pillAnim.snapTo(target)
                 } else if (settleTab != null) {
@@ -420,6 +424,7 @@ fun WenwenBottomBar(
                                 startPillX = pillAnim.value.dp
                                 totalDx = 0.dp
                                 dragging = true
+                                dragPillX = startPillX.value
                                 previewTab = originTab
                                 settleTab = null
                                 onDragActiveChange(true)
@@ -430,7 +435,7 @@ fun WenwenBottomBar(
                                 val nextX = bottomBarDragPillX(
                                     startPillX, totalDx, barWidth, pillWidth,
                                 )
-                                dragScope.launch { pillAnim.snapTo(nextX.value) }
+                                dragPillX = nextX.value
                                 previewTab = bottomBarDragTargetTab(
                                     nextX + pillWidth / 2, barWidth, originTab,
                                 )
@@ -461,7 +466,7 @@ fun WenwenBottomBar(
                         )
                     },
             ) {
-                val pillX = pillAnim.value.dp
+                val pillX = (dragPillX ?: pillAnim.value).dp
                 val pillScale by animateFloatAsState(
                     targetValue = if (dragging && !reduceMotion) {
                         WenwenTokens.BottomBar.dragPillScale
