@@ -981,7 +981,11 @@ private fun CategoryThumbRows(
             contentDescription = "本类单品，共 ${items.size} 件"
         },
     ) {
-        itemsIndexed(columns, key = { _, column -> column.first().id }) { _, column ->
+        itemsIndexed(
+            columns,
+            key = { _, column -> column.first().id },
+            contentType = { _, _ -> "category-thumb-column" },
+        ) { _, column ->
             Column(
                 verticalArrangement = Arrangement.spacedBy(
                     WenwenTokens.WardrobeCategory.thumbGap,
