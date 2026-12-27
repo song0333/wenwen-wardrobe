@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 212,
-  "coreGateCount": 68,
+  "expectedImageCount": 214,
+  "coreGateCount": 70,
   "environment": {
     "sdk": 34,
     "qualifiers": "en-rUS-w361dp-h800dp-port-mdpi",
@@ -2327,6 +2327,32 @@
       ],
       "origin": "existing",
       "sha256": "3f1d24e1fdf555822243e2ec65726e6a1733ab14fa6a1168a91b3715980b462d",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-category-font140-dark.png",
+      "producer": "ScreenshotTest.wardrobeCategoryFont140Dark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "0dee8bdc55e5ff63075684b1604c627c93382f34a1ee0e396d3d916e5fb0a1eb",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-category-font140-light.png",
+      "producer": "ScreenshotTest.wardrobeCategoryFont140Light",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [
+        "core-gate"
+      ],
+      "origin": "existing",
+      "sha256": "71a3d325d8498dd98970ab441541c8693ee62b7cddb87f87f19a99436e4d3290",
       "width": 361,
       "height": 800
     },
