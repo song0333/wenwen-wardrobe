@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 Ed25519 验签收口到内置实现（Issue #603 / #645 片 0）
+
+- 改了什么：试穿配置导入与更新清单两处 Ed25519 验签从平台 KeyFactory/Signature 收口到同一内置实现（BouncyCastle 轻量 API bcprov-jdk18on 1.87，直接调用 verify 类，不注册 JCA provider；SPKI 固定 44 字节形状解析后取原始公钥）。配置导入失败分类新增 UNKNOWN_KEY（issuer/key_id 不认识），与签名不成立分开文案。新增 RFC 8032 向量、篡改、S+L、小阶点、JDK 差分测试。
+- 为什么改：Android 官方 KeyFactory 算法表无 Ed25519，平台路径靠 OEM provider 是否提供；文文酱一加导入报不可信、荣耀正常，根因假设为一加缺该 provider（确切阶段未证实）。双通道（#645）兑换回的配置同样要验签，不先收口扫码输码在一加同样失败。codex 评审否决手写曲线，定 BC 轻量 API；所有设备同一路，不保留平台并行路径。
+- 影响页面：无界面变化，只多一种失败文案；数据结构、备份、偏好键不动。APK 增量以本 PR 实测为准。真机归 #467：修复版须手动安装到一加后验配置导入与应用内更新，荣耀回归。
+- 谁确认：用户 2026-12-27 批准实现扫码加短码双通道；codex 方案评审定 BC 路线，终审绑最终 head。
+- 关联 PR：本 PR（Refs #603、#645、#467）。合入不发版。
+
 ## 2026-12-27 令牌与基准同行口径（Issue #642 / PR #643）
 
 - 改了什么：页面专属令牌与该页截图基准随页面 PR 同行，PR 正文说明并逐张核对；全 App 令牌（颜色、字阶、间距档位等跨页数值）与跨页基准更新仍单独提 PR。同步 ENGINEERING-SPECS、AGENTS、design-spec、ci-spec、visual-baseline、DESIGN-TOKENS 与 DesignTokens 头注释（源文件与 docs 镜像，今日页指纹随注释刷新、整屏图不变）。

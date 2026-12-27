@@ -1,10 +1,8 @@
 package com.wenwen.wardrobe.data.tryon
 
+import com.wenwen.wardrobe.crypto.Ed25519Verify
 import org.json.JSONObject
 import java.net.URI
-import java.security.KeyFactory
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.time.Instant
 import java.util.Base64
 
@@ -53,6 +51,10 @@ object TryOnConfigImport {
         SIGNATURE_INVALID(
             "签名验证不过",
             "这个文件不可信，可能被改过或不是 Marley 生成的。不要导入，联系 Marley 重新生成。",
+        ),
+        UNKNOWN_KEY(
+            "配置文件不认识",
+            "这个文件不是给当前版本用的，可能太旧或太新。先升级 App，再联系 Marley 重新生成。",
         ),
         IMPORT_WINDOW_PASSED(
             "导入时间已过",
@@ -176,10 +178,10 @@ object TryOnConfigImport {
             )
         }
         if (issuer != ISSUER || !ID_PATTERN.matches(keyId)) {
-            return ParseResult.Failed(Failure.SIGNATURE_INVALID)
+            return ParseResult.Failed(Failure.UNKNOWN_KEY)
         }
         val publicKey = trustedKeys[keyId]
-            ?: return ParseResult.Failed(Failure.SIGNATURE_INVALID)
+            ?: return ParseResult.Failed(Failure.UNKNOWN_KEY)
         val canonical = canonicalBytes(
             formatVersion, issuer, keyId, issuedAt, importDeadline,
             expiresAt, queueUrl, appToken,
@@ -257,22 +259,20 @@ object TryOnConfigImport {
         append("app_token=").append(appToken).append('\n')
     }.toByteArray(Charsets.UTF_8)
 
+    /**
+     * Bundled verification (Issue #603): the platform KeyFactory
+     * Ed25519 path is not guaranteed by Android and breaks on some
+     * OEM providers, so it must not adjudicate.
+     */
     fun verifySignature(
         canonical: ByteArray,
         signatureBase64: String,
         publicKeySpkiBase64: String,
     ): Boolean = runCatching {
         val signatureBytes = Base64.getDecoder().decode(signatureBase64.trim())
-        if (signatureBytes.size != 64) return false
-        val publicKey = KeyFactory.getInstance("Ed25519")
-            .generatePublic(
-                X509EncodedKeySpec(Base64.getDecoder().decode(publicKeySpkiBase64)),
-            )
-        Signature.getInstance("Ed25519").run {
-            initVerify(publicKey)
-            update(canonical)
-            verify(signatureBytes)
-        }
+        val spki = Base64.getDecoder().decode(publicKeySpkiBase64)
+        val rawKey = Ed25519Verify.rawPublicKeyFromSpki(spki) ?: return false
+        Ed25519Verify.verify(rawKey, canonical, signatureBytes)
     }.getOrDefault(false)
 
     private fun parseTime(raw: String): Long? {
