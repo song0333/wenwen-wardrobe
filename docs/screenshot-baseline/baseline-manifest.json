@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 202,
+  "expectedImageCount": 204,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -1238,6 +1238,30 @@
       "origin": "new-645",
       "fixture": "TryOnShortCodeScreenshotContent fake code 12345678",
       "sha256": "f069dcc58ef1c6a805aa8d7e23186bd78bd7a84f16a69db260306d4081af5ce8",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-short-code-failure-dark.png",
+      "producer": "ScreenshotTest.privacyTryOnShortCodeFailureDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnImportFailureDialog CODE_INVALID hadConfig=true",
+      "sha256": "5661e506d879b3963b3c58ff70bf77f25e851e212717971da7e5bd9eb6119eb9",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/privacy-tryon-short-code-failure-light.png",
+      "producer": "ScreenshotTest.privacyTryOnShortCodeFailureLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "new-645",
+      "fixture": "TryOnImportFailureDialog CODE_INVALID hadConfig=true",
+      "sha256": "f6a654c76bfb757e8a5e1a871f48f2f7d08dc25415ba9b1e4344a61a490d89d3",
       "width": 361,
       "height": 800
     },
