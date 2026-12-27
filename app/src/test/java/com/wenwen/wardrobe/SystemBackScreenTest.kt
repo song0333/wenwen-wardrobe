@@ -91,8 +91,8 @@ class SystemBackScreenTest {
         composeRule.onNodeWithText("今日穿搭").assertIsDisplayed()
     }
 
-    @Test fun itemDetailSystemBackReturnsToPreviousPage() {
-        // 真实入口：衣橱点单品卡进详情，系统返回回衣橱，再返回回今日。
+    @Test fun categoryDetailSystemBackReturnsToPreviousPage() {
+        // 真实入口：衣橱点单品卡进所属类别页（Issue #651），系统返回回衣橱，再返回回今日。
         // 衣橱已接 Room 真实数据（Issue #164），注入一件真实单品进详情。
         val item = WardrobeItem(
             id = "real-coat", name = "羊绒大衣", category = Category.OUTERWEAR,
@@ -118,7 +118,7 @@ class SystemBackScreenTest {
         }
         composeRule.onNodeWithContentDescription("衣橱").performClick()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").performClick()
-        composeRule.onNodeWithText("单品详情").assertExists()
+        composeRule.onNodeWithText("用它搭一套").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
         composeRule.onNodeWithText("我的衣橱").assertExists()

@@ -89,7 +89,10 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarController
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
-import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
+import com.wenwen.wardrobe.ui.category.CategoryDetailScreen
+import com.wenwen.wardrobe.ui.category.WardrobeCategory
+import com.wenwen.wardrobe.ui.category.demoCategoryItems
+import com.wenwen.wardrobe.ui.category.wardrobeCategoryCounts
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDrawerContent
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
@@ -832,6 +835,39 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/wardrobe-content-dark.png")
+    }
+
+    // 类别二级页 A2（Issue #651）：大图封面与介绍页，361x800 亮暗基准。
+    @Test fun wardrobeCategoryLight() {
+        categoryShot(false, 0L)
+        capture("src/test/screenshots/wardrobe-category-light.png")
+    }
+    @Test fun wardrobeCategoryDark() {
+        categoryShot(true, 0L)
+        capture("src/test/screenshots/wardrobe-category-dark.png")
+    }
+    @Test fun wardrobeCategoryIntroLight() {
+        categoryShot(false, 1L)
+        capture("src/test/screenshots/wardrobe-category-intro-light.png")
+    }
+    @Test fun wardrobeCategoryIntroDark() {
+        categoryShot(true, 1L)
+        capture("src/test/screenshots/wardrobe-category-intro-dark.png")
+    }
+
+    private fun categoryShot(darkTheme: Boolean, introToken: Long) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                CategoryDetailScreen(
+                    category = WardrobeCategory.TOP,
+                    items = demoCategoryItems(),
+                    focusItemId = "demo-knit",
+                    isDemo = true,
+                    reduceMotion = true,
+                    returnIntroToken = introToken,
+                )
+            }
+        }
     }
 
     // 双图标收起态（Issue #361）：标题行搜索加筛选并排，筛选带已应用
@@ -2945,7 +2981,7 @@ MyOutfitsShot(
         capture("src/test/screenshots/wardrobe-filter-dark.png")
     }
 
-    // 筛选抽屉展开态（Issue #361）：草稿含品类、季节、色系与非默认排序，
+    // 筛选抽屉展开态（Issue #361/#651）：即时生效含品类件数、季节、色系与非默认排序，
     // 361x800 亮暗基准，截抽屉内容贴底，与展开、收起三态成组。
     @Test fun wardrobeFilterDrawerLight() {
         composeRule.setContent {
@@ -2973,17 +3009,17 @@ MyOutfitsShot(
             contentAlignment = Alignment.BottomCenter,
         ) {
             WardrobeFilterDrawerContent(
-                draft = WardrobeFilterDraft(
-                    category = WardrobeFilter.TOP,
-                    paramFilter = WardrobeParamFilter(
-                        seasons = setOf(Season.SPRING),
-                        colorFamily = ColorFamily.BEIGE_BROWN,
-                    ),
-                    sort = WardrobeSort.NAME,
+                category = WardrobeFilter.TOP,
+                paramFilter = WardrobeParamFilter(
+                    seasons = setOf(Season.SPRING),
+                    colorFamily = ColorFamily.BEIGE_BROWN,
                 ),
-                onDraftChange = {},
-                onApply = {},
-                onDismiss = {},
+                sort = WardrobeSort.NAME,
+                categoryCounts = wardrobeCategoryCounts(
+                    demoWardrobeEntries.map { it.category },
+                ),
+                onCommit = { _, _, _ -> },
+                onReset = {},
             )
         }
     }
@@ -3633,6 +3669,38 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/match-font140-dark.png")
+    }
+
+    @Test fun wardrobeCategoryFont140Light() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false, contentFontScalePercent = 140) {
+                CategoryDetailScreen(
+                    category = WardrobeCategory.TOP,
+                    items = demoCategoryItems(),
+                    focusItemId = "demo-knit",
+                    isDemo = true,
+                    reduceMotion = true,
+                    returnIntroToken = 1L,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-category-font140-light.png")
+    }
+
+    @Test fun wardrobeCategoryFont140Dark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true, contentFontScalePercent = 140) {
+                CategoryDetailScreen(
+                    category = WardrobeCategory.TOP,
+                    items = demoCategoryItems(),
+                    focusItemId = "demo-knit",
+                    isDemo = true,
+                    reduceMotion = true,
+                    returnIntroToken = 1L,
+                )
+            }
+        }
+        capture("src/test/screenshots/wardrobe-category-font140-dark.png")
     }
 
     @Test fun itemDetailFont140Light() {

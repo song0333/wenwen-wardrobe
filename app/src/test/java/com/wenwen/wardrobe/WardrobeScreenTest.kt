@@ -96,10 +96,9 @@ class WardrobeScreenTest {
     @Test
     fun categoryChipFiltersGrid() {
         setWardrobe()
-        // 品类进筛选抽屉（Issue #361）：开抽屉选上衣，应用一次提交。
+        // 品类进筛选抽屉（Issue #361/#651）：开抽屉点上衣件数胶囊即时筛。
         composeRule.onNodeWithContentDescription("筛选").performClick()
-        composeRule.onNodeWithContentDescription("上衣").performClick()
-        composeRule.onNodeWithText("应用").performClick()
+        composeRule.onNodeWithContentDescription("上衣 6").performClick()
         composeRule.onNodeWithContentDescription("针织打底，奶白").assertExists()
         composeRule.onNodeWithContentDescription("羊绒大衣，驼色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("衬衫，白色").assertExists()

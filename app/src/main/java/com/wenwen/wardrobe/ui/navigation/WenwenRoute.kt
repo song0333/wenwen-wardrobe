@@ -23,6 +23,9 @@ enum class WenwenRoute(
     Shuffle("洗牌搭配", isTab = false, showsBottomBar = false),
     Import("录入衣服", isTab = false, showsBottomBar = false),
     ItemDetail("单品详情", isTab = false, showsBottomBar = false),
+    // 衣橱类别二级页 A2（Issue #651）：衣橱类别行与瀑布流单品
+    // 进入，无底栏；参数带类别 key 与定位单品 id，空类别也可进。
+    WardrobeCategoryDetail("衣橱类别", isTab = false, showsBottomBar = false),
     Settings("设置", isTab = true, showsBottomBar = true),
     MyOutfits("心动搭配", isTab = false, showsBottomBar = false),
     // 旧双路由只作入口兼容别名（Issue #294）：navigate 时映射到
@@ -94,6 +97,10 @@ data class WenwenNavEntry(
     val outfitId: String? = null,
     /** 只对 MyOutfits 有意义：进入时落在哪个分段。 */
     val segment: SavedOutfitSegment = SavedOutfitSegment.Favorites,
+    /** 只对类别二级页有意义：A2 类别枚举名（Issue #651）。 */
+    val categoryKey: String? = null,
+    /** 只对类别二级页有意义：进入时定位的单品 id，可为空（点类别进）。 */
+    val focusItemId: String? = null,
 ) {
     init {
         require(itemId == null || route == WenwenRoute.ItemDetail || route == WenwenRoute.EditItem) {
@@ -106,6 +113,18 @@ data class WenwenNavEntry(
         require(outfitId == null || outfitId.isNotBlank()) { "outfitId 不能为空" }
         require(segment == SavedOutfitSegment.Favorites || route == WenwenRoute.MyOutfits) {
             "只有我的搭配带分段参数"
+        }
+        require(
+            (categoryKey == null && focusItemId == null) ||
+                route == WenwenRoute.WardrobeCategoryDetail,
+        ) {
+            "只有衣橱类别页带类别参数"
+        }
+        require(categoryKey == null || categoryKey.isNotBlank()) {
+            "categoryKey 不能为空"
+        }
+        require(focusItemId == null || focusItemId.isNotBlank()) {
+            "focusItemId 不能为空"
         }
     }
 }
@@ -166,6 +185,8 @@ class WenwenNavigator(
         itemId: String? = null,
         outfitId: String? = null,
         segment: SavedOutfitSegment = SavedOutfitSegment.Favorites,
+        categoryKey: String? = null,
+        focusItemId: String? = null,
     ) {
         // 旧收藏/喜欢入口映射到合并页对应分段（Issue #294）。
         val targetRoute: WenwenRoute
@@ -192,7 +213,10 @@ class WenwenNavigator(
             update(state.copy(activeTab = targetRoute, tabStacks = stacks))
             return
         }
-        val entry = WenwenNavEntry(targetRoute, itemId, outfitId, targetSegment)
+        val entry = WenwenNavEntry(
+            targetRoute, itemId, outfitId, targetSegment,
+            categoryKey = categoryKey, focusItemId = focusItemId,
+        )
         if (entry == currentEntry) return
         val stacks = state.tabStacks.toMutableMap()
         // 同栈已存在相同页面时退回该层，不重复压栈：页面实例唯一，holder key 不串用。
@@ -204,6 +228,23 @@ class WenwenNavigator(
         }
         stacks[state.activeTab] =
             if (existing >= 0) entries.take(existing) + entry else entries + entry
+        update(state.copy(tabStacks = stacks))
+    }
+
+    /**
+     * 原地替换栈顶条目（Issue #651）：编辑改了类别后，来源类别页
+     * 换成新类别页并定位该件，不形成旧类别页叠新类别页的重复栈。
+     * 只许替换二级页，根页不动；新条目与栈中已有条目相同时退回
+     * 已有层，与 navigate 同口径保证页面实例唯一。
+     */
+    fun replaceCurrent(entry: WenwenNavEntry) {
+        if (entries.size <= 1 || entry.route.isTab) return
+        if (entry == currentEntry) return
+        val stacks = state.tabStacks.toMutableMap()
+        val below = entries.dropLast(1)
+        val existing = below.indexOf(entry)
+        stacks[state.activeTab] =
+            if (existing >= 0) below.take(existing) + entry else below + entry
         update(state.copy(tabStacks = stacks))
     }
 

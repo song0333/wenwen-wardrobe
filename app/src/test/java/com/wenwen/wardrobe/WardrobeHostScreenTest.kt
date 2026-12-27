@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -219,8 +220,14 @@ class WardrobeHostScreenTest {
         // 全部筛选下衬衫已被搜索挡住，单独证明搜索作用于结果集。
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("筛选").performClick()
-        composeRule.onNodeWithContentDescription("外套").performClick()
-        composeRule.onNodeWithText("应用").performClick()
+        // 即时生效（Issue #651）：点外套件数胶囊立刻筛，系统返回只关抽屉。
+        composeRule.onNodeWithContentDescription("外套 1").performClick()
+        // 点抽屉外区域关闭，已即时生效的条件不回滚。
+        composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0]
+            .performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(180f, 40f))
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
 
         // 切今日再回衣橱：宿主 holder 按 Tab 隔离保留本页状态。
@@ -236,10 +243,10 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空搜索").assertExists()
 
-        // 进详情返回：衣橱页离组合再恢复，搜索筛选不丢。
+        // 进类别二级页返回（Issue #651）：衣橱页离组合再恢复，搜索筛选不丢。
         composeRule.onNodeWithContentDescription("我的大衣，驼色").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("单品详情").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("用它搭一套").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -265,10 +272,9 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("清空搜索").performClick()
         composeRule.onNodeWithText("大衣").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("我的衬衫，白色").assertDoesNotExist()
-        // 品类在筛选抽屉里（Issue #361）：开抽屉选全部，应用提交。
+        // 品类在筛选抽屉里（Issue #361/#651）：开抽屉点全部即时生效。
         composeRule.onNodeWithContentDescription("筛选，已应用 1 项").performClick()
-        composeRule.onNodeWithContentDescription("全部").performClick()
-        composeRule.onNodeWithText("应用").performClick()
+        composeRule.onNodeWithContentDescription("全部 2").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("我的衬衫，白色")
                 .fetchSemanticsNodes().isNotEmpty()

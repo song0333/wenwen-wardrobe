@@ -59,7 +59,7 @@ class ImportControllerTest {
     }
 
     @Test fun categoryCountsUseWardrobeFilterMapping() {
-        // Issue #237：裙装归下装、鞋包合并、其余归配饰，与衣橱筛选同口径。
+        // Issue #651：裙装归下装、鞋与包分开、其余归配饰，与衣橱筛选同口径。
         val counts = categoryCountsOf(
             listOf(
                 Category.TOP, Category.TOP, Category.DRESS, Category.BOTTOM,
@@ -70,7 +70,8 @@ class ImportControllerTest {
         assertEquals(2, counts[WardrobeFilter.TOP])
         assertEquals(2, counts[WardrobeFilter.BOTTOM])
         assertEquals(1, counts[WardrobeFilter.OUTERWEAR])
-        assertEquals(2, counts[WardrobeFilter.SHOES_BAG])
+        assertEquals(1, counts[WardrobeFilter.SHOES])
+        assertEquals(1, counts[WardrobeFilter.BAG])
         assertEquals(2, counts[WardrobeFilter.ACCESSORY])
         assertEquals(9, counts.values.sum())
     }

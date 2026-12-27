@@ -128,6 +128,8 @@ import com.wenwen.wardrobe.domain.model.StyleTag
 import com.wenwen.wardrobe.domain.model.Subcategory
 import com.wenwen.wardrobe.domain.model.TagParamField
 import com.wenwen.wardrobe.ui.tagparams.paramSpec
+import com.wenwen.wardrobe.ui.category.WardrobeCategory
+import com.wenwen.wardrobe.ui.category.wardrobeCategoryCounts
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
@@ -151,10 +153,13 @@ import kotlinx.coroutines.launch
 // 吸附继承速度；reduce-motion 直切。旧 180ms 布尔收起已退役。
 
 /**
- * 02 衣橱页。标题和件数、搜索框加筛选钮一行（Issue #361 方案 A）：
- * 品类、季节、色系、参数、排序全部进底部抽屉草稿态，应用一次提交，
- * 取消、点外、返回丢弃，重置只清草稿不清搜索词；已选胶囊行有已应用
- * 筛选才出现，横滑单行、清空固定可见，随网格内容滚动。下滑累计满
+ * 02 衣橱页。标题和件数、搜索框加筛选钮一行，搜索框下类别行
+ * （Issue #651 A2：全部/外套/上衣/下装/鞋/包/配饰，点类别进
+ * 该类二级页，点瀑布流单品进所属类别页定位；有筛选时类别行
+ * 右侧固定「清除筛选」）。品类、季节、色系、参数、排序进底部
+ * 抽屉即时生效：点选即筛、重置即清、无应用/取消按钮，品类
+ * 胶囊带真实件数；已选胶囊行有已应用筛选才出现，横滑单行
+ * 逐项可删，随网格内容滚动。下滑累计满
  * 阈值后搜索与筛选双图标收进右上角标题行并排，筛选带已应用角标
  * （含品类与参数，不含搜索词，排序单独摘要）；有词可收起，点放大镜
  * 展开聚焦原词，聚焦或键盘打开时不强制收起。录入走底栏中间加号、
@@ -166,8 +171,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun WardrobeScreen(
     onNavigate: (WenwenRoute) -> Unit,
-    /** 点单品进详情，带单品 id（Issue #126 线 A）。 */
+    /** 点单品进所属类别二级页定位那件，带单品 id（Issue #651）。 */
     onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
+    /** 点类别行进该类二级页（Issue #651）。 */
+    onOpenCategory: (WardrobeCategory) -> Unit = {},
     modifier: Modifier = Modifier,
     /** 当前状态，生产由宿主按 Room 观察结果传入，默认空态不冒充有衣服。 */
     state: WardrobeUiState = WardrobeUiState.Empty,
@@ -555,30 +562,31 @@ fun WardrobeScreen(
             scope.launch { gridState.scrollToItem(0) }
         }
     }
-    // 筛选抽屉草稿态在 WardrobeViewModel（Issue #345）：打开复制
-    // 已应用，应用一次提交回顶展开，取消、点外、返回丢弃并回到原
-    // 滚动位置与原收展态，重置只清草稿。保存态与排序写回本页
-    // rememberSaveable 委托，写入顺序与拆分前一致。
+    // 筛选即时生效（Issue #651）：点选、重置、清除筛选、外部
+    // 请求共用同一提交口径，立即写保存态与排序、清锚点回顶，
+    // 搜索展开或收起状态保持原值；抽屉保持打开，关闭不回滚。
     val appliedFilterCount = wardrobeAppliedFilterCount(
         activeFilter, controller.paramFilter,
     )
     val hasAppliedChips = appliedFilterCount > 0 || sort != WardrobeSort.RECENT
     fun openFilterDrawer() {
-        viewModel.openFilterDrawer(activeFilter, controller.paramFilter, sort)
+        viewModel.openFilterDrawer()
     }
-    fun applyFilterDraft() {
-        val commit = viewModel.applyFilterDraft(query)
+    fun commitFilter(
+        category: WardrobeFilter,
+        paramFilter: WardrobeParamFilter,
+        nextSort: WardrobeSort,
+    ) {
+        val commit = viewModel.filterCommit(
+            query, category, paramFilter, nextSort,
+        )
         sortName = commit.sort.name
-        updateSavedState(commit.savedState)
+        updateSavedState(commit.savedState, expand = false)
     }
     fun clearAppliedFilters() {
         val commit = viewModel.clearAppliedFilters(query)
         sortName = commit.sort.name
-        updateSavedState(
-            commit.savedState,
-            scrollToTop = false,
-            expand = false,
-        )
+        updateSavedState(commit.savedState, expand = false)
     }
     var previewEntry by remember { mutableStateOf<WardrobeEntry?>(null) }
     // 照片组状态绑单品 id（Issue #292 终审）：快速切换不串图，
@@ -756,6 +764,43 @@ fun WardrobeScreen(
                 )
                 else -> Unit
             }
+            // 类别行（Issue #651 A2）：搜索框下七项类别，点类别进
+            // 该类二级页；有筛选时右侧固定「清除筛选」。搜索收起
+            // 进度驱动整行高度回收，收满完全隐藏不占位；不进搜索
+            // 胶囊飞行坐标树，只消费横向手势。
+            if (uiState is WardrobeUiState.Content) {
+                val progressState = viewModel.collapseProgressState
+                Box(
+                    Modifier.fillMaxWidth().clipToBounds()
+                        .layout { measurable, constraints ->
+                            val rowPx = (
+                                WenwenTokens.Wardrobe.categoryRowHeight
+                                    .toPx() * (1f - progressState.value)
+                                ).roundToInt()
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minHeight = rowPx,
+                                    maxHeight = rowPx,
+                                ),
+                            )
+                            layout(placeable.width, rowPx) {
+                                placeable.place(0, 0)
+                            }
+                        }
+                        .graphicsLayer { alpha = 1f - progressState.value },
+                ) {
+                    WardrobeCategoryRow(
+                        activeFilter = activeFilter,
+                        showClear = hasAppliedChips,
+                        onOpenCategory = onOpenCategory,
+                        onClearFilters = { clearAppliedFilters() },
+                        modifier = Modifier.padding(
+                            start = WenwenTokens.Wardrobe.pageMargin,
+                            end = WenwenTokens.Wardrobe.pageMargin,
+                        ),
+                    )
+                }
+            }
             // 网格顶部间距静态补偿（Issue #544）：contentPadding.top
             // 恒 0，展开态搜索行与网格间距 14 由 layout 阶段读进度
             // 的间隔节点给出，收起收到 0 不与标题下 Spacer 叠加；
@@ -908,7 +953,6 @@ fun WardrobeScreen(
                                 onRemoveSort = {
                                     sortName = WardrobeSort.RECENT.name
                                 },
-                                onClearAll = { clearAppliedFilters() },
                             )
                         }
                     }
@@ -986,9 +1030,16 @@ fun WardrobeScreen(
         }
         if (viewModel.filterDrawerOpen) {
             WardrobeFilterDrawer(
-                draft = viewModel.filterDraft,
-                onDraftChange = { viewModel.filterDraft = it },
-                onApply = { applyFilterDraft() },
+                category = activeFilter,
+                paramFilter = controller.paramFilter,
+                sort = sort,
+                categoryCounts = remember(entries) {
+                    wardrobeCategoryCounts(entries.map { it.category })
+                },
+                onCommit = { category, paramFilter, nextSort ->
+                    commitFilter(category, paramFilter, nextSort)
+                },
+                onReset = { clearAppliedFilters() },
                 onDismiss = { viewModel.dismissFilterDrawer() },
             )
         }
@@ -1660,8 +1711,57 @@ private fun WardrobeSearchAndFilters(
 }
 
 /**
- * 已选胶囊行（Issue #361）：横滑单行逐项可删，「清空」固定在右侧
- * 不随横滑消失；排序非默认单独以胶囊摘要，不混进角标数量。
+ * 类别行（Issue #651 A2）：全部/外套/上衣/下装/鞋/包/配饰
+ * 横滑单行，点类别进该类二级页（不是筛选）；当前筛选品类
+ * 高亮。有筛选或非默认排序时右侧固定「清除筛选」按钮，
+ * 点按即清品类、参数与排序，保留搜索词。
+ */
+@Composable
+internal fun WardrobeCategoryRow(
+    activeFilter: WardrobeFilter,
+    showClear: Boolean,
+    onOpenCategory: (WardrobeCategory) -> Unit,
+    onClearFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .height(WenwenTokens.Wardrobe.categoryRowHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(
+            WenwenTokens.Spacing.chipGap,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(
+                WenwenTokens.Spacing.chipGap,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WardrobeCategory.entries.forEach { category ->
+                WardrobeChip(
+                    label = category.label,
+                    selected = activeFilter == category.filter,
+                    onClick = { onOpenCategory(category) },
+                )
+            }
+        }
+        if (showClear) {
+            WardrobeChip(
+                label = "清除筛选",
+                selected = false,
+                onClick = onClearFilters,
+            )
+        }
+    }
+}
+
+/**
+ * 已选胶囊行（Issue #361）：横滑单行逐项可删；整体清除走
+ * 类别行右侧「清除筛选」（Issue #651），不在此重复入口。
+ * 排序非默认单独以胶囊摘要，不混进角标数量。
  */
 @Composable
 private fun WardrobeAppliedChipsRow(
@@ -1671,7 +1771,6 @@ private fun WardrobeAppliedChipsRow(
     onRemoveCategory: () -> Unit,
     onRemoveParamField: (String) -> Unit,
     onRemoveSort: () -> Unit,
-    onClearAll: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(WenwenTokens.Spacing.minTouchTarget),
@@ -1706,7 +1805,6 @@ private fun WardrobeAppliedChipsRow(
                 )
             }
         }
-        WardrobeChip(label = "清空", selected = false, onClick = onClearAll)
     }
 }
 
@@ -1731,16 +1829,20 @@ private fun activeFilterChips(filter: WardrobeParamFilter): List<Pair<String, St
     }
 
 /**
- * 筛选底部抽屉（Issue #361）：品类、季节、色系、参数、排序全部进抽屉
- * 改草稿，应用一次提交；取消、点外关闭、系统返回走 onDismiss 丢弃草稿；
- * 重置只清草稿不清搜索词。载体沿用 Material3 ModalBottomSheet。
+ * 筛选底部抽屉即时生效（Issue #651）：品类、季节、色系、参数、
+ * 排序点选即筛，抽屉保持打开；重置即清，底部只留重置，无
+ * 应用/取消按钮；点外、下拉、系统返回只关抽屉不回滚。品类
+ * 胶囊带全量真实件数。载体沿用 Material3 ModalBottomSheet。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WardrobeFilterDrawer(
-    draft: WardrobeFilterDraft,
-    onDraftChange: (WardrobeFilterDraft) -> Unit,
-    onApply: () -> Unit,
+    category: WardrobeFilter,
+    paramFilter: WardrobeParamFilter,
+    sort: WardrobeSort,
+    categoryCounts: Map<WardrobeCategory, Int>,
+    onCommit: (WardrobeFilter, WardrobeParamFilter, WardrobeSort) -> Unit,
+    onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -1750,10 +1852,12 @@ private fun WardrobeFilterDrawer(
         containerColor = colors.pageBackground,
     ) {
         WardrobeFilterDrawerContent(
-            draft = draft,
-            onDraftChange = onDraftChange,
-            onApply = onApply,
-            onDismiss = onDismiss,
+            category = category,
+            paramFilter = paramFilter,
+            sort = sort,
+            categoryCounts = categoryCounts,
+            onCommit = onCommit,
+            onReset = onReset,
         )
     }
 }
@@ -1762,15 +1866,17 @@ private fun WardrobeFilterDrawer(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WardrobeFilterDrawerContent(
-    draft: WardrobeFilterDraft,
-    onDraftChange: (WardrobeFilterDraft) -> Unit,
-    onApply: () -> Unit,
-    onDismiss: () -> Unit,
+    category: WardrobeFilter,
+    paramFilter: WardrobeParamFilter,
+    sort: WardrobeSort,
+    categoryCounts: Map<WardrobeCategory, Int> = emptyMap(),
+    onCommit: (WardrobeFilter, WardrobeParamFilter, WardrobeSort) -> Unit,
+    onReset: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val param = draft.paramFilter
-    fun setParam(next: WardrobeParamFilter) =
-        onDraftChange(draft.copy(paramFilter = next))
+    val param = paramFilter
+    val filterCount = wardrobeAppliedFilterCount(category, paramFilter)
+    fun setParam(next: WardrobeParamFilter) = onCommit(category, next, sort)
     Column(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = WenwenTokens.Wardrobe.pageMargin)
@@ -1784,8 +1890,8 @@ internal fun WardrobeFilterDrawerContent(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (draft.filterCount > 0) {
-                    "已选 ${draft.filterCount} 项"
+                if (filterCount > 0) {
+                    "已选 $filterCount 项"
                 } else {
                     "未选条件"
                 },
@@ -1804,11 +1910,11 @@ internal fun WardrobeFilterDrawerContent(
                 horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
                 verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.microGap),
             ) {
-                WardrobeFilter.entries.forEach { item ->
+                WardrobeCategory.entries.forEach { item ->
                     WardrobeChip(
-                        label = item.label,
-                        selected = draft.category == item,
-                        onClick = { onDraftChange(draft.copy(category = item)) },
+                        label = "${item.label} ${categoryCounts[item] ?: 0}",
+                        selected = category == item.filter,
+                        onClick = { onCommit(item.filter, param, sort) },
                     )
                 }
             }
@@ -1879,7 +1985,7 @@ internal fun WardrobeFilterDrawerContent(
                 } else {
                     paramSpec(field).options
                 }
-                val selectedKey = draftParamSelectedKey(param, field)
+                val selectedKey = paramSelectedKey(param, field)
                 DrawerSectionTitle(title)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.chipGap),
@@ -1892,7 +1998,7 @@ internal fun WardrobeFilterDrawerContent(
                             selected = selected,
                             onClick = {
                                 setParam(
-                                    draftParamWithKey(
+                                    paramWithKey(
                                         param, field,
                                         if (selected) null else option.key,
                                     ),
@@ -1910,8 +2016,8 @@ internal fun WardrobeFilterDrawerContent(
                 WardrobeSort.entries.forEach { item ->
                     WardrobeChip(
                         label = item.label,
-                        selected = draft.sort == item,
-                        onClick = { onDraftChange(draft.copy(sort = item)) },
+                        selected = sort == item,
+                        onClick = { onCommit(category, param, item) },
                     )
                 }
             }
@@ -1924,13 +2030,7 @@ internal fun WardrobeFilterDrawerContent(
             WardrobeChip(
                 label = "重置",
                 selected = false,
-                onClick = { onDraftChange(draft.reset()) },
-            )
-            WardrobeChip(label = "取消", selected = false, onClick = onDismiss)
-            WenwenPrimaryButton(
-                text = "应用",
-                onClick = onApply,
-                modifier = Modifier.weight(1f),
+                onClick = onReset,
             )
         }
     }
@@ -1947,7 +2047,7 @@ private fun DrawerSectionTitle(title: String) {
     )
 }
 
-private fun draftParamSelectedKey(
+private fun paramSelectedKey(
     param: WardrobeParamFilter,
     field: String,
 ): String? = when (field) {
@@ -1962,7 +2062,7 @@ private fun draftParamSelectedKey(
     else -> null
 }
 
-private fun draftParamWithKey(
+private fun paramWithKey(
     param: WardrobeParamFilter,
     field: String,
     key: String?,

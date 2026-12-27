@@ -95,10 +95,9 @@ class WardrobeViewModel(
         searchIntent = state.intent
     }
 
-    // 筛选抽屉草稿态（Issue #361）：打开复制已应用，应用一次提交，
-    // 取消、点外、返回丢弃，重置只清草稿不清搜索词。
+    // 筛选抽屉即时生效（Issue #651）：无草稿态，点选立即写
+    // 已应用保存态，抽屉保持打开；关闭只关抽屉不回滚。
     var filterDrawerOpen by mutableStateOf(false)
-    var filterDraft by mutableStateOf(WardrobeFilterDraft())
 
     /** 主动改搜索或筛选时展开搜索：清手动展开标记，目标回展开。 */
     fun expandSearch() {
@@ -183,54 +182,42 @@ class WardrobeViewModel(
         )
     }
 
-    /** 打开筛选抽屉：草稿复制已应用的品类、参数与排序。 */
-    fun openFilterDrawer(
-        activeFilter: WardrobeFilter,
-        paramFilter: WardrobeParamFilter,
-        sort: WardrobeSort,
-    ) {
-        filterDraft = WardrobeFilterDraft(activeFilter, paramFilter, sort)
+    /** 打开筛选抽屉：直接显示当前已应用条件，无草稿复制。 */
+    fun openFilterDrawer() {
         filterDrawerOpen = true
     }
 
-    /** 关闭筛选抽屉丢弃草稿，已应用筛选与搜索词不动。 */
+    /** 关闭筛选抽屉：已即时生效的条件保留，不回滚。 */
     fun dismissFilterDrawer() {
         filterDrawerOpen = false
     }
 
     /**
-     * 应用抽屉草稿：先关抽屉，再把下一份保存态与排序交 Screen
-     * 写回并回顶展开；搜索词保留，草稿本身不清空。
+     * 即时筛选提交（Issue #651）：点选、重置、清除筛选与外部
+     * 请求共用同一口径，搜索词保留；Screen 写回保存态、清滚动
+     * 锚点回顶，搜索展开或收起状态保持原值不强制展开。
      */
-    fun applyFilterDraft(query: String): WardrobeFilterCommit {
-        val draft = filterDraft
-        filterDrawerOpen = false
-        return WardrobeFilterCommit(
-            savedState = wardrobeSavedStateOf(
-                query, draft.category, draft.paramFilter,
-            ),
-            sort = draft.sort,
-        )
-    }
+    fun filterCommit(
+        query: String,
+        category: WardrobeFilter,
+        paramFilter: WardrobeParamFilter,
+        sort: WardrobeSort,
+    ): WardrobeFilterCommit = WardrobeFilterCommit(
+        savedState = wardrobeSavedStateOf(query, category, paramFilter),
+        sort = sort,
+    )
 
-    /**
-     * 清空已应用筛选：品类、参数与排序回默认，搜索词保留；
-     * Screen 写回后不回顶不展开，与拆分前一致。
-     */
+    /** 清空筛选：品类、参数与排序回默认，搜索词保留。 */
     fun clearAppliedFilters(query: String): WardrobeFilterCommit =
-        WardrobeFilterCommit(
-            savedState = wardrobeSavedStateOf(
-                query, WardrobeFilter.ALL, WardrobeParamFilter(),
-            ),
-            sort = WardrobeSort.RECENT,
+        filterCommit(
+            query, WardrobeFilter.ALL, WardrobeParamFilter(),
+            WardrobeSort.RECENT,
         )
 
     /**
      * 外部筛选请求（Issue #237 录入品类分布点跳）：只改分类，
-     * 搜索与更多筛选保留。序号判断与已消费序号写回在 Screen 的
-     * rememberSaveable 委托，先消费序号再走本方法，与拆分前一致。
-     * 抽屉打开时同步草稿品类且不回顶不展开，取消也不会把外部
-     * 入口的效果撤掉（Issue #361）；抽屉关时回顶展开，草稿不动。
+     * 搜索与更多筛选保留，走即时提交同一口径；抽屉打开时保持
+     * 打开并同步已应用条件，不再写第二份草稿（Issue #651）。
      */
     fun onExternalFilterRequest(
         request: Pair<Long, WardrobeFilter>,
@@ -240,20 +227,11 @@ class WardrobeViewModel(
             category = request.second
                 .takeIf { it != WardrobeFilter.ALL }?.name,
         )
-        return if (filterDrawerOpen) {
-            filterDraft = filterDraft.copy(category = request.second)
-            WardrobeExternalFilterResult(
-                savedState = next,
-                scrollToTop = false,
-                expand = false,
-            )
-        } else {
-            WardrobeExternalFilterResult(
-                savedState = next,
-                scrollToTop = true,
-                expand = true,
-            )
-        }
+        return WardrobeExternalFilterResult(
+            savedState = next,
+            scrollToTop = true,
+            expand = false,
+        )
     }
 }
 

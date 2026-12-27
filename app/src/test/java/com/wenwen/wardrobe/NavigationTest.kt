@@ -21,10 +21,10 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentyFiveRoutesAndFourTabs() {
+    @Test fun twentySixRoutesAndFourTabs() {
         // 24 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294），
         // 锁定抽屉路由随长按锁定删除（Issue #536）
-        assertEquals(25, WenwenRoute.entries.size)
+        assertEquals(26, WenwenRoute.entries.size)
         assertEquals(
             listOf(
                 WenwenRoute.Today, WenwenRoute.Wardrobe,
@@ -43,6 +43,7 @@ class NavigationTest {
         ).forEach { assertTrue("$it 应带底栏", it.showsBottomBar) }
         listOf(
             WenwenRoute.Import,
+            WenwenRoute.WardrobeCategoryDetail,
             WenwenRoute.ItemDetail, WenwenRoute.TryOn, WenwenRoute.Shuffle,
             WenwenRoute.MyOutfits, WenwenRoute.Favorites,
             WenwenRoute.Style, WenwenRoute.Likes,
@@ -155,7 +156,7 @@ class NavigationTest {
         // schema 改成未知版本
         assertEquals(
             WenwenNavState.default(),
-            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:3", "1:9")),
+            WenwenNavState.decodeOrDefault(encoded.replaceFirst("1:4", "1:9")),
         )
     }
 
@@ -197,6 +198,89 @@ class NavigationTest {
         assertTrue(a != c)
     }
 
+    @Test fun categoryDetailEntryRoundTripAndReplaceCurrent() {
+        val navigator = WenwenNavigator()
+        navigator.selectTab(WenwenRoute.Wardrobe)
+        navigator.navigate(
+            WenwenRoute.WardrobeCategoryDetail,
+            categoryKey = "TOP",
+            focusItemId = "knit|1",
+        )
+        assertEquals(WenwenRoute.WardrobeCategoryDetail, navigator.current)
+        assertFalse(navigator.current.showsBottomBar)
+        val restored = WenwenNavState.decodeOrDefault(
+            navigator.snapshot().encode(),
+        )
+        assertEquals(navigator.snapshot(), restored)
+        // 编辑改类别返回：替换当前页不叠栈。
+        navigator.navigate(WenwenRoute.EditItem, itemId = "knit|1")
+        navigator.goBack()
+        navigator.replaceCurrent(
+            WenwenNavEntry(
+                WenwenRoute.WardrobeCategoryDetail,
+                categoryKey = "BOTTOM",
+                focusItemId = "knit|1",
+            ),
+        )
+        assertEquals("BOTTOM", navigator.currentEntry.categoryKey)
+        assertEquals(
+            2,
+            navigator.snapshot().tabStacks
+                .getValue(WenwenRoute.Wardrobe).size,
+        )
+        // holder key 区分类别与定位件。
+        val a = wenwenSaveableStateKey(
+            WenwenRoute.Wardrobe,
+            WenwenNavEntry(
+                WenwenRoute.WardrobeCategoryDetail,
+                categoryKey = "TOP", focusItemId = "a",
+            ),
+        )
+        val b = wenwenSaveableStateKey(
+            WenwenRoute.Wardrobe,
+            WenwenNavEntry(
+                WenwenRoute.WardrobeCategoryDetail,
+                categoryKey = "TOP", focusItemId = "b",
+            ),
+        )
+        assertTrue(a != b)
+    }
+
+    @Test fun categoryParamsOnlyOnCategoryRoute() {
+        var threw = false
+        try {
+            WenwenNavEntry(WenwenRoute.ItemDetail, categoryKey = "TOP")
+        } catch (e: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+    }
+
+    @Test fun schemaV3DecodesWithoutCategoryFields() {
+        // v3 编码：每条只有 route/itemId/outfitId/segment 四字段。
+        val fields = mutableListOf("3", "Wardrobe")
+        listOf("Today", "Wardrobe", "Match", "Settings").forEach { tab ->
+            if (tab == "Wardrobe") {
+                fields += listOf(
+                    "2",
+                    "Wardrobe", "", "", "Favorites",
+                    "ItemDetail", "coat", "", "Favorites",
+                )
+            } else {
+                fields += listOf("1", tab, "", "", "Favorites")
+            }
+        }
+        val raw = fields.joinToString("") { "${it.length}:$it" }
+        val restored = WenwenNavState.decodeOrDefault(raw)
+        assertEquals(WenwenRoute.Wardrobe, restored.activeTab)
+        assertEquals(
+            "coat",
+            restored.tabStacks.getValue(WenwenRoute.Wardrobe)
+                .last().itemId,
+        )
+        assertEquals(restored, WenwenNavState.decodeOrDefault(restored.encode()))
+    }
+
     @Test fun navigatingToExistingEntryPopsBackInsteadOfDuplicating() {
         // 同栈 A→B→A 不重复压栈，退回 A，保证 holder key 对应唯一页面实例
         val navigator = WenwenNavigator()
@@ -224,10 +308,10 @@ class NavigationTest {
             rest = rest.substring(colon + 1 + len)
         }
         // 字段: 2, Wardrobe, Today栈大小2, Today,.., MyOutfits,.., Wardrobe栈大小2, ...
-        val wardrobeSizeIndex = 2 + 1 + 2 * 4
+        val wardrobeSizeIndex = 2 + 1 + 2 * 6
         assertEquals("2", fields[wardrobeSizeIndex])
         fields[wardrobeSizeIndex] = "0"
-        repeat(2 * 4) { fields.removeAt(wardrobeSizeIndex + 1) }
+        repeat(2 * 6) { fields.removeAt(wardrobeSizeIndex + 1) }
         val restored = WenwenNavState.decodeOrDefault(
             fields.joinToString("") { "${it.length}:$it" },
         )

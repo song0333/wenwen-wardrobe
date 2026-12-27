@@ -95,7 +95,7 @@ class ImportController(
 }
 
 /**
- * 品类分布计数（Issue #237）：复用衣橱筛选映射（裙装归下装、鞋包合并、
+ * 品类分布计数（Issue #237）：复用衣橱筛选映射（裙装归下装、鞋包分开、
  * 其余归配饰），分布数字与点进衣橱看到的件数同一口径，不另写一套。
  */
 fun categoryCountsOf(categories: List<Category>): Map<WardrobeFilter, Int> =
@@ -113,7 +113,8 @@ val demoImportState = ImportUiState.Content(
         WardrobeFilter.TOP to 9,
         WardrobeFilter.BOTTOM to 6,
         WardrobeFilter.OUTERWEAR to 3,
-        WardrobeFilter.SHOES_BAG to 4,
+        WardrobeFilter.SHOES to 2,
+        WardrobeFilter.BAG to 2,
         WardrobeFilter.ACCESSORY to 2,
     ),
 )
