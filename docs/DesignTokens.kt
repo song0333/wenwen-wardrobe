@@ -1042,6 +1042,7 @@ object WenwenTokens {
         val shadowOffsetY: Dp = 3.dp   // 手工阴影下移，原 6dp（Issue #145）
         val shadowBlur: Dp = 6.dp      // 手工阴影模糊，原 10dp
         const val selectedScale: Float = 1.04f // 选中放大
+        const val dragPillScale: Float = 1.05f // 滑动选择拖中胶囊放大上限（#630 保守形变）
         // 中间加号总入口：四 Tab 五槽位，槽宽均分栏宽。椭圆鼓包
         // 两式共用（Issue #625 用户裁决对齐预期效果图，替代
         // #613 的 76x20 鼓包加 40 圆）：鼓包宽 60、高出栏顶
@@ -1090,6 +1091,7 @@ object WenwenTokens {
         const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
         const val wardrobeBottomBarAutoHideMs: Int = 220 // 衣橱底栏滑出滑入 easeOutCubic（#627）
         const val wardrobeBottomBarIconMorphMs: Int = 220 // 回顶图标淡入缩放（#627，与滑入分名）
+        const val bottomBarPillSettleStiffness: Float = 1000f // 滑动选择松手落定临界阻尼弹簧刚度（#630，参考 kudo）
         const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
         const val shuffleLongPressMs: Int = 520 // 单品条长按锁定触发（Issue #536）
